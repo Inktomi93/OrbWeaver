@@ -26,7 +26,7 @@ const [OPTIONAL_SLOT, REDECLARED_MEMBER] = BLIND_SHAPES;
 const CARRIAGE_RETURN = 0x0d;
 const LINE_SEPARATOR = 0x20_28;
 const PARAGRAPH_SEPARATOR = 0x20_29;
-const [DEAD, , , , , , TYPE_ONLY, , MEMBER_WRITE_ONLY, , MEMBER_UNTOUCHED] = TRIAL_BUCKETS;
+const [DEAD, , , , , , TYPE_ONLY, , MEMBER_WRITE_ONLY, MEMBER_SENT_ONLY, MEMBER_UNTOUCHED] = TRIAL_BUCKETS;
 const [, KEPT_BY_RULING] = BUCKETS;
 const [DEAD_VERDICT, , ASK_VERDICT] = VERDICTS;
 
@@ -1199,6 +1199,62 @@ test("a member a row handed whole to a Drizzle insert copies refutes nothing at 
   ]);
 });
 
+// A list spread into the array a Drizzle insert takes, as theme-queries.ts `insertThemes` stores `[...rows]`, copies each
+// row into its columns too: the graph stores it (write-only, not sent to the library) and the error at the array is the
+// copy's write, so the member stays named-only.
+test("a member a list spread into a Drizzle insert copies refutes nothing at the insert", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const schema = "packages/db/src/schema/tables.ts";
+  const root = await plantedTree(
+    graphTree({
+      ...STORES,
+      [schema]: [
+        `import { integer, sqliteTable, text } from "${STORE_PACKAGE}";`,
+        'export const vars = sqliteTable("vars", { key: text(), updatedAt: integer() });',
+      ].join("\n"),
+      [LIB]: [
+        `import { db } from "${STORE_PACKAGE}";`,
+        'import { vars } from "../../db/src/schema/tables.ts";',
+        "export interface VarWrite { readonly key: string; readonly updatedAt: number }",
+        "const storeAll = (rows: readonly VarWrite[]): Promise<void> => db.insert(vars).values([...rows]);",
+        'export const run = (): Promise<void> => storeAll([{ key: "k", updatedAt: 1 }]);',
+        "export const keyOf = (row: VarWrite): string => row.key;",
+      ].join("\n"),
+    }),
+  );
+  const report = await trialGraph(root, { buckets: [MEMBER_WRITE_ONLY, MEMBER_SENT_ONLY], limit: null }, () => undefined);
+  expect(report.trials.map(({ bucket, label, verdict, errors }) => [bucket, label, verdict, errors.map(({ at, kind }) => `${at} ${kind}`).toSorted()])).toEqual(
+    [[MEMBER_WRITE_ONLY, `${LIB}:VarWrite.updatedAt`, NAMED_ONLY, [`${LIB}:4 write`, `${LIB}:5 write`]]],
+  );
+});
+
+// resolve-cache.ts `prefixPlan`: a binding annotated with a union narrows to the option its literal fits, and a delete
+// that breaks that literal widens the binding back to the union, so a later spread of it no longer fits its option. That
+// error is the write's cascade, named by the write, and leaves the member named-only.
+test("an error at a later use of a binding whose literal the delete broke is that write's cascade", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      [LIB]: [
+        'export type Prefix = { readonly format: string | null } & ({ readonly action: "none"; readonly ttl: null; readonly cache: false } | { readonly action: "auto"; readonly ttl: number; readonly cache: false } | { readonly action: "mark"; readonly ttl: number; readonly cache: boolean });',
+        "declare const pick: () => string | null;",
+        "export function plan(on: boolean): Prefix {",
+        '  const none: Prefix = { action: "none", format: pick(), ttl: null, cache: false };',
+        "  if (!on) { return none; }",
+        '  return { ...none, action: "auto", ttl: 1 };',
+        "}",
+        "export const actionOf = (p: Prefix): string => p.action + String(p.ttl) + String(p.cache);",
+      ].join("\n"),
+    }),
+  );
+  const report = await trialGraph(root, { buckets: [MEMBER_WRITE_ONLY], limit: null }, () => undefined);
+  expect(
+    report.trials.map(({ label, verdict, errors }) => [
+      label,
+      verdict,
+      errors.map(({ at, kind, cause }) => `${at} ${kind}${cause === null ? "" : ` of ${cause}`}`).toSorted(),
+    ]),
+  ).toEqual([[`${LIB}:Prefix.format`, NAMED_ONLY, [`${LIB}:4 write`, `${LIB}:6 cascade of ${LIB}:4`]]]);
+});
+
 // A zod twin key is the member's own wire copy: the delete takes both, so a value typed by the schema's output still
 // takes the member's holder, and the write the member keeps leaves it named-only. Deleting the member alone is refuted
 // by that output, an assignability error and no reader.
@@ -1218,6 +1274,36 @@ test("a member with a zod twin deletes with its twin key, so the schema's own ou
   );
   const report = await trialGraph(root, { buckets: [MEMBER_WRITE_ONLY], limit: null }, () => undefined);
   expect(outcomes(report)).toEqual([[`${LIB}:Result.detached`, NAMED_ONLY, `${LIB}: readonly detached: string;`, `${LIB}: detached: z.string(),`]]);
+});
+
+// A copy the delete takes brings its own zod twin key, as `budgetInjections` fills `AssembleTrace`, whose schema the
+// router's output parses: the local member, the unread wire copy it fills and that copy's twin go together, so the
+// schema's output is no reader and the local member's write leaves it named-only.
+test("a copy the delete takes deletes with its own zod twin key", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      ...ZOD_MODULE,
+      [OTHER]: [
+        'import { z } from "zod";',
+        "export interface Wire { readonly id: string; readonly kept: string }",
+        "export const wireSchema = z.object({ id: z.string(), kept: z.string() }) satisfies z.ZodType<Wire>;",
+        "export const keptOf = (value: Wire): string => value.kept;",
+      ].join("\n"),
+      [LIB]: [
+        'import type { z } from "zod";',
+        'import type { Wire, wireSchema } from "./other.ts";',
+        "interface Dropped { readonly id: string; readonly kept: string }",
+        'const dropped = (): Dropped => ({ id: "i", kept: "k" });',
+        "const toWire = (): Wire => dropped();",
+        "export const answer = (): z.infer<typeof wireSchema> => toWire();",
+      ].join("\n"),
+    }),
+  );
+  const report = await trialGraph(root, { buckets: [MEMBER_WRITE_ONLY], limit: null }, () => undefined);
+  expect(outcomes(report)).toEqual([
+    [`${OTHER}:Wire.id`, CONFIRMED, `${OTHER}: readonly id: string;`, `${OTHER}: id: z.string(),`],
+    [`${LIB}:Dropped.id`, NAMED_ONLY, `${LIB}: readonly id: string;`, `${OTHER}: readonly id: string;`, `${OTHER}: id: z.string(),`],
+  ]);
 });
 
 // A member that is its holder's only member leaves an empty holder, and with its twin key an empty schema, whose output

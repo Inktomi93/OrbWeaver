@@ -4,8 +4,8 @@
 //
 // - A member deletes with its coupled copies: its zod twin keys (a schema key whose `satisfies` check pairs it with that
 //   one member), its own wire copy, and each flow slot its value fills that is a member finding too, a port copy no one
-//   reads. A removal that leaves a copy judges the copy's type, not a reader. A slot someone reads is no finding, so the
-//   error at the fill stays a read.
+//   reads. Each copy brings its own twin keys too. A removal that leaves a copy judges the copy's type, not a reader. A
+//   slot someone reads is no finding, so the error at the fill stays a read.
 // - The files that can break are the edited files and every file the import graph says an edit of them reaches
 //   (Trials #checkedFor). Only a file that sees an edited file's declarations can gain an error, and it sees them only
 //   through an import chain, an augmentation, a global or a script file: the graph's reach covers each. A file that
@@ -17,11 +17,13 @@
 //   inside that literal member (a method parameter that lost its contextual type) is part of the same write. An error
 //   at a target the graph's roles judge stored into and not read (`=`, a discarded `+=` or bump, ./roles.ts) is a
 //   write too, and so is an error at an object literal's property name, at the name a declaration binds one to, or at a
-//   literal that spells the member's key, such as a literal whose union arm lost its discriminant. An error at a string
-//   in a type (a `Pick` argument, an indexed access) is a key use, as the graph's roles judge it; a string value, or a
-//   call's type argument, can reach a read and stays one. Bindings, key uses and writes alone leave a candidate
-//   named-only. An import binding its own file uses is a read, placed at the use: a failed import types its uses without
-//   an error.
+//   literal that spells the member's key, such as a literal whose union arm lost its discriminant. A write into the
+//   literal an annotated declaration binds undoes the narrowing its union type took from that literal, so an error at a
+//   later use of the binding that spells nothing of the member is that write's `cascade`, never a read. An error at a
+//   string in a type (a `Pick` argument, an indexed access) is a key use, as the graph's roles judge it; a string value,
+//   or a call's type argument, can reach a read and stays one. Bindings, key uses, cascades and writes alone leave a
+//   candidate named-only. An import binding its own file uses is a read, placed at the use: a failed import types its
+//   uses without an error.
 // - A delete that leaves the member's holder and each of its coupled copies with no member leaves a shape its own copy's
 //   slot cannot take (zod types an empty object's output `Record<string, never>`, which no interface fits), so an error
 //   that spells no name of the member is the emptied holder's: `emptied`, no read. Without a coupled copy the slot that
@@ -56,9 +58,10 @@
 //   reports them as errors), against the graph's dead non-exported units and dead private class members. The graph
 //   judges no local, parameter or import, so TypeScript's findings on those list as graph-unjudged.
 import { relative } from "node:path";
-import type { Declaration, Expression, Node, SourceFile } from "@typescript/native/ast";
+import type { Declaration, Expression, Node, SourceFile, VariableDeclaration } from "@typescript/native/ast";
 import {
   getCombinedModifierFlags,
+  isArrayLiteralExpression,
   isArrayTypeNode,
   isCallExpression,
   isClassDeclaration,
@@ -78,6 +81,7 @@ import {
   isNamespaceImport,
   isNewExpression,
   isObjectLiteralExpression,
+  isParenthesizedExpression,
   isParenthesizedTypeNode,
   isPrivateIdentifier,
   isPropertyAssignment,
@@ -165,18 +169,20 @@ interface BlindRead {
 }
 
 // What a new error's site does to the removed declaration. A key names it by a string the site holds; `emptied` is where
-// a holder the delete left with no member no longer fits.
-const SITE_KINDS = ["write", "binding", "key", "emptied", "read"] as const;
+// a holder the delete left with no member no longer fits; `cascade` is a use of a binding whose own initializer the
+// delete broke, so the binding lost the narrowing its declared type took from that initializer.
+const SITE_KINDS = ["write", "binding", "key", "emptied", "cascade", "read"] as const;
 type SiteKind = (typeof SITE_KINDS)[number];
 
 // One error the removal added: `file:line` in the unedited tree, its TypeScript code, its site kind, whether the site
-// is product source and its text.
+// is product source and its text; a cascade's `cause` is the `file:line` of the write that broke the binding.
 interface TrialError {
   readonly at: string;
   readonly code: number;
   readonly kind: SiteKind;
   readonly product: boolean;
   readonly text: string;
+  readonly cause: string | null;
 }
 
 // One span a delete removed, by its repository-relative file.
@@ -385,6 +391,60 @@ function unstoredKind(named: Node | undefined): SiteKind {
     return "write";
   }
   return namesKey(named) ? "key" : "read";
+}
+
+// The parts of a literal a write error can sit in on its way up to the declaration that binds the literal.
+const inLiteral = (node: Node): boolean =>
+  isObjectLiteralExpression(node) ||
+  isPropertyAssignment(node) ||
+  isShorthandPropertyAssignment(node) ||
+  isArrayLiteralExpression(node) ||
+  isParenthesizedExpression(node);
+
+// The annotated declaration a write's literal initializes, as `const none: Prefix = { action: "none", format }`: a union
+// declared type narrows the binding by its initializer only while the initializer fits it, so the write's failure
+// widens every later use of the binding back to the declared type.
+function boundBy(write: Node | undefined): VariableDeclaration | undefined {
+  let at = write;
+  while (at !== undefined && !isVariableDeclaration(at.parent) && inLiteral(at.parent)) {
+    at = at.parent;
+  }
+  const declaration = at?.parent;
+  return at !== undefined &&
+    declaration !== undefined &&
+    isVariableDeclaration(declaration) &&
+    declaration.type !== undefined &&
+    isIdentifier(declaration.name) &&
+    declaration.initializer !== undefined &&
+    sameSpan(declaration.initializer, at)
+    ? declaration
+    : undefined;
+}
+
+// The identifiers under a node spelled `text`.
+function namesUnder(node: Node, text: string): readonly Node[] {
+  const out: Node[] = [];
+  const visit = (at: Node): void => {
+    if (isIdentifier(at) && at.text === text) {
+      out.push(at);
+    }
+    at.forEachChild(visit);
+  };
+  visit(node);
+  return out;
+}
+
+// Whether any name under a node spells the member.
+function spellsUnder(node: Node, name: string): boolean {
+  let found = false;
+  const visit = (at: Node): void => {
+    found ||= spells(at, name);
+    if (!found) {
+      at.forEachChild(visit);
+    }
+  };
+  visit(node);
+  return found;
 }
 
 // A candidate's name, and whether its delete empties its holder and every coupled copy's.
@@ -724,18 +784,26 @@ class Trials {
     }
     const written = this.#writtenMembers(outcome.added, outcome.owners);
     const deleted = items.map(({ key }) => ({ name: memberName(this.nodeOf(key)), emptied: this.#empties(key) }));
-    const errorsOf = (at: number): readonly TrialError[] =>
-      outcome.added.flatMap((error, x) =>
-        outcome.owners[x] === at
-          ? [
-              this.#error(
-                error,
-                written.some((member) => member.owner === at && member.holds(error)),
-                deleted[at] ?? NO_MEMBER,
-              ),
-            ]
-          : [],
-      );
+    const owned = items.map((_, at) =>
+      this.#cascades(
+        outcome.added.flatMap((added, x) =>
+          outcome.owners[x] === at
+            ? [
+                {
+                  added,
+                  error: this.#error(
+                    added,
+                    written.some((member) => member.owner === at && member.holds(added)),
+                    deleted[at] ?? NO_MEMBER,
+                  ),
+                },
+              ]
+            : [],
+        ),
+        deleted[at] ?? NO_MEMBER,
+      ),
+    );
+    const errorsOf = (at: number): readonly TrialError[] => owned[at] ?? [];
     const quiet = items.filter((_, at) => errorsOf(at).length === 0);
     const again = outcome.added.length > 0 && quiet.length > 0 ? new Map(this.group(quiet).map((trial, at) => [quiet[at], trial])) : null;
     return items.map((item, at) => {
@@ -939,7 +1007,7 @@ class Trials {
   // literal member that writes the deleted member; `member` is its name, and whether its delete empties its holder.
   #error({ diagnostic, pos }: AddedError, inWrite: boolean, member: DeletedMember): TrialError {
     const file = this.#relative(diagnostic);
-    const base = { code: diagnostic.code, product: productReader(file), text: firstLine(diagnostic.text) };
+    const base = { code: diagnostic.code, product: productReader(file), text: firstLine(diagnostic.text), cause: null };
     const at = `${file}:${String(this.#line(file, pos, diagnostic))}`;
     const source = this.#world.source(file);
     const named = source === undefined ? undefined : touching(source, pos);
@@ -953,6 +1021,46 @@ class Trials {
     return reader === undefined
       ? { ...base, at, kind: "binding" }
       : { ...base, at: `${file}:${String(this.#line(file, reader.getStart(source), diagnostic))}`, kind: "read" };
+  }
+
+  // A candidate's errors with each read that is a write's cascade marked: the read's site uses, by the checker's symbol, a
+  // binding whose literal initializer holds one of the candidate's writes, and names nothing that spells the member. The
+  // failed write widened the binding to its declared type, which is the only reason that site no longer fits.
+  #cascades(errors: readonly { readonly added: AddedError; readonly error: TrialError }[], member: DeletedMember): readonly TrialError[] {
+    const sourceOf = (added: AddedError): SourceFile | undefined => this.#world.source(this.#relative(added.diagnostic));
+    const bound = errors.flatMap(({ added, error }) => {
+      const source = error.kind === "write" ? sourceOf(added) : undefined;
+      const declaration = source === undefined ? undefined : boundBy(touching(source, added.pos));
+      return declaration === undefined || !isIdentifier(declaration.name) ? [] : [{ name: declaration.name, cause: error.at }];
+    });
+    if (bound.length === 0) {
+      return errors.map(({ error }) => error);
+    }
+    const uses = errors.map(({ added, error }) => {
+      const source = error.kind === "read" ? sourceOf(added) : undefined;
+      const site = source === undefined ? undefined : touching(source, added.pos);
+      if (site === undefined || (member.name !== null && spellsUnder(site, member.name))) {
+        return [];
+      }
+      return bound.flatMap(({ name }, binding) =>
+        name.getSourceFile().path === site.getSourceFile().path ? namesUnder(site, name.text).map((node) => ({ node, binding })) : [],
+      );
+    });
+    const symbols = this.#world.symbolsAt([...bound.map(({ name }) => name), ...uses.flat().map(({ node }) => node)]);
+    const keysOf = (at: number): readonly string[] => {
+      const symbol = symbols[at];
+      return symbol === undefined ? [] : declarationKeys(symbol);
+    };
+    const boundKeys = bound.map((_, at) => new Set(keysOf(at)));
+    let next = bound.length;
+    return errors.map(({ error }, x) => {
+      let cause: string | null = null;
+      for (const { binding } of uses[x] ?? []) {
+        const resolves = keysOf(next++).some((key) => boundKeys[binding]?.has(key) === true);
+        cause ??= resolves ? (bound[binding]?.cause ?? null) : null;
+      }
+      return cause === null ? error : { ...error, kind: "cascade", cause };
+    });
   }
 
   // The first use, in its own file, of an import binding the delete breaks: the one specifier the error sits on, else
@@ -1184,10 +1292,10 @@ class Trials {
   }
   /** The copies a candidate deletes with: its zod twin keys, every flow slot its value fills, at any depth, that is a
    *  member finding too, and each checked schema key whose members are all findings, with those members: a union
-   *  member's key in every arm and the schema's arm keys that check it. Each copy requires the member, so a delete that
-   *  leaves one only breaks the copy's type. */
+   *  member's key in every arm and the schema's arm keys that check it. A copy brings its own twin keys, as a member's
+   *  own does. Each copy requires the member, so a delete that leaves one only breaks the copy's type. */
   coupled(key: DeclKey): readonly DeclKey[] {
-    const out = new Set<DeclKey>(this.#twinKeys.get(key) ?? []);
+    const out = new Set<DeclKey>();
     const pending = [key];
     const take = (copy: DeclKey): void => {
       if (copy !== key && !out.has(copy)) {
@@ -1196,6 +1304,9 @@ class Trials {
       }
     };
     for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
+      for (const twin of this.#twinKeys.get(at) ?? []) {
+        take(twin);
+      }
       for (const slot of this.#findingSlots.get(at) ?? []) {
         take(slot);
       }

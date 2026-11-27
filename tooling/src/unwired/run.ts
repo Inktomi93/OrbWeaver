@@ -926,7 +926,9 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
   }
   const path = write(args.root, args.out, report);
   for (const trial of report.trials) {
-    const errors = trial.errors.map(({ at, code, kind, product }) => `${at} TS${String(code)} ${kind}${product ? "" : " outside-product"}`);
+    const errors = trial.errors.map(
+      ({ at, code, kind, product, cause }) => `${at} TS${String(code)} ${kind}${cause === null ? "" : ` of ${cause}`}${product ? "" : " outside-product"}`,
+    );
     const literal = trial.literal.map(({ at, kind, scope }) => `${at} ${kind} ${scope}`);
     const blind = trial.blind.map(({ at, shape }) => `${at} ${shape}`);
     process.stdout.write(

@@ -230,10 +230,11 @@ export const moduleFile = (key: ModuleKey): string => key.slice(MODULE_PREFIX.le
 export const isDeclKey = (key: GraphKey): key is DeclKey => !key.startsWith(MODULE_PREFIX);
 
 // Why a member is judged by nothing: `x?: never` closes a union arm against a sibling's field, a member of a type
+// literal a conditional holds against `unknown` names a type error, a member of a type
 // literal that only types a `satisfies` clause checks a value's shape, and a member keyed by a `declare const` unique
 // symbol, or a private member of a `declare class`, brands a type with a member no value has at run time. None holds
 // data.
-const SHAPE_ONLY = ["exclusion-marker", "satisfies-check", "brand-marker"] as const;
+const SHAPE_ONLY = ["exclusion-marker", "requirement-gate", "satisfies-check", "brand-marker"] as const;
 type ShapeOnly = (typeof SHAPE_ONLY)[number];
 
 /** One declaration the walk met. */
@@ -389,10 +390,42 @@ function shapeOnlyOf(node: Node): ShapeOnly | null {
   if (signatureType(node)?.kind === SyntaxKind.NeverKeyword) {
     return "exclusion-marker";
   }
+  if (isRequirementGate(node.parent)) {
+    return "requirement-gate";
+  }
   if (isPhantomKey(node)) {
     return "brand-marker";
   }
   return typesOnlyASatisfies(node) ? "satisfies-check" : null;
+}
+
+// `Check extends Pass ? unknown : { readonly missing: X }`, either way round: the literal is a requirement only a failing
+// check adds, intersected into a parameter so the call fails `tsc` and the error names the fault. Its members carry that
+// message, not data.
+function isRequirementGate(holder: Node): boolean {
+  if (!isTypeLiteralNode(holder)) {
+    return false;
+  }
+  let branch: Node = holder;
+  while (isParenthesizedTypeNode(branch.parent)) {
+    branch = branch.parent;
+  }
+  const conditional = branch.parent;
+  if (!isConditionalTypeNode(conditional)) {
+    return false;
+  }
+  const isUnknown = (type: TypeNode): boolean => unparenthesized(type).kind === SyntaxKind.UnknownKeyword;
+  return (
+    (sameNode(conditional.trueType, branch) && isUnknown(conditional.falseType)) || (sameNode(conditional.falseType, branch) && isUnknown(conditional.trueType))
+  );
+}
+
+function unparenthesized(type: TypeNode): TypeNode {
+  let at = type;
+  while (isParenthesizedTypeNode(at)) {
+    at = at.type;
+  }
+  return at;
 }
 
 // `declare class Mint { private mint(): void }`: a private member makes a type nominal, and an ambient class has no
@@ -1685,7 +1718,10 @@ class Walker {
     }
     this.#sites.stores.push(...stores);
     const [argument] = node.arguments;
-    for (const stored of [...(argument === undefined ? [] : [argument]), ...stores.map(({ value }) => value)]) {
+    // a list spread into the stored array (`values([...rows])`) is stored element by element, so its array spread fills no
+    // slot of the library's
+    const values = stores.flatMap(({ value }) => (isSpreadElement(value) ? [value, value.expression] : [value]));
+    for (const stored of [...(argument === undefined ? [] : [argument]), ...values]) {
       this.#frame.stored.add(stored);
     }
     for (const read of copiedBy(stores)) {
@@ -1944,17 +1980,27 @@ const copiedBy = (stores: readonly StoreWrite[]): readonly Node[] =>
 
 /** Whether a Drizzle write copies the name's read into a column, or a table definition holds it: the reads the walk
  *  gives no role (the header's ruling), found from the name up through its enclosing calls. A value the write stores
- *  whole (`.values(row)`) copies every member into its column, so a name inside it is copied too. */
+ *  whole (`.values(row)`) copies every member into its column, so a name inside it is copied too, and so is the array
+ *  argument that holds the stored values (`.values([...rows])`). */
 export function handedToColumn(name: Node, isTable: (node: Node) => boolean, names: LibraryNames): boolean {
   const inTable = isPropertyAccessExpression(name.parent) && sameNode(name.parent.name, name);
   for (let at = name.parent; !isSourceFile(at); at = at.parent) {
     const stores = storesAt(at, names);
-    if (copiedBy(stores).some((read) => sameNode(read, name)) || stores.some(({ value }) => storedWhole(value, name)) || (inTable && isTable(at))) {
+    if (
+      copiedBy(stores).some((read) => sameNode(read, name)) ||
+      stores.some(({ value }) => storedWhole(value, name)) ||
+      (stores.length > 0 && storesArgument(at, name)) ||
+      (inTable && isTable(at))
+    ) {
       return true;
     }
   }
   return false;
 }
+
+// The store call's own argument when it is the array literal that holds the stored values.
+const storesArgument = (store: Node, name: Node): boolean =>
+  isCallExpression(store) && isArrayLiteralExpression(name) && store.arguments.some((argument) => sameNode(argument, name));
 
 // A stored value no literal spells key by key, holding the name.
 const storedWhole = (value: Node, name: Node): boolean => !isObjectLiteralExpression(value) && value.pos <= name.pos && name.end <= value.end;

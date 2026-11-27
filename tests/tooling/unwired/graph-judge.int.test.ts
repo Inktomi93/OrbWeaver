@@ -343,6 +343,26 @@ test("a member keyed by a declared unique symbol is a brand, judged by nothing",
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-sent-only Plain.note"]);
 });
 
+// A type literal one branch of a conditional holds against an `unknown` branch is a requirement only a failing check
+// adds, as packages/kit/src/guards/index.ts `NamesEvery` spells a missing member: its members carry the compile-time
+// message, so nothing judges them. A conditional's data branch beside another data branch is judged.
+test("a member of a type that only names a type error is judged by nothing; a data branch still reports", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      [RULES]: [
+        "type Gate<Union, Items extends readonly unknown[]> = ([Exclude<Union, Items[number]>] extends [never] ? unknown : { readonly missing: Exclude<Union, Items[number]> }) &",
+        "  (number extends Items['length'] ? { readonly notALiteralTable: Items } : unknown);",
+        "export const every = <Union>() => <const Tuple extends readonly Union[]>(tuple: Tuple & Gate<Union, Tuple>): Tuple => tuple;",
+        'export const tones = every<"a" | "b">()(["a", "b"]);',
+        "export type Shown<T> = T extends string ? { readonly text: T } : { readonly count: number };",
+        'export const show = (value: Shown<string>): Shown<string> => ({ text: value.text + "" });',
+      ].join("\n"),
+    }),
+  );
+  const scan = await scanGraph(root, quiet);
+  expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-untouched Shown.count"]);
+});
+
 // A tRPC mutation whose output schema has one key answers with that key alone: its unread member acknowledges the call
 // and reports apart from the dead, through the key's `satisfies` twin too. A two-key output's unread members stay rows.
 test("a never-read one-member mutation output reports as an acknowledgement, apart from the judged rows", { timeout: 120_000 }, async ({ plantedTree }) => {

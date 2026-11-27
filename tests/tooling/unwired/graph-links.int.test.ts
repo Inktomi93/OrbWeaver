@@ -23,6 +23,26 @@ test("a member typed by another member's indexed type reads that member where it
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["IndexedPort.viaDeadIndex"]);
 });
 
+// Snap's map contract (tooling/src/snap/contract/map.ts) brands the bridge's id lists: each member holds the owner's
+// elements through `readonly (Owner["m"][number] & Brand)[]`, written out or through a generic alias whose key the
+// member binds. A read of the branded member reads the owner's; the unread branded sibling credits nothing.
+test("a member typed by a branded list of another member's elements, directly or through an alias, reads that member", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Caps { readonly sections: readonly string[]; readonly tabs: readonly string[]; readonly slots: readonly string[] }",
+      'export const caps = (): Caps => ({ sections: ["s"], tabs: ["t"], slots: ["m"] });',
+      'type Ids<Key extends "sections" | "slots", Brand extends string> = readonly (Caps[Key][number] & Brand)[];',
+      'export interface Seen { readonly sections: Ids<"sections", "S">; readonly tabs: readonly (Caps["tabs"][number] & "T")[]; readonly slots: Ids<"slots", "M"> }',
+      "export const count = (seen: Seen): number => seen.sections.length + seen.tabs.length;",
+    ]),
+  );
+  expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["Caps.slots"]);
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Seen.slots"]);
+});
+
 // A composition root builds a verb once, puts it in the service and hands it to a sibling through a parameter typed
 // by the member. The annotation alone credits nothing: a binding handed an unrelated value reads no member.
 test("a binding typed by a member reads it only when the value it holds is the member's", { timeout: 120_000 }, async ({ plantedTree }) => {

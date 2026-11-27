@@ -126,6 +126,8 @@ interface Step extends TypePair {
 }
 
 const ROOT_STEP: Step["at"] = { kind: "root", name: "" };
+const VALUE_ARM_STEP: Step["at"] = { kind: "arm", name: "value" };
+const SLOT_ARM_STEP: Step["at"] = { kind: "arm", name: "" };
 // How many of a traced walk's declarations its log line names.
 const TRACE_TOP = 10;
 
@@ -989,8 +991,9 @@ export class Flows {
   // type key never repeats, while its declarations do.
   *#operands({ slot, value, site, whole, holder }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
     const { checker } = this.#state.world;
-    // a step that keeps the value (a slot's arm) leaves it the site's own; any other step reaches a part of it
-    const own = whole === true ? ((yield* checker.getAwaitedType.gen(value)) ?? value).id : undefined;
+    // a step that keeps the value (an arm of the slot or of the value) leaves it the site's own; any other step reaches a
+    // part of it
+    const own = new Set(whole === true ? [((yield* checker.getAwaitedType.gen(value)) ?? value).id] : []);
     const seen = new Set<string>();
     const visits = new Map<string, number>();
     const out: FlowPair[] = [];
@@ -1018,8 +1021,9 @@ export class Flows {
       // member is held by something else
       const inner = yield* this.#innerOperands(a, b, heldBy(next.at.kind, holder));
       if (inner === null) {
-        out.push({ slot: a, value: b, site, whole: b.id === own });
+        out.push({ slot: a, value: b, site, whole: own.has(b.id) });
       } else {
+        keepOwn(own, b, inner);
         work.push(...this.#walked(inner, site, file));
       }
       widest = Math.max(widest, work.length);
@@ -1054,9 +1058,9 @@ export class Flows {
   // The steps one slot and value pair flows through, or null when the pair is itself a leaf.
   *#innerOperands(a: Type, b: Type, holder: readonly DeclKey[] | undefined): APIRequestGenerator<readonly Step[] | null> {
     const { checker } = this.#state.world;
-    const slotArms = yield* this.#objectArms(a, b);
-    if (slotArms !== null) {
-      return slotArms.map((arm) => ({ slot: arm, value: b, at: { kind: "arm", name: "" } }));
+    const arms = yield* this.#armSteps(a, b);
+    if (arms !== null) {
+      return arms;
     }
     if (a.isTypeReference() && b.isTypeReference() && (yield* checker.isArrayLikeType.gen(a)) && (yield* checker.isArrayLikeType.gen(b))) {
       const [elementA] = yield* checker.getTypeArguments.gen(a);
@@ -1110,6 +1114,38 @@ export class Flows {
   *#mutableArray(slot: TypeReference): APIRequestGenerator<boolean> {
     const symbol = yield* (yield* slot.getTarget.gen()).getSymbol.gen();
     return symbol?.name === MUTABLE_ARRAY && !symbol.declarations.some((handle) => this.#state.resolver.ours(handle));
+  }
+
+  // The arms a pair splits into, or null when neither side splits. A union value fills the slot arm by arm, so an arm
+  // that is a list or a generic reaches its elements and arguments (`Row[] | undefined` into `readonly Row[] | undefined`);
+  // a union slot takes a value that is no union into its object arms.
+  *#armSteps(a: Type, b: Type): APIRequestGenerator<readonly Step[] | null> {
+    if (b.isUnionType()) {
+      const steps: Step[] = [];
+      for (const arm of (yield* b.getTypes.gen()).filter((candidate) => !isPrimitive(candidate))) {
+        steps.push(...(yield* this.#slotArmsTaking(a, arm)).map((slot) => ({ slot, value: arm, at: VALUE_ARM_STEP })));
+      }
+      return steps;
+    }
+    const slotArms = yield* this.#objectArms(a, b);
+    return slotArms === null ? null : slotArms.map((arm) => ({ slot: arm, value: b, at: SLOT_ARM_STEP }));
+  }
+
+  // The object arms of a union slot one arm of a union value fills: those it is assignable to, so an iterator's yield
+  // result never lands in its return result's `any`. A slot that is no union, or no arm of which takes the value arm,
+  // is filled whole.
+  *#slotArmsTaking(slot: Type, arm: Type): APIRequestGenerator<readonly Type[]> {
+    if (!slot.isUnionType()) {
+      return [slot];
+    }
+    const { checker } = this.#state.world;
+    const taking: Type[] = [];
+    for (const slotArm of (yield* slot.getTypes.gen()).filter((candidate) => !isPrimitive(candidate))) {
+      if (yield* checker.isTypeAssignableTo.gen(arm, slotArm)) {
+        taking.push(slotArm);
+      }
+    }
+    return taking.length === 0 ? [slot] : taking;
   }
 
   // A union slot (`string | Block[]`) is filled by whichever of its object arms the value lands in; null when the slot
@@ -1598,6 +1634,15 @@ const isTraceable = (node: Node): node is Expression =>
 // The steps that keep the value itself, so the binding that holds it still holds what they reach.
 const KEEPS_VALUE: ReadonlySet<StepKind> = new Set<StepKind>(["root", "arm"]);
 const heldBy = (step: StepKind, holder: readonly DeclKey[] | undefined): readonly DeclKey[] | undefined => (KEEPS_VALUE.has(step) ? holder : undefined);
+
+// An arm of the site's own value is still that value, narrowed, so a step that keeps the value keeps it the site's own.
+function keepOwn(own: Set<number>, value: Type, steps: readonly Step[]): void {
+  for (const step of own.has(value.id) ? steps : []) {
+    if (KEEPS_VALUE.has(step.at.kind)) {
+      own.add(step.value.id);
+    }
+  }
+}
 
 // The call a value is a direct argument of, and its index.
 function callArgument(value: Expression): { readonly call: CallExpression | NewExpression; readonly index: number } | undefined {
