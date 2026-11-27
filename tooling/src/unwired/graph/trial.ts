@@ -590,6 +590,9 @@ const GROUP_CANDIDATES = 256;
 /** What each progress line of a trial group starts with, so a failure can name the group it came on. */
 export const TRIAL_GROUP = "trial group";
 
+/** What a failed run's last log line starts with: its kept trials never met the literal and blind passes. */
+export const TRIAL_NO_VERDICT = "NO VERDICT";
+
 const unresolvedTrial = (
   { bucket, finding, tsUnused }: { readonly bucket: TrialBucket; readonly finding: Finding; readonly tsUnused: boolean },
   note: string,

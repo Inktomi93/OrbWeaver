@@ -2,7 +2,7 @@
 // rules, split by the side of the tree that holds it, and the literal stage that moves a dead field row to ask only on a
 // hit that can be a read.
 
-import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { UsageError } from "@orb/tooling/floor/cli/run-tool";
@@ -85,6 +85,23 @@ test("a hit after a line or paragraph separator, an astral character and a BOM s
   expect(hits.map(({ at, kind }) => `${at} ${kind}`)).toEqual([`${file}:1 write`, `${file}:3 read`]);
   const text = world.source(file)?.text ?? "";
   expect(hits.map(({ offset }) => text.slice(offset ?? 0, (offset ?? 0) + "zqShifted".length))).toEqual(["zqShifted", "zqShifted"]);
+});
+
+// A whole-tree trial runs for hours while other agents edit the worktree. A file the program holds is searched as the
+// program read it: an edit on disk after the load neither moves a hit off its word nor adds or drops one.
+test("a file edited on disk after the program loaded is searched as the program holds it", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+  const moved = "packages/a/src/moved.ts";
+  const added = "packages/a/src/added.ts";
+  const root = await plantedTree(
+    graphTree({ [moved]: "export const bag = { zqEdited: 1 };\nexport const read = bag.zqEdited;", [added]: "export const plain = 1;" }),
+  );
+  execFixtureGit(root, ["init", "-q"]);
+  execFixtureGit(root, ["add", "-A"]);
+  using world = openGraphWorld(root);
+  writeFileSync(join(root, moved), "// a line the program never saw\n\nexport const bag = { zqEdited: 1 };\nexport const read = bag.zqEdited;");
+  writeFileSync(join(root, added), "export const plain = 1;\nexport const later = { zqEdited: 2 };");
+  const hits = searchLiterals(root, world, ["zqEdited"])?.hits.get("zqEdited") ?? [];
+  expect(hits.map(({ at, kind }) => `${at} ${kind}`)).toEqual([`${moved}:1 write`, `${moved}:2 read`]);
 });
 
 // A known site is the key of the name it was minted from: a computed name's key starts at its `[`, a private name's at
@@ -490,19 +507,6 @@ test("a name that is not one word is searched as its own text; only a name that 
     ["zqQuietRow", "dead", false],
   ]);
   expect([stage?.unsearchable, stage?.deadBefore, stage?.deadAfter]).toEqual([1, 3, 1]);
-});
-
-// The program reads each file once; a file edited before the search greps it gives lines the program never held, so
-// the search refuses rather than reading another line's text.
-test("a held file that changed on disk after the program read it is refused, naming the file", { timeout: TIMEOUT }, async ({ plantedTree }) => {
-  const file = "packages/a/src/edited.ts";
-  const root = await plantedTree(graphTree({ [file]: "export const read = (o: { n: number }): number => o.zqEdited;\n" }));
-  execFixtureGit(root, ["init", "-q"]);
-  execFixtureGit(root, ["add", "-A"]);
-  using world = openGraphWorld(root);
-  const path = join(root, file);
-  writeFileSync(path, `// a line the program never read\n${readFileSync(path, "utf8")}`);
-  expect(() => searchLiterals(root, world, ["zqEdited"])).toThrow(`${file}:2`);
 });
 
 const INPUT = "packages/a/src/input.ts";

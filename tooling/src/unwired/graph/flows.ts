@@ -1098,9 +1098,15 @@ export class Flows {
     if (counterparts !== null) {
       return counterparts;
     }
-    const [slotSignature] = yield* a.getCallSignatures.gen();
-    const [valueSignature] = yield* b.getCallSignatures.gen();
-    return slotSignature !== undefined && valueSignature !== undefined ? yield* this.#signatureOperands(slotSignature, valueSignature) : null;
+    const pairs = signaturePairs(yield* a.getCallSignatures.gen(), yield* b.getCallSignatures.gen());
+    if (pairs.length === 0) {
+      return null;
+    }
+    const steps: Step[] = [];
+    for (const [slotSignature, valueSignature] of pairs) {
+      steps.push(...(yield* this.#signatureOperands(slotSignature, valueSignature)));
+    }
+    return steps;
   }
 
   // Whether a list slot is the platform's mutable `Array`: what is pushed through it lands in the list handed in, so its
@@ -1634,6 +1640,23 @@ const isTraceable = (node: Node): node is Expression =>
 // The steps that keep the value itself, so the binding that holds it still holds what they reach.
 const KEEPS_VALUE: ReadonlySet<StepKind> = new Set<StepKind>(["root", "arm"]);
 const heldBy = (step: StepKind, holder: readonly DeclKey[] | undefined): readonly DeclKey[] | undefined => (KEEPS_VALUE.has(step) ? holder : undefined);
+
+// The slot and value call signatures that pair: an overloaded value fills a slot with as many signatures overload by
+// overload, as `createImportStandaloneLorebooks` fills its two-signature port; a value with one signature fills each
+// slot signature; any other pair of lists pairs their first signatures.
+function signaturePairs(slot: readonly Signature[], value: readonly Signature[]): readonly (readonly [Signature, Signature])[] {
+  const [first] = value;
+  if (first === undefined || slot.length === 0) {
+    return [];
+  }
+  if (slot.length === value.length) {
+    return slot.flatMap((signature, at) => {
+      const own = value[at];
+      return own === undefined ? [] : [[signature, own] as const];
+    });
+  }
+  return value.length === 1 ? slot.map((signature) => [signature, first] as const) : [[slot[0] ?? first, first] as const];
+}
 
 // An arm of the site's own value is still that value, narrowed, so a step that keeps the value keeps it the site's own.
 function keepOwn(own: Set<number>, value: Type, steps: readonly Step[]): void {

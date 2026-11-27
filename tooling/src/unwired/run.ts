@@ -55,7 +55,7 @@ import {
   verifyGraph,
 } from "./graph/scan.ts";
 import type { TrialBucket } from "./graph/trial.ts";
-import { BLIND_SHAPES, CONTROL_SIDES, TRIAL_BUCKETS, TRIAL_GROUP, TRIAL_PHASES, TRIAL_VERDICTS } from "./graph/trial.ts";
+import { BLIND_SHAPES, CONTROL_SIDES, TRIAL_BUCKETS, TRIAL_GROUP, TRIAL_NO_VERDICT, TRIAL_PHASES, TRIAL_VERDICTS } from "./graph/trial.ts";
 import { FileLedger } from "./graph/trial-ledger.ts";
 import { VERDICTS } from "./graph/verify.ts";
 import type { WorldsCheck } from "./graph/worlds-check.ts";
@@ -916,12 +916,16 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
   try {
     report = await trialGraph(args.root, { buckets: args.buckets, verdicts: args.verdicts, limit: args.limit, ledger }, tracked, timed);
   } catch (error) {
-    // The trials that landed are the run's result so far: keep them with the failure, and a rerun of this commit skips them.
+    // The trials that landed are kept with the failure, and a rerun of this commit skips them. They never met the literal
+    // and blind passes, so the file names them `unsettled`: no count of a failed run's verdicts can pass for a result.
     const note = `the trial failed at ${new Date().toISOString()}; last progress: ${seen.at(-1) ?? "none"}`;
     log(note);
     ledger.fail(`${describeThrown(error, "message")} (${note})`);
-    const partial = write(args.root, args.out, ledger.kept);
-    log(`the trial failed after ${String(ledger.kept.trials.length)} kept trials; they and the failure are in ${partial}`);
+    const { trials, failure } = ledger.kept;
+    const partial = write(args.root, args.out, { unsettled: trials, failure });
+    log(
+      `${TRIAL_NO_VERDICT}: the trial failed after ${String(trials.length)} kept trials; their compile verdicts never met the literal and blind passes; they and the failure are in ${partial}`,
+    );
     throw error;
   }
   const path = write(args.root, args.out, report);

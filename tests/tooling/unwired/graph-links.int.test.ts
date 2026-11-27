@@ -100,6 +100,32 @@ test("an overload's parameter members pair with the implementation's", { timeout
   expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["ImplProps.spare", "PublicProps.spare"]);
 });
 
+// import-write.ts `createImportStandaloneLorebooks`: an overloaded function fills a port with as many call signatures,
+// so each port signature pairs with the overload at its place, and the implementation's read of `dryRun` reads both
+// signatures' members. `spare` is written by callers and read by nobody.
+test("a port with several call signatures pairs each with the overload at its place", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface ImportBooks {",
+      "  (args: { readonly dryRun: true; readonly spare: string }): number;",
+      "  (args: { readonly dryRun: false; readonly spare: string }): string;",
+      "}",
+      "function make(): ImportBooks {",
+      "  function run(args: { readonly dryRun: true; readonly spare: string }): number;",
+      "  function run(args: { readonly dryRun: false; readonly spare: string }): string;",
+      "  function run({ dryRun }: { readonly dryRun: boolean }): number | string {",
+      '    return dryRun ? 1 : "done";',
+      "  }",
+      "  return run;",
+      "}",
+      'export const planned = make()({ dryRun: true, spare: "s" });',
+      'export const written = make()({ dryRun: false, spare: "s" });',
+    ]),
+  );
+  expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["ImportBooks.spare", "ImportBooks.spare", "make.run.spare", "make.run.spare"]);
+});
+
 test("a class member that implements an interface member supplies it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(
     plantedTree,

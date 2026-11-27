@@ -115,3 +115,20 @@ The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Hom
 | A value a function returns, or a `const` it initializes | goes where each caller hands the result, or each read of the binding takes it; a platform list method carries it to the method's result | The value trace's rules read forward (tooling/src/unwired/open-sends.ts `returnedTo`, `boundTo`; tooling/src/unwired/list-methods.ts `RESULTS`). A value that entered a callee through a parameter goes back to that call alone. A closure's return, a function handed on and a path past the depth bound are unclassified. A result every caller drops is dropped. |
 | A push into a list through an optional member, `ctx.rows?.push(row)` | writes the list the caller handed in, as a push through a required member does | tooling/src/unwired/graph/flows.ts `#mutableList`. |
 | A value inside the provider backends that no other destination takes | sent to `provider` only when the value at its site reaches a request the backends make, and received where a doc names the member; a value nested in a reaching literal takes the destination of the call the literal goes to | tooling/src/unwired/open-sends.ts `providerReach`; the graph chases each escape from the value at its site, at any depth of the flow walk (tooling/src/unwired/graph/flows.ts). |
+
+## Delete trial verdicts
+
+`pnpm unwired graph-trial` deletes each candidate in a snapshot and gives one verdict per candidate. The verdicts and their rules are in tooling/src/unwired/graph/trial.ts (`TRIAL_VERDICTS`). Only `confirmed` and `confirmed-literal` count as a proven delete. `blind` is unproven.
+
+| Verdict | What it proves | What it does not prove |
+| - | - | - |
+| `confirmed` | The delete adds no compile error, and no literal hit of the name can be a read the compiler does not see. | It does not prove that the member is unread through another type's declaration of its name. That case is `blind`. |
+| `confirmed-literal` | The delete adds no compile error. A hit of the name in product source or loaded data can be a read the compiler does not see, such as a string or JSON key. | It does not prove that the hit is a read. A person judges each listed hit. |
+| `named-only` | Every error the delete adds is at a site that only names the member: a binding, a write, a key use, a cascade or an emptied holder. No error is a read. | It does not prove that a site is dead. Each write or binding goes with the member. |
+| `blind` | The delete compiles clean or stays named-only. A product read of the name sits on another type's declaration that the holder's values can flow into with the name optional (`optional-slot`), or flow out of (`redeclared-member`) (`BLIND_SHAPES`). | It does not prove that the member is unread. A delete cannot test that read, so a `blind` row is not a confirmed delete. |
+| `refuted-references` | Find-references resolves a product read to the member, with no compile. | Nothing more is needed: the member is read. |
+| `refuted` | The delete adds an error at a product read. | It does not prove that the reader needs the member's value. A copy into a type the trial does not judge stays a read. |
+| `refuted-test-only` | The delete adds errors at reads outside the product only: a test, a type test or tooling. | It does not prove a product use. A test read never keeps a member. |
+| `unresolved` | No trial ran: the delete edit did not parse, or no declaration sits at the finding's span. | It proves nothing about the member. |
+
+A failed run gives no verdict. It exits 2 (tool-broke), and its last log line starts with `NO VERDICT`. Its output holds the kept trials as `unsettled`, because they never met the literal and blind passes.
