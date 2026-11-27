@@ -129,9 +129,9 @@ function staticProperties(checker: ts.TypeChecker, literal: ts.ObjectLiteralExpr
   return { known, open, complete };
 }
 
-function restrict(properties: StaticProperties, keys: readonly string[], extra: Readonly<Record<string, unknown>> = {}): StaticProperties {
+function restrict(properties: StaticProperties, keys: readonly string[]): StaticProperties {
   return {
-    known: { ...Object.fromEntries(Object.entries(properties.known).filter(([key]) => keys.includes(key))), ...extra },
+    known: Object.fromEntries(Object.entries(properties.known).filter(([key]) => keys.includes(key))),
     open: new Set([...properties.open].filter((key) => keys.includes(key))),
     complete: properties.complete,
   };
