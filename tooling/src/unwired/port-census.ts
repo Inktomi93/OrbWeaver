@@ -13,6 +13,7 @@ import {
   aliasOf,
   derivedMembers,
   describeForeignTypes,
+  effectiveMember,
   flowMembers,
   flowsAt,
   foreignTypes,
@@ -297,6 +298,26 @@ function joinGenericArguments(context: LinkContext, call: ts.CallExpression | ts
   });
 }
 
+// A member read handed whole into a parameter typed by a named op, as `createEmitChatChanged(deps,
+// input.publishChatChanged)` hands the bus member, makes the op and the member one concept. The member counts through
+// `Owner["m"]` as its owner, and the two join only when each type takes the other.
+function linkArgumentMembers(context: LinkContext, call: ts.CallExpression | ts.NewExpression): void {
+  const { root, checker, sources, links } = context;
+  for (const argument of call.arguments ?? []) {
+    const declaration = ts.isPropertyAccessExpression(argument) ? checker.getSymbolAtLocation(argument)?.declarations?.[0] : undefined;
+    const slot = checker.getContextualType(argument);
+    const slotKey = slot === undefined ? null : namedKey(root, slot);
+    if (declaration === undefined || slot === undefined || slotKey === null || !(ts.isPropertySignature(declaration) || ts.isMethodSignature(declaration))) {
+      continue;
+    }
+    const member = effectiveMember(sources, checker, declaration);
+    const value = checker.getTypeAtLocation(member);
+    if (checker.isTypeAssignableTo(slot, value) && checker.isTypeAssignableTo(value, slot)) {
+      links.join(slotKey, linkMember(context, member));
+    }
+  }
+}
+
 function linkMember({ root, checker, links }: LinkContext, member: PortMember): string {
   const key = keyOf(root, member);
   const alias = aliasOf(checker, member);
@@ -427,6 +448,7 @@ function collectNodeFlows(context: LinkContext, node: ts.Node, into: Collected):
   }
   if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
     joinGenericArguments(context, node);
+    linkArgumentMembers(context, node);
   }
   const flows = flowsAt(context.checker, node);
   for (const flow of flows.types) {
