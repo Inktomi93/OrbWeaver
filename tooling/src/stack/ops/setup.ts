@@ -2,7 +2,7 @@
 // lib/setup-plan.ts makes every decision; this file only reads lines, prints, and writes the file.
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { AUTH_MODE_KEY, SETUP_COMMAND, SETUP_FRIENDS_ANSWER, SHARE_MODE_REFUSAL } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, BIND_HOST_KEY, SETUP_COMMAND, SETUP_FRIENDS_ANSWER, SHARE_MODE_REFUSAL } from "@orb/contracts/identity";
 import { ALLOWED_HOSTS_KEY, machineHostNames, splitHostList } from "@orb/kit/allowed-hosts";
 import { applyEnvEdits } from "@orb/kit/env-file";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -20,7 +20,6 @@ import type {
 import { SETUP_AUDIENCES, SETUP_LOGINS } from "../contract/types.ts";
 import { parseEnvText, readEnvText } from "../lib/env-file.ts";
 import {
-  BIND_HOST_KEY,
   currentAuthMode,
   decideSetup,
   openUrls,

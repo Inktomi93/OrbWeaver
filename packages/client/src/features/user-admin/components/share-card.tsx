@@ -24,7 +24,7 @@ import { dismissLinkChange, EMPTY_SHARE_LINK_MEMORY, rememberShareLink, shareSta
 import { SHARE_OLD_LINK_LEAD, SIGN_EVERYONE_OUT_NAME, sessionsEndedText } from "../lib/user-admin-names.ts";
 import { InviteRoomPicker } from "./share-invite-picker.tsx";
 import { ShareIpCertificate } from "./share-ip-certificate.tsx";
-import type { SeatingFacts } from "./share-preconditions.tsx";
+import type { SeatingFacts, SharePreconditionsProps } from "./share-preconditions.tsx";
 import { SharePreconditions } from "./share-preconditions.tsx";
 import { ShareProse, ShareWarningText } from "./share-prose.tsx";
 
@@ -120,6 +120,13 @@ export function ShareCard(props: SeatingFacts): ReactElement {
   );
 }
 
+// The one install the in-app sign-in switch serves (D255): just-me on bare metal. The server refuses it on every other.
+function useSignInSwitch(trpc: ReturnType<typeof useTRPC>): SharePreconditionsProps["signInSwitch"] {
+  const { data: signIn } = useSuspenseQuery(trpc.share.signInMode.queryOptions());
+  const { data: viewer } = useSuspenseQuery(trpc.sessions.me.queryOptions());
+  return signIn.mode === "single-user" && signIn.install === "bare-metal" ? { handle: viewer.handle } : null;
+}
+
 function ShareCardBody({ localMultiUser, discreetLogin, onEnableSeating }: SeatingFacts): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
@@ -128,6 +135,7 @@ function ShareCardBody({ localMultiUser, discreetLogin, onEnableSeating }: Seati
     refetchInterval: (query): number | false => (query.state.data === undefined ? false : shareStatusPollMs(query.state.data)),
   });
   const authConfig = useAuthConfig().data;
+  const signInSwitch = useSignInSwitch(trpc);
   const start = useStartSharing({ trpc, invalidation });
   const stop = useStopSharing({ trpc, invalidation, failureShownInline: "the stop-sharing confirm's alert line" });
 
@@ -213,6 +221,7 @@ function ShareCardBody({ localMultiUser, discreetLogin, onEnableSeating }: Seati
             onStart={startSharing}
             starting={start.isPending}
             startRef={startRef}
+            signInSwitch={signInSwitch}
           />
         </Stack>
       ) : null}

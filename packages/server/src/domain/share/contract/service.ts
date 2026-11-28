@@ -1,7 +1,7 @@
 // domain/share — the typed surface. The owner starts, stops and reads one relay (a quick tunnel) that makes this box
 // reachable from the internet; the relay controller owns the process and the relay host it admits.
 
-import type { RequireAdmin, RequireOwner } from "@orb/contracts/admin";
+import type { RequireAdmin, RequireOwner, ServerRestartPort } from "@orb/contracts/admin";
 import type {
   AuthMode,
   AuthModeSource,
@@ -24,7 +24,8 @@ import type { AcmeIssuer, CertificateStore } from "#infra/acme";
 import type { RelayHostWriter } from "#infra/auth";
 import type { TlsTerminator, TlsTerminatorOptions } from "#infra/network";
 import type { RelayLauncher } from "#infra/relay";
-import type { EnableIpCertificateParams, ShareParams } from "./params.ts";
+import type { EditEnvFile } from "#infra/storage";
+import type { EnableIpCertificateParams, EnableSignInParams, ShareParams } from "./params.ts";
 
 /** The one relay this process runs. It admits the relay's host the moment the relay reports its URL and drops it when
  *  the relay stops or dies; a death restarts it on a bounded schedule. Nothing here is persisted: a restart ends it. */
@@ -147,11 +148,22 @@ export interface ShareServiceDeps extends ShareFacts, CertificateFacts {
   readonly requireAdmin: RequireAdmin;
   /** Where the running sign-in mode came from (`authModeSource` in `foundation/env`). */
   readonly authModeSource: AuthModeSource;
+  /** Whether the shell that started this process set `AUTH_FALLBACK=owner` (`ownerFallbackExported` in `foundation/env`):
+   *  it would outlive the sign-in switch's restart, which refuses to boot beside it. */
+  readonly ownerFallbackExported: boolean;
   readonly install: InstallKind;
   /** The live stream sockets on the box, or one user's alone when `userId` is given. */
   readonly liveSocketCount: SocketInspector["liveSocketCount"];
   readonly audit: (entry: AuditEntry, at: number) => Promise<void>;
   readonly now: Clock;
+  /** The supervised process restart the sign-in switch ends with (`entry/lifecycle.ts`). */
+  readonly serverRestart: ServerRestartPort;
+  /** Stores `password` as the owner's own credential (`admin.resetPassword`: audited, the owner's sessions revoked). */
+  readonly setOwnerPassword: (principal: Principal, password: string) => Promise<void>;
+  /** True when `password` signs the owner in through the local login's own check (`sessions.authenticate`). */
+  readonly ownerPasswordSignsIn: (principal: Principal, password: string) => Promise<boolean>;
+  /** The rewrite of the `.env` file this process loaded (`infra/storage`). */
+  readonly editEnvFile: EditEnvFile;
 }
 
 /** The DI bundle the verbs close over: the deps plus the one precondition check every start runs. */
@@ -183,6 +195,21 @@ export interface ShareService {
   readonly resumeIpCertificate: () => Promise<CertificateBootOutcome>;
   /** Owner or admin: the running sign-in mode, its source, the install shape, and the share refusal per target mode. */
   readonly signInMode: (params: ShareParams) => Promise<SignInModeView>;
+  /** Owner-only, on a single-user bare-metal install under the supervisor: stores the owner password, turns on the
+   *  seating a share needs, writes the local sign-in mode into `.env` and restarts. Resolves once the restart is asked for.
+   *  @throws a `DomainOperationError` with a {@link SIGN_IN_SWITCH_CODES} code, the weak-password code, or a
+   *  `DomainConflictError` while a switch is under way; the install then stays single-user. */
+  readonly enableSignIn: (params: EnableSignInParams) => Promise<void>;
 }
+
+/** The coded refusals and failures of {@link ShareService.enableSignIn}. */
+export const SIGN_IN_SWITCH_CODES = {
+  notSingleUser: "sign_in_not_single_user",
+  container: "sign_in_container",
+  unsupervised: "sign_in_unsupervised",
+  ownerFallbackExported: "sign_in_owner_fallback_exported",
+  passwordUnconfirmed: "sign_in_password_unconfirmed",
+  envWriteFailed: "sign_in_env_write_failed",
+} as const;
 
 export interface OwnedShareService extends ShareService, AsyncDisposable {}

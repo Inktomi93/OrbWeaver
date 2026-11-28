@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import process from "node:process";
 import type { ServerType } from "@hono/node-server";
+import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { AuthMode, Principal } from "@orb/contracts/identity";
 import { isCookieAuthMode } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
@@ -17,7 +18,6 @@ import { bootDatabaseHandle } from "@orb/db/wiring-boot";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import { RESTART_EXIT_CODE } from "@orb/kit/supervisor";
 import { formatVersionIdentity } from "@orb/kit/version-identity";
-import type { ServerRestartPort } from "#domain/admin";
 
 import { createResolveUserEnabled, createSessionsRolePolicy } from "#domain/sessions";
 import type { CertificateBootOutcome, ShareBootOutcome, ShareGraph } from "#domain/share";

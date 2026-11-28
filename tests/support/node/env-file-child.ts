@@ -4,7 +4,7 @@
 import process from "node:process";
 
 const outcome = await import("@orb/server/foundation/env").then(
-  ({ env, authModeSource }) => ({ env, authModeSource: authModeSource() }),
+  ({ env, authModeSource, ownerFallbackExported }) => ({ env, authModeSource: authModeSource(), ownerFallbackExported: ownerFallbackExported() }),
   (err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }),
 );
 process.stdout.write(JSON.stringify(outcome));

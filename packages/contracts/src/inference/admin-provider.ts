@@ -9,11 +9,21 @@ import { providerDefSchema } from "./provider-schema.ts";
 
 const def = providerDefSchema.shape;
 
+/** The longest label an admin row takes. A picker label needs tens of characters, and the bound keeps the per-code-point
+ *  separator check and the stored row small. Only the admin write takes it: a stored or shipped row parses through the
+ *  unbounded {@link providerDefSchema}, so a row already stored still loads at boot. */
+export const ADMIN_PROVIDER_LABEL_MAX_CHARS = 120;
+
+const adminLabelSchema = def.label.max(ADMIN_PROVIDER_LABEL_MAX_CHARS);
+
+/** A row as an admin create sends it: the provider row with its label bounded. */
+export const adminProviderCreateSchema = providerDefSchema.safeExtend({ label: adminLabelSchema });
+
 /** The fields an edit may change. `null` clears an optional field: `serves` back to the whole wire set, `docsUrl` and
  *  `features` away. A `features` value replaces the whole block, so an edit that drops one quirk sends the rest. The
  *  quirks name no host and move no key: every declared path is a plain path on the row's own base URL (`features.ts`). */
 export const adminProviderPatchSchema = z.strictObject({
-  label: def.label.optional(),
+  label: adminLabelSchema.optional(),
   features: def.features.unwrap().nullable().optional(),
   apis: def.apis.optional(),
   serves: def.serves.unwrap().nullable().optional(),

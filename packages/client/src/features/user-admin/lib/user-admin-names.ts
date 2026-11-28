@@ -13,6 +13,16 @@ export const SESSIONS_REVOKE_ALL_VERB = "Revoke all";
 /** The lead over the link a relay's restart left behind, which friends still hold. */
 export const SHARE_OLD_LINK_LEAD = "The link that no longer works:";
 
+/** The just-me Start sharing confirmation's title, and the sentence that says who can reach the server afterward. */
+export const SIGN_IN_SWITCH_TITLE = "Turn on sign-in and restart?";
+export const SIGN_IN_SWITCH_REACH =
+  "After the restart, friends join through the share link and each one sees a sign-in page. This machine's port stays private: nothing else on your network reaches it.";
+
+/** The line the Share card shows once the server accepted the sign-in switch and is restarting. */
+export function signInSwitchedSentence(handle: string): string {
+  return `Restarting with sign-in on. When this page reloads, sign in as ${handle} with your new password, then press Start sharing again.`;
+}
+
 /** The Share card's door that ends every other account's sessions, and its confirm. */
 export const SIGN_EVERYONE_OUT_NAME = "Sign everyone out";
 
@@ -137,7 +147,8 @@ export const ADMIN_PROVIDER_REFUSAL_TEXT = {
   idReserved: "That id is reserved for built-in and plugin providers. Pick another id.",
   gone: "That provider is gone. Close this dialog to see the current list.",
   invalid: "The chat APIs, tasks or dialect do not fit this wire.",
-  labelSeparator: "The name cannot contain the dot (·) that separates it from the server in a picker. Use another character.",
+  labelSeparator:
+    "The name cannot contain the dot (·) that separates it from the server in a picker, or a character that looks like it. Use another character.",
   baseUrlMissing: "Enter the server's base URL. A provider you sign in to with a key sends every user's key there.",
   baseUrlInvalid: "The base URL is not an http(s) URL.",
   baseUrlRefused: "The base URL is a private address this deployment does not admit.",

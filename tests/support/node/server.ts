@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { execPath } from "node:process";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import type { AuthMode, UserRole } from "@orb/contracts/identity";
-import { AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, LocalLightModelCache } from "@orb/inference";
@@ -29,7 +29,7 @@ import { announceOwnerClaim, handOffBootOwnerSweeps, prepareBootOwner, removeOwn
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
 import { OWNER_CLAIM_URL_FILE_NAME } from "@orb/server/foundation/data-layout";
 import type { Env } from "@orb/server/foundation/env/record";
-import { bindPostureInput, childEnvFrom, resolveBindPosture } from "@orb/server/foundation/env/record";
+import { bindPostureInput, childEnvFrom, exportsOwnerFallback, resolveBindPosture } from "@orb/server/foundation/env/record";
 import { createAuditWiring, createLogger, createObservabilityRings, getLog } from "@orb/server/foundation/observability";
 import { systemConnector, systemFetch } from "@orb/server/infra/network";
 import { createScopedTimers } from "@orb/server/infra/timers";
@@ -55,7 +55,7 @@ type AuthConfig = ReturnType<typeof authConfigFromEnv>;
  *  {@link EnvSeamOptions}, or `env` for a raw row. */
 export interface ServerHarnessOptions
   extends EnvSeamOptions,
-    Partial<Pick<ServicesDeps, "secretBoxKey" | "variantDir" | "holder" | "showcaseBundles" | "extractorVersions">> {
+    Partial<Pick<ServicesDeps, "secretBoxKey" | "variantDir" | "holder" | "showcaseBundles" | "extractorVersions" | "serverRestart" | "envFilePath">> {
   /** Raw values for the raw rows, parsed with the rest of the record by the production parse, so a value production
    *  refuses is refused here. */
   readonly env?: RawEnvInput;
@@ -364,6 +364,16 @@ const harnessChildEnv: ServicesDeps["childProcessEnv"] = () => childEnvFrom(inhe
 // The root's record is its whole environment, so a record that sets AUTH_MODE is the environment that supplied it.
 function authModeSourceOf(options: Pick<ServerHarnessOptions, "env">): ServicesDeps["authModeSource"] {
   return options.env?.[AUTH_MODE_KEY] === undefined ? "default" : "process-env";
+}
+
+// The root's `.env` sits in its own directory, so a sign-in switch never writes the checkout's; a test that drives the
+// switch supervises the restart.
+function processSlotsOf(
+  options: Pick<ServerHarnessOptions, "envFilePath" | "serverRestart">,
+  rootDir: string,
+  unsupervised: ServicesDeps["serverRestart"],
+): Pick<ServicesDeps, "envFilePath" | "serverRestart"> {
+  return { envFilePath: options.envFilePath ?? join(rootDir, BARE_METAL_ENV_FILE), serverRestart: options.serverRestart ?? unsupervised };
 }
 
 function refusingProviderFetch(): typeof fetch {
@@ -761,6 +771,9 @@ export async function createServerHarness(
     hostEnvAllowlist: () => ({ ...noHostEnv(), ...options.hostEnv }),
     childProcessEnv: harnessChildEnv,
     authModeSource: authModeSourceOf(options),
+    // The root's record is its whole environment and no launcher fills it, so an owner fallback there is an export.
+    ownerFallbackExported: exportsOwnerFallback(options.env ?? {}),
+    ...processSlotsOf(options, rootDir, UNSUPERVISED_RESTART),
     authConfig,
     rolePolicy,
     db: wiringDb,
@@ -780,7 +793,6 @@ export async function createServerHarness(
     sessionSecret: SESSION_SECRET,
     sessionsCrypto,
     ...dataSlots,
-    serverRestart: UNSUPERVISED_RESTART,
     share: sharing.share,
     providerSeams: providerExecutionOf(options),
     pluginExecution: { spawn: options.pluginSpawn ?? refusingPluginSpawn },

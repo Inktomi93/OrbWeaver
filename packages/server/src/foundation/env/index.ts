@@ -8,13 +8,13 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { parseEnv as parseDotenv } from "node:util";
 import type { AuthModeSource } from "@orb/contracts/identity";
-import { AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
 import { ENV_FROM_FILE_KEY, ENV_NO_FILE_KEY, ENV_NO_OVERRIDE_KEY, envFromFileKeys, envNameKey } from "@orb/kit/env-file";
 import { isSupervised } from "@orb/kit/supervisor";
 import { errnoCode } from "#primitives/errno";
 import { CONTAINER_MARKER_FILES } from "./container.ts";
 import type { Env } from "./record/index.ts";
-import { childEnvFrom, childRefusedEnvNames, parseEnv } from "./record/index.ts";
+import { childEnvFrom, childRefusedEnvNames, exportsOwnerFallback, parseEnv } from "./record/index.ts";
 
 export { resolveAllowedHosts } from "./allowed-hosts.ts";
 export { diagnosticsPostureWarnings, resolveDiagnosticsPosture } from "./diagnostics.ts";
@@ -33,8 +33,9 @@ export {
 
 // The `.env` file the loader below reads, cwd-relative — exactly the path dotenv resolved
 // (`path.resolve(process.cwd(), ".env")`), so a prod launch (`pnpm stack up prod` / `up-fg prod`, both
-// cwd = repo root via buildProdSpawnPlan) keeps finding it.
-const ENV_FILE = ".env";
+// cwd = repo root via buildProdSpawnPlan) keeps finding it. Resolved once, so the file the owner's in-app sign-in
+// switch rewrites is the one this process loaded.
+const ENV_FILE_PATH = resolve(process.cwd(), BARE_METAL_ENV_FILE);
 // A leading UTF-8 byte-order mark. parseEnv does NOT strip it (dotenv did) — see loadEnvFileWithOverride.
 const UTF8_BOM = "﻿";
 
@@ -90,7 +91,7 @@ function loadEnvFileWithOverride(override: boolean): void {
   // A missing or unreadable .env leaves the schema defaults standing; `envFileKeys` stays empty, which the
   // launch-only superRefine reads as "not declared".
   try {
-    raw = readFileSync(resolve(process.cwd(), ENV_FILE), "utf8");
+    raw = readFileSync(ENV_FILE_PATH, "utf8");
   } catch (error) {
     if (errnoCode(error) === undefined) {
       throw error;
@@ -130,6 +131,7 @@ function sourceAfterLoad(key: string): AuthModeSource {
 
 // Read once, before anything can scrub or rewrite `process.env`.
 const AUTH_MODE_SOURCE = sourceAfterLoad(AUTH_MODE_KEY);
+const OWNER_FALLBACK_EXPORTED = exportsOwnerFallback(process.env);
 
 /** This process's parsed env, read once at load. Only the composition root reads it (`createProcessSeams` hands it to
  *  every root; `entry/lifecycle.ts` reads it at boot); every other site takes the record as a dependency. */
@@ -166,9 +168,19 @@ export function hostEnvAllowlist(): Readonly<Record<string, string>> {
   return Object.fromEntries(Object.entries(processEnvSnapshot()).flatMap(([key, value]) => (value === undefined ? [] : [[key, value] as const])));
 }
 
+/** The absolute path of the `.env` file this process loaded, or would have loaded had it existed. */
+export function envFilePath(): string {
+  return ENV_FILE_PATH;
+}
+
 /** Where this process's `AUTH_MODE` came from, fixed at load. Only the source travels; the value is the record's. */
 export function authModeSource(): AuthModeSource {
   return AUTH_MODE_SOURCE;
+}
+
+/** Whether this process's environment sets `AUTH_FALLBACK=owner` beyond the launcher's single-user fill, fixed at load. */
+export function ownerFallbackExported(): boolean {
+  return OWNER_FALLBACK_EXPORTED;
 }
 
 /** Was this process started by the launcher that respawns it on the restart exit code (`@orb/kit/supervisor`)? The

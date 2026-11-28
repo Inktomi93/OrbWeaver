@@ -82,6 +82,8 @@ const TEST_IDS = {
   adminSessionsDialog: "admin-sessions-dialog",
   adminResetPasswordDialog: "admin-reset-password-dialog",
   adminResetPasswordSubmit: "admin-reset-password-submit",
+  shareSignInSwitchDialog: "share-sign-in-switch-dialog",
+  shareSignInSwitchSubmit: "share-sign-in-switch-submit",
   // The About section (owner ask 2026-09-18) — the build identity a bug report quotes, its copy affordance,
   // and the manual update check's verdict slot.
   aboutSection: "about-section",
