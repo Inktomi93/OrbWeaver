@@ -1,7 +1,7 @@
 ---
 kind: work
 status: doing
-updated: 2026-11-27
+updated: 2026-11-28
 priority: P3
 area: chat
 lane: wt/agent-ad0816928eb62737d
@@ -20,7 +20,7 @@ Unbuilt members keep dead branches alive, and a restated tuple drifts from its h
 
 ## Done when
 
-The unbuilt members and their branches are deleted, the turn.ts comment is fixed, auth-routes and the two tests import their tuples from the home, ADR 0123 names the current partition, the fold derives its order from EVIDENCE_TIERS, and the affected suites and typecheck worlds pass.
+The unbuilt members and their branches are deleted, the turn.ts comment is fixed, auth-routes imports its tuple from the home, ADR 0123 names the current partition, the fold derives its order from EVIDENCE_TIERS, and the affected suites and typecheck worlds pass; MUTATING_METHODS keeps its two test spellings because every production CSRF gate is inline per route and no honest production reader exists for the tuple.
 
 ## Evidence
 
