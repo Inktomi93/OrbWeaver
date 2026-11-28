@@ -8,7 +8,7 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, makePluginBundle } from "@orb/testkit/node/composed";
+import { createServerHarness, makePluginBundle, seedCallerInvite } from "@orb/testkit/node/composed";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import {
   ACCEPT_HANDOFF_NAME,
@@ -44,7 +44,7 @@ interface InboxScenario {
   readonly caller: Caller;
   readonly reader: Awaited<ReturnType<ServerTestHarness["actor"]>>;
   readonly inbox: Awaited<ReturnType<Caller["notifications"]["list"]>>;
-  readonly invited: Awaited<ReturnType<Caller["invites"]["createInvite"]>>;
+  readonly invited: Awaited<ReturnType<typeof seedCallerInvite>>;
   readonly invitedRoom: Room;
   readonly handedRoom: Room;
 }
@@ -57,12 +57,12 @@ async function seedInbox(root: ServerTestHarness, appearance: AppearanceSettings
   const caller = await root.internalCallerFor(reader.id);
   await caller.settings.updateUserSettingsSection({ section: "appearance", patch: appearance });
   const invitedRoom = (await owner.chat.startChat({ characterIds: [], title: "An invitation to the observatory", opening: "none" })).chat;
-  const invited = await owner.invites.createInvite({ chatId: invitedRoom.id, input: { invitedHandle: reader.handle } });
+  const invited = await seedCallerInvite(owner, { chatId: invitedRoom.id, input: { invitedHandle: reader.handle } });
   const handedRoom = (await owner.chat.startChat({ characterIds: [], title: "A room with a pending host decision", opening: "none" })).chat;
-  const handoffInvite = await owner.invites.createInvite({ chatId: handedRoom.id, input: { invitedHandle: reader.handle } });
-  await caller.invites.acceptInvite({ inviteId: handoffInvite.invite.id });
+  const handoffInvite = await seedCallerInvite(owner, { chatId: handedRoom.id, input: { invitedHandle: reader.handle } });
+  await caller.invites.acceptInvite({ inviteId: handoffInvite.inviteId });
   for (const item of (await caller.notifications.list({})).items) {
-    if (item.payload.type === "invite" && item.payload.inviteId === handoffInvite.invite.id) {
+    if (item.payload.type === "invite" && item.payload.inviteId === handoffInvite.inviteId) {
       await caller.notifications.dismiss({ notificationId: item.id });
     }
   }
@@ -97,10 +97,10 @@ async function seedInbox(root: ServerTestHarness, appearance: AppearanceSettings
     await caller.plugin.reportUiCrash({ pluginId: crashed.id, surfaceId: "observatory", reason: "Scripted external UI realm termination" });
   }
   const kickedRoom = (await owner.chat.startChat({ characterIds: [], title: "A room the reader leaves", opening: "none" })).chat;
-  const kickInvite = await owner.invites.createInvite({ chatId: kickedRoom.id, input: { invitedHandle: reader.handle } });
-  await caller.invites.acceptInvite({ inviteId: kickInvite.invite.id });
+  const kickInvite = await seedCallerInvite(owner, { chatId: kickedRoom.id, input: { invitedHandle: reader.handle } });
+  await caller.invites.acceptInvite({ inviteId: kickInvite.inviteId });
   for (const item of (await caller.notifications.list({})).items) {
-    if (item.payload.type === "invite" && item.payload.inviteId === kickInvite.invite.id) {
+    if (item.payload.type === "invite" && item.payload.inviteId === kickInvite.inviteId) {
       await caller.notifications.dismiss({ notificationId: item.id });
     }
   }
@@ -204,7 +204,7 @@ for (const regime of REGIMES) {
       const decline = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(DECLINE_INVITATION_NAME_LEAD)} `, "u") });
       await decline.click();
       await expect(decline).toHaveCount(0);
-      expect((await owner.invites.listInvites({ chatId: invitedRoom.id })).find((row) => row.id === invited.invite.id)?.remainingUses).toBe(1);
+      expect((await owner.invites.listInvites({ chatId: invitedRoom.id })).find((row) => row.id === invited.inviteId)?.remainingUses).toBe(1);
       const review = page.getByRole("button", { name: REVIEW_PLUGIN_CONSENT_NAME, exact: true });
       await review.click();
       expect(await caller.plugin.list()).toEqual(pluginsBefore);

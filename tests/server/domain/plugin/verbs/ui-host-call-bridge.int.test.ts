@@ -10,7 +10,7 @@ import type { PluginId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, makePluginBundle, seedCorpusActors } from "@orb/testkit/node/composed";
+import { createServerHarness, makePluginBundle, seedChatInvite, seedCorpusActors } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
 const SECRET = "the keeper's hidden truth";
@@ -49,8 +49,8 @@ async function room(root: ServerTestHarness): Promise<{
   const before = await root.services.chat.commitMessage({ principal: host, chatId, content: "Before the member arrived." });
   // The member's floor is inclusive: the last line committed before the invite is the first line they may read.
   await root.services.chat.commitMessage({ principal: host, chatId, content: "The member is invited." });
-  const invitation = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   await root.services.chat.setMemberHistoryVisibility({ principal: host, chatId, userId: member.userId, visibility: "from-join" });
   const after = await root.services.chat.commitMessage({
     principal: host,

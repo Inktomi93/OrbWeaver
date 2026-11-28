@@ -56,10 +56,8 @@ export class BudgetValidationError extends DomainOperationError {
 /** A rule id names no row the caller may act on — collapses "no such rule" and "not a present member of
  *  its chat" into ONE leak-free answer (the chat-membership precedent). */
 export class RuleNotFoundError extends DomainNotFoundError {
-  public readonly ruleId: AutomationRuleId;
   constructor(ruleId: AutomationRuleId) {
     super({ kind: "automation_rule", id: ruleId });
-    this.ruleId = ruleId;
     this.name = this.constructor.name;
   }
 }
@@ -69,10 +67,8 @@ export class RuleNotFoundError extends DomainNotFoundError {
  *  TTL-swept · voided by a host handoff or a rule disable · raised in a chat this caller is not a present
  *  member of. A host learning WHICH of those it was buys nothing and a non-member must learn nothing. */
 export class SuggestionNotFoundError extends DomainNotFoundError {
-  public readonly suggestionId: AutomationSuggestionId;
   constructor(suggestionId: AutomationSuggestionId) {
     super({ kind: "automation_suggestion", id: suggestionId });
-    this.suggestionId = suggestionId;
     this.name = this.constructor.name;
   }
 }
@@ -91,10 +87,8 @@ export class SuggestionRefusedError extends DomainOperationError {
  *  present member of — a leak-free not-found (a non-member never learns a foreign chat exists; the
  *  member-but-not-host case is a KNOWN existence and propagates `can()`'s DomainForbiddenError instead). */
 export class AutomationChatNotFoundError extends DomainNotFoundError {
-  public readonly chatId: ChatId;
   constructor(chatId: ChatId) {
     super({ kind: "chat", id: chatId });
-    this.chatId = chatId;
     this.name = this.constructor.name;
   }
 }

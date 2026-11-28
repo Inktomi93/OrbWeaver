@@ -64,6 +64,13 @@ export function openPluginsName(pluginName: string): string {
   return `Open Plugins, ${pluginName}`;
 }
 
+/** The lead of a notice's Open chat name, before the row's own copy. */
+export const OPEN_CHAT_NAME_LEAD = "Open the chat:";
+
+export function openChatName(rowCopy: string): string {
+  return `${OPEN_CHAT_NAME_LEAD} ${rowCopy}`;
+}
+
 /** The lead of every row's Dismiss name, before the row's own copy. */
 export const DISMISS_NAME_LEAD = "Dismiss:";
 

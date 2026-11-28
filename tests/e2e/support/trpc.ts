@@ -11,7 +11,6 @@ import type {
   ActorRefInput,
   DistributiveOmit,
   GroupConfigInput,
-  GuidedSteerInput,
   NewConnection,
   PresetParams,
   ProcedureAt,
@@ -61,7 +60,7 @@ const DEBUG_TOKEN = DEV_TARGET_ALLOWED ? (process.env[DEBUG_TOKEN_ENV] ?? E2E_DE
 
 const debugHeaders = (): Record<string, string> => ({ "x-debug-token": DEBUG_TOKEN });
 
-export type { ActorRefInput, GroupConfigInput, GuidedSteerInput, NewConnection, PresetParams, TrackerDefInput, TrpcInput } from "@orb/testkit/browser/spec";
+export type { ActorRefInput, GroupConfigInput, NewConnection, PresetParams, TrackerDefInput, TrpcInput } from "@orb/testkit/browser/spec";
 
 /** The first batch entry's `result.data`, or `undefined` when that entry carries an error or no result. tRPC
  *  publishes no schema for the envelope, so it stays raw and only the envelope's own fields are read. */
@@ -502,25 +501,7 @@ export async function speakerSequence(chatId: ChatId): Promise<readonly (string 
 }
 
 // ── GUIDED-GENERATIONS support (guided-generations.spec.ts). Every guided leg's ground truth is SERVER
-// canon, read through these — the DOM is only ever the second witness (behavior + data-flow, never layout).
-// `previewAssembly` is the honest pre-turn instrument for "the steer shaped the assembly": it routes a
-// `guided` steer through the SAME gather→build a real turn gets and returns the assembled prompt + trace,
-// so the steer text is assertable BEFORE (and without) any generation (the read verb's integration test is the domain
-// twin of this). ──
-
-/** Build the assembled prompt for a hypothetical turn, optionally with a guided steer routed through the
- *  SAME gather→build a real turn runs (`chat.previewAssembly` — host-only; single-user AUTH_MODE is host).
- *  The pre-turn "did the steer shape the assembly" instrument (no generation, nothing persists). */
-export function previewAssembly(chatId: ChatId, guided?: GuidedSteerInput): Promise<TrpcClientOutput<"chat.previewAssembly">> {
-  return trpc.chat.previewAssembly.query({ chatId, timeZone: UTC_TIME_ZONE, ...(guided === undefined ? {} : { guided }) });
-}
-
-/** The whole assembled prompt text (static + dynamic + every in-chat injection's content) as ONE string —
- *  the steer can land in the dynamic suffix OR an in-chat injection depending on the preset's placement, so
- *  a containment assertion over the union is the placement-agnostic instrument. */
-export function assembledPromptText(preview: TrpcClientOutput<"chat.previewAssembly">): string {
-  return [preview.prompt.static, preview.prompt.dynamic, ...preview.prompt.afterHistory.map((i) => i.content)].join("\n");
-}
+// canon, read through these — the DOM is only ever the second witness (behavior + data-flow, never layout). ──
 
 /** One canon message by id (undefined if absent) — the per-slot instrument for the variant/continuation
  *  legs (a rewrite grows THIS slot's `variantCount`; a continue flips THIS slot's `hasContinuation`/content). */
@@ -698,11 +679,10 @@ export function editMessage(chatId: ChatId, messageId: MessageId, content: strin
  *  capture), not the model's answer. The gameSteer injects as a depth-0 SYSTEM injection into the assembled
  *  HISTORY, so it lands in the vLLM `messages` array — NOT the previewAssembly prefix fields (which is why the
  *  wire capture, not previewAssembly, is the honest instrument for the steer's live-state resolution). */
-export function sendGameSteerTurn(chatId: ChatId, kind: NonNullable<NonNullable<TrpcInput<"chat.send">["guided"]>["gameSteer"]>): Promise<unknown> {
-  return trpc.chat.send.mutate({
+export function sendGameSteerTurn(chatId: ChatId, kind: NonNullable<NonNullable<TrpcInput<"chat.generate">["guided"]>["gameSteer"]>): Promise<unknown> {
+  return trpc.chat.generate.mutate({
     chatId,
     timeZone: UTC_TIME_ZONE,
-    content: "Continue.",
     guided: { action: "response", gameSteer: kind },
   });
 }

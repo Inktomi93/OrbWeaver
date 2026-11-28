@@ -30,7 +30,6 @@ import {
   distillStatsSchema,
   duplicateCharacterPairSchema,
   duplicateChatPairSchema,
-  duplicateRelationSchema,
   forgottenGemSchema,
   homeViewSchema,
   imageDuplicatePairSchema,
@@ -73,40 +72,10 @@ export const discoveryRouter = t.router({
 
   duplicateCharacters: authedProcedure
     .output(z.array(duplicateCharacterPairSchema))
-    .input(
-      z
-        .strictObject({
-          limit: z.int().positive().max(DISCOVERY_LIST_MAX_LIMIT).optional(),
-          minScore: z.number().optional(),
-        })
-        .optional(),
-    )
-    .query(({ ctx, input }) =>
-      ctx.services.discovery.duplicateCharacters(ctx.auth.userId, {
-        ...(input?.limit !== undefined ? { limit: input.limit } : {}),
-        ...(input?.minScore !== undefined ? { minScore: input.minScore } : {}),
-      }),
-    ),
+    .query(({ ctx }) => ctx.services.discovery.duplicateCharacters(ctx.auth.userId)),
 
   // chat near-dup arm: the owner's near-duplicate CHAT pairs (Jaccard + fork relation). Self-scoped.
-  duplicateChats: authedProcedure
-    .output(z.array(duplicateChatPairSchema))
-    .input(
-      z
-        .strictObject({
-          limit: z.int().positive().max(DISCOVERY_LIST_MAX_LIMIT).optional(),
-          minScore: z.number().optional(),
-          relation: duplicateRelationSchema.optional(),
-        })
-        .optional(),
-    )
-    .query(({ ctx, input }) =>
-      ctx.services.discovery.duplicateChats(ctx.auth.userId, {
-        ...(input?.limit !== undefined ? { limit: input.limit } : {}),
-        ...(input?.minScore !== undefined ? { minScore: input.minScore } : {}),
-        ...(input?.relation !== undefined ? { relation: input.relation } : {}),
-      }),
-    ),
+  duplicateChats: authedProcedure.output(z.array(duplicateChatPairSchema)).query(({ ctx }) => ctx.services.discovery.duplicateChats(ctx.auth.userId)),
 
   // distill read-half: the owner's filterable distilled catalog (CONTENT-only). `ownerId` is the
   // resolved principal (no caller-supplied owner). The filter is validated + narrowed here.
@@ -195,18 +164,12 @@ export const discoveryRouter = t.router({
 
   // economics-composed insights (the stats↔discovery seam Tier 3). Owner = resolved principal;
   // the economics arrive via the injected stats op (discovery reads no raw messages economics).
-  forgottenGems: authedProcedure
-    .output(z.array(forgottenGemSchema))
-    .input(z.strictObject({ limit: z.int().positive().max(DISCOVERY_LIST_MAX_LIMIT).optional() }).optional())
-    .query(({ ctx, input }) => ctx.services.discovery.forgottenGems(ctx.auth.userId, input?.limit)),
+  forgottenGems: authedProcedure.output(z.array(forgottenGemSchema)).query(({ ctx }) => ctx.services.discovery.forgottenGems(ctx.auth.userId)),
 
   modelRouting: authedProcedure.output(z.array(modelRoutingRowSchema)).query(({ ctx }) => ctx.services.discovery.modelRouting(ctx.auth.userId)),
 
   // image analytics (avatar-lens reads). Owner = resolved principal.
-  imageDuplicates: authedProcedure
-    .output(z.array(imageDuplicatePairSchema))
-    .input(z.strictObject({ threshold: z.number().optional() }).optional())
-    .query(({ ctx, input }) => ctx.services.discovery.imageDuplicates(ctx.auth.userId, input?.threshold)),
+  imageDuplicates: authedProcedure.output(z.array(imageDuplicatePairSchema)).query(({ ctx }) => ctx.services.discovery.imageDuplicates(ctx.auth.userId)),
 
   visualArchetypes: authedProcedure
     .output(z.array(visualArchetypeSchema))
@@ -271,22 +234,7 @@ export const discoveryRouter = t.router({
     .query(({ ctx, input, signal }) => ctx.services.discovery.characterDossier(ctx.auth.userId, input.characterId, procedureSignal(signal))),
 
   // cooccurrence reads (owner-scoped). The heavy recompute is the `compute-cooccurrence` workload.
-  topKeywords: authedProcedure
-    .output(z.array(keywordCountSchema))
-    .input(
-      z
-        .strictObject({
-          limit: z.int().positive().max(DISCOVERY_LIST_MAX_LIMIT).optional(),
-          minCount: z.int().positive().optional(),
-        })
-        .optional(),
-    )
-    .query(({ ctx, input }) =>
-      ctx.services.discovery.topKeywords(ctx.auth.userId, {
-        ...(input?.limit !== undefined ? { limit: input.limit } : {}),
-        ...(input?.minCount !== undefined ? { minCount: input.minCount } : {}),
-      }),
-    ),
+  topKeywords: authedProcedure.output(z.array(keywordCountSchema)).query(({ ctx }) => ctx.services.discovery.topKeywords(ctx.auth.userId)),
 
   cooccurringKeywords: authedProcedure
     .output(z.array(keywordCountSchema))

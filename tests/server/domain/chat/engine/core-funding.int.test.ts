@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/chat/engine/engine.ts
 // The real member author and frozen host connection remain distinct from retained canon accounting.
 import { expect, test } from "@orb/testkit/node";
-import { connectDevice } from "@orb/testkit/node/composed";
+import { connectDevice, seedChatInvite } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { coreFrame, coreHttpRoom, coreSse } from "./core-physical.ts";
 
@@ -14,8 +14,8 @@ test("a real member's send credits the retained host cohort and speaker, never t
       ]),
   ]);
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const hostBinding = (await h.root.services.connection.listBindings({ signal: new AbortController().signal, principal: h.owner })).find(
     (binding) => binding.task === "chat",
   )?.binding;

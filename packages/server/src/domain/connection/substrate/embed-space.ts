@@ -6,7 +6,6 @@
 // A task the principal has no binding for resolves to `null` — "no space": gaining a space from it asks the stored
 // target whether anything moved, falling back to it moves nothing.
 
-import type { EmbedMoveRefusal } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type { EmbedTargetRefusal, RoutableTask, UserConnection } from "@orb/contracts/inference";
 import { EMBED_SPACE_FIELDS, servesImageVectors } from "@orb/contracts/inference";
@@ -115,7 +114,7 @@ export async function settleEmbedSpace(
   if (!spacesMayMoveTarget(args.before, args.after)) {
     return;
   }
-  let refused: EmbedMoveRefusal | null;
+  let refused: EmbedTargetRefusal | null;
   try {
     refused = await ctx.syncEmbedTargets(args.ownerId);
   } catch (error) {

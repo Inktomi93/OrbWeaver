@@ -188,13 +188,19 @@ const ingestSummary: WorkloadResultRenderer<"databank-ingest"> = (result) =>
 const scoreSweepSummary: WorkloadResultRenderer<"refine-score-sweep"> = (result) =>
   summarize([count(result.scanned, "card"), tally(result.scored, "scored"), tallyIfAny(result.skipped, "skipped"), tallyIfAny(result.failed, "failed")]);
 
-/** Imported token settlement: distinguish exact recovery from honest estimates and CAS skips. */
+/** The token backfill's counts of variants it left alone because an earlier pass had already settled them. */
+export const TOKEN_BACKFILL_ALREADY_MEASURED_LABEL = "already measured";
+export const TOKEN_BACKFILL_ALREADY_ESTIMATED_LABEL = "already estimated";
+
+/** Imported token settlement: distinguish exact recovery from honest estimates and CAS skips, and name what an earlier pass had already settled. */
 const tokenUsageBackfillSummary: WorkloadResultRenderer<"import-token-usage-backfill"> = (result) =>
   summarize([
     count(result.scanned, "variant"),
     countIfAny(result.exactRecovered, "exact count recovered", "exact counts recovered"),
     countIfAny(result.legacyPromoted, "legacy count marked measured", "legacy counts marked measured"),
     tallyIfAny(result.estimated, "estimated"),
+    tallyIfAny(result.alreadyMeasured, TOKEN_BACKFILL_ALREADY_MEASURED_LABEL),
+    tallyIfAny(result.alreadyEstimated, TOKEN_BACKFILL_ALREADY_ESTIMATED_LABEL),
     tallyIfAny(result.compareAndSetSkipped, "changed concurrently"),
     result.dryRun ? "dry run: nothing written" : null,
   ]);

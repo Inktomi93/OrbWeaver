@@ -26,6 +26,7 @@ import {
   createServerHarness,
   freshHeldDb,
   refuseWrites,
+  seedChatInvite,
   seedCorpusActors,
   seedRecallRoom,
 } from "@orb/testkit/node/composed";
@@ -282,8 +283,8 @@ test("checkpoint writes and restores retain actual host and game authority witho
   const params = { principal: scene.owner, chatId: scene.chatId };
   const checkpoint = await seedRpgCheckpointRows(root, { ...params, label: "Host bookmark" });
   const member = await root.principalFor(scene.secondUserId);
-  const invitation = await root.services.chat.createInvite({ ...params, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { ...params, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const stranger = await root.principalFor((await root.actor({ role: "admin" })).id);
   const before = await capturedRows(root, scene.game.id, scene.chatId);
   await expect(root.services.rpg.createCheckpoint({ ...params, principal: member, label: "Member bookmark" })).rejects.toBeInstanceOf(DomainForbiddenError);

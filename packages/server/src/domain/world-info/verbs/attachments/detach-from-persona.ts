@@ -30,7 +30,7 @@ export function createDetachFromPersona(ctx: WorldInfoContext): WorldInfoService
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     fanReach();
   };
 }

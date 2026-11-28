@@ -20,6 +20,7 @@ import {
   captureCookieAuth,
   createCorpusHarness,
   createCorpusProviderExecution,
+  seedChatInvite,
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import type { PlainContentNoticeStory } from "./_plain-content-notice-stories.tsx";
@@ -183,12 +184,12 @@ test("a member sees the same narrator card tier, and is told to ask the host, wi
   const owner = await root.internalCallerFor(root.ownerId);
   const member = await root.internalCallerFor(memberId);
   const room = await narratorRoom(root, owner);
-  const invite = await root.services.chat.createInvite({
+  const invite = await seedChatInvite(root, {
     principal: await root.principalFor(root.ownerId),
     chatId: room.chatId,
     input: { invitedHandle: (await root.principalFor(memberId)).handle },
   });
-  await root.services.chat.acceptInvite({ principal: await root.principalFor(memberId), inviteId: invite.invite.id });
+  await root.services.chat.acceptInvite({ principal: await root.principalFor(memberId), inviteId: invite.inviteId });
 
   await setSteps(owner, room, "trusted", "trusted");
   await serveRoom(page, root, member, memberId);

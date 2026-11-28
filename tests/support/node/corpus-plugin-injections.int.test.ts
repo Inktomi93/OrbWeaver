@@ -15,6 +15,7 @@ import { seedCorpusActors } from "./corpus-actors.ts";
 import { captureCorpusPluginHost } from "./corpus-plugin-host.ts";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_STRUCTURED_REPLIES, CORPUS_TEXT_MODEL, createCorpusProviderExecution } from "./corpus-provider.ts";
 import { seedCorpusLibraries } from "./corpus-seed.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import { makePluginBundle } from "./factories/plugin.ts";
 import { seedCharacterRows, seedInstalledPluginRows, seedPluginGrantRows } from "./factories/rows.ts";
 import { expect, test } from "./fixtures.ts";
@@ -106,16 +107,20 @@ test("native plugin values render once in authored injections without re-expandi
   );
   const turnPreset = await caller.preset.create({ name: "Injection turns", kind: "custom", config: makePromptConfig({ params: { maxOutputTokens: 64 } }) });
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
-  const send = (principal: typeof actors.owner, personaId: typeof library.persona.id): ReturnType<typeof root.services.chat.send> =>
-    root.services.chat.send({
-      principal,
+  // The host's steered reply rides `generate`, the door the composer's wand uses.
+  const steer = (): ReturnType<typeof root.services.chat.generate> =>
+    root.services.chat.generate({
+      principal: actors.owner,
       chatId,
-      personaId,
-      content: "Consume authored native injections.",
       timeZone: UTC_TIME_ZONE,
       guided: { action: "response", input: "Prepared steer {{incvar::steerEscape}}" },
     });
-  const owned = await appendedBy(bodies, () => send(actors.owner, library.persona.id));
+  // A message is stamped with the sender's seat persona, so the seat is set first.
+  const send = async (principal: typeof actors.owner, personaId: typeof library.persona.id): ReturnType<typeof root.services.chat.send> => {
+    await root.services.persona.setActivePersona({ principal, chatId, personaId });
+    return await root.services.chat.send({ principal, chatId, content: "Consume authored native injections.", timeZone: UTC_TIME_ZONE });
+  };
+  const owned = await appendedBy(bodies, steer);
   expect(owned.outcome.aborted).toBe(false);
   const ownerWire = owned.newest;
   for (const position of CHAT_INJECTION_POSITIONS) {
@@ -138,8 +143,8 @@ test("native plugin values render once in authored injections without re-expandi
   await expect(other.chat.setChatInjection({ chatId, position: "in_chat", role: "system", depth: 0, content: "Foreign replacement" })).rejects.toMatchObject({
     code: "NOT_FOUND",
   });
-  const invite = await root.services.chat.createInvite({ principal: actors.owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: actors.owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const persona = await root.services.persona.create({
     principal: member,
     input: createPersonaSchema.parse({ name: "Native member persona", description: "Member identity witness." }),

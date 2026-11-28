@@ -59,7 +59,7 @@ async function disabledHostRoom(options: AuthModeRootOptions = {}): Promise<Disa
   const playerPrincipal = await root.principalFor(player.userId);
   const room = (await seedChat(root, { principal: hostPrincipal, characterIds: [] })).view.chat.id;
   const invite = await seedChatInvite(root, { principal: hostPrincipal, chatId: room, input: { invitedHandle: player.handle } });
-  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.inviteId });
   await root.services.admin.setEnabled({ principal: admin, userId: host.userId, enabled: false });
   const lifetime = construction.move();
   return { root, room, player, playerPrincipal, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };

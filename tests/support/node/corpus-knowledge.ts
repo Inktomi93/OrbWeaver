@@ -21,15 +21,25 @@ import type { ServerTestHarness } from "./server.ts";
 
 type CorpusCaller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
+// Memory digests every block but the newest messages. The funding scenes leave two digest blocks and two harbor scenes in a
+// third; the harbor scenes that follow close a fourth, so the default keyword floor sees one pair held by two digests.
+const HARBOR_SCENES = DEFAULT_MEMORY_DEFAULTS.blockSize * 3;
+const FOURTH_BLOCK_LAST_SCENE = DEFAULT_MEMORY_DEFAULTS.blockSize + 1;
+
 /** Physical model prose only; the real memory parser and discovery math own every derived field. */
 export function corpusKnowledgeText(requestBody: string): string {
   if (requestBody.includes(THEME_NAME_KEYWORDS_LEAD)) {
     return "Orbital ledger";
   }
   if (requestBody.includes(SUMMARIZE_TRANSCRIPT_MARKER)) {
-    return requestBody.includes("Funding memory scene 0:")
-      ? summaryReply({ anchor: "The orbital loom", facts: "The keeper preserves the ledger beside the loom.", keywords: ["loom", "orbit"] })
-      : summaryReply({ anchor: "The harbor witness", facts: "The keeper finds the missing tool beside the harbor.", keywords: ["harbor", "tool"] });
+    if (requestBody.includes("Funding memory scene 0:")) {
+      return summaryReply({ anchor: "The orbital loom", facts: "The keeper preserves the ledger beside the loom.", keywords: ["loom", "orbit"] });
+    }
+    // The default keyword floor needs a pair held by two digests, and the hub cut drops a keyword held by over half of them.
+    if (requestBody.includes(`Harbor witness scene ${FOURTH_BLOCK_LAST_SCENE}:`)) {
+      return summaryReply({ anchor: "The dock witness", facts: "The keeper counts the cargo beside the dock.", keywords: ["dock", "cargo"] });
+    }
+    return summaryReply({ anchor: "The harbor witness", facts: "The keeper finds the missing tool beside the harbor.", keywords: ["harbor", "tool"] });
   }
   return "The keeper preserves the ledger and remembers its witnesses.";
 }
@@ -53,7 +63,6 @@ interface CapturedKnowledgeReads {
   readonly routing: Awaited<ReturnType<CorpusCaller["discovery"]["modelRouting"]>>;
   readonly swipes: Awaited<ReturnType<CorpusCaller["discovery"]["swipeHotspots"]>>;
   readonly topKeywords: Awaited<ReturnType<CorpusCaller["discovery"]["topKeywords"]>>;
-  readonly defaultTopKeywords: Awaited<ReturnType<CorpusCaller["discovery"]["topKeywords"]>>;
   readonly themeDrift: Awaited<ReturnType<CorpusCaller["discovery"]["themeDrift"]>>;
   readonly themeDetails: readonly Awaited<ReturnType<CorpusCaller["discovery"]["themeDetail"]>>[];
   readonly cooccurring: readonly Awaited<ReturnType<CorpusCaller["discovery"]["cooccurringKeywords"]>>[];
@@ -96,7 +105,7 @@ export async function seedCorpusKnowledge(root: ServerTestHarness, recall: Seede
     }),
   });
   const history: Awaited<ReturnType<CorpusCaller["chat"]["commitMessage"]>>[] = [];
-  for (let scene = 0; scene < DEFAULT_MEMORY_DEFAULTS.blockSize; scene += 1) {
+  for (let scene = 0; scene < HARBOR_SCENES; scene += 1) {
     history.push(
       await caller.chat.commitMessage({
         chatId: recall.chatId,
@@ -105,7 +114,8 @@ export async function seedCorpusKnowledge(root: ServerTestHarness, recall: Seede
       }),
     );
   }
-  const fork = await caller.chat.forkChat({ chatId: recall.chatId, title: "Ledger fork" });
+  const fork = await caller.chat.forkChat({ chatId: recall.chatId });
+  await caller.chat.updateTitle({ chatId: fork.chat.id, title: "Ledger fork" });
   const indexJobs = await settleCorpusWorkloads(root, caller, [
     await caller.workloads.start({ input: { kind: "index", params: { source: "text" } }, mode: "singular" }),
   ]);
@@ -147,8 +157,7 @@ export async function seedCorpusKnowledge(root: ServerTestHarness, recall: Seede
     gems: await caller.discovery.forgottenGems(),
     routing: await caller.discovery.modelRouting(),
     swipes: await caller.discovery.swipeHotspots({ chatId: recall.chatId }),
-    topKeywords: await caller.discovery.topKeywords({ minCount: 1 }),
-    defaultTopKeywords: await caller.discovery.topKeywords(),
+    topKeywords: await caller.discovery.topKeywords(),
     themeDrift: await caller.discovery.themeDrift(),
     themeDetails: await Promise.all(
       [...home.sceneThemes, ...home.arcThemes].map(({ clusterIdx, level }) => caller.discovery.themeDetail({ clusterIdx, level })),

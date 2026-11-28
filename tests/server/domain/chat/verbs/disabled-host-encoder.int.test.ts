@@ -18,6 +18,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   readRoomCanon,
+  seedChatInvite,
   seedCorpusActors,
   seedGlobalRegexScript,
   seedRecallRoom,
@@ -65,8 +66,8 @@ async function disabledHostRoom(): Promise<DisabledHostRoom> {
   const hostCaller = await root.internalCallerFor(host.userId);
   const member = await root.principalFor((await root.actor()).id);
   const chatId = await seedRecallRoom(hostCaller);
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const lore = await root.services.databank.createFromText({
     signal: new AbortController().signal,
     principal: host,

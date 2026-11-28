@@ -61,7 +61,7 @@ async function reapOrphan(
     return "unmoved";
   }
   const error: WorkloadError = { message };
-  emitEvent({ type: "failed", workloadId: args.id, kind: args.kind, at: args.now, error });
+  emitEvent({ type: "failed", workloadId: args.id, at: args.now, error });
   return "reaped";
 }
 
@@ -74,7 +74,7 @@ async function cancelOrphan(
   if (!(await markTerminal(db, { id: args.id, status: "cancelled", now: args.now }))) {
     return "unmoved";
   }
-  emitEvent({ type: "cancelled", workloadId: args.id, kind: args.kind, at: args.now });
+  emitEvent({ type: "cancelled", workloadId: args.id, at: args.now });
   return "cancelled";
 }
 
@@ -89,7 +89,7 @@ async function requeueOrphan(
   if (!(await requeueInFlight(db, { id: args.id, now: args.now }))) {
     return "unmoved";
   }
-  emitEvent({ type: "status", workloadId: args.id, kind: args.kind, at: args.now, status: "queued" });
+  emitEvent({ type: "status", workloadId: args.id, at: args.now });
   return "requeued";
 }
 

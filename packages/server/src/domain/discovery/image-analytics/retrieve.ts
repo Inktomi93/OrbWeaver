@@ -30,7 +30,7 @@ import { readOwnedCardFacets } from "../persistence/summary-reads.ts";
 import { kmeans } from "../substrate/kmeans.ts";
 import { pairsAboveThreshold } from "../substrate/pair-cosine.ts";
 
-const DEFAULT_IMAGE_DUP_THRESHOLD = 0.92;
+const IMAGE_DUP_THRESHOLD = 0.92;
 const DEFAULT_VISUAL_K = 8;
 const VISUAL_SEED = 1;
 
@@ -51,12 +51,12 @@ function groupByModel<T extends { readonly model: string; readonly generationId:
 
 export function createImageAnalyticsRetrieve(ctx: DiscoveryContext): Pick<DiscoveryService, "imageDuplicates" | "visualArchetypes"> {
   return {
-    imageDuplicates: (userId, threshold) => imageDuplicates(ctx.db, userId, threshold),
+    imageDuplicates: (userId) => imageDuplicates(ctx.db, userId),
     visualArchetypes: (userId, k) => visualArchetypes(ctx.db, userId, k),
   };
 }
 
-async function imageDuplicates(db: Db, ownerId: UserId, threshold = DEFAULT_IMAGE_DUP_THRESHOLD): Promise<ImageDuplicatePair[]> {
+async function imageDuplicates(db: Db, ownerId: UserId): Promise<ImageDuplicatePair[]> {
   const avatars = await readOwnedAvatarVectors(db, ownerId);
   const out: ImageDuplicatePair[] = [];
   for (const [, group] of groupByModel(avatars)) {
@@ -67,7 +67,7 @@ async function imageDuplicates(db: Db, ownerId: UserId, threshold = DEFAULT_IMAG
     for (const pair of pairsAboveThreshold(
       group.map((r) => r.embedding),
       hubs,
-      threshold,
+      IMAGE_DUP_THRESHOLD,
     )) {
       const a = group[pair.i];
       const b = group[pair.j];

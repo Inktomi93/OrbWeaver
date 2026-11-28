@@ -99,7 +99,6 @@ async function storeCardText(ctx: EmbeddingsContext, p: CardTextStoreParams, gen
       model: p.model,
       generationId: generation.id,
       generationEpoch: generation.epoch,
-      generationVia: generation.via,
     };
   }
   const seeded = seedFor(ctx, { hash, kind: "card-text", generation });
@@ -121,7 +120,6 @@ async function storeCardText(ctx: EmbeddingsContext, p: CardTextStoreParams, gen
     model: embedded.model,
     generationId: generation.id,
     generationEpoch: generation.epoch,
-    generationVia: generation.via,
   };
 }
 
@@ -164,7 +162,6 @@ async function storeImage(ctx: EmbeddingsContext, p: ImageRawStoreParams | Image
       model: p.model,
       generationId: generation.id,
       generationEpoch: generation.epoch,
-      generationVia: generation.via,
     };
   }
   // Skip-don't-write on an empty caption (the summarizer returned nothing): content_hash covers bytes only,
@@ -176,7 +173,6 @@ async function storeImage(ctx: EmbeddingsContext, p: ImageRawStoreParams | Image
       model: p.model,
       generationId: generation.id,
       generationEpoch: generation.epoch,
-      generationVia: generation.via,
     };
   }
   // Captioned images permit same-encoder text fallback when the backend cannot fuse the pair.
@@ -216,7 +212,6 @@ async function storeImage(ctx: EmbeddingsContext, p: ImageRawStoreParams | Image
     model: embedded.model,
     generationId: generation.id,
     generationEpoch: generation.epoch,
-    generationVia: generation.via,
   };
 }
 
@@ -238,7 +233,6 @@ async function storeDigest(ctx: EmbeddingsContext, p: DigestStoreParams): Promis
       model: p.model,
       generationId: generation.id,
       generationEpoch: generation.epoch,
-      generationVia: generation.via,
     };
   }
   const embedded = await generation.connection.embed(p.text, { signal: p.signal });
@@ -269,7 +263,6 @@ async function storeDigest(ctx: EmbeddingsContext, p: DigestStoreParams): Promis
     model: embedded.model,
     generationId: generation.id,
     generationEpoch: generation.epoch,
-    generationVia: generation.via,
   };
 }
 
@@ -285,7 +278,6 @@ async function storeChunk(ctx: EmbeddingsContext, p: DocumentChunkStoreParams): 
       model: p.model,
       generationId: generation.id,
       generationEpoch: generation.epoch,
-      generationVia: generation.via,
     };
   }
   const embedded = await generation.connection.embed(p.content, { signal: p.signal });
@@ -310,7 +302,6 @@ async function storeChunk(ctx: EmbeddingsContext, p: DocumentChunkStoreParams): 
     model: embedded.model,
     generationId: generation.id,
     generationEpoch: generation.epoch,
-    generationVia: generation.via,
   };
 }
 

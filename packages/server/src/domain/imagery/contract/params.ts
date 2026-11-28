@@ -36,7 +36,7 @@ export interface ExtractPromptParams {
 
 /** The edit source (doc 01 §3.2): an OWNED asset (owner-gated by `readAsset`) or uploaded bytes the transport
  *  already size-capped — never a URL (the SSRF surface, doc 04 §7; v1 has no need). */
-export type EditImageSource = { readonly assetId: AssetId } | { readonly bytes: Uint8Array; readonly mime: string };
+export type EditImageSource = { readonly assetId: AssetId } | { readonly bytes: Uint8Array };
 
 /** `editImage` — explicit edit of an existing owned image (doc 02 §4). `instruction` is the edit prompt used
  *  VERBATIM (no template, no extraction — an edit instruction is not keyword soup); `chatId` is provenance
@@ -49,7 +49,7 @@ export interface EditImageParams {
   readonly signal: AbortSignal;
   readonly instruction: string;
   /** Inpaint region — transparent = editable. Dropped-with-warning by a wire without a mask channel (doc 03 §2.3). */
-  readonly mask?: { readonly bytes: Uint8Array; readonly mime: string } | undefined;
+  readonly mask?: { readonly bytes: Uint8Array } | undefined;
   readonly n?: number | undefined;
   /** Owned pictures the edit keeps the look of (the character's avatar, a gallery picture), each read through the
    *  owner-gated `readAsset` like the source. At most `IMAGE_EDIT_REFERENCES_MAX`; the wire enforces it. */

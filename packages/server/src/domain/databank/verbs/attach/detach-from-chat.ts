@@ -21,6 +21,6 @@ export function createDetachFromChat(ctx: DatabankContext): DatabankService["det
     // Both planes, the same pair `attach-to-chat` states in full: the host's own bank on the user bus, the
     // room's rack on the chat bus. Removing a document from a room is as member-visible as adding one.
     ctx.emitRoomDatabankChanged(chatId);
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
   };
 }

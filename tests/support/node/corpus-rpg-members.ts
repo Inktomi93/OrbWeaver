@@ -152,11 +152,12 @@ export async function seedCorpusRpgMembers(root: ServerTestHarness, source: Recu
   );
   const sheetRefusal = await captureRefusal(root.services.rpg.patchSheet({ principal: member, chatId, actorRef, patch: { level: 99 } }));
   const resyncRefusal = await captureRefusal(root.services.rpg.resyncFromStory({ signal: new AbortController().signal, principal: member, chatId }));
-  const forkRefusal = await captureRefusal(root.services.chat.forkChat({ principal: member, chatId, title: "Refused member observatory fork" }));
+  const forkRefusal = await captureRefusal(root.services.chat.forkChat({ principal: member, chatId }));
   const fullRefusal = await captureRefusal(root.services.rpg.createGame({ principal, chatId, mode: "full" }));
   const detachRefusal = await captureRefusal(root.services.rpg.detachDanglingPointer({ principal, chatId }));
   const beforeFork = await captureRpgRows(root.db, source.game.id);
-  const fork = await caller.chat.forkChat({ chatId, title: "Host observatory fork" });
+  const fork = await caller.chat.forkChat({ chatId });
+  await caller.chat.updateTitle({ chatId: fork.chat.id, title: "Host observatory fork" });
   const forkGame = await caller.rpg.getGame({ chatId: fork.chat.id });
   const forkRows = await captureRpgRows(root.db, forkGame.id);
   const forkTracker = await caller.rpg.getTrackerView({ chatId: fork.chat.id });

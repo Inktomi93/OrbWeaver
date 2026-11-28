@@ -116,7 +116,7 @@ async function applyEdit(
     },
     at,
   );
-  ctx.emitUserEvent(ownerId, { type: "charactersChanged", characterId });
+  ctx.emitUserEvent(ownerId, { type: "charactersChanged" });
 }
 
 /** Resolve a `kind:"external"` carried background on the incoming edit into an owned `kind:"asset"` source

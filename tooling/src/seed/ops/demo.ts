@@ -225,8 +225,13 @@ export async function seedDemoContent(deps: SeedDemoDeps): Promise<SeedDemoResul
         patch: { talkativeness: FIRST_SEAT_TALKATIVENESS },
       });
     }
-    const invite = await services.chat.createInvite({ principal: owner, chatId: group.chat.id, input: { invitedHandle: second.handle } });
-    await services.chat.acceptInvite({ principal: second, inviteId: invite.invite.id });
+    await services.chat.createInvite({ principal: owner, chatId: group.chat.id, input: { invitedHandle: second.handle } });
+    // The mint returns only the link token; the room is new, so its one listed invite is the one just minted.
+    const [invite] = await services.chat.listInvites({ principal: owner, chatId: group.chat.id });
+    if (invite === undefined) {
+      throw new Error("the seeded group chat listed no invite after the mint");
+    }
+    await services.chat.acceptInvite({ principal: second, inviteId: invite.id });
     groupTurn = await runTurn(
       () => services.chat.send({ principal: owner, chatId: groupChatId, content: "Everyone here? Let's plan the next splice." }),
       "group",

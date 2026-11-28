@@ -102,11 +102,6 @@ export type ListCharacterIds = (ownerId?: UserId | null) => Promise<readonly Cha
 /** Enumerate image asset ids; `ownerId` scopes to one owner, omitted/null = all owners. */
 export type ListImageAssetIds = (ownerId?: UserId | null) => Promise<readonly AssetId[]>;
 
-/** A target move refused before it purged anything: the new encoder does not make the width its connection states, did
- *  not answer the probe that would tell, or refused the row's key. The connection domain undoes its write and raises
- *  the typed error that carries {@link EmbedTargetRefusal}, which is this refusal without the task it names. */
-export type EmbedMoveRefusal = EmbedTargetRefusal & { readonly task: EmbeddingTask };
-
 /** rows deleted by the reindex-shrink prune (shrunk tail + retired-space rows). */
 export interface PruneDocumentChunksResult {
   readonly rowsDeleted: number;
@@ -130,7 +125,7 @@ export type CountDocumentChunksOp = (params: CountDocumentChunksParams) => Promi
 export type CountDocumentChunksByOwnerOp = (params: OwnerChunkCountsParams) => Promise<ReadonlyMap<DocumentId, number>>;
 
 /** Bring the owner's stored targets in line with what their vector bindings resolve to now. */
-export type SyncTargetGenerationsOp = (ownerId: UserId) => Promise<EmbedMoveRefusal | null>;
+export type SyncTargetGenerationsOp = (ownerId: UserId) => Promise<EmbedTargetRefusal | null>;
 
 /** Prove the prospective move without publishing a target or writing the proposed connection. The proof resolves the
  *  proposed encoder, so it takes the caller's `Signal`. */

@@ -33,7 +33,7 @@ import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { ConfirmDialog, DestructiveAction, FormDialog } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { testId } from "#lib";
+import { testId, timeLib } from "#lib";
 import { useClearRevokedCredential, useMarkRevokedByUser, useRemoveCredential, useReplaceCredential } from "../hooks/use-connections-mutations.ts";
 import { keyRowSubtitle, reuseSentence } from "../lib/credential-key-model.ts";
 import {
@@ -76,7 +76,7 @@ export function CredentialKeyRow({ credential, usedBy, providerLabel, trpc, inva
   const revoked = credential.revokedAt !== null;
   const label = credential.label ?? "default";
   const subject = keySubjectName(providerLabel, label);
-  const subtitle = keyRowSubtitle(credential, usedBy);
+  const subtitle = keyRowSubtitle(credential, usedBy, timeLib);
 
   const replaceTrigger = (
     <Button

@@ -30,7 +30,9 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   makeAssetBytes,
+  seedCallerInvite,
   seedChat,
+  seedChatInvite,
   seedCorpusActors,
   seedMessage,
 } from "@orb/testkit/node/composed";
@@ -132,8 +134,8 @@ test("quiet extraction sends only the caller's visible scene through the host's 
   await hostCaller.chat.commitMessage({ chatId: chat.id, content: prejoinText, timeZone: UTC_TIME_ZONE });
   // Admission records the current canon head, so keep a public row at that boundary.
   await hostCaller.chat.commitMessage({ chatId: chat.id, content: "A public join boundary.", timeZone: UTC_TIME_ZONE });
-  const invite = await hostCaller.invites.createInvite({ chatId: chat.id, input: { invitedHandle: member.handle } });
-  await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+  const invite = await seedCallerInvite(hostCaller, { chatId: chat.id, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
   await hostCaller.invites.setMemberHistoryVisibility({ chatId: chat.id, userId: member.userId, visibility: "from-join" });
   await hostCaller.chat.commitMessage({ chatId: chat.id, content: `${visibleText} <lie truth="${hiddenText}"/>`, timeZone: UTC_TIME_ZONE });
   await root.settleBackground();
@@ -212,8 +214,8 @@ test("a member's picture request spends neither the Utility nor the image connec
     input: createCharacterSchema.parse({ handle: "disabled-host-subject", name: "Ledger keeper", description: "A host-owned scene subject." }),
   });
   const room = (await root.services.chat.startChat({ principal: host, characterIds: [subject.id], opening: "none" })).chat.id;
-  const invite = await root.services.chat.createInvite({ principal: host, chatId: room, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId: room, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   await root.services.chat.commitMessage({ principal: host, chatId: room, content: "The keeper lights the ledger lamps.", timeZone: UTC_TIME_ZONE });
   await root.settleBackground();
   const extract = (): ReturnType<typeof root.services.imagery.extractPrompt> =>

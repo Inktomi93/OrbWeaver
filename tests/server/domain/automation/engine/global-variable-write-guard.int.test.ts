@@ -121,5 +121,6 @@ test.for(KEYED)("a rule whose $name holds a NUL is refused at authoring; the sam
 
   await expect(create(`${KEY}${NUL}tail`)).rejects.toMatchObject({ code: ruleRefusalReason("bad_action") });
   expect(await root.services.automation.listRules({ principal: room.owner, chatId: room.chatId })).toEqual([]);
-  await expect(create(KEY)).resolves.toMatchObject({ chatId: room.chatId });
+  await create(KEY);
+  expect(await root.services.automation.listRules({ principal: room.owner, chatId: room.chatId })).toHaveLength(1);
 });

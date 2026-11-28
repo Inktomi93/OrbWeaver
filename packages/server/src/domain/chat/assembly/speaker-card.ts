@@ -54,7 +54,7 @@ function shapeContextForMultiVoice(ctx: AssembleContext, characters: readonly As
   return {
     ...ctx,
     character: active,
-    speaker: { kind: "multi-voice", members, active },
+    speaker: { kind: "multi-voice", members },
     coSpeakers: characters.slice(1),
   };
 }
@@ -94,7 +94,7 @@ function shapeContextForSingle(
     return {
       ...ctx,
       character: primary,
-      speaker: { kind: "roster", members: [...characters], active: primary },
+      speaker: { kind: "roster", members: [...characters] },
       coSpeakers: characters.slice(1),
     };
   }
@@ -102,7 +102,7 @@ function shapeContextForSingle(
   return {
     ...ctx,
     character: active,
-    speaker: { kind: "single", character: active },
+    speaker: { kind: "single" },
     coSpeakers: [],
   };
 }
@@ -119,7 +119,7 @@ export function voiceContextForSpeaker(
     return shapeContextForSpeaker(ctx, speaker);
   }
   const active = characters[speakerIndex(speakerRefs, speaker.ref)] ?? ctx.character;
-  return { ...ctx, character: active, speaker: { kind: "single", character: active }, coSpeakers: [] };
+  return { ...ctx, character: active, speaker: { kind: "single" }, coSpeakers: [] };
 }
 
 /** The speaker cue a turn carries when its round sent none (a single-speaker round, a regenerate): emitted exactly

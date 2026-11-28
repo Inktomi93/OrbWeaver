@@ -8,8 +8,8 @@ import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PromptConfig, PromptSection } from "@orb/contracts/preset";
 import { DEFAULT_GUIDED_ACTIONS, DEFAULT_PROMPT_CONFIG, promptSectionIdSchema, TEMPLATE_DEFS } from "@orb/contracts/preset";
 import type { IanaTimeZone } from "@orb/kit/time";
-import { parseIanaTimeZone } from "@orb/kit/time";
-import { nonEmpty, present } from "@orb/testkit/iso";
+import { parseIanaTimeZone, UTC_TIME_ZONE } from "@orb/kit/time";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, readRoomCanon } from "@orb/testkit/node/composed";
@@ -294,22 +294,18 @@ test("the preview reads the clock in the viewer's zone, the zone the next turn r
   expect(clockLine(await newestWire(h, () => send(h, zone)))).toBe(viewer);
 });
 
-test("a guided steer previews through the same assembly the guided turn sends, and a plain preview carries none of it", async () => {
+test("a guided steer rides the generate door's wire, and a preview carries none of it", async () => {
   const steer = "Make the keeper answer in verse.";
   await using h = await textRoom(["ok"]);
-  const guided = { action: "response", input: steer } as const;
-  const steered = await preview(h, { guided });
-  expect(steered.trace.guidedInstructionIncluded).toBe(true);
-  const instruction = steered.prompt.afterHistory.find(({ content }) => content.includes(steer))?.content;
-  expect(instruction).toBeDefined();
-
   const plain = await preview(h);
   expect(plain.trace.guidedInstructionIncluded).toBe(false);
   expect(JSON.stringify(plain.prompt)).not.toContain(steer);
 
-  const { outcome, newest } = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on.", guided }));
+  const { outcome, newest } = await wireOf(h, () =>
+    h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, guided: { action: "response", input: steer }, timeZone: UTC_TIME_ZONE }),
+  );
   expect(outcome.aborted).toBe(false);
-  expect(wireText(newest)).toContain(present(instruction));
+  expect(wireText(newest)).toContain(steer);
 });
 
 test("the preview binds {{user}} to the host's own persona or the room's anchor, never a member's, as the turn does", async () => {

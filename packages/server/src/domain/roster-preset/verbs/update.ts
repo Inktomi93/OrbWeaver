@@ -47,7 +47,7 @@ export function createUpdate(ctx: RosterPresetContext): RosterPresetService["upd
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "rosterPresetsChanged", rosterPresetId: presetId });
+    ctx.emitUserEvent(ownerId, { type: "rosterPresetsChanged" });
     return loadView(ctx, ownerId, presetId);
   };
 }

@@ -25,8 +25,6 @@ import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 // The edit instruction cap mirrors the generation prompt cap (the verbatim edit
 // instruction rides the same 2000-char ceiling as a resolved prompt).
 const MAX_INSTRUCTION_CHARS = 2000;
-const MIN_IMAGE_COUNT = 1;
-const MAX_IMAGE_COUNT = 4;
 
 // The extraction modes (`free` has nothing to extract); derived from the contract
 // tuple via `.exclude`, never re-spelled (Spine-TypeScript-and-Patterns §7.5).
@@ -43,7 +41,6 @@ export const imageryRouter = t.router({
       z.strictObject({
         sourceAssetId: assetIdSchema,
         instruction: z.string().trim().min(1).max(MAX_INSTRUCTION_CHARS),
-        n: z.int().min(MIN_IMAGE_COUNT).max(MAX_IMAGE_COUNT).optional(),
         chatId: typeIdSchema(ID_PREFIX.chat).optional(),
         referenceAssetIds: z.array(assetIdSchema).max(IMAGE_EDIT_REFERENCES_MAX).optional(),
       }),
@@ -55,7 +52,6 @@ export const imageryRouter = t.router({
         source: { assetId: input.sourceAssetId },
         instruction: input.instruction,
         ...(input.referenceAssetIds === undefined ? {} : { referenceAssetIds: input.referenceAssetIds }),
-        ...(input.n === undefined ? {} : { n: input.n }),
         ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
       }),
     ),

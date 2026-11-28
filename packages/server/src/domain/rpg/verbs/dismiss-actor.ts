@@ -51,7 +51,7 @@ export function createDismissActor(ctx: RpgContext): Pick<RpgService, "dismissAc
 
     // A dismissal is a snapshot write: the whole panel re-resolves (§4.9) — the participants, the scene npcs, and
     // every projection that read the departed row.
-    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId, snapshotId: written.snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId });
     return { ok: true };
   }
   return { dismissActor };

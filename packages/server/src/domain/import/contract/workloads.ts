@@ -78,7 +78,7 @@ export interface ImportWorkloadDeps extends ImportTokenUsageBackfillDeps {
   /** The folder-upload variant: a staged directory tree walked through the SAME entity routing. */
   readonly runStagedDirImport: (args: { stagedPath: string; digest: string; ownerId: UserId; signal: AbortSignal }) => Promise<BundleImportWorkloadResult>;
   /** System planner maintenance, once after a completed bulk import, never per entity. */
-  readonly refreshPlannerStats: (args: { readonly ownerId: UserId }) => Promise<void>;
+  readonly refreshPlannerStats: () => Promise<void>;
   /** Fan the "your library changed" user-bus events (`charactersChanged` + `chatsChanged`) to the target
    *  owner ONCE at the end of a run that wrote canon. A background import runs off-request, so the
    *  import UI's own completion invalidation may never fire (the section was navigated away from) — and the

@@ -160,7 +160,6 @@ export interface ImageryContext {
     /** Funds the caption and supplies its sampling preset. */
     readonly runAs: Principal;
     readonly bytes: Uint8Array;
-    readonly mime: string;
     readonly instruction: string;
     readonly signal: AbortSignal;
   }) => Promise<{ readonly text: string; readonly costUsd: number | null }>;

@@ -26,7 +26,7 @@ interface SdkCapture {
 interface CorpusSdkSessions extends SdkActor {
   readonly alternateConnection: Awaited<ReturnType<typeof seedUserConnectionRows>>;
   readonly room: Awaited<ReturnType<Caller["chat"]["startChat"]>>;
-  readonly source: Awaited<ReturnType<ServerTestHarness["app"]["chatRpgOps"]["postNarratorMessage"]>>;
+  readonly source: Awaited<ReturnType<Caller["chat"]["listMessages"]>>["messages"][number];
   readonly empty: SdkCapture & { readonly room: CorpusSdkSessions["room"] };
   readonly seeded: SdkCapture;
   readonly reused: SdkCapture;
@@ -100,7 +100,11 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
 
   const room = await caller.chat.startChat({ characterIds: [], opening: "none" });
   const opening = await caller.chat.commitMessage({ chatId: room.chat.id, content: "The original SDK ledger begins.", timeZone: UTC_TIME_ZONE });
-  const source = await root.app.chatRpgOps.postNarratorMessage(room.chat.id, "The original SDK branch is recorded.");
+  await root.app.chatRpgOps.postNarratorMessage(room.chat.id, "The original SDK branch is recorded.");
+  const source = (await caller.chat.listMessages({ chatId: room.chat.id })).messages.find(({ content }) => content === "The original SDK branch is recorded.");
+  if (source === undefined) {
+    throw new Error("the narrator post did not land in canon");
+  }
   await caller.chat.commitMessage({ chatId: room.chat.id, content: CORPUS_SDK_QUERY, timeZone: UTC_TIME_ZONE });
   const seeded = { result: await runCanon(room.chat.id), rows: await captured(room.chat.id) };
   const reused = {
@@ -118,14 +122,14 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
   const rewound = { result: await runCanon(room.chat.id), rows: await captured(room.chat.id) };
   await caller.chat.editMessage({
     chatId: room.chat.id,
-    messageId: source.messageId,
+    messageId: source.id,
     content: "The alternative SDK branch is recorded.",
     timeZone: UTC_TIME_ZONE,
   });
   const branched = { result: await runCanon(room.chat.id), rows: await captured(room.chat.id) };
   await caller.chat.editMessage({
     chatId: room.chat.id,
-    messageId: source.messageId,
+    messageId: source.id,
     content: "The original SDK branch is recorded.",
     timeZone: UTC_TIME_ZONE,
   });

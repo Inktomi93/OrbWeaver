@@ -37,14 +37,12 @@ function variantCostSamples(ownerId: UserId, row: Pick<typeof messageVariants.$i
 
 /** Fold only observed prices while retaining monetary-basis compatibility at the selected-record grain. */
 export function createSelectedCostAccumulator(ownerId: UserId): SelectedCostAccumulator {
-  const characters = new Map<CharacterId, SelectedCostSamples>();
   const models = new Map<string, SelectedCostSamples>();
   return {
-    maps: { characters, models },
+    maps: { models },
     append: (rows): void => {
       for (const row of rows) {
         const samples = variantCostSamples(ownerId, row);
-        addCostSamples(characters, row.characterId, samples);
         if (row.model !== null) {
           addCostSamples(models, modelCostKey(row.characterId, row.model, row.provider), samples);
         }

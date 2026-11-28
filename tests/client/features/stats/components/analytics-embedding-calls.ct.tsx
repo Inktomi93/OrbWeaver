@@ -1,6 +1,6 @@
 // @subject packages/client/src/features/stats/components/analytics-models-tab.tsx
 // The Insights Models tab lists the owner's recent paid embedding calls, newest first, each naming the model that served
-// it, its task, and its connection. The calls are the corpus root's own embedding_calls history, read through production.
+// it, its task, its connection, its provider and the kinds of input it carried. The calls are the corpus root's own embedding_calls history, read through production.
 
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { modelDisplayName } from "@orb/kit/model-name";
@@ -56,4 +56,7 @@ test("the Models tab lists the newest embedding calls with the model that served
   await expect(first).toHaveAttribute("data-task", newest.task);
   await expect(first).toContainText(modelDisplayName(newest.servedModel ?? newest.model));
   await expect(first).toContainText(label);
+  // The row also says which provider served it and what kind of inputs it carried.
+  await expect(first).toContainText(newest.provider);
+  await expect(first).toContainText(`(${newest.inputModalities.join(", ")})`);
 });

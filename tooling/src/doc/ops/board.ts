@@ -1,13 +1,13 @@
 // The read verbs over the items: `overview` (the column view, every state named with its count so an
-// empty column is a fact and not an omission), `overview --by-challenge` (the same live items grouped by
-// challenge rank, every rank named with its count) and `drift` (the orchestrator nag over resolved git
-// facts, the plans' lifecycle included).
+// empty column is a fact and not an omission), `overview --by <field>` (the same live items grouped by one
+// field, every group named with its count), `search` (the filter's items as lines or JSON) and `drift` (the
+// orchestrator nag over resolved git facts, the plans' lifecycle included).
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
-import type { ChallengeRank, DriftFacts, OverviewFilter, PlanState, WorkItem } from "../contract/types.ts";
+import type { ChallengeRank, DriftFacts, OverviewFilter, OverviewGroup, PlanState, WorkItem } from "../contract/types.ts";
 import { CHALLENGE_RANKS, PLAN_KIND } from "../contract/vocab.ts";
 import { closesTrailer, driftLines, planWakeConditions, wakeConditions } from "../lib/drift.ts";
 import { splitDocument } from "../lib/frontmatter-write.ts";
-import { planSlugOf } from "../lib/indexes.ts";
+import { parseRank, planSlugOf } from "../lib/indexes.ts";
 import { basenameOf, padId } from "../lib/names.ts";
 import { templateItemFlags } from "../lib/templates.ts";
 import { loadItems } from "./items.ts";
@@ -37,19 +37,33 @@ function ordered(items: readonly WorkItem[]): readonly WorkItem[] {
   });
 }
 
-const UNFILTERED: OverviewFilter = { states: [], area: null, plan: null, challenges: [] };
+const UNFILTERED: OverviewFilter = { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null };
 
 function namedStates(filter: OverviewFilter): readonly WorkItem["state"][] {
   return filter.states.length === 0 ? STATES : STATES.filter((state) => filter.states.some((named) => named === state));
 }
 
-/** The items the area, plan and rank filters keep; the state filter picks the columns. */
-function filtered(items: readonly WorkItem[], filter: OverviewFilter): readonly WorkItem[] {
+/** Whether the item's file holds every word of `text`, in any letter case. */
+function holdsText(item: WorkItem, text: string, repoRoot: string): boolean {
+  const source = readDoc(item.path, repoRoot).source.toLowerCase();
+  return text
+    .toLowerCase()
+    .split(/\s+/u)
+    .filter((word) => word !== "")
+    .every((word) => source.includes(word));
+}
+
+/** The items every field filter keeps; the state filter picks the columns. */
+function filtered(items: readonly WorkItem[], filter: OverviewFilter, repoRoot: string): readonly WorkItem[] {
   return items.filter(
     (item) =>
       (filter.area === null || item.area === filter.area) &&
       (filter.plan === null || item.plan === filter.plan) &&
-      (filter.challenges.length === 0 || filter.challenges.some((rank) => rank === item.challenge)),
+      (filter.lane === null || item.lane === filter.lane) &&
+      (filter.priority === null || item.priority === filter.priority) &&
+      (filter.kind === null || item.kind === filter.kind) &&
+      (filter.challenges.length === 0 || filter.challenges.some((rank) => rank === item.challenge)) &&
+      (filter.text === null || holdsText(item, filter.text, repoRoot)),
   );
 }
 
@@ -57,9 +71,9 @@ function itemLine(item: WorkItem, extra: string): string {
   return `  ${padId(item.id)} [${item.priority ?? "triage"}] ${item.title}${item.plan === null ? "" : ` {${item.plan}}`}${extra === "" ? "" : ` (${extra})`}`;
 }
 
-function overviewLines(items: readonly WorkItem[], filter: OverviewFilter): readonly string[] {
+function overviewLines(items: readonly WorkItem[], filter: OverviewFilter, repoRoot: string): readonly string[] {
   const lines: string[] = [];
-  const kept = filtered(items, filter);
+  const kept = filtered(items, filter, repoRoot);
   for (const state of namedStates(filter)) {
     const bucket = ordered(kept.filter((item) => item.state === state));
     lines.push(`${state} (${String(bucket.length)})`);
@@ -74,10 +88,13 @@ function overviewLines(items: readonly WorkItem[], filter: OverviewFilter): read
 }
 
 export function overview(repoRoot = root, filter = UNFILTERED): readonly string[] {
-  return overviewLines(loadItems(repoRoot), filter);
+  return overviewLines(loadItems(repoRoot), filter, repoRoot);
 }
 
 const UNRANKED = "unranked";
+/** The header of the group whose field is empty; an item with no priority is in triage. */
+const UNSET = "none";
+const TRIAGE = "triage";
 
 /** The header gist per rank; `docs/law/challenge-rating.md` scores what earns each one. */
 function challengeGist(rank: ChallengeRank): string {
@@ -105,30 +122,85 @@ function assertNeverRank(rank: never): never {
   throw new Error(`unhandled challenge rank ${String(rank)}`);
 }
 
-/** Open, doing and blocked items grouped by challenge rank, easiest first, the unranked last. Inside a
- *  group, states run in column order and each state sorts as its column does. A rank filter shows only
- *  the named ranks, so it drops the unranked group too. */
-function challengeLines(items: readonly WorkItem[], filter: OverviewFilter): readonly string[] {
-  const states = namedStates(filter).filter((state) => state !== "done");
-  const live = filtered(items, filter).filter((item) => states.includes(item.state));
-  const group = (members: readonly WorkItem[]): readonly string[] =>
-    states.flatMap((state) =>
-      ordered(members.filter((item) => item.state === state)).map((item) => itemLine(item, [item.state, tail(item)].filter((part) => part !== "").join(": "))),
-    );
+/** An item line that names its state, for a view that mixes states. */
+function statedLine(item: WorkItem): string {
+  return itemLine(item, [item.state, tail(item)].filter((part) => part !== "").join(": "));
+}
+
+/** A group's member lines: states in column order, each state sorted as its column is. */
+function groupLines(members: readonly WorkItem[], states: readonly WorkItem["state"][]): readonly string[] {
+  return states.flatMap((state) => ordered(members.filter((item) => item.state === state)).map(statedLine));
+}
+
+/** Open, doing and blocked items grouped by challenge rank, easiest first, the unranked last. A rank
+ *  filter shows only the named ranks, so it drops the unranked group too. */
+function challengeLines(live: readonly WorkItem[], states: readonly WorkItem["state"][], filter: OverviewFilter): readonly string[] {
   const ranks = filter.challenges.length === 0 ? CHALLENGE_RANKS : CHALLENGE_RANKS.filter((rank) => filter.challenges.includes(rank));
   const lines = ranks.flatMap((rank) => {
-    const members = group(live.filter((item) => item.challenge === rank));
+    const members = groupLines(
+      live.filter((item) => item.challenge === rank),
+      states,
+    );
     return [`${rank} ${challengeGist(rank)} (${String(members.length)})`, ...members];
   });
   if (filter.challenges.length > 0) {
     return lines;
   }
-  const unranked = group(live.filter((item) => !CHALLENGE_RANKS.some((rank) => rank === item.challenge)));
+  const unranked = groupLines(
+    live.filter((item) => !CHALLENGE_RANKS.some((rank) => rank === item.challenge)),
+    states,
+  );
   return [...lines, `${UNRANKED} (${String(unranked.length)})`, ...unranked];
 }
 
-export function challengeOverview(repoRoot = root, filter = UNFILTERED): readonly string[] {
-  return challengeLines(loadItems(repoRoot), filter);
+type FieldGroup = Exclude<OverviewGroup, "challenge">;
+
+/** The group values in board order: plans in work order (rank, then slug), every other field by name. */
+function groupValues(live: readonly WorkItem[], by: FieldGroup, repoRoot: string): readonly string[] {
+  const values = [...new Set(live.flatMap((item) => item[by] ?? []))];
+  if (by !== "plan") {
+    return values.toSorted((left, right) => left.localeCompare(right));
+  }
+  const ranks = new Map(loadPlans(repoRoot).map((plan) => [plan.slug, plan.rank ?? Number.MAX_SAFE_INTEGER] as const));
+  return values.toSorted(
+    (left, right) => (ranks.get(left) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(right) ?? Number.MAX_SAFE_INTEGER) || left.localeCompare(right),
+  );
+}
+
+/** Live items grouped by one field, each value with its count, the items with the field empty last. */
+function fieldLines(live: readonly WorkItem[], states: readonly WorkItem["state"][], by: FieldGroup, repoRoot: string): readonly string[] {
+  const lines = groupValues(live, by, repoRoot).flatMap((value) => {
+    const members = groupLines(
+      live.filter((item) => item[by] === value),
+      states,
+    );
+    return [`${value} (${String(members.length)})`, ...members];
+  });
+  const unset = groupLines(
+    live.filter((item) => item[by] === null),
+    states,
+  );
+  return [...lines, `${by === "priority" ? TRIAGE : UNSET} (${String(unset.length)})`, ...unset];
+}
+
+/** Open, doing and blocked items grouped by `by`. Inside a group, states run in column order. */
+export function overviewBy(by: OverviewGroup, repoRoot = root, filter = UNFILTERED): readonly string[] {
+  const states = namedStates(filter).filter((state) => state !== "done");
+  const live = filtered(loadItems(repoRoot), filter, repoRoot).filter((item) => states.includes(item.state));
+  return by === "challenge" ? challengeLines(live, states, filter) : fieldLines(live, states, by, repoRoot);
+}
+
+/** The items the filter keeps, by id; a state filter of none keeps every state. */
+export function searchItems(repoRoot = root, filter = UNFILTERED): readonly WorkItem[] {
+  const states = namedStates(filter);
+  return filtered(loadItems(repoRoot), filter, repoRoot)
+    .filter((item) => states.includes(item.state))
+    .toSorted((left, right) => left.id - right.id);
+}
+
+/** `search`: one stated line per item, then the count. */
+export function searchLines(items: readonly WorkItem[]): readonly string[] {
+  return [...items.map(statedLine), `doc search — ${String(items.length)} item(s)`];
 }
 
 /** Every plan design on the tree with the fields its lifecycle reads. */
@@ -139,7 +211,7 @@ export function loadPlans(repoRoot = root): readonly PlanState[] {
     if (slug === null || fields?.["kind"] !== PLAN_KIND) {
       return [];
     }
-    return [{ path, slug, status: fields["status"] ?? "", blocked: fields["blocked"] ?? null }];
+    return [{ path, slug, status: fields["status"] ?? "", blocked: fields["blocked"] ?? null, rank: parseRank(fields["rank"]) }];
   });
 }
 

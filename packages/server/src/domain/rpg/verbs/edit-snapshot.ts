@@ -77,7 +77,7 @@ export function createEditSnapshot(ctx: RpgContext): Pick<RpgService, "editSnaps
     }
 
     // The whole tracker panel re-resolves against the new resolved-current snapshot (§4.9).
-    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId, snapshotId: written.snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId });
     return { ok: true };
   }
   return { editSnapshot };

@@ -17,7 +17,7 @@ export function createAttachGlobal(ctx: RegexContext): RegexService["attachGloba
     const position = (await listGlobalScripts(ctx.db, ownerId)).length;
     await ctx.db.insert(globalRegexScripts).values({ regexScriptId: scriptId, position }).onConflictDoNothing();
     await ctx.audit({ actorUserId: ownerId, action: "regex.attachGlobal", entityType: "regex_script", entityId: scriptId }, at);
-    ctx.emitUserEvent(ownerId, { type: "regexChanged", scriptId });
+    ctx.emitUserEvent(ownerId, { type: "regexChanged" });
     // The host's tiers draw for the room's members, so the rooms this attachment reaches hear it.
     await ctx.fanRegexScriptRooms(scriptId);
   };

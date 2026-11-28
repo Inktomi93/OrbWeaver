@@ -13,6 +13,11 @@
       "name": "orb-session",
       "source": "./plugins/orb-session",
       "description": "The orchestrator skill in the system prompt of orchestrating sessions"
+    },
+    {
+      "name": "orb-board",
+      "source": "./plugins/orb-board",
+      "description": "Work board tools and a /board pane over the pnpm doc CLI"
     }
   ]
 }

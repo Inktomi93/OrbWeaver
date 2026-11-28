@@ -1,5 +1,4 @@
-// The ✨ utility-menu verbs (W-D) — the NON-guided composer tools: Simple send (chat.commitMessage, the
-// D56 post-without-generate lever), Undo/Revert continuation (chat.undoContinue/revertContinue, targeting the
+// The ✨ utility-menu verbs (W-D) — the NON-guided composer tools: Undo/Revert continuation (chat.undoContinue/revertContinue, targeting the
 // tail assistant slot — a "act on the most recent reply" convenience mirroring the per-message row buttons).
 // Kept OUT of use-guided-actions (those are guided STEER fires; these are plain verbs) so each hook stays one
 // concern. Recover input (the fired-steer ring recall) is pure client state (useRecentSteers), no verb.
@@ -15,21 +14,10 @@
 // procedure leaves the census, and a third continuation door is what should red.
 
 import type { ChatId, MessageId } from "@orb/kit/ids";
-import type { inferInput } from "@trpc/tanstack-react-query";
-import type { Trpc } from "#data";
-import { createEntityMutation, useInvalidation, useTRPC } from "#data";
-import { turnMutationToast, viewerTimeZone } from "#lib";
+import { useInvalidation, useTRPC } from "#data";
 import { useRevertContinueMutation, useUndoContinueMutation } from "./use-message-mutations.ts";
 
-const useCommitMessageMutation = createEntityMutation<inferInput<Trpc["chat"]["commitMessage"]>, unknown>({
-  options: (trpc) => trpc.chat.commitMessage.mutationOptions(),
-  busDriven: true,
-  errorToast: (error) => turnMutationToast(error, "Couldn't post your message."),
-});
-
 export interface UseComposerUtilitiesResult {
-  /** Post the user text WITHOUT generating a reply (Simple send). Clears the composer on success. */
-  readonly commitMessage: (content: string, onDone: () => void) => void;
   /** Undo the last continuation on the tail assistant slot. */
   readonly undoContinue: (messageId: MessageId) => void;
   /** Re-apply the last reverted continuation on the tail assistant slot. */
@@ -39,17 +27,10 @@ export interface UseComposerUtilitiesResult {
 export function useComposerUtilities(chatId: ChatId | null): UseComposerUtilitiesResult {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
-  const commit = useCommitMessageMutation({ trpc, invalidation });
   const undo = useUndoContinueMutation({ trpc, invalidation });
   const revert = useRevertContinueMutation({ trpc, invalidation });
 
   return {
-    commitMessage: (content, onDone): void => {
-      if (chatId === null || content.trim().length === 0) {
-        return;
-      }
-      commit.mutate({ chatId, content, timeZone: viewerTimeZone() }, { onSuccess: onDone });
-    },
     undoContinue: (messageId): void => {
       if (chatId === null) {
         return;
