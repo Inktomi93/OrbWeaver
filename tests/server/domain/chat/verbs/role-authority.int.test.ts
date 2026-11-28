@@ -75,6 +75,20 @@ test("real membership, roster and wire owners keep role data separate from globa
   expect((await memberCaller.chat.getChat({ chatId })).participants.map(({ role }) => role).toSorted((a, b) => a.localeCompare(b))).toEqual(["host", "member"]);
 });
 
+test("a seated member is refused the host's outstanding-invites list through the router, and the host reads it", async () => {
+  await using root = await createServerHarness({ env: { [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" } });
+  const host = await root.principalFor(root.ownerId);
+  const member = await root.principalFor((await root.actor()).id);
+  const ownerCaller = await root.internalCallerFor(host.userId);
+  const memberCaller = await root.internalCallerFor(member.userId);
+  const { chat } = await ownerCaller.chat.startChat({ characterIds: [], opening: "none" });
+  const invite = await seedChatInvite(root, { principal: host, chatId: chat.id, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
+
+  expect((await ownerCaller.invites.listInvites({ chatId: chat.id })).map(({ id }) => id)).toContain(invite.inviteId);
+  await expect(memberCaller.invites.listInvites({ chatId: chat.id })).rejects.toMatchObject({ cause: { code: CHAT_OP_CODES.notHost } });
+});
+
 test("real member reads, author checks and a sole-human fork preserve the hidden-content and history-floor boundary", async () => {
   await using root = await createServerHarness();
   // Every committed line is funded through the host's chat binding.
