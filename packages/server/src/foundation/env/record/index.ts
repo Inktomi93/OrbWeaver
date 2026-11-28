@@ -394,7 +394,8 @@ const envObjectSchema = z
     // that fallback — 401s every browser request in docker. READ `fallback-peers.ts` BEFORE SETTING IT: under
     // docker NAT this names a SOCKET, not a machine, and a port published on all interfaces turns "the bridge
     // range" into "the internet". LAUNCH-ONLY (a `.env` pin is boot-fatal, above) and refused beside
-    // AUTH_BREAK_GLASS. Inert unless AUTH_FALLBACK=owner, so the prod SSO boot guard still governs it.
+    // AUTH_BREAK_GLASS. Inert unless AUTH_FALLBACK=owner, so the prod SSO boot guard still governs it; read after the
+    // parse, it is unset unless the resolved AUTH_FALLBACK is owner.
     AUTH_FALLBACK_TRUSTED_PEERS: z.string().optional(),
     // Extra CIDR ranges added to the built-in private set for the EGRESS/SSRF belt (infra/network/egress.ts).
     // NOT the auth fallback (that gates on the loopback peer only) and NOT the ingress trusted-proxy
@@ -727,9 +728,13 @@ function refineEnv(val: EnvObject, ctx: z.RefinementCtx, envFileKeys: ReadonlySe
 // the slots that have no key of their own.
 function resolveEnv(val: EnvObject, host: HostFacts): ResolvedEnv {
   const layout = resolveDataLayout(val);
+  const fallback = resolveAuthFallback(val.AUTH_MODE, val.AUTH_FALLBACK);
   return {
     ...val,
-    AUTH_FALLBACK: resolveAuthFallback(val.AUTH_MODE, val.AUTH_FALLBACK),
+    AUTH_FALLBACK: fallback,
+    // The peer set widens only the owner fallback, so under `deny` it trusts no one. The container's env file declares
+    // the bridge ranges for its `single-user` default, and `AUTH_MODE=local` alone must leave no peer trusted.
+    AUTH_FALLBACK_TRUSTED_PEERS: fallback === "owner" ? val.AUTH_FALLBACK_TRUSTED_PEERS : undefined,
     DATABASE_URL: layout.databaseUrl,
     ASSETS_DIR: layout.assets,
     LOCAL_LIGHT_CACHE_DIR: layout.models,

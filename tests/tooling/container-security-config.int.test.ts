@@ -462,9 +462,10 @@ test("compose publishes on loopback by default, ships a credentialed login mode,
   expect(compose).not.toMatch(/^[ \t]*- "8788:8788"/mu);
   // the tracked defaults: no-login single-user, safe ONLY because the port is loopback-published — the
   // trusted bridge ranges are the docker-NAT counterpart of a loopback peer, and the entrypoint refuses the
-  // mode on a non-loopback ORB_BIND (pinned below).
+  // mode on a non-loopback ORB_BIND (pinned below). The fallback stays unset, so `AUTH_MODE=local` alone resolves it
+  // to deny (tests/server/entry/auth/docker-login-switch.repo.int.test.ts).
   expect(env).toMatch(/^AUTH_MODE=single-user$/mu);
-  expect(env).toMatch(/^AUTH_FALLBACK=owner$/mu);
+  expect(env).not.toMatch(/^AUTH_FALLBACK=/mu);
   expect(env).toMatch(/^AUTH_FALLBACK_TRUSTED_PEERS=172\.16\.0\.0\/12,/mu);
   // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
   expect(compose).toContain("ORB_BIND: ${ORB_BIND:-127.0.0.1}");
@@ -638,6 +639,9 @@ test("every compose shape resolves (the base and every overlay)", ({ repoRoot, s
   const hostNetwork = resolvedEnv(["docker-compose.yaml", "docker/compose.host-network.yaml"]);
   expect(hostNetwork["BIND_HOST"]).toBe("127.0.0.1");
   expect(hostNetwork["AUTH_FALLBACK_TRUSTED_PEERS"]).toBe("");
+  // Neither shape states the fallback, so switching AUTH_MODE alone moves it with the mode.
+  expect(base).not.toHaveProperty("AUTH_FALLBACK");
+  expect(hostNetwork).not.toHaveProperty("AUTH_FALLBACK");
   expect(resolvedEnv(["docker-compose.yaml", "docker/compose.dev.yaml"])).not.toHaveProperty("BIND_HOST");
 
   // The tunnel container only dials OUT to Cloudflare and reaches the app over the project network: it publishes

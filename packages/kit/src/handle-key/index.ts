@@ -119,6 +119,36 @@ export function handleKey(text: string): HandleKey {
   return castId<HandleKey>(keyPass(keyPass(text, data), data));
 }
 
+// A code point's compatibility decomposition, each part mapped to its confusable prototype, in canonical order.
+function lookalikeOf(char: string, data: Tables): string {
+  let out = "";
+  for (const part of char.normalize("NFKD")) {
+    out += data.prototype.get(part) ?? part;
+  }
+  return out.normalize("NFD");
+}
+
+/**
+ * Whether `text` shows `mark` or a look-alike of it: some code point of `text`, under compatibility decomposition and
+ * the UTS 39 confusable prototypes, draws the prototype of `mark`.
+ *
+ * @remarks
+ * `mark` is one code point whose prototype does not decompose. Each code point of `text` decomposes on its own, so
+ * the cost stays linear in the text: normalizing a whole text is quadratic over a long run of combining marks, and a
+ * request body may hold megabytes of them. Decomposing alone misses nothing, because composition only ever produces a
+ * code point that decomposes, never such a prototype.
+ */
+export function showsLookalikeOf(text: string, mark: string): boolean {
+  const data = loaded();
+  const target = lookalikeOf(mark, data);
+  for (const char of text) {
+    if (lookalikeOf(char, data).includes(target)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // UTS 39 section 5.1: Common and Inherited characters take any script, and Han, Hiragana, Katakana, Hangul and
 // Bopomofo resolve to the writing systems they combine into.
 const ANY_SCRIPT: ReadonlySet<string> = new Set(["Zyyy", "Zinh"]);

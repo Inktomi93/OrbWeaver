@@ -183,6 +183,43 @@ test("a label carrying the connection label separator is refused on create and o
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.label).toBe("Acme Cloud");
 });
 
+// Each class of lookalike of the separator's dot, as code points so no editor or formatter folds one into another.
+const DOT_LOOKALIKES: Readonly<Record<"confusable" | "width" | "case" | "composite" | "spaced", readonly (readonly number[])[]>> = {
+  // UTS 39 confusables whose prototype is the middle dot. U+0387 also normalizes to the real separator.
+  confusable: [[0x03_87], [0x20_22], [0x20_27], [0x22_19], [0x22_c5], [0x30_fb], [0xa7_8f], [0x14_27], [0x16_eb], [0x2e_31], [0x1_01_01]],
+  // The halfwidth katakana middle dot reaches the dot only through its compatibility form.
+  width: [[0xff_65]],
+  // A capital and a small L with middle dot decompose to a letter and the real separator.
+  case: [[0x01_3f], [0x01_40]],
+  // A sign that draws several dots, and a syllable drawn as a dot beside a letter.
+  composite: [[0x22_ef], [0x14_44]],
+  // A lookalike between a no-break space and a thin space, which display as the separator's own spaces.
+  spaced: [[0x00_a0, 0x30_fb, 0x20_09]],
+};
+
+test("every lookalike of the separator's dot is refused on create and on edit, and labels with other punctuation are the control", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const refused = refusal(CONNECTION_OP_CODES.providerLabelSeparator);
+  const lookalikes = Object.entries(DOT_LOOKALIKES).flatMap(([kind, rows]) => rows.map((points) => ({ kind, mark: String.fromCodePoint(...points) })));
+  expect(lookalikes.length).toBeGreaterThan(Object.keys(DOT_LOOKALIKES).length);
+
+  for (const { kind, mark } of lookalikes) {
+    const label = `Acme${mark}${PRIVATE_HOST}`;
+    await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label } }), kind).rejects.toMatchObject(refused);
+  }
+  expect(await caller.connection.adminProviders()).toEqual([]);
+
+  // Punctuation that is not a dot lookalike stays legal: a full stop, a hyphen, an em dash and a slash.
+  const created = await caller.connection.createAdminProvider({ provider: { ...HOSTED, label: "Acme.cloud - EU — v1/beta" } });
+  expect(created.provider.label).toBe("Acme.cloud - EU — v1/beta");
+  for (const { kind, mark } of lookalikes) {
+    const label = `Acme${mark}${PRIVATE_HOST}`;
+    await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label } }), kind).rejects.toMatchObject(refused);
+  }
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.label).toBe("Acme.cloud - EU — v1/beta");
+});
+
 test("a removed row leaves a member's connection listed, the picker stops offering it, and the member's chat role reads no connection", async () => {
   await using root = await newRoot();
   const member = await root.actor();

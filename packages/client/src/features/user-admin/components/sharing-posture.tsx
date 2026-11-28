@@ -4,12 +4,13 @@
 
 import type { AuthMode, AuthModeSource, InstallKind, ShareRefusalNotice, SignInTargetMode } from "@orb/contracts/identity";
 import {
+  AUTH_FALLBACK_KEY,
+  AUTH_FALLBACK_TRUSTED_PEERS_KEY,
   AUTH_MODE_KEY,
   BARE_METAL_ENV_FILE,
   COMPOSE_FILE,
   COMPOSE_UP_COMMAND,
   CONTAINER_ENV_FILE,
-  CONTAINER_LOGIN_FALLBACK_ENV,
   ENVIRONMENT_BLOCK_WINS,
   envFileText,
   SETUP_COMMAND,
@@ -70,10 +71,10 @@ function sourceSentence(source: AuthModeSource, install: InstallKind): ReactNode
   }
 }
 
-// The two owner-fallback keys a container moves with the mode and bare metal must leave out of `.env`.
+// The two owner-fallback keys bare metal must leave out of `.env`.
 const fallbackKeys = (
   <>
-    <ShareCode>{CONTAINER_LOGIN_FALLBACK_ENV[0][0]}</ShareCode> and <ShareCode>{CONTAINER_LOGIN_FALLBACK_ENV[1][0]}</ShareCode>
+    <ShareCode>{AUTH_FALLBACK_KEY}</ShareCode> and <ShareCode>{AUTH_FALLBACK_TRUSTED_PEERS_KEY}</ShareCode>
   </>
 );
 
@@ -99,12 +100,11 @@ function shareSentence(refusal: ShareRefusalNotice | null): string {
 
 interface TargetBlockProps {
   readonly mode: SignInTargetMode;
-  readonly install: InstallKind;
   readonly shareRefusal: ShareRefusalNotice | null;
 }
 
-function TargetBlock({ mode, install, shareRefusal }: TargetBlockProps): ReactElement {
-  const text = envFileText(signInModeEnvLines(mode, install));
+function TargetBlock({ mode, shareRefusal }: TargetBlockProps): ReactElement {
+  const text = envFileText(signInModeEnvLines(mode));
   return (
     <Stack gap="tight" data-testid={testId("adminSignInTarget")} data-target-mode={mode}>
       <Text voice="label">{`${mode}: ${MODE_NAME[mode]}`}</Text>
@@ -158,7 +158,7 @@ export function SharingPosturePanel(): ReactElement {
               {view.targets
                 .filter((target) => target.mode !== view.mode)
                 .map((target) => (
-                  <TargetBlock key={target.mode} mode={target.mode} install={view.install} shareRefusal={target.shareRefusal} />
+                  <TargetBlock key={target.mode} mode={target.mode} shareRefusal={target.shareRefusal} />
                 ))}
             </Stack>
           </Stack>

@@ -150,28 +150,21 @@ export const SIGN_IN_MODE_KEYS = {
   "forward-header": [[FORWARD_AUTH_TRUSTED_PROXIES_KEY, "172.18.0.100/32"]],
 } as const satisfies Record<SignInTargetMode, readonly EnvLine[]>;
 
-/** The two owner-fallback keys a container moves with the mode: the shipped `docker/orbweaver.env` pairs single-user
- *  with the owner fallback and the bridge peers, which production refuses beside a login mode. On bare metal they stay
- *  out of `.env`, where the boot parse refuses them and resolves both from the mode. */
-export const CONTAINER_LOGIN_FALLBACK_ENV = [
-  [AUTH_FALLBACK_KEY, "deny"],
-  [AUTH_FALLBACK_TRUSTED_PEERS_KEY, ""],
-] as const satisfies readonly EnvLine[];
-
 /** The sign-in keys the host-network overlay pins in its own `environment:` block (it also pins BIND_HOST and PORT,
  *  which no container fix here sets), so the only sign-in keys a container fix can find overridden there. */
-export const OVERLAY_PINNED_KEYS: readonly string[] = [AUTH_MODE_KEY, ...CONTAINER_LOGIN_FALLBACK_ENV.map(([key]) => key)];
+export const OVERLAY_PINNED_KEYS: readonly string[] = [AUTH_MODE_KEY, AUTH_FALLBACK_TRUSTED_PEERS_KEY];
 
 /** Why a container switch of {@link OVERLAY_PINNED_KEYS} can fail to take: any compose `environment:` block wins over
  *  the env files, an overlay's included. The server cannot see which compose files started it, so the overlay that
  *  pins the no-login set is named outright. The server's container instructions (for those keys only) and the
  *  Multi-user helper both print this sentence. */
-export const ENVIRONMENT_BLOCK_WINS = `A key in any compose environment: block wins over ${CONTAINER_ENV_FILE}: ${COMPOSE_FILE}, or an overlay such as ${HOST_NETWORK_OVERLAY}, whose environment: lines set ${AUTH_MODE_KEY}: single-user, ${CONTAINER_LOGIN_FALLBACK_ENV[0][0]}: owner and ${CONTAINER_LOGIN_FALLBACK_ENV[1][0]}: empty. Remove those lines there, or start without that overlay.`;
+export const ENVIRONMENT_BLOCK_WINS = `A key in any compose environment: block wins over ${CONTAINER_ENV_FILE}: ${COMPOSE_FILE}, or an overlay such as ${HOST_NETWORK_OVERLAY}, whose environment: lines set ${AUTH_MODE_KEY}: single-user and ${AUTH_FALLBACK_TRUSTED_PEERS_KEY}: empty. Remove those lines there, or start without that overlay.`;
 
-/** The env lines that switch an install to `mode`, in print order. A server env test boots every block. */
-export function signInModeEnvLines(mode: SignInTargetMode, install: InstallKind): readonly EnvLine[] {
-  const fallback = install === "container" ? CONTAINER_LOGIN_FALLBACK_ENV : [];
-  return [[AUTH_MODE_KEY, mode], ...fallback, ...SIGN_IN_MODE_KEYS[mode]];
+/** The env lines that switch an install to `mode`, in print order, the same for a container and bare metal: an unset
+ *  `AUTH_FALLBACK` resolves to `deny` under every login mode, and the record then trusts no fallback peer, so the
+ *  container's shipped bridge peers need no line of their own. */
+export function signInModeEnvLines(mode: SignInTargetMode): readonly EnvLine[] {
+  return [[AUTH_MODE_KEY, mode], ...SIGN_IN_MODE_KEYS[mode]];
 }
 
 /** Env lines as env-file text, one `KEY=value` per line, the form `.env` and compose env files both read. */

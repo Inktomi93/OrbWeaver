@@ -28,7 +28,7 @@ import { canStartSharing, MODE_NAME, refusalRow, sharePreconditions } from "../l
 import { ShareCode, ShareProse } from "./share-prose.tsx";
 
 /** The lines that switch a container to the one mode a relayed visitor can sign in under. */
-const CONTAINER_LOCAL_LINES = envFileText(signInModeEnvLines("local", "container"));
+const CONTAINER_LOCAL_LINES = envFileText(signInModeEnvLines("local"));
 
 /** The launcher command that starts this box in the local sign-in mode with a relay, without writing `.env`. */
 const SHARE_COMMAND = "pnpm start --share";

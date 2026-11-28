@@ -13,6 +13,7 @@ This doc governs the shipped container: `Dockerfile`, `docker-compose.yaml` and 
 - `single-user` with the trusted-peer option ships unchanged. It gets no easier LAN door.
 - `local`, `oidc` and `forward-header` serve strangers. Each runs with `AUTH_FALLBACK=deny` and HTTPS at the edge.
 - `AUTH_FALLBACK=owner` beside any mode other than `single-user` is boot-fatal in production, unless `AUTH_BREAK_GLASS=true`. The refusal lives in the env schema (`packages/server/src/foundation/env/record/index.ts`).
+- The shipped env files leave `AUTH_FALLBACK` unset, so `AUTH_MODE` alone switches a container to a login mode. Under a resolved `deny` the env record trusts no fallback peer, so the shipped bridge ranges trust nobody. `tests/server/entry/auth/docker-login-switch.repo.int.test.ts` boots both postures and both half switches.
 - The image denies source maps and runs the app as a non-root user.
 
 | Mode | Owner without a credential | Login | HTTPS at the edge |
