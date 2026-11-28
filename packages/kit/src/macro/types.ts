@@ -13,7 +13,7 @@ interface TextNode {
 
 /** The source position of a macro call (`{{…}}` as typed). `offset`/`length` are byte-exact against the
  *  render input; `line`/`col` are 1-based, computed from `offset` at parse. Powers `MacroDiagnostic`
- *  (metadata.ts) — the editor renders the squiggle here, assembly threads it into `AssembleTrace`. */
+ *  (metadata.ts) — an editor field lists it by position (`diagnoseMacros`), assembly threads it into `AssembleTrace`. */
 export interface MacroSpan {
   readonly offset: number;
   readonly line: number;
@@ -43,7 +43,7 @@ export const MACRO_DIAGNOSTIC_CODES = [
 ] as const;
 
 /** A single macro-DX diagnostic — an arg-validation / parse / expr failure carrying the source span of
- *  the offending macro call so editors render it inline and assembly threads it into `AssembleTrace`.
+ *  the offending macro call so an editor field lists it by position and assembly threads it into `AssembleTrace`.
  *  Lives here (not metadata.ts) because MacroContext's diagnostics sink references it and only
  *  needs MacroSpan — keeping the metadata.ts → types.ts import one-directional.
  *
