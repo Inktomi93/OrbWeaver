@@ -7,7 +7,14 @@
 //   as a test does.
 // - Snap's reads count as product reads (state.ts holds the ruling), and so do the reads of a file a product root reaches
 //   outside the product's sources, such as a build script's import closure (D357: a script whose output ships). A file
-//   under tests/ is never such a closure, however the product reaches it.
+//   under tests/ is never such a closure: the product's dispatch into a test's fake reaches the fake, yet the reach
+//   of the product and of a ruling never steps into a file under tests/, so the fake's module and what it alone calls
+//   stay the test's.
+// - A module outside production runs its top-level initializers when it loads, so the unit `export const x = unit()`
+//   calls in the testkit is the testkit's. A production module's unread effect reports as `unused-effect` with its
+//   callee dead, and a pin outside production keeps nothing.
+// - A testkit self-test is a consumer root, yet a unit only self-tests reach, with no test, tool or script outside the
+//   testkit reaching it, is `testkit-self-only` and names those self-tests: it exists to keep the testkit's tests alive.
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
 // - A doc link keeps nothing alive; a `{@link}` to a name declared outside the file's scope is legal and listed as
 //   information (.claude/rules/comments.md cite grammar), and one declared nowhere is stale.
@@ -25,7 +32,8 @@ import type { StampedVariantAxis } from "@orb/ui/lib";
 import { STAMPED_VARIANT_AXES } from "@orb/ui/lib";
 import { TONES } from "@orb/ui/tokens";
 import { SyntaxKind } from "@typescript/native/ast";
-import { placementOf } from "../../eslint/index.ts";
+import { placementOf } from "../../floor/shared-facts/placement.ts";
+import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import { PLUGIN_CONTRACT, PUBLISHED_SDK, publishedAt } from "../plugin-surface.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
@@ -48,6 +56,7 @@ export const BUCKETS = [
   "operator-only",
   "consumer-only",
   "testkit-only",
+  "testkit-self-only",
   "tooling-only",
   "test-direct-only",
   "unused-effect",
@@ -169,7 +178,10 @@ const readsIn = (roles: ReadonlySet<Role>): boolean => [...READS].some((read) =>
 
 const isAmbient = (file: string): boolean => file.endsWith(".d.ts") && !file.startsWith(PUBLISHED_SDK);
 
-function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[]): ReadonlySet<GraphKey> {
+const takeEvery = (): boolean => true;
+
+// What the starts reach along the maps, stepping only into nodes `enters` takes.
+function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[], enters: (key: GraphKey) => boolean = takeEvery): ReadonlySet<GraphKey> {
   const seen = new Set<GraphKey>();
   const queue: GraphKey[] = [];
   for (const start of starts) {
@@ -181,7 +193,7 @@ function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[]): Read
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
     for (const map of maps) {
       for (const next of map.get(at) ?? []) {
-        if (!seen.has(next)) {
+        if (!seen.has(next) && enters(next)) {
           seen.add(next);
           queue.push(next);
         }
@@ -189,6 +201,19 @@ function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[]): Read
     }
   }
   return seen;
+}
+
+// From each module outside production to its top-level variables whose initializer runs on load. A pin outside
+// production keeps nothing, so what only a test's pin calls stays dead.
+function loadEdges({ decls, pins }: GraphFacts): ReadonlyEdges {
+  const pinned = new Set(pins);
+  const out = new Map<GraphKey, Set<GraphKey>>();
+  for (const [key, { top, effect, file }] of decls) {
+    if (top && effect && !isProduction(file) && !pinned.has(key)) {
+      out.getOrInsert(moduleKey(file), new Set()).add(key);
+    }
+  }
+  return out;
 }
 
 /** What a ruling keeps, each with its reason: published or trusted exports, a knip keep tag, a production compile-time
@@ -263,6 +288,7 @@ class Analyser {
       "operator-only": result("operator-only"),
       "consumer-only": result("consumer-only"),
       "testkit-only": result("testkit-only"),
+      "testkit-self-only": result("testkit-self-only"),
       "tooling-only": result("tooling-only"),
       "test-direct-only": result("test-direct-only"),
       "unused-effect": result("unused-effect"),
@@ -356,13 +382,13 @@ class Analyser {
   }
 
   // D357: a script whose output ships is the product's, so a file a product root reaches outside the product's sources,
-  // a build script's import closure, reads as the product does. A test or testkit file is never one: a product member's
-  // dispatch into a fake there reaches its module, yet its reads stay a test's. A read is seen only where the build kept
-  // its role sites. A dev-bridge door read credits its member too (the module header holds the ruling).
+  // a build script's import closure, reads as the product does. Product reach never enters a file under tests/
+  // (#reached), so no test or testkit file is one. A read is seen only where the build kept its role sites. A dev-bridge
+  // door read credits its member too (the module header holds the ruling).
   #credits(live: ReadonlySet<GraphKey>): ReadonlyMap<DeclKey, ReadCredit> {
     const state = this.#state;
     const credits = new Map<DeclKey, ReadCredit>([...state.doorReads].map(([key, file]) => [key, { link: "door-read", file }]));
-    const files = new Set(this.#graph.files.filter((file) => !(productReader(file) || testSource(file)) && live.has(moduleKey(file))));
+    const files = new Set(this.#graph.files.filter((file) => !productReader(file) && live.has(moduleKey(file))));
     for (const [key, sites] of files.size === 0 ? [] : state.roleSites) {
       const site = sites.find(({ role, file }) => READS.has(role) && files.has(file));
       if (site !== undefined && !credits.has(key)) {
@@ -376,24 +402,38 @@ class Analyser {
     return [...this.#state.roots.modules].filter(([, reason]) => kinds.includes(reason.kind)).map(([file]) => moduleKey(file));
   }
 
+  // The product's reach and a ruling's never step into a file under tests/: product code imports no test, so the edge in
+  // is a dispatch into a test's fake, which keeps the fake's module the test's. An operator's script may import the
+  // testkit, so its reach and a consumer's go everywhere. Every reach also runs a non-production module's top-level
+  // initializers with the module (loadEdges).
   #reached(): Reached & { readonly live: ReadonlySet<GraphKey> } {
     const state = this.#state;
-    const { run, typ } = state;
+    const { typ } = state;
+    const run = [state.run, loadEdges(state)];
+    const rooted = (key: GraphKey): boolean => !testSource(isDeclKey(key) ? (state.decls.get(key)?.file ?? "") : moduleFile(key));
     // D357: snap drives the real app, so what a snap file reaches the product uses
     const snap = this.#graph.files.filter((file) => productReader(file) && !isProduction(file)).map(moduleKey);
     const product = [...this.#modules(["product", "published"]), ...snap];
     const kept = [...product, ...this.#why.keys()];
     const outside = this.#graph.files.filter((file) => !productReader(file));
+    const selfTests = new Set(outside.filter(isTestkitSelfTest).map(moduleKey));
+    const selfTest = reach(selfTests, [...run, typ]);
     return {
-      live: reach(product, [run]),
-      liveKept: reach(kept, [run]),
-      liveTyped: reach(kept, [run, typ]),
-      productTyped: reach(product, [run, typ]),
-      operator: reach(this.#modules(["operator"]), [run, typ]),
-      consumer: reach(this.#modules(["consumer"]), [run, typ]),
-      any: reach(outside.map(moduleKey), [run, typ]),
-      testkit: reach(outside.filter((file) => TESTKIT_HOMES.some((home) => file.startsWith(home))).map(moduleKey), [run, typ]),
-      tooling: reach(outside.filter((file) => !(testSource(file) || TESTKIT_HOMES.some((home) => file.startsWith(home)))).map(moduleKey), [run, typ]),
+      live: reach(product, run, rooted),
+      liveKept: reach(kept, run, rooted),
+      liveTyped: reach(kept, [...run, typ], rooted),
+      productTyped: reach(product, [...run, typ], rooted),
+      operator: reach(this.#modules(["operator"]), [...run, typ]),
+      consumer: reach(
+        this.#modules(["consumer"]).filter((key) => !selfTests.has(key)),
+        [...run, typ],
+      ),
+      any: reach(outside.map(moduleKey), [...run, typ]),
+      testkit: reach(outside.filter(inTestkit).map(moduleKey), [...run, typ]),
+      tooling: reach(outside.filter((file) => !(testSource(file) || inTestkit(file))).map(moduleKey), [...run, typ]),
+      selfTest,
+      besidesTestkit: reach(outside.filter((file) => !inTestkit(file)).map(moduleKey), [...run, typ]),
+      selfTestsOf: (key): readonly string[] => reachingStarts(key, { starts: selfTests, within: selfTest, maps: [...run, typ] }),
     };
   }
 
@@ -413,9 +453,21 @@ class Analyser {
       }
       const bucket = livenessBucket(key, { isType, effect: info.effect }, reached, this.#why.has(key));
       const label = `${info.file}:${info.name}${isType ? " (type)" : ""}`;
-      const note = bucket === "kept-by-ruling" ? (this.#why.get(key) ?? "reached from a ruled keep") : this.#docLinksTo(key);
-      this.#push(bucket, { label, key, note });
+      this.#push(bucket, { label, key, note: this.#livenessNote(key, bucket, reached) });
     }
+  }
+
+  // Why a unit sits in its bucket: a ruling's reason, the self-tests that alone reach it, and the docs that link it.
+  #livenessNote(key: DeclKey, bucket: Bucket, reached: Reached): string | null {
+    if (bucket === "kept-by-ruling") {
+      return this.#why.get(key) ?? "reached from a ruled keep";
+    }
+    const docs = this.#docLinksTo(key);
+    const notes = [
+      ...(bucket === "testkit-self-only" ? [`reached only from testkit self-tests: ${reached.selfTestsOf(key).join(", ")}`] : []),
+      ...(docs === null ? [] : [docs]),
+    ];
+    return notes.length === 0 ? null : notes.join("; ");
   }
 
   // A delete must fix every doc that points at what it removes.
@@ -467,6 +519,7 @@ class Analyser {
     // a schema key with a `satisfies` twin, or a check where several members share it, is its type's member, judged there
     const twinned = new Set([...state.twins.flat(), ...state.checks.map(([value]) => value)]);
     const written = writtenHomes(state, roles);
+    const merged = mergedMembers(state);
     // a member filling a typed slot of ours is judged at that slot: the slot requires it, so the two delete together
     const fills = new Set([...state.flows].flatMap(([slot, values]) => (isProduction(state.decls.get(slot)?.file ?? "") ? [...values] : [])));
     // A Drizzle store's copy of a member is a use the column judges: the member is read only where its column is read
@@ -482,7 +535,7 @@ class Analyser {
         name: info.name,
         schemaKey: info.schemaKey,
         // an optional member a caller may leave unset, or one of a home no product code writes, is no default the tree chose
-        defaulted: info.optional && !state.parameterHomes.has(info.holder) && written.has(info.holder),
+        defaulted: info.optional && !state.parameterHomes.has(info.holder) && written.has(info.holder) && !merged.has(key),
         reachedOtherwise: info.kind === SyntaxKind.EnumMember || (dispatched.has(key) && !stored.has(key)) || fills.has(key),
       };
       // a member the runtime calls by its well-known name is read, even on a value the product only sends
@@ -606,11 +659,56 @@ function stampedValues(axes: readonly VariantAxis[]): ReadonlyMap<string, Readon
 const NO_CREDITS: ReadonlyMap<DeclKey, ReadCredit> = new Map<DeclKey, ReadCredit>();
 const ignoreCarry: CarrySink = () => undefined;
 
-type Reached = Readonly<Record<"liveKept" | "liveTyped" | "productTyped" | "operator" | "consumer" | "any" | "testkit" | "tooling", ReadonlySet<GraphKey>>>;
+type Reached = Readonly<
+  Record<
+    "liveKept" | "liveTyped" | "productTyped" | "operator" | "consumer" | "any" | "testkit" | "tooling" | "selfTest" | "besidesTestkit",
+    ReadonlySet<GraphKey>
+  >
+> & {
+  /** The testkit self-tests that reach a unit, by file. */
+  readonly selfTestsOf: (key: GraphKey) => readonly string[];
+};
 
 // The testkit's homes: its world subpaths and the component-test mount harness. A unit only they reach is a helper a
 // test reaches through the kit, apart from one a test file names itself.
 const TESTKIT_HOMES = ["tests/support/", "playwright/"] as const;
+
+const inTestkit = (file: string): boolean => TESTKIT_HOMES.some((home) => file.startsWith(home));
+
+// A test of the testkit itself: knip roots it as a consumer, but it exists to prove the testkit, not to use the product.
+const isTestkitSelfTest = (file: string): boolean => inTestkit(file) && looksLikeTestFilename(file);
+
+// Each node's predecessors along the maps, from a node in `within` only.
+function backEdges(maps: readonly ReadonlyEdges[], within: ReadonlySet<GraphKey>): ReadonlyMap<GraphKey, readonly GraphKey[]> {
+  const back = new Map<GraphKey, GraphKey[]>();
+  for (const map of maps) {
+    for (const [from, targets] of map) {
+      for (const target of within.has(from) ? targets : []) {
+        back.getOrInsert(target, []).push(from);
+      }
+    }
+  }
+  return back;
+}
+
+// The starts some path inside `within` reaches `key` from, by file, sorted: a walk back along the maps.
+function reachingStarts(
+  key: GraphKey,
+  { starts, within, maps }: { readonly starts: ReadonlySet<GraphKey>; readonly within: ReadonlySet<GraphKey>; readonly maps: readonly ReadonlyEdges[] },
+): readonly string[] {
+  const back = backEdges(maps, within);
+  const seen = new Set<GraphKey>([key]);
+  const queue: GraphKey[] = [key];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    for (const from of back.get(at) ?? []) {
+      if (!seen.has(from)) {
+        seen.add(from);
+        queue.push(from);
+      }
+    }
+  }
+  return [...seen].flatMap((node) => (starts.has(node) && !isDeclKey(node) ? [moduleFile(node)] : [])).sort();
+}
 
 // Where the product first wrote a member, what another world does to it, and where it is first read there.
 function memberNote(role: MemberRoles | undefined): string | null {
@@ -653,6 +751,10 @@ function livenessBucket(key: GraphKey, info: { readonly isType: boolean; readonl
 }
 
 function outsideBucket(key: GraphKey, reached: Reached): Bucket {
+  // a unit only the testkit's own tests reach, through the testkit alone, exists to keep those tests alive
+  if (reached.selfTest.has(key) && !reached.besidesTestkit.has(key)) {
+    return "testkit-self-only";
+  }
   if (reached.testkit.has(key)) {
     return "testkit-only";
   }
@@ -670,6 +772,22 @@ interface MemberShape {
 
 /** Whether a declaration is a member a member bucket judges: a type, interface or class member, or a zod schema key. */
 export const isMember = (info: DeclInfo): boolean => MEMBER_KINDS.has(info.kind) || info.schemaKey;
+
+// The members merged over an earlier spread's value (state.ts `mergedOver`) and every value member that fills one through a
+// flow, at any depth: an unset one reads the earlier value, never a default.
+function mergedMembers(state: GraphFacts): ReadonlySet<DeclKey> {
+  const out = new Set<DeclKey>(state.mergedOver);
+  const queue = [...state.mergedOver];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    for (const value of state.flows.get(at) ?? []) {
+      if (!out.has(value)) {
+        out.add(value);
+        queue.push(value);
+      }
+    }
+  }
+  return out;
+}
 
 // The holders some member of which the product writes, by a write that builds a value: a key beside a spread copies one.
 function writtenHomes(state: GraphFacts, roles: ReadonlyMap<DeclKey, MemberRoles>): ReadonlySet<GraphKey> {

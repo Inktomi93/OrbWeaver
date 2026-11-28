@@ -49,6 +49,30 @@ test("an entry whose file, home or member is gone is stale by that kind; one the
   ]);
 });
 
+test("an entry an earlier one covers is shadowed; one that adds a row it alone excuses is not", { timeout: 60_000 }, async ({ plantedTree }) => {
+  const other = "packages/a/src/other.ts";
+  const root = await plantedTree({
+    [KEPT]: "export interface Kept { readonly here: string; readonly spare: string }",
+    [other]: "export interface Kept { readonly here: string }",
+    "packages/a/src/sdk/index.ts": "export interface Sdk { readonly call: string }",
+  });
+  const entries: readonly DeliberateEntry[] = [
+    { file: KEPT, home: "Kept", member: "here", reason: REASON },
+    { file: KEPT, home: "Kept", member: null, reason: REASON },
+    { file: KEPT, home: "Kept", member: "spare", reason: REASON },
+    { file: other, home: "Kept", member: "here", reason: REASON },
+    { directory: "packages/a/src/sdk/", reason: REASON },
+    { file: "packages/a/src/sdk/index.ts", home: "Sdk", member: "call", reason: REASON },
+    { directory: "packages/a/src/sdk/", reason: REASON },
+  ];
+  // the first `here`, the whole home after it, the other file's twin and the first directory each excuse a row first
+  expect(staleDeliberate(root, entries)).toEqual([
+    { entry: `${KEPT}:Kept.spare`, stale: "shadowed" },
+    { entry: "packages/a/src/sdk/index.ts:Sdk.call", stale: "shadowed" },
+    { entry: "packages/a/src/sdk/", stale: "shadowed" },
+  ]);
+});
+
 test("an entry no consumer applied excuses nothing once every report qualifies", () => {
   const applied: DeliberateEntry = { file: KEPT, home: "Kept", member: "here", reason: REASON };
   const idle: DeliberateEntry = { file: KEPT, home: "Kept", member: "spare", reason: REASON };

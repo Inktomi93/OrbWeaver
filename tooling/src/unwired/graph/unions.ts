@@ -13,8 +13,10 @@
 import type { Expression, Identifier, Node, ObjectLiteralExpression, StringLiteral } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
+  isArrowFunction,
   isBinaryExpression,
   isBindingElement,
+  isCallExpression,
   isCaseBlock,
   isCaseClause,
   isComputedPropertyName,
@@ -23,11 +25,13 @@ import {
   isExpressionWithTypeArguments,
   isIdentifier,
   isImportSpecifier,
+  isJsxExpression,
   isMethodDeclaration,
   isObjectLiteralExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isQualifiedName,
+  isReturnStatement,
   isShorthandPropertyAssignment,
   isStringLiteral,
   isSwitchStatement,
@@ -37,7 +41,7 @@ import {
   isVariableDeclaration,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
-import { SymbolFlags } from "@typescript/native/sync";
+import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
 import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
 import { sortDeliberate } from "../deliberate.ts";
@@ -147,7 +151,7 @@ const UNION_LIMITS: readonly string[] = [
   "A literal builds a member in a slot spelled from the tuple, or in a literal type linked to it: written by the type the tuple `satisfies`, or annotating a property whose value production feeds into the tuple's slot (an argument, a property, a return or an element-access key). A literal type with no such link (a discriminated union arm, a hand-written union, a conditional type's arm) builds nothing, so a member production builds only there reports unbuilt.",
   "A narrowed value handed on builds the labels that narrow it only in a `switch` on a name or a member access read again in the clause, and only for a label production builds in the switched value's own vocabulary; an `if` narrowing builds nothing.",
   "A read by name (`POSTURES.arbiter`) of an entry of an `as const satisfies Record<Tuple, …>` literal builds the member its key names; a read of a `Record` annotated with a type, or through a computed key, builds nothing.",
-  "Two tuples with the same members in different files are separate vocabularies; a member built into one's slots does not build the other's, and a value typed by one that production hands into the other's slot builds nothing there.",
+  "Two tuples with the same members in different files are separate vocabularies; a member built into one's slots does not build the other's. A value typed by one that production hands into the other's slot builds there each text production builds in its own; a value whose declaration traces to no tuple builds nothing.",
   "A call that infers its own type parameter from a literal types the slot by the literal alone, so the slot is read from the declared parameter with that type parameter at its constraint: an object literal's property through the constraint's property, and a callback's returned value through the call's own slot when the callee returns the type parameter or a list of it. A constraint with no literal type (`<N extends string>(name: N)`) builds nothing.",
   'A literal whose declared slot is still a type parameter (`Object.freeze({ source: "checkout" })`, a generic row helper) holds nothing, so it builds nothing.',
   "A slot names a tuple only through a declaration that traces to it: its type node followed through aliases, references and instantiations to `(typeof T)[number]`. A type parameter reads what instantiates it (a call's explicit type argument, the declared type of the argument it is inferred from, its constraint when that names exactly one tuple, a type reference's written argument or default, never a type that merely equals the default or constraint), and one that indexes `T[K]` selects the property its string-literal argument names. A library parameter reads its declared type with those instantiations and a method receiver's declared type arguments; a property assignment reads the property's declaration, a name destructured from an annotated holder the property it reads, and an unannotated return the return type its function's slot declares. A slot typed by an inline literal union, a library container's argument (`Box<Mode>`) for a literal that is no element of it, or a type parameter nothing instantiates names no tuple, so a literal there builds nothing.",
@@ -585,7 +589,7 @@ function readFacts(world: NativeWorld, local: readonly UnionTuple[]): Facts {
     const origins = fedOrigins[at];
     return origins === undefined || origins === null ? [] : [{ tuples: origins.tuples, literals }];
   });
-  const passThroughs = passThroughsOf(world, first.switches, texts);
+  const passThroughs = [...passThroughsOf(world, first.switches, texts), ...crossingsOf(world, texts)];
   const keyLists = new Set(world.batch(first.selections.map((node) => keyListTuples(world, node))).flatMap((keys) => [...keys]));
   return { first, feeds, constructions, passThroughs, keyLists, guarded: guardedTuples(world, first.guards) };
 }
@@ -604,6 +608,52 @@ function passThroughsOf(world: NativeWorld, switches: readonly Node[], texts: Re
     }
   }
   return passThroughs;
+}
+
+// Whether a value expression hands its value on into a slot: an argument, a property's value, a return, a binding's
+// initializer or a JSX expression.
+function handsOn(value: Node): boolean {
+  const { parent } = value;
+  return (
+    (isCallExpression(parent) && parent.arguments.some((argument) => sameNode(argument, value))) ||
+    (isPropertyAssignment(parent) && sameNode(parent.initializer, value)) ||
+    (isReturnStatement(parent) && sameNode(parent.expression, value)) ||
+    (isArrowFunction(parent) && sameNode(parent.body, value)) ||
+    (isVariableDeclaration(parent) && sameNode(parent.initializer, value)) ||
+    (isJsxExpression(parent) && sameNode(parent.expression, value))
+  );
+}
+
+// Each name or member read handed on into a slot, by its last name, whose type is a union of the tuples' texts.
+function* textTyped(world: NativeWorld, value: Node, texts: ReadonlySet<string>): APIRequestGenerator<readonly string[]> {
+  const arms = yield* constituents(yield* world.checker.getTypeAtLocation.gen(value));
+  const named = arms.filter((arm) => !(hasFlag(arm.flags, TypeFlags.Undefined) || hasFlag(arm.flags, TypeFlags.Null)));
+  const literals = named.flatMap((arm) => (arm.isStringLiteralType() && texts.has(arm.value) ? [arm.value] : []));
+  return literals.length === named.length ? literals : [];
+}
+
+// A value typed by one tuple handed into another tuple's slot: each text of its type is a label handed on in the
+// vocabulary of the value's declaration, so it builds the slot's member only where production builds it there. A value
+// typed by the slot's own tuple builds nothing new, since the vocabulary is the slot's own.
+function crossingsOf(world: NativeWorld, texts: ReadonlySet<string>): readonly PassedOn[] {
+  const reads: Identifier[] = [];
+  eachDescendant(productSources(world), (node) => {
+    if (isIdentifier(node) && isPropertyAccessExpression(node.parent) && sameNode(node.parent.name, node) && handsOn(node.parent)) {
+      reads.push(node);
+    } else if (isIdentifier(node) && isValueName(node) && handsOn(node)) {
+      reads.push(node);
+    }
+  });
+  const values = reads.map((read) => (isPropertyAccessExpression(read.parent) && sameNode(read.parent.name, read) ? read.parent : read));
+  const typed = world.batch(values.map((value) => textTyped(world, value, texts)));
+  const crossing = reads.flatMap((read, at) => ((typed[at] ?? []).length > 0 ? [{ read, labels: typed[at] ?? [] }] : []));
+  const slots = world.batch(crossing.map(({ read }) => valueSlotOrigins(world, read)));
+  const vocabularies = world.batch(crossing.map(({ read }) => subjectOrigins(world, read)));
+  return crossing.flatMap(({ labels }, at) => {
+    const origins = slots[at];
+    const via = vocabularies[at];
+    return origins === undefined || origins === null || via === undefined || via === null ? [] : labels.map((text) => ({ text, origins, via }));
+  });
 }
 
 // Each tuple a type guard narrows raw input into, with the guards.

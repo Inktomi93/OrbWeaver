@@ -22,7 +22,7 @@ import { describeThrown, UsageError } from "../floor/cli/run-tool.ts";
 import { runGit } from "../floor/git/git.ts";
 import { COVERAGE_USAGE, runCoverage } from "./coverage.ts";
 import type { ConsumerReport, DeliberateEntry, DeliberateMark, DeliberateRun } from "./deliberate.ts";
-import { DELIBERATE, excusedNothing, staleDeliberate } from "./deliberate.ts";
+import { DELIBERATE, deliberatePath, describesTree, excusedNothing, staleDeliberate } from "./deliberate.ts";
 import type { Verdict as SortVerdict } from "./field-sort.ts";
 import { VERDICTS as SORT_VERDICTS } from "./field-sort.ts";
 import type { Bucket, MemberBucket } from "./graph/analyse.ts";
@@ -31,8 +31,8 @@ import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
-import type { GraphOptions, ProfileKind } from "./graph/options.ts";
-import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
+import type { GraphOptions, ProfileKind, WalkScope } from "./graph/options.ts";
+import { ABLATIONS, FRESH_BUILD, inScope, PROFILES, profileKinds, traceOf, walkScope, whyTarget } from "./graph/options.ts";
 import { outsideTable } from "./graph/procedures.ts";
 import { compilerProfileLines, profileLines } from "./graph/profile.ts";
 import type { Query, QueryAnswer } from "./graph/query.ts";
@@ -65,9 +65,7 @@ import type { JudgedEntry, StaleJudged } from "./judged.ts";
 import { JUDGED_FIELDS } from "./judged-fields.ts";
 import type { LiteralStage } from "./literal-hits.ts";
 import { HITS_USAGE, runHits } from "./literal-hits.ts";
-import { portCensus } from "./port-census.ts";
-import type { ClusterGroup, Leg, PortTarget, TargetKind } from "./port-targets.ts";
-import { CLUSTER_GROUPS, INFORMATIONAL_KINDS, LEGS } from "./port-targets.ts";
+import type { ClusterGroup, PortTarget, TargetKind } from "./port-targets.ts";
 
 /** `scan` is the member scan, and the bare invocation runs it. */
 const SCAN_VERBS = ["scan", "fields", "params", "unions", "shapes", "procedures", "columns"] as const;
@@ -114,7 +112,7 @@ const GRAPH_OUT: Readonly<Record<GraphVerb, string>> = {
 // The query each query verb asks; the other graph verbs ask none.
 const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "why", "graph-users": "users", "graph-impact": "impact", "graph-reach": "reach" };
 // What a session that builds its graph takes; one that may read a dump takes `--from` too.
-const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
+const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
@@ -124,7 +122,7 @@ const DEFAULT_HEAD = "HEAD";
 /** What the ports census cannot see, written into its report and printed with every run. */
 const PORT_LIMITS: readonly string[] = [
   "A value is followed only through a member, a forwarding lambda, a spread and a destructured member; a port member fed through a let hop is invisible, as the orb/derived-port-member rule's limit test holds.",
-  "Two shapes are one concept only through a flow, a type reference or an alias; a look-alike with no flow is a review target until the distinct-lookalikes list judges it.",
+  "Two shapes are one concept only through a flow, a type reference, an alias or a heritage clause; a look-alike with no flow is a review target until the distinct-lookalikes list judges it.",
   "A whole restated type with no port member is the shapes scan's row, not a ports target.",
   "A port reached only through a string-addressed registry, a JSON or scenario file, or from outside the tree is not a flow.",
 ];
@@ -220,8 +218,9 @@ interface Args {
   readonly verb: Verb;
   readonly root: string;
   readonly out: string | null;
-  readonly leg: Leg | null;
-  readonly cluster: ClusterGroup | null;
+  /** The ports verb's `--leg` and `--cluster`, checked against their tuples when the verb loads the census. */
+  readonly leg: string | null;
+  readonly cluster: string | null;
   /** The revisions `removed-keys` compares: the branch's head against its merge base with `base`. */
   readonly base: string;
   readonly head: string;
@@ -254,8 +253,8 @@ function parseArgs(argv: readonly string[]): Args {
     verb,
     root: resolve(flags.get("root") ?? process.cwd()),
     out: flags.get("out") ?? null,
-    leg: oneOf("leg", flags.get("leg") ?? null, LEGS),
-    cluster: oneOf("cluster", flags.get("cluster") ?? null, CLUSTER_GROUPS),
+    leg: flags.get("leg") ?? null,
+    cluster: flags.get("cluster") ?? null,
     base: flags.get("base") ?? DEFAULT_BASE,
     head: flags.get("head") ?? DEFAULT_HEAD,
     reports: flags.get("reports")?.split(",") ?? null,
@@ -276,9 +275,13 @@ function deliberateRun(root: string, rows: readonly DeliberateMark[]): Deliberat
   return { root, head: headOf(root), applied: [...new Set(rows.map(({ entry }) => entry))].toSorted() };
 }
 
-// Each entry whose file, home or member the tree no longer declares, one line each.
-function writeStaleDeliberate(root: string): number {
-  const stale = staleDeliberate(root, DELIBERATE);
+// Each entry under `scope` whose file, home or member the tree no longer declares, one line each. A scoped build names
+// only the entries under its prefixes, as it does its judged ones.
+function writeStaleDeliberate(root: string, scope: WalkScope = null): number {
+  const stale = staleDeliberate(
+    root,
+    DELIBERATE.filter((entry) => inScope(scope, deliberatePath(entry))),
+  );
   for (const { stale: kind, entry } of stale) {
     process.stdout.write(`stale-deliberate\t${kind}\t${entry}\n`);
   }
@@ -292,8 +295,10 @@ function writeStaleJudged(stale: readonly StaleJudged[]): void {
   }
 }
 
-// A scan fails while its judged list holds a stale entry.
-const judgedExit = (stale: readonly StaleJudged[]): number => (stale.length > 0 ? EXIT.violations : EXIT.clean);
+// A scan fails while its judged list holds a stale entry, or the deliberate list does in the tree that holds it: in any
+// other root every deliberate row is gone, which says nothing about the list.
+const ruledExit = (root: string, judged: readonly StaleJudged[], deliberate: number): number =>
+  judged.length > 0 || (deliberate > 0 && describesTree(root)) ? EXIT.violations : EXIT.clean;
 
 const deliberateRunSchema = z.object({ deliberateRun: z.object({ root: z.string(), head: z.string(), applied: z.array(z.string()) }).optional() });
 
@@ -537,7 +542,7 @@ function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir:
   return {
     profile: kinds === null ? null : { kinds, dir: profileDir },
     why: parsed("why", flags.get("why") ?? [], whyTarget),
-    files: single(flags, "files"),
+    files: walkScope(single(flags, "files")),
     traces,
     ablate: new Set(parsed("ablate", flags.get("ablate") ?? [], (value) => oneOf("ablate", value, ABLATIONS))),
     dump: single(flags, "dump"),
@@ -586,7 +591,7 @@ function logSession(session: GraphSessionReport): void {
     log(`ablated ${session.ablated.join(", ")}: these buckets are not the tree's`);
   }
   if (session.files !== null) {
-    log(`walk narrowed to ${session.files}: these buckets are not the tree's`);
+    log(`walk narrowed to ${session.files.join(", ")}: these buckets are not the tree's`);
   }
   if (session.dumped !== null) {
     log(`graph dumped (built at ${session.dumped.builtAt} from ${session.dumped.head ?? "no git checkout"})`);
@@ -768,13 +773,13 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
   }
   logSession(graph.session);
   log(literalLine(members.literalStage));
-  const staleDeliberateRows = writeStaleDeliberate(args.root);
+  const staleDeliberateRows = writeStaleDeliberate(args.root, args.options.files);
   const ruled = `deliberate=${String(members.deliberate.length)} judged=${String(members.judged.length)} stale-judged=${String(staleJudged.length)} stale-deliberate=${String(staleDeliberateRows)}`;
   const apart = `acknowledged=${String(members.acknowledged.length)} observed=${String(members.observed.length)} received=${String(members.received.length)}`;
   log(
     `files=${String(graph.files)} ${BUCKETS.map((bucket) => `${bucket}=${String(shown(bucket).length)}`).join(" ")} ${ruled} ${apart} lost-reads=${String(graph.lostReads.length)} row-refused=${String(graph.rowRefusals.length)} written to ${path}`,
   );
-  return judgedExit(staleJudged);
+  return ruledExit(args.root, staleJudged, staleDeliberateRows);
 }
 
 async function runGraphCodes(args: GraphArgs): Promise<number> {
@@ -784,11 +789,11 @@ async function runGraphCodes(args: GraphArgs): Promise<number> {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
   writeStaleJudged(report.staleJudged);
-  const stale = writeStaleDeliberate(args.root);
+  const stale = writeStaleDeliberate(args.root, args.options.files);
   logSession(report.session);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)} written to ${path}`);
   logLimits(report.limits);
-  return judgedExit(report.staleJudged);
+  return ruledExit(args.root, report.staleJudged, stale);
 }
 
 // A world's differences, one row each; the libraries only the merged program loads are one row per package, and the
@@ -1027,32 +1032,38 @@ export function runUnwired(argv: readonly string[]): number | Promise<number> {
     return runDeliberateStale(args);
   }
   if (args.verb === "ports") {
-    const census = portCensus(args.root, log);
-    const targets = census.targets.filter(
-      (target) => (args.leg === null || target.leg === args.leg) && (args.cluster === null || target.clusterGroup === args.cluster),
-    );
-    const groups = (args.cluster === null ? CLUSTER_GROUPS : [args.cluster]).map((group) => summarizeGroup(group, targets));
-    const path = write(args.root, args.out ?? DEFAULT_PORTS_OUT, {
-      worlds: census.worlds,
-      groups,
-      clusters: summarizeClusters(targets),
-      targets,
-      limits: PORT_LIMITS,
-    });
-    const counts = new Map<string, number>();
-    for (const target of targets) {
-      const key = `${target.clusterGroup} ${target.kind}`;
-      counts.set(key, (counts.get(key) ?? 0) + target.members.length);
-    }
-    for (const [key, count] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
-      log(`${key}: ${count}`);
-    }
-    const open = targets.filter((target) => !INFORMATIONAL_KINDS.has(target.kind)).length;
-    log(`targets=${open} informational=${targets.length - open} written to ${path}`);
-    logLimits(PORT_LIMITS);
-    return EXIT.clean;
+    return runPorts(args);
   }
   return runScan(args, args.verb);
+}
+
+// The ports census and its targets run on the TypeScript 6 compiler (D357), so only this verb loads them.
+async function runPorts(args: Args): Promise<number> {
+  const [{ portCensus }, { CLUSTER_GROUPS, INFORMATIONAL_KINDS, LEGS }] = await Promise.all([import("./port-census.ts"), import("./port-targets.ts")]);
+  const leg = oneOf("leg", args.leg, LEGS);
+  const cluster = oneOf("cluster", args.cluster, CLUSTER_GROUPS);
+  const census = portCensus(args.root, log);
+  const targets = census.targets.filter((target) => (leg === null || target.leg === leg) && (cluster === null || target.clusterGroup === cluster));
+  const groups = (cluster === null ? CLUSTER_GROUPS : [cluster]).map((group) => summarizeGroup(group, targets));
+  const path = write(args.root, args.out ?? DEFAULT_PORTS_OUT, {
+    worlds: census.worlds,
+    groups,
+    clusters: summarizeClusters(targets),
+    targets,
+    limits: PORT_LIMITS,
+  });
+  const counts = new Map<string, number>();
+  for (const target of targets) {
+    const key = `${target.clusterGroup} ${target.kind}`;
+    counts.set(key, (counts.get(key) ?? 0) + target.members.length);
+  }
+  for (const [key, count] of [...counts].sort(([a], [b]) => a.localeCompare(b))) {
+    log(`${key}: ${count}`);
+  }
+  const open = targets.filter((target) => !INFORMATIONAL_KINDS.has(target.kind)).length;
+  log(`targets=${open} informational=${targets.length - open} written to ${path}`);
+  logLimits(PORT_LIMITS);
+  return EXIT.clean;
 }
 
 async function runScan(args: Args, verb: ScanVerb): Promise<number> {
@@ -1068,5 +1079,5 @@ async function runScan(args: Args, verb: ScanVerb): Promise<number> {
   if (report.limits !== undefined) {
     logLimits(report.limits);
   }
-  return judgedExit(report.staleJudged);
+  return ruledExit(args.root, report.staleJudged, stale);
 }

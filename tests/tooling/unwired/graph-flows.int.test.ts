@@ -950,7 +950,8 @@ test("a trace the context depth cap stops credits nothing", { timeout: 120_000 }
 // `fit` takes a list of `Wire` costs, whose type names `extra` one step back, and a list of `Lost` costs at the end of a
 // chain of `const` aliases. Past the hop budget the walk stops: the chain credits nothing, so `Lost.cost.extra` stays
 // written and never read, while the origin proved on the first call site keeps its credit. With a short chain both
-// lists' costs reach the read.
+// lists' costs reach the read. The list handed to `fit` traces its elements too, for the `Turn.id` no origin names, so
+// each bound in these cases stops two walks: that one and the element's own.
 const aliased = (aliases: number): readonly string[] => [
   ...COST_TYPES,
   "declare const base: Base;",
@@ -965,7 +966,7 @@ const aliased = (aliases: number): readonly string[] => [
 test("a trace the hop budget stops credits nothing past the stop and keeps the origin it proved", { timeout: 120_000 }, async ({ plantedTree }) => {
   const stopped = await graphScan(plantedTree, source(aliased(HOP_BUDGET)));
   expect(bucketsIn(stopped)).toEqual(["member-write-only Lost.cost.extra", "member-untouched Turn.id"]);
-  expect(stopped.counts.find(({ name }) => name === TRACE_COUNTS.stopped)?.count).toBe(1);
+  expect(stopped.counts.find(({ name }) => name === TRACE_COUNTS.stopped)?.count).toBe(2);
   const reached = await graphScan(plantedTree, source(aliased(2)));
   expect(bucketsIn(reached)).toEqual(["member-untouched Turn.id"]);
   expect(reached.counts.find(({ name }) => name === TRACE_COUNTS.stopped)).toBeUndefined();
@@ -1016,7 +1017,7 @@ test("a closure called away from the call that made it credits no caller's argum
     "member-untouched Turn.id",
     "member-read-only turnCost.extra",
   ]);
-  expect(scan.counts.find(({ name }) => name === TRACE_COUNTS.unbound)?.count).toBe(1);
+  expect(scan.counts.find(({ name }) => name === TRACE_COUNTS.unbound)?.count).toBe(2);
 });
 
 // The recursive arm walks into `costs` again and again until the depth cap stops it; the base arm proves `wires` on the
@@ -1035,7 +1036,7 @@ test("a recursive arm the depth cap stops keeps the origin the base arm proved",
     ]),
   );
   expect(bucketsIn(scan)).toEqual(["member-untouched Turn.id"]);
-  expect(scan.counts.find(({ name }) => name === TRACE_COUNTS.stopped)?.count).toBe(1);
+  expect(scan.counts.find(({ name }) => name === TRACE_COUNTS.stopped)?.count).toBe(2);
 });
 
 // `inner` records its verdict on the ledger object the caller handed in, and the caller spreads that same object into

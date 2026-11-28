@@ -134,6 +134,7 @@ export const TRIAL_BUCKETS = [
   "operator-only",
   "consumer-only",
   "testkit-only",
+  "testkit-self-only",
   "tooling-only",
   "test-direct-only",
   "type-only",

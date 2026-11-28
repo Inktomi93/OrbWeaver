@@ -3,7 +3,7 @@
 
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { portCensus } from "../../../tooling/src/unwired/index.ts";
+import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
 import { JSX_NAMESPACE, LIB } from "./_planted.ts";
 
 const SERVER = "packages/server/src";
@@ -604,6 +604,24 @@ const ARGUMENT_TREE = {
     "}",
   ].join("\n"),
 };
+
+// An interface that extends another and adds nothing has the same printed shape, and the heritage clause names the
+// base: the two are one concept. A same-shape interface no clause names stays a look-alike.
+const HERITAGE = `${SERVER}/infra/tools`;
+const HERITAGE_TREE = {
+  "packages/server/tsconfig.json": plantedTsconfig(),
+  [`${HERITAGE}/wire.ts`]: "export interface WireTool { readonly name: string; readonly description: string; }",
+  [`${HERITAGE}/planned.ts`]: ['import type { WireTool } from "./wire.ts";', "export interface PlannedTool extends WireTool {}"].join("\n"),
+  [`${HERITAGE}/listed.ts`]: "export interface ListedTool { readonly name: string; readonly description: string; }",
+};
+
+test("an interface that extends another is linked to it, and a look-alike no heritage clause names is not", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(HERITAGE_TREE);
+  const { targets } = portCensus(root, () => undefined, []);
+  const planned = typeTarget(targets, `${HERITAGE}/planned.ts`, "PlannedTool")?.note ?? "";
+  expect(planned).toContain(`copies: ${HERITAGE}/wire.ts:1 WireTool`);
+  expect(planned).toContain(`same shape, no flow: ${HERITAGE}/listed.ts:1 ListedTool`);
+});
 
 test("a member handed in as a call argument links the parameter's op to the member", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(ARGUMENT_TREE);

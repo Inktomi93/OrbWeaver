@@ -1,14 +1,14 @@
 // `orb/no-raw-id` checks raw Zod id fields, string declarations that hold a brand, and branded values widened into a
 // generic id field or React state. Only the Zod builder check is syntax-only. An id name picks the string declarations
 // the rule judges; the brand it holds is what this file hands it, and a library's own value makes it that library's
-// handle. The name stands for the brand only where nothing branded or foreign reaches it (brand-names.ts).
+// handle. The name stands for the brand only where nothing branded or foreign reaches it (../floor/shared-facts/id-brands.ts).
 import { relative } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 import ts from "typescript";
-import type { Inflow, NameMatch } from "./brand-names.ts";
-import { BrandTable, brandOfPhantomKeys, isPhantomKey, siteBrand, TYPE_ID_BRANDS } from "./brand-names.ts";
+import type { Inflow, NameMatch } from "../floor/shared-facts/id-brands.ts";
+import { BrandTable, brandOfPhantomKeys, isPhantomKey, siteBrand, TYPE_ID_BRANDS } from "../floor/shared-facts/id-brands.ts";
 import { requireTypeServices } from "./checker.ts";
 import { lexicalVariable, singleInitializer } from "./general.ts";
 import type { LibrarySources } from "./library-source.ts";

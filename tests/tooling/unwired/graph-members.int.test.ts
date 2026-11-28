@@ -2,7 +2,7 @@
 // type (an exclusion marker, a `satisfies` check), a computed literal key, a send walking lists and index signatures,
 // and a mapped type that transforms its members using them as keys.
 import { expect, test } from "@orb/testkit/tooling";
-import { GRAPH_SOURCE, graphScan, labelsIn, REACT_TYPES } from "./_planted.ts";
+import { GRAPH_SOURCE, graphScan, labelsIn, REACT_TYPES, ZOD_MODULE } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/members.ts`;
 const source = (lines: readonly string[]): Record<string, string> => ({ [FILE]: lines.join("\n") });
@@ -164,6 +164,47 @@ test("a key beside a spread into another type's slot writes that slot's member, 
       .filter((label) => label?.endsWith(".createdAt") === true);
   expect(createdAt("member-untouched")).toEqual(["Row.createdAt"]);
   expect(createdAt("member-write-only")).toEqual(["Wire.createdAt"]);
+});
+
+// The import preview's script list (packages/server/src/domain/import/substrate/preview.ts presetItem): a list callback
+// returns a bare literal or a copy of it with one more key, and an array literal joins that list with another. The array
+// literal's element type drops the copy's key, as a subtype of the bare literal, so only the element's own trace carries
+// it into the slot. The key every reader reads and nothing writes is the control.
+test("a key a list callback adds beside a spread writes the slot an array literal joining the list lands in", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...ZOD_MODULE,
+    ...source([
+      'import { z } from "zod";',
+      'const reuseSchema = z.enum(["a", "b"]);',
+      "const itemSchema = z.object({",
+      "  scripts: z",
+      "    .array(z.union([z.strictObject({ name: z.string(), reuse: reuseSchema.optional(), note: z.string().optional() }), z.strictObject({ name: z.string(), refused: z.string() })]))",
+      "    .optional(),",
+      "});",
+      "export type Item = z.infer<typeof itemSchema>;",
+      'declare const plan: readonly ({ readonly reuse: "a" | "b" | null } | { readonly refused: string } | undefined)[];',
+      "export function item(names: readonly string[]): Item {",
+      "  const scripts = names.map((text, at) => {",
+      "    const named = { name: text };",
+      "    const verdict = plan[at];",
+      "    if (verdict === undefined) {",
+      "      return named;",
+      "    }",
+      '    if ("refused" in verdict) {',
+      "      return { ...named, refused: verdict.refused };",
+      "    }",
+      "    return verdict.reuse === null ? named : { ...named, reuse: verdict.reuse };",
+      "  });",
+      "  const list = [...scripts, ...names.map((text) => ({ name: text, refused: text }))].slice(0, 8);",
+      "  return { ...(list.length > 0 ? { scripts: list } : {}) };",
+      "}",
+      'export const reused = (value: Item): number => value.scripts?.filter((script) => "reuse" in script && script.reuse === "a" && script.note !== "").length ?? 0;',
+      'export const refused = (value: Item): number => value.scripts?.filter((script) => "refused" in script && script.refused !== "").length ?? 0;',
+      'export const named = (value: Item): number => value.scripts?.filter((script) => script.name !== "").length ?? 0;',
+    ]),
+  });
+  const rows = scan.members.unwired.map(({ key, bucket }) => `${key.slice(FILE.length + 1)} ${bucket}`);
+  expect(rows.filter((row) => row.startsWith("itemSchema."))).toEqual(["itemSchema.scripts.note member-read-only"]);
 });
 
 // A method is judged once its class is live: one nothing calls is untouched. A member code we do not see calls stays

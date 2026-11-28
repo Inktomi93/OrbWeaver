@@ -103,6 +103,6 @@ test("a compiled component's taken branches land on their source branches and it
     sources: [path],
   });
   const merged = mergeCoverage(root, [{ suite: "node", map: node }, ...browser.maps.map((map) => ({ suite: "ct" as const, map }))]);
-  expect(merged.unexecuted).toEqual([{ file: SOURCE, functions: [], branches: [{ type: "cond-expr", line: 2, arm: 1 }] }]);
+  expect(merged.unexecuted).toEqual([{ file: SOURCE, functions: [], branches: [{ type: "cond-expr", line: 2, arm: 1, kind: "fallback" }] }]);
   expect(merged.projections.ct).toMatchObject({ unmatchedFunctions: 0, unmatchedArms: 0, functionMatchRate: 1, armMatchRate: 1 });
 });

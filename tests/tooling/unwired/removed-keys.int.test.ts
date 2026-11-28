@@ -189,6 +189,26 @@ test("a variable that holds the literal is a sender where it is handed to the sh
   expect(guidedPick?.other).toBe(1);
 });
 
+// One literal handed to both shapes sends the key to the one that dropped it, whichever call the walk meets first.
+test("a variable handed to both a shape that dropped the key and one that kept it is a sender", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const repo = await deletionBranch(plantedTree, {
+    "packages/client/src/send.ts": [
+      'import type { EditInput, SendInput } from "../../contracts/src/chat/send.ts";',
+      "declare function send(input: SendInput): void;",
+      "declare function edit(input: EditInput): void;",
+      "const keptFirst = { chatId: 'c', guidedPick: 'g' };",
+      "edit(keptFirst);",
+      "send(keptFirst);",
+      "const droppedFirst = { chatId: 'c', guidedPick: 'g' };",
+      "send(droppedFirst);",
+      "edit(droppedFirst);",
+    ].join("\n"),
+  });
+  const guidedPick = entry(await check(repo), "guidedPick");
+  expect(guidedPick?.senders.map(({ at }) => at)).toEqual(["packages/client/src/send.ts:4", "packages/client/src/send.ts:7"]);
+  expect(guidedPick?.other).toBe(0);
+});
+
 test("a key moved to another declaration fails a sender of its old home only", { timeout: 120_000 }, async ({ plantedTree }) => {
   const repo = await deletionBranch(plantedTree, {
     "packages/client/src/send.ts": [

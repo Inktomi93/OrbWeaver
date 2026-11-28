@@ -46,6 +46,7 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
 import { hasFlag, sameNode, slotProperties } from "../native.ts";
+import { PLUGIN_CONTRACT } from "../plugin-surface.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { libraryNames, ZOD_PACKAGE } from "./library-names.ts";
@@ -110,6 +111,7 @@ export function fileSlotWrites(state: GraphState, variants: Variants, sites: Fil
     ownKeyWrites(state, { file: sites.file, properties }, slots);
   }
   bagSelections(state, variants, sites);
+  mergedSpreads(state, sites);
   const lists = [...new Map(sites.jsxAttributes.map(({ attributes }) => [spanKey(attributes), attributes])).values()];
   const listSlots = state.contextualTypes(lists);
   const listType = new Map(lists.map((list, at) => [spanKey(list), listSlots[at]]));
@@ -173,6 +175,33 @@ function ownKeyWrites(state: GraphState, { file, properties }: LiteralKeys, slot
     if (!(schema || code) && slots.get(spanKey(literal)) === undefined) {
       state.role(state.resolver.keyOf(property), "write", file, at);
     }
+  }
+}
+
+// A literal that spreads two values, `{ ...base, ...overrides }`: each member a later spread's type declares under a name
+// an earlier spread's type also has is merged over the earlier value, so a value that leaves it unset reads the earlier
+// one (state.ts `mergedOver`).
+function mergedSpreads(state: GraphState, sites: FileSites): void {
+  const spreads = sites.flowSites.flatMap((site) => (site.slot === "holder" && isSpreadAssignment(site.value.parent) ? [site] : []));
+  const byLiteral = [...Map.groupBy(spreads, ({ holder }) => spanKey(holder)).values()].filter((list) => list.length > 1);
+  const values = byLiteral.flat().map(({ value }) => value);
+  const types = state.slotTypes(state.world.typesAt(values));
+  const members = state.batch(types.map((type) => (type === undefined ? answer<readonly NativeSymbol[]>([]) : state.membersOf(type))));
+  const later: NativeSymbol[] = [];
+  let at = 0;
+  for (const list of byLiteral) {
+    const seen = new Set<string>();
+    for (const [index] of list.entries()) {
+      const own = members[at + index] ?? [];
+      later.push(...(index === 0 ? [] : own.filter(({ name }) => seen.has(name))));
+      for (const { name } of own) {
+        seen.add(name);
+      }
+    }
+    at += list.length;
+  }
+  for (const key of state.declarations(later).flat()) {
+    state.mergedOver.add(key);
   }
 }
 
@@ -276,21 +305,43 @@ function recordWrites(
   for (const [x, write] of writes.entries()) {
     for (const key of resolved[x] ?? []) {
       state.role(key, "write", sites.file, write.at);
-      if (!(forwards.has(x) || inTable(write.at)) && (axisAt.has(x) || isLiteralWrite(write.value))) {
-        const value: AxisValue = typedAt.has(x) ? { typed: typedAt.get(x) ?? null } : write.value;
-        variants.defer(key, value);
-      }
+    }
+    if (!(forwards.has(x) || inTable(write.at))) {
+      takeValue(variants, { keys: resolved[x] ?? [], value: write.value, axis: axisAt.has(x), typed: typedAt.get(x) });
+    }
+  }
+}
+
+// What a write that is no forward hands its members: a literal, or a typed value into an axis, now; any other value
+// waits as an opaque write until the member is known to feed an axis.
+function takeValue(
+  variants: Variants,
+  {
+    keys,
+    value,
+    axis,
+    typed,
+  }: { readonly keys: Iterable<DeclKey>; readonly value: Node | undefined; readonly axis: boolean; readonly typed: readonly string[] | null | undefined },
+): void {
+  for (const key of keys) {
+    if (axis || isLiteralWrite(value)) {
+      const taken: AxisValue = typed === undefined ? value : { typed };
+      variants.defer(key, taken);
+    } else if (value !== undefined) {
+      variants.opaque(key, value);
     }
   }
 }
 
 // The writes whose value is the writer's own parameter or a binding inside a parameter's pattern: a prop handed on.
 // A forward's values are those written into the prop it came from (`{ variant }` destructured from the props parameter
-// carries ButtonProps.variant's values onward, through every wrapper that forwards it again).
+// carries ButtonProps.variant's values onward, through every wrapper that forwards it again), the binding's default
+// (`{ face = "mono" }`), which a caller that leaves the prop out gets, and, for a prop the plugin contract declares, every
+// literal the value's type can be: a guest writes it outside the tree.
 function forwardedWrites(
   state: GraphState,
   variants: Variants,
-  found: { readonly writes: readonly SlotWrite[]; readonly resolved: readonly Set<DeclKey>[]; readonly axisAt: ReadonlySet<number> },
+  found: { readonly writes: readonly Pick<SlotWrite, "value">[]; readonly resolved: readonly Set<DeclKey>[]; readonly axisAt: ReadonlySet<number> },
 ): ReadonlySet<number> {
   const named = [...found.axisAt].flatMap((x): { readonly x: number; readonly value: Node; readonly head: Node }[] => {
     const value = unwrap(found.writes[x]?.value);
@@ -303,13 +354,17 @@ function forwardedWrites(
     state,
     named.map(({ head }) => head),
   );
-  const asks = named.flatMap(({ x }, y) =>
+  const asks = named.flatMap(({ x, value, head }, y) =>
     (symbols[y]?.declarations ?? [])
       .filter((handle) => handle.kind === SyntaxKind.BindingElement || handle.kind === SyntaxKind.Parameter)
-      .map((handle) => ({ x, handle })),
+      .map((handle) => ({ x, handle, bare: value === head })),
   );
   const nodes = state.batch(asks.map(({ handle }) => handle.resolve.gen()));
   const bound = new Set(asks.flatMap(({ x }, z) => (boundByParameter(nodes[z]) ? [x] : [])));
+  const defaults = asks.flatMap(({ x, bare }, z) => {
+    const initializer = bare ? defaultOf(nodes[z]) : undefined;
+    return initializer === undefined ? [] : [{ x, initializer }];
+  });
   const forwarded = named.filter(({ x }) => bound.has(x));
   const sources = forwardSources(
     state,
@@ -327,7 +382,61 @@ function forwardedWrites(
       }
     }
   }
+  for (const { x, initializer } of defaults) {
+    for (const target of found.resolved[x] ?? []) {
+      variants.defer(target, initializer);
+    }
+  }
+  guestWrites(state, variants, { forwarded, sources, resolved: found.resolved });
   return forwards;
+}
+
+// A parameter's or a pattern binding's default value.
+function defaultOf(node: Node | undefined): Node | undefined {
+  return node !== undefined && (isBindingElement(node) || isParameterDeclaration(node)) ? node.initializer : undefined;
+}
+
+// A forward from a member of the plugin contract takes every literal the forwarded value's type can be: guests write
+// the member outside the tree, so no write of ours names its values.
+function guestWrites(
+  state: GraphState,
+  variants: Variants,
+  {
+    forwarded,
+    sources,
+    resolved,
+  }: {
+    readonly forwarded: readonly { readonly x: number; readonly value: Node }[];
+    readonly sources: readonly (readonly DeclKey[])[];
+    readonly resolved: readonly Set<DeclKey>[];
+  },
+): void {
+  const guest = forwarded.filter((_, y) => (sources[y] ?? []).some((source) => declKeyParts(source).file.startsWith(PLUGIN_CONTRACT)));
+  const types = state.world.typesAt(guest.map(({ value }) => value));
+  const literals = state.batch(types.map((type) => literalValues(type)));
+  for (const [y, { x }] of guest.entries()) {
+    for (const target of resolved[x] ?? []) {
+      variants.defer(target, { typed: literals[y] ?? null });
+    }
+  }
+}
+
+/** Settle the writes a file left opaque: a value that is no literal, written into a member that is no axis. Once every
+ *  file is walked, each such write into a member that feeds an axis is a forward when it hands a parameter's prop on,
+ *  and otherwise carries the literals its type can be (`draw({ danger })` with `danger` a computed boolean). A forward
+ *  found here can make another member feed an axis, so the pass repeats until none is due. */
+export function settleOpaqueWrites(state: GraphState, variants: Variants): void {
+  for (let due = variants.opaqueFeeding(); due.length > 0; due = variants.opaqueFeeding()) {
+    const writes = due.map(({ value }) => ({ value }));
+    const resolved = due.map(({ key }) => new Set([key]));
+    const forwards = forwardedWrites(state, variants, { writes, resolved, axisAt: new Set(due.keys()) });
+    const typed = due.filter((_, x) => !forwards.has(x));
+    const types = state.world.typesAt(typed.map(({ value }) => value));
+    const literals = state.batch(types.map((type) => literalValues(type)));
+    for (const [y, { key }] of typed.entries()) {
+      variants.use(key, { typed: literals[y] ?? null });
+    }
+  }
 }
 
 // The value symbol each name reads: a shorthand's name is the property, so its value is the binding of the same name.

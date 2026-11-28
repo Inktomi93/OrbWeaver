@@ -215,6 +215,9 @@ export interface GraphFacts {
   /** Members every product write of which is a key beside a spread, `{ ...value, key }`: the copy builds no home, so
    *  such a write leaves its home's optional members unset by nobody. */
   readonly copyOnlyWrites: ReadonlySet<DeclKey>;
+  /** Members a later spread merges over an earlier spread's value, `{ ...TABLE[row.from].limits, ...row.overrides }`:
+   *  an unset one reads the earlier value, so its read sees no default the tree chose. */
+  readonly mergedOver: ReadonlySet<DeclKey>;
   readonly flows: ReadonlyMap<DeclKey, ReadonlySet<DeclKey>>;
   /** Drizzle column hand-offs, column to the stored member: a read of the column reads the member, and a send of the
    *  column, which hands the library its definition, sends no stored value. */
@@ -315,6 +318,7 @@ export class GraphState implements GraphFacts {
   readonly roleSites = new Map<DeclKey, RoleSite[]>();
   readonly parameterHomes = new Set<DeclKey>();
   readonly copyOnlyWrites = new Set<DeclKey>();
+  readonly mergedOver = new Set<DeclKey>();
   // Members some product write builds a value of, and the `file:at` of each key beside a spread in this build.
   readonly #builtWrites = new Set<DeclKey>();
   readonly #copyKeys = new Set<string>();

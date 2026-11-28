@@ -112,6 +112,30 @@ test("a member stored into a column is read only where the column is read back i
   ]);
 });
 
+// An upsert's conflict `set` stores its value as `values` does, whether spelled `set: patch` or as the shorthand `set`:
+// the patch's members are read only where their columns are read back.
+test("a conflict set stores its value into the columns, in the shorthand form too", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...STORES,
+    [SCHEMA]: STORED_TABLES,
+    [FILE]: [
+      `import { db } from "${STORE_PACKAGE}";`,
+      'import { notes } from "../../db/src/schema/tables.ts";',
+      "export interface Patch { readonly title: string; readonly body: string }",
+      "export interface Named { readonly title: string; readonly body: string }",
+      'const fresh = { id: "i", title: "t", body: "b" };',
+      "export const upsert = (set: Patch): Promise<void> => db.insert(notes).values(fresh).onConflictDoUpdate({ target: notes.id, set });",
+      "export const rename = (named: Named): Promise<void> => db.insert(notes).values(fresh).onConflictDoUpdate({ target: notes.id, set: named });",
+      'export const saved = [upsert({ title: "t", body: "b" }), rename({ title: "t", body: "b" })];',
+      'export const titles = (): string => db.select().from(notes)[0]?.title ?? "";',
+    ].join("\n"),
+  });
+  expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(FILE.length + 1), bucket])).toEqual([
+    ["Patch.body", "member-write-only"],
+    ["Named.body", "member-write-only"],
+  ]);
+});
+
 // A role the carry gives names the occurrence that gave it first: a stored member's read is the column's read back, at
 // the read's own line, and the record names the column it came through.
 test("why names a column-carried read at the read back of the column", { timeout: 120_000 }, async ({ plantedTree }) => {

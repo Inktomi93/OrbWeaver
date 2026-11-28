@@ -58,7 +58,9 @@ test("a function or branch arm one input ran and another did not counts as execu
   const node = await converted(root, run({ positive: true, spare: false }));
   const ct = await converted(root, run({ positive: false, spare: true }));
   const alone = mergeCoverage(root, [{ suite: "node", map: node }]);
-  expect(alone.unexecuted).toEqual([{ file: SOURCE, functions: [{ name: "spare", line: 7 }], branches: [{ type: "if", line: 2, arm: 1 }] }]);
+  expect(alone.unexecuted).toEqual([
+    { file: SOURCE, functions: [{ name: "spare", line: 7, kind: "other" }], branches: [{ type: "if", line: 2, arm: 1, kind: "fallback" }] },
+  ]);
   const merged = mergeCoverage(root, [
     { suite: "node", map: node },
     { suite: "ct", map: ct },
@@ -108,7 +110,7 @@ test("a process that loaded harness code contributes no hits, a product process 
     root,
     (await convertNodeRun(root, runDir)).map((map) => ({ suite: "e2e" as const, map })),
   );
-  expect(merged.unexecuted.flatMap((file) => file.functions)).toEqual([{ name: "spare", line: 7 }]);
+  expect(merged.unexecuted.flatMap((file) => file.functions)).toEqual([{ name: "spare", line: 7, kind: "other" }]);
 });
 
 test("real Node dumps keep the product process and drop the harness process", { timeout: 30_000 }, async ({ plantedTree }) => {
@@ -129,7 +131,9 @@ test("real Node dumps keep the product process and drop the harness process", { 
     root,
     (await convertNodeRun(root, runDir)).map((map) => ({ suite: "e2e" as const, map })),
   );
-  expect(merged.unexecuted).toEqual([{ file: SOURCE, functions: [{ name: "spare", line: 7 }], branches: [{ type: "if", line: 2, arm: 1 }] }]);
+  expect(merged.unexecuted).toEqual([
+    { file: SOURCE, functions: [{ name: "spare", line: 7, kind: "other" }], branches: [{ type: "if", line: 2, arm: 1, kind: "fallback" }] },
+  ]);
   // The product entry is listed in scope and fully ran; the harness entry is outside scope either way.
   expect(merged.totals.files).toBe(2);
 });
@@ -205,8 +209,8 @@ test("a compiled copy lands on its source function by name and line, or as the o
       { suite: "ct", map: ct },
     ]);
     expect(merged.unexecuted.flatMap((entry) => entry.functions)).toEqual([
-      { name: "(anonymous_2)", line: 3 },
-      { name: "(anonymous_3)", line: 3 },
+      { name: "(anonymous_2)", line: 3, kind: "other" },
+      { name: "(anonymous_3)", line: 3, kind: "other" },
     ]);
     expect(merged.projections.ct).toMatchObject({ matchedFunctions: 2, unmatchedFunctions: 1 });
   });
@@ -295,7 +299,7 @@ test("a moved named function lands by the line its range starts on when its decl
       { suite: "node", map: one([17, 16], [88, 29], 0) },
       { suite: "ct", map: one([30, 0], [31, 7], 1) },
     ]);
-    expect(apart.unexecuted.flatMap((entry) => entry.functions)).toEqual([{ name: "Stack", line: 17 }]);
+    expect(apart.unexecuted.flatMap((entry) => entry.functions)).toEqual([{ name: "Stack", line: 17, kind: "other" }]);
   });
 });
 
@@ -330,8 +334,8 @@ test("a compiled copy whose declared point and range start name two different fu
       [path]: { path, fnMap: { "0": { name: "(anonymous_14)", decl: r(...decl), loc: r(...loc) } }, f: { "0": 1 }, branchMap: {}, b: {} },
     });
     const both = [
-      { name: "(anonymous_14)", line: 7 },
-      { name: "(anonymous_15)", line: 7 },
+      { name: "(anonymous_14)", line: 7, kind: "other" },
+      { name: "(anonymous_15)", line: 7, kind: "other" },
     ];
     // The React Compiler gives the second arrow of a ternary the first arrow's declared point.
     const stolenDecl = mergeCoverage(root, [
@@ -351,13 +355,13 @@ test("a compiled copy whose declared point and range start name two different fu
       { suite: "node", map: twoArrows(path) },
       { suite: "ct", map: copy([100, 101], [136, 150]) },
     ]);
-    expect(movedDecl.unexecuted.flatMap((entry) => entry.functions)).toEqual([{ name: "(anonymous_14)", line: 7 }]);
+    expect(movedDecl.unexecuted.flatMap((entry) => entry.functions)).toEqual([{ name: "(anonymous_14)", line: 7, kind: "other" }]);
     // Control: when both keys name one function, the hit lands on it.
     const agreed = mergeCoverage(root, [
       { suite: "node", map: twoArrows(path) },
       { suite: "ct", map: copy([120, 121], [136, 150]) },
     ]);
-    expect(agreed.unexecuted.flatMap((entry) => entry.functions)).toEqual([{ name: "(anonymous_14)", line: 7 }]);
+    expect(agreed.unexecuted.flatMap((entry) => entry.functions)).toEqual([{ name: "(anonymous_14)", line: 7, kind: "other" }]);
   });
 });
 
