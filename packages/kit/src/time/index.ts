@@ -165,7 +165,7 @@ export function wallClockToMs(
 export function msToWallClock(
   ms: number,
   zone: string,
-): { readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number; readonly second: number } | null {
+): { readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number } | null {
   if (!Number.isFinite(ms)) {
     return null;
   }
@@ -175,7 +175,7 @@ export function msToWallClock(
     // Truncate toward zero before the instant: `Temporal` takes integer ms only, and truncation is
     // exactly what `Date`/luxon did with a sub-ms fraction, so a fractional input lands the same clock.
     const zoned = Temporal.Instant.fromEpochMilliseconds(Math.trunc(ms)).toZonedDateTimeISO(zone);
-    return { year: zoned.year, month: zoned.month, day: zoned.day, hour: zoned.hour, minute: zoned.minute, second: zoned.second };
+    return { year: zoned.year, month: zoned.month, day: zoned.day, hour: zoned.hour, minute: zoned.minute };
   } catch (error) {
     rethrowUnlessRefused(error);
     return null;

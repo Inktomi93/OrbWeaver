@@ -178,15 +178,10 @@ export interface MacroListSpec {
 const MACRO_ARG_VIOLATION_KINDS = ["missing-required", "too-many-args", "list-bounds", "bad-type"] as const;
 type MacroArgViolationKind = (typeof MACRO_ARG_VIOLATION_KINDS)[number];
 
-interface MacroArgViolationBase {
+export interface MacroArgViolation {
+  readonly kind: MacroArgViolationKind;
   readonly message: string;
 }
-
-export type MacroArgViolation = MacroArgViolationBase &
-  (
-    | { readonly kind: "bad-type"; readonly argIndex: number; readonly argName: string }
-    | { readonly kind: Exclude<MacroArgViolationKind, "bad-type">; readonly argIndex?: never; readonly argName?: never }
-  );
 
 /** The FULL browser/autocomplete record for a macro. `volatile` is composed by the registry from the
  *  `registerVolatileMacros` set (never hand-authored — see registry.ts). */
