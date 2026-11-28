@@ -65,7 +65,7 @@ for wrapper_patch in "$VENDOR"/patches/*.patch; do
 done
 
 echo "$LABEL: building in $EMSDK_IMAGE"
-# Inside the image `emcc` is the pinned version, so the wrapper's scripts/emcc.sh runs it directly.
+# Inside the image `emcc` is the pinned version, so the wrapper's own emcc script runs it directly.
 docker run --rm \
   -u "$(id -u):$(id -g)" \
   -e HOME=/tmp/home \
@@ -75,7 +75,7 @@ docker run --rm \
   bash -euo pipefail -c '
     yarn() { node .yarn/releases/yarn-4.0.2.cjs "$@"; }
     yarn install --immutable
-    # The FFI bindings this build ships, regenerated from the patched c/interface.c. The wrapper`s prepareVariants.ts
+    # The FFI bindings this build ships, regenerated from the patched c/interface.c. The wrapper`s variant-preparation script
     # regenerates the same files but also renders READMEs from subtree history a shallow clone lacks.
     TYPE_ONLY=true ASYNCIFY=false npx tsx scripts/generate.ts ffi packages/quickjs-ffi-types/src/ffi.ts
     TYPE_ONLY=true ASYNCIFY=true npx tsx scripts/generate.ts ffi packages/quickjs-ffi-types/src/ffi-async.ts
