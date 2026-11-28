@@ -115,7 +115,7 @@ test("a host key edit that restates the default seat leaves a seatless machine e
   const principal = await root.principalFor(root.ownerId);
   const book = await root.services.worldInfo.createBook({ principal, input: createBookSchema.parse({ name: "Re-keyed" }) });
   const upsert = (entry: { readonly content: string; readonly position?: EntryPosition }): Promise<void> =>
-    root.services.worldInfo.upsertEntries({ principal, bookId: book.id, entries: [{ title: TITLE, keys: ["ledger"], ...entry }] });
+    root.services.worldInfo.upsertEntries({ principal, bookId: book.id, automationDepth: 0, entries: [{ title: TITLE, keys: ["ledger"], ...entry }] });
 
   await upsert({ content: "First." });
   const [written] = await root.services.worldInfo.listEntries({ principal, bookId: book.id });
@@ -138,7 +138,12 @@ test("a host pick of another seat on a seatless machine entry is a move the writ
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
   const book = await root.services.worldInfo.createBook({ principal, input: createBookSchema.parse({ name: "Picked" }) });
-  await root.services.worldInfo.upsertEntries({ principal, bookId: book.id, entries: [{ title: TITLE, keys: ["ledger"], content: "First." }] });
+  await root.services.worldInfo.upsertEntries({
+    principal,
+    bookId: book.id,
+    automationDepth: 0,
+    entries: [{ title: TITLE, keys: ["ledger"], content: "First." }],
+  });
   const [written] = await root.services.worldInfo.listEntries({ principal, bookId: book.id });
   if (written === undefined) {
     throw new Error("the guest upsert wrote no entry");
@@ -148,6 +153,7 @@ test("a host pick of another seat on a seatless machine entry is a move the writ
   await root.services.worldInfo.upsertEntries({
     principal,
     bookId: book.id,
+    automationDepth: 0,
     entries: [{ title: TITLE, keys: ["ledger"], content: "Second.", position: "after" }],
   });
   expect(await seatsOf(root, book.id)).toEqual([[TITLE, "authors_note_bottom"]]);
@@ -164,6 +170,7 @@ test("a hand-made entry the host seated is the host's: a machine upsert of its t
   await root.services.worldInfo.upsertEntries({
     principal,
     bookId: book.id,
+    automationDepth: 0,
     entries: [{ title: TITLE, keys: ["ledger"], content: "Machine text.", position: "authors_note_top" }],
   });
   const [after] = await root.services.worldInfo.listEntries({ principal, bookId: book.id });

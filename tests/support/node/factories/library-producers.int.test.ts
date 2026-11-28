@@ -214,7 +214,7 @@ test("tag creation and isolated owner-wide pruning preserve pending and adopted 
     name: "Pending witness",
     color: null,
     color2: null,
-    source: null,
+    source: "manual",
     folderType: "NONE",
     sortOrder: null,
     isHiddenOnCard: false,

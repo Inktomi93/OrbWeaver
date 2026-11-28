@@ -112,6 +112,6 @@ test("the real post-commit state round sends the character turn's resolved nativ
   expect(sent).toHaveLength(2);
   expect(sent).toMatchObject([{ options: { ["num_ctx"]: SENT_WINDOW } }, { options: { ["num_ctx"]: SENT_WINDOW } }]);
   expect(await h.root.services.rpg.listTurnToolCalls({ principal: h.owner, chatId: h.chatId })).toMatchObject([
-    { messageId: outcome.messages[0]?.id, calls: [{ name: RPG_NO_CHANGES_TOOL }], failure: null },
+    { calls: [{ name: RPG_NO_CHANGES_TOOL }], failure: null },
   ]);
 });

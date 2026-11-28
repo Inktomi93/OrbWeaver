@@ -1,9 +1,11 @@
-// The image edit dialog's reference picker: the room's character avatars and the owner's gallery pictures, from which the
-// host chooses the few the edit should keep the look of. Both lists are reads the wire already serves (`chat.getChat`
+// The image edit dialog's reference picker: the room's character avatars and the caller's gallery pictures, from which
+// they choose the few the edit should keep the look of. Both lists are reads the wire already serves (`chat.getChat`
 // and `assets.listOwned`), so the picker owns only the choice, not a second store: the dialog holds the chosen ids and
-// sends them with the instruction.
+// sends them with the instruction. An edit reads each reference as the caller (D298), so an avatar is offered only when
+// the caller owns it: a member never sees the host's character pictures.
 
-import { blobUrl } from "@orb/contracts/assets";
+import type { AssetKind } from "@orb/contracts/assets";
+import { ASSET_LIST_LIMIT_MAX, blobUrl } from "@orb/contracts/assets";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { AssetId, ChatId } from "@orb/kit/ids";
 import { Stack } from "@orb/ui/layout";
@@ -23,6 +25,9 @@ import {
 
 /** How many gallery pictures the picker offers: the newest, since an edit rarely wants an old one. */
 const GALLERY_OFFER_LIMIT = 24;
+
+/** The kinds a character's avatar asset is stored under. */
+const PORTRAIT_KINDS = ["card", "avatar"] as const satisfies readonly AssetKind[];
 
 interface Offered {
   readonly assetId: AssetId;
@@ -47,12 +52,17 @@ export function ImageEditReferences(props: ImageEditReferencesProps): ReactEleme
 
 function ReferencePicker({ chatId, sourceAssetId, chosen, onToggle }: ImageEditReferencesProps): ReactElement {
   const trpc = useTRPC();
-  const [room, gallery] = useSuspenseQueries({
-    queries: [trpc.chat.getChat.queryOptions({ chatId }), trpc.assets.listOwned.queryOptions({ kinds: ["gallery"], limit: GALLERY_OFFER_LIMIT })],
+  const [room, gallery, ownedPortraits] = useSuspenseQueries({
+    queries: [
+      trpc.chat.getChat.queryOptions({ chatId }),
+      trpc.assets.listOwned.queryOptions({ kinds: ["gallery"], limit: GALLERY_OFFER_LIMIT }),
+      trpc.assets.listOwned.queryOptions({ kinds: PORTRAIT_KINDS, limit: ASSET_LIST_LIMIT_MAX }),
+    ],
   });
+  const ownedPortraitIds = new Set(ownedPortraits.data.map((asset) => asset.assetId));
 
   const avatars: Offered[] = room.data.participants.flatMap((participant) =>
-    participant.kind === "character" && participant.avatarAssetId !== null && participant.avatarHash !== null
+    participant.kind === "character" && participant.avatarAssetId !== null && participant.avatarHash !== null && ownedPortraitIds.has(participant.avatarAssetId)
       ? [
           {
             assetId: participant.avatarAssetId,

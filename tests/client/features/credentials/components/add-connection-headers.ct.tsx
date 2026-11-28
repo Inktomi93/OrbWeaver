@@ -9,7 +9,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
-import { LIST_MODELS_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_SERVER_URL_FIELD_NAME, LIST_MODELS_NAME } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
@@ -90,7 +90,7 @@ async function openGatewayDialog(root: Root, page: Page, mount: PlaywrightTestAr
     .getByRole("option", { name: providerDisplayLabel(provider) })
     .first()
     .click();
-  await dialog.getByLabel("Server URL", { exact: true }).fill(GATEWAY_URL);
+  await dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true }).fill(GATEWAY_URL);
   return dialog;
 }
 

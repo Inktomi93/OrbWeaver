@@ -299,6 +299,7 @@ export const OWNER_CSS_SLOTS = [
   "empty-state-icon",
   "empty-state-root",
   "empty-state-title",
+  "entry-source",
   "facet-preview",
   "field-control-col",
   "field-description",

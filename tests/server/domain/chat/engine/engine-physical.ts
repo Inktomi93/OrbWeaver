@@ -154,8 +154,6 @@ export async function sdkEngineRoom(
       }
     }
   };
-  // The room preset's own params, read once before a turn writes its knobs over them.
-  let presetParams: UserIntent | undefined;
   construction.defer(release);
   const lifetime = construction.move();
   return {
@@ -168,13 +166,18 @@ export async function sdkEngineRoom(
     },
     release,
     turn: async (params): ReturnType<ChatRoot["root"]["services"]["chat"]["generate"]> => {
-      if (params !== undefined) {
-        const id = present((await h.caller.settings.getUserSettings()).config.seeds.defaultPresetId);
-        const preset = await h.caller.preset.get({ id });
-        presetParams ??= preset.config.params;
-        await h.caller.preset.update({ id, config: { ...preset.config, params: { ...presetParams, ...params } } });
+      if (params === undefined) {
+        return await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
       }
-      return await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
+      // The knobs belong to this turn alone: the preset is put back so a later turn runs the room's own params.
+      const id = present((await h.caller.settings.getUserSettings()).config.seeds.defaultPresetId);
+      const preset = await h.caller.preset.get({ id });
+      await h.caller.preset.update({ id, config: { ...preset.config, params: { ...preset.config.params, ...params } } });
+      try {
+        return await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
+      } finally {
+        await h.caller.preset.update({ id, config: preset.config });
+      }
     },
     marker: async (host = h.owner) => await readCompactionMarker(h.root, host, h.chatId),
     seqOfRow: async (row) => (await readRoomCanon(h.root, h.owner, h.chatId))[row - 1]?.seq,

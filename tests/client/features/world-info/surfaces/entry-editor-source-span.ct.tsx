@@ -35,6 +35,7 @@ async function seedBook(root: Root): Promise<{ readonly bookId: WorldBookId; rea
   await root.services.worldInfo.upsertEntries({
     principal,
     bookId: book.id,
+    automationDepth: 0,
     entries: [{ title: RULE_TITLE, keys: ["gate"], content: "The gate is warded.", span: SPAN }],
   });
   await caller.worldInfo.createEntry({ bookId: book.id, input: { title: HAND_TITLE, content: "The gate is old." } });
