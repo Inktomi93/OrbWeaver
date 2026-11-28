@@ -56,11 +56,13 @@ async function requireView(ctx: ConnectionContext, id: ProviderId): Promise<Admi
 // A `null` in the patch clears that optional field; an absent key keeps the row's value. The result is parsed
 // again, because a changed `apis` or `serves` must still fit the row's wire.
 function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDef {
-  const { serves: rowServes, docsUrl: rowDocsUrl, ...fixed } = row;
+  const { serves: rowServes, docsUrl: rowDocsUrl, features: rowFeatures, ...fixed } = row;
   const serves = patch.serves === undefined ? rowServes : patch.serves;
   const docsUrl = patch.docsUrl === undefined ? rowDocsUrl : patch.docsUrl;
+  const features = patch.features === undefined ? rowFeatures : patch.features;
   return {
     ...fixed,
+    ...(features === null || features === undefined ? {} : { features }),
     label: patch.label ?? row.label,
     apis: patch.apis ?? row.apis,
     catalog: patch.catalog ?? row.catalog,

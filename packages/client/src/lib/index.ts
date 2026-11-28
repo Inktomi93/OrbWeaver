@@ -300,11 +300,14 @@ export {
 } from "./prompt-macros.ts";
 export {
   CHAT_API_LABELS,
+  ENDPOINT_FEATURE_LABELS,
+  ENDPOINT_FEATURE_PART_LABELS,
   PROVIDER_AUTH_LABELS,
   PROVIDER_CATALOG_LABELS,
   PROVIDER_DIALECT_LABELS,
   PROVIDER_TASK_LABELS,
   PROVIDER_WIRE_LABELS,
+  samplerKnobWords,
 } from "./provider-labels.ts";
 export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {

@@ -75,6 +75,11 @@ export const ADMIN_PROVIDER_SERVES_NAME = "Tasks";
 export const ADMIN_PROVIDER_CATALOG_NAME = "Model list";
 export const ADMIN_PROVIDER_METERED_NAME = "Metered";
 export const ADMIN_PROVIDER_DOCS_URL_NAME = "Docs URL";
+export const ADMIN_PROVIDER_QUIRKS_NAME = "Server quirks";
+
+/** What the quirks do, and what they cannot do: a path stays on the base URL's own server. */
+export const ADMIN_PROVIDER_QUIRKS_NOTE =
+  "How this provider's servers differ from a standard one. Leave a quirk unset to use the default. A path is a plain path such as /v1/rerank on the base URL's server, never another address.";
 
 /** What the Sign-in options mean, in the words the options carry. */
 export const ADMIN_PROVIDER_AUTH_NOTE = "Your own server: each connection names its own server. Hosted: this provider names one server, so give its base URL.";

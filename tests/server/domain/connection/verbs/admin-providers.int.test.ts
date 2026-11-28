@@ -130,6 +130,39 @@ test("an edit cannot move the endpoint and must still fit the wire; create refus
   expect(await caller.connection.adminProviders()).toEqual([expect.objectContaining({ provider: HOSTED })]);
 });
 
+test("an edit's server quirks round-trip through the update verb, no declared path can name a host, and the endpoint stays put", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.createAdminProvider({ provider: HOSTED });
+  const quirks = { rerankPath: "/rerank", keyCheckPath: "/v1/me", sleep: { isSleepingPath: "/is_sleeping", wakePath: "/wake_up" }, concurrency: { embed: 2 } };
+
+  const edited = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features: quirks } });
+  expect(edited.provider.features).toEqual(quirks);
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual(quirks);
+  // Only the quirks moved: the endpoint users' keys ride to is the one the row was created with.
+  expect(edited.provider).toMatchObject({ baseUrl: HOSTED.baseUrl, wire: HOSTED.wire, dialect: HOSTED.dialect, auth: HOSTED.auth });
+
+  // Every declared path rides the row's key, so none may carry a host, another origin, a dot segment or an @ userinfo.
+  const hostile = ["//evil.test/rerank", "https://evil.test/rerank", "/a/../b", "/x@evil.test", "/x\\evil.test", "/x%2F..%2Fy", "rerank"];
+  const owner = await root.principalFor(root.ownerId);
+  for (const path of hostile) {
+    for (const features of [{ rerankPath: path }, { keyCheckPath: path }, { betaChatPath: path }, { sleep: { isSleepingPath: path, wakePath: "/wake_up" } }]) {
+      const where = `${path} in ${Object.keys(features)[0]}`;
+      // The wire parse refuses it at the router; the domain's own parse refuses it again for a caller that skips the router.
+      await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features } }), where).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(root.services.connection.updateAdminProvider({ principal: owner, providerId: HOSTED.id, patch: { features } }), where).rejects.toMatchObject(
+        {
+          code: CONNECTION_OP_CODES.providerRowInvalid,
+        },
+      );
+    }
+  }
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual(quirks);
+
+  const cleared = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features: null } });
+  expect(cleared.provider).not.toHaveProperty("features");
+});
+
 test("a label carrying the connection label separator is refused on create and on edit, and a clean label is the control", async () => {
   await using root = await newRoot();
   const caller = await root.internalCallerFor(root.ownerId);

@@ -47,8 +47,9 @@ import {
 import { isPrimitive } from "@orb/kit/guards";
 import { omitKey } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
+import { samplerKnobWords } from "#lib";
 import { numberEdit } from "./connection-fact-bounds.ts";
-import { grouped as formatGrouped, tokens as formatTokens, samplerWords } from "./connection-fact-format.ts";
+import { grouped as formatGrouped, tokens as formatTokens } from "./connection-fact-format.ts";
 import type { BooleanLabels, FactLeaf, FactRow } from "./connection-fact-types.ts";
 import { pricingFactLeaves, pricingSiblings } from "./connection-pricing.ts";
 import {
@@ -392,7 +393,7 @@ const QUIRK_LEAVES_BY_FEATURE: Record<keyof Required<EndpointFeatures>, readonly
   numBatch: [{ path: "numBatch", name: "prompt batch size", edit: numberEdit(FEATURE_FIELDS.numBatch), unset: "not set: the server's default" }],
   thinkingOff: [{ path: "thinkingOff", name: "template thinking switch", edit: { kind: "enum", options: THINKING_OFF_SPELLINGS }, unset: NOT_SET }],
   // One row per spelling the row states; a server that reads the default key needs none.
-  samplerKeys: SAMPLER_KNOBS.map((knob): FactLeaf => ({ path: `samplerKeys.${knob}`, name: `${samplerWords(knob)} field`, edit: { kind: "text" } })),
+  samplerKeys: SAMPLER_KNOBS.map((knob): FactLeaf => ({ path: `samplerKeys.${knob}`, name: `${samplerKnobWords(knob)} field`, edit: { kind: "text" } })),
   // Not an editor field: a connection's only non-body inputs are the Advanced capability settings (owner ruling,
   // docs/adr/0301-structured-output-plan-one-home.md), so the grammar vocabulary stays the provider row's or the detected one's.
   structuredMode: [],

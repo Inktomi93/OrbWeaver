@@ -8,6 +8,7 @@ import type {
   CatalogStrategy,
   ChatApi,
   Dialect,
+  EndpointFeatures,
   ProviderAuth,
   ProviderDef,
   ProviderDefInput,
@@ -28,6 +29,8 @@ import {
   PROVIDER_WIRE_LABELS,
   trpcErrorReason,
 } from "#lib";
+import type { FeatureDrafts } from "./admin-provider-features.ts";
+import { adminProviderFeatures, featureDraftsOf } from "./admin-provider-features.ts";
 import { ADMIN_PROVIDER_REFUSAL_TEXT } from "./user-admin-names.ts";
 
 export interface AdminProviderFormValues {
@@ -46,6 +49,8 @@ export interface AdminProviderFormValues {
   readonly catalog: CatalogStrategy;
   readonly metered: boolean;
   readonly docsUrl: string;
+  /** The text of each server quirk, by leaf id (`admin-provider-features.ts`); a quirk the row does not state reads as unset. */
+  readonly featureDrafts: FeatureDrafts;
 }
 
 export const ADMIN_PROVIDER_DEFAULTS: AdminProviderFormValues = {
@@ -60,6 +65,7 @@ export const ADMIN_PROVIDER_DEFAULTS: AdminProviderFormValues = {
   catalog: "url",
   metered: true,
   docsUrl: "",
+  featureDrafts: featureDraftsOf(undefined),
 };
 
 /** The form seeded from a stored row, for an edit. */
@@ -76,6 +82,7 @@ export function adminProviderFormValuesOf(row: ProviderDef): AdminProviderFormVa
     catalog: row.catalog,
     metered: row.metered,
     docsUrl: row.docsUrl ?? "",
+    featureDrafts: featureDraftsOf(row.features),
   };
 }
 
@@ -85,7 +92,7 @@ export function providerTakesBaseUrl(wire: Wire, auth: ProviderAuth): boolean {
   return wire !== "agent-sdk" && auth !== "endpoint" && auth !== "none";
 }
 
-function draftOf(values: AdminProviderFormValues): ProviderDefInput {
+function draftOf(values: AdminProviderFormValues, features: EndpointFeatures | undefined): ProviderDefInput {
   const docsUrl = values.docsUrl.trim();
   const baseUrl = values.baseUrl.trim();
   // A task picked under another wire stays in the form but is no longer shown, so it never reaches the row.
@@ -102,6 +109,7 @@ function draftOf(values: AdminProviderFormValues): ProviderDefInput {
     catalog: values.catalog,
     metered: values.metered,
     ...(docsUrl === "" ? {} : { docsUrl }),
+    ...(features === undefined ? {} : { features }),
   };
 }
 
@@ -114,6 +122,8 @@ export type AdminProviderField = (typeof ADMIN_PROVIDER_FIELDS)[number];
 export interface AdminProviderProblem {
   readonly field: AdminProviderField | null;
   readonly text: string;
+  /** The server quirk the refusal is about, by its leaf id; `field` is `null` then. Absent for every other refusal. */
+  readonly leafId?: string;
 }
 
 function problemOfIssue(path: readonly PropertyKey[], values: AdminProviderFormValues): AdminProviderProblem {
@@ -134,11 +144,19 @@ function problemOfIssue(path: readonly PropertyKey[], values: AdminProviderFormV
 export function adminProviderDraft(
   values: AdminProviderFormValues,
 ): { readonly ok: true; readonly row: ProviderDef } | { readonly ok: false; readonly problems: readonly AdminProviderProblem[] } {
-  const parsed = providerDefSchema.safeParse(draftOf(values));
-  if (parsed.success) {
+  const quirks = adminProviderFeatures(values.featureDrafts);
+  const parsed = providerDefSchema.safeParse(draftOf(values, quirks.ok ? quirks.features : undefined));
+  if (parsed.success && quirks.ok) {
     return { ok: true, row: parsed.data };
   }
-  const problems = parsed.error.issues.map((issue) => problemOfIssue(issue.path, values));
+  const problems = [
+    ...(quirks.ok
+      ? []
+      : quirks.problems.map(
+          (problem): AdminProviderProblem => ({ field: null, text: problem.text, ...(problem.leafId === null ? {} : { leafId: problem.leafId }) }),
+        )),
+    ...(parsed.success ? [] : parsed.error.issues.map((issue) => problemOfIssue(issue.path, values))),
+  ];
   return { ok: false, problems: problems.filter((problem, at) => problems.findIndex((other) => other.text === problem.text) === at) };
 }
 
@@ -152,6 +170,8 @@ export function adminProviderPatch(row: ProviderDef, next: ProviderDef): AdminPr
     ...(next.catalog === row.catalog ? {} : { catalog: next.catalog }),
     ...(next.metered === row.metered ? {} : { metered: next.metered }),
     ...(next.docsUrl === row.docsUrl ? {} : { docsUrl: next.docsUrl ?? null }),
+    // Compared as drafts: both sides are written in the leaf table's order, so key order cannot make an unchanged block read as an edit.
+    ...(JSON.stringify(featureDraftsOf(next.features)) === JSON.stringify(featureDraftsOf(row.features)) ? {} : { features: next.features ?? null }),
   };
 }
 
