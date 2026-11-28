@@ -1,10 +1,10 @@
 ---
 kind: bug
-status: doing
+status: blocked
 updated: 2026-11-28
 priority: P3
 area: imagery
-lane: wt/agent-a534161fd0f1c018e
+blocked: on 4167
 plan: unwired-code
 ---
 
