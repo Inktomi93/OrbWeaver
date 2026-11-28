@@ -1,10 +1,10 @@
 ---
 kind: work
-status: blocked
+status: doing
 updated: 2026-11-28
 priority: P3
 area: infra
-blocked: owner
+lane: wt/agent-a5bc01e5bb64c794f
 plan: unwired-code
 ---
 
