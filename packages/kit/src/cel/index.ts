@@ -6,18 +6,22 @@
 // THE RUNAWAY BOUND IS A COST METER, NOT THE SOURCE CAP. The ≤ 2 KiB parse cap bounds the program, not its run: a
 // comprehension nested in a comprehension multiplies by the list length per level, `split` builds a list from any
 // string, and `cel.bind` doubles a value per level. So every evaluation spends a `CelMeter`: each AST node evaluated
-// costs {@link NODE_COST}, and each value a node produces or reads costs its DEEP size over {@link SIZE_UNIT}: a
-// string's code units, and a list's or map's entries plus the deep sizes of what it holds. Past the limit the
-// evaluation throws a `CelEvalError` coded `cel_cost_exceeded`, the refusal every caller already catches.
+// costs {@link NODE_COST}, and each value a node produces or reads costs its DEEP cost: its string and bytes code units
+// over {@link CODE_UNITS_PER_UNIT}, its list elements and map entries over {@link MEMBERS_PER_UNIT}, and
+// {@link CONTAINER_COST} per list or map, at every depth. Past the limit the evaluation throws a `CelEvalError` coded
+// `cel_cost_exceeded`, the refusal every caller already catches.
 //
-// WHAT THAT BOUNDS: every lib operation does work linear in the deep size of its operands (equality, `in`, `+`, `split`,
-// `json()`, the result's copy) or constant work, and each operand was charged its deep size as the node that read it
-// returned. So the evaluation's time and memory are linear in what it spends, whatever the program's shape. Deep, not
-// top-level: `cel.bind(x, [x, x], …)` repeated d times shares one list per level, and every walk of it visits 2^d
-// leaves. The three lib paths that do not fit that rule are handled here: `string.matches` and `duration(string)` run
-// native backtracking RegExps, and a comprehension's accumulator is the same array at every step (`isAccumulator`).
-// A caller that runs many evaluations for one request passes one meter to all of them, so their sum is bounded too
-// (the macro engine's render, the chat assembly's turn, a Smart pick's roster lines).
+// WHAT THAT BOUNDS: every lib operation does work linear in the deep cost of its operands (equality, `in`, `+`, `split`,
+// `json()`, the result's copy) or constant work, and each operand was charged as the node that read it returned. So
+// the evaluation's time and memory are linear in what it spends, whatever the program's shape. Deep, not top-level:
+// `cel.bind(x, [x, x], …)` repeated d times shares one list per level, and every walk of it visits 2^d leaves. A code
+// unit costs less than a member because a native string scan is far cheaper per unit than a member walk. The one value
+// left uncharged is a read that a select reads one member of (`pathSteps`): the member it returns is charged. The lib
+// paths that do not fit the rule are handled here: `string.matches` and `duration(string)` run native backtracking
+// RegExps, a string search compares its needle at each receiver position (`SEARCH_WIDTH`), a time-zone conversion
+// builds an `Intl` formatter per call (`TIME_ZONE_METHODS`), and a comprehension's accumulator is the same array at
+// every step (`isAccumulator`). A caller that runs many evaluations for one request passes one meter to all of them,
+// so their sum is bounded too (the macro engine's render, the chat assembly's turn, a Smart pick's roster lines).
 //
 // `string.matches` never reaches the lib's handler: the meter intercepts the call and runs `./linear-match.ts`, which
 // charges its own work. The `node:vm` timeout the server's regex scripts run under cannot help here: kit is
@@ -38,14 +42,35 @@ import { linearMatches, PatternRefusal } from "./linear-match.ts";
 // The source-length cap. Bytes, not chars — a multi-byte predicate can't sneak past a char cap.
 const CEL_MAX_SOURCE_BYTES = 2048;
 
-// What one AST node evaluation costs, and how many units of deep size cost one unit. The limit is a calibration:
-// 1,000,000 units took at most about 120 ms in the costliest shapes measured (deep equality over JSON, a list doubled
-// through `cel.bind`) and 10 to 55 ms in the rest (a dense regex walk, nested empty repeats, a node walk, a split in a
-// loop), while a real predicate or macro spends tens to thousands and a two-deep comprehension over 350 elements about
-// two thirds of it.
+// What one AST node evaluation costs, how many list elements or map entries cost one unit, and how many string or
+// bytes code units do. The limit is a calibration: 1,000,000 units took at most about 140 ms in the costliest shapes
+// measured (a time-zone conversion in a loop, a wide `json()` map read, a list doubled through `cel.bind`) and 10 to
+// 80 ms in the rest (deep equality over JSON, a dense regex walk, nested empty repeats, a node walk, a split in a loop,
+// a forward or backward string search, a case change), while a real predicate or macro spends tens to thousands, a
+// 30-keyword `contains` over a 100,000-character reply about a fifth, and a two-deep comprehension over 350
+// elements more than half.
 const NODE_COST = 1;
-const SIZE_UNIT = 8;
+const MEMBERS_PER_UNIT = 8;
+// What one list, map or set costs beside its members: sizing it allocates and caches, about a node's work.
+const CONTAINER_COST = 1;
+const CODE_UNITS_PER_UNIT = 64;
 const CEL_EVAL_COST_LIMIT = 1_000_000;
+
+// The timestamp methods whose one-argument overload converts to a named time zone. The lib builds an `Intl` formatter
+// for each call, about 30 microseconds, which the node and value charges price at a few units; so each call is
+// charged {@link TIME_ZONE_CALL_COST}, that time at the calibration's costliest rate.
+const TIME_ZONE_METHODS: ReadonlySet<string> = new Set([
+  "getDate",
+  "getDayOfMonth",
+  "getDayOfWeek",
+  "getDayOfYear",
+  "getFullYear",
+  "getHours",
+  "getMinutes",
+  "getMonth",
+  "getSeconds",
+]);
+const TIME_ZONE_CALL_COST = 300;
 
 // The longest string `duration()` parses. The lib parses it with an unanchored backtracking RegExp whose work is
 // cubic in the string's length; a real duration such as "1h30m15.5s" is a few characters.
@@ -154,8 +179,18 @@ export class CelEvalError extends DomainOperationError {
   }
 }
 
+// One refusal per spent meter. `exists`, `all`, `||` and `&&` absorb a step's error and run on, so every later step
+// of a long list is refused again; building a fresh error, stack trace and all, each time costs more than the step.
+const refusals = new WeakMap<CelMeter, CelEvalError>();
+
 function costExceeded(meter: CelMeter): CelEvalError {
-  return new CelEvalError(`CEL evaluation exceeded its cost limit of ${meter.limit}`, { code: "cel_cost_exceeded" });
+  const known = refusals.get(meter);
+  if (known !== undefined) {
+    return known;
+  }
+  const refusal = new CelEvalError(`CEL evaluation exceeded its cost limit of ${meter.limit}`, { code: "cel_cost_exceeded" });
+  refusals.set(meter, refusal);
+  return refusal;
 }
 
 function charge(meter: CelMeter, units: number): void {
@@ -165,20 +200,23 @@ function charge(meter: CelMeter, units: number): void {
   }
 }
 
-// A container whose deep size is cached: a list, a map (a `Map`, or the plain object a map literal, a binding or
-// `json()` gives), or a set. Anything else is a scalar, sized by `leafSize`.
+// A container whose deep cost is cached: a list, a map (a `Map`, or the plain object a map literal, a binding or
+// `json()` gives), or a set. Anything else is a scalar, priced by `leafCost`.
 type Container = readonly unknown[] | Map<unknown, unknown> | Set<unknown> | Readonly<Record<string, unknown>>;
 
-// A container's cached deep size, and the width it had when sized.
+// A container's cached deep cost, and the width it had when sized.
 interface SizeEntry {
   readonly width: number;
   readonly size: number;
 }
 
-// Deep sizes for one evaluation. Its values do not change during the run, except a comprehension's accumulator, which
+// Deep costs for one evaluation. Its values do not change during the run, except a comprehension's accumulator, which
 // only grows by `push`; so a list whose length outgrew its entry is sized again from where the entry stopped. The
 // cache dies with the evaluation, because a host may change a binding between two evaluations.
 type SizeCache = WeakMap<object, SizeEntry>;
+
+// The entry of a container whose sizing is under way, so a cyclic binding ends the walk instead of reopening it.
+const SIZING: SizeEntry = { width: -1, size: 0 };
 
 function isPlainObject(value: object): value is Readonly<Record<string, unknown>> {
   const proto: unknown = Object.getPrototypeOf(value);
@@ -195,93 +233,74 @@ function asContainer(value: unknown): Container | null {
   return isPlainObject(value) ? value : null;
 }
 
-// A scalar's size: a string's or bytes' length. Numbers, booleans, timestamps and durations are fixed-size.
-function leafSize(value: unknown): number {
+// A scalar's cost: a string's or bytes' code units. Numbers, booleans, timestamps and durations are fixed-size.
+function leafCost(value: unknown): number {
   if (typeof value === "string" || value instanceof Uint8Array) {
-    return value.length;
+    return value.length / CODE_UNITS_PER_UNIT;
   }
   return 0;
 }
 
-function widthOf(container: Container): number {
+// An entry is current unless its list has grown since it was sized.
+function isCurrent(container: Container, entry: SizeEntry | undefined): entry is SizeEntry {
+  return entry !== undefined && (entry === SIZING || !Array.isArray(container) || entry.width === container.length);
+}
+
+// One container being sized: its members (a map's or set's values, an object's property values), the next one to add,
+// and the cost so far. A map entry counts once: its key is a scalar the program paid for when it built the map.
+interface SizeFrame {
+  readonly container: Container;
+  readonly members: readonly unknown[];
+  next: number;
+  cost: number;
+}
+
+function openFrame(container: Container, cache: SizeCache): SizeFrame {
+  const stale = cache.get(container);
+  cache.set(container, SIZING);
   if (Array.isArray(container)) {
-    return container.length;
+    // A grown accumulator keeps the cost of the elements it already had.
+    return { container, members: container, next: stale?.width ?? 0, cost: stale?.size ?? CONTAINER_COST };
   }
-  return container instanceof Map || container instanceof Set ? container.size : Object.keys(container).length;
+  const members = container instanceof Map || container instanceof Set ? [...container.values()] : Object.values(container);
+  return { container, members, next: 0, cost: CONTAINER_COST };
 }
 
-// A cached entry is current unless its list has grown since.
-function isSized(container: Container, cache: SizeCache): boolean {
-  const entry = cache.get(container);
-  return entry !== undefined && (!Array.isArray(container) || entry.width === container.length);
-}
-
-// The members a container's size adds over its cached entry: a grown list's new elements, else every key and value.
-function unsizedMembers(container: Container, cache: SizeCache): readonly unknown[] {
-  if (Array.isArray(container)) {
-    return container.slice(cache.get(container)?.width ?? 0);
-  }
-  if (container instanceof Map) {
-    return [...container.keys(), ...container.values()];
-  }
-  if (container instanceof Set) {
-    return [...container];
-  }
-  return [...Object.keys(container), ...Object.values(container)];
-}
-
-function memberSize(member: unknown, cache: SizeCache): number {
-  const container = asContainer(member);
-  return container === null ? leafSize(member) : (cache.get(container)?.size ?? 0);
-}
-
-// The deep size of a value: one per member, plus each member's own deep size. Every container is sized once and
+// The deep cost of a value: each member's share, plus each member's own deep cost. Every container is sized once and
 // cached, so a shared list is sized once however many paths reach it, and the walk is iterative, so a deeply nested
 // `json()` result cannot overflow the stack.
-function deepSize(value: unknown, cache: SizeCache): number {
+function deepCost(value: unknown, cache: SizeCache): number {
   const root = asContainer(value);
   if (root === null) {
-    return leafSize(value);
+    return leafCost(value);
   }
-  if (!isSized(root, cache)) {
-    sizeUnsized(root, cache);
+  const entry = cache.get(root);
+  if (isCurrent(root, entry)) {
+    return entry.size;
   }
+  sizeUnsized(root, cache);
   return cache.get(root)?.size ?? 0;
 }
 
 function sizeUnsized(root: Container, cache: SizeCache): void {
-  const stack: Container[] = [root];
-  const opened = new Set<Container>();
-  for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
-    if (isSized(top, cache)) {
-      stack.pop();
-    } else if (opened.has(top)) {
-      stack.pop();
-      cacheSize(top, cache);
-    } else {
-      opened.add(top);
-      for (const member of unsizedMembers(top, cache)) {
-        pushUnopened(stack, member, cache, opened);
-      }
+  const frames = [openFrame(root, cache)];
+  for (let frame = frames.at(-1); frame !== undefined; frame = frames.at(-1)) {
+    if (frame.next === frame.members.length) {
+      frames.pop();
+      cache.set(frame.container, { width: frame.members.length, size: frame.cost });
+      continue;
     }
+    const member = frame.members[frame.next];
+    const child = asContainer(member);
+    const entry = child === null ? undefined : cache.get(child);
+    if (child !== null && !isCurrent(child, entry)) {
+      // Sized first; the frame adds it when it comes back to this member.
+      frames.push(openFrame(child, cache));
+      continue;
+    }
+    frame.cost += 1 / MEMBERS_PER_UNIT + (entry === undefined ? leafCost(member) : entry.size);
+    frame.next += 1;
   }
-}
-
-// Stacks a member to size before its container: a container neither sized nor already being sized.
-function pushUnopened(stack: Container[], member: unknown, cache: SizeCache, opened: ReadonlySet<Container>): void {
-  const child = asContainer(member);
-  if (child !== null && !isSized(child, cache) && !opened.has(child)) {
-    stack.push(child);
-  }
-}
-
-// Sizes a container whose members are all sized, adding a grown list's new elements to its old entry.
-function cacheSize(container: Container, cache: SizeCache): void {
-  let size = Array.isArray(container) ? (cache.get(container)?.size ?? 0) : 0;
-  for (const member of unsizedMembers(container, cache)) {
-    size += 1 + memberSize(member, cache);
-  }
-  cache.set(container, { width: widthOf(container), size });
 }
 
 // Whether a value is the accumulator of the comprehension whose step is running. The lib's map and filter steps
@@ -289,6 +308,31 @@ function cacheSize(container: Container, cache: SizeCache): void {
 // quadratic in its length; it is charged once, when the comprehension returns it.
 function isAccumulator(value: unknown, ctx: unknown): boolean {
   return typeof value === "object" && value !== null && typeof ctx === "object" && ctx !== null && "accuValue" in ctx && ctx.accuValue === value;
+}
+
+// A read the meter does not charge: a variable or a select that is itself the object of a select. The outer select
+// reads one member of it, and the member it returns is charged, so a chain such as `event.message.content` is charged
+// for `content` alone, not for the whole event once per hop. A computed object (a call, a literal) is still charged:
+// its work was done whether or not one member is then read. Each select marks its object as it runs, before the lib
+// evaluates the object; the mark is a fact of the program's tree, so it holds for every later run.
+const pathSteps = new WeakSet<ASTNode>();
+
+const SELECT_OPS = [".", ".?", "[]", "[?]"] as const;
+const SELECT_OP_SET: ReadonlySet<string> = new Set(SELECT_OPS);
+
+type SelectNode = Extract<ASTNode, { readonly op: (typeof SELECT_OPS)[number] }>;
+
+function isSelect(ast: ASTNode): ast is SelectNode {
+  return SELECT_OP_SET.has(ast.op);
+}
+
+function markPathStep(ast: ASTNode): void {
+  if (isSelect(ast)) {
+    const [object] = ast.args;
+    if (object.op === "id" || isSelect(object)) {
+      pathSteps.add(object);
+    }
+  }
 }
 
 // The lib evaluator, as this module calls it: the documented `run(ast, ctx)` of a custom macro's `evaluate` hook.
@@ -308,20 +352,41 @@ interface ActiveEvaluation {
 
 let active: ActiveEvaluation | null = null;
 
-// A value already evaluated for the node the lib is about to run, so an intercepted call's argument runs once.
-let settled: { readonly ast: ASTNode; readonly value: unknown } | null = null;
+// The lib's evaluator and its own `run`, captured once when the meter shadows `run`.
+interface Lib {
+  readonly evaluator: LibEvaluator;
+  readonly own: LibEvaluator["run"];
+}
 
-// The lib evaluator's own `run`, captured when the meter shadows it.
-let libRun: LibEvaluator["run"] | undefined;
+let lib: Lib | undefined;
+
+type RcallNode = Extract<ASTNode, { readonly op: "rcall" }>;
+
+// Values already evaluated for nodes the lib is about to run, so an intercepted call's operands run once.
+const settled = new Map<ASTNode>();
+
+// Runs the lib's own evaluation of `ast` with the given operand nodes already evaluated.
+function runSettled(engine: Lib, ast: ASTNode, ctx: unknown, operands: readonly (readonly [ASTNode, unknown])[]): unknown {
+  for (const [node, value] of operands) {
+    settled.set(node, value);
+  }
+  try {
+    return engine.own.call(engine.evaluator, ast, ctx);
+  } finally {
+    for (const [node] of operands) {
+      settled.delete(node);
+    }
+  }
+}
 
 // `subject.matches(pattern)`, run on the linear matcher. Values that are not two strings go to the lib, whose overload
 // lookup refuses them before its RegExp handler is reached.
-function runMatches(evaluator: LibEvaluator, ast: Extract<ASTNode, { readonly op: "rcall" }>, ctx: unknown, meter: CelMeter): unknown {
+function runMatches(engine: Lib, ast: RcallNode, ctx: unknown, meter: CelMeter): unknown {
   const [, receiver, [patternAst]] = ast.args;
-  const subject = evaluator.run(receiver, ctx);
-  const pattern = patternAst === undefined ? undefined : evaluator.run(patternAst, ctx);
+  const subject = engine.evaluator.run(receiver, ctx);
+  const pattern = patternAst === undefined ? undefined : engine.evaluator.run(patternAst, ctx);
   if (typeof subject !== "string" || typeof pattern !== "string") {
-    return libRun?.call(evaluator, ast, ctx);
+    return engine.own.call(engine.evaluator, ast, ctx);
   }
   try {
     return linearMatches(subject, pattern, (units) => {
@@ -335,52 +400,91 @@ function runMatches(evaluator: LibEvaluator, ast: Extract<ASTNode, { readonly op
   }
 }
 
-// `duration(arg)`: a string argument past `MAX_DURATION_SOURCE` is refused before the lib's RegExp parses it. The
-// argument is evaluated once here and handed to the lib's own call as already settled.
-function runDuration(evaluator: LibEvaluator, ast: Extract<ASTNode, { readonly op: "call" }>, ctx: unknown, own: LibEvaluator["run"]): unknown {
-  const [argAst] = ast.args[1];
-  if (argAst !== undefined) {
-    const value = evaluator.run(argAst, ctx);
-    if (typeof value === "string" && value.length > MAX_DURATION_SOURCE) {
-      throw new CelEvalError(`duration() parses at most ${MAX_DURATION_SOURCE} characters`, { code: "cel_cost_exceeded" });
-    }
-    settled = { ast: argAst, value };
-  }
-  try {
-    return own.call(evaluator, ast, ctx);
-  } finally {
-    settled = null;
-  }
+// `timestamp.getHours("America/New_York")` and its siblings: the one-argument overloads convert to a time zone.
+function isTimeZoneCall(ast: ASTNode): boolean {
+  return ast.op === "rcall" && TIME_ZONE_METHODS.has(ast.args[0]) && ast.args[2].length === 1;
 }
 
-// Shadows `run` on the lib's evaluator, once: every node it evaluates is charged, and `matches` and `duration` are
-// intercepted.
+// `duration(arg)`: a string argument past `MAX_DURATION_SOURCE` is refused before the lib's RegExp parses it.
+function runDuration(engine: Lib, ast: Extract<ASTNode, { readonly op: "call" }>, ctx: unknown): unknown {
+  const [argAst] = ast.args[1];
+  if (argAst === undefined) {
+    return engine.own.call(engine.evaluator, ast, ctx);
+  }
+  const value = engine.evaluator.run(argAst, ctx);
+  if (typeof value === "string" && value.length > MAX_DURATION_SOURCE) {
+    throw new CelEvalError(`duration() parses at most ${MAX_DURATION_SOURCE} characters`, { code: "cel_cost_exceeded" });
+  }
+  return runSettled(engine, ast, ctx, [[argAst, value]]);
+}
+
+// The string methods that search their receiver for their argument, each with the most needle units its native search
+// compares at one receiver position. V8 searches forward naively below seven units and by Boyer-Moore above, so a
+// forward search compares at most about seven; `lastIndexOf` searches backward naively, comparing the whole needle.
+// `startsWith` and `endsWith` compare the needle once, which the reads already charge.
+const SEARCH_WIDTH = { contains: 7, indexOf: 7, split: 7, lastIndexOf: Number.POSITIVE_INFINITY } as const satisfies Record<string, number>;
+
+type SearchCall = RcallNode & { readonly args: readonly [keyof typeof SEARCH_WIDTH, ASTNode, ASTNode[]] };
+
+function isSearchCall(ast: ASTNode): ast is SearchCall {
+  return ast.op === "rcall" && Object.hasOwn(SEARCH_WIDTH, ast.args[0]);
+}
+
+// `subject.indexOf(needle)` and the other searches, charged for the compares the native search can make before it
+// runs: a search is a step the meter cannot interrupt once it starts.
+function runSearch(engine: Lib, ast: SearchCall, ctx: unknown, meter: CelMeter): unknown {
+  const [method, receiverAst, [needleAst]] = ast.args;
+  const subject = engine.evaluator.run(receiverAst, ctx);
+  if (needleAst === undefined) {
+    return runSettled(engine, ast, ctx, [[receiverAst, subject]]);
+  }
+  const needle = engine.evaluator.run(needleAst, ctx);
+  if (typeof subject === "string" && typeof needle === "string") {
+    charge(meter, (subject.length * Math.min(needle.length, SEARCH_WIDTH[method])) / CODE_UNITS_PER_UNIT);
+  }
+  return runSettled(engine, ast, ctx, [
+    [receiverAst, subject],
+    [needleAst, needle],
+  ]);
+}
+
+// The value of a node: an interception's for the calls this module guards, the lib's own for every other node.
+function runNode(engine: Lib, ast: ASTNode, ctx: unknown, meter: CelMeter): unknown {
+  if (ast.op === "rcall" && ast.args[0] === "matches") {
+    return runMatches(engine, ast, ctx, meter);
+  }
+  if (ast.op === "call" && ast.args[0] === "duration") {
+    return runDuration(engine, ast, ctx);
+  }
+  return isSearchCall(ast) ? runSearch(engine, ast, ctx, meter) : engine.own.call(engine.evaluator, ast, ctx);
+}
+
+// Shadows `run` on the lib's evaluator, once: every node it evaluates is charged, and `matches`, `duration`, the
+// time-zone methods and the string searches are intercepted.
 function installMeter(evaluator: LibEvaluator): void {
-  if (libRun !== undefined) {
+  if (lib !== undefined) {
     return;
   }
-  const own = evaluator.run;
-  libRun = own;
+  const engine: Lib = { evaluator, own: evaluator.run };
+  lib = engine;
   evaluator.run = (ast: ASTNode, ctx: unknown): unknown => {
     const evaluation = active;
     if (evaluation === null) {
       // Only `evalCel` sets a meter; a program run any other way would run unbounded, so it is refused.
       throw new CelEvalError("a CEL program runs only through evalCel");
     }
-    if (settled?.ast === ast) {
+    if (settled.has(ast)) {
       // Already evaluated and charged by an intercepted call.
-      const { value } = settled;
-      settled = null;
+      const value = settled.get(ast);
+      settled.delete(ast);
       return value;
     }
     const { meter, sizes } = evaluation;
-    charge(meter, NODE_COST);
-    if (ast.op === "rcall" && ast.args[0] === "matches") {
-      return runMatches(evaluator, ast, ctx, meter);
-    }
-    const value = ast.op === "call" && ast.args[0] === "duration" ? runDuration(evaluator, ast, ctx, own) : own.call(evaluator, ast, ctx);
-    if (!isAccumulator(value, ctx)) {
-      charge(meter, deepSize(value, sizes) / SIZE_UNIT);
+    charge(meter, isTimeZoneCall(ast) ? NODE_COST + TIME_ZONE_CALL_COST : NODE_COST);
+    markPathStep(ast);
+    const value = runNode(engine, ast, ctx, meter);
+    if (!(pathSteps.has(ast) || isAccumulator(value, ctx))) {
+      charge(meter, deepCost(value, sizes));
     }
     return value;
   };
@@ -467,7 +571,7 @@ export function parseCel(source: string): CelProgram | CelParseError {
 
 // CEL integers arrive as bigint; JSON.stringify (the {{expr}} list/map coercion) can't serialize bigint,
 // and the string plane is all-strings anyway — normalize to number, recursing through lists/maps. The copy is linear
-// in the result's deep size, which the meter charged when the program's root node returned it.
+// in the result's deep cost, which the meter charged when the program's root node returned it.
 function normalizeCel(value: unknown): CelValue {
   if (typeof value === "bigint") {
     return Number(value);
@@ -509,6 +613,11 @@ export function evalCel(program: CelProgram, bindings: CelBindings, meter: CelMe
     }
     return normalizeCel(value);
   } catch (err) {
+    // A lib error raised after the meter was spent, by a step that ran on through an absorbed refusal, still reads as
+    // the refusal it follows.
+    if (meter.spent > meter.limit) {
+      throw costExceeded(meter);
+    }
     if (err instanceof CelEvalError) {
       throw err;
     }
@@ -518,6 +627,6 @@ export function evalCel(program: CelProgram, bindings: CelBindings, meter: CelMe
     throw new CelEvalError(err instanceof Error ? err.message : String(err), { cause: err });
   } finally {
     active = outer;
-    settled = null;
+    settled.clear();
   }
 }

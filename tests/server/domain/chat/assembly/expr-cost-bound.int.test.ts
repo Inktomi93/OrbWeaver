@@ -19,7 +19,7 @@ import {
 
 const CARD_LIST = `"${"a".repeat(200)}".split("")`;
 const TRIPLE = `{{expr::cel.bind(l, ${CARD_LIST}, l.map(a, l.map(b, l.map(c, a+b+c))).size())}}`;
-// Two deep over 350 elements: about two thirds of one meter, so a second one on the same assembly is past the limit.
+// Two deep over 350 elements: more than half of one meter, so a second one on the same assembly is past the limit.
 const DOUBLE = `{{expr::cel.bind(l, "${"a".repeat(350)}".split(""), l.map(a, l.map(b, a+b)).size())}}`;
 const BACKTRACKING = '{{expr::"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".matches("^(a+)+$")}}';
 const BOOK_ENTRIES = 4;

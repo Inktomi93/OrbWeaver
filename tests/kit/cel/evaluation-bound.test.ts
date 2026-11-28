@@ -14,7 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 const LIST = Array.from({ length: 200 }, (_, index) => index);
 const TRIPLE_NESTED = "l.map(a, l.map(b, l.map(c, a+b+c))).size()";
 const DOUBLE_NESTED = "l.map(a, l.map(b, a+b)).size()";
-// Two deep over 350 elements spends about two thirds of one meter, so a second run on the same meter is past it.
+// Two deep over 350 elements spends more than half of one meter, so a second run on the same meter is past it.
 const WIDE_LIST = Array.from({ length: 350 }, (_, index) => index);
 // The furthest past the limit one charge may land: a node, or the size of the value it produced.
 const REFUSAL_OVERSHOOT = 1000;
@@ -170,4 +170,56 @@ test("a comprehension's accumulator is charged once, so a map or filter over a l
   for (const step of ["map(x, x)", 'filter(x, x == "a")']) {
     expect(spentOn(13, step)).toBeLessThan(2.1 * spentOn(12, step));
   }
+});
+
+test.for([13, 17])("a time-zone conversion in a loop over 2^%i elements is charged for the formatter each call builds", (doublings) => {
+  const meter = createCelMeter();
+  const source = doubled("s", "a", doublings, 's.split("").all(x, timestamp(0).getHours("America/New_York") >= 0)');
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expectRefusedAtTheLimit(meter);
+  // 1970-01-01T00:00Z is 19:00 the evening before in New York.
+  expect(evalCel(compiled(doubled("s", "a", 5, 's.split("").all(x, timestamp(0).getHours("America/New_York") == 19)')), {})).toBe(true);
+});
+
+// An automation event as a predicate reads it: a reply's text under `event.message.content`.
+function replyEvent(content: string): CelBindings {
+  return { event: { type: "message.created", message: { id: "m", role: "assistant", content } } };
+}
+
+const keywords = (count: number): string => Array.from({ length: count }, (_, index) => `"kw${String(index)}"`).join(", ");
+
+test.for<readonly [count: number, length: number]>([
+  [30, 100_000],
+  [70, 40_000],
+])("a %i-keyword contains over a %i-character reply answers, charged once per keyword for the reply alone", ([count, length]) => {
+  const program = compiled(`[${keywords(count)}].exists(w, event.message.content.contains(w))`);
+  const meter = createCelMeter();
+  expect(evalCel(program, replyEvent("x".repeat(length)), meter)).toBe(false);
+  expect(meter.spent).toBeLessThan(meter.limit / 2);
+  expect(evalCel(program, replyEvent(`${"x".repeat(length)} kw${String(count - 1)}`))).toBe(true);
+  // The select chain costs no more than reading the reply from a variable: the event and the message it passes
+  // through are not charged at each hop.
+  const once = createCelMeter();
+  evalCel(compiled(`cel.bind(t, event.message.content, [${keywords(count)}].exists(w, t.contains(w)))`), replyEvent("x".repeat(length)), once);
+  expect(meter.spent).toBeLessThanOrEqual(once.spent);
+});
+
+test("a backward search compares its whole needle at every position, so it is charged that before it runs", () => {
+  const search = (subjectDoublings: number, needleDoublings: number): string =>
+    doubled("s", "a", subjectDoublings, doubled("p", "a", needleDoublings, doubled("l", "x", 3, 'l.split("").all(c, s.lastIndexOf(p + "b") < 0)')));
+  const meter = createCelMeter();
+  expect(refusal(() => evalCel(compiled(search(15, 9)), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(meter.spent).toBeGreaterThan(meter.limit);
+  expect(evalCel(compiled(search(8, 2)), {})).toBe(true);
+});
+
+test("a lib error raised after the meter is spent reads as the refusal it follows", () => {
+  // `exists` keeps the first step's conversion error and runs on through the refusals until the list ends.
+  const meter = createCelMeter();
+  const source = doubled("s", "a", 18, 's.split("").exists(x, int("x") > 0)');
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(meter.spent).toBeGreaterThan(meter.limit);
+  expect(refusal(() => evalCel(compiled(doubled("s", "a", 4, 's.split("").exists(x, int("x") > 0)')), {}))).toMatchObject({
+    code: "cel_eval_failed",
+  });
 });

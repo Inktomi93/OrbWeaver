@@ -10,7 +10,7 @@ import { z } from "zod";
 import { send, smartRoom } from "./smart-picker.fixtures.ts";
 import { saveSpeakerConnection } from "./speaker-funding-physical.ts";
 
-// Two deep over 350 elements: about two thirds of one meter, answering 350, so a second one is past a shared budget.
+// Two deep over 350 elements: more than half of one meter, answering 350, so a second one is past a shared budget.
 const DOUBLE = `{{expr::cel.bind(l, "${"a".repeat(350)}".split(""), l.map(a, l.map(b, a+b)).size())}}`;
 const rerankBodySchema = z.object({ documents: z.array(z.string()) });
 
