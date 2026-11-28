@@ -19,11 +19,11 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { PromptTransformIndex, PromptTransformIndexDeps, RuleRow } from "../contract/ops.ts";
-import { countChatMessages } from "../persistence/canon-reads.ts";
+import { holdsChatHostAuthority } from "../persistence/authority.ts";
 import { loadEnabledTurnStartedRules, recordRuleError } from "../persistence/rules.ts";
 import { evaluatePredicate, ruleClock } from "../substrate/dry-run.ts";
 import { renderArmTemplate } from "../substrate/macro-render.ts";
-import { authorGlobals } from "./cel-env.ts";
+import { buildCelEnv } from "./cel-env.ts";
 
 /** The `PromptTransform.id` namespace for automation-registered transforms (`automation:<ruleId>:<armIndex>` —
  *  the arm index disambiguates a rule with more than one `transform_draft` arm; every id is unique in the
@@ -41,12 +41,8 @@ const DRAFT_MACRO_KEY = "draft";
  *  synchronously — the `{{expr::…}}` posture). `vars` is the pipeline-supplied runtime fold-cache
  *  snapshot (read-only); choice/global/messageCount are read fresh so a predicate over them sees turn-time truth. */
 async function buildTransformEnv(deps: PromptTransformIndexDeps, chatId: ChatId, rule: RuleRow, vars: Record<string, string>): Promise<AutomationCelEnv> {
-  const [choice, global, messageCount] = await Promise.all([
-    deps.ops.chat.readChoicePicks(chatId),
-    authorGlobals(deps.db, rule.ownerId),
-    countChatMessages(deps.db, chatId),
-  ]);
-  return { vars, choice, global, chat: { id: chatId, messageCount }, ...ruleClock(deps.now(), rule.timeZone) };
+  const planes = await buildCelEnv({ ops: deps.ops, db: deps.db, authorUserId: rule.ownerId, chatId, vars });
+  return { ...planes, ...ruleClock(deps.now(), rule.timeZone) };
 }
 
 /** One `transform_draft` arm resolved to its pipeline coordinates — the chat it guards, its fixed point, the
@@ -98,6 +94,13 @@ function buildRuleTransform(deps: PromptTransformIndexDeps, rule: RuleRow, spec:
         return draft;
       }
       const celEnv = await buildTransformEnv(deps, spec.chatId, rule, env.vars);
+      // The registered set is rebuilt only on rule edits, so a handoff, a kick or a disable leaves this closure live.
+      // Re-proving the author's host seat on every apply is what stops a former host rewriting the room's drafts,
+      // steered by globals on their own account. It runs after the env reads, so only synchronous work separates the
+      // verdict from the rewrite: an author disabled while those reads were in flight is still refused.
+      if (!(await holdsChatHostAuthority(deps, spec.chatId, rule.ownerId))) {
+        return draft;
+      }
       const verdict = evaluatePredicate(rule.predicateCel, celEnv, true);
       if (verdict !== true) {
         // A FALSE predicate is the rule working — it is the whole point of having one, and recording it would

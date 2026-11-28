@@ -391,9 +391,9 @@ export interface ArmTemplateRender {
 /** The prompt-transform index's reconciled deps (`engine/prompt-transforms`) — db + the injected chat READ
  *  ops (`readChoicePicks`) + the injected clock/PRNG for the deterministic template render + the chat
  *  registry's register/unregister (wired at entry/compose; the chat domain owns the registry, automation
- *  declares only the TYPE — one-directional flow). */
-export interface PromptTransformIndexDeps {
-  readonly db: Db;
+ *  declares only the TYPE — one-directional flow). It carries the {@link AuthorityDeps} because each apply re-proves
+ *  that the rule's author still hosts the room, as the dispatch gate does for every other rule. */
+export interface PromptTransformIndexDeps extends AuthorityDeps {
   readonly logger: Logger;
   readonly ops: AutomationOps;
   readonly prng: RandomSource;

@@ -270,6 +270,9 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     now,
     register: chatCompose.promptTransforms.register,
     unregister: chatCompose.promptTransforms.unregister,
+    can,
+    resolveAuthor: resolveOwnerPrincipal,
+    isAuthorEnabled: isUserEnabled,
   });
   const automation = createAutomationService({
     logger: deps.logger,
