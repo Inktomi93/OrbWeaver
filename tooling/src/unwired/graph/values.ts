@@ -59,6 +59,8 @@ export interface TraceRequest {
   readonly missing: readonly string[];
   readonly file: string;
   readonly site: number;
+  /** How many lists down from `node` the slot's members sit: 0 for the value itself, 1 for its elements. */
+  readonly elements: number;
 }
 
 // One step from a value to a part of it: a named member, or a list's element.
@@ -162,7 +164,12 @@ export class ValueTracer {
   origins(requests: readonly TraceRequest[]): readonly (readonly Type[])[] {
     const { state } = this;
     const runs = requests.map((request): Run => ({ request, hops: 0, seen: new Set(), found: [], halted: false, stopped: false }));
-    let front: readonly Item[] = runs.map((run) => ({ node: unwrap(run.request.node), path: [], stack: [], run }));
+    let front: readonly Item[] = runs.map((run) => ({
+      node: unwrap(run.request.node),
+      path: Array.from({ length: run.request.elements }, () => ELEMENT),
+      stack: [],
+      run,
+    }));
     while (front.length > 0) {
       state.count(TRACE_COUNTS.levels);
       front = this.#level(front.filter((item) => this.#admitted(item)));
