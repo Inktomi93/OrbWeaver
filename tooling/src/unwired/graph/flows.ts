@@ -1344,13 +1344,18 @@ export class Flows {
     const { checker } = this.#state.world;
     const slotParameters = yield* slot.getParameters.gen();
     const valueParameters = yield* value.getParameters.gen();
+    const own = new Set((yield* value.getTypeParameters.gen()).map(({ id }) => id));
     const out: Step[] = [];
     for (let at = 0; at < Math.min(slotParameters.length, valueParameters.length); at++) {
       const slotParameter = slotParameters[at];
       const valueParameter = valueParameters[at];
       if (slotParameter !== undefined && valueParameter !== undefined) {
+        const taken = yield* checker.getTypeOfSymbol.gen(valueParameter);
+        // a generic op's own type parameter (`<E extends Frame>(exec: E)`) binds to the argument and holds what its
+        // constraint requires, so the body reads the argument through the constraint
+        const constraint = taken.isTypeParameter() && own.has(taken.id) ? yield* taken.getConstraint.gen() : undefined;
         out.push({
-          slot: yield* checker.getTypeOfSymbol.gen(valueParameter),
+          slot: constraint ?? taken,
           value: yield* checker.getTypeOfSymbol.gen(slotParameter),
           at: { kind: "parameter", name: String(at) },
         });

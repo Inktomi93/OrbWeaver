@@ -1178,3 +1178,24 @@ test("a value assigned into a typed member fills the member's type", { timeout: 
   );
   expect(bucketsIn(scan)).toEqual(["member-untouched Bubble.spare"]);
 });
+
+// A port's op filled by a service's generic op, as `AutomationRuntimeDeps.toolUse.executeToolCalls` in
+// packages/server/src/domain/automation/contract/runtime-ops.ts takes tool-use's `<E extends ToolExecutionContext>`: the
+// port's frame lands in the op's type parameter, which holds what its constraint requires, so the body's reads through
+// the constraint read the port's frame. `spare` is written by the caller and read by nobody.
+test("a port's parameter filled by an op whose parameter is its own type parameter flows into that parameter's constraint", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Frame { readonly principal: string; readonly chatId: string | null }",
+      "export interface Service { readonly run: <E extends Frame>(exec: E) => string }",
+      "const service: Service = { run: (exec) => exec.principal + String(exec.chatId) };",
+      "export interface Port { readonly run: (exec: { readonly principal: string; readonly chatId: string | null; readonly spare: string }) => string }",
+      "const port: Port = { run: service.run };",
+      'export const ran = port.run({ principal: "p", chatId: null, spare: "s" });',
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual(["member-write-only Port.run.spare"]);
+});
