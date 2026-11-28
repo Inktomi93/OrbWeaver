@@ -25,7 +25,6 @@ import {
   makePluginBundle,
   seedCorpusActors,
 } from "@orb/testkit/node/composed";
-import { z } from "zod";
 import { HOST_FN_ARGS_MAX_BYTES } from "#server/infra/plugin-host/budgets.ts";
 
 const NUL = "\0";
@@ -60,34 +59,43 @@ test("a host string with a NUL, a quiet generation's reply, reaches the guest wh
   expect(await guestRunner({ root, caller: owner, pluginId, chatId: null })("quiet")).toEqual({ ok: true, value: WITH_NUL });
 });
 
-// Within the inbound cap, so `tokens.count` reads it whole; its JSON escapes each NUL to six bytes.
-const CAPPED_NULS = HOST_FN_ARGS_MAX_BYTES / 2;
-// Far smaller than that escaped copy, so a heap filled to its limit in these steps has no room for it.
-const BALLAST_STEP_CHARS = 65_536;
-// The guest fills its heap until an allocation fails, so the same string then meets the realm's own memory failure
-// twice: in a host call's read of its argument, and in the guest's own JSON. The snippet frees the ballast and reports
-// the name each failure reached it with, as JSON text.
-const READ_FAILS = `const h = orb.host(1);
+// Within the inbound cap, so `tokens.count` reads it whole; its JSON escapes each NUL to six bytes, 768 KiB in all.
+const CAPPED_NULS = HOST_FN_ARGS_MAX_BYTES / 8;
+const MEBIBYTE_CHARS = 1_048_576;
+// Two thirds of the guest's 48 MiB WASM memory, which it fills without a copy, so the copies below stay few enough to
+// finish inside the snippet's window. A guest heap starts near 5 MiB, so the prefill itself always fits.
+const PREFILL_MEBIBYTES = 32;
+// A third of that escaped copy, so a heap filled in these steps runs out of room for the copy while each step still
+// fits: the first allocation that fails is the copy's.
+const BALLAST_STEP_CHARS = 262_144;
+// The guest fills its heap a step at a time and makes the same string's escaped copy after every step: through a host
+// call's read of its argument, or through the guest's own JSON. The engine's memory failure is uncatchable, so it ends
+// the snippet at the line whose allocation failed.
+const readFails = (copy: string): string => `const h = orb.host(1);
 const s = "\\0".repeat(${String(CAPPED_NULS)});
-let ballast = [];
-try { for (;;) ballast.push("x".repeat(${String(BALLAST_STEP_CHARS)}) + ballast.length); } catch {}
-const seen = [];
-try { h.tokens.count(s); seen.push("read"); } catch (e) { seen.push(e.name); }
-try { JSON.stringify(s); seen.push("read"); } catch (e) { seen.push(e.name); }
-ballast = null;
-h.log.info(JSON.stringify(seen));`;
+const ballast = [];
+for (let i = 0; i < ${String(PREFILL_MEBIBYTES)}; i++) ballast.push("x".repeat(${String(MEBIBYTE_CHARS)}));
+for (;;) {
+  ballast.push("x".repeat(${String(BALLAST_STEP_CHARS)}));
+  ${copy};
+}`;
+const HOST_READ = "h.tokens.count(s)";
+const OWN_READ = "JSON.stringify(s)";
+const lineOf = (code: string, call: string): number => code.split("\n").findIndex((line) => line.includes(call)) + 1;
 
-test("a host call whose read of the guest's argument fails hands the guest the realm's own failure, not a host error", { tags: ["slow"] }, async () => {
+test("a host call whose read of the guest's argument fails ends the guest with the realm's own failure, not a host error", { tags: ["slow"] }, async () => {
   await using root = await createServerHarness({ pluginSpawn: spawn });
   const caller = await root.internalCallerFor(root.ownerId);
   const room = (await caller.chat.startChat({ characterIds: [] })).chat;
+  const hostCode = readFails(HOST_READ);
+  const ownCode = readFails(OWN_READ);
 
-  const result = await caller.plugin.runSnippet({ chatId: room.id, code: READ_FAILS });
-  expect(result.error).toBeUndefined();
-  const report = result.logLines.at(-1) ?? "";
-  const [hostRead, ownRead] = z.tuple([z.string(), z.string()]).parse(JSON.parse(report.slice(report.indexOf(" ") + 1)));
-  expect(ownRead).not.toBe("read");
-  expect(hostRead).toBe(ownRead);
+  const own = await caller.plugin.runSnippet({ chatId: room.id, code: ownCode });
+  // The control: the guest's own copy is the allocation that fails, so the realm's failure is known.
+  expect(own).toMatchObject({ error: expect.any(String), errorKind: "runtime", errorLine: lineOf(ownCode, OWN_READ) });
+  const host = await caller.plugin.runSnippet({ chatId: room.id, code: hostCode });
+  expect(host).toEqual({ ...own, errorLine: lineOf(hostCode, HOST_READ) });
+  expect(await caller.plugin.runSnippet({ chatId: room.id, code: passedAs("{}") })).toEqual({ logLines: ["[info] accepted"] });
 });
 
 test("a host error reaches the guest as an Error with the host error's name and message", { tags: ["slow"] }, async () => {
@@ -111,7 +119,12 @@ const passedAs = (value: string): string => `const h = orb.host(1);
 // shows neither happened. A thenable is ordinary data: its function crosses as nothing.
 const PROMISES = [
   { name: "a settled promise passed as an argument", code: passedAs("Promise.resolve(1)"), outcome: { logLines: ["[info] refused:Error"] } },
-  { name: "a rejected promise passed as an argument", code: passedAs("Promise.reject(new Error('no'))"), outcome: { logLines: ["[info] refused:Error"] } },
+  // Refused unread, so the guest's rejection is still unhandled and reaches its log.
+  {
+    name: "a rejected promise passed as an argument",
+    code: passedAs("Promise.reject(new Error('no'))"),
+    outcome: { logLines: ["[info] refused:Error", expect.stringMatching(/^\[error\] .*\bError: no$/u)] },
+  },
   { name: "a pending promise passed as an argument", code: passedAs("new Promise(() => {})"), outcome: { logLines: ["[info] refused:Error"] } },
   { name: "a thenable passed as an argument", code: passedAs("{ then: (resolve) => resolve(1) }"), outcome: { logLines: ["[info] accepted"] } },
   { name: "a thrown promise", code: "throw Promise.resolve(1);", outcome: { errorKind: "runtime" } },

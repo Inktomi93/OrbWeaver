@@ -21,6 +21,7 @@
       "!packages/client/src/styles/appearance-channel.gen.css",
       "!tooling/src/snap/lib/devtools-frontend",
       "!tooling/src/codemods/*/tests*",
+      "!vendor/quickjs-emscripten",
       "!**/node_modules",
       "!**/.git",
       "!**/reports",

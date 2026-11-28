@@ -15,17 +15,28 @@ described below.
 
 ## Runtime pin
 
-- `quickjs-emscripten-core@0.32.0` plus
-  `@jitl/quickjs-ng-wasmfile-release-sync@0.32.0` explicitly selects QuickJS-ng. The umbrella package's default
-  is original Bellard QuickJS.
+- `quickjs-emscripten-core` plus `@jitl/quickjs-ng-wasmfile-release-sync` explicitly selects QuickJS-ng. The
+  umbrella package's default is original Bellard QuickJS.
+- Both resolve to this repository's build in `vendor/quickjs-emscripten/`, through the overrides in
+  `pnpm-workspace.yaml`: the wrapper at its 0.32.0 tag over the quickjs-ng v0.18.0 amalgam, which upstream does
+  not ship. `scripts/build-quickjs-wasm.sh` rebuilds it from pinned sources inside the wrapper's emsdk image, in
+  about two minutes. Each file in `vendor/quickjs-emscripten/patches/` is one change, applied in name order: the
+  quickjs-ng 0.18 engine API, the `getOwnPropertyNames` array allocated by the runtime that frees it, and the
+  promise rejection tracker that `rejection-tracker.ts` reads. A patch whose change upstream has released is
+  deleted on the next bump, not re-ported.
+- A bump changes the constants in the script, re-ports the patches, rebuilds, and re-runs the suites named in the
+  catalog comment in `pnpm-workspace.yaml` plus `tests/server/infra/plugin-host/realm.int.test.ts`, which
+  turns red on every global an engine release adds.
 - The release, sync, wasmfile variant matches the host: pending jobs are pumped explicitly under the invocation
-  deadline, and the published WASM is loaded as a file without a native build or postinstall.
+  deadline, and the WASM is loaded as a file without a native build or postinstall.
 - Every Worker supplies the supported `newVariant({ wasmMemory })` hook. The module starts at 16 MiB and cannot
-  grow past 48 MiB. The published module requires at least 16 MiB; the full shipped host surface initializes at
-  that size, a 31 MiB legitimate typed allocation succeeds at the 48 MiB ceiling, and the measured bomb grows
-  to 48 MiB before returning a contained OOM.
-- `PLUGIN_MEMORY_LIMIT_BYTES` remains the independent 32 MiB QuickJS live-allocation limit. Neither number is a
-  claim about Worker RSS.
+  grow past 48 MiB. The module requires at least 16 MiB; the full shipped host surface initializes at that size,
+  a 31 MiB legitimate typed allocation succeeds at the 48 MiB ceiling, and a bomb of 4 MiB blocks grows to
+  48 MiB before returning a contained OOM.
+- `PLUGIN_MEMORY_LIMIT_BYTES` remains the independent 32 MiB QuickJS live-allocation limit. Under Emscripten the
+  engine counts only its own arena blocks, 512 bytes and smaller, against it, so it stops a bomb of small objects
+  (measured at 40 MiB of WASM memory) but not one of large buffers, which only the 48 MiB wall stops. Neither
+  number is a claim about Worker RSS.
 
 ## Boundary and failure contract
 

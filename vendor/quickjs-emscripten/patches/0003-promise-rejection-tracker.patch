@@ -1,0 +1,290 @@
+--- a/c/interface.c
++++ b/c/interface.c
+@@ -121,6 +121,7 @@
+ int qts_host_interrupt_handler(JSRuntime *rt);
+ char *qts_host_load_module_source(JSRuntime *rt, JSContext *ctx, const char *module_name);
+ char *qts_host_normalize_module(JSRuntime *rt, JSContext *ctx, const char *module_base_name, const char *module_name);
++void qts_host_promise_rejection_tracker(JSRuntime *rt, JSContext *ctx, JSValueConst *promise, JSValueConst *reason, int is_handled, uint32_t promise_id);
+ #endif
+ 
+ typedef struct qts_RuntimeData {
+@@ -1286,6 +1287,37 @@
+ }
+ 
+ // ----------------------------------------------------------------------------
++// promise rejection tracker: C -> Host
++// The engine reports a rejection with no reaction once (is_handled = 0), and reports it again
++// (is_handled = 1) when a reaction is attached later. `promise` and `reason` are borrowed for the
++// duration of the call only; the host must dup them to keep them. `promise_id` is the promise
++// object's address: two live promises never share one, so a host that keeps its own reference to
++// a reported promise can match the later is_handled = 1 report to it without calling back in.
++#ifdef __EMSCRIPTEN__
++EM_JS(void, qts_host_promise_rejection_tracker, (JSRuntime * rt, JSContext *ctx, JSValueConst *promise, JSValueConst *reason, int is_handled, uint32_t promise_id), {
++  // Async not supported here.
++  const asyncify = undefined;
++  Module['callbacks']['promiseRejectionTracker'](asyncify, rt, ctx, promise, reason, is_handled, promise_id >>> 0);
++});
++#endif
++
++// promise rejection tracker: QuickJS -> C
++void qts_promise_rejection_tracker(JSContext *ctx, JSValueConst promise, JSValueConst reason, BOOL is_handled, void *_unused) {
++#ifdef __EMSCRIPTEN__
++  qts_host_promise_rejection_tracker(JS_GetRuntime(ctx), ctx, &promise, &reason, is_handled ? 1 : 0, (uint32_t)(uintptr_t)JS_VALUE_GET_PTR(promise));
++#endif
++}
++
++// promise rejection tracker: Host -> QuickJS
++void QTS_RuntimeEnablePromiseRejectionTracker(JSRuntime *rt) {
++  JS_SetHostPromiseRejectionTracker(rt, &qts_promise_rejection_tracker, NULL);
++}
++
++void QTS_RuntimeDisablePromiseRejectionTracker(JSRuntime *rt) {
++  JS_SetHostPromiseRejectionTracker(rt, NULL, NULL);
++}
++
++// ----------------------------------------------------------------------------
+ // Module loading helpers
+ // --------------------
+ // load module: C -> Host
+--- a/packages/quickjs-emscripten-core/src/index.ts
++++ b/packages/quickjs-emscripten-core/src/index.ts
+@@ -4,7 +4,12 @@
+ export { QuickJSWASMModule } from "./module"
+ export { QuickJSContext } from "./context"
+ export { QuickJSRuntime } from "./runtime"
+-export type { InterruptHandler, ExecutePendingJobsResult } from "./runtime"
++export type {
++  InterruptHandler,
++  PromiseRejectionTracker,
++  PromiseRejectionEvent,
++  ExecutePendingJobsResult,
++} from "./runtime"
+ 
+ // Async classes
+ export { QuickJSAsyncWASMModule } from "./module-asyncify"
+--- a/packages/quickjs-emscripten-core/src/module.ts
++++ b/packages/quickjs-emscripten-core/src/module.ts
+@@ -44,6 +44,7 @@
+ export interface RuntimeCallbacks {
+   freeHostRef: MaybeAsyncEmscriptenCallbacks["freeHostRef"]
+   shouldInterrupt: MaybeAsyncEmscriptenCallbacks["shouldInterrupt"]
++  promiseRejectionTracker: MaybeAsyncEmscriptenCallbacks["promiseRejectionTracker"]
+   loadModuleSource: MaybeAsyncEmscriptenCallbacks["loadModuleSource"]
+   normalizeModule: MaybeAsyncEmscriptenCallbacks["normalizeModule"]
+ }
+@@ -52,12 +53,14 @@
+   public freeHostRef: EmscriptenModuleCallbacks["freeHostRef"]
+   public callFunction: EmscriptenModuleCallbacks["callFunction"]
+   public shouldInterrupt: EmscriptenModuleCallbacks["shouldInterrupt"]
++  public promiseRejectionTracker: EmscriptenModuleCallbacks["promiseRejectionTracker"]
+   public loadModuleSource: EmscriptenModuleCallbacks["loadModuleSource"]
+   public normalizeModule: EmscriptenModuleCallbacks["normalizeModule"]
+   constructor(args: EmscriptenModuleCallbacks) {
+     this.freeHostRef = args.freeHostRef
+     this.callFunction = args.callFunction
+     this.shouldInterrupt = args.shouldInterrupt
++    this.promiseRejectionTracker = args.promiseRejectionTracker
+     this.loadModuleSource = args.loadModuleSource
+     this.normalizeModule = args.normalizeModule
+   }
+@@ -220,6 +223,19 @@
+         }
+       }),
+ 
++    promiseRejectionTracker: (_asyncify, rt, ctx, promise, reason, is_handled, promise_id) => {
++      // An exception must not unwind through the engine frames that called the tracker.
++      try {
++        const runtimeCallbacks = this.runtimeCallbacks.get(rt)
++        if (!runtimeCallbacks) {
++          throw new Error(`QuickJSRuntime(rt = ${rt}) not found for C promise rejection`)
++        }
++        runtimeCallbacks.promiseRejectionTracker(rt, ctx, promise, reason, is_handled, promise_id)
++      } catch (error) {
++        console.error("[C to host promise rejection tracker error]", error)
++      }
++    },
++
+     loadModuleSource: (asyncify, rt, ctx, moduleName) =>
+       this.handleAsyncify(asyncify, () => {
+         try {
+@@ -270,6 +286,10 @@
+ ): void {
+   if (options.interruptHandler) {
+     runtime.setInterruptHandler(options.interruptHandler)
++  }
++
++  if (options.promiseRejectionTracker) {
++    runtime.setPromiseRejectionTracker(options.promiseRejectionTracker)
+   }
+ 
+   if (options.maxStackSizeBytes !== undefined) {
+--- a/packages/quickjs-emscripten-core/src/runtime.ts
++++ b/packages/quickjs-emscripten-core/src/runtime.ts
+@@ -1,6 +1,7 @@
+ import type {
+   BorrowedHeapCharPointer,
+   JSContextPointer,
++  JSValueConstPointer,
+   JSContextPointerPointer,
+   JSRuntimePointer,
+   EitherFFI,
+@@ -11,7 +12,7 @@
+ import { QTS_DEBUG } from "./debug"
+ import { QuickJSWrongOwner } from "./errors"
+ import type { Disposable } from "./lifetime"
+-import { DisposableResult, Lifetime, Scope, UsingDisposable } from "./lifetime"
++import { DisposableResult, Lifetime, Scope, UsingDisposable, WeakLifetime } from "./lifetime"
+ import { ModuleMemory } from "./memory"
+ import type { QuickJSModuleCallbacks, RuntimeCallbacks } from "./module"
+ import type { ContextOptions, JSModuleLoader, JSModuleNormalizer, QuickJSHandle } from "./types"
+@@ -26,6 +27,34 @@
+  * @returns `false` or `undefined` to continue JS execution inside the VM.
+  */
+ export type InterruptHandler = (runtime: QuickJSRuntime) => boolean | undefined | void
++
++/**
++ * One report from the engine's promise rejection tracker.
++ */
++export interface PromiseRejectionEvent {
++  /** The context the promise belongs to. */
++  context: QuickJSContext
++  /** The rejected promise, borrowed for the duration of the call only. Call `.dup()` to keep it. */
++  promise: QuickJSHandle
++  /** The rejection reason, borrowed for the duration of the call only. Call `.dup()` to keep it. */
++  reason: QuickJSHandle
++  /** `false` when the promise rejects with no reaction; `true` when a reaction is attached to such a promise later. */
++  isHandled: boolean
++  /**
++   * Identifies the promise among live promises: an `isHandled: true` report
++   * carries the id of the earlier `isHandled: false` report for the same
++   * promise. An id can be reused once its promise is collected, so a tracker
++   * that matches reports by id keeps a dup of the promise while it holds the id.
++   */
++  promiseId: number
++}
++
++/**
++ * Callback the engine calls when a promise rejects with no reaction, and again
++ * when a reaction is attached to such a promise later. It runs synchronously
++ * inside the engine, while the rejecting or handling code is on the stack.
++ */
++export type PromiseRejectionTracker = (event: PromiseRejectionEvent) => void
+ 
+ /**
+  * Used as an optional for the results of executing pendingJobs.
+@@ -226,6 +255,34 @@
+     }
+   }
+ 
++  private promiseRejectionTracker: PromiseRejectionTracker | undefined
++
++  /**
++   * Set a callback the engine calls when a promise rejection is unhandled,
++   * and again when such a rejection is handled later. See
++   * {@link PromiseRejectionTracker}.
++   *
++   * The tracker can be removed with {@link removePromiseRejectionTracker}.
++   */
++  setPromiseRejectionTracker(cb: PromiseRejectionTracker) {
++    const prevTracker = this.promiseRejectionTracker
++    this.promiseRejectionTracker = cb
++    if (!prevTracker) {
++      this.ffi.QTS_RuntimeEnablePromiseRejectionTracker(this.rt.value)
++    }
++  }
++
++  /**
++   * Remove the promise rejection tracker, if any.
++   * See {@link setPromiseRejectionTracker}.
++   */
++  removePromiseRejectionTracker() {
++    if (this.promiseRejectionTracker) {
++      this.ffi.QTS_RuntimeDisablePromiseRejectionTracker(this.rt.value)
++      this.promiseRejectionTracker = undefined
++    }
++  }
++
+   /**
+    * Execute pendingJobs on the runtime until `maxJobsToExecute` jobs are
+    * executed (default all pendingJobs), the queue is exhausted, or the runtime
+@@ -407,6 +464,41 @@
+       return fn(this) ? 1 : 0
+     },
+ 
++    promiseRejectionTracker: (
++      rt,
++      ctx,
++      promisePtr: JSValueConstPointer,
++      reasonPtr: JSValueConstPointer,
++      isHandled,
++      promiseId,
++    ) => {
++      if (rt !== this.rt.value) {
++        throw new Error("QuickJSRuntime received C -> JS promise rejection with mismatched rt")
++      }
++
++      const fn = this.promiseRejectionTracker
++      if (!fn) {
++        throw new Error("QuickJSRuntime had no promise rejection tracker")
++      }
++
++      // Only a context this runtime created can wrap the borrowed values.
++      const context = this.contextMap.get(ctx)
++      if (!context) {
++        throw new Error(`QuickJSContext(ctx = ${ctx}) not found for C promise rejection`)
++      }
++
++      const memory = context.getMemory(this.rt.value)
++      Scope.withScope((scope) => {
++        const promise = scope.manage(
++          new WeakLifetime(promisePtr, memory.copyJSValue, memory.freeJSValue, this),
++        )
++        const reason = scope.manage(
++          new WeakLifetime(reasonPtr, memory.copyJSValue, memory.freeJSValue, this),
++        )
++        fn({ context, promise, reason, isHandled: isHandled === 1, promiseId })
++      })
++    },
++
+     loadModuleSource: maybeAsyncFn(this, function* (awaited, rt, ctx, moduleName) {
+       const moduleLoader = this.moduleLoader
+       if (!moduleLoader) {
+--- a/packages/quickjs-emscripten-core/src/types.ts
++++ b/packages/quickjs-emscripten-core/src/types.ts
+@@ -4,7 +4,7 @@
+ import type { SuccessOrFail, VmFunctionImplementation } from "./vm-interface"
+ import type { Disposable, Lifetime } from "./lifetime"
+ import type { QuickJSAsyncContext } from "./context-asyncify"
+-import type { InterruptHandler, QuickJSRuntime } from "./runtime"
++import type { InterruptHandler, PromiseRejectionTracker, QuickJSRuntime } from "./runtime"
+ import { QuickJSUnknownIntrinsic } from "./errors"
+ 
+ /**
+@@ -114,7 +114,7 @@
+   maxStackSizeBytes?: number
+   memoryLimitBytes?: number
+ 
+-  promiseRejectionHandler?: TODO<"JSHostPromiseRejectionTracker">
++  promiseRejectionTracker?: PromiseRejectionTracker
+   runtimeInfo?: TODO<"JS_SetRuntimeInfo", string>
+   gcThreshold?: TODO<"JS_SetGCThreshold", number>
+   sharedArrayBufferFunctions?: TODO<
+--- a/packages/quickjs-ffi-types/src/emscripten-types.ts
++++ b/packages/quickjs-ffi-types/src/emscripten-types.ts
+@@ -237,6 +237,16 @@
+     asyncify: Asyncify | undefined,
+     rt: JSRuntimePointer,
+   ) => 0 | 1 | AsyncifySleepResult<0 | 1>
++
++  promiseRejectionTracker: (
++    asyncify: Asyncify | undefined,
++    rt: JSRuntimePointer,
++    ctx: JSContextPointer,
++    promise: JSValueConstPointer,
++    reason: JSValueConstPointer,
++    is_handled: 0 | 1,
++    promise_id: number,
++  ) => void
+ }
+ 
+ export interface QuickJSEmscriptenModule extends EmscriptenModule {

@@ -34,6 +34,8 @@ node_modules/
 
 # --- build output ---
 dist/
+# The vendored plugin sandbox is built output by design (scripts/build-quickjs-wasm.sh rebuilds it).
+!vendor/quickjs-emscripten/*/dist/
 build/
 out/
 *.tsbuildinfo

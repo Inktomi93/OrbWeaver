@@ -1,7 +1,7 @@
 // A real guest whose one command runs a named host call in the invoking room and logs the outcome, so a suite
 // observes what the guest saw through the owner's own plugin log, never a row read or a fake host.
 import type { Principal } from "@orb/contracts/identity";
-import type { PluginCapability } from "@orb/contracts/plugin";
+import type { PluginCapability, PluginLogLevel } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { ChatId, PluginId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -11,6 +11,8 @@ import type { ServerTestHarness } from "../server.ts";
 import { makePluginBundle } from "./plugin.ts";
 
 const COMMAND = "run";
+// The guest logs its outcome at this level; the host's own reports, such as an unhandled rejection, use others.
+const OUTCOME_LEVEL = "info" satisfies PluginLogLevel;
 
 /** One host call per op name: a guest-side arrow `(h, room, a) => Promise<unknown>` over the parsed command args. */
 export type GuestOps = Readonly<Record<string, string>>;
@@ -33,9 +35,9 @@ h.ui.registerCommand({ name: ${JSON.stringify(COMMAND)}, describe: "Run one host
   const a = JSON.parse(args);
   try {
     const value = await ops[a.op](h, a.room === false ? null : h.chat.current(), a);
-    h.log.info(JSON.stringify({ ok: true, value: value === undefined ? null : value }));
+    h.log.${OUTCOME_LEVEL}(JSON.stringify({ ok: true, value: value === undefined ? null : value }));
   } catch (error) {
-    h.log.info(JSON.stringify({ ok: false, name: String(error && error.name) }));
+    h.log.${OUTCOME_LEVEL}(JSON.stringify({ ok: false, name: String(error && error.name) }));
   }
 }});`;
 }
@@ -146,7 +148,7 @@ export function guestRunner({ root, caller, pluginId, chatId }: GuestTarget): Gu
       chatId,
       args: JSON.stringify({ ...args, op, room: chatId !== null }),
     });
-    const [line] = await root.services.plugin.getLog({ caller, pluginId, limit: 1 });
+    const line = (await root.services.plugin.getLog({ caller, pluginId })).findLast(({ level }) => level === OUTCOME_LEVEL);
     if (line === undefined) {
       throw new Error(`the guest logged no outcome for '${op}'`);
     }
