@@ -4,20 +4,19 @@
 // - A JSON column is a schema column whose drizzle type says `_.dataType` is `json`: text in json mode, a json blob, or
 //   a json or jsonb column all count, by the type drizzle declares, never by the builder's name.
 // - A column persists its declared data type (`_.data`, which `$type<T>()` sets) and the type of each value a Drizzle
-//   store writes to it by key, so a shape stored into a loosely typed column (`JsonValue`) counts too.
+//   store writes to it, so a shape stored into a loosely typed column (`JsonValue`) counts too. The stored value is
+//   read by its type, never its spelling: a `key: value` or shorthand key, a spread row, a whole row a helper returns
+//   and a list of rows each hand the column the type of the row's member of the column's name.
 // - The walk goes through unions, intersections, index signatures (an array's elements) and each member's type, and
 //   stops at a member declared outside the tree's own files: a library's or the standard library's members persist
 //   nothing a cleanup could delete.
 import type { Node } from "@typescript/native/ast";
-import { isObjectLiteralExpression, isPropertyAssignment } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { schemaTables } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { isPropertyName } from "../native.ts";
 import { isProduction } from "../worlds.ts";
-import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { DeclKey } from "./resolve.ts";
 import { Resolver } from "./resolve.ts";
@@ -28,10 +27,11 @@ const DATA_TYPE = "dataType";
 const DATA = "data";
 const JSON_DATA = "json";
 
-// One JSON column: its `table.column` label, its symbol on the table's type, and its declared data type.
+// One JSON column: its `table.column` label, its name, the id of its table's type, and its declared data type.
 interface JsonColumn {
   readonly label: string;
-  readonly symbol: NativeSymbol;
+  readonly name: string;
+  readonly table: number;
   readonly data: Type;
 }
 
@@ -57,49 +57,59 @@ function jsonColumns(world: NativeWorld): readonly JsonColumn[] {
       const symbols = yield* all(...columns.map((name) => checker.getPropertyOfType.gen(table, name.text)));
       const held = columns.flatMap((name, at) => {
         const symbol = symbols[at];
-        return symbol === undefined ? [] : [{ label: `${binding}.${name.text}`, symbol }];
+        return symbol === undefined ? [] : [{ label: `${binding}.${name.text}`, name: name.text, table: table.id, symbol }];
       });
       const datas = yield* all(...held.map(({ symbol }) => jsonData(world, symbol)));
       return held.flatMap((column, at) => {
         const data = datas[at];
-        return data === undefined ? [] : [{ ...column, data }];
+        return data === undefined ? [] : [{ label: column.label, name: column.name, table: column.table, data }];
       });
     }),
   );
   return found.flat();
 }
 
-// A store's literal keys with the table it writes and the value each key stores.
-function keyedStores(node: Node, names: LibraryNames): readonly { readonly table: Node; readonly key: string; readonly value: Node }[] {
-  return [...storeWritesAt(node, names), ...insertSelectWritesAt(node, names)].flatMap(({ table, value }) =>
-    (isObjectLiteralExpression(value) ? value.properties : []).flatMap((property) =>
-      isPropertyAssignment(property) && isPropertyName(property.name) ? [{ table, key: property.name.text, value: property.initializer }] : [],
-    ),
-  );
+// The rows a stored value holds: a list's elements, or the value itself.
+function* storedRows(world: NativeWorld, value: Type): APIRequestGenerator<readonly Type[]> {
+  const { checker } = world;
+  if ((yield* checker.isArrayType.gen(value)) && value.isTypeReference()) {
+    return (yield* checker.getTypeArguments.gen(value)).slice(0, 1);
+  }
+  return [value];
 }
 
-// The value each production Drizzle store writes to a JSON column by key, with that column.
+// The value each production Drizzle store writes to a JSON column, with that column: the type of the stored row's member
+// of the column's name, whatever spelling built the row.
 function storedValues(world: NativeWorld, columns: readonly JsonColumn[]): readonly { readonly label: string; readonly value: Type }[] {
   const names = libraryNames(world);
-  const keyed: { readonly table: Node; readonly key: string; readonly value: Node }[] = [];
+  const stores: { readonly table: Node; readonly value: Node }[] = [];
   for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
     const visit = (node: Node): void => {
-      keyed.push(...keyedStores(node, names));
+      stores.push(...storeWritesAt(node, names), ...insertSelectWritesAt(node, names));
       node.forEachChild(visit);
     };
     file.forEachChild(visit);
   }
-  const byId = new Map(columns.map((column) => [column.symbol.id, column.label]));
+  const byTable = Map.groupBy(columns, ({ table }) => table);
   const { checker } = world;
-  return world
-    .batch(
-      keyed.map(function* ({ table, key, value }): APIRequestGenerator<{ readonly label: string; readonly value: Type } | null> {
-        const column = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(table), key);
-        const label = column === undefined ? undefined : byId.get(column.id);
-        return label === undefined ? null : { label, value: yield* checker.getTypeAtLocation.gen(value) };
-      }),
-    )
-    .flatMap((found) => (found === null ? [] : [found]));
+  const found = world.batch(
+    stores.map(function* ({ table, value }): APIRequestGenerator<readonly { readonly label: string; readonly value: Type }[]> {
+      const json = byTable.get((yield* checker.getTypeAtLocation.gen(table)).id) ?? [];
+      if (json.length === 0) {
+        return [];
+      }
+      const rows = yield* storedRows(world, yield* checker.getTypeAtLocation.gen(value));
+      const members = yield* all(...rows.flatMap((row) => json.map(({ name }) => checker.getPropertyOfType.gen(row, name))));
+      const labels = rows.flatMap(() => json.map(({ label }) => label));
+      const held = members.flatMap((member, at) => (member === undefined ? [] : [{ label: labels[at] ?? "", member }]));
+      const types = yield* all(...held.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
+      return held.flatMap(({ label }, at) => {
+        const type = types[at];
+        return type === undefined ? [] : [{ label, value: type }];
+      });
+    }),
+  );
+  return found.flat();
 }
 
 // What one type gives the walk: the in-tree members it declares and the types one step below it.

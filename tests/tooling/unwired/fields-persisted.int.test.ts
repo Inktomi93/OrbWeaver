@@ -14,6 +14,7 @@ const DRIZZLE = [
   "export declare function sqliteTable<C>(name: string, columns: C): Table<C>;",
   "export declare const db: {",
   "  insert(table: unknown): { values(value: unknown): void };",
+  "  update(table: unknown): { set(value: unknown): { where(condition: unknown): void } };",
   '  select(): { from<T extends { readonly $inferSelect: unknown }>(table: T): T["$inferSelect"][] };',
   "};",
 ].join("\n");
@@ -76,4 +77,47 @@ test("a stored member with no promise is sorted ask; an unstored one stays dead"
     .map(({ home, member, verdict }) => `${home}.${member} ${verdict}`)
     .toSorted();
   expect(rows).toEqual(["AuditFields.actor ask", "BackfillItem.label ask", "BackfillResult.done ask", "BackfillResult.items ask", "Note.extra dead"]);
+});
+
+// The store spellings that hand a loosely typed JSON column its value without a `key: value` property: a shorthand key,
+// a whole row a helper returns, a spread row and a shorthand `.set`. Each writes its own shape into `kv.value`.
+const SPELLINGS = {
+  "node_modules/drizzle-orm/package.json": TREE["node_modules/drizzle-orm/package.json"],
+  "node_modules/drizzle-orm/index.d.ts": DRIZZLE,
+  "packages/db/src/schema/tables.ts": [
+    'import { sqliteTable, text } from "drizzle-orm";',
+    'export const kv = sqliteTable("kv", { key: text("key"), value: text("value", { mode: "json" }).$type<unknown>() });',
+  ].join("\n"),
+  "packages/a/src/shapes.ts": [
+    "export interface ShorthandShape { readonly shorthand: string }",
+    "export interface WholeShape { readonly whole: string }",
+    "export interface SpreadShape { readonly spread: string }",
+    "export interface SetShape { readonly updated: string }",
+  ].join("\n"),
+  "packages/a/src/product.ts": [
+    'import { db } from "drizzle-orm";',
+    'import * as schema from "../../db/src/schema/tables.ts";',
+    'import type { SetShape, ShorthandShape, SpreadShape, WholeShape } from "./shapes.ts";',
+    'export const shorthand = (value: ShorthandShape): void => db.insert(schema.kv).values({ key: "a", value });',
+    'const kvRow = (value: WholeShape): { readonly key: string; readonly value: WholeShape } => ({ key: "b", value });',
+    "export const whole = (value: WholeShape): void => db.insert(schema.kv).values(kvRow(value));",
+    "export const spread = (value: SpreadShape): void => {",
+    "  const base = { value };",
+    '  db.insert(schema.kv).values({ ...base, key: "c" });',
+    "};",
+    "export const updated = (value: SetShape): void => db.update(schema.kv).set({ value }).where(null);",
+  ].join("\n"),
+};
+
+const SPELLING_ROWS: readonly (readonly [string, string])[] = [
+  ["shorthand", "ShorthandShape.shorthand"],
+  ["whole row", "WholeShape.whole"],
+  ["spread row", "SpreadShape.spread"],
+  [".set", "SetShape.updated"],
+];
+
+test.for(SPELLING_ROWS)("a %s store names the JSON column it persists into", { timeout: 120_000 }, async ([, row], { plantedTree }) => {
+  const report = await fieldsScan(plantedTree, SPELLINGS);
+  const found = report.unwired.find(({ home, member }) => `${home}.${member}` === row);
+  expect(found === undefined ? "missing" : found.stored.join(",") || "-").toBe("kv.value");
 });
