@@ -5,6 +5,7 @@
 // from `contracts/character`/`persona`) so `chat` avoids a `chat → character`/`persona` DAG edge.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
+import type { CelMeter } from "@orb/kit/cel";
 import type { CharacterId, MessageId, UserId, WorldEntryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { InjectionPlacement } from "@orb/kit/injection";
@@ -793,6 +794,12 @@ export interface AssembleContext {
   /** The ORDERED log of variable mutations the macro engine records this turn — after the turn it IS the
    *  produced variant's `variable_delta`. Absent ⇒ mutations applied but not recorded (previews/tests). */
   opLog?: VarOp[] | undefined;
+  /** The CEL cost budget every `{{expr::…}}` of this assembly spends, threaded BY REFERENCE like
+   *  {@link AssembleContext.opLog} into every render. One meter per built context, so a group round's speakers
+   *  share it too, because each section and each world-info entry is its own render: a per-render budget alone
+   *  would let a card's embedded book multiply it. Absent ⇒ each render spends its own (previews, hand-built
+   *  contexts). */
+  celMeter?: CelMeter | undefined;
   /** The turn's per-user global plane (D46), threaded BY REFERENCE like {@link AssembleContext.opLog}. Absent ⇒
    *  `{{getglobalvar}}` reads "" and `{{setglobalvar}}` records nothing (previews). */
   globalVariables?: TurnGlobalVariables | undefined;

@@ -3,6 +3,7 @@
 // re-exported from the barrel — can import `processMacros` without an import CYCLE (index → row-macros →
 // index would trip `noImportCycles`/`no-circular`; index → row-macros → engine does not).
 
+import { createCelMeter } from "#cel";
 import { trimContent, utf8ByteLength } from "./content.ts";
 import { evaluateMacros } from "./evaluator.ts";
 import { parseMacros } from "./parser.ts";
@@ -72,6 +73,7 @@ export function createMacroContext(options: ProcessMacroOptions, registry: Macro
   };
   const ctx: MacroContext = {
     ...options,
+    celMeter: options.celMeter ?? createCelMeter(),
     __budget: budget,
     evaluateString: (str: string) => guard(() => evaluateMacros(parseMacros(str), registry, ctx)),
     evaluateAST: (astNode: MacroAST) => guard(() => evaluateMacros(astNode, registry, ctx)),

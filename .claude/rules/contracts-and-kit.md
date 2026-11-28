@@ -34,8 +34,9 @@ holds cross-boundary wire shapes and depends only on `kit`. Both packages are is
 
 - A sub-brand in `packages/kit/src/ids/index.ts` needs its own phantom symbol key. Intersecting two `Branded<>` aliases
   on the same key collapses to `never` and type-checks everywhere, wrongly.
-- `packages/kit/src/cel/index.ts`: `parseCel` returns a value or an error and never throws; `evalCel` throws. The
-  parse-time size cap is the whole runaway budget — do not add a runtime watchdog.
+- `packages/kit/src/cel/index.ts`: `parseCel` returns a value or an error and never throws; `evalCel` throws. A
+  cost meter bounds every evaluation, because the parse cap bounds the program and not its run. Pass one meter to
+  every evaluation that serves one request. `string.matches` runs the linear matcher, never a native `RegExp`.
 - `packages/kit/src/content/index.ts`: a scan or hold bound at a trust boundary must conceal or refuse on overflow, never
   release. Read both sides of a bound from one constant.
 - `packages/kit/src/png-card-chunk/index.ts`: `DecompressionStream("deflate")` is zlib-wrapped (RFC 1950), not raw

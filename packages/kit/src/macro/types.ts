@@ -1,4 +1,4 @@
-import type { CelBindings } from "#cel";
+import type { CelBindings, CelMeter } from "#cel";
 import type { ChatId, PluginId, PresetId } from "#ids";
 import type { RandomSource } from "./prng.ts";
 
@@ -373,6 +373,10 @@ export interface MacroContext {
   // (vars/choice/global/chat/now), staged by the assembler/dispatcher. Absent ⇒ `{{expr}}` evaluates
   // against an empty binding (any field reference then errors → "" + an expr-error diagnostic).
   celBindings?: CelBindings;
+  // The CEL cost budget every `{{expr::…}}` of this render spends, so many expressions in one text share one bound. A
+  // caller that renders several texts for one request (the chat assembly's turn) passes one meter to all of them.
+  // Absent on the options ⇒ `createMacroContext` gives the render its own.
+  celMeter?: CelMeter;
   // The span of the macro call CURRENTLY being handled — set by the evaluator right before invoking a
   // handler so a handler that emits diagnostics ({{expr::…}}) can locate itself. @internal.
   __currentSpan?: MacroSpan | undefined;
