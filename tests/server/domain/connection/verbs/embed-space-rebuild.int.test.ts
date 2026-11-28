@@ -1,12 +1,12 @@
 // Moving the owner's embedding space queues the owner's forced rebuild and nothing else. Two real embedding
 // connections on one scripted endpoint are two spaces; the queue is read through the workloads verb the owner
-// reads their own jobs with, and one enqueue is refused at the native libSQL client the root's database hands over.
+// reads their own jobs with, and one enqueue is refused at the native database client the root's database hands over.
 // @subject packages/server/src/domain/connection/verbs/bindings.ts
 // @subject packages/server/src/domain/embeddings/verbs/embedding-reindex-triggers.ts
 
 import type { Principal } from "@orb/contracts/identity";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClient, DbStatement } from "@orb/db";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -32,15 +32,8 @@ const WORKLOADS_CHANGED = "workloadsChanged" satisfies UserBusEvent["type"];
 // Published after the move settles, so a missing announcement ends the read instead of hanging it.
 const END: UserBusEvent = { type: "charactersChanged" };
 
-type NativeDriver = Parameters<LibSqlWrap>[0];
-type BatchStatement = Parameters<NativeDriver["batch"]>[0][number];
-type TransactionMode = NonNullable<Parameters<NativeDriver["batch"]>[1]>;
-
-function sqlOf(statement: BatchStatement): string {
-  if (typeof statement === "string") {
-    return statement;
-  }
-  return Array.isArray(statement) ? statement[0] : statement.sql;
+function sqlOf(statement: DbStatement | string): string {
+  return typeof statement === "string" ? statement : statement.sql;
 }
 
 interface Box {
@@ -64,7 +57,7 @@ async function twoEncoders(stack: AsyncDisposableStack): Promise<Box> {
       throw new Error("an embedding move must not request a model reply");
     },
   });
-  let client: NativeDriver | undefined;
+  let client: DbClient | undefined;
   const db = stack.use(
     await freshDb((opened) => {
       client = opened;
@@ -86,25 +79,12 @@ async function twoEncoders(stack: AsyncDisposableStack): Promise<Box> {
     }
     return false;
   };
-  vi.spyOn(driver, "execute").mockImplementation((statement, args) =>
-    refuses(sqlOf(statement)) ? Promise.reject(new Error("controlled workload insert refusal")) : execute(statement, args),
+  vi.spyOn(driver, "execute").mockImplementation((statement) =>
+    refuses(sqlOf(statement)) ? Promise.reject(new Error("controlled workload insert refusal")) : execute(statement),
   );
-  vi.spyOn(driver, "batch").mockImplementation((statements, mode) => {
+  vi.spyOn(driver, "batch").mockImplementation((statements) => {
     const refused = statements.some((statement) => refuses(sqlOf(statement)));
-    return refused ? Promise.reject(new Error("controlled workload insert refusal")) : batch(statements, mode);
-  });
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the property resolves to the overload set whose last signature is the deprecated zero-argument form; every call below passes its mode.
-  const transaction: (mode: TransactionMode) => ReturnType<NativeDriver["transaction"]> = driver.transaction.bind(driver);
-  vi.spyOn(driver, "transaction").mockImplementation(async (mode?: TransactionMode) => {
-    if (mode === undefined) {
-      throw new Error("a transaction was opened without a mode");
-    }
-    const open = await transaction(mode);
-    const inner = open.execute.bind(open);
-    vi.spyOn(open, "execute").mockImplementation((statement) =>
-      refuses(sqlOf(statement)) ? Promise.reject(new Error("controlled workload insert refusal")) : inner(statement),
-    );
-    return open;
+    return refused ? Promise.reject(new Error("controlled workload insert refusal")) : batch(statements);
   });
   const principal = await root.principalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);

@@ -39,6 +39,29 @@ export function cosineSim(a: Float32Array, b: Float32Array): number {
   return s;
 }
 
+/**
+ * The stored-vector search distance `1 - cos(a, b)` in float32 arithmetic, bit for bit what the database's
+ * `vector_distance_cos` has always returned for these vectors: float accumulators, a double square root and
+ * divide, a float result.
+ * @remarks Every sum and product is rounded to float32 with `Math.fround`. A float operation done in double and
+ * rounded once is correctly rounded, so this reproduces C float arithmetic exactly; dropping a `fround` changes
+ * stored search distances. A zero-norm vector returns `NaN`. Throws on a dimension mismatch.
+ */
+export function f32CosineDistance(a: Float32Array, b: Float32Array): number {
+  assertDimension(a, b.length, "f32CosineDistance");
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    dot = Math.fround(dot + Math.fround(x * y));
+    normA = Math.fround(normA + Math.fround(x * x));
+    normB = Math.fround(normB + Math.fround(y * y));
+  }
+  return Math.fround(1 - dot / Math.sqrt(Math.fround(normA * normB)));
+}
+
 /** Return a new L2-normalized copy of `v`. Zero-norm vectors return unchanged (the guard). */
 export function l2Normalize(v: Float32Array): Float32Array {
   const dim = v.length;

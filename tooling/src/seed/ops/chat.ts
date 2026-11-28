@@ -13,7 +13,7 @@
 // the content (a group-flavoured transcript), while the chat's seated roster is host + the primary card.
 //
 // DEV-ONLY: refuses under NODE_ENV=production unless --force. SHARED-DB CAVEAT: an ALREADY-RUNNING dev stack
-// holds its OWN libSQL/WAL connection snapshot — a second writer's committed rows are NOT guaranteed visible
+// holds its OWN SQLite/WAL connection snapshot — a second writer's committed rows are NOT guaranteed visible
 // to that live connection, so a seed run WHILE the stack is up may land in the file yet stay invisible until
 // the stack RESTARTS. Either restart after seeding, or point a fresh DATABASE_URL at a scratch file.
 

@@ -158,7 +158,7 @@ export async function cloneMigratedStageDb(
   paths: Pick<StagePaths, "databaseUrl" | "assetsDir">,
   options: StageCloneOptions = {},
 ): Promise<StageDbProvenance> {
-  // The libSQL client and the boot graph load only for a migrated clone: every snap invocation imports this module.
+  // The database driver and the boot graph load only for a migrated clone: every snap invocation imports this module.
   const { createDb, preCloseHousekeeping } = await import("@orb/db");
   const { runBootMigrations } = await import("@orb/server/entry/boot");
   const { env } = await import("@orb/server/foundation/env");

@@ -1,17 +1,17 @@
-// tests/support/node/db — freshDb (docs/law/Spine-Testing.md §2): a libSQL `:memory:` db per call for the `.int` lane.
+// tests/support/node/db — freshDb (docs/law/Spine-Testing.md §2): a `:memory:` db per call for the `.int` lane.
 // freshDb PUSHES the LIVE schema (it diffs `@orb/db/schema` against an empty snapshot via drizzle-kit's
 // programmatic API and applies the resulting CREATE statements over the real createDb handle), so a slice
 // test always runs against the current schema — fast for per-table tests. That the push equals the schema
 // `runMigrations(db, SHIPPED_MIGRATIONS)` builds is covered by `tests/support/node/db.int.test.ts`.
 //
-// freshCountedDb adds a QUERY-BUDGET counter over the same handle: the counting proxy rides `createDb`'s
-// `LibSqlWrap` seam — the SAME seam `foundation/observability`'s `wrapLibSqlClient` uses for OTel spans
+// freshCountedDb adds a QUERY-BUDGET counter over the same handle: the counting wrap rides `createDb`'s
+// `DbClientWrap` seam — the SAME seam `foundation/observability`'s `wrapDbClient` uses for OTel spans
 // in production — so what a budget test counts is exactly what shows up as `db.*` spans at runtime.
 
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Db, LibSqlWrap } from "@orb/db";
+import type { Db, DbClient, DbClientWrap, DbResultSet, DbStatement } from "@orb/db";
 import { closeDb, createDb, preCloseHousekeeping } from "@orb/db";
 // biome-ignore lint/performance/noNamespaceImport: drizzle-kit's snapshot API takes the whole schema module as a Record — namespace import is the canonical way to pass every table.
 import * as schema from "@orb/db/schema";
@@ -153,7 +153,7 @@ export async function migrationsBeforeLatest(): Promise<AsyncDisposable & { read
 /** A database with exactly one owner: disposing it closes the connection. Declare it with `using` before the graph
  *  that borrows `db`, so the graph closes first. */
 export interface OwnedDb extends Disposable {
-  // Spelled through `closeDb`'s parameter because Biome cannot resolve that spelling: typed `Db`, the member reaches libsql's `InArgs` union and useDisposables goes silent on every acquisition.
+  // Spelled through `closeDb`'s parameter because Biome cannot resolve that spelling: typed `Db`, the member reaches drizzle's driver types and useDisposables goes silent on every acquisition.
   readonly db: Parameters<typeof closeDb>[0];
 }
 
@@ -174,11 +174,11 @@ export function ownFileDb(db: Db): OwnedFileDb {
 }
 
 /** A fresh in-memory db with the full schema applied (FK enforcement ON, via createDb). */
-export function freshDb(wrap?: LibSqlWrap): Promise<OwnedDb> {
+export function freshDb(wrap?: DbClientWrap): Promise<OwnedDb> {
   return prepareFreshDb(wrap);
 }
 
-async function prepareFreshDb(wrap?: LibSqlWrap): Promise<OwnedDb> {
+async function prepareFreshDb(wrap?: DbClientWrap): Promise<OwnedDb> {
   const db = await createDb(":memory:", wrap);
   try {
     await pushLiveSchema(db);
@@ -197,7 +197,7 @@ interface StatementGate {
 }
 
 export interface HeldStatement {
-  /** Resolves only after every expected statement reached the real libSQL client wrapper. */
+  /** Resolves only after every expected statement reached the real client wrapper. */
   readonly reached: Promise<void>;
   /** Let the held statements enter the real driver. */
   readonly release: () => void;
@@ -212,11 +212,11 @@ export interface HeldDb extends OwnedDb {
 }
 
 export interface DbStatementHold extends Pick<HeldDb, "hold"> {
-  readonly wrap: LibSqlWrap;
+  readonly wrap: DbClientWrap;
 }
 
 /**
- * A real freshDb whose libSQL wrapper can hold one statement class before it enters the driver. Tests use
+ * A real freshDb whose client wrapper can hold one statement class before it enters the driver. Tests use
  * this to make read-then-write races deterministic: both requests finish their reads, the matching writes
  * park here, then the test releases them together. The database, schema, and statements are all real.
  */
@@ -228,7 +228,7 @@ export async function freshHeldDb(): Promise<HeldDb> {
 /** Use the same physical statement fence with a migrated file DB or the fresh in-memory helper. */
 export function createDbStatementHold(): DbStatementHold {
   let active: StatementGate | undefined;
-  const wrap: LibSqlWrap = (client) => holdingClient(client, () => active);
+  const wrap: DbClientWrap = (client) => holdingClient(client, () => active);
   return {
     wrap,
     hold: (pattern: RegExp, arrivals = 1): HeldStatement => {
@@ -281,13 +281,12 @@ interface DbQueryCounter {
  * Budgets assert `toBeLessThanOrEqual(n)` (a ceiling), not an exact count — the test guards efficiency,
  * not the implementation's statement-by-statement shape.
  *
- * The counter resets after the schema push so it covers only what the test body runs. Limitation (same
- * as the OTel tracer at this seam): an interactive `client.transaction()` counts as ONE entry — inner
- * statements aren't individually visible. Domain code batches via `db.batch`, which counts per statement.
+ * The counter resets after the schema push so it covers only what the test body runs. `db.batch` and a
+ * migration count each statement.
  */
 export async function freshCountedDb(): Promise<CountedDb> {
   const log: string[] = [];
-  const wrap: LibSqlWrap = (client) => countingClient(client, log);
+  const wrap: DbClientWrap = (client) => countingClient(client, log);
   const queries: DbQueryCounter = {
     count: (): number => log.length,
     statements: (): readonly string[] => [...log],
@@ -301,47 +300,35 @@ export async function freshCountedDb(): Promise<CountedDb> {
   });
 }
 
-// The instrumented method set — mirrors observability's wrapLibSqlClient exactly (the production seam).
-const INSTRUMENTED = new Set(["execute", "batch", "executeMultiple", "transaction"]);
-
-function sqlOf(arg: unknown): string {
-  if (typeof arg === "string") {
-    return arg;
-  }
-  if (arg !== null && typeof arg === "object" && "sql" in arg) {
-    return typeof arg.sql === "string" ? arg.sql : "?";
-  }
-  return "?";
+function sqlOf(statement: DbStatement | string): string {
+  return typeof statement === "string" ? statement : statement.sql;
 }
 
-/** Proxy wrap mirroring observability's `wrapLibSqlClient`: non-instrumented methods are BOUND TO THE
- *  TARGET (libSQL's Sqlite3Client uses TC39 private fields that throw if invoked with the Proxy as
- *  `this`); instrumented ones log then delegate. Generic so this file never imports `@libsql/client`
- *  (not a root dependency — the same reason observability's wrapper is generic). */
-function countingClient<T extends object>(client: T, log: string[]): T {
-  return new Proxy(client, {
-    get(target, prop): unknown {
-      const value = Reflect.get(target, prop, target);
-      if (typeof value !== "function" || typeof prop !== "string") {
-        return value;
-      }
-      if (!INSTRUMENTED.has(prop)) {
-        return value.bind(target); // bind-to-target so private fields survive
-      }
-      return (...args: unknown[]): unknown => {
-        if (prop === "batch" && Array.isArray(args[0])) {
-          for (const stmt of args[0]) {
-            log.push(sqlOf(stmt));
-          }
-        } else if (prop === "transaction") {
-          log.push("(interactive transaction — inner statements not counted)");
-        } else {
-          log.push(sqlOf(args[0]));
-        }
-        return Reflect.apply(value, target, args);
-      };
+/** The counting wrap over the planes observability's `wrapDbClient` traces: execute, batch and migrate. */
+function countingClient(client: DbClient, log: string[]): DbClient {
+  const logEach = (statements: readonly (DbStatement | string)[]): void => {
+    log.push(...statements.map(sqlOf));
+  };
+  return {
+    get closed(): boolean {
+      return client.closed;
     },
-  });
+    execute: (statement): Promise<DbResultSet> => {
+      log.push(sqlOf(statement));
+      return client.execute(statement);
+    },
+    batch: (statements): Promise<DbResultSet[]> => {
+      logEach(statements);
+      return client.batch(statements);
+    },
+    migrate: (statements): Promise<DbResultSet[]> => {
+      logEach(statements);
+      return client.migrate(statements);
+    },
+    close: (): void => {
+      client.close();
+    },
+  };
 }
 
 /** A regex's `lastIndex` survives across calls when it carries the `g`/`y` flag — reset it on both sides
@@ -363,52 +350,34 @@ function parkOnGate(gate: StatementGate, arrivals: number): Promise<void> {
   return gate.released.promise;
 }
 
-function heldExecute(invoke: (args: unknown[]) => unknown, current: () => StatementGate | undefined) {
-  return (...args: unknown[]): unknown => {
-    const gate = current();
-    if (gate === undefined || !gateMatches(gate, sqlOf(args[0]))) {
-      return invoke(args);
-    }
-    return parkOnGate(gate, 1).then(() => invoke(args));
-  };
+/** A batch is held as ONE UNIT, never per inner statement: it is the atomic write this house's own law names
+ *  it (`batch-is-the-only-atomic-unit-and-it-bans-read-first`) — there is no way to let a batch's non-matching
+ *  statements through while holding only the matching one, so a hold that matches ANY statement inside the
+ *  array parks the WHOLE call. */
+function heldStatements(gate: StatementGate | undefined, statements: readonly (DbStatement | string)[]): Promise<void> | undefined {
+  if (gate === undefined) {
+    return;
+  }
+  const matches = statements.filter((statement) => gateMatches(gate, sqlOf(statement))).length;
+  return matches === 0 ? undefined : parkOnGate(gate, matches);
 }
 
-/** A libSQL batch is intercepted as ONE UNIT, never per inner statement: it is the atomic write this
- *  house's own law names it (`batch-is-the-only-atomic-unit-and-it-bans-read-first`) — there is no way to
- *  let a batch's non-matching statements through while holding only the matching one, so a hold that
- *  matches ANY statement inside the array parks the WHOLE call. */
-function heldBatch(invoke: (args: unknown[]) => unknown, current: () => StatementGate | undefined) {
-  return (...args: unknown[]): unknown => {
-    const gate = current();
-    const statements = Array.isArray(args[0]) ? args[0] : [];
-    const matches = gate === undefined ? 0 : statements.filter((stmt) => gateMatches(gate, sqlOf(stmt))).length;
-    if (gate === undefined || matches === 0) {
-      return invoke(args);
-    }
-    return parkOnGate(gate, matches).then(() => invoke(args));
-  };
-}
-
-/** Proxy shape mirrors {@link countingClient}: bind all private-field methods to the target and intercept
- *  `execute` AND `batch` — the two planes a real statement can arrive on. A held invocation has
- *  not entered SQLite yet, so unrelated statements can establish the exact mid-race state before release.
- *  Intercepting only `execute` would miss a statement that only ever runs inside `db.batch`: the gate
- *  would never decrement and the pin would hang to the vitest timeout, which reads as "flaky", not "the
- *  fence is on the wrong plane". */
-function holdingClient<T extends object>(client: T, current: () => StatementGate | undefined): T {
-  return new Proxy(client, {
-    get(target, prop): unknown {
-      const value = Reflect.get(target, prop, target);
-      if (typeof value !== "function" || typeof prop !== "string") {
-        return value;
-      }
-      if (prop === "execute") {
-        return heldExecute((args) => Reflect.apply(value, target, args), current);
-      }
-      if (prop === "batch") {
-        return heldBatch((args) => Reflect.apply(value, target, args), current);
-      }
-      return value.bind(target);
+/** The hold intercepts `execute` AND `batch` — the two planes a domain statement can arrive on. A held
+ *  invocation has not entered SQLite yet, so unrelated statements can establish the exact mid-race state
+ *  before release. Intercepting only `execute` would miss a statement that only ever runs inside `db.batch`:
+ *  the gate would never decrement and the pin would hang to the vitest timeout, which reads as "flaky", not
+ *  "the fence is on the wrong plane". */
+function holdingClient(client: DbClient, current: () => StatementGate | undefined): DbClient {
+  return {
+    get closed(): boolean {
+      return client.closed;
     },
-  });
+    // An unheld statement enters the driver in the same tick, as it would without the wrap.
+    execute: (statement) => heldStatements(current(), [statement])?.then(() => client.execute(statement)) ?? client.execute(statement),
+    batch: (statements) => heldStatements(current(), statements)?.then(() => client.batch(statements)) ?? client.batch(statements),
+    migrate: (statements) => client.migrate(statements),
+    close: (): void => {
+      client.close();
+    },
+  };
 }

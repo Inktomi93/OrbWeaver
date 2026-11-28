@@ -1813,7 +1813,7 @@ function createReplayChatEvents(ctx: ChatContext): ChatService["replayChatEvents
 /** How many log rows one read takes before the loop gets a turn. */
 const EVENT_REPLAY_PAGE_ROWS = 1000;
 
-/** Every log row after `afterSeq`, oldest-first. libSQL reads synchronously and a turn's log runs to tens of
+/** Every log row after `afterSeq`, oldest-first. The driver reads synchronously and a turn's log runs to tens of
  *  thousands of rows, so one statement over all of them would hold every other request for its whole length. */
 async function readEventPages(db: Db, chatId: ChatId, afterSeq: number, only?: Parameters<typeof loadChatEventPage>[2]["only"]): Promise<ChatEventLogRow[]> {
   const rows: ChatEventLogRow[] = [];

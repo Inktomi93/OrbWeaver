@@ -1,0 +1,68 @@
+// The SQL vector functions the search reads call, registered on every connection. `node:sqlite` ships none, so
+// these keep the contract the stored rows and the search SQL were written against:
+//   · `vector32(x)`: a raw little-endian f32 blob returns as-is; JSON text such as `'[1, 0.5]'` becomes f32 bytes.
+//   · `vector_distance_cos(a, b)`: `f32CosineDistance` from `@orb/kit/vector-math`, bit for bit the distance stored
+//     search results were ranked by. A zero-norm vector gives NaN, which SQLite stores as NULL. A width mismatch,
+//     a NULL or non-vector argument, or a blob that is not whole f32 values is an error.
+// Tier-1-DB esoteric #1 owns the exact-scan ruling these serve.
+
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import { f32CosineDistance } from "@orb/kit/vector-math";
+
+const F32_BYTES = Float32Array.BYTES_PER_ELEMENT;
+
+function assertWholeF32(bytes: Uint8Array): void {
+  if (bytes.byteLength % F32_BYTES !== 0) {
+    throw new Error(`vector: a blob of ${bytes.byteLength} bytes is not a float32 vector`);
+  }
+}
+
+// An aligned zero-copy view, or a copy when the driver's bytes sit at an offset `Float32Array` cannot wrap.
+function f32Of(bytes: Uint8Array): Float32Array {
+  assertWholeF32(bytes);
+  return bytes.byteOffset % F32_BYTES === 0
+    ? new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / F32_BYTES)
+    : new Float32Array(bytes.slice().buffer);
+}
+
+function parseVectorText(text: string): Float32Array {
+  const parsed: unknown = JSON.parse(text);
+  if (!(Array.isArray(parsed) && parsed.every((value): value is number => typeof value === "number"))) {
+    throw new Error("vector: text must be a JSON array of numbers");
+  }
+  return Float32Array.from(parsed);
+}
+
+function vectorArgument(value: SQLOutputValue): Float32Array {
+  if (value instanceof Uint8Array) {
+    return f32Of(value);
+  }
+  if (typeof value === "string") {
+    return parseVectorText(value);
+  }
+  throw new Error(`vector: unexpected value type: got ${value === null ? "NULL" : typeof value}, expected TEXT or BLOB`);
+}
+
+function vector32(value: SQLOutputValue): SQLInputValue {
+  if (value instanceof Uint8Array) {
+    assertWholeF32(value);
+    return value;
+  }
+  const vector = vectorArgument(value);
+  return new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength);
+}
+
+function vectorDistanceCos(a: SQLOutputValue, b: SQLOutputValue): SQLInputValue {
+  const left = vectorArgument(a);
+  const right = vectorArgument(b);
+  if (left.length !== right.length) {
+    throw new Error(`vector_distance: vectors must have the same length: ${left.length} != ${right.length}`);
+  }
+  return f32CosineDistance(left, right);
+}
+
+/** Register the vector functions on one connection. */
+export function registerVectorFunctions(database: DatabaseSync): void {
+  database.function("vector32", { deterministic: true }, vector32);
+  database.function("vector_distance_cos", { deterministic: true }, vectorDistanceCos);
+}

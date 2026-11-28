@@ -20,7 +20,7 @@ function resolveMigrationsFolder(): string {
 export interface MigrateDeps {
   readonly logger: Logger;
   readonly db: Db;
-  /** libSQL URL — backed up aside (file: URLs only; `:memory:`/not-yet-created is a no-op) before migrating. */
+  /** The database URL — backed up aside (file: URLs only; `:memory:`/not-yet-created is a no-op) before migrating. */
   readonly databaseUrl: string;
   /** Where the pre-migrate copies and their `.keep` pins live; the retention sweep reads the same dir. */
   readonly backupDir: string;

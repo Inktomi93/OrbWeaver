@@ -1,5 +1,6 @@
-// client.ts — the libSQL client, the PRAGMA discipline, the migration runner, and the lifecycle helpers.
+// client.ts — the `node:sqlite` connection, the PRAGMA discipline, the migration runner, and the lifecycle helpers.
 // This is the ONE place that constructs a connection and owns the FK dance (Tier-1-DB.md esoteric #5 + §5).
+// The driver under it is `./driver/` (D-ADR: node-sqlite driver).
 //
 // The OTel tracing wrapper is INJECTED (`wrap`), never imported: `@orb/db` cannot import `@orb/server`
 // (the cake), so `server/observability` passes its wrapper IN at `createDb`. node:fs/node:url are
@@ -9,22 +10,25 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
-import type { Client } from "@libsql/client";
-import { createClient, LibsqlError } from "@libsql/client";
 import { isPlainObject } from "@orb/kit/guards";
 import { MS_PER_DAY } from "@orb/kit/time";
-import { sql } from "drizzle-orm";
-import type { LibSQLDatabase } from "drizzle-orm/libsql";
-import { drizzle } from "drizzle-orm/libsql";
-import { migrate } from "drizzle-orm/libsql/migrator";
+import type { ExtractTablesWithRelations } from "drizzle-orm";
+import { createTableRelationsHelpers, extractTablesRelationalConfig, sql } from "drizzle-orm";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
 // biome-ignore lint/performance/noNamespaceImport: drizzle needs the whole schema module as `{ schema }` and as `typeof schema` for the Db type — the canonical pattern.
 import * as schema from "#schema";
 import { backupNamePatterns, isBackupFileName, KEEP_DAILY_BACKUPS, KEEP_RECENT_BACKUPS } from "./backup-names.ts";
-import { localPath } from "./local-path.ts";
+import { openDbClient } from "./driver/client.ts";
+import type { DbClient, DbClientWrap, DbStatement } from "./driver/contract.ts";
+import { DbDriverError } from "./driver/errors.ts";
+import { NodeSqliteDatabase, NodeSqliteSession } from "./driver/session.ts";
+import { databasePath, localPath } from "./local-path.ts";
 
-// The drizzle database `createDb` builds. Only the migrator takes it whole.
-type DrizzleDb = LibSQLDatabase<typeof schema>;
+export type { DbClient, DbClientWrap, DbResultSet, DbStatement } from "./driver/contract.ts";
+
+// The drizzle database `createDb` builds.
+type DrizzleDb = NodeSqliteDatabase<typeof schema>;
 
 /** The handle every domain's `context.ts` closes over. The `db` row types come off `typeof schema`.
  *  @remarks `transaction` is left off because `db.transaction` is banned (`.claude/rules/db.md`): the one atomic unit
@@ -40,33 +44,18 @@ export type Db = Omit<DrizzleDb, "transaction">;
  */
 export type ReadOnlyDb = Pick<Db, "select" | "query">;
 
-/**
- * The OTel injection seam: `server/observability` passes a wrapper that decorates the libSQL client with
- * tracing. db never imports observability — the wrapper arrives here. Identity when omitted.
- */
-export type LibSqlWrap = (client: Client) => Client;
-
 // `PRAGMA foreign_keys` reads back 1 when enforcement is ON.
 const FK_ENABLED = 1;
 const WAL = "wal";
 
-/**
- * How long a blocked writer waits for the write lock before `SQLITE_BUSY`. Applied TWICE, deliberately —
- * see {@link TUNING_PRAGMAS} for which mechanism guards which connection.
- */
+// How long a blocked writer waits for the write lock before `SQLITE_BUSY`.
 const BUSY_TIMEOUT_MS = 5000;
-const LOCAL_CONNECTIONS = 1;
 
-// Per-connection tuning, set at every createDb. journal_mode goes first — the others assume WAL.
-// busy_timeout is load-bearing: the workloads worker races HTTP request writes, and without a wait a
-// concurrent write throws SQLITE_BUSY immediately instead of retrying for up to 5s. synchronous=NORMAL
-// is the safe-under-WAL fsync level; cache_size/mmap_size/temp_store are throughput. libSQL honors all
-// six (readback: mmap_size floors to a page boundary, busy_timeout reads back under the `timeout` column).
-//
-// The local driver pools native handles. Limit file clients to ONE so every operation inherits this
-// connection's tuning and the migration FK suspension; a second handle would inherit neither.
-// A leased transaction returns the same handle when settled. Config.timeout also guards any handle
-// the driver replaces, but cannot carry the other connection-local PRAGMAs. Remote concurrency is unchanged.
+// Per-connection tuning, set at every createDb on the one connection the client holds. journal_mode goes
+// first — the others assume WAL. busy_timeout matters for writers in other processes (the seed and snap
+// tools): without a wait their concurrent write throws SQLITE_BUSY at once instead of retrying for up to 5s.
+// synchronous=NORMAL is the safe-under-WAL fsync level; cache_size/mmap_size/temp_store are throughput.
+// Readback: mmap_size floors to a page boundary, busy_timeout reads back under the `timeout` column.
 const TUNING_PRAGMAS = [
   "journal_mode = WAL",
   `busy_timeout = ${BUSY_TIMEOUT_MS}`,
@@ -78,18 +67,30 @@ const TUNING_PRAGMAS = [
 
 // `Db` (the public type) hides the driver client and the whole drizzle class. `createDb` records both here for the
 // operations with no `Db` spelling: `close()` on the client, and the migrator, which takes the whole class.
-const builtHandles = new WeakMap<Db, { readonly client: Client; readonly drizzle: DrizzleDb }>();
+const builtClients = new WeakMap<Db, DbClient>();
 
-function builtHandle(db: Db): { readonly client: Client; readonly drizzle: DrizzleDb } {
-  const built = builtHandles.get(db);
-  if (built === undefined) {
+function clientOf(db: Db): DbClient {
+  const client = builtClients.get(db);
+  if (client === undefined) {
     throw new Error("@orb/db: this handle was not built by createDb");
   }
-  return built;
+  return client;
 }
 
-function clientOf(db: Db): Client {
-  return builtHandle(db).client;
+// The path a database URL opens; createDb is the boundary that refuses any other URL.
+function openPath(url: string): string {
+  const path = databasePath(url);
+  if (path === undefined) {
+    throw new Error("@orb/db: a database URL is a file: URL or :memory:");
+  }
+  return path;
+}
+
+function drizzleOver(client: DbClient): DrizzleDb {
+  const dialect = new SQLiteAsyncDialect();
+  const tables = extractTablesRelationalConfig<ExtractTablesWithRelations<typeof schema>>(schema, createTableRelationsHelpers);
+  const relational = { fullSchema: schema, schema: tables.tables, tableNamesMap: tables.tableNamesMap };
+  return new NodeSqliteDatabase(dialect, new NodeSqliteSession(client, dialect), relational);
 }
 
 /**
@@ -101,20 +102,21 @@ function clientOf(db: Db): Client {
  * file-only, so the readback is only asserted for `file:` URLs). The optional `wrap` decorates the
  * client (OTel) before drizzle binds it.
  */
-export async function createDb(url: string, wrap?: LibSqlWrap): Promise<Db> {
+export async function createDb(url: string, wrap?: DbClientWrap): Promise<Db> {
+  const openedPath = openPath(url);
   // Auto-create the parent dir for a `file:` db (the default lives under the data root's `db/`).
-  // libSQL creates the db file lazily but NOT its parent directory, so a first boot on a fresh checkout
-  // would otherwise fail to open `file:./data/db/orbweaver.db`. No-op for `:memory:` / non-file URLs.
+  // SQLite creates the db file but NOT its parent directory, so a first boot on a fresh checkout
+  // would otherwise fail to open `file:./data/db/orbweaver.db`. No-op for `:memory:`.
   const path = localPath(url);
   if (path !== undefined) {
     mkdirSync(dirname(path), { recursive: true });
   }
-  const base = createClient({ url, timeout: BUSY_TIMEOUT_MS, ...(path === undefined ? {} : { concurrency: LOCAL_CONNECTIONS }) });
+  const base = openDbClient(openedPath);
   try {
     const client = wrap === undefined ? base : wrap(base);
     await client.execute("PRAGMA foreign_keys = ON");
     const readback = await client.execute("PRAGMA foreign_keys");
-    const value = readback.rows[0]?.["foreign_keys"];
+    const value = readback.rows[0]?.[0];
     if (value !== FK_ENABLED) {
       throw new Error(
         `@orb/db: PRAGMA foreign_keys did not stick (read back ${JSON.stringify(value)}); refusing to boot — the FK-dense schema requires enforcement ON.`,
@@ -126,15 +128,15 @@ export async function createDb(url: string, wrap?: LibSqlWrap): Promise<Db> {
     // WAL is file-only; a `:memory:`/non-file db reports `memory` and that's correct, so only assert on files.
     if (localPath(url) !== undefined) {
       const mode = await client.execute("PRAGMA journal_mode");
-      const journalMode = mode.rows[0]?.["journal_mode"];
+      const journalMode = mode.rows[0]?.[0];
       if (journalMode !== WAL) {
         throw new Error(
           `@orb/db: PRAGMA journal_mode did not stick (read back ${JSON.stringify(journalMode)}, expected ${WAL}); refusing to boot — the WAL shutdown checkpoint + busy_timeout wait assume WAL on a file db.`,
         );
       }
     }
-    const db = drizzle(client, { schema });
-    builtHandles.set(db, { client, drizzle: db });
+    const db = drizzleOver(client);
+    builtClients.set(db, client);
     return db;
   } catch (err) {
     base.close();
@@ -147,20 +149,21 @@ export async function createDb(url: string, wrap?: LibSqlWrap): Promise<Db> {
  * with a bare client (no pragmas, read-only in effect) and asks SQLite. A SQLite refusal ⇒ not usable.
  */
 async function isCompleteBackup(path: string): Promise<boolean> {
-  const client = createClient({ url: pathToFileURL(path).href });
   // this asks "does the file read as a complete db?"; `false` is SQLite's answer for
   // an unreadable file. `backupBeforeMigrate` is the only caller: it removes the debris and retries `VACUUM INTO`,
   // and that retry's own failure throws with the cause and aborts boot. Any fault that is not SQLite's refusal rejects.
+  let client: DbClient | undefined;
   try {
+    client = openDbClient(path);
     const result = await client.execute("PRAGMA quick_check");
-    return result.rows[0]?.["quick_check"] === "ok";
+    return result.rows[0]?.[0] === "ok";
   } catch (error) {
-    if (!(error instanceof LibsqlError)) {
+    if (!(error instanceof DbDriverError)) {
       throw error;
     }
     return false;
   } finally {
-    client.close();
+    client?.close();
   }
 }
 
@@ -342,33 +345,30 @@ export function pruneDbBackups(url: string, backupDir: string): readonly string[
   return deleted;
 }
 
-/**
- * Suspend connection-level FK enforcement for a SCOPE — `await using _ = await fkEnforcementSuspended(db)`.
- * The restore is the `[Symbol.asyncDispose]`, so the OFF→ON bracket is declarative and cannot be half-written:
- * every exit of the scope (return, throw, or an early return added later) turns enforcement back ON. This is a
- * RESTORE, not a release — the pragma is connection state, not an acquired resource — but the shape is identical
- * and `await using` is the only spelling that makes the pairing unforgettable. The ON/OFF literals live HERE,
- * once: a caller cannot suspend FKs and restore something else.
- */
-async function fkEnforcementSuspended(db: Db): Promise<AsyncDisposable> {
-  await db.run(sql`PRAGMA foreign_keys = OFF`);
-  return {
-    [Symbol.asyncDispose]: async (): Promise<void> => {
-      await db.run(sql`PRAGMA foreign_keys = ON`);
-    },
-  };
-}
+const MIGRATIONS_TABLE = "__drizzle_migrations";
+// The journal row's `created_at` column, by position in the newest-row read below.
+const CREATED_AT_COLUMN = 2;
 
 /**
- * Run drizzle migrations with FK enforcement toggled OFF on the CONNECTION for the duration. drizzle's
- * 12-step table rebuild DROPs + recreates tables; with FKs ON, a `DROP TABLE parent` silently
- * cascade-DELETEs a populated db. The in-FILE `PRAGMA foreign_keys=OFF` is a no-op (libSQL batches the
- * migration as one tx and ignores mid-tx toggles) — only the connection-level toggle works. Restored to
- * ON at scope exit so a failed migration still leaves enforcement on.
+ * Apply every shipped migration newer than the newest one this db recorded, as drizzle's migrator selects them:
+ * one transaction holding every pending statement and its `__drizzle_migrations` row. The client's `migrate` runs
+ * it with FK enforcement OFF on the CONNECTION: drizzle's 12-step table rebuild DROPs + recreates tables, and with
+ * FKs ON a `DROP TABLE parent` silently cascade-DELETEs a populated db. The in-FILE `PRAGMA foreign_keys=OFF` is a
+ * no-op, because SQLite ignores the toggle inside a transaction. A failed migration rolls back and still leaves
+ * enforcement ON.
  */
 export async function runMigrations(db: Db, migrationsFolder: string): Promise<void> {
-  await using _fkSuspended = await fkEnforcementSuspended(db);
-  await migrate(builtHandle(db).drizzle, { migrationsFolder });
+  const table = sql.identifier(MIGRATIONS_TABLE);
+  await db.run(sql`CREATE TABLE IF NOT EXISTS ${table} (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)`);
+  const newest = (await db.values(sql`SELECT id, hash, created_at FROM ${table} ORDER BY created_at DESC LIMIT 1`))[0];
+  const statements: DbStatement[] = [];
+  for (const migration of readMigrationFiles({ migrationsFolder })) {
+    if (newest === undefined || Number(newest[CREATED_AT_COLUMN]) < migration.folderMillis) {
+      statements.push(...migration.sql.map((text) => ({ sql: text })));
+      statements.push({ sql: `INSERT INTO "${MIGRATIONS_TABLE}" ("hash", "created_at") VALUES(?, ?)`, args: [migration.hash, migration.folderMillis] });
+    }
+  }
+  await clientOf(db).migrate(statements);
 }
 
 /**
@@ -530,7 +530,7 @@ export async function checkBaseline(db: Db, migrationsFolder: string): Promise<B
 
 const PLANNER_ANALYSIS_LIMIT = 1000;
 
-/** Refresh planner statistics at lifecycle boundaries, bounded on pre-3.46 libSQL as well. */
+/** Refresh planner statistics at lifecycle boundaries, with the sample bounded per index. */
 export async function optimizeDb(db: Db): Promise<void> {
   // Older SQLite ignores optimize's all-table bit; a fresh connection otherwise keeps stale import stats.
   await db.run(sql.raw(`PRAGMA analysis_limit = ${PLANNER_ANALYSIS_LIMIT}`));
@@ -538,7 +538,6 @@ export async function optimizeDb(db: Db): Promise<void> {
 }
 
 const ROLLBACK_JOURNAL = "delete";
-const BUSY_CODE = "SQLITE_BUSY";
 
 /**
  * Switch the file out of WAL into the rollback journal, which SQLite grants only to the sole connection on
@@ -550,9 +549,9 @@ const BUSY_CODE = "SQLITE_BUSY";
 export async function detachWal(db: Db): Promise<{ readonly sole: boolean }> {
   try {
     const mode = await clientOf(db).execute(`PRAGMA journal_mode=${ROLLBACK_JOURNAL}`);
-    return { sole: mode.rows[0]?.["journal_mode"] === ROLLBACK_JOURNAL };
+    return { sole: mode.rows[0]?.[0] === ROLLBACK_JOURNAL };
   } catch (err) {
-    if (err instanceof LibsqlError && err.code === BUSY_CODE) {
+    if (err instanceof DbDriverError && err.code === "SQLITE_BUSY") {
       return { sole: false };
     }
     throw err;
@@ -568,8 +567,8 @@ export function closeDb(db: Db): void {
  * Optimize, truncate the WAL, then close the connection — the graceful-shutdown housekeeping.
  *
  * The close is in a `finally`: either PRAGMA can throw (a busy checkpoint, a disk error), and
- * before this that throw skipped `close()` entirely — the libSQL client leaked and the WAL stayed
- * un-checkpointed on the way out. The REJECTION is deliberately preserved: a failed checkpoint is a real
+ * that throw must not skip `close()`, or the connection leaks and the WAL stays un-checkpointed on the way
+ * out. The REJECTION is deliberately preserved: a failed checkpoint is a real
  * problem the shutdown path should report loudly (`entry/lifecycle.ts` → `entry/index.ts` exits non-zero);
  * what must not also happen is losing the handle.
  */

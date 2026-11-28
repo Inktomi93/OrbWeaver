@@ -3,7 +3,7 @@
 // @subject packages/inference/src/roles/executor.ts
 // @subject packages/server/src/domain/embeddings/verbs/record-usage.ts
 
-import type { LibSqlWrap } from "@orb/db";
+import type { DbStatement } from "@orb/db";
 import { embeddingCalls } from "@orb/db";
 import { expect } from "@orb/testkit/node";
 import { eq } from "drizzle-orm";
@@ -13,15 +13,8 @@ import { FUNDING_MODEL, fundingConnection, test } from "../verbs/runtime-funding
 const APPEND_WRITE = 'insert into "embedding_calls"';
 const SETTLEMENT_WRITE = 'update "embedding_calls" set ';
 
-type NativeDriver = Parameters<LibSqlWrap>[0];
-type BatchStatement = Parameters<NativeDriver["batch"]>[0][number];
-type DriverStatement = Parameters<Awaited<ReturnType<NativeDriver["transaction"]>>["execute"]>[0];
-
-function statementSql(statement: BatchStatement): string {
-  if (typeof statement === "string") {
-    return statement;
-  }
-  return Array.isArray(statement) ? statement[0] : statement.sql;
+function statementSql(statement: DbStatement | string): string {
+  return typeof statement === "string" ? statement : statement.sql;
 }
 
 test("the real executor attributes and settles each completed embedding batch under its owned connection", async ({
@@ -61,25 +54,25 @@ test("durable batch append and settlement failures retain both causes without bu
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed" });
   const client = fundingDriver.client;
   if (client === null) {
-    throw new Error("the native libSQL driver was not observed");
+    throw new Error("the native database client was not observed");
   }
   const appendError = new Error("controlled durable append refusal");
   const settlementError = new Error("controlled durable settlement refusal");
   const batch = client.batch.bind(client);
   const execute = client.execute.bind(client);
-  const failedSettlementArgs: Parameters<NativeDriver["execute"]>[1][] = [];
-  using append = vi.spyOn(client, "batch").mockImplementation((statements, mode) => {
+  const failedSettlementArgs: DbStatement["args"][] = [];
+  using append = vi.spyOn(client, "batch").mockImplementation((statements) => {
     if (statements.some((statement) => statementSql(statement).startsWith(APPEND_WRITE))) {
       return Promise.reject(appendError);
     }
-    return batch(statements, mode);
+    return batch(statements);
   });
-  using settle = vi.spyOn(client, "execute").mockImplementation((statement: DriverStatement, args?: Parameters<NativeDriver["execute"]>[1]) => {
+  using settle = vi.spyOn(client, "execute").mockImplementation((statement) => {
     if (statementSql(statement).startsWith(SETTLEMENT_WRITE)) {
-      failedSettlementArgs.push(typeof statement === "string" ? args : statement.args);
+      failedSettlementArgs.push(typeof statement === "string" ? undefined : statement.args);
       return Promise.reject(settlementError);
     }
-    return typeof statement === "string" ? execute(statement, args) : execute(statement);
+    return execute(statement);
   });
   const failure = await app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "banana" }).then(
     () => {

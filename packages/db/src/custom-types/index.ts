@@ -7,8 +7,9 @@
 // change writes the table's stamps as `integer(name).notNull()` in the schema, so its migration drops the default.
 //
 // A NUL IS NOT TEXT IN THIS APP. It is removed from every value written to, or compared against, a `nulFreeText`
-// column. The libSQL client stores a TEXT value whole and reads it back cut at its first NUL, so a NUL
-// that reached the column would silently shorten what the app shows and re-saves. Drizzle maps a value through the
+// column. SQLite stores a TEXT value whole, but its text functions stop at a NUL: `length()` counts only what precedes
+// it and `LIKE` cannot match past it, so a NUL that reached the column would make a search and a length check disagree
+// with what the app shows and re-saves. Drizzle maps a value through the
 // column both when it is written and when it is compared in a WHERE, so the two sides get one normalization: a lookup
 // finds what a write of the same value stored, and a UNIQUE column treats two values that differ only by a NUL as one.
 // Every free-string TEXT column in `../schema` uses it. Drizzle's own `text` stays only where the value cannot carry a
@@ -16,12 +17,12 @@
 // holds only its tuple's literals. The schema files' `no-restricted-syntax` block in `eslint.config.ts` refuses any
 // other drizzle `text` column (`tests/tooling/eslint-db-text-columns.test.ts`).
 //
-// `vector32` is libSQL's `F32_BLOB(dim)`: a raw little-endian Float32 blob, NOT a JSON array. It is a
+// `vector32` is the `F32_BLOB(dim)` column: a raw little-endian Float32 blob, NOT a JSON array. It is a
 // drizzle `customType` so the five vector tables (`schema/embeddings.ts`) read/write `Float32Array`
 // directly while the SQL column is a blob.
 //
 // Two load-bearing facts (Tier-1-DB.md "Esoteric" #1/#2 — must survive):
-//   1. The stored bytes ARE libSQL's on-wire `F32_BLOB`, so we sidestep the drizzle `sql`vector32()``
+//   1. The stored bytes ARE the blob the driver's `vector32()` builds, so we sidestep the drizzle `sql`vector32()``
 //      insert caveat: the query vector is wrapped `vector32(?)` in the search SQL, but stored
 //      rows are the raw blob. There is no ANN/DiskANN shadow index — an exact `ORDER BY
 //      vector_distance_cos(...) LIMIT k` is sub-millisecond + 100% recall at this corpus scale.
@@ -75,10 +76,10 @@ export const storedJsonText = customType<{ data: JsonValue | UnreadableJsonText;
 
 /**
  * `F32_BLOB(dimensions)` ⇄ `Float32Array`. `dimensions` is only the declared DDL width: without a vector
- * index libSQL stores any width, and the row's `dim` column is the stored one. Consumed only by db schema files.
+ * index SQLite stores any width, and the row's `dim` column is the stored one. Consumed only by db schema files.
  *
  * Wave-1 verification point: `fromDriver`'s `driverData` is typed `Uint8Array` per the alignment idiom;
- * the embeddings `.int.test` confirms the libSQL driver's actual blob read-back type round-trips here.
+ * the embeddings `.int.test` confirms the driver's actual blob read-back type round-trips here.
  */
 export const vector32 = customType<{
   data: Float32Array;

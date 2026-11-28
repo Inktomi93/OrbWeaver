@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClient } from "@orb/db";
 import { closeDb, createDb } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { sql } from "drizzle-orm";
@@ -11,7 +11,7 @@ for (const storage of ["memory", "file"]) {
     test(`failed ${failureAt} closes its acquired ${storage} client and preserves the failure`, async ({ importStagingDir }) => {
       const url = storage === "memory" ? ":memory:" : pathToFileURL(join(importStagingDir, "source.db")).href;
       const failure = new Error("initialization refused");
-      let acquired: Parameters<LibSqlWrap>[0] | undefined;
+      let acquired: DbClient | undefined;
       let closes = 0;
       try {
         await expect(
@@ -43,7 +43,7 @@ for (const storage of ["memory", "file"]) {
 }
 
 test("successful initialization transfers ownership to the returned handle", async () => {
-  let acquired: Parameters<LibSqlWrap>[0] | undefined;
+  let acquired: DbClient | undefined;
   let closes = 0;
   const db = await createDb(":memory:", (base) => {
     acquired = base;
@@ -69,7 +69,7 @@ test("successful initialization transfers ownership to the returned handle", asy
 test("failed construction does not close an independently borrowed handle", async () => {
   const borrowed = await createDb(":memory:");
   const failure = new Error("separate construction refused");
-  let acquired: Parameters<LibSqlWrap>[0] | undefined;
+  let acquired: DbClient | undefined;
   try {
     await borrowed.run(sql`PRAGMA user_version=83`);
     await expect(

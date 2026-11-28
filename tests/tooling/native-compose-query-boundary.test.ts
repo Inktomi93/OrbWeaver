@@ -87,7 +87,7 @@ const IMPORT_CASES: readonly ImportCase[] = [
     rule: LOADER_RULE,
   },
   { name: "boot barrel", source: () => 'export * from "@orb/server/entry/boot";', rule: DRIVER_RULE },
-  { name: "Drizzle constructor", source: () => 'export { drizzle } from "drizzle-orm/libsql";', rule: QUERY_RULE },
+  { name: "Drizzle database class", source: () => 'export { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";', rule: QUERY_RULE },
   { name: "raw batch door", source: () => 'export { batchStmt } from "@orb/db/query";', rule: QUERY_RULE },
   {
     name: "helper local alias reexport",

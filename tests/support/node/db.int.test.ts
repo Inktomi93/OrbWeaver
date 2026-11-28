@@ -2,7 +2,7 @@
 // statement fence). Proves: the counter's window opens EMPTY (the schema push is not the test's budget),
 // each execute counts once with its SQL recorded, a `db.batch` counts per statement, reset() reopens the
 // window, and the FENCE itself reaches a statement issued through `db.batch` rather than hanging
-// to the vitest timeout. Runs against the real proxied libSQL client — the same `LibSqlWrap` seam
+// to the vitest timeout. Runs against the real wrapped database client — the same `DbClientWrap` seam
 // production uses for OTel.
 
 import assert from "node:assert/strict";
@@ -31,7 +31,7 @@ function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | typeof TIM
   return Promise.race([promise, new Promise<typeof TIMEOUT_TOKEN>((resolve) => setTimeout(() => resolve(TIMEOUT_TOKEN), ms))]);
 }
 
-// The scope's stack closes the handle the helper opened, so no case leaves a libSQL client behind.
+// The scope's stack closes the handle the helper opened, so no case leaves a database client behind.
 async function countedDb(resources: AsyncDisposableStack): Promise<Awaited<ReturnType<typeof freshCountedDb>>> {
   return resources.use(await freshCountedDb());
 }

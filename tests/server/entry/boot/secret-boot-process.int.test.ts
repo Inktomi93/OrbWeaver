@@ -173,7 +173,7 @@ const CREDENTIAL_SOURCES: readonly (readonly [name: string, source: { readonly u
 ];
 
 for (const [name, source] of CREDENTIAL_SOURCES) {
-  test(`a failed database open prints no credential: ${name}`, { tags: "slow" }, async ({ importStagingDir }) => {
+  test(`a refused database URL prints no credential: ${name}`, { tags: "slow" }, async ({ importStagingDir }) => {
     const secretFile = join(importStagingDir, "database-url-secret");
     if ("file" in source) {
       await writeFile(secretFile, source.file);

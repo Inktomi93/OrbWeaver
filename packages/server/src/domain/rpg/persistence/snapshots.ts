@@ -546,7 +546,7 @@ function snapshotInsertFrom(
 /** Commit one turn snapshot and all journal rows produced by that same staged delta in ONE pure-write batch.
  * Validate before persistence: parse-on-read would reject malformed accumulated state only after it had durably poisoned canon.
  * One UPSERT handles both fresh and existing variants, so every batched
- * statement is a write and `@orb/db/query`'s DEFERRED-batch invariant holds. A failure anywhere rolls the whole
+ * statement is a write and `@orb/db/query`'s no-read-ahead batch rule holds. A failure anywhere rolls the whole
  * beat back; the post-commit read returns the canonical row identity. */
 export async function writeStagedSnapshotAndJournal(
   db: Db,
