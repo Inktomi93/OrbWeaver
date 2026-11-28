@@ -48,10 +48,8 @@ async function resolveInvocationChat(spec: PluginToolSpec, exec: ToolExecutionCo
   if (!authority.canRead) {
     return "denied";
   }
-  // A resident tool runs INSIDE the turn that called it; v1 treats that as the cascade ROOT (automationDepth 0 —
-  // a plugin `chat.requestTurn` from the tool stamps depth 1). The tool-exec context carries no turn depth yet, so
-  // 0 is the honest floor (a future depth-aware exec context threads the executing turn's depth here).
-  return { chatId: exec.chatId, canWrite: authority.canWrite, automationDepth: 0 };
+  // The invocation sits at its invoker's depth, so a `chat.requestTurn` or lore write from the tool stamps one deeper.
+  return { chatId: exec.chatId, canWrite: authority.canWrite, automationDepth: exec.automationDepth };
 }
 
 export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginToolSpec) => PluginToolHandle {

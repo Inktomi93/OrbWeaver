@@ -68,6 +68,8 @@ export interface ChatToolExecFrame {
   readonly chatId: ChatId;
   readonly membership: ChatMembership | null;
   readonly turnId: ChatTurnId;
+  /** The turn's own cascade depth, the depth a tool it calls is invoked at. */
+  readonly automationDepth: number;
   readonly signal: AbortSignal;
 }
 

@@ -507,6 +507,8 @@ async function runRunTool(deps: ArmExecutorDeps, action: Extract<AutomationActio
     chatId: frame.chatId,
     name: action.name,
     argsJson: rendered.text,
+    // `origin` holds the child depth; the invocation itself sits at the event's depth.
+    automationDepth: frame.origin.automationDepth - 1,
   });
   if (!outcome.ok) {
     return outcome.reason === "unavailable" ? PAUSED_ARM : armError(`run_tool '${action.name}' failed: ${outcome.error}`);

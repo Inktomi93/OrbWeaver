@@ -90,8 +90,9 @@ export interface PluginBridge {
      *  the last two. Without the chatId the bridge could not express the attachment gate at all — a plugin
      *  invoked in chat X could write into any book its installer owns, including books attached only to chat Y.
      *  The domain builder also resolves the installer's Principal (so a cross-owner book write is refused by
-     *  the shared writer's ownership gate) and NEUTRALIZES macros in the guest content. */
-    readonly upsertEntry: (chatId: ChatId, entry: PluginWorldEntryUpsert, liveness?: PluginInvocationLiveness) => Promise<void>;
+     *  the shared writer's ownership gate) and NEUTRALIZES macros in the guest content. `automationDepth` is the
+     *  CHILD cascade depth the write stamps on `wiEntryAttached` (invocation depth + 1, as `requestTurn`'s). */
+    readonly upsertEntry: (chatId: ChatId, automationDepth: number, entry: PluginWorldEntryUpsert, liveness?: PluginInvocationLiveness) => Promise<void>;
   };
   readonly imagery: {
     /** SPEND-classed generation (`imagery.generatePicture`); returns the primary image's asset id. The

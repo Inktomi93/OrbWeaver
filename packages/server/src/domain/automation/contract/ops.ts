@@ -191,6 +191,9 @@ export interface AutomationToolRequest {
   readonly chatId: ChatId | null;
   readonly name: string;
   readonly argsJson: string;
+  /** The depth of the event the rule fired on: the tool is invoked there, so its own writes stamp one deeper,
+   *  the depth a rule's direct write stamps. */
+  readonly automationDepth: number;
 }
 
 /** What ONE `run_tool` invocation produced. Three arms, and the middle one is the whole of D146-d:

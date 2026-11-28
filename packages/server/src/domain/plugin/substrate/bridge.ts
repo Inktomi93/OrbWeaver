@@ -182,7 +182,7 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       // namespace in this process: the membrane admits up to 32 concurrent host calls, and a confirmed ask runs
       // through the same belts. Each queued write re-reads attachment and count when its turn comes. The key is the
       // ceiling's own scope, so other plugins and other books stay parallel.
-      upsertEntry: async (chatId, entry): Promise<void> => {
+      upsertEntry: async (chatId, automationDepth, entry): Promise<void> => {
         const bookId = typeIdSchema(ID_PREFIX.worldBook).parse(entry.bookId);
         await belts.loreWrites.run(`${pluginEntryPrefix(pluginId)}${bookId}`, async () => {
           // (1) ATTACHMENT = the room's consent. The bookId is GUEST-SUPPLIED and the shared writer only checks
@@ -203,9 +203,7 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
           await ops.worldInfo.upsertEntries({
             authorUserId: installerUserId,
             bookId,
-            // The bridge call does not carry the invocation's cascade depth (`chat.requestTurn` does), so a
-            // plugin lore write announces itself as a human act.
-            automationDepth: 0,
+            automationDepth,
             entries: [
               {
                 title,
