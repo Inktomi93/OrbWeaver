@@ -1,10 +1,10 @@
 ---
 kind: work
-status: doing
+status: blocked
 updated: 2026-11-28
 priority: P3
 area: infra
-lane: wt/agent-a2e9109abb12a9da2
+blocked: owner
 plan: unwired-code
 ---
 
@@ -20,7 +20,7 @@ The plugin-host float visibility work deferred this because quickjs-emscripten-c
 
 ## Done when
 
-Owner ruling: patch the pinned QuickJS binding locally to expose JS_SetHostPromiseRejectionTracker (a pnpm patch the repo maintains, no upstream post); an unhandled rejection in a guest lands in the plugin's log ring, with an int test through a real plugin child.
+The pinned QuickJS WASM (quickjs-emscripten 0.32.0) exports no promise rejection tracker and no callback import, so exposing it needs a forked C wrapper and a WASM rebuild vendored through a pnpm override, redone on each QuickJS bump; once that build exists, an unhandled rejection in a guest lands in the plugin's log ring, with an int test through a real plugin child.
 
 ## Evidence
 
