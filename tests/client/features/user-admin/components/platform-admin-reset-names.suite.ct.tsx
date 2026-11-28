@@ -73,7 +73,8 @@ for (const regime of REGIMES) {
       await reset.scrollIntoViewIfNeeded();
       await reset.focus();
       await expect(reset).toBeFocused();
-      await testInfo.attach(`admin-reset-names-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+      // The viewport around the focused reset is the evidence; the whole Admin pane at enlarged text outgrows a screenshot.
+      await testInfo.attach(`admin-reset-names-${regime.name}`, { body: await page.screenshot(), contentType: "image/png" });
       await page.keyboard.press("Enter");
       const confirm = page.getByRole("alertdialog");
       await expect(confirm).toBeVisible();
