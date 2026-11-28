@@ -167,6 +167,9 @@ export interface TurnRequest {
   /** The structured-output request for this turn (D79) — set by the request-builder gate only when the model
    *  supports it; the runChatTurn translator maps it onto the wire arm's `responseFormat`. */
   readonly responseFormat?: ResponseFormat | undefined;
+  /** The runner's events as they happen, before the turn settles: what the room shows while a request compacts, retries
+   *  or waits on a rate limit. The settled turn carries the same events again, as `runner_event` chunks. */
+  readonly onRunnerEvent?: ((event: ChatRunnerEvent) => void) | undefined;
   readonly signal: AbortSignal;
 }
 

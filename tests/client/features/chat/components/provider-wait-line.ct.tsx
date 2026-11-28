@@ -22,7 +22,7 @@ import {
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { CHAT_PROVIDER_WAITING_NOTE } from "#client/features/chat/lib/chat-surface-names.ts";
+import { CHAT_PROVIDER_WAIT_NOTES } from "#client/features/chat/lib/chat-surface-names.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_chat-room-shell-stories/ChatRoomShellStory";
@@ -163,7 +163,7 @@ for (const cell of CELLS) {
 
     const ghost = page.locator('[data-slot="ghost-message-row"]');
     const above = page.locator('[data-slot="message-row"]').last();
-    const note = page.getByRole("status", { name: CHAT_PROVIDER_WAITING_NOTE, exact: true });
+    const note = page.getByRole("status", { name: CHAT_PROVIDER_WAIT_NOTES.waiting, exact: true });
     const words = ghost.locator('[data-slot="typing-dots-note"]');
     await expect(ghost).toBeVisible();
     // The positive control for the absences below: the pending row is up, and it names no wait yet.

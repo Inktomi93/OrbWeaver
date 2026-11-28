@@ -1,5 +1,5 @@
 // Preserve streamed text and every runner event while adapting push delivery to chat's pull stream.
-import type { ChatDeltaEvent, ChatEvent, ChatRequest, ChatResult, ChatTurnInput, ProviderExecutor } from "@orb/inference";
+import type { ChatDeltaEvent, ChatEvent, ChatRequest, ChatResult, ChatRunnerEvent, ChatTurnInput, ProviderExecutor } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import type { PromptCacheMinDepthOp } from "../contract/engine-context.ts";
 import type { TurnRequest, TurnStreamChunk } from "../contract/results.ts";
@@ -15,7 +15,8 @@ import type { TurnRequest, TurnStreamChunk } from "../contract/results.ts";
  *  the pipeline dedupes again across recursion depths. Every other kind rides raw as a `runner_event` chunk, and
  *  its readers are the engine's: `emitCapabilityDropWarnings` turns a refusal, a billed-model change and a denied
  *  tool into room notices, and `captureTurnOutcome` puts every runner event on the wire-outcome record. The
- *  runner's diagnostics (compaction, retries, activity status, rate limits, auth state) reach only that record. */
+ *  runner's diagnostics (compaction, retries, activity status, rate limits, auth state) reach that record and, while the
+ *  turn runs, the pending row's live status (`watchProviderWait`); none of them is a room notice. */
 function outOfBandChunks(events: readonly ChatEvent[]): TurnStreamChunk[] {
   const seen = new Map<string, TurnStreamChunk>();
   const carried: TurnStreamChunk[] = [];
@@ -97,7 +98,17 @@ function chatTurnInputOf(args: {
     ...(req.prefillReasoning !== undefined ? { prefillReasoning: req.prefillReasoning } : {}),
     ...(req.speakerNames !== undefined ? { speakerNames: req.speakerNames } : {}),
     onDelta,
+    ...(req.onRunnerEvent === undefined ? {} : { onEvent: runnerEventsOf(req.onRunnerEvent) }),
     signal: req.signal,
+  };
+}
+
+/** The live half of the runner's events: a `warning` is not a runner event, and its notice rides the settled result. */
+function runnerEventsOf(onRunnerEvent: (event: ChatRunnerEvent) => void): (event: ChatEvent) => void {
+  return (event): void => {
+    if (event.kind !== "warning") {
+      onRunnerEvent(event);
+    }
   };
 }
 

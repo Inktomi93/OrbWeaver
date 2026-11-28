@@ -2542,7 +2542,8 @@ async function emitCapabilityDropWarnings(
 }
 
 /** The room notices a turn's runner events raise, one per code however many depths repeat it. Only the kinds that
- *  change what the person should do raise one; the runner's diagnostics reach the wire-outcome record alone. The
+ *  change what the person should do raise one; the runner's diagnostics reach the wire-outcome record, and the live
+ *  status of the pending row (`watchProviderWait`), but raise no notice. The
  *  provider's own strings (refusal category and explanation, model and tool names) stay on that record: a `warning`
  *  bus member carries only closed codes. TOTAL by `assertNever`, so a new `ChatEvent` kind fails `tsc` here until it
  *  is ruled user-facing or diagnostic. */

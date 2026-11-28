@@ -213,7 +213,7 @@ export const chatStream: ChatStreamApi = {
     pendingTokensByChat.delete(chatId);
     scheduledChats.delete(chatId);
     perfMark(turnStartMark(chatId));
-    setSlot(chatId, { phase: "pending", committedMessageId: null, providerWaiting: false, ...turn }, "turn/begin");
+    setSlot(chatId, { phase: "pending", committedMessageId: null, providerWait: null, ...turn }, "turn/begin");
   },
   closeDeadTurn: (chatId, openTurnIds) => {
     const slot = slotOf(chatId);
@@ -316,7 +316,7 @@ export const chatStream: ChatStreamApi = {
         speakerCharacterId: slot.speakerCharacterId,
         targetMessageId: slot.targetMessageId,
         committedMessageId: slot.committedMessageId,
-        providerWaiting: false,
+        providerWait: null,
       },
       "turn/stop-failed",
     );
@@ -348,9 +348,9 @@ export const chatStream: ChatStreamApi = {
     if (slot.phase !== "pending" || slot.turnId !== turnId) {
       return;
     }
-    const providerWaiting = phase === "waiting";
-    if (slot.providerWaiting !== providerWaiting) {
-      setSlot(chatId, { ...slot, providerWaiting }, "turn/provider-wait");
+    const providerWait = phase === "started" ? null : phase;
+    if (slot.providerWait !== providerWait) {
+      setSlot(chatId, { ...slot, providerWait }, "turn/provider-wait");
     }
   },
   setRecallPhase: (chatId, phase, count) => {
