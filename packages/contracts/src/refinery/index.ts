@@ -139,11 +139,11 @@ export const REFINERY_SCORE_MODES = ["full", "quick"] as const;
 export type RefineryScoreMode = (typeof REFINERY_SCORE_MODES)[number];
 const refineryScoreModeSchema = z.enum(REFINERY_SCORE_MODES) satisfies z.ZodType<RefineryScoreMode>;
 
-const REFINERY_REWRITE_MODES = ["conservative", "balanced", "expansive"] as const;
+export const REFINERY_REWRITE_MODES = ["conservative", "balanced", "expansive"] as const;
 export type RefineryRewriteMode = (typeof REFINERY_REWRITE_MODES)[number];
 const refineryRewriteModeSchema = z.enum(REFINERY_REWRITE_MODES) satisfies z.ZodType<RefineryRewriteMode>;
 
-const REFINERY_ANALYZE_MODES = ["full", "iteration", "quick"] as const;
+export const REFINERY_ANALYZE_MODES = ["full", "iteration", "quick"] as const;
 export type RefineryAnalyzeMode = (typeof REFINERY_ANALYZE_MODES)[number];
 const refineryAnalyzeModeSchema = z.enum(REFINERY_ANALYZE_MODES) satisfies z.ZodType<RefineryAnalyzeMode>;
 

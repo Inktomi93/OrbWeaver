@@ -181,7 +181,7 @@ test("a rule's insert lore action stores the seat its author picked, seats a rul
   expect(seatOf("Seated by default.")).toBe("before");
 
   // The host moves the seat by hand and clears the other entry; the rule fires again. The cleared entry returning is the
-  // proof that it fired, and the moved seat staying is the host's hand winning over the rule's default.
+  // proof that it fired, and the moved seat staying is the host's hand winning over the seat the rule's author picked.
   const seated = entries.find((entry) => entry.content === "Seated by its author.");
   const plain = entries.find((entry) => entry.content === "Seated by default.");
   if (seated === undefined || plain === undefined) {

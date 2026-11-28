@@ -52,6 +52,12 @@ export const WORLD_INFO_POSITION_LABELS: Record<EntryPosition, string> = {
 /** What the placement choice does and what an entry does when its seat is missing from a turn. Printed under the field, never a tooltip. */
 export const WORLD_INFO_PLACEMENT_HINT = `Before and after need the preset's world-info sections. Top of the ${INJECTIONS_LABEL} joins above the chat's first injection, bottom below its last. The example messages need the preset's example-messages section. When a turn has no such seat, the entry goes in the system prompt like any other entry.`;
 
+/** The entry editor's note on an entry an automation rule wrote from a chat: the group name, and the span in the chat's own message sequence. */
+export const WORLD_INFO_ENTRY_SOURCE_NAME = "Written from the chat";
+export function worldInfoEntrySpanText(fromSeq: number, throughSeq: number): string {
+  return `An automation rule distilled this entry from the chat's messages in sequence ${String(fromSeq)} through ${String(throughSeq)}.`;
+}
+
 /** The book details dialog's description field. */
 export const WORLD_INFO_BOOK_DESCRIPTION_NAME = "Description";
 

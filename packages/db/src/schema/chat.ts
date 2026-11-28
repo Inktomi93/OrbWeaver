@@ -1072,8 +1072,7 @@ export const chatLocks = sqliteTable("chat_locks", {
     .references(() => chats.id, { onDelete: "cascade" }),
   // The replica/holder that owns the lock (for multi-replica takeover diagnostics).
   holder: nulFreeText("holder").notNull(),
-  // DIAGNOSTIC-ONLY, deliberately write-only. Expiry/takeover reads `expiresAt` exclusively, so
-  // nothing in the app ever reads this back. It is kept for MANUAL forensics on a probe copy of the db —
+  // DIAGNOSTIC-ONLY. Expiry/takeover reads `expiresAt` exclusively; the debug chat inspection shows this stamp.
   // "when did this holder actually take the lock?" is unanswerable from `expiresAt` alone once LOCK_TTL_MS
   // changes, and a lock stuck across a takeover is exactly the incident where that question gets asked.
   acquiredAt: integer("acquired_at").notNull(),

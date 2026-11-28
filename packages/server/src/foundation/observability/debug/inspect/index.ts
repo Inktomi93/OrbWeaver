@@ -14,4 +14,5 @@ export {
 export { inspectChatState } from "./inspect-chat.ts";
 export { integrityProbe } from "./integrity.ts";
 export { characterListSummaries, chatListSummaries } from "./list.ts";
+export { embedStateReport, pluginAssetRows } from "./stamps.ts";
 export { tableCounts } from "./stats.ts";

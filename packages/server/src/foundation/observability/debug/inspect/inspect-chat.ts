@@ -1,10 +1,10 @@
 // A deep dump of one chat's stored state: the chat row, the roster, every message slot with its selected
-// variant's content, the agent-sdk session-cache frame count, and recent bus events. The "did it actually
+// variant's content, the turn lease, the agent-sdk session-cache frame count, and recent bus events. The "did it actually
 // land in the DB?" check the log/trace rings can't answer.
 
 import type { ChatInspection } from "@orb/contracts/debug";
 import type { ReadOnlyDb } from "@orb/db";
-import { characters, chatEvents, chatParticipants, chats, messages, messageVariants, sessionEntries } from "@orb/db";
+import { characters, chatEvents, chatLocks, chatParticipants, chats, messages, messageVariants, sessionEntries } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
 import { asc, count, desc, eq } from "drizzle-orm";
 
@@ -16,6 +16,7 @@ type InspectedMessage = ChatInspection["messages"][number];
 const NOT_FOUND: ChatInspection = {
   found: false,
   chat: null,
+  lock: null,
   participants: [],
   messages: [],
   sessionFrameCount: 0,
@@ -65,6 +66,9 @@ export async function inspectChatState(db: ReadOnlyDb, chatId: ChatId): Promise<
   const frameRows = await db.select({ n: count() }).from(sessionEntries).where(eq(sessionEntries.chatId, chatId));
   const sessionFrameCount = frameRows[0]?.n ?? 0;
 
+  const lockRow = (await db.select().from(chatLocks).where(eq(chatLocks.chatId, chatId)).limit(1))[0];
+  const lock = lockRow === undefined ? null : { holder: lockRow.holder, acquiredAt: lockRow.acquiredAt, expiresAt: lockRow.expiresAt };
+
   const recentEvents = await db.select().from(chatEvents).where(eq(chatEvents.chatId, chatId)).orderBy(desc(chatEvents.seq)).limit(RECENT_EVENT_LIMIT);
 
   return {
@@ -81,6 +85,7 @@ export async function inspectChatState(db: ReadOnlyDb, chatId: ChatId): Promise<
       createdAt: chatRow.createdAt,
       updatedAt: chatRow.updatedAt,
     },
+    lock,
     participants,
     messages: inspectedMessages,
     sessionFrameCount,

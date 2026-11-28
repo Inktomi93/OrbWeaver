@@ -8,7 +8,7 @@
 //   · VERSIONS — the D28 snapshot walk: label-classified rows (Refinery / Manual / Pre-restore)
 //     + Compare (DiffView vs the live card) + the existing `restore` verb (itself reversible).
 
-import type { RefinerySchemaStage, RefineryStage, RefineryVerdict, RenderHintTone } from "@orb/contracts/refinery";
+import type { RefineryAnalyzeMode, RefineryRewriteMode, RefinerySchemaStage, RefineryStage, RefineryVerdict, RenderHintTone } from "@orb/contracts/refinery";
 import { refineryVerdictSchema } from "@orb/contracts/refinery";
 import type { RefineryRunId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
@@ -18,6 +18,8 @@ import { DiffView } from "@orb/ui/diff";
 import { EmptyState } from "@orb/ui/empty-state";
 import { HintTrigger } from "@orb/ui/hint-trigger";
 import { Row, Stack } from "@orb/ui/layout";
+import type { SelectItems } from "@orb/ui/select";
+import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
@@ -47,6 +49,7 @@ import {
   refineryViewRunName,
 } from "../lib/refinery-names.ts";
 import { SETUP_ORIGINAL_CARD_ROW, SETUP_SCHEMA_ROWS, SETUP_VIEW_ACTION, schemaDoorActionOf, setupDoorName } from "../lib/setup-door-names.ts";
+import { ANALYZE_MODE_ITEMS, REWRITE_MODE_ITEMS, SETUP_ANALYZE_CUSTOM_TEXT, SETUP_MODE_ROWS } from "../lib/stage-mode-names.ts";
 import { verdictToneOf, verdictWordOf } from "../lib/verdict.ts";
 import { RefineryChip } from "./refinery-chip.tsx";
 
@@ -196,7 +199,13 @@ export function RunsTab({ runs, viewedRunId, onView, armedRewriteId, onArmRewrit
 
 export interface SetupTabProps {
   readonly anchorLine: string;
-  readonly stageModesLine: string;
+  /** The SCORE stage's mode, read out: its modes have no picker. */
+  readonly scoreModeLine: string;
+  readonly rewriteMode: RefineryRewriteMode;
+  /** `null` while the analyze stage runs a saved schema, which carries no mode. */
+  readonly analyzeMode: RefineryAnalyzeMode | null;
+  readonly onPickRewriteMode: (mode: RefineryRewriteMode) => void;
+  readonly onPickAnalyzeMode: (mode: RefineryAnalyzeMode) => void;
   /** The SCORE stage's payload schema, named — the custom row's name, or the fixed-built-in readout. */
   readonly scoreSchemaLine: string;
   /** The ANALYZE stage's payload schema, named — same convention as `scoreSchemaLine`. */
@@ -246,6 +255,40 @@ function SetupRow({ k, v, action, onAction }: { k: string; v: string; action?: s
   );
 }
 
+/** A Setup row whose value is a choice among a stage's modes. */
+function ModePickerRow<Mode extends string>({
+  k,
+  items,
+  value,
+  onPick,
+}: {
+  k: string;
+  items: SelectItems<Mode>;
+  value: Mode;
+  onPick: (mode: Mode) => void;
+}): ReactElement {
+  return (
+    <Card>
+      <Row align="center" gap="row" padding="row">
+        <Stack minWidth="shrinks" grow={true} gap="tight">
+          <Text voice="kicker">{k}</Text>
+          <Select
+            aria-label={k}
+            items={items}
+            onValueChange={(next): void => {
+              // A single select reports no pick as null only when cleared, which this one never offers.
+              if (next !== null) {
+                onPick(next);
+              }
+            }}
+            value={value}
+          />
+        </Stack>
+      </Row>
+    </Card>
+  );
+}
+
 /**
  * The Setup readout (CONTEXT). EVERY ACTION HERE OPENS WHAT ITS LABEL SAYS. The props are named for the
  * surface they open (`onEditSchema`) so a wiring mistake is visible at the call site rather than only on
@@ -268,7 +311,7 @@ function SetupRow({ k, v, action, onAction }: { k: string; v: string; action?: s
  *    config in force. Two facts that happen to share a vocabulary are not two homes.
  *
  * ── A DOOR, NOT A SENTENCE (the owner: "a fucking cop out") ───────────────────────────────────────────
- * Scope, Guidance and Stage modes each state real in-force state, and a trailing sentence naming somewhere
+ * Scope and Guidance each state real in-force state, and a trailing sentence naming somewhere
  * else ("Changed on the workbench…") would render the deferral as content. The rows keep their readout and
  * take the affordance such a sentence would stand in for:
  *  - **Scope → "Edit"** raises the `scope` workbench door: the masthead's OWN `ScopeEditorDialog` opens
@@ -277,13 +320,17 @@ function SetupRow({ k, v, action, onAction }: { k: string; v: string; action?: s
  *  - **Guidance → "Edit"** raises the `guidance` door: the run bar's live textarea takes focus and scrolls
  *    into view. Same shape, same reason. Its VALUE is "in force" / "none", not the text itself: quoting the text here would put an authored value
  *    in two places on one screen, one of them read-only, which the section's anti-echo law forbids.
- *  - **Stage modes** keeps NO action, because it has no editor anywhere in the app. It states the modes in
- *    force, which is this tab's whole charter. Building the missing control is a feature, not a polish fix, and is NOT
- *    smuggled in here.
+ *  - **Rewrite mode and Analyze mode** are the pickers: the session's stage config is edited here and nowhere
+ *    else, so the row is the one home, not a remote control. A stage on a saved schema carries no mode, so its
+ *    row reads that out instead of offering a choice that would do nothing. The score mode has no picker and stays a readout.
  */
 export function SetupTab({
   anchorLine,
-  stageModesLine,
+  scoreModeLine,
+  rewriteMode,
+  analyzeMode,
+  onPickRewriteMode,
+  onPickAnalyzeMode,
   scoreSchemaLine,
   analyzeSchemaLine,
   scopeLine,
@@ -306,7 +353,13 @@ export function SetupTab({
         onAction={(): void => onEditSchema("analyze")}
         v={analyzeSchemaLine}
       />
-      <SetupRow k="Stage modes" v={stageModesLine} />
+      <SetupRow k={SETUP_MODE_ROWS.score} v={scoreModeLine} />
+      <ModePickerRow items={REWRITE_MODE_ITEMS} k={SETUP_MODE_ROWS.rewrite} onPick={onPickRewriteMode} value={rewriteMode} />
+      {analyzeMode === null ? (
+        <SetupRow k={SETUP_MODE_ROWS.analyze} v={SETUP_ANALYZE_CUSTOM_TEXT} />
+      ) : (
+        <ModePickerRow items={ANALYZE_MODE_ITEMS} k={SETUP_MODE_ROWS.analyze} onPick={onPickAnalyzeMode} value={analyzeMode} />
+      )}
       <SetupRow action="Edit" k="Guidance" onAction={(): void => onOpenDoor("guidance")} v={guidanceLine} />
     </ContextTabBody>
   );

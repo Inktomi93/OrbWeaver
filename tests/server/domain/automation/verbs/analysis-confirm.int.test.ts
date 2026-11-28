@@ -5,6 +5,7 @@
 // @subject packages/server/src/domain/automation/engine/analysis-confirm.ts
 
 import type { AutomationBusEvent, RunRuleNowResult } from "@orb/contracts/automation";
+import { CHAT_MESSAGE_LIST_MAX_LIMIT } from "@orb/contracts/chat";
 import { createBookSchema } from "@orb/contracts/world-info";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -17,6 +18,7 @@ import {
   createChatRoot,
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
+import { ANALYSIS_PROTECT_TAIL } from "#server/domain/automation/contract/analysis.ts";
 import type { WireOf } from "../../chat/scenario-physical.ts";
 import { wireOf } from "../../chat/scenario-physical.ts";
 
@@ -116,6 +118,13 @@ test("a confirmed lore card writes its entries under the rule and covers the spa
   const written = await bookEntries(r);
   expect(written).toHaveLength(1);
   expect(written[0]).toMatchObject({ keys: LORE.keys, content: LORE.content, title: expect.stringContaining(r.rule.id) });
+  // The entry names the rows the model was shown: the room's first row through the last one behind the protect tail.
+  const rows = (await r.h.root.services.chat.listMessages({ principal: r.h.owner, chatId: r.h.chatId, limit: CHAT_MESSAGE_LIST_MAX_LIMIT })).messages;
+  const settled = rows
+    .map((row) => row.seq)
+    .toSorted((a, b) => a - b)
+    .slice(0, -ANALYSIS_PROTECT_TAIL);
+  expect(written[0]?.metadata?.provenance?.span).toEqual({ fromSeq: settled[0], throughSeq: settled.at(-1) });
   expect(await r.h.root.services.automation.listFires({ principal: r.h.owner, ruleId: r.rule.id })).toContainEqual(
     expect.objectContaining({ outcome: "fired", detail: expect.objectContaining({ analysisAct: "lore", confirmedByUserId: r.h.owner.userId }) }),
   );

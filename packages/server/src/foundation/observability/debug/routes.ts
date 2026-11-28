@@ -49,16 +49,18 @@ import {
   characterPolicySweep,
   chatConfigRow,
   chatListSummaries,
+  embedStateReport,
   inspectChatState,
   integrityProbe,
   personaRows,
+  pluginAssetRows,
   presetRows,
   rpgGameForChat,
   tableCounts,
   userSettingsRows,
 } from "./inspect/index.ts";
 import { ERROR_LEVEL, levelValue, parseLogRingLine, ringLineLevel } from "./log-ring-read.ts";
-import type { WireCaptureFilter } from "./wire-capture.ts";
+import type { WireCaptureFilter, WireOutcome } from "./wire-capture.ts";
 import { recentTurnOutcomes, recentWireCaptures } from "./wire-capture.ts";
 
 const CHAT_ID = typeIdSchema(ID_PREFIX.chat);
@@ -210,6 +212,28 @@ function collectErrors(ring: BoundedRing<string>, limit: number): Record<string,
     }
   }
   return errors;
+}
+
+/** One outcome row, each field named, so a field added to the ring must be added here to reach the route. */
+function outcomeRow(outcome: WireOutcome): WireOutcome {
+  return {
+    chatId: outcome.chatId,
+    at: outcome.at,
+    model: outcome.model,
+    disposition: outcome.disposition,
+    finishReason: outcome.finishReason,
+    tokensOut: outcome.tokensOut,
+    maxOutputTokens: outcome.maxOutputTokens,
+    modelCalls: outcome.modelCalls,
+    stopReason: outcome.stopReason,
+    terminalReason: outcome.terminalReason,
+    contentChars: outcome.contentChars,
+    reasoningChars: outcome.reasoningChars,
+    reasoningEffort: outcome.reasoningEffort,
+    toolCalls: outcome.toolCalls.map((call) => ({ name: call.name, args: call.args })),
+    warnings: outcome.warnings.map((warning) => ({ code: warning.code, message: warning.message })),
+    events: outcome.events,
+  };
 }
 
 /** The refusal's ARM-NAMING half. A caller told only "an admin session or x-debug-token" cannot act: the
@@ -416,7 +440,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
     const outcomes = recentTurnOutcomes(rings.turnOutcomes, {
       ...(chatId !== undefined ? { chatId: CHAT_ID.parse(chatId) } : {}),
       limit: toDebugLimit(c.req.query("limit"), DEFAULT_LIST_LIMIT),
-    });
+    }).map(outcomeRow);
     return c.json({ enabled: wireCaptureEnabled(), count: outcomes.length, outcomes });
   });
 
@@ -456,6 +480,20 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
     app.get("/api/_debug/db/stats", async (c) => c.json({ tables: await tableCounts(db), auditFailures: options.auditFailures() }));
     app.get("/api/_debug/db/integrity", async (c) => c.json(await integrityProbe(db, log)));
     app.get("/api/_debug/db/chat/:id", async (c) => c.json(await inspectChatState(db, CHAT_ID.parse(c.req.param("id")))));
+    // DIAGNOSTIC PROVENANCE: stamps no product read uses. `?pluginId=` narrows the asset links; `?ownerId=`
+    // narrows the embedding generations and sweep state.
+    app.get("/api/_debug/db/plugin-assets", async (c) => {
+      const pluginId = c.req.query("pluginId");
+      const assetLinks = await pluginAssetRows(db, {
+        ...(pluginId !== undefined ? { pluginId: typeIdSchema(ID_PREFIX.plugin).parse(pluginId) } : {}),
+        limit: toDebugLimit(c.req.query("limit"), DEFAULT_LIST_LIMIT),
+      });
+      return c.json({ count: assetLinks.length, assets: assetLinks });
+    });
+    app.get("/api/_debug/db/embeddings", async (c) => {
+      const ownerId = c.req.query("ownerId");
+      return c.json(await embedStateReport(db, ownerId === undefined ? {} : { ownerId: userIdSchema.parse(ownerId) }));
+    });
     // LIST probes: id-discovery so a harness stops re-deriving ids through the client query cache.
     app.get("/api/_debug/db/chats", async (c) => {
       const chats = await chatListSummaries(db);
@@ -545,11 +583,13 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
     app.get("/api/_debug/rpg/traces", (c) => {
       const chatId = c.req.query("chatId");
       const turnId = c.req.query("turnId");
-      const events = rpgTrace.recent({
-        ...(chatId !== undefined ? { chatId: CHAT_ID.parse(chatId) } : {}),
-        ...(turnId !== undefined ? { turnId } : {}),
-        limit: toDebugLimit(c.req.query("limit"), DEFAULT_LIST_LIMIT),
-      });
+      const events = rpgTrace
+        .recent({
+          ...(chatId !== undefined ? { chatId: CHAT_ID.parse(chatId) } : {}),
+          ...(turnId !== undefined ? { turnId } : {}),
+          limit: toDebugLimit(c.req.query("limit"), DEFAULT_LIST_LIMIT),
+        })
+        .map((record) => ({ seq: record.seq, at: record.at, event: record.event }));
       return c.json({ count: events.length, events } satisfies RpgTracesResponse);
     });
   }

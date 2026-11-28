@@ -214,6 +214,8 @@ export type SizePresetName = z.infer<typeof sizePresetSchema>;
 const MAX_PROMPT_CHARS = 2000;
 export const MIN_IMAGE_COUNT = 1;
 export const MAX_IMAGE_COUNT = 4;
+/** How many reference pictures one image edit carries beside its source; the edit wires send no more. */
+export const IMAGE_EDIT_REFERENCES_MAX = 4;
 // Shorter than the prompt cap: a negative is a keyword list, not a scene description.
 export const MAX_NEGATIVE_CHARS = 1000;
 
