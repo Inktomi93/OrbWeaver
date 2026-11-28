@@ -225,8 +225,12 @@ export async function seedInvitedChatParticipantRows(
 ): Promise<ChatParticipantRow> {
   const db = root.db;
   const acceptInvite = root.services.chat.acceptInvite;
-  const result = await acceptInvite(params);
-  const row = await db.select().from(chatParticipants).where(eq(chatParticipants.id, result.participant.id)).get();
+  const { chat } = await acceptInvite(params);
+  const seat = chat.participants.find((participant) => participant.userId === chat.viewerUserId);
+  if (seat === undefined) {
+    throw new Error("production targeted invite acceptance seated the viewer in no roster row");
+  }
+  const row = await db.select().from(chatParticipants).where(eq(chatParticipants.id, seat.id)).get();
   if (row === undefined) {
     throw new Error("production targeted invite acceptance left no canonical participant row");
   }

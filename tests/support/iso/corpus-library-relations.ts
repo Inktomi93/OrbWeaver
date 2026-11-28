@@ -59,7 +59,6 @@ export const libraryRelationsSchema = z
       reads.rosterDetail.id === ids.rosterPresetId &&
       reads.rosterChat.id === ids.rosterChatId &&
       reads.presetDetail.id === ids.presetId &&
-      reads.presetEffective.presetId === ids.presetId &&
       reads.presetList.some((preset) => preset.id === ids.presetId) &&
       reads.rulesFirst.every((rule) => rule.chatId === ids.rosterChatId) &&
       reads.rulesRepeated.every((rule) => rule.chatId === ids.rosterChatId) &&

@@ -26,7 +26,7 @@ import { worldInfoGroup } from "#features/world-info";
 import { createContributorRegistry, createRegistry } from "#lib";
 import type { AuthedComposition } from "#state";
 import { assembleChrome, CONFIG_GROUP_IDS, MODAL_SLOT_IDS, SECTION_IDS } from "#state";
-import { characterDetailContributors, makeChatContextContributors, makeChatContextRegions, messageToolsRenderers } from "./chat-context.ts";
+import { makeChatContextContributors, makeChatContextRegions, messageToolsRenderers } from "./chat-context.ts";
 import { configSections } from "./config-sections.ts";
 import {
   chatSettingsSections,
@@ -86,7 +86,7 @@ export function createAuthedComposition({ queryClient, trpcProxy }: Pick<ClientR
       toolRenderers,
       settingsSections: chatSettingsSections,
     }),
-    characters: makeCharactersSection(characterDetailContributors, (view) => <ChatsWithCharacterPane {...view} />),
+    characters: makeCharactersSection((view) => <ChatsWithCharacterPane {...view} />),
     corpus: makeCorpusSection({ insights: insightsCorpusMode, labels: labelsCorpusMode, contextTabs: corpusContextTabs }),
     config: makeConfigSection(configGroups),
     extensions: extensionsSection,

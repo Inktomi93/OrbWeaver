@@ -52,7 +52,7 @@
 import type { HandoffCardPair, MemoryItemKey, MemoryItemStrikeView, MemoryItemView, MemoryView, UnmatchedStrikeView } from "@orb/contracts/chat";
 import { memoryOffReason, memoryViewStatus, NO_HISTORY_FLOOR } from "@orb/contracts/chat";
 import type { BatchStmt } from "@orb/db/query";
-import type { CharacterId, ChatId, ChatMemoryStrikeId, MessageId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, MessageId, UserId } from "@orb/kit/ids";
 import type { ResolvedStrike, StrikeMatch } from "@orb/kit/recall";
 import { matchStrikes, tier0RangeOf } from "@orb/kit/recall";
 import type { ChatContext, MemoryStrikeOps } from "#src/domain/chat/contract/context.ts";
@@ -248,7 +248,7 @@ function stale(chatId: ChatId): ChatOperationError {
 export async function writeMemoryStrike(
   ctx: ChatContext,
   args: { readonly chatId: ChatId; readonly hostUserId: UserId; readonly item: MemoryItemKey },
-): Promise<{ readonly strikeId: ChatMemoryStrikeId; readonly inserted: boolean }> {
+): Promise<boolean> {
   const { chatId, hostUserId, item } = args;
   const digest = await loadDigestAt(ctx.db, chatId, item);
   if (digest === undefined || digest.contentHash !== item.contentHash) {
@@ -262,22 +262,21 @@ export async function writeMemoryStrike(
   const span = { tier: digest.tier, messageStartId: resolved.span.startId, messageEndId: resolved.span.endId };
   const standing = await findSpanStrike(ctx.db, chatId, span);
   if (standing !== undefined) {
-    return { strikeId: standing.id, inserted: false };
+    return false;
   }
   const sharedBucket = await resolveSharedBucket(ctx, chatId, hostUserId);
-  const strikeId = ctx.newMemoryStrikeId();
   const row = {
     ...span,
     ...resolved.seqSpan,
     scopedCharacterId: digest.scopedCharacterId === sharedBucket ? null : digest.scopedCharacterId,
-    id: strikeId,
+    id: ctx.newMemoryStrikeId(),
     chatId,
     contentHash: digest.contentHash,
     topicAnchor: digest.topicAnchor,
     createdAt: ctx.now(),
   };
   if (await insertMemoryStrike(ctx.db, row)) {
-    return { strikeId, inserted: true };
+    return true;
   }
   // The insert yielded to a strike that landed after the read; a concurrent restore between the two statements
   // is the one way it is gone again, and the item then reads as changed under the host.
@@ -285,7 +284,7 @@ export async function writeMemoryStrike(
   if (kept === undefined) {
     throw stale(chatId);
   }
-  return { strikeId: kept.id, inserted: false };
+  return false;
 }
 
 export async function restoreMemoryStrike(ctx: ChatContext, args: Parameters<MemoryStrikeOps["restore"]>[0]): Promise<boolean> {

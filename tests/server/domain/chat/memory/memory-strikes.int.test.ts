@@ -47,9 +47,15 @@ import {
   STORM_ARC,
   sceneOf,
   setTurnParams,
+  strikeItem,
   verdicts,
   world,
 } from "./recall-world.ts";
+
+/** The strike ids the host's view carries, one per struck entry. */
+function struckIds(view: MemoryView): ChatMemoryStrikeId[] {
+  return view.items.flatMap((item) => (item.strike === null || item.strike.strikeId === null ? [] : [item.strike.strikeId]));
+}
 
 test("a struck scene leaves the next prompt while the scene beside it stays, and restoring it brings it back", async () => {
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
@@ -61,7 +67,7 @@ test("a struck scene leaves the next prompt while the scene beside it stays, and
 
   const view = await w.h.caller.chat.memoryView({ chatId: w.h.chatId });
   expect(view.status).toEqual({ kind: "ready" });
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: sceneOf(view, "storm").key });
+  const strikeId = await strikeItem(w.h, sceneOf(view, "storm").key);
 
   const struck = await recallTurn(w.h, BOTH);
   expect(struck.prompt).not.toContain("arc-storm.");
@@ -71,7 +77,7 @@ test("a struck scene leaves the next prompt while the scene beside it stays, and
   expect(sceneOf(listed, "storm").strike).toEqual({ strikeId, changedSinceStrike: false });
   expect(sceneOf(listed, "bath").strike).toBeNull();
   // Striking the same item again is the standing strike, not a second one.
-  await expect(w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: sceneOf(view, "storm").key })).resolves.toEqual({ strikeId });
+  expect(await strikeItem(w.h, sceneOf(view, "storm").key)).toBe(strikeId);
 
   await w.h.caller.chat.restoreMemory({ chatId: w.h.chatId, strikeId });
   const restored = await recallTurn(w.h, BOTH);
@@ -89,7 +95,7 @@ test("a member is refused a strike and a restore as not the host, and the host's
   await expect(w.h.root.services.chat.strikeMemory({ principal: member, chatId: w.h.chatId, item })).rejects.toMatchObject({ code: CHAT_OP_CODES.notHost });
   expect(sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "duel").strike).toBeNull();
 
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item });
+  const strikeId = await strikeItem(w.h, item);
   await expect(w.h.root.services.chat.restoreMemory({ principal: member, chatId: w.h.chatId, strikeId })).rejects.toMatchObject({
     code: CHAT_OP_CODES.notHost,
   });
@@ -106,7 +112,7 @@ test("a strike outlives its scene being summarized again, and a key read before 
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
   await w.h.caller.settings.updateAppSettings({ partial: { memoryDefaults: RECALL_KNOBS } });
   const read = await w.h.caller.chat.memoryView({ chatId: w.h.chatId });
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: sceneOf(read, "storm").key });
+  const strikeId = await strikeItem(w.h, sceneOf(read, "storm").key);
 
   await editScene(w.h, "storm");
   await editScene(w.h, "bath");
@@ -125,9 +131,7 @@ test("a strike outlives its scene being summarized again, and a key read before 
     code: CHAT_OP_CODES.memoryItemStale,
   });
   expect(sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "bath").strike).toBeNull();
-  await expect(w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: sceneOf(after, "bath").key })).resolves.toMatchObject({
-    strikeId: expect.any(String),
-  });
+  await strikeItem(w.h, sceneOf(after, "bath").key);
 });
 
 test("striking a scene leaves out the consolidation retelling it, and restoring brings both back", async () => {
@@ -139,7 +143,7 @@ test("striking a scene leaves out the consolidation retelling it, and restoring 
   const clear = await recallTurn(w.h, BOTH);
   expect(verdicts(clear.trace, "covers-struck")).toEqual([]);
 
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: sceneOf(view, "bath").key });
+  const strikeId = await strikeItem(w.h, sceneOf(view, "bath").key);
   const listed = await w.h.caller.chat.memoryView({ chatId: w.h.chatId });
   expect(itemAt(listed, 1, 0)).toMatchObject({ strike: null, retellsStruck: true });
   // The control: the tier-1 summary over the next two scenes does not retell the struck one.
@@ -173,7 +177,7 @@ test("a strike outlives its scene's summary being dropped: it waits listed, then
   });
   const view = await w.h.caller.chat.memoryView({ chatId: w.h.chatId });
   const arc = present(view.items.find((item) => item.key.tier === 1 && item.text.includes(STORM_ARC)));
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: sceneOf(view, "storm").key });
+  const strikeId = await strikeItem(w.h, sceneOf(view, "storm").key);
 
   blankStorm = true;
   await editScene(w.h, "storm");
@@ -314,7 +318,7 @@ test("striking the shared summary leaves the scene out of every speaker's prompt
   // The control on the premise: the group and each character hold their own summary of the scene.
   expect(copies(view).map((item) => item.key.scopedCharacterId)).toEqual(expect.arrayContaining(speakers));
   const shared = present(copies(view).find((item) => item.bucket === "shared"));
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: shared.key });
+  const strikeId = await strikeItem(w.h, shared.key);
 
   for (const speaker of speakers) {
     const run = await speakerTurn(w.h, speaker);
@@ -326,9 +330,10 @@ test("striking the shared summary leaves the scene out of every speaker's prompt
     expect.objectContaining({ bucket: "shared", strike: { strikeId, changedSinceStrike: false } }),
   ]);
   expect(nonEmpty(listed.filter((item) => item.strike === null)).every((item) => item.retellsStruck)).toBe(true);
-  // Striking another copy of the same scene answers the standing strike.
+  // Striking another copy of the same scene leaves the standing strike.
   const scoped = present(listed.find((item) => item.bucket === "scoped"));
-  await expect(w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: scoped.key })).resolves.toEqual({ strikeId });
+  await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: scoped.key });
+  expect(struckIds(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }))).toEqual([strikeId]);
 
   await w.h.caller.chat.restoreMemory({ chatId: w.h.chatId, strikeId });
   for (const speaker of speakers) {
@@ -361,10 +366,7 @@ test("a struck shared scene also leaves out a speaker's own longer summary cover
 test("a member who hosts another room cannot restore this room's strike by passing its id under their own room", async () => {
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
   const member = await invitePerson(w.h);
-  const { strikeId } = await w.h.caller.chat.strikeMemory({
-    chatId: w.h.chatId,
-    item: sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key,
-  });
+  const strikeId = await strikeItem(w.h, sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key);
   const { chat: own } = await w.h.root.services.chat.startChat({ principal: member, characterIds: [], opening: "none" });
   await w.h.root.services.chat.restoreMemory({ principal: member, chatId: own.id, strikeId });
   expect(sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").strike).toEqual({ strikeId, changedSinceStrike: false });
@@ -391,7 +393,7 @@ test("a former host deleting the card a strike was made on leaves the strike sta
       (item) => item.key.tier === 0 && item.key.blockIdx === blockOf("storm") && item.key.scopedCharacterId === keeper,
     ),
   );
-  const { strikeId } = await h.caller.chat.strikeMemory({ chatId: h.chatId, item: keeperStorm.key });
+  const strikeId = await strikeItem(h, keeperStorm.key);
 
   // A default handoff copies no card: the former host's characters leave the room but stay in their library.
   const member = await invitePerson(h);
@@ -444,9 +446,10 @@ test("deleting both characters whose copies of a struck scene the host struck su
     (item) => item.key.tier === 0 && item.key.blockIdx === blockOf("storm"),
   );
   const copyOf = (characterId: CharacterId | undefined): MemoryItemView => present(copies.find((item) => item.key.scopedCharacterId === characterId));
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: copyOf(keeper).key });
+  const strikeId = await strikeItem(w.h, copyOf(keeper).key);
   // The second character's copy is the same span: the room keeps one strike for it.
-  await expect(w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: copyOf(scout).key })).resolves.toEqual({ strikeId });
+  await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: copyOf(scout).key });
+  expect(struckIds(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }))).toEqual([strikeId]);
 
   for (const characterId of [keeper, scout]) {
     await w.h.root.services.character.remove({ principal: w.h.owner, characterId: present(characterId) });
@@ -460,10 +463,7 @@ test("deleting both characters whose copies of a struck scene the host struck su
 
 test("a strike survives a host handoff: the new host sees and restores it, and the old host is refused", async () => {
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
-  const { strikeId } = await w.h.caller.chat.strikeMemory({
-    chatId: w.h.chatId,
-    item: sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key,
-  });
+  const strikeId = await strikeItem(w.h, sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key);
   const member = await invitePerson(w.h);
   await w.h.root.services.settings.updateUserSettingsSection({ principal: member, input: { section: "memory", patch: { enabled: true } } });
   await w.h.root.services.chat.nominateHostHandoff({ principal: w.h.owner, chatId: w.h.chatId, userId: member.userId });
@@ -488,7 +488,7 @@ async function strikeKeeperStorm(h: ChatRoot): Promise<{ readonly strikeId: Chat
       (item) => item.key.tier === 0 && item.key.blockIdx === blockOf("storm") && item.key.scopedCharacterId === keeper,
     ),
   );
-  const { strikeId } = await h.caller.chat.strikeMemory({ chatId: h.chatId, item: copy.key });
+  const strikeId = await strikeItem(h, copy.key);
   return { strikeId, keeper };
 }
 
@@ -517,7 +517,7 @@ test("a handoff that offers the cards moves a strike made on a card's own summar
 test("a member reads an unmatched strike with no strike id while the host reads its id", async () => {
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
   const { chatId, owner, root } = w.h;
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId, item: sceneOf(await w.h.caller.chat.memoryView({ chatId }), "storm").key });
+  const strikeId = await strikeItem(w.h, sceneOf(await w.h.caller.chat.memoryView({ chatId }), "storm").key);
   const member = await invitePerson(w.h);
   const stormLines = (await readRoomCanon(root, owner, chatId)).filter((message) => message.content.includes("line-storm."));
   // Both ends of the struck scene are gone, then the memory builds again: no stored summary names the span.

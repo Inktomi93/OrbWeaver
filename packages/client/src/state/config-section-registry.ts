@@ -2,9 +2,8 @@
 // settings-section seam, re-anchored on `ConfigGroupId` by the config revamp, #866 S1) — the granularity
 // BELOW groups. A group owns a shelf slot; a domain that only needs ONE anchored section inside an existing
 // group (memory's master switch, world-info's scan knobs) CONTRIBUTES it here instead of growing the config
-// host. Structural mirror of the character-detail `editor-sections` seam (`CharacterDetailContribution` +
-// `resolveDetailSections`, contribution-contracts.ts): an OPEN `ContributorRegistry` (no fixed vocabulary —
-// purely additive), assembled at the door as ONE registry (G8) and delivered by a `createRegistryContext`
+// host. An OPEN `ContributorRegistry` (no fixed vocabulary — purely additive), assembled at the door as ONE
+// registry (G8) and delivered by a `createRegistryContext`
 // mint (`config-section-registry-context.ts`) — the host reads it for LIST rows/search, the host group's
 // surface reads it for render. Zero contributions ⇒ the group renders byte-identical to today.
 //
@@ -170,7 +169,7 @@ function resolveOne(c: ConfigSectionContribution): ResolvedConfigSection {
 
 /** The NODE projection (the render half): one anchor's visible sections as mounted nodes, partitioned. The
  *  host group renders `primary` in flow and `advanced` inside its declared fold. Zero contributions ⇒ two
- *  empty arrays (the caller renders no wrapper — the `editor-sections` posture). */
+ *  empty arrays (the caller renders no wrapper). */
 export function resolveConfigSections(
   registry: ContributorRegistry<ConfigSectionContribution>,
   anchor: ConfigGroupId,

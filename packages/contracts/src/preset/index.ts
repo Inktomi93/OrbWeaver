@@ -4293,7 +4293,6 @@ export interface QualityMapping {
 export interface EffectivePreset {
   readonly cache: CachePolicy;
   readonly cacheWarnings: readonly ResolvedWarning[];
-  readonly presetId: PresetId;
   /** The model the funnel resolved AGAINST — the readout says "resolved for <model>", and it may not lie
    *  after a model swap (the §4.4 freshness contract's capability rung). */
   readonly model: ModelId;
@@ -4334,7 +4333,6 @@ const qualityMappingSchema = z.strictObject({
 export const effectivePresetSchema = z.strictObject({
   cache: cachePolicySchema,
   cacheWarnings: z.array(emittedWarningSchema).readonly(),
-  presetId: typeIdSchema(ID_PREFIX.preset),
   model: brandedId("ModelId"),
   knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
   qualityMapping: qualityMappingSchema.nullable(),

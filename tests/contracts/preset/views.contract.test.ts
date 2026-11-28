@@ -1,6 +1,5 @@
 import { effectivePresetSchema, presetDetailSchema, presetSummarySchema, presetUsageViewSchema } from "@orb/contracts/preset";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
-import { ID_PREFIX } from "@orb/kit/ids";
 import { testModelId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeCachePolicy, makePresetDetail, makePresetSummary } from "@orb/testkit/node/helpers";
@@ -17,12 +16,11 @@ test("preset output parsers retain normalized configuration and unreadable discl
   expect(presetSummarySchema.safeParse({ ...makePresetSummary(), ownerId: "private-owner" }).success).toBe(false);
 });
 
-test("effective output keeps partial knobs and nullable mapping while refusing undeclared nested readings", ({ ids }) => {
+test("effective output keeps partial knobs and nullable mapping while refusing undeclared nested readings", () => {
   const reading = { value: 0.7, provenance: "explicit" };
   const effective = {
     cache: makeCachePolicy(),
     cacheWarnings: [],
-    presetId: ids.next(ID_PREFIX.preset),
     model: testModelId("chat-model"),
     knobs: { temperature: reading },
     qualityMapping: { quality: "deep", entries: [{ knob: "temperature", value: 0.8 }] },

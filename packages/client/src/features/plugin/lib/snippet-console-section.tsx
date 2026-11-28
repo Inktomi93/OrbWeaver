@@ -7,10 +7,9 @@
 // HOST-ONLY BY MOUNT, and that is DELIBERATELY TIGHTER THAN THE VERB. `runSnippet` is the one plugin path a
 // plain MEMBER reaches (its authority gate admits anyone who can READ the chat, and the fixed grant profile
 // then withholds `chat.variables.write` from a non-host — `verbs/run-snippet.ts:28-32`). But the only
-// section anchor that exists today is `host-controls`, whose whole band is omitted for a member, and a
+// section band that exists is the host-only one, whose whole band is omitted for a member, and a
 // code-execution console is not a control to hand every participant in a room by default. So the surface is
-// narrower than the permission on purpose. Widening it later is one `CHAT_SETTINGS_SECTION_ANCHORS` tuple
-// entry plus a member-readable arm on the union — the documented extension shape — not a rewrite here.
+// narrower than the permission on purpose.
 
 import type { ReactElement } from "react";
 import type { ChatSettingsSectionContribution } from "#lib";
@@ -20,7 +19,6 @@ import { SnippetConsole } from "../components/snippet-console.tsx";
  *  run is a mutation), so it needs no `QueryBoundary` of its own. */
 export const pluginSnippetConsoleSection: ChatSettingsSectionContribution = {
   id: "pluginSnippetConsole",
-  anchor: "host-controls",
   kicker: "Plugin console",
   body: (state): ReactElement => <SnippetConsole chatId={state.chatId} />,
 };

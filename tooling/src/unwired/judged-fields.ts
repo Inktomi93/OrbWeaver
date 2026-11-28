@@ -5,7 +5,6 @@ import type { JudgedEntry } from "./judged.ts";
 export const JUDGED_FIELDS: readonly JudgedEntry[] = [
   { key: "packages/client/src/components/content-pane.tsx:DrawnPane.band", item: 3629, tie: "member" },
   { key: "packages/client/src/components/content-pane.tsx:DrawnPane.gap", item: 3629, tie: "member" },
-  { key: "packages/client/src/lib/contribution-contracts.ts:ChatSettingsSectionContribution.anchor", item: 3798, tie: "member" },
   { key: "packages/client/src/state/authed-composition.ts:AuthedComposition.configGroups", item: 3798, tie: "member" },
   { key: "packages/contracts/src/chat/assemble.ts:AssembleTrace.worldInfoDropped.id", item: 3789, tie: "member" },
   { key: "packages/contracts/src/chat/assemble.ts:AssembleTrace.worldInfoDropped.reason", item: 3789, tie: "member" },
@@ -86,7 +85,6 @@ export const JUDGED_FIELDS: readonly JudgedEntry[] = [
   { key: "packages/contracts/src/notifications/index.ts:notificationEventSchema.source.pluginId", item: 3762, tie: "home" },
   { key: "packages/contracts/src/notifications/index.ts:notificationEventSchema.source.ruleId", item: 3762, tie: "home" },
   { key: "packages/contracts/src/portability/index.ts:PortableEntity.ext", item: 3798, tie: "member" },
-  { key: "packages/contracts/src/preset/index.ts:EffectivePreset.presetId", item: 3798, tie: "member" },
   { key: "packages/contracts/src/rpg/ambient.ts:rpgWeatherSchema.description", item: 3760, tie: "member" },
   { key: "packages/contracts/src/rpg/structured-patch.ts:PatchValueEntry.call", item: 3758, tie: "home" },
   { key: "packages/contracts/src/rpg/structured-patch.ts:PatchValueEntry.field", item: 3758, tie: "home" },
@@ -95,7 +93,6 @@ export const JUDGED_FIELDS: readonly JudgedEntry[] = [
   { key: "packages/contracts/src/rpg/structured-patch.ts:PatchValueEntry.value", item: 3758, tie: "home" },
   { key: "packages/contracts/src/search/index.ts:CorpusHit.blockKeys", item: 3798, tie: "member" },
   { key: "packages/contracts/src/workloads/result.ts:DeferredResult.deferred", item: 3798, tie: "member" },
-  { key: "packages/contracts/src/world-info/schemas.ts:EntryView.worldBookId", item: 3798, tie: "member" },
   { key: "packages/inference/src/contract/agent-sdk-backend.ts:ProviderTurnLog.apiKeySource", item: 3745, tie: "member" },
   { key: "packages/inference/src/contract/agent-sdk-backend.ts:ProviderTurnLog.terminalReason", item: 3745, tie: "member" },
   { key: "packages/inference/src/contract/chat.ts:ChatResult.apiErrorStatus", item: 3743, tie: "member" },

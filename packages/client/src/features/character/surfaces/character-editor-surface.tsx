@@ -17,13 +17,12 @@ import { Stack } from "@orb/ui/layout";
 import { SaveBar } from "@orb/ui/save-bar";
 import { Text } from "@orb/ui/text";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactElement, ReactNode } from "react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ReactElement } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContentPane, ContentPaneBand, ContentPaneBody, EditorPage, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance, AutosaveSession } from "#forms/editor";
 import { AutosaveStatus, createAutosaveEntityForm } from "#forms/editor";
-import type { CharacterDetailContribution, CharacterDetailState, ContributorRegistry } from "#lib";
 import { notify, useFocusOnMount } from "#lib";
 import { clearCharacterFacet, selectCharacterFacet, useSelectedCharacterFacetId } from "#state";
 import { CharacterFacetEditor } from "../components/character-facet-editor.tsx";
@@ -69,26 +68,8 @@ const CharacterForm = createAutosaveEntityForm<CharacterCardFormValues, Characte
 
 export interface CharacterEditorSurfaceProps {
   readonly characterId: CharacterId;
-  /** The character-DETAIL contributor registry (§6c) — the agents feature grafts card-evolution review
-   *  sections into the editor body's `editor-sections` anchor without importing character. */
-  readonly detailContributors: ContributorRegistry<CharacterDetailContribution>;
   /** Reveal the CONTEXT Field inspector — a facet-row click calls this after writing the selection. */
   readonly onRevealField?: (() => void) | undefined;
-}
-
-/** Resolves the `when`-filtered, in-declared-order review-section nodes for the editor body — zero
- *  contributions ⇒ an empty array, so the caller renders no wrapper (byte-identical to today's editor;
- *  §6c/M8 posture). No anchor filter: `editor-sections` is the sole anchor today, so every contribution
- *  targets the body; a SECOND anchor carrying a different state is compile-forced to add the discriminant
- *  narrowing here (the union arm won't typecheck against one `state` shape otherwise). */
-function resolveDetailSections(
-  registry: ContributorRegistry<CharacterDetailContribution>,
-  state: CharacterDetailState,
-): readonly { readonly id: string; readonly node: ReactNode }[] {
-  return registry
-    .list()
-    .filter((c) => c.when?.(state) ?? true)
-    .map((c) => ({ id: c.id, node: c.body(state) }));
 }
 
 /** The editor's first-boot guess, in `line` rows: the save bar, the hero's identity block, and the field
@@ -105,7 +86,7 @@ const EDITOR_SKELETON_ROWS = 8;
  * it) and re-measures the settled child on every commit; the `SkeletonRows` count is re-filled to that box,
  * so the placeholder is honest about content as well as height.
  */
-export function CharacterEditorSurface({ characterId, detailContributors, onRevealField }: CharacterEditorSurfaceProps): ReactElement {
+export function CharacterEditorSurface({ characterId, onRevealField }: CharacterEditorSurfaceProps): ReactElement {
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollPosition = useRef(0);
   const scrollCharacter = useRef(characterId);
@@ -157,14 +138,14 @@ export function CharacterEditorSurface({ characterId, detailContributors, onReve
           )}
           reserveKey="character.editor"
         >
-          <CharacterEditorBody characterId={characterId} detailContributors={detailContributors} onRevealField={onRevealField} />
+          <CharacterEditorBody characterId={characterId} onRevealField={onRevealField} />
         </QueryBoundary>
       }
     />
   );
 }
 
-function CharacterEditorBody({ characterId, detailContributors, onRevealField }: CharacterEditorSurfaceProps): ReactElement {
+function CharacterEditorBody({ characterId, onRevealField }: CharacterEditorSurfaceProps): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const update = useUpdateCharacter({ trpc, invalidation });
@@ -185,9 +166,7 @@ function CharacterEditorBody({ characterId, detailContributors, onRevealField }:
   // fresh server echo (§5); the character editor has no reset/revert affordance, so no `reseed` call.
   return (
     <CharacterForm entityId={data.id} serverValues={characterCardFormFromDetail(data)} save={save}>
-      {(session): ReactElement => (
-        <CharacterEditorForm data={data} trpc={trpc} session={session} detailContributors={detailContributors} onRevealField={onRevealField} />
-      )}
+      {(session): ReactElement => <CharacterEditorForm data={data} trpc={trpc} session={session} onRevealField={onRevealField} />}
     </CharacterForm>
   );
 }
@@ -196,14 +175,13 @@ interface CharacterEditorFormProps {
   readonly data: Parameters<typeof characterCardFormFromDetail>[0];
   readonly trpc: ReturnType<typeof useTRPC>;
   readonly session: AutosaveSession<CharacterCardFormValues>;
-  readonly detailContributors: ContributorRegistry<CharacterDetailContribution>;
   readonly onRevealField?: (() => void) | undefined;
 }
 
 /** The form-bearing editor body — remounted per character by the boundary's keyed Session, so the
  *  per-character view state (active greeting, facet back-focus) resets with the entity, and the live
  *  form handle it publishes to the CONTEXT inspector is always the current character's. */
-function CharacterEditorForm({ data, trpc, session, detailContributors, onRevealField }: CharacterEditorFormProps): ReactElement {
+function CharacterEditorForm({ data, trpc, session, onRevealField }: CharacterEditorFormProps): ReactElement {
   // The session hands a widened AppForm surface with `reset` type-removed; the editor threads `form` into
   // ~6 children typed against the full AppFormInstance, so widen once here (the autosave type is what
   // bans `reset`; the feature has zero `.reset(` call sites).
@@ -255,12 +233,6 @@ function CharacterEditorForm({ data, trpc, session, detailContributors, onReveal
     selectCharacterFacet(id);
     onRevealField?.();
   };
-
-  // The `editor-sections` contributor region (§6c): the agents feature's card-evolution review cards stack
-  // in the editor's existing flow. Layout is the SEAM's responsibility — the same centered column the form
-  // uses — so nothing a contributor supplies can break it. Zero contributions ⇒ no wrapper, byte-identical
-  // to today's editor (mirrors chat-room-surface.tsx's flank posture).
-  const detailSections = resolveDetailSections(detailContributors, { characterId: data.id });
 
   return (
     // The focus target only — the scroll box + its containing block moved up to the surface (see there).
@@ -356,18 +328,6 @@ function CharacterEditorForm({ data, trpc, session, detailContributors, onReveal
           </EditorPage>
         </ContentPaneBody>
       </form>
-
-      {/* Contributed review sections (§6c) — outside the autosave `<form>` (they carry their own
-          mutations), in the SAME centered column so a live section can't crush the editor width. */}
-      {detailSections.length === 0 ? null : (
-        <ContentPaneBody>
-          <EditorPage gap="section" data-slot="character-editor-sections">
-            {detailSections.map((section) => (
-              <Fragment key={section.id}>{section.node}</Fragment>
-            ))}
-          </EditorPage>
-        </ContentPaneBody>
-      )}
     </Stack>
   );
 }

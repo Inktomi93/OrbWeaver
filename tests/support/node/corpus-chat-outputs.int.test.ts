@@ -33,9 +33,11 @@ test("native chat output suppliers retain exact canon, viewer projections, page 
   expect(reads.checkSendAvailability).toEqual({ available: true });
   expect(reads.getChat.viewerIsHost).toBe(true);
   expect(member.getChat.viewerIsHost).toBe(false);
-  expect(member.getChat.viewerUserId).toBe(invitation.joined.participant.userId);
+  expect(member.getChat.viewerUserId).toBe(invitation.joined.chat.viewerUserId);
   expect(invitation.joined.chat.id).toBe(result.room.chat.id);
-  expect(invitation.joined.chat.participants).toContainEqual(invitation.joined.participant);
+  expect(present(invitation.joined.chat.participants.find((seat) => seat.userId === invitation.joined.chat.viewerUserId)).userId).toBe(
+    member.getChat.viewerUserId,
+  );
   expect(invitation.created.invite.remainingUses).toBe(2);
   expect(invitation.preview.hostHandle).toBe(result.room.chat.participants.find((seat) => seat.role === "host")?.handle);
   expect(invitation.preview).not.toHaveProperty("participants");
@@ -65,7 +67,9 @@ test("native chat output suppliers retain exact canon, viewer projections, page 
   expect(member.listMessages.messages.find((message) => message.id === assistant.id)?.content).toBe(`${CHAT_OUTPUT_BODY} `);
   expect(JSON.stringify(member)).not.toContain(CHAT_OUTPUT_SECRET);
   expect(JSON.stringify(member)).not.toContain(CHAT_OUTPUT_CONNECTION_LABEL);
-  expect(result.history.messages.map((message) => [message.id, message.seq])).toEqual([[assistant.id, invitation.joined.participant.joinSeq]]);
+  expect(result.history.messages.map((message) => [message.id, message.seq])).toEqual([
+    [assistant.id, present(invitation.joined.chat.participants.find((seat) => seat.userId === invitation.joined.chat.viewerUserId)).joinSeq],
+  ]);
   expect(nonEmpty(result.history.messages).some((message) => message.role === "user")).toBe(false);
   expect(reads.getMessageWindow).toMatchObject({
     outcome: "resolved",
@@ -111,7 +115,7 @@ test("native chat output suppliers retain exact canon, viewer projections, page 
   expect(reads.previewContextFit).not.toHaveProperty("unbound");
   expect(result.reaped).toEqual({ reaped: 0 });
   expect(provider.requests.filter((request) => request === "POST /v1/chat/completions")).toHaveLength(2);
-  const departedUserId = invitation.joined.participant.userId;
+  const departedUserId = present(invitation.joined.chat.participants.find((seat) => seat.userId === invitation.joined.chat.viewerUserId)).userId;
   if (departedUserId === null) {
     throw new Error("native invitation joined no human identity");
   }

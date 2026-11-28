@@ -8,7 +8,7 @@ import { chatDigests } from "@orb/db";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { and, eq } from "drizzle-orm";
-import { BOTH, blockOf, generatedText, MERGED_FACTS, recallTurn, STORM_ARC, verdicts, world } from "../recall-world.ts";
+import { BOTH, blockOf, generatedText, MERGED_FACTS, recallTurn, STORM_ARC, strikeItem, verdicts, world } from "../recall-world.ts";
 
 test("a longer summary over a struck scene stays out after the scene's own row is gone, and the view shows it struck", async () => {
   await using w = await world.build({
@@ -23,7 +23,7 @@ test("a longer summary over a struck scene stays out after the scene's own row i
   const view = await h.caller.chat.memoryView({ chatId: h.chatId });
   const arc = present(view.items.find((item) => item.key.tier === 1 && item.text.includes(STORM_ARC)));
   const scene = present(view.items.find((item) => item.key.tier === 0 && item.key.blockIdx === blockOf("storm")));
-  const { strikeId } = await h.caller.chat.strikeMemory({ chatId: h.chatId, item: scene.key });
+  const strikeId = await strikeItem(h, scene.key);
   await h.root.db.delete(chatDigests).where(and(eq(chatDigests.chatId, h.chatId), eq(chatDigests.tier, 0), eq(chatDigests.blockIdx, blockOf("storm"))));
 
   const after = await h.caller.chat.memoryView({ chatId: h.chatId });

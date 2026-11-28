@@ -5,7 +5,6 @@ export {
   AppDataProviders,
   AuthedProviders,
   browserSessionDocumentHost,
-  characterDetailContributors,
   chatSurfaceContributors,
   configSections,
   createAuthedComposition,
