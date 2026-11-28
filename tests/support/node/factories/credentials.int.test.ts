@@ -60,7 +60,8 @@ test("the real keyless builder needs no storage and carries no dispatched creden
     providerId: testProviderId("custom-openai"),
     credentialId: null,
   });
-  expect(resolved).toMatchObject({ kind: "none", secret: null, credentialId: null, executionWitness: null });
+  // The whole authority: a kind field here would be a second home for what the provider row's `auth` states.
+  expect({ ...resolved }).toEqual({ secret: null, credentialId: null, executionWitness: null });
   expect(credentialExecutionEvidenceOf(resolved)).toEqual({ credentialId: null, executionWitness: null });
   expect(makeResolved({ credential: resolved }).task).toBe("chat");
   expect(makeResolved({ credential: resolved, task: "embed" }).task).toBe("embed");
@@ -80,7 +81,7 @@ test("an unknown provider cannot create resolved authority or leave credential a
 test("the actual credential producer seals fresh material, preserves the returned identity and emits secret-free audit/view data", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
   const principal = await root.principalFor(root.ownerId);
-  const params = { principal, provider: "custom-openai", label: "Corpus endpoint", key: KEY, metadata: { auth: "endpoint" as const } };
+  const params = { principal, provider: "custom-openai", label: "Corpus endpoint", key: KEY };
   const first = await seedUserCredentialRows(root, params);
   root.clock.advance(1);
   const second = await seedUserCredentialRows(root, params);
@@ -94,9 +95,7 @@ test("the actual credential producer seals fresh material, preserves the returne
   expect(first.audit).toMatchObject([{ actorUserId: principal.userId, entityId: first.view.id, action: "credential.add" }]);
   expect(JSON.stringify({ view: first.view, audit: first.audit })).not.toContain(KEY);
   const resolved = await root.services.credentials.resolve({ ownerId: principal.userId, credentialId: first.row.id, providerId: first.row.provider });
-  expect(resolved.secret).toBe(KEY);
-  expect(resolved.kind).toBe("bearer");
-  expect(resolved.credentialId).toBe(first.row.id);
+  expect({ ...resolved }).toEqual({ secret: KEY, credentialId: first.row.id, executionWitness: expect.any(Object) });
   const caller = await root.internalCallerFor(root.ownerId);
   const enabled = await caller.credentials.storageStatus();
   expect(enabled).toEqual({ enabled: true });
@@ -120,7 +119,6 @@ test("the actual credential producer seals fresh material, preserves the returne
   expect(await root.services.credentials.resolve({ ownerId: principal.userId, credentialId: replaced.id, providerId: replaced.provider })).toMatchObject({
     secret: REPLACEMENT_KEY,
     credentialId: first.view.id,
-    kind: "bearer",
   });
   const listed = await caller.credentials.list();
   expect(listed).toEqual([replaced, second.view]);

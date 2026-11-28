@@ -358,7 +358,7 @@ test("createHostPrincipalResolver mints the host Principal from the LIVE row (re
   await using root = await single();
   const host = await root.principalFor(root.ownerId);
   expect(isOwner(host)).toBe(true);
-  expect(host).toMatchObject({ userId: root.ownerId, externalId: null, via: "fallback" });
+  expect(host).toMatchObject({ userId: root.ownerId, via: "fallback" });
   expect(host.handle).toBe((await authMe(root)).handle);
 });
 

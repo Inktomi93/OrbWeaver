@@ -1,5 +1,5 @@
 // domain/credentials — FRONT DOOR: the only legal external import. Cross-boundary types (ResolvedSecret,
-// CredentialHealth, ProviderMetadata) live in @orb/contracts/credentials;
+// CredentialHealth) live in @orb/contracts/credentials;
 // callers import them from there directly, not through this front door.
 
 export { CREDENTIALS_OP_CODES } from "./contract/errors.ts";

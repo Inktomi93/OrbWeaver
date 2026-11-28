@@ -50,8 +50,8 @@ export const personaRouter = t.router({
     .mutation(({ ctx, input }) => ctx.services.persona.remove({ principal: ctx.auth, personaId: input.personaId })),
 
   // The per-participant active-persona flip (verb built + composed; this is its ONE wire surface).
-  // Always the caller's own seat: the wire carries no target, so a host cannot set another participant's
-  // persona here (the verb's `targetUserId` is for server callers). `personaId: null` clears the slot.
+  // Always the caller's own seat: neither the wire nor the verb names a target, so no caller sets another
+  // participant's persona. `personaId: null` clears the slot.
   setActivePersona: authedProcedure
     .output(z.void())
     .input(

@@ -2,11 +2,9 @@
 // Returns a brand-protected `ResolvedSecret` built only through `substrate/mint-secret`. A `null` credentialId
 // is the keyless arm (`auth: none`, an open endpoint); a missing / foreign / revoked row is
 // `DomainNoCredentialError` with no silent fallback (the connection reads `no-connection` at send until
-// re-keyed). WHAT KIND of secret the row holds comes from its metadata's `auth` discriminator — `apiKey`,
-// `oauthToken` (a pasted `claude setup-token`) or `endpoint` (the optional bearer) — never from the provider.
+// re-keyed). The secret carries no kind: what the key is comes from the provider row's `auth`, its one home.
 
-import type { ResolvedSecret, ResolvedSecretKind } from "@orb/contracts/credentials";
-import { parseProviderMetadata } from "@orb/contracts/credentials";
+import type { ResolvedSecret } from "@orb/contracts/credentials";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import type { ResolveCredentialParams } from "../contract/params.ts";
 import type { CredentialContext, CredentialsService } from "../contract/service.ts";
@@ -16,23 +14,11 @@ import { decryptSealed } from "../substrate/decrypt.ts";
 import { mintCredentialExecutionWitness } from "../substrate/execution-witness.ts";
 import { mintSecret } from "../substrate/mint-secret.ts";
 
-/** The metadata `auth` arm → the secret kind. A row with no metadata (every pre-metadata key) is an API key. */
-function kindOf(metadata: unknown): Exclude<ResolvedSecretKind, "none"> {
-  const parsed = parseProviderMetadata(metadata);
-  if (parsed === null || parsed.auth === "apiKey") {
-    return "apiKey";
-  }
-  if (parsed.auth === "oauthToken") {
-    return "oauthToken";
-  }
-  return "bearer";
-}
-
 export function createResolve(ctx: CredentialContext): CredentialsService["resolve"] {
   return async (params: ResolveCredentialParams): Promise<ResolvedSecret> => {
     const { ownerId, credentialId, providerId } = params;
     if (credentialId === null) {
-      return mintSecret({ credentialId: null, executionWitness: null, kind: "none", secret: null });
+      return mintSecret({ credentialId: null, executionWitness: null, secret: null });
     }
     const row = await fetchOwnedCredential(ctx.db, ownerId, credentialId);
     if (row === undefined || row.revokedAt !== null) {
@@ -49,7 +35,6 @@ export function createResolve(ctx: CredentialContext): CredentialsService["resol
         credentialId: row.id,
         sealed: { ciphertext: row.ciphertext, iv: row.iv, tag: row.tag },
       }),
-      kind: kindOf(row.metadata),
       secret: plaintext,
     });
   };

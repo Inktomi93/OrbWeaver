@@ -3,7 +3,7 @@
 // cross-feature/infra dep arrives as an injected op — admin sideways-imports nothing.
 
 import type { Principal, UserRole } from "@orb/contracts/identity";
-import type { IsReservedSignupHandleOp, RevokeAllSessionsForUserOp, SessionAdminView, SettleUnclaimedLink } from "@orb/contracts/session";
+import type { IsReservedSignupHandleOp, ListSessionsForUserOp, RevokeAllSessionsForUserOp, SettleUnclaimedLink } from "@orb/contracts/session";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
@@ -31,7 +31,7 @@ import type { SessionStatementWiring } from "./session-statements.ts";
 /** The session-management slice admin needs — satisfied structurally by the real `SessionsService` at the
  *  composition root. Not re-exported from the front door — a private port. */
 interface SessionAdminPort {
-  readonly listForUser: (userId: UserId) => Promise<readonly SessionAdminView[]>;
+  readonly listForUser: ListSessionsForUserOp;
   readonly revoke: (sessionId: SessionId) => Promise<void>;
   readonly revokeAllForUser: RevokeAllSessionsForUserOp;
   /** The UNEXECUTED kick-all, so a credential/authority write can commit its own session kick in ONE

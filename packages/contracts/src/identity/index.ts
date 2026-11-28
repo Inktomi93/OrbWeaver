@@ -393,19 +393,19 @@ declare class PrincipalMint {
 
 /** The post-seam, immutable, db-resolved caller, constructed ONCE and carried downstream unchanged. No
  *  `isOwner` field — owner⊇admin lives only inside the `can()` seam. `via: "fallback"` is the SAFE
- *  "this IS the owner" marker — never infer it from `externalId === null` (a forward-header is also null). */
+ *  "this IS the owner" marker. No SSO subject (`externalId`): a reader that needs it takes it from the `users`
+ *  row, so no spread or log of a Principal can carry it. */
 export interface Principal extends PrincipalMint {
   readonly userId: UserId;
   readonly role: UserRoleState;
   readonly handle: Handle;
-  readonly externalId: ExternalId | null;
   readonly via: "cookie" | "header" | "fallback";
 }
 
 /** The canonical viewer identity (`sessions.me`), projected from the request Principal at the transport seam.
  *  A stale client `globalRole` is a UI hint only; server authz always re-reads the live row. STRICT and
- *  installed as the procedure's output parser: a refactor that spreads the Principal would carry `externalId`
- *  (the SSO subject) and `via`, and fails the call instead of reaching the browser. */
+ *  installed as the procedure's output parser: a refactor that spreads the Principal would carry `role` and `via`,
+ *  and fails the call instead of reaching the browser. */
 export const viewerViewSchema = z.strictObject({
   userId: brandedId("UserId"),
   handle: brandedId("Handle"),

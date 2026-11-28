@@ -2,7 +2,6 @@
 // table. Key/label strings are raw here (validated at the verb/transport boundary); ids are branded and
 // `provider` is the registry id string the domain validates against the registry.
 
-import type { ProviderMetadata } from "@orb/contracts/credentials";
 import type { Principal } from "@orb/contracts/identity";
 import type { ProviderId } from "@orb/contracts/inference";
 import type { InferenceDeps } from "@orb/inference";
@@ -17,7 +16,7 @@ interface CredentialActorParams {
 /** The turn-time resolver input — BY ID, off the connection row (inference program §5.3): `ownerId` is the
  *  tenant scope AND the AAD half (a stranger's row decrypt-fails there, never silently resolves), `providerId`
  *  the other AAD half. `credentialId: null` is the keyless arm (`auth: none`, an open endpoint) and mints the
- *  `kind: "none"` secret. */
+ *  `secret: null` authority. */
 export interface ResolveCredentialParams {
   readonly ownerId: UserId;
   readonly credentialId: UserCredentialId | null;
@@ -37,7 +36,6 @@ export interface AddCredentialParams extends CredentialActorParams {
   readonly label?: string;
   /** The raw secret to seal (AES-256-GCM, AAD = `${ownerId}|${provider}`). Never persisted in clear. */
   readonly key: string;
-  readonly metadata?: ProviderMetadata;
 }
 
 /** Replace one stored key's secret in place, named by id. */

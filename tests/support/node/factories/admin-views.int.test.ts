@@ -37,7 +37,6 @@ test("admin output captures retain native identities and clocks while excluding 
   const session = await seedAdminSessionRows(root, { userId: created.view.id, userAgent: "Admin-view native device", oidcIdToken: ID_TOKEN }, owner);
   expect(session.view).toEqual({
     id: (await root.app.sessions.validate(session.created.token))?.sessionId,
-    userId: created.view.id,
     expiresAt: session.created.expiresAt,
     lastSeenAt: root.clock.now(),
     revokedAt: null,

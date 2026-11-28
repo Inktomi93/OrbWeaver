@@ -9,8 +9,8 @@ import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { fundingConnection, test } from "./runtime-funding.fixtures.ts";
 
 test("a current credential linkage cannot silently reroute a captured execution", async ({ app, harness, ownerCaller, fundingProvider }) => {
-  const first = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "first-funding-key", metadata: { auth: "endpoint" } });
-  const second = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "second-funding-key", metadata: { auth: "endpoint" } });
+  const first = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "first-funding-key" });
+  const second = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "second-funding-key" });
   const captured = await fundingConnection({ ownerCaller, harness, task: "summarize", credentialId: first.id });
   const request = {
     signal: new AbortController().signal,
@@ -37,7 +37,7 @@ test("a current credential linkage cannot silently reroute a captured execution"
 test("in-place key replacement before the next pinned call uses the current decrypted material", async ({ app, harness, ownerCaller, fundingProvider }) => {
   const before = "before-replacement-funding-key";
   const after = "after-replacement-funding-key";
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: before, metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: before });
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
   const snapshot = await createResolveEmbeddingConnection(app.runtime, harness.principalFor)(harness.ownerId, "embed", {
     signal: new AbortController().signal,
@@ -61,7 +61,7 @@ for (const cancel of [false, true]) {
     ownerCaller,
     fundingProvider,
   }) => {
-    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "cancel-funding-key", metadata: { auth: "endpoint" } });
+    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "cancel-funding-key" });
     const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
     const controller = new AbortController();
     fundingProvider.cancelFailures(cancel ? controller : null);
@@ -74,7 +74,7 @@ for (const cancel of [false, true]) {
 }
 
 test("the chat executor reports an auth rejection on a foreground-only connection", async ({ app, harness, ownerCaller, fundingProvider }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "chat-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "chat-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: key.id, allowBackground: false });
   const request = toChatRequest({
     signal: new AbortController().signal,

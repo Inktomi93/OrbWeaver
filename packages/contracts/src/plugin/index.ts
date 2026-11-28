@@ -146,7 +146,7 @@ export {
   pluginCardStateKey,
   pluginToolWireName,
 } from "./registrations.ts";
-export type { PluginBudgets, PluginInstanceCreateData } from "./runtime-input.ts";
+export type { PluginInstanceCreateData } from "./runtime-input.ts";
 export type { SnippetResult } from "./snippet.ts";
 export { snippetResultSchema } from "./snippet.ts";
 export type { PluginSuggestedAct, PluginSuggestedActKind } from "./suggestion.ts";
