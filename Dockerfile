@@ -70,6 +70,7 @@ EOF
 # written atomically, which is how one store serves every project on a dev machine.
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
+COPY vendor ./vendor
 RUN --mount=type=cache,id=orbweaver-pnpm-store,target=/pnpm/store,sharing=shared \
     pnpm fetch
 # The install needs every workspace manifest and the files its lifecycle scripts run, and nothing else: the root

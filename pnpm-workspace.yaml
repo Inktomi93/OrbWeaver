@@ -226,11 +226,14 @@ catalog:
   html-to-text: ^10.0.1
   "@types/html-to-text": ^9.0.4
   # --- infra/plugin-host (P1 — the QuickJS-ng WASM sandbox) ---
-  # Pinned exact, the two together: the plugin boundary's memory and stack ceilings were measured on this
-  # build (packages/server/src/infra/plugin-host/README.md, "Runtime pin"). A bump owes a re-run of
+  # Pinned exact, the two together, and resolved to this repository's own build by the overrides below: the
+  # wrapper at 0.32.0 over a newer quickjs-ng. The plugin boundary's memory and stack ceilings were measured on this
+  # build (packages/server/src/infra/plugin-host/README.md, "Runtime pin"). A bump goes through
+  # scripts/build-quickjs-wasm.sh and owes a re-run of
   # tests/server/infra/plugin-host/worker-escape-containment.int.test.ts (its heap-ceiling bomb case is the
-  # memory-bomb proof), tests/server/infra/plugin-host/cpu-guard.test.ts and
-  # tests/server/infra/plugin-host/heap-growth.int.test.ts (guest WASM growth on the real module).
+  # memory-bomb proof), tests/server/infra/plugin-host/cpu-guard.test.ts,
+  # tests/server/infra/plugin-host/heap-growth.int.test.ts (guest WASM growth on the real module) and
+  # tests/server/infra/plugin-host/realm.int.test.ts (the reviewed guest global surface).
   quickjs-emscripten-core: 0.32.0
   "@jitl/quickjs-ng-wasmfile-release-sync": 0.32.0
   fflate: ^0.8.3
@@ -424,6 +427,12 @@ overrides:
   # One katex for both keeps the rendered markup and the stylesheet's class names in step (0.18 renamed
   # internal classes) and drops the 0.16 line, which carries the settings prototype-pollution advisory.
   katex: "catalog:"
+  # The plugin sandbox runs this repository's build of the QuickJS wrapper: upstream ships no release on a current
+  # quickjs-ng and exports no promise rejection tracker. scripts/build-quickjs-wasm.sh rebuilds all three packages
+  # from pinned sources and vendor/quickjs-emscripten/patches/; the server Worker and the client UI guest load it.
+  quickjs-emscripten-core: "file:vendor/quickjs-emscripten/quickjs-emscripten-core"
+  "@jitl/quickjs-ng-wasmfile-release-sync": "file:vendor/quickjs-emscripten/quickjs-ng-wasmfile-release-sync"
+  "@jitl/quickjs-ffi-types": "file:vendor/quickjs-emscripten/quickjs-ffi-types"
 
 # Supply-chain delay: refuse versions published < 1440 min (24h) ago — a just-published malicious
 # version is usually yanked within that window. (The Exclude was orphaned without this — the guard was

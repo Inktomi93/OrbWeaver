@@ -12,6 +12,8 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !patches/
+# the vendored plugin sandbox the lockfile resolves to (its dist is the package, re-included below)
+!vendor/quickjs-emscripten/
 !packages/
 !tooling/
 # vite and the packages' tsconfig `extends` read the root configs
@@ -35,6 +37,8 @@
 # Generated or local inside the allowed trees: rebuilt in the image, or never part of it.
 **/node_modules
 **/dist
+!vendor/quickjs-emscripten/*/dist
+vendor/quickjs-emscripten/patches
 **/.cache
 **/*.tsbuildinfo
 **/*.cpuprofile

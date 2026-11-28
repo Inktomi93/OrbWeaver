@@ -1,0 +1,21 @@
+--- a/c/interface.c
++++ b/c/interface.c
+@@ -770,7 +770,18 @@
+     }
+     return jsvalue_to_heap(JS_GetException(ctx));
+   }
++#ifdef QTS_USE_QUICKJS_NG
++  // The host frees this array with QTS_FreeVoidPointer (js_free). quickjs-ng 0.16+ serves js_malloc from an
++  // arena whose block header sits in front of the pointer, so the array must come from js_malloc too: js_free
++  // on a libc block reads a header that is not there and corrupts the allocator's state.
++  *out_ptrs = total_props == 0 ? NULL : js_malloc(ctx, sizeof(JSValue *) * total_props);
++  if (total_props != 0 && *out_ptrs == NULL) {
++    JS_FreePropertyEnum(ctx, tab, total_props);
++    return jsvalue_to_heap(JS_GetException(ctx));
++  }
++#else
+   *out_ptrs = malloc(sizeof(JSValue) * total_props);
++#endif
+   for (int i = 0; i < total_props; i++) {
+     JSAtom atom = tab[i].atom;
+ 

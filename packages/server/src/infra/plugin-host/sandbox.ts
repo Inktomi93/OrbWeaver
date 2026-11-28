@@ -1,4 +1,5 @@
 import type { InvocationChat, PluginBridge } from "@orb/contracts/plugin";
+import { PLUGIN_LOG_LINES_MAX } from "@orb/contracts/plugin";
 import { brandedId } from "@orb/kit/ids";
 // The Sandbox — one guest instance = one QuickJSContext (own globals, own memory cap, own interrupt budget).
 // It provides the skeleton (boot/teardown, injected-seam realm, per-invocation DoS budget, the async promise
@@ -51,6 +52,7 @@ import { getPluginQuickJS } from "./module.ts";
 import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
 import { installRealm, LogRing } from "./realm.ts";
+import { installRejectionTracker, releaseRejections } from "./rejection-tracker.ts";
 
 const PLUGIN_HANDLER_REF = brandedId("PluginHandlerRef");
 const FRAME_REGISTRATION_ARITY = 3;
@@ -151,7 +153,10 @@ function readOutcome(
 
 function readError(marshal: GuestMarshal, handle: QuickJSHandle): GuestError {
   const read = readOutcome(marshal, handle);
-  const dumped: unknown = read.ok ? read.value : read.message;
+  return errorOf(read.ok ? read.value : read.message);
+}
+
+function errorOf(dumped: unknown): GuestError {
   if (typeof dumped === "object" && dumped !== null) {
     const nameValue = ("name" in dumped ? dumped.name : null) ?? "Error";
     const messageValue = ("message" in dumped ? dumped.message : null) ?? "";
@@ -161,6 +166,22 @@ function readError(marshal: GuestMarshal, handle: QuickJSHandle): GuestError {
     return line === undefined ? { name, message } : { name, message, line };
   }
   return { name: "Error", message: String(dumped) };
+}
+
+const UNHANDLED_REJECTION = "unhandled promise rejection";
+
+// The log text for a rejection nothing handled: an error-shaped reason as `name: message`, any other value as JSON.
+function rejectionText(marshal: GuestMarshal, reason: QuickJSHandle): string {
+  const read = readOutcome(marshal, reason);
+  if (!read.ok) {
+    return `${UNHANDLED_REJECTION}: ${read.message}`;
+  }
+  const { value } = read;
+  if (typeof value === "object" && value !== null && ("name" in value || "message" in value)) {
+    const error = errorOf(value);
+    return `${UNHANDLED_REJECTION}: ${error.name}: ${error.message}`;
+  }
+  return `${UNHANDLED_REJECTION}: ${value === undefined ? "undefined" : JSON.stringify(value)}`;
 }
 
 /** The guest's return value as the host keeps it, or `null` when the realm cannot serialize it. */
@@ -259,6 +280,15 @@ export class Sandbox implements Disposable {
     // `drain()` is destructive, so nothing here ever resets it. The optional mirror is the port's
     // per-line tap into the central log (`LogMirror`); absent ⇒ the ring alone.
     const log = new LogRing(opts.logMirror);
+    // Before any guest source runs, like the CPU guard: a rejection in `main.js` itself is the first one to report.
+    installRejectionTracker(ctx, {
+      rejected: (reason): void => {
+        log.push("error", rejectionText(marshal, reason));
+      },
+      untracked: (count): void => {
+        log.push("warn", `plugin host: ${count} more promise rejections went unreported; more than ${PLUGIN_LOG_LINES_MAX} were unhandled at once`);
+      },
+    });
 
     const state: ResidentState = {
       chat: null,
@@ -778,6 +808,7 @@ export class Sandbox implements Disposable {
     if (this.ctx.alive) {
       // BEFORE the context: a handle disposed after `ctx.dispose()` is a use-after-free, and gating both on
       // `alive` is what keeps this method re-entrant (`[Symbol.dispose]` + an explicit `dispose()`).
+      releaseRejections(this.ctx);
       this.marshal[Symbol.dispose]();
       this.ctx.dispose();
     }

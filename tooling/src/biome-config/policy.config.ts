@@ -183,6 +183,8 @@ export const BIOME_POLICY = {
       "!packages/client/src/styles/appearance-channel.gen.css",
       "!tooling/src/snap/lib/devtools-frontend",
       "!tooling/src/codemods/*/tests*",
+      // Upstream build output, rebuilt by scripts/build-quickjs-wasm.sh rather than edited.
+      "!vendor/quickjs-emscripten",
       "!**/node_modules",
       "!**/.git",
       "!**/reports",
