@@ -105,6 +105,6 @@ test("a renamed function's hit lands on its own source function and its same-nam
     { suite: "node", map: { ...(await universe(root, STORES[0])), ...(await universe(root, STORES[1])) } },
     { suite: "ct", map: chunk },
   ]);
-  expect(merged.unexecuted).toEqual([{ file: twin, functions: [{ name: "migrate", line: 1 }], branches: [] }]);
+  expect(merged.unexecuted).toEqual([{ file: twin, functions: [{ name: "migrate", line: 1, kind: "other" }], branches: [] }]);
   expect(merged.projections.ct).toMatchObject({ unmatchedFunctions: 0, functionMatchRate: 1 });
 });
