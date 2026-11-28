@@ -7,7 +7,7 @@
 // Nullable-honesty: a null ambient clock ⇒ the unset waystone (neutral ring, no marker, dim sky)
 // and the band text says the story hasn't set the scene yet. Weather needs no resolution step: `weather.type`
 // is already the stone's CLOSED vocabulary (`@orb/kit/weather` — one axis, model-bound at the wire), while the
-// band text shows the model's free `weather.label` when it wrote one.
+// band text shows the model's free `weather.label` when it wrote one, and the stated temperature beside it.
 // SATELLITE ELIGIBILITY — the rule, stated. It is SHAPE FOLLOWS THE DATUM, not "which plane the number came from": the server
 // hands the band exactly the trackers the HOST PINNED (`trackerOrbs`, envelope-capped there — the one
 // derivation home), and this composition picks each one's FIGURE from whether it has a ceiling. A ceilinged
@@ -25,7 +25,7 @@
 // crown-gold "N veiled" count, supplied by the band host off `rpg.revealHidden`) + the read-only pill.
 
 import type { RpgClockTime, RpgDateMode, RpgEffectiveDelivery, RpgTrackerOrb, RpgTrackerView } from "@orb/contracts/rpg";
-import { clockTimeOfDay, rpgWeatherText } from "@orb/contracts/rpg";
+import { clockTimeOfDay, rpgWeatherTemperatureText, rpgWeatherText } from "@orb/contracts/rpg";
 import { NO_VALUE } from "@orb/kit/strings";
 import { Badge } from "@orb/ui/badge";
 import { HintTrigger } from "@orb/ui/hint-trigger";
@@ -76,6 +76,9 @@ function whenParts(ambient: NonNullable<RpgTrackerView["ambient"]>, dateMode: Rp
     // The model's own phrasing when it wrote one ("torrential sleet"), else the canonical type — the band
     // TEXT is the datum, the stone's sky is the decoration bound to `weather.type`.
     state.push(rpgWeatherText(ambient.weather));
+    if (ambient.weather.temperatureC !== null) {
+      state.push(rpgWeatherTemperatureText(ambient.weather.temperatureC));
+    }
   }
   return { context: context.join(" · "), state: state.join(" · ") };
 }

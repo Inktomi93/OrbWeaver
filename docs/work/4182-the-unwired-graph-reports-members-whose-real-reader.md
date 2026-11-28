@@ -328,6 +328,8 @@ The judge pass found these graph rows wrong: each member has a reader or a recei
 
 - `wireStartWorkloadEnvelope.params` (packages/contracts/src/workloads/params.ts): asStartWorkloadInput (contracts workloads/params.ts:189) casts the envelope and the domain door re-parses params per kind; the cast hides the read
 
+Owner ruling: a log call that spreads a scope object built only for that line counts as reading each of its fields (groupsLogFields, TornEntryRef, probeRefusal, skipCause, reapReleasedAssets), so the graph credits those reads rather than listing them. OwnerCssHook is read through the destructured-map spread into OWNER_CSS_SURFACE (owner-css-surface.ts).
+
 ## Why
 
 A false row costs every later judge pass the same reader search, and the dead-member bucket stays untrustworthy while it holds them.

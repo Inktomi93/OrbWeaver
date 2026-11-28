@@ -273,7 +273,7 @@ function PickerRow({
               </Badge>
             )}
           </Row>
-          <Text voice="gloss">{regexScriptScent(script, timeLib.formatRelative)}</Text>
+          <Text voice="gloss">{regexScriptScent(script, timeLib)}</Text>
         </Stack>
       </Row>
       <Switch

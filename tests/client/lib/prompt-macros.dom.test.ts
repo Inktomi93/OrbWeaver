@@ -18,6 +18,7 @@ const oracleId = ids.typeId(ID_PREFIX.plugin);
 const ledgerId = ids.typeId(ID_PREFIX.plugin);
 // The popover shows this many rows for a bare `{{`.
 const BARE_POPOVER_ROWS = 8;
+const MANY_DISTINCT_TEXTS = 500;
 
 function def(name: string, description = ""): UserMacroDef {
   return userMacroSchema.parse({ name, description, body: `${name} body` });
@@ -122,4 +123,28 @@ test("a plugin macro's legacy spelling is known to a field's diagnostics but nev
   const text = "{{plugin_oracle_deck_omen}} {{plugin_oracle_deck_omen_legacy}} {{house_rule}} {{nosuchmacro}}";
   expect(macroTextDiagnostics(text, suggestions).map((entry) => entry.macro)).toEqual(["{{nosuchmacro}}"]);
   expect(suggestions.map((row) => row.name)).not.toContain("plugin_oracle_deck_omen_legacy");
+});
+
+test("a text asked about twice against one catalog is worked out once, and another catalog is never answered from it", () => {
+  const withHouseRule = macroCatalog(presetPlane([def("house_rule")])).suggestions;
+  const builtinsOnly = macroCatalog(presetPlane([])).suggestions;
+  const text = "{{house_rule}} {{nosuchmacro}}";
+
+  const first = macroTextDiagnostics(text, withHouseRule);
+  expect(macroTextDiagnostics(text, withHouseRule)).toBe(first);
+  expect(first.map((entry) => entry.macro)).toEqual(["{{nosuchmacro}}"]);
+  // The positive control: the same text, asked of the catalog that lacks the macro, flags it too.
+  expect(macroTextDiagnostics(text, builtinsOnly).map((entry) => entry.macro)).toEqual(["{{house_rule}}", "{{nosuchmacro}}"]);
+});
+
+test("a catalog does not keep an answer for every text it was ever asked about", () => {
+  const { suggestions } = macroCatalog(presetPlane([def("house_rule")]));
+  const oldest = macroTextDiagnostics("{{oldest_unknown}}", suggestions);
+  // Far more distinct texts than one screen of fields asks about.
+  for (let at = 0; at < MANY_DISTINCT_TEXTS; at += 1) {
+    macroTextDiagnostics(`{{unknown_${String(at)}}}`, suggestions);
+  }
+  const again = macroTextDiagnostics("{{oldest_unknown}}", suggestions);
+  expect(again).not.toBe(oldest);
+  expect(again).toEqual(oldest);
 });

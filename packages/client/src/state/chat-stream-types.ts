@@ -1,4 +1,4 @@
-import type { ChatDeltaEvent, MemoryRecallPhase, ProviderWaitPhase, TurnAbortReason, TurnIntent } from "@orb/contracts/chat";
+import type { ChatDeltaEvent, MemoryRecallPhase, ProviderStatusPhase, ProviderWaitPhase, TurnAbortReason, TurnIntent } from "@orb/contracts/chat";
 import type { CharacterId, ChatId, ChatTurnId, MessageId } from "@orb/kit/ids";
 
 /** The per-chat turn slot — one phase at a time, fields per phase (never optional-field soup). A live slot belongs
@@ -12,8 +12,8 @@ export type TurnSlot =
       readonly speakerCharacterId: CharacterId | null;
       readonly targetMessageId: MessageId | null;
       readonly committedMessageId: MessageId | null;
-      /** The server said the dispatched request has answered nothing for a while (`providerWait`). */
-      readonly providerWaiting: boolean;
+      /** What the server says holds the dispatched request: nothing yet, a wait, compaction, a retry or a rate limit (`providerWait`). */
+      readonly providerWait: ProviderStatusPhase | null;
     }
   | {
       readonly phase: "streaming";

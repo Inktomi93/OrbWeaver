@@ -2,10 +2,15 @@
 // Each picker row's attach switch keeps one stable name, `<setting>: <script>`; `aria-checked` alone carries the state.
 import { ITEM_ATTACH_SETTING, itemSwitchName } from "@orb/client/lib";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
+import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { editedStamp } from "#client/lib/stamp-copy.ts";
 import type { RegexScriptPickerStory } from "./_regex-script-picker-stories.tsx";
+
+// The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
+const VIEWER_TIME = createTimeLib({ timeZone: UTC_TIME_ZONE });
 
 const STORY = "tests/client/components/_regex-script-picker-stories/RegexScriptPickerStory";
 const PROCEDURES = ["sessions.me", "settings.getUserSettings", "regex.listScripts", "regex.listForChat", "regex.attachToChat", "regex.detachFromChat"] as const;
@@ -59,4 +64,24 @@ test("two scripts in opposite states are found by their stable names, and a flip
   await expect(heldSwitch).toHaveAttribute("aria-checked", "false");
   await heldSwitch.click();
   await expect.poll(() => trpc.lastInput("regex.attachToChat")).toMatchObject({ chatId, scriptId: held.id });
+});
+
+test("a picker row says when its script was edited in the shared stamp form", async ({ mount, page, corpusMedia }) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = (await host.chat.listChats({ limit: 1 })).items[0]?.id;
+  if (chatId === undefined) {
+    throw new Error("The corpus has no room");
+  }
+  const script = await host.regex.createScript({
+    input: createRegexScriptSchema.parse({ name: "Stamped script", findRegex: "x", replaceString: "y", targets: ["AI_OUTPUT"], passes: ["save"] }),
+  });
+  await routeAuthConfig(page, await (await root.http.request("/api/auth/config")).text());
+  await routeTrpc(page, serveCorpusProcedures(host, PROCEDURES));
+  await corpusMedia();
+  await mount<typeof RegexScriptPickerStory>(STORY, { chatId });
+
+  // The row is the name's grandparent: the name sits in a line of its own, beside the scent in the same stack.
+  const row = page.getByText(script.name, { exact: true }).locator("../..");
+  await expect(row.getByText(editedStamp(VIEWER_TIME, script.updatedAt), { exact: false })).toBeVisible();
 });

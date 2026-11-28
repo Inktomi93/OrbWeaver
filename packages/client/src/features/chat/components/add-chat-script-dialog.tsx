@@ -165,7 +165,7 @@ function ScriptPicker({ attachedIds, chatId, onClose, ownedRef }: PickerBodyProp
                 />
               }
               key={script.id}
-              subtitle={already ? "already attached to this chat" : regexScriptScent(script, timeLib.formatRelative)}
+              subtitle={already ? "already attached to this chat" : regexScriptScent(script, timeLib)}
               title={name}
             />
           );

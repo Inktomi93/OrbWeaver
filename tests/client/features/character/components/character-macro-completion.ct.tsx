@@ -8,11 +8,8 @@ import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import {
-  CHARACTER_CREATOR_NOTES_FACET_NAME,
-  CHARACTER_DESCRIPTION_FACET_NAME,
-  CHARACTER_FACET_LABELS,
-} from "#client/features/character/lib/character-names.ts";
+import { CHARACTER_CREATOR_NOTES_FACET_NAME, CHARACTER_DESCRIPTION_FACET_NAME } from "#client/features/character/lib/character-names.ts";
+import { CHARACTER_FACET_LABELS } from "#client/lib/character-facet-labels.ts";
 import type { CharacterMacroCompletionStory } from "./_macro-completion-stories.tsx";
 
 const PRESET_MACRO = "house_rule";

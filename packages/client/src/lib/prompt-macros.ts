@@ -424,10 +424,28 @@ function diagnosticRegistryFor(suggestions: readonly { readonly name: string }[]
   return registry;
 }
 
+/** The engine's last answers per catalog, keyed by the text asked about. A field asks twice per render (its helper and its
+ *  invalid mark) and again on every unrelated re-render, and one `{{expr}}` can cost tens of milliseconds to run, so an
+ *  answer already given for the same text and catalog is handed back as the same array. The catalog is the key's first
+ *  half because it decides what is unknown; it is held weakly, so a retired catalog takes its answers with it. */
+const diagnosticResults = new WeakMap<readonly { readonly name: string }[], Map<string, readonly MacroTextDiagnostic[]>>();
+
+/** How many texts one catalog keeps an answer for: more than the fields one screen shows at once. */
+const DIAGNOSTIC_RESULTS_PER_CATALOG = 64;
+
 /** What the macro engine flags in `text`, for the message list under a macro field. `suggestions` is the field's
  *  own catalog, so a user macro it offers is not reported as unknown. */
 export function macroTextDiagnostics(text: string, suggestions: readonly { readonly name: string }[]): readonly MacroTextDiagnostic[] {
-  return diagnoseMacros(text, diagnosticRegistryFor(suggestions)).map(({ span, severity, message, refusal }) => ({
+  const answers = diagnosticResults.get(suggestions) ?? new Map<string, readonly MacroTextDiagnostic[]>();
+  diagnosticResults.set(suggestions, answers);
+  const known = answers.get(text);
+  if (known !== undefined) {
+    // Re-insert so the map's first key is always the least recently asked.
+    answers.delete(text);
+    answers.set(text, known);
+    return known;
+  }
+  const flagged = diagnoseMacros(text, diagnosticRegistryFor(suggestions)).map(({ span, severity, message, refusal }) => ({
     macro: text.slice(span.offset, span.offset + span.length),
     offset: span.offset,
     line: span.line,
@@ -435,4 +453,12 @@ export function macroTextDiagnostics(text: string, suggestions: readonly { reado
     message,
     ...(refusal === undefined ? {} : { refusal }),
   }));
+  if (answers.size >= DIAGNOSTIC_RESULTS_PER_CATALOG) {
+    const oldest = answers.keys().next();
+    if (oldest.done !== true) {
+      answers.delete(oldest.value);
+    }
+  }
+  answers.set(text, flagged);
+  return flagged;
 }

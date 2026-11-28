@@ -35,14 +35,22 @@ import {
   ADMIN_PROVIDER_AUTH_NAME,
   ADMIN_PROVIDER_AUTH_NOTE,
   ADMIN_PROVIDER_BASE_URL_NAME,
+  ADMIN_PROVIDER_BASE_URL_PLACEHOLDER,
   ADMIN_PROVIDER_CATALOG_NAME,
   ADMIN_PROVIDER_DIALECT_NAME,
+  ADMIN_PROVIDER_DIALOG_NOTE,
   ADMIN_PROVIDER_DOCS_URL_NAME,
+  ADMIN_PROVIDER_DOCS_URL_PLACEHOLDER,
   ADMIN_PROVIDER_ENDPOINT_FIXED_NOTE,
   ADMIN_PROVIDER_ID_NAME,
+  ADMIN_PROVIDER_ID_NOTE,
+  ADMIN_PROVIDER_ID_PLACEHOLDER,
   ADMIN_PROVIDER_LABEL_NAME,
+  ADMIN_PROVIDER_LABEL_PLACEHOLDER,
   ADMIN_PROVIDER_METERED_NAME,
+  ADMIN_PROVIDER_METERED_NOTE,
   ADMIN_PROVIDER_SERVES_NAME,
+  ADMIN_PROVIDER_SERVES_NOTE,
   ADMIN_PROVIDER_WIRE_NAME,
   adminProviderSubmitLabel,
 } from "../lib/user-admin-names.ts";
@@ -133,7 +141,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
 
   return (
     <FormDialogPopup
-      description="A provider is a server every user can pick for a connection. Each user signs in with their own key."
+      description={ADMIN_PROVIDER_DIALOG_NOTE}
       submit={{
         label: adminProviderSubmitLabel(mode, pending),
         disabled: pending,
@@ -152,8 +160,8 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
         {(field): ReactElement => (
           <field.TextField
             label={ADMIN_PROVIDER_ID_NAME}
-            description="Lowercase letters, digits and dashes. Users never see it."
-            placeholder="e.g. acme-cloud"
+            description={ADMIN_PROVIDER_ID_NOTE}
+            placeholder={ADMIN_PROVIDER_ID_PLACEHOLDER}
             autoComplete="off"
             disabled={fixed}
             inputRef={controls.id}
@@ -163,7 +171,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
       </form.AppField>
       {lineOn("id")}
       <form.AppField name="label">
-        {(field): ReactElement => <field.TextField label={ADMIN_PROVIDER_LABEL_NAME} placeholder="e.g. Acme Cloud" autoComplete="off" />}
+        {(field): ReactElement => <field.TextField label={ADMIN_PROVIDER_LABEL_NAME} placeholder={ADMIN_PROVIDER_LABEL_PLACEHOLDER} autoComplete="off" />}
       </form.AppField>
       <form.AppField name="wire">
         {(field): ReactElement => <field.SelectField label={ADMIN_PROVIDER_WIRE_NAME} items={WIRE_ITEMS} disabled={fixed} />}
@@ -189,7 +197,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
                       {(field): ReactElement => (
                         <field.TextField
                           label={ADMIN_PROVIDER_BASE_URL_NAME}
-                          placeholder="https://api.example.com/v1"
+                          placeholder={ADMIN_PROVIDER_BASE_URL_PLACEHOLDER}
                           autoComplete="off"
                           disabled={fixed}
                           inputRef={controls.baseUrl}
@@ -207,11 +215,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
             </form.AppField>
             <form.AppField name="serves">
               {(field): ReactElement => (
-                <field.MultiToggleField
-                  label={ADMIN_PROVIDER_SERVES_NAME}
-                  description="Leave all off to serve every task the wire can."
-                  items={wireTaskItems(wire)}
-                />
+                <field.MultiToggleField label={ADMIN_PROVIDER_SERVES_NAME} description={ADMIN_PROVIDER_SERVES_NOTE} items={wireTaskItems(wire)} />
               )}
             </form.AppField>
           </>
@@ -219,13 +223,13 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
       </form.Subscribe>
       <form.AppField name="catalog">{(field): ReactElement => <field.SelectField label={ADMIN_PROVIDER_CATALOG_NAME} items={CATALOG_ITEMS} />}</form.AppField>
       <form.AppField name="metered">
-        {(field): ReactElement => <field.SwitchField label={ADMIN_PROVIDER_METERED_NAME} description="Calls cost money, so users see spend for it." />}
+        {(field): ReactElement => <field.SwitchField label={ADMIN_PROVIDER_METERED_NAME} description={ADMIN_PROVIDER_METERED_NOTE} />}
       </form.AppField>
       <form.AppField name="docsUrl" listeners={{ onChange: (): void => clear("docsUrl") }}>
         {(field): ReactElement => (
           <field.TextField
             label={ADMIN_PROVIDER_DOCS_URL_NAME}
-            placeholder="https://docs.example.com"
+            placeholder={ADMIN_PROVIDER_DOCS_URL_PLACEHOLDER}
             autoComplete="off"
             inputRef={controls.docsUrl}
             {...marked("docsUrl")}

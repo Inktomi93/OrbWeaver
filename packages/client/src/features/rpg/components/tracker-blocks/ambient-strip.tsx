@@ -11,6 +11,7 @@ import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
+import { RPG_AMBIENT_TEMPERATURE_LABEL, RPG_AMBIENT_VISIBILITY_LABEL } from "#src/features/rpg/lib/rpg-names.ts";
 import { trackerValueName } from "#src/features/rpg/lib/tracker-names.ts";
 import { TrackerValue } from "./tracker-value.tsx";
 
@@ -19,6 +20,10 @@ export interface AmbientStripProps {
   readonly date?: string;
   readonly timeOfDay?: string;
   readonly weather?: string;
+  /** The weather's stated temperature (degrees Celsius) and visibility. Both hang off a sky: a strip with no
+   *  `weather` offers neither, because a reading with no sky to belong to has nowhere to be written. */
+  readonly temperature?: string;
+  readonly visibility?: string;
   /** Commit an ambient field — present ⇒ editable; absent ⇒ read-only. `null` is the CLEAR (the store's own
    *  [merge-clear] vocabulary), which is how a closed-vocab field is unset without minting a vocabulary
    *  member for "nothing"; a string is a set. */
@@ -34,10 +39,15 @@ const AMBIENT_FIELDS = [
   { key: "date", label: "Date" },
   { key: "timeOfDay", label: "Time" },
   { key: "weather", label: "Weather" },
+  { key: "temperature", label: RPG_AMBIENT_TEMPERATURE_LABEL },
+  { key: "visibility", label: RPG_AMBIENT_VISIBILITY_LABEL },
 ] as const;
 
 /** The strip's field keys, DERIVED from the row list (never re-spelled). */
 type AmbientField = (typeof AMBIENT_FIELDS)[number]["key"];
+
+/** The fields that hang off the weather: they show only while the strip has a sky. */
+const WEATHER_DETAIL_FIELDS: ReadonlySet<AmbientField> = new Set<AmbientField>(["temperature", "visibility"]);
 
 /** Which fields are CLOSED vocabularies (⇒ a picker) and which are free text (⇒ an input) — a TOTAL map, so a
  *  new ambient field has to declare which kind of editor it gets rather than silently defaulting to free text. */
@@ -46,6 +56,8 @@ const AMBIENT_VOCAB: Readonly<Record<AmbientField, { readonly vocab: readonly st
   date: null,
   timeOfDay: { vocab: TIME_OF_DAY, groupLabel: "Time of day" },
   weather: { vocab: RPG_WEATHER_TYPES, groupLabel: "Weather" },
+  temperature: null,
+  visibility: null,
 };
 
 /** The closed-vocab click-to-edit (Tier-0 — a closed vocab is a PICKER, never free text, and never a
@@ -221,15 +233,15 @@ function AmbientFieldControl({
 }
 
 /** The scene's where/when strip (mode-agnostic scene DATA). Hand-editable; empty fields omit. */
-export function AmbientStrip({ location, date, timeOfDay, weather, onEditField, lockSlot }: AmbientStripProps): ReactElement {
-  const values: Readonly<Record<AmbientField, string | undefined>> = { location, date, timeOfDay, weather };
+export function AmbientStrip({ location, date, timeOfDay, weather, temperature, visibility, onEditField, lockSlot }: AmbientStripProps): ReactElement {
+  const values: Readonly<Record<AmbientField, string | undefined>> = { location, date, timeOfDay, weather, temperature, visibility };
   return (
     <Card>
       <Row gap="block" align="center" wrap={true} data-slot="ambient-strip">
         <Icon icon={MapPin} size="sm" label="Scene" />
         {AMBIENT_FIELDS.map(({ key, label }) => {
           const value = values[key];
-          if (value === undefined && onEditField === undefined) {
+          if ((value === undefined && onEditField === undefined) || (weather === undefined && WEATHER_DETAIL_FIELDS.has(key))) {
             return null;
           }
           return (

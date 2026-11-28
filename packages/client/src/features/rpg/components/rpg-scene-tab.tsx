@@ -11,7 +11,7 @@
 // values live on the per-actor plane, which left the image contract in R1); goals ride `upsertQuest`. Beats
 // are a log (read-only by nature).
 
-import type { RpgActorOp, RpgActorRef, RpgSnapshotState, RpgTrackerEntry, RpgTrackerView } from "@orb/contracts/rpg";
+import type { RpgActorOp, RpgActorRef, RpgSnapshotState, RpgTrackerEntry, RpgTrackerView, RpgWeather } from "@orb/contracts/rpg";
 import { clockTimeOfDay, RPG_TRACKER_VALUE_EMPTY, RPG_WEATHER_TYPES, TIME_OF_DAY_HOURS, trackerCeiling, trackerNumber } from "@orb/contracts/rpg";
 import { InlineAction } from "@orb/ui/inline-action";
 import { Stack } from "@orb/ui/layout";
@@ -37,6 +37,10 @@ const RECENT_BEATS = 3;
 // The strip's own field vocabulary, read off its props so this tab never re-spells the key union.
 type AmbientField = Parameters<NonNullable<AmbientStripProps["onEditField"]>>[0];
 
+/** An `editSnapshot` overlay for the ambient fields. The weather arrives PARTIAL: the merge keeps the leaves a
+ *  patch omits, so one reading is written without restating the sky it belongs to. */
+type AmbientPatch = { readonly [K in keyof RpgSnapshotState]?: K extends "weather" ? Partial<RpgWeather> | null : RpgSnapshotState[K] };
+
 /** The CLEAR overlay for one ambient field — the [merge-clear] `null` where the leaf is nullable, and the
  *  leaf's own empty value where it is not. `location` is a TOTAL string in the snapshot state (its empty
  *  value is `""`), and the hand door REFUSES a `null` there rather than coercing it (edit-snapshot.ts gate 2),
@@ -47,10 +51,12 @@ type AmbientField = Parameters<NonNullable<AmbientStripProps["onEditField"]>>[0]
  *  host is CARRYING (see {@link clearTimePatch}). Clearing the whole `clock` plane would take `day N` with
  *  it — a fact with no other host-side door to restore — so the field-scoped clears that CAN be constants
  *  live here and the one that cannot is built per call rather than smuggled in as `{clock: null}`. */
-const AMBIENT_CLEAR: Readonly<Record<Exclude<AmbientField, "timeOfDay">, Partial<RpgSnapshotState>>> = {
+const AMBIENT_CLEAR: Readonly<Record<Exclude<AmbientField, "timeOfDay">, AmbientPatch>> = {
   location: { location: "" },
   date: { calendarDate: null },
   weather: { weather: null },
+  temperature: { weather: { temperatureC: null } },
+  visibility: { weather: { visibility: "" } },
 };
 
 /** THE DAY-PRESERVING TIME CLEAR. `clock` fuses two facts a story moves independently — a CALENDAR counter
@@ -61,7 +67,7 @@ const AMBIENT_CLEAR: Readonly<Record<Exclude<AmbientField, "timeOfDay">, Partial
  *  clock at a FABRICATED `day 1` (the rebuild's `?? 1`). Nothing in the panel can put the day back — the Date
  *  field writes `calendarDate`, and `update_scene.day` is the MODEL's door, not the host's. `hour`/`minute` are separately nullable for exactly this (`@orb/contracts/rpg` `ambient.ts`), so
  *  the clear keeps the day it is standing on and nulls only the time. */
-function clearTimePatch(currentDay: number): Partial<RpgSnapshotState> {
+function clearTimePatch(currentDay: number): AmbientPatch {
   return { clock: { day: currentDay, hour: null, minute: null } };
 }
 
@@ -69,7 +75,7 @@ function clearTimePatch(currentDay: number): Partial<RpgSnapshotState> {
  *  the label→hour mapping). `next === null` is the strip's CLEAR (a closed-vocab field has no "nothing"
  *  member, so the clear rides the field's nullability — see the strip's header). Returns `null` for an
  *  unknown timeOfDay label (no-op). */
-function ambientPatch(field: AmbientField, next: string | null, currentDay: number): Partial<RpgSnapshotState> | null {
+function ambientPatch(field: AmbientField, next: string | null, currentDay: number): AmbientPatch | null {
   if (next === null) {
     return field === "timeOfDay" ? clearTimePatch(currentDay) : AMBIENT_CLEAR[field];
   }
@@ -86,6 +92,19 @@ function ambientPatch(field: AmbientField, next: string | null, currentDay: numb
     const picked = RPG_WEATHER_TYPES.find((t) => t === next);
     return picked === undefined ? null : { weather: { type: picked, label: "" } };
   }
+  if (field === "visibility") {
+    return { weather: { visibility: next } };
+  }
+  if (field === "temperature") {
+    // A blank box is the clear; anything that is not a number is a no-op rather than a write the snapshot's
+    // write-boundary would reject.
+    const text = next.trim();
+    const degrees = Number(text);
+    if (text === "") {
+      return AMBIENT_CLEAR.temperature;
+    }
+    return Number.isFinite(degrees) ? { weather: { temperatureC: degrees } } : null;
+  }
   // Honest lookup (no cast): an unknown label reads `undefined` off the record, so the guard is meaningful.
   const hours: Readonly<Record<string, number | undefined>> = TIME_OF_DAY_HOURS;
   const hour = hours[next];
@@ -98,12 +117,15 @@ export interface RpgSceneTabProps {
 
 /** The ambient field → snapshot lock-path map — the domain knowledge that lives in the feature,
  *  not the shared AmbientStrip. A hand edit of `date` locks the `calendarDate` path, `timeOfDay` locks
- *  `clock`; `location`/`weather` are their own paths. */
-const AMBIENT_LOCK_PATH: Readonly<Record<AmbientField, keyof typeof LOCK_PATH_NAME>> = {
+ *  `clock`; `location`/`weather` are their own paths. The weather's temperature and visibility write under
+ *  `weather`, so the one pin sits on the Weather field and the two readings carry none. */
+const AMBIENT_LOCK_PATH: Readonly<Record<AmbientField, keyof typeof LOCK_PATH_NAME | null>> = {
   location: "location",
   date: "calendarDate",
   timeOfDay: "clock",
   weather: "weather",
+  temperature: null,
+  visibility: null,
 };
 
 /** The Scene tab's edit callbacks, gated once on `canEditShared` (host on a game — hand edits are NOT
@@ -208,17 +230,23 @@ function ambientStripProps(
   // A clock with a day but NO time reads `null` and the Time field renders unset ("—"), which is exactly
   // what the host asked for when they cleared it — the day it kept is the band's business, not this field's.
   const timeLabel = ambient === null ? null : clockTimeOfDay(ambient.clock);
+  const weather = ambient?.weather ?? null;
   return {
     ...(ambient !== null && ambient.location !== "" ? { location: ambient.location } : {}),
     ...(ambient !== null && ambient.calendarDate !== null ? { date: ambient.calendarDate } : {}),
     ...(timeLabel === null ? {} : { timeOfDay: timeLabel }),
-    ...(ambient !== null && ambient.weather !== null ? { weather: ambient.weather.type } : {}),
+    ...(weather === null ? {} : { weather: weather.type }),
+    ...(weather === null || weather.temperatureC === null ? {} : { temperature: String(weather.temperatureC) }),
+    ...(weather === null || weather.visibility === "" ? {} : { visibility: weather.visibility }),
     ...(onEditAmbient === undefined ? {} : { onEditField: onEditAmbient }),
     // The pin + Release on a hand-locked ambient field — host-only (rides `onReleaseLock`).
     ...(onReleaseLock === undefined
       ? {}
       : {
-          lockSlot: (field: AmbientField): ReactNode => sectionLockPin(locked, AMBIENT_LOCK_PATH[field], onReleaseLock),
+          lockSlot: (field: AmbientField): ReactNode => {
+            const path = AMBIENT_LOCK_PATH[field];
+            return path === null ? null : sectionLockPin(locked, path, onReleaseLock);
+          },
         }),
   };
 }

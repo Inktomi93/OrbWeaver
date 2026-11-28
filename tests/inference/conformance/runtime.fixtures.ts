@@ -323,6 +323,8 @@ export interface ChatArmOptions {
   readonly requestTimeoutMs?: number | undefined;
   /** The built-in row the turn runs on; absent ⇒ the wire's first row. */
   readonly providerId?: string | undefined;
+  /** Each event the instant the runner raises it, ahead of the turn's settle: `events` on the result only holds them after. */
+  readonly onEvent?: ((event: ChatEvent) => void) | undefined;
 }
 
 interface ChatEventSink {
@@ -357,6 +359,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     },
     onEvent: (event: ChatEvent): void => {
       sink.events.push(event);
+      options.onEvent?.(event);
     },
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),

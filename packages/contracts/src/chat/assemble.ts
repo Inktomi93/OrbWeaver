@@ -932,7 +932,8 @@ const assembleMacroDiagnosticSchema = z.strictObject({
   severity: z.enum(MACRO_DIAGNOSTIC_SEVERITIES),
   code: z.enum(MACRO_DIAGNOSTIC_CODES),
   refusal: z.enum(CEL_EVAL_ERROR_CODES).exactOptional(),
-  field: z.enum(MACRO_CARD_FIELDS).exactOptional(),
+  // A macro names a card field by the card's own key; the `satisfies` fails `tsc` when a kit key is not one of them.
+  field: z.enum(MACRO_CARD_FIELDS satisfies readonly (keyof AssembleCharacter)[]).exactOptional(),
   message: z.string(),
   span: macroSpanSchema,
 }) satisfies z.ZodType<AssembleMacroDiagnostic>;

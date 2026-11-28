@@ -5,7 +5,7 @@
 // points at a place the reader cannot find, while a line (ended by a typed break) stays true at every width.
 
 import type { CelEvalErrorCode } from "@orb/kit/cel";
-import type { MacroCardField, MacroDiagnostic } from "@orb/kit/macro";
+import type { MacroDiagnostic } from "@orb/kit/macro";
 
 /** The `data-slot` of one diagnostic line. */
 export const MACRO_DIAGNOSTIC_SLOT = "macro-diagnostic";
@@ -33,19 +33,6 @@ const MACRO_DIAGNOSTIC_LABELS: Record<MacroDiagnostic["code"] | CelEvalErrorCode
 export function macroDiagnosticLabel(entry: { readonly code: MacroDiagnostic["code"]; readonly refusal?: CelEvalErrorCode | undefined }): string {
   return MACRO_DIAGNOSTIC_LABELS[entry.refusal ?? entry.code];
 }
-
-/** The card fields a diagnostic can sit in, as a person names them. */
-export const MACRO_CARD_FIELD_LABELS: Record<MacroCardField, string> = {
-  description: "Description",
-  personality: "Personality",
-  scenario: "Scenario",
-  appearance: "Appearance",
-  backstory: "Backstory",
-  example: "Example messages",
-  systemPrompt: "System prompt",
-  postHistory: "Post-history instructions",
-  firstMessage: "Greeting",
-};
 
 /** What an evaluator refusal says. The evaluator's own message names its internals and can quote the expression. */
 const MACRO_REFUSAL_LINES: Record<CelEvalErrorCode, string> = {

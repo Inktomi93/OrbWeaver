@@ -164,8 +164,9 @@ async function loadPersonaNames(ctx: ExportContext, ids: readonly PersonaId[]): 
  *  survive: its span resolves as recall resolves it ({@link resolveStrikeSpan}), and each end moves inward to the
  *  nearest carried message inside it, so a deleted edge message never drops the strike from a backup. A strike with no
  *  carried message left in its span is left out. A strike names a span in every bucket and its character only records
- *  which copy was struck, so a strike whose character holds no seat here (or was deleted) travels as a shared one
- *  rather than being lost. */
+ *  which copy was struck, so a strike whose character holds no seat here travels as a shared one rather than being
+ *  lost. The former host's group character is such a character after a handoff: no seat ever held it, and a strike made
+ *  on its summary keeps it. A deleted character is not: its strike's column is already null. */
 async function loadMemoryStrikes(args: {
   readonly ctx: ExportContext;
   readonly chatId: ChatId;

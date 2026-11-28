@@ -5,8 +5,8 @@
 // steering wrong); lite writes it through a LABEL vocabulary
 // (`TIME_OF_DAY` → a representative hour via `TIME_OF_DAY_HOURS`, the ONE mapping home) and the banner
 // derives the label back from the hour by RANGE MEMBERSHIP (`TIME_OF_DAY_RANGES` — the boundary truth) via
-// `timeOfDayAtHour`, the ONE derivation home. `weather` has `type` required, everything else
-// optional — lite writes `{type:"rain"}`; full's engine fills the optional fields on the SAME shape.
+// `timeOfDayAtHour`, the ONE derivation home. `weather` has `type` required; `label`, `temperatureC` and
+// `visibility` are total, so every weather write states the whole sky.
 
 // Strip mode: these schemas also read imported files, model output and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { WEATHER_TYPES } from "@orb/kit/weather";
@@ -57,25 +57,33 @@ const WEATHER_LABEL_MAX = 40;
  *  `update_scene` write share it, so the cap can never diverge between the wire and the store). */
 export const rpgWeatherLabelSchema = z.string().max(WEATHER_LABEL_MAX) satisfies z.ZodType<string>;
 
-/** Weather — a CLOSED `type` + an optional free `label`, everything else optional (the relationship-kind
- *  `{kind, label}` precedent). `type` is the eight-state vocabulary the Waystone renders and the
- *  extraction wire binds at the token level: a free string had to be BINNED onto these eight anyway, and
- *  binning at the render silently degraded everything the table missed. `label` keeps the model's vivid
- *  phrasing as the DISPLAYED datum ("torrential sleet" over `snow`) — the text is the datum, the type is
- *  the visual. Lite writes `{type}` (+`label`); full's engine fills the rest on the SAME shape.
+/** The visibility cap — a short phrase ("thick fog", "a few paces"), not a sentence of prose. */
+const WEATHER_VISIBILITY_MAX = 40;
+
+/** How far one can see, in the model's own words. ONE home for the field, shared by the stored shape and the
+ *  `update_scene` write, like {@link rpgWeatherLabelSchema}. */
+export const rpgWeatherVisibilitySchema = z.string().max(WEATHER_VISIBILITY_MAX) satisfies z.ZodType<string>;
+
+/** The air temperature in degrees Celsius. */
+export const rpgWeatherTemperatureSchema = z.number() satisfies z.ZodType<number>;
+
+/** Weather — a CLOSED `type` + a free `label`, a Celsius `temperatureC` and a free `visibility` phrase. `type`
+ *  is the eight-state vocabulary the Waystone renders and the extraction wire binds at the token level: a free
+ *  string had to be BINNED onto these eight anyway, and binning at the render silently degraded everything the
+ *  table missed. `label` keeps the model's vivid phrasing as the DISPLAYED datum ("torrential sleet" over
+ *  `snow`) — the text is the datum, the type is the visual.
  *
- *  `label` is STORED total (`.default("")`, the `rpgRelationshipSchema.label` precedent) — never optional.
- *  The volatile-plane merge RECURSES into a plain-object patch ([merge-clear]), so a type-only write over a
- *  labelled sky would leave the OLD flavor text stranded on the new weather ("torrential sleet" over
- *  `clear`). A total field means every write carries the answer. */
+ *  `label`, `temperatureC` and `visibility` are STORED total (`""`, `null`, `""` — the
+ *  `rpgRelationshipSchema.label` precedent), never optional. The volatile-plane merge RECURSES into a
+ *  plain-object patch ([merge-clear]), so a write that omitted one would leave the OLD sky's value stranded on
+ *  the new weather ("torrential sleet" over `clear`, `-5°C` under a summer sun). A total field means every
+ *  write carries the answer. */
 export const rpgWeatherSchema = z
   .object({
     type: rpgWeatherTypeSchema,
     label: rpgWeatherLabelSchema.default(""),
-    temperatureC: z.number().optional(),
-    description: z.string().optional(),
-    wind: z.string().optional(),
-    visibility: z.string().optional(),
+    temperatureC: rpgWeatherTemperatureSchema.nullable().default(null),
+    visibility: rpgWeatherVisibilitySchema.default(""),
   })
   .strip();
 export type RpgWeather = z.infer<typeof rpgWeatherSchema>;
@@ -86,6 +94,12 @@ export type RpgWeather = z.infer<typeof rpgWeatherSchema>;
 export function rpgWeatherText(weather: RpgWeather): string {
   const label = weather.label.trim();
   return label.length > 0 ? label : weather.type;
+}
+
+/** The temperature as every surface prints it: Celsius, one decimal at most. ONE home, so the band and the
+ *  reminder line cannot disagree about the rounding. */
+export function rpgWeatherTemperatureText(temperatureC: number): string {
+  return `${String(Number(temperatureC.toFixed(1)))}°C`;
 }
 
 /** The label vocabulary lite steers ambient time through. `update_scene.timeOfDay` picks one; the

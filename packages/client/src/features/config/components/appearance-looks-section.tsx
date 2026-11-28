@@ -55,7 +55,13 @@ import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTR
 import { downloadTextFile, notify, readTextWithin, savedStamp, timeLib, useFocusOnSwap } from "#lib";
 import { useCreateTheme, useDuplicateTheme, useImportThemeFile, useRemoveTheme, useSelectTheme } from "../hooks/use-theme-mutations.ts";
 import { APPEARANCE_LOOKS_SUBCATEGORY } from "../lib/appearance-looks-nav.ts";
-import { CONFIG_BACK_TO_LOOKS_NAME, CONFIG_IMPORT_THEME_FILE_NAME, CONFIG_THEME_GROUP_NAME, newThemeName } from "../lib/config-control-names.ts";
+import {
+  CONFIG_BACK_TO_LOOKS_NAME,
+  CONFIG_IMPORT_THEME_FILE_NAME,
+  CONFIG_SHIPPED_THEME_NOTE,
+  CONFIG_THEME_GROUP_NAME,
+  newThemeName,
+} from "../lib/config-control-names.ts";
 import type { ThemeFormValues } from "../lib/theme-editor-model.ts";
 import { DEFAULT_THEME_FORM, themeInputFromForm } from "../lib/theme-editor-model.ts";
 import { ThemeEditor } from "./theme-editor.tsx";
@@ -277,8 +283,8 @@ function LooksBody(): ReactElement {
                         label={theme.name}
                         ref={rowFocus.bodyRef(theme.id)}
                         {...(isActive(theme) ? { meta: "current" } : {})}
-                        // A shipped palette's row is rewritten at every boot, so its stamp would read "just now" and say nothing about the look.
-                        {...(theme.isSeed ? {} : { description: savedStamp(timeLib, theme.updatedAt) })}
+                        // A shipped palette's row is rewritten at every boot, so its stamp would read "just now" and say nothing about the look; its line says what it is instead, so every card stands one height.
+                        description={theme.isSeed ? CONFIG_SHIPPED_THEME_NOTE : savedStamp(timeLib, theme.updatedAt)}
                         value={theme.id}
                         {...declaresOverlay("theme-menu-over-cell")}
                       />

@@ -103,6 +103,7 @@ export type {
   PromptTransformPoint,
   PromptTransformResult,
   ProviderFailureReason,
+  ProviderStatusPhase,
   ProviderWaitBusEvent,
   ProviderWaitPhase,
   RegexNotAppliedCause,

@@ -10,6 +10,7 @@ import { requireStructuredPlan, structuredChatResult } from "#structured";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
+import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
@@ -58,6 +59,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     err instanceof ProviderError
       ? err
       : withSchemaRejection(providerErrorFromHttp(err, label, secrets, deps.now), err, { log, model: connection.model, mode: structured.mode, secrets });
+  const live = createLiveEvents(req.onEvent, deps.now);
   const drain = await runWithPreCommitRetry(
     async (markCommitted) => {
       const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
@@ -70,6 +72,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId }).chat(googleModelId(connection.model));
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
         response.rateLimit = rateLimitFromHeaders(result.response?.headers, deps.now());
+        live.onResponse();
         return await drainStream(result.stream, {
           label,
           onRaw: (raw) => {
@@ -96,6 +99,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       now: deps.now,
       scheduleTimeout: deps.scheduleTimeout,
       random: deps.random,
+      onRetry: live.onRetry,
       ...(deps.addSpanEvent === undefined ? {} : { addSpanEvent: deps.addSpanEvent }),
     },
   ).catch((err: unknown): never => {
@@ -159,8 +163,5 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     turn,
     cache: { breakpointsPlaced: 0, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
   });
-  for (const event of turn.events) {
-    req.onEvent?.(event);
-  }
-  return turn;
+  return live.settle(turn);
 }

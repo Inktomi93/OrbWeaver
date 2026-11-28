@@ -22,7 +22,7 @@ import { shownValue, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { testId, timeLib } from "#lib";
+import { stampWhen, testId, timeLib } from "#lib";
 import { useSelectedAnalyticsCharacterId } from "#state";
 import {
   ANALYTICS_EMBEDDING_CALLS_HEADING,
@@ -171,7 +171,7 @@ function EmbeddingCalls(): ReactElement | null {
                 }
               />
               <Text voice="gloss">
-                {embeddingCallOutcome(call.outcome)} · {formatAccountingLabel("Cost", call.costUsd, call.costProvenance)} · {timeLib.formatRelative(call.at)}
+                {embeddingCallOutcome(call.outcome)} · {formatAccountingLabel("Cost", call.costUsd, call.costProvenance)} · {stampWhen(timeLib, call.at)}
               </Text>
             </Stack>
           );

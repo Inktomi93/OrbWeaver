@@ -5,6 +5,7 @@
 import { createSavedEntityForm } from "#forms/editor";
 import type { AdminProviderFormValues } from "../lib/admin-provider-model.ts";
 import { ADMIN_PROVIDER_DEFAULTS } from "../lib/admin-provider-model.ts";
+import { ADMIN_PROVIDER_REQUIRED_TEXT } from "../lib/user-admin-names.ts";
 
 export const useAdminProviderForm = createSavedEntityForm<AdminProviderFormValues>({
   defaultValues: ADMIN_PROVIDER_DEFAULTS,
@@ -13,13 +14,13 @@ export const useAdminProviderForm = createSavedEntityForm<AdminProviderFormValue
       onDynamic: ({ value }: { value: AdminProviderFormValues }): { fields: Record<string, string> } | undefined => {
         const fields: Record<string, string> = {};
         if (value.id.trim().length === 0) {
-          fields["id"] = "An id is required.";
+          fields["id"] = ADMIN_PROVIDER_REQUIRED_TEXT.id;
         }
         if (value.label.trim().length === 0) {
-          fields["label"] = "A name is required.";
+          fields["label"] = ADMIN_PROVIDER_REQUIRED_TEXT.label;
         }
         if (value.apis.length === 0) {
-          fields["apis"] = "Pick at least one chat API.";
+          fields["apis"] = ADMIN_PROVIDER_REQUIRED_TEXT.apis;
         }
         return Object.keys(fields).length > 0 ? { fields } : undefined;
       },

@@ -242,7 +242,7 @@ function RegexCollectionRow({
   // would prepend a stray space to every such row's subtitle. `regexRowScent` says "runs nowhere" in words
   // for exactly that state, which is the state that needs words rather than a strip of zero marks.
   const scent = {
-    subtitle: regexRowScent(script, timeLib.formatRelative),
+    subtitle: regexRowScent(script, timeLib),
     ...(regexRunsNowhere(script) ? {} : { subtitleLead: <RegexAxesGlyphs passes={script.passes} targets={script.targets} /> }),
   };
 

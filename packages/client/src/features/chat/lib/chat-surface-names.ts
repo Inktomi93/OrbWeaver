@@ -103,8 +103,14 @@ export function chatArchiveToggleName(archived: boolean): string {
   return archived ? CHAT_UNARCHIVE_NAME : CHAT_ARCHIVE_NAME;
 }
 
-/** The pending reply's status while its turn's provider has answered nothing past the notice delay. */
-export const CHAT_PROVIDER_WAITING_NOTE = "Waiting for the provider to start…";
+/** The pending reply's status while its request is held: the provider has answered nothing past the notice delay, or the
+ *  runner reports it is compacting the context, retrying a failed request, or waiting on a rate limit. */
+export const CHAT_PROVIDER_WAIT_NOTES = {
+  waiting: "Waiting for the provider to start…",
+  compacting: "Compacting the conversation to fit…",
+  retrying: "The provider returned an error, trying again…",
+  rateLimited: "Waiting out the provider's rate limit…",
+} as const;
 
 /** The corrections dialog's instruction field. */
 export const CHAT_CORRECTION_INSTRUCTION_NAME = "Correction instruction";
@@ -133,6 +139,8 @@ export function reactionPillName(emoji: string, count: number, qualifier: string
 
 /** The wire viewer's empty state for a reply that captured no prompt. */
 export const WIRE_NO_PROMPT_TITLE = "No prompt was captured for this reply";
+export const WIRE_NO_PROMPT_DESCRIPTION =
+  "Only generated replies record the prompt they sent. A message you typed, an imported turn, or a seeded greeting never ran one. Raw provider bytes aren't stored. Whoever runs this server can turn on wire capture in its startup settings to keep them in memory for debugging; they are lost when the server restarts.";
 export const WIRE_STATIC_PREFIX_HEADING = "Static prefix";
 export const WIRE_AUTHORED_TEXT_HEADING = "Authored text, before transforms";
 

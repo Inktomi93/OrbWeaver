@@ -2,7 +2,7 @@ import type { ProviderId, WireSchemaMode } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import type { AddSpanEvent, ConnectionTransport, ProviderErrorKind, ProviderScrubSet } from "#contract";
+import type { AddSpanEvent, ConnectionTransport, ProviderError, ProviderErrorKind, ProviderScrubSet } from "#contract";
 
 /** A caller signal flattened onto a signal we own — hand `signal` to the provider call, `dispose()` on
  *  settle so a long-lived caller signal doesn't accumulate listeners across calls. */
@@ -97,6 +97,16 @@ export interface ProviderLogger {
   readonly summarizeItem: (entry: ProviderSummarizeItemLog) => void;
 }
 
+/** One pre-commit retry the policy is about to wait out: which attempt just failed, the sleep that follows, and why. */
+interface RetryNotice {
+  /** The attempt that failed, 1-based. */
+  readonly attempt: number;
+  /** Total tries including the first. */
+  readonly maxAttempts: number;
+  readonly delayMs: number;
+  readonly error: ProviderError;
+}
+
 /** Tuning + injected seams for the retry policy. */
 export interface RetryOptions {
   readonly scheduleTimeout: ScheduleOp;
@@ -112,6 +122,8 @@ export interface RetryOptions {
   readonly random: RandomSource;
   /** The request span's event sink (`provider.retry` / `provider.retry.abandoned`); absent ⇒ no-op. */
   readonly addSpanEvent?: AddSpanEvent;
+  /** Called as each backoff sleep begins, so a caller can say the turn is waiting while it waits. */
+  readonly onRetry?: (retry: RetryNotice) => void;
   /** Injected clock (epoch-ms) for the `resetsAt`-proximity shortcut. Omit to skip it (pure backoff). */
   readonly now?: Clock;
 }

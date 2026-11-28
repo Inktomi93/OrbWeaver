@@ -346,11 +346,15 @@ export type TurnAbortReason = (typeof TURN_ABORT_REASONS)[number];
 const MEMORY_RECALL_PHASES = ["recalling", "recalled"] as const;
 export type MemoryRecallPhase = (typeof MEMORY_RECALL_PHASES)[number];
 
-// The provider's first-token wait the pending row reflects (the `providerWait` bus member). `"waiting"` is stamped
-//  when a dispatched request has answered nothing for a short while, so a large local model still loading reads as a
-//  wait rather than a hang; `"started"` follows on the first chunk after a `"waiting"`. A fast provider emits neither.
-const PROVIDER_WAIT_PHASES = ["waiting", "started"] as const;
+// What the pending row says the provider is doing before the first token (the `providerWait` bus member). `"waiting"`
+//  is stamped when a dispatched request has answered nothing for a short while, so a large local model still loading
+//  reads as a wait rather than a hang. `"compacting"`, `"retrying"` and `"rateLimited"` are the runner's own reports of
+//  why nothing has come back: it is compacting the context, retrying a failed request, or held by the provider's rate
+//  limit. `"started"` follows on the first chunk after any of them. A fast provider emits none.
+const PROVIDER_WAIT_PHASES = ["waiting", "compacting", "retrying", "rateLimited", "started"] as const;
 export type ProviderWaitPhase = (typeof PROVIDER_WAIT_PHASES)[number];
+/** A phase that holds the pending row's note: every phase but the one that ends it. */
+export type ProviderStatusPhase = Exclude<ProviderWaitPhase, "started">;
 
 /** The `DomainOperationError.code` a lock-loss / cancel / fault turn abort surfaces to an AWAITING caller —
  *  the wire-vocabulary home the client keys on off a tRPC error's `data.reason` (the seat-refusal precedent:

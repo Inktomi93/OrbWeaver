@@ -12,6 +12,7 @@
 // re-render) and places the ghost into that message's slot, suppressing the committed row until the
 // reroll refetch restores it. Continue still appends (its old text stays visible below its extension).
 
+import type { ProviderStatusPhase } from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
 import { useHeldGhost, useTurnSlot } from "#state";
 
@@ -32,10 +33,10 @@ export function useGhostReasoning(chatId: ChatId | null): string {
   return slot.phase === "streaming" || slot.phase === "stopping" ? slot.reasoning : (held?.reasoning ?? "");
 }
 
-/** True while the live turn is still pending and the server said its provider has answered nothing for a while. */
-export function useGhostProviderWaiting(chatId: ChatId | null): boolean {
+/** What the server says holds the live turn's request while it is still pending, or `null`. */
+export function useGhostProviderWait(chatId: ChatId | null): ProviderStatusPhase | null {
   const slot = useTurnSlot(chatId);
-  return slot.phase === "pending" && slot.providerWaiting;
+  return slot.phase === "pending" ? slot.providerWait : null;
 }
 
 /** True while the live turn has NO answer token yet — the TTFT "thinking" window `<ReasoningBlock>`

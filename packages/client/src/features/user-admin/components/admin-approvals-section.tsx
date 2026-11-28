@@ -20,7 +20,7 @@ import { useRef } from "react";
 import { MutedLine, QueryBoundary, useFirstBootRows } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { stampWhen, testId, timeLib } from "#lib";
+import { leadStamp, REQUESTED_STAMP_LEAD, testId, timeLib } from "#lib";
 import { useSetEnabled } from "../hooks/use-admin-mutations.ts";
 import { ADMIN_APPROVALS_SUBCATEGORY } from "../lib/admin-approvals-nav.ts";
 import { ADMIN_APPROVALS_NOTE } from "../lib/user-admin-names.ts";
@@ -96,7 +96,7 @@ function ApprovalRow({ user }: { readonly user: AdminUser }): ReactElement {
   return (
     <ListRow
       title={user.handle}
-      subtitle={`Requested ${stampWhen(timeLib, user.createdAt)}`}
+      subtitle={leadStamp(REQUESTED_STAMP_LEAD, timeLib, user.createdAt)}
       actions={
         <>
           <Badge tone="warning" variant="solid">

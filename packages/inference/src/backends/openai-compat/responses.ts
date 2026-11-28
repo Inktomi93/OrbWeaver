@@ -26,6 +26,7 @@ import { requireStructuredPlan, structuredChatResult } from "#structured";
 import { forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
+import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
@@ -202,6 +203,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   };
 
   // The idle window is PER ATTEMPT (a pre-commit retry redials): the same discipline as `chat.ts`.
+  const live = createLiveEvents(req.onEvent, deps.now);
   const streamOnce = async (markCommitted: () => void): Promise<StreamDrain> => {
     const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
     const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined);
@@ -216,6 +218,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     try {
       const { stream, response } = await model.doStream({ ...baseOptions, prompt: plan.prompt, abortSignal: idle.signal });
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
+      live.onResponse();
       return await drainStream(stream, {
         label,
         // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
@@ -242,6 +245,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     signal: req.signal,
     now: deps.now,
     random: deps.random,
+    onRetry: live.onRetry,
     ...(deps.addSpanEvent !== undefined ? { addSpanEvent: deps.addSpanEvent } : {}),
   }).catch((err: unknown): never => {
     throw classify(err);
@@ -293,8 +297,5 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     turn,
     cache: { breakpointsPlaced: 0, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
   });
-  for (const event of turn.events) {
-    req.onEvent?.(event);
-  }
-  return turn;
+  return live.settle(turn);
 }

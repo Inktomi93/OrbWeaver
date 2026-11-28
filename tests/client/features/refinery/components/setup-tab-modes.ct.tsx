@@ -3,12 +3,12 @@
 // @subject packages/client/src/features/refinery/components/context-tabs.tsx
 // @subject packages/client/src/features/refinery/components/refinery-context-tabs.tsx
 
-import { DEFAULT_REFINERY_STAGE_CONFIG, REFINERY_ANALYZE_MODES, REFINERY_REWRITE_MODES } from "@orb/contracts/refinery";
+import { DEFAULT_REFINERY_STAGE_CONFIG, REFINERY_ANALYZE_MODES, REFINERY_REWRITE_MODES, REFINERY_SCORE_MODES } from "@orb/contracts/refinery";
 import type { CharacterId, RefinerySessionId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { SETUP_ANALYZE_CUSTOM_TEXT, SETUP_MODE_ROWS } from "#client/features/refinery/lib/stage-mode-names.ts";
+import { SCORE_MODE_LABELS, SETUP_CUSTOM_SCHEMA_TEXT, SETUP_MODE_ROWS } from "#client/features/refinery/lib/stage-mode-names.ts";
 import { REFINERY_VERDICTS } from "#contracts/refinery/core.ts";
 import type { SetupTabStory } from "./_setup-tab-stories.tsx";
 
@@ -60,6 +60,22 @@ test("every rewrite mode and every analyze mode can be picked, and the pick reac
   }
 });
 
+for (const mode of REFINERY_SCORE_MODES) {
+  test(`a session scoring in ${mode} mode reads its score mode in the labelled words`, async ({ mount, page }) => {
+    await using root = await createCorpusHarness();
+    const caller = await root.internalCallerFor(root.ownerId);
+    const { characterId, sessionId } = await openSession(root);
+    const config = (await caller.refinery.getSession({ sessionId })).stageConfig;
+    await caller.refinery.updateSession({ sessionId, patch: { stageConfig: { ...config, score: { kind: "fixed", mode } } } });
+    await routeTrpc(page, serveCorpusProcedures(caller, READS));
+    await mount<typeof SetupTabStory>(STORY, { characterId, sessionId });
+
+    // The row's value is the line under its kicker, so the pair's own box holds exactly the two.
+    const row = page.getByText(SETUP_MODE_ROWS.score, { exact: true }).locator("..");
+    await expect(row.getByText(SCORE_MODE_LABELS[mode], { exact: true })).toBeVisible();
+  });
+}
+
 test("an analyze stage on a saved schema reads that it has no mode and offers no picker", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
@@ -70,7 +86,7 @@ test("an analyze stage on a saved schema reads that it has no mode and offers no
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof SetupTabStory>(STORY, { characterId, sessionId });
 
-  await expect(page.getByText(SETUP_ANALYZE_CUSTOM_TEXT, { exact: true })).toBeVisible();
+  await expect(page.getByText(SETUP_CUSTOM_SCHEMA_TEXT, { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: SETUP_MODE_ROWS.analyze, exact: true })).toHaveCount(0);
   // Positive control: the stage that still runs a built-in mode offers its picker.
   await expect(page.getByRole("combobox", { name: SETUP_MODE_ROWS.rewrite, exact: true })).toBeVisible();

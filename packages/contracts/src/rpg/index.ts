@@ -36,6 +36,7 @@ export {
   RPG_WEATHER_TYPES,
   rpgClockTimeSchema,
   rpgWeatherSchema,
+  rpgWeatherTemperatureText,
   rpgWeatherText,
   TIME_OF_DAY,
   TIME_OF_DAY_HOURS,

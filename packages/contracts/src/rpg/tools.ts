@@ -15,7 +15,7 @@
 
 import { PROTO_KEY } from "@orb/kit/objects";
 import { z } from "zod";
-import { rpgWeatherLabelSchema, rpgWeatherTypeSchema, TIME_OF_DAY } from "./ambient.ts";
+import { rpgWeatherLabelSchema, rpgWeatherTemperatureSchema, rpgWeatherTypeSchema, rpgWeatherVisibilitySchema, TIME_OF_DAY } from "./ambient.ts";
 import type { RpgJournalType } from "./enums.ts";
 import { rpgJournalTypeSchema, rpgRelationshipKindSchema } from "./enums.ts";
 import { RPG_PLOT_ACTS_MAX } from "./snapshot.ts";
@@ -91,13 +91,15 @@ const relationshipUpsertSchema = z
 // is one of the eight states the panel's Waystone paints (an enum the token-level grammar binds under an
 // enforcing backend), so the model cannot emit "a light drizzle turning to sleet" and have it
 // degrade silently at the render; `label` carries exactly that phrasing as the DISPLAYED text. Authored
-// strict-style within the object (type required, D109-6); `label` optional-omit — omission is plausible when
-// the type already says it ("clear" needs no gloss). The whole `weather` field is optional on the patch
-// (MA-4: omit = keep the current sky).
+// strict-style within the object (type required, D109-6); `label`, `temperatureC` and `visibility` are
+// optional-omit — omission is plausible when the story states none of them, and the applier stores an omitted one
+// as its empty value. The whole `weather` field is optional on the patch (MA-4: omit = keep the current sky).
 const weatherUpsertSchema = z
   .object({
     type: rpgWeatherTypeSchema,
     label: rpgWeatherLabelSchema.optional(),
+    temperatureC: rpgWeatherTemperatureSchema.optional(),
+    visibility: rpgWeatherVisibilitySchema.optional(),
   })
   .strip();
 

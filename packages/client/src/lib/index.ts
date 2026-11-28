@@ -28,6 +28,7 @@ export { cacheTokensLabel } from "./cache-tokens-label.ts";
 export { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportPartialLine, cardImportRefusalLine } from "./card-import-copy.ts";
 export type { ScreenTitle } from "./census-title.ts";
 export { censusSuffix, censusTitle } from "./census-title.ts";
+export { CHARACTER_FACET_LABELS } from "./character-facet-labels.ts";
 export {
   BLANK_CHAT_NAME,
   CHARACTER_NEW_CHAT_NAME,
@@ -259,7 +260,6 @@ export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
 export {} from "./log-clock.ts";
 export {
-  MACRO_CARD_FIELD_LABELS,
   MACRO_DIAGNOSTIC_SLOT,
   MACRO_SEVERITY_WORDS,
   macroDiagnosticLabel,
@@ -398,7 +398,20 @@ export type { SessionDocumentHost } from "./session-document-host.ts";
 export { bindSessionDocumentHost, leaseSessionDocumentHost, sessionDocument } from "./session-document-host.ts";
 export { settingGloss } from "./setting-gloss.ts";
 export { settingsValueAtPath, settingsValueDiffers } from "./settings-path.ts";
-export { createdStamp, editedStamp, savedStamp, stampWhen, wasEditedAfterCreate } from "./stamp-copy.ts";
+export type { StampClock } from "./stamp-copy.ts";
+export {
+  createdStamp,
+  editedStamp,
+  LAST_ACTIVE_STAMP_LEAD,
+  LAST_SEEN_STAMP_LEAD,
+  leadStamp,
+  REQUESTED_STAMP_LEAD,
+  REVOKED_STAMP_LEAD,
+  savedStamp,
+  stampWhen,
+  UPDATED_STAMP_LEAD,
+  wasEditedAfterCreate,
+} from "./stamp-copy.ts";
 export { isStorageRefusal } from "./storage-refusal.ts";
 export type { UnreadableConfigCopy } from "./stored-config-unreadable-copy.ts";
 export { PRESET_UNREADABLE_COPY, PRESET_UNREADABLE_ROW_MARKER, SETTINGS_UNREADABLE_COPY, unreadableConfigCause } from "./stored-config-unreadable-copy.ts";
@@ -438,6 +451,7 @@ export {
   trpcErrorReason,
 } from "./trpc-error-reason.ts";
 export { isSilencedTurnAbort, turnAbortNotice, turnMutationToast, turnRoomStateCopy } from "./turn-abort-notice.ts";
+export { SEND_CHECK_FAILED_COPY } from "./turn-refusal-copy.ts";
 export { oversizeUploadMessage } from "./upload-cap-check.ts";
 export { attachmentRefusalSentence, uploadRefusalClause } from "./upload-refusal-copy.ts";
 export { withoutUrlSearchParam } from "./url-search.ts";

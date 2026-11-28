@@ -8,6 +8,7 @@ import type { MacroSuggestion } from "@orb/ui/macro-textarea";
 import { MacroTextarea } from "@orb/ui/macro-textarea";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { useDeferredValue } from "react";
 import { macroFieldHelper, macroFieldInvalid } from "./macro-field-helper.tsx";
 import { macroTokenCountLine } from "./macro-field-names.ts";
 import type { BoundFieldShellProps } from "./use-bound-field.ts";
@@ -35,6 +36,8 @@ export interface MacroFieldProps extends BoundFieldShellProps {
 export function MacroField(props: MacroFieldProps): ReactElement {
   const { minHeight } = props;
   const { field, fieldProps } = useBoundField<string>(props);
+  // The engine runs on the settled text, so a keystroke paints before its diagnostics are worked out.
+  const settled = useDeferredValue(field.state.value);
   return (
     <Field {...fieldProps}>
       <MacroTextarea
@@ -46,7 +49,7 @@ export function MacroField(props: MacroFieldProps): ReactElement {
         suggestions={props.suggestions}
         disabled={props.disabled ?? false}
         helper={macroFieldHelper(
-          field.state.value,
+          settled,
           props.suggestions,
           props.showTokenCount === true ? (
             <Text as="span" flow="block" textAlign="end" ink="muted" voice="datum">
@@ -54,7 +57,7 @@ export function MacroField(props: MacroFieldProps): ReactElement {
             </Text>
           ) : undefined,
         )}
-        invalid={macroFieldInvalid(field.state.value, props.suggestions)}
+        invalid={macroFieldInvalid(settled, props.suggestions)}
         // A GHOST IS WHAT AN EMPTY FIELD SHOWS (side-eye F-3's second half). The browser never paints a
         // placeholder over a non-empty value, but the ATTRIBUTE stays in the a11y tree — so a template
         // field whose stored value happens to equal its own factory default carried the identical

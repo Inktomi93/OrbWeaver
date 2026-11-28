@@ -19,3 +19,7 @@ export const TURN_HOST_UNAVAILABLE_COPY = `${HOST_UNAVAILABLE_COPY} Nothing was 
  *  host's, so a member is told neither of it nor of a fix only the host can make. The host's own words are
  *  `REVOKED_KEY_COPY`'s. */
 export const HOST_KEY_REVOKED_COPY = "The host's chat connection can't be used right now. Ask them to check it before sending.";
+
+/** The room's send-availability read failed, so nobody knows whether the next reply can run. Send stays enabled: only a
+ *  resolved refusal holds it. */
+export const SEND_CHECK_FAILED_COPY = "Next reply: we couldn't check whether this room can reply.";
