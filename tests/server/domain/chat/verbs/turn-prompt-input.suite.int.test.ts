@@ -112,14 +112,13 @@ test.for([
 
 test.for([
   { title: "a public guided response renders its default instruction and authored input on the native wire", guided: true },
-  { title: "an unsteered public send has no guided response template on the native wire", guided: false },
+  { title: "an unsteered public generate has no guided response template on the native wire", guided: false },
 ])("$title", async (scene) => {
   await using h = await textRoom(["A complete answer."]);
   const { outcome, bodies: inputs } = await wireOf(h, () =>
-    h.root.services.chat.send({
+    h.root.services.chat.generate({
       principal: h.owner,
       chatId: h.chatId,
-      content: "hi",
       ...(scene.guided ? { guided: { action: "response", input: "be dramatic" } } : {}),
     }),
   );
