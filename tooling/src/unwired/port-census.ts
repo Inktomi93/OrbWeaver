@@ -1,6 +1,6 @@
 // `pnpm unwired ports`: each hand-restated port member planned against its chain's one owner, each cross-domain import
 // (its shape moves to packages/contracts, Core-0 §4) and each type a door forgot to export. Only a flow, a type
-// reference or an alias makes two shapes one concept; every target lands in the cluster of its concept's owner.
+// reference, an alias or a heritage clause makes two shapes one concept; every target lands in the cluster of its concept's owner.
 // A flow is followed into element types, call signatures, JSX props forwarded whole, and a generic parameter's bound
 // when the value has the bound's own shape. Of two linked copies, one in a lower tier owns the shape, and a pair
 // neither file may import under a dependency-cruiser rule is a ruled restatement.
@@ -82,7 +82,7 @@ export interface PortCensus {
 
 // --- Concept links -----------------------------------------------------------------------------------------
 
-// Union-find over census keys: two keys share a root when a real flow, a type reference or an alias joins them.
+// Union-find over census keys: two keys share a root when a real flow, a type reference, an alias or a heritage clause joins them.
 class Links {
   readonly #parent = new Map<string, string>();
 
@@ -336,6 +336,14 @@ function linkAlias({ root, checker, sources, links }: LinkContext, alias: ts.Typ
   }
 }
 
+// `interface B extends A` names A as B's base: one concept, however many members B adds.
+function linkHeritage({ root, checker, links }: LinkContext, declaration: ts.InterfaceDeclaration): void {
+  const key = declarationKey(root, declaration);
+  for (const base of (declaration.heritageClauses ?? []).flatMap((clause) => clause.types)) {
+    links.join(key, namedKey(root, checker.getTypeAtLocation(base)));
+  }
+}
+
 // The props member a JSX attribute value forwards: `a={a}` from a destructured prop, or `a={props.a}`.
 function forwardedProp(checker: ts.TypeChecker, value: ts.Expression): ts.Declaration | undefined {
   const bare = ts.isParenthesizedExpression(value) ? value.expression : value;
@@ -468,6 +476,9 @@ function collectFlows(root: string, program: ts.Program, source: ts.SourceFile, 
     }
     if (ts.isTypeAliasDeclaration(node) && node.typeParameters === undefined) {
       linkAlias(context, node);
+    }
+    if (ts.isInterfaceDeclaration(node)) {
+      linkHeritage(context, node);
     }
     if (ts.isPropertySignature(node)) {
       recordTypedBy(root, checker, node, into.typedBy);
@@ -954,7 +965,7 @@ function forgottenNote(entry: ForgottenExport, { copies, keys, kind, owned }: Ju
     .join("; ");
 }
 
-// A copy counts as the same concept only when a flow, a type reference or an alias links it to the declaration;
+// A copy counts as the same concept only when a flow, a type reference, an alias or a heritage clause links it to the declaration;
 // a copy that matches only by printed shape goes to review, never into a contracts move.
 function forgottenTargets(found: Iterable<ForgottenExport>, judgments: Judgments): PlannedTarget[] {
   return [...found].map((entry): PlannedTarget => {

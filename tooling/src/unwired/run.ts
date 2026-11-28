@@ -124,7 +124,7 @@ const DEFAULT_HEAD = "HEAD";
 /** What the ports census cannot see, written into its report and printed with every run. */
 const PORT_LIMITS: readonly string[] = [
   "A value is followed only through a member, a forwarding lambda, a spread and a destructured member; a port member fed through a let hop is invisible, as the orb/derived-port-member rule's limit test holds.",
-  "Two shapes are one concept only through a flow, a type reference or an alias; a look-alike with no flow is a review target until the distinct-lookalikes list judges it.",
+  "Two shapes are one concept only through a flow, a type reference, an alias or a heritage clause; a look-alike with no flow is a review target until the distinct-lookalikes list judges it.",
   "A whole restated type with no port member is the shapes scan's row, not a ports target.",
   "A port reached only through a string-addressed registry, a JSON or scenario file, or from outside the tree is not a flow.",
 ];
