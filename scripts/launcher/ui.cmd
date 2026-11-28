@@ -1,7 +1,7 @@
 @echo off
 rem Shared look for start.cmd, update.cmd and install.cmd: `call scripts\launcher\ui.cmd :init` once, then
-rem `call ...\ui.cmd :banner "subtitle"`, `:step`, `:ok`, `:fail`, `:note`. No setlocal, so :init's colors and
-rem :port's ORB_PORT land in the caller's environment.
+rem `call ...\ui.cmd :banner "subtitle"`, `:step`, `:ok`, `:fail`, `:note`, `:port`, `:probe` and `:deps`. No
+rem setlocal, so :init's colors and :port's ORB_PORT land in the caller's environment.
 goto %~1
 
 :init
@@ -50,6 +50,38 @@ rem Sets ORB_PORT: PORT from .env in the current folder, else the default.
 set "ORB_PORT=8788"
 if exist .env for /f "usebackq tokens=1,* delims==" %%a in (".env") do if /i "%%a"=="PORT" set "ORB_PORT=%%b"
 exit /b 0
+
+rem Installs what the server runs, from the checkout root. A tagged release ships its prebuilt client bundle, so it
+rem needs production dependencies only. Any other checkout, or a release with no bundle to download, installs the
+rem build tools as well, and the first start builds the client. tooling\src\stack\lib\client-bundle.ts owns the layout.
+:deps
+call :fetchbundle
+if errorlevel 1 goto :depsfull
+call pnpm install --frozen-lockfile --prod
+exit /b
+:depsfull
+echo No prebuilt client bundle for this checkout, so the build tools are installed too.
+call pnpm install --frozen-lockfile
+exit /b
+
+:fetchbundle
+set "ORB_ASSET_FILE=scripts\launcher\client-bundle-asset.txt"
+if not exist "%ORB_ASSET_FILE%" exit /b 1
+for /f "usebackq delims=" %%a in ("%ORB_ASSET_FILE%") do set "ORB_ASSET=%%a"
+set "ORB_TAG="
+for /f %%t in ('git describe --tags --exact-match --match "v[0-9]*" HEAD 2^>nul') do set "ORB_TAG=%%t"
+if not defined ORB_TAG exit /b 1
+for /f %%u in ('git remote get-url origin') do set "ORB_BASE=%%u"
+if /i "%ORB_BASE:~-4%"==".git" set "ORB_BASE=%ORB_BASE:~0,-4%"
+set "ORB_ARCHIVE=%TEMP%\orbweaver-client-bundle.tar.gz"
+curl.exe -fsL "%ORB_BASE%/releases/download/%ORB_TAG%/%ORB_ASSET%" -o "%ORB_ARCHIVE%" || exit /b 1
+rem The previous bundle goes first: its hashed file names would otherwise pile up with every update.
+if exist packages\client\dist rmdir /s /q packages\client\dist
+if exist packages\showcase-plugins\dist rmdir /s /q packages\showcase-plugins\dist
+tar.exe -xzf "%ORB_ARCHIVE%"
+set "ORB_TAR=%errorlevel%"
+del /q "%ORB_ARCHIVE%"
+exit /b %ORB_TAR%
 
 rem Sets ORB_UP=1 when anything answers on the port: /healthz answers 503 while the server drains.
 :probe

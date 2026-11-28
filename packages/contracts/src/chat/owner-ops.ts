@@ -180,6 +180,8 @@ export type ChatLivePublish =
 export interface TurnRetrievalEvents {
   readonly onRerankUnavailable: () => void;
   readonly onIndexUnavailable: () => void;
+  /** A built-in model the retrieval needs is downloading; the retrieval still waits for it. */
+  readonly onModelDownloading?: (() => void) | undefined;
 }
 
 /** Register a prompt transform; idempotent by id, so a re-register replaces the prior one. */

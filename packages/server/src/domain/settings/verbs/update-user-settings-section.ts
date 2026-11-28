@@ -42,6 +42,9 @@ export function createUpdateUserSettingsSection(ctx: SettingsContext): SettingsS
         at,
       );
       ctx.emitUserEvent(ownerId, { type: "settingsChanged" });
+      if (!current.memory.enabled && nextConfig.memory.enabled) {
+        ctx.onMemoryTurnedOn(ownerId);
+      }
       return readUserSettings(ctx.db, ownerId);
     });
   };

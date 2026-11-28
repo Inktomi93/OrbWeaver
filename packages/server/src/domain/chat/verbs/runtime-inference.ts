@@ -102,7 +102,9 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
     resolveSpeakerReranker: async (funderUserId, signal): ReturnType<ChatInferenceOps["resolveSpeakerReranker"]> => {
       const roles = await deps.roleClientsFor(funderUserId);
       const view = await roles.resolved("rerank", signal);
-      if (view === null) {
+      // A reranker on its first download would hold the turn for it, so the pick degrades now, the download carries
+      // on, and the next turn ranks with the ready model.
+      if (view === null || (await deps.speakerRerankerDownloading(funderUserId, signal))) {
         return null;
       }
       const capability = view.capability.kind === "rerank" ? view.capability.rerank : RERANK_FLOOR;

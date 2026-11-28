@@ -30,6 +30,9 @@ export const CORPUS_DISTILLED_CATALOG_NAME = "Distilled catalog";
 export const CORPUS_MODE_NAME = "Corpus mode";
 export const CORPUS_SEARCH_NAME = "Search your corpus";
 
+/** What a search prints while its built-in model downloads on first use; the search asks again on its own. */
+export const CORPUS_MODEL_DOWNLOADING_TEXT = "Downloading the search model. Search runs when it finishes.";
+
 /** What a meaning-search target prints when it answers nothing. */
 export const CORPUS_NO_RESULT_TEXT = "No result in this preview.";
 

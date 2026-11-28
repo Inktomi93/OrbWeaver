@@ -18,9 +18,12 @@ export function createChatMemorySearchOps(deps: ChatMemorySearchDeps): ChatMemor
       if (hostUserId === null) {
         return [];
       }
-      const onRerankUnavailable = events?.onRerankUnavailable;
       const hits = await deps.withRetrievalDegrade(
-        async () => await deps.digests({ ...query, ownerId: hostUserId }, onRerankUnavailable === undefined ? undefined : { onRerankUnavailable }),
+        async () =>
+          await deps.digests(
+            { ...query, ownerId: hostUserId },
+            events === undefined ? undefined : { onRerankUnavailable: events.onRerankUnavailable, onModelDownloading: events.onModelDownloading },
+          ),
         { empty: [], onIndexUnavailable: events?.onIndexUnavailable },
       );
       return hits.map((h) => ({ blockKey: h.blockKey, score: h.score, relevance: h.relevance }));

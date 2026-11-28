@@ -59,7 +59,7 @@ import {
 import type { PresetAssemblyContext, PresetService } from "#domain/preset";
 import { createPresetService, createResolvePresetUsage } from "#domain/preset";
 import { listGmPresetChatIds } from "#domain/rpg";
-import type { FieldIndexCache, SearchService } from "#domain/search";
+import type { FieldIndexCache, SearchModelReadiness, SearchService } from "#domain/search";
 import { createDigestSources, createSearchService } from "#domain/search";
 import type { SettingsService } from "#domain/settings";
 import { createResolveUserProse } from "#domain/settings";
@@ -95,6 +95,7 @@ export interface SearchDiscoveryComposeDeps {
    *  (vector tasks are owner-scoped, §7.5) and the workload's acting user for the summarize passes. */
   readonly roleClientsFor: (funderUserId: UserId) => Promise<RoleClientsWithSignal>;
   readonly resolveEmbeddingConnection: ResolveEmbeddingConnection;
+  readonly searchModelReadiness: SearchModelReadiness;
   readonly withStableEmbeddingBinding: EmbeddingsAssemblyContext["withStableEmbeddingBinding"];
   readonly eventBus: PubSub<DomainEvent>;
   readonly attachCardTagByName: TagService["attachCardTagByName"];
@@ -299,6 +300,7 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     db,
     roleClientsFor,
     resolveEmbeddingConnection: deps.resolveEmbeddingConnection,
+    searchModelReadiness: deps.searchModelReadiness,
     now,
     resolveActiveDocumentIds: (scope) => resolveActiveDocumentIds(db, scope, deps.isAccountEnabled),
     resolveActiveDocumentScope: (scope) => resolveActiveDocumentScope(db, scope, deps.isAccountEnabled),

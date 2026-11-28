@@ -122,6 +122,18 @@ async function rerankOrKeep<T extends { readonly id: string; readonly sourceText
   }
 }
 
+/** Whether a built-in model this recall runs on is still downloading: the encoder, then the reranker mixC adds. */
+async function modelDownloading(
+  ctx: SearchContext,
+  params: Pick<DigestsParams, "ownerId" | "mode" | "signal">,
+  encoder: Parameters<SearchContext["searchModelReadiness"]["encoder"]>[0],
+): Promise<boolean> {
+  if ((await ctx.searchModelReadiness.encoder(encoder)) === "downloading") {
+    return true;
+  }
+  return params.mode === "mixC" && (await ctx.searchModelReadiness.reranker({ ownerId: params.ownerId, signal: params.signal })) === "downloading";
+}
+
 export function createDigests(ctx: SearchContext): SearchService["digests"] {
   return async (params: DigestsParams, events?: DigestSearchEvents): Promise<DigestSearchHit[]> => {
     if (params.candidates !== undefined && params.candidates.length === 0) {
@@ -134,6 +146,11 @@ export function createDigests(ctx: SearchContext): SearchService["digests"] {
 
     const rc = await ctx.roleClientsFor(params.ownerId);
     return await withActiveQuerySpace(ctx, { ownerId: params.ownerId, task: "embed", signal: params.signal }, async (space) => {
+      // A recall waits out a download rather than dropping memory from the turn; it says so first, so the person
+      // waiting on the reply sees why.
+      if (events?.onModelDownloading !== undefined && (await modelDownloading(ctx, params, space.connection))) {
+        events.onModelDownloading();
+      }
       const embedded = await embedQuery(space.connection, text, ctx.logger, params.signal);
       const queryVector = embedded.vectors[0];
       if (queryVector === null || queryVector === undefined) {

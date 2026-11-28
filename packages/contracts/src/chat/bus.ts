@@ -342,8 +342,9 @@ export type TurnAbortReason = (typeof TURN_ABORT_REASONS)[number];
 //  `"recalling"` is stamped the instant recall begins for a turn (memory on) — the embed → cosine → CSLS →
 //  optional rerank window that runs BEFORE the provider streams, so it doubles as the "is my request hanging?"
 //  tell; `"recalled"` carries the surfaced count once that window closes. Memory OFF emits neither (the icon
-//  stays idle — an absent event, never a lying "recalled 0"). One vocabulary; each event arm pairs its phase with the count witness.
-const MEMORY_RECALL_PHASES = ["recalling", "recalled"] as const;
+//  stays idle — an absent event, never a lying "recalled 0"). `"downloading"` replaces `"recalling"` while recall waits
+//  out the first download of a built-in model it runs on. One vocabulary; each event arm pairs its phase with the count witness.
+const MEMORY_RECALL_PHASES = ["recalling", "downloading", "recalled"] as const;
 export type MemoryRecallPhase = (typeof MEMORY_RECALL_PHASES)[number];
 
 // What the pending row says the provider is doing before the first token (the `providerWait` bus member). `"waiting"`
@@ -663,6 +664,7 @@ export type ChatBusEvent =
   // stale "recalling" from a prior subscription would be a lie, and there is nothing to persist.
   // `count` is null on `"recalling"` (not known yet) and the surfaced block count on `"recalled"`.
   | { type: "memoryRecall"; chatId: ChatId; phase: "recalling"; count: null }
+  | { type: "memoryRecall"; chatId: ChatId; phase: "downloading"; count: null }
   | { type: "memoryRecall"; chatId: ChatId; phase: "recalled"; count: number }
   // ── The provider's FIRST-TOKEN WAIT (the pending row's live feed) ──────────────
   // A turn's request reached the provider and nothing has come back past a short delay: the pending row says the

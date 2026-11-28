@@ -32,7 +32,7 @@ Every structural choice here exists because of that fact, not in spite of it.
 
 Docs and comments are written for an agent, not a person — optimized for token budget, retrieval, and
 drift-resistance. Code + types are the source of truth; prose carries only the irreducible cross-cutting
-WHY; a wrong doc is worse than none; built code has no prose doc — the code **is** the doc. The rules:
+WHY; a wrong doc is worse than none; built code has no prose doc — the code **is** the doc — except a README for a reader outside the code: an author-facing package, the test kit, or a boundary the code cannot show, such as `packages/server/src/infra/plugin-host/README.md`. The rules:
 [`writing.md`](../.claude/rules/writing.md) for docs and [`comments.md`](../.claude/rules/comments.md) for code comments.
 
 ## The north star

@@ -157,6 +157,12 @@ function readGitCommit(root: string): string | null {
   return location === null ? null : resolveCommit(readGitRefFiles(location));
 }
 
+/** The commit the checkout at `root` is on, or `UNKNOWN_COMMIT`. `pnpm start` matches a prebuilt client bundle's stamp
+ *  against it, so the launcher and the boot identity read one derivation. */
+export function readCheckoutCommit(root: string): string {
+  return readGitCommit(root) ?? UNKNOWN_COMMIT;
+}
+
 /** The checkout's release channel: `stable` when the tag for `version` names `commit`. A missing version, a
  *  missing commit or a missing `.git` is `main` — a build that cannot prove it is the release is not one. */
 function readReleaseChannel(root: string, version: string | null, commit: string | null): ReleaseChannel {

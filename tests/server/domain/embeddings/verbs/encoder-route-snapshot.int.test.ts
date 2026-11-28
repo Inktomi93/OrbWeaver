@@ -99,7 +99,8 @@ test("a shipped avatar stored on the local-light image encoder takes its package
       return Promise.resolve(images.map(() => plan.take()));
     },
     embedClipTexts: unscripted,
-    preload: unscripted,
+    // Each model call waits for its load first; this scripted edge has nothing to load.
+    preload: () => Promise.resolve(),
     loadFailed: () => false,
   };
   await using root = await createServerHarness({ localLightCache });

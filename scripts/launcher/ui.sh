@@ -1,5 +1,5 @@
-# Shared look for start.sh and update.sh: the banner, status lines, a spinner for slow steps, and the health probe.
-# install.sh carries its own copy because it runs from `curl | bash` before this file exists.
+# Shared by start.sh and update.sh: the banner, status lines, a spinner for slow steps, the health probe, and the
+# dependency install. install.sh carries its own copy because it runs from `curl | bash` before this file exists.
 # shellcheck shell=bash
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
@@ -60,6 +60,35 @@ orb_port() {
   local port=""
   [ -f .env ] && port=$(sed -n 's/^PORT=\([0-9][0-9]*\).*/\1/p' .env | tail -n 1)
   printf '%s' "${port:-8788}"
+}
+
+# Install what the server runs. A tagged release ships its prebuilt client bundle, so it needs production
+# dependencies only. Any other checkout, or a release with no bundle to download, installs the build tools as
+# well, and the first start builds the client. tooling/src/stack/lib/client-bundle.ts owns the bundle's layout.
+orb_install_deps() {
+  if orb_fetch_bundle; then
+    pnpm install --frozen-lockfile --prod
+  else
+    echo "No prebuilt client bundle for this checkout, so the build tools are installed too."
+    pnpm install --frozen-lockfile
+  fi
+}
+
+orb_fetch_bundle() {
+  local asset_file=scripts/launcher/client-bundle-asset.txt asset tag base archive
+  [ -f "$asset_file" ] || return 1
+  asset=$(cat "$asset_file")
+  tag=$(git describe --tags --exact-match --match 'v[0-9]*' HEAD 2> /dev/null) || return 1
+  base=$(git remote get-url origin) || return 1
+  archive=$(mktemp "${TMPDIR:-/tmp}/orbweaver-bundle.XXXXXX")
+  if ! curl -fsL "${base%.git}/releases/download/$tag/$asset" -o "$archive"; then
+    rm -f "$archive"
+    return 1
+  fi
+  # The previous bundle goes first: its hashed file names would otherwise pile up with every update.
+  rm -rf packages/client/dist packages/showcase-plugins/dist
+  tar -xzf "$archive" || { rm -f "$archive"; return 1; }
+  rm -f "$archive"
 }
 
 # Any HTTP answer means a server holds the port: /healthz answers 503 while it drains or is degraded.

@@ -328,6 +328,7 @@ async function retrieve(
       indexUnavailable = true;
       episode?.reportIndexUnavailable();
     },
+    onModelDownloading: () => ctx.emitRecallPhase?.({ type: "memoryRecall", chatId: query.scope.chat, phase: "downloading", count: null }),
   });
   return { hits, indexUnavailable };
 }

@@ -7,8 +7,38 @@ cd "$(dirname "$0")"
 # shellcheck source=scripts/launcher/ui.sh
 . scripts/launcher/ui.sh
 
-# The pull below can replace this file while it runs, and bash reads a script as it goes: the whole body is a
-# function so it is parsed before anything runs.
+# The fast-forward below can replace this file while it runs, and bash reads a script as it goes: the whole body
+# is functions, so it is parsed before anything runs.
+
+# install.sh clones with --depth 1. A plain fetch into that shallow clone downloads every commit the release ever
+# merged, so a shallow checkout fetches only the commits newer than its own, which still reach it and keep the
+# fast-forward possible. Tags do not follow a shallow fetch, so the tags naming the new tip are fetched by name:
+# the server reads its release channel from that tag.
+fetch_release() {
+  local branch="$1" tip tags sha ref
+  if [ "$(git rev-parse --is-shallow-repository)" != true ]; then
+    git fetch --quiet origin "$branch"
+    return
+  fi
+  git fetch --quiet --shallow-since="$(git log -1 --format=%cI HEAD)" origin "$branch" || return 1
+  tip=$(git rev-parse "origin/$branch")
+  tags=$(git ls-remote --tags --refs origin 'v[0-9]*') || return 1
+  while read -r sha ref; do
+    if [ "$sha" = "$tip" ]; then
+      git fetch --quiet --no-tags origin "+$ref:$ref" || return 1
+    fi
+  done <<< "$tags"
+}
+
+# A plain `git pull` would fetch again without the shallow bound above.
+fast_forward() {
+  local branch="$1"
+  git merge --ff-only --quiet "origin/$branch" && return 0
+  # The date bound can miss a commit dated before this checkout's own; the whole history always connects.
+  [ "$(git rev-parse --is-shallow-repository)" = true ] || return 1
+  git fetch --quiet --unshallow origin "$branch" && git merge --ff-only --quiet "origin/$branch"
+}
+
 main() {
   local start_after=1 updated docker_install before branch port
   [ "${1:-}" = "--no-start" ] && start_after=0
@@ -28,7 +58,7 @@ main() {
 
   before=$(git rev-parse --short HEAD)
   branch=$(git rev-parse --abbrev-ref HEAD)
-  orb_spin "Fetching $branch" git fetch --quiet origin "$branch"
+  orb_spin "Fetching $branch" fetch_release "$branch"
   if [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$branch")" ]; then
     orb_ok "Already up to date ($(git describe --tags --match 'v[0-9]*' --always))."
     updated=0
@@ -42,7 +72,7 @@ main() {
   fi
 
   if [ "$docker_install" = 1 ]; then
-    [ "$updated" = 1 ] && orb_spin "Pulling the new compose file" git pull --ff-only --quiet
+    [ "$updated" = 1 ] && orb_spin "Pulling the new compose file" fast_forward "$branch"
     # compose sends SIGTERM and waits for the drain (stop_grace_period) before it recreates the container.
     if [ "$(docker compose ps --format '{{.Image}}' orbweaver 2> /dev/null)" = "orbweaver:local" ]; then
       # Built from this checkout with the build overlay: rebuild rather than switch to the published image.
@@ -63,8 +93,8 @@ main() {
       while orb_running "$port"; do sleep 1; done
       orb_ok "Stopped cleanly."
     fi
-    orb_spin "Updating $before → $(git rev-parse --short "origin/$branch")" git pull --ff-only --quiet
-    orb_spin "Installing dependencies" pnpm install --frozen-lockfile
+    orb_spin "Updating $before → $(git rev-parse --short "origin/$branch")" fast_forward "$branch"
+    orb_spin "Installing dependencies" orb_install_deps
     orb_ok "Updated to $(git describe --tags --match 'v[0-9]*' --always)."
   fi
 

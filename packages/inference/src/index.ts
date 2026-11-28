@@ -458,6 +458,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     agentSdk: { cancel: built.cancel, settle: built.settle },
     localLight: {
       prefetch: built.localLight.prefetch,
+      readiness: built.localLight.readiness,
       embedSpace: built.localLight.embedSpace,
       close: built.localLight.close,
       settle: built.localLight.settle,
