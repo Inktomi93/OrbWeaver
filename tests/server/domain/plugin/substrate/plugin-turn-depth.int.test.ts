@@ -125,9 +125,11 @@ async function stampedRoom(): Promise<ChatRoot> {
   });
 }
 
-// The turns run at depths 0 through the cap, and the write each makes lands one deeper: the first two are inside the cap
-// and the last two are at or past it.
-const EXPECTED_OUTCOMES = [FIRED, FIRED, DEPTH_REFUSED, DEPTH_REFUSED].toSorted();
+// The turns run at depths 0 through the cap, and the write each makes lands one deeper: a write below the cap fires the
+// witness, and one at or past it is refused.
+const EXPECTED_OUTCOMES = Array.from({ length: AUTOMATION_DEPTH_HARD_CAP + 1 }, (_, turnDepth) =>
+  turnDepth + 1 < AUTOMATION_DEPTH_HARD_CAP ? FIRED : DEPTH_REFUSED,
+).toSorted();
 
 test("a plugin macro's library write stamps one deeper than the turn that resolved it, so the cascade stops at the cap", { tags: ["slow"] }, async () => {
   await using h = await stampedRoom();
@@ -141,7 +143,6 @@ test("a plugin macro's library write stamps one deeper than the turn that resolv
       content: `{{${pluginMacroName(MANIFEST.id, MACRO)}}}`,
     });
   });
-  expect(AUTOMATION_DEPTH_HARD_CAP).toBe(3);
   expect(outcomes.toSorted()).toEqual(EXPECTED_OUTCOMES);
 });
 

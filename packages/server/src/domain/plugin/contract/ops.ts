@@ -77,6 +77,9 @@ export interface PluginActivationScope {
   /** The activated plugin's row id; the plugin-macro plane attributes each macro to it. */
   readonly pluginId: PluginId;
   readonly slug: string;
+  /** The manifest's display name, DERIVED like the slug. It is the name a person is told when this plugin's transform
+   *  stops their turn. */
+  readonly displayName: string;
   readonly installer: Principal;
   /** The manifest's cascade opt-in (DERIVED from the re-validated manifest, fail-closed `false` when
    *  absent). The `subscribeEvent` registrar folds it onto the `PluginTriggerSubscriber` so ONE depth guard

@@ -1,7 +1,7 @@
 // Each activation keeps its own installer ceiling and disposable registration handles.
 
 import type { InvocationChat, PluginHandlerRef } from "@orb/contracts/plugin";
-import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_READ_CONTENT_MAX_CHARS, pluginToolWireName } from "@orb/contracts/plugin";
+import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_READ_CONTENT_MAX_CHARS, pluginToolWireName, pluginTransformId } from "@orb/contracts/plugin";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { createDetachedSupervision } from "#foundation/observability";
 import type { PluginRegistrarDeps, PluginRegistrarOps } from "../contract/registrar-ops.ts";
@@ -27,10 +27,11 @@ export function createPluginRegistrarOps(deps: PluginRegistrarDeps): PluginRegis
         resolveInstallerAuthority: (chatId) => deps.resolveChatAuthority(scope.installer, chatId),
       }),
     registerTransform: (reg, invoke, scope): ReturnType<PluginRegistrarOps["registerTransform"]> => {
-      const id = `plugin:${scope.slug}:${reg.name}:${pluginTransformSeq}`;
+      const id = pluginTransformId(scope.slug, reg.name, pluginTransformSeq);
       const transform = buildPluginPromptTransform(reg, {
         logger: deps.logger,
         id,
+        source: { name: scope.displayName, ownerId: scope.installer.userId },
         slug: scope.slug,
         order: PLUGIN_TRANSFORM_ORDER_BASE + pluginTransformSeq,
         isInstallerHost: async (chatId) => (await deps.resolveChatAuthority(scope.installer, chatId)).canWrite,

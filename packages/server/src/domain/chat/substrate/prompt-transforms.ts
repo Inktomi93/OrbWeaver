@@ -131,7 +131,7 @@ export function createPromptTransformRegistry(
       }
       if (result.kind === "abort") {
         getLog(logger).info({ chatId, transformId: transform.id, point }, "chat: prompt transform ABORTED the generation");
-        return { aborted: true, transformId: transform.id, reason: result.reason };
+        return { aborted: true, transformId: transform.id, source: transform.source, reason: result.reason };
       }
       // A throw or deadline overrun of a transform that logs its own failures is already on the log with its cause.
       if (!(transform.logsOwnFailures === true && result.cause !== "empty")) {

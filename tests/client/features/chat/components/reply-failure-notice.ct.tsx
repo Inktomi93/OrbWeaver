@@ -9,7 +9,9 @@ import {
   EMPTY_GENERATION_CAUSE,
   EMPTY_GENERATION_OP_CODE,
   PROMPT_TRANSFORM_ABORTED_OP_CODE,
+  PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS,
   PROVIDER_FAILURE_REASON_PREFIX,
+  promptTransformRefusalSentence,
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
 } from "@orb/contracts/chat";
 import type { ChatId, UserId } from "@orb/kit/ids";
@@ -274,10 +276,18 @@ test("a Generate reply the provider rate-limited says when the limit resets", as
 
 // A transform's refusal is produced by a plugin the browser harness cannot run, so these cases script the wire answer
 // the server's formatter gives it (`tests/server/domain/plugin/substrate/prompt-transform-abort.int.test.ts` drives the
-// real refusal): the client owes the sender the server's sentence, which names the transform and its reason.
-const TRANSFORM_REFUSAL = "prompt transform plugin:gatekeeper:halt:0 aborted this turn: the gate is shut";
+// real refusal): the client owes the sender the server's sentence, which names the plugin and carries its reason. The
+// words come from the refusal-copy home the server builds its message from.
+const TRANSFORM_SOURCE = "Gatekeeper";
+const TRANSFORM_REASON = "the gate is shut";
+const TRANSFORM_REFUSAL = promptTransformRefusalSentence(TRANSFORM_SOURCE, TRANSFORM_REASON);
 const transformRefusal = (): ReturnType<typeof trpcError> =>
-  trpcError({ code: "BAD_REQUEST", message: TRANSFORM_REFUSAL, reason: PROMPT_TRANSFORM_ABORTED_OP_CODE });
+  trpcError({
+    code: "BAD_REQUEST",
+    message: TRANSFORM_REFUSAL,
+    reason: PROMPT_TRANSFORM_ABORTED_OP_CODE,
+    detail: { [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.source]: TRANSFORM_SOURCE, [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.reason]: TRANSFORM_REASON },
+  });
 
 test("a send a prompt transform refused toasts the transform's own sentence, not a generic failure", async ({ mount, page }) => {
   const provider = failingProvider(REJECTED_KEY);

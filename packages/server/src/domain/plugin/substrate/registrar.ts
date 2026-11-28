@@ -7,7 +7,7 @@
 // ASSEMBLY (which references the automation DOMAIN's contract) stays at compose, the one cross-domain wiring seam.
 
 import type { TriggerFact } from "@orb/contracts/automation";
-import type { PromptTransform, PromptTransformOutcome } from "@orb/contracts/chat";
+import type { PromptTransform, PromptTransformOutcome, PromptTransformSource } from "@orb/contracts/chat";
 import { DEADLINE_ABORT_REASON } from "@orb/contracts/chat";
 import type { PluginHandlerRef, PluginTransformRegistration } from "@orb/contracts/plugin";
 import { pluginTransformAnswerSchema } from "@orb/contracts/plugin";
@@ -40,6 +40,7 @@ export function buildPluginPromptTransform(
   reg: PluginTransformRegistration,
   deps: {
     readonly id: string;
+    readonly source: PromptTransformSource;
     readonly slug: string;
     readonly order: number;
     readonly isInstallerHost: (chatId: ChatId) => Promise<boolean>;
@@ -49,6 +50,7 @@ export function buildPluginPromptTransform(
 ): PromptTransform<AbortSignal> {
   return {
     id: deps.id,
+    source: deps.source,
     point: reg.point,
     order: deps.order,
     // A thrown guest handler is logged by the resident `invoke`, and a deadline overrun by the abort listener below.

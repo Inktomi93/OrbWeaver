@@ -118,6 +118,13 @@ export function pluginCardStateKey(slug: string): string {
   return `${PLUGIN_TOOL_NAME_PREFIX}${slug}`;
 }
 
+/** THE ONE MINT of a plugin prompt transform's registry id: `plugin:<slug>:<name>:<seq>`, where `seq` is the host's
+ *  process-wide registration counter. The id is the registry's key and a log line's name, never shown to a person: it
+ *  carries the slug and a counter that moves with every activation. */
+export function pluginTransformId(slug: string, name: string, seq: number): string {
+  return `plugin:${slug}:${name}:${seq}`;
+}
+
 /** A D50 prompt transform the guest registered via `host.transforms.register` — collected at
  *  activation. Occupies the plugin band (order 1000+, assigned by activation order). */
 export interface PluginTransformRegistration {

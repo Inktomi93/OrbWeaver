@@ -293,7 +293,7 @@ export function createActivate(
     // in the display phase, so the guest's own host calls may only read too.
     const invokeForRead: PluginInvokeHandler = (handler, argsJson, invocationScope, signal) =>
       ctx.invocations.run(() => callGuest(handler, argsJson, invocationScope, signal, "display"));
-    const scope: PluginActivationScope = { pluginId: input.pluginId, slug, installer: input.caller, matchAutomationEvents };
+    const scope: PluginActivationScope = { pluginId: input.pluginId, slug, displayName, installer: input.caller, matchAutomationEvents };
     let handles: PluginRegistrationHandle[];
     try {
       handles = register(ctx, instance, { invoke, deliver }, scope);

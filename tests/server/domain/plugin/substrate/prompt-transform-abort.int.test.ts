@@ -1,5 +1,6 @@
 // A plugin prompt transform that answers `{ abort }` ends the turn it rewrites before any provider call, at both transform
-// points, and the refusal names the transform and its reason; a sibling transform that rewrites still sends. A draft
+// points, and the refusal tells the plugin's owner its name and reason, and anyone else in the room only that the room's
+// plugin stopped the turn; a sibling transform that rewrites still sends. A draft
 // whose text is itself an abort-shaped JSON document stays a draft. A plugin installed by a member who does not host the
 // room never runs there, so it cannot end the host's turn; the same plugin installed by the host does.
 // @subject packages/server/src/domain/plugin/substrate/registrar.ts
@@ -7,7 +8,12 @@
 // @subject packages/server/src/domain/chat/substrate/prompt-transforms.ts
 
 import { spawn } from "node:child_process";
-import { PROMPT_TRANSFORM_ABORTED_OP_CODE } from "@orb/contracts/chat";
+import {
+  PROMPT_TRANSFORM_ABORTED_OP_CODE,
+  PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY,
+  PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS,
+  promptTransformRefusalSentence,
+} from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { PluginId } from "@orb/kit/ids";
@@ -109,21 +115,15 @@ test("a plugin transform's abort ends the send before any provider call, and a s
   await using h = await gatedRoom(generations);
   await installGatekeeper(h, h.owner);
 
+  // The plugin's owner reads its display name and its own reason, and nothing of the transform's internal id.
   await expect(send(h, h.owner, `${HALT_WORD} everything`)).rejects.toMatchObject({
     code: PROMPT_TRANSFORM_ABORTED_OP_CODE,
-    message: expect.stringContaining(HALT_REASON),
+    message: promptTransformRefusalSentence(MANIFEST.name, HALT_REASON),
+    detail: { [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.source]: MANIFEST.name, [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.reason]: HALT_REASON },
   });
   await h.root.settleBackground();
   expect(generations).toEqual([]);
   expect(await userLines(h)).toEqual([]);
-
-  // The refusal names the plugin and the transform that raised it.
-  const refusal = await send(h, h.owner, `${HALT_WORD} again`).then(
-    () => "",
-    (error: unknown) => (error instanceof Error ? error.message : ""),
-  );
-  expect(refusal).toContain(MANIFEST.id);
-  expect(refusal).toContain(":halt:");
 
   // The control: a draft the abort does not claim is rewritten by the sibling transform and sent.
   await send(h, h.owner, "hello");
@@ -159,8 +159,36 @@ test("a plugin transform's abort at the assembled prompt ends the turn before an
   await force();
   expect(generations).toHaveLength(1);
 
-  await expect(force()).rejects.toMatchObject({ code: PROMPT_TRANSFORM_ABORTED_OP_CODE, message: expect.stringContaining(SEAL_REASON) });
+  await expect(force()).rejects.toMatchObject({
+    code: PROMPT_TRANSFORM_ABORTED_OP_CODE,
+    message: promptTransformRefusalSentence(MANIFEST.name, SEAL_REASON),
+  });
   expect(generations).toHaveLength(1);
+});
+
+test("a member the host's plugin stops is told only that the room's plugin stopped the turn", { tags: ["slow"] }, async () => {
+  const generations: string[] = [];
+  await using h = await gatedRoom(generations);
+  const { root, owner, chatId } = h;
+  const member = await root.principalFor((await root.actor()).id);
+  const invitation = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
+  await installGatekeeper(h, owner);
+
+  const refusal = await send(h, member, `${HALT_WORD} everything`).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(refusal).toMatchObject({ code: PROMPT_TRANSFORM_ABORTED_OP_CODE, message: PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY, detail: undefined });
+  // Nothing of the host's plugin reaches the member: not its name, and not its own words.
+  expect(refusal instanceof Error ? refusal.message : "").not.toMatch(new RegExp(`${MANIFEST.name}|${HALT_REASON}`, "iu"));
+  await root.settleBackground();
+  expect(generations).toEqual([]);
+
+  // The control: the same plugin's refusal to its owner carries the name and the reason.
+  await expect(send(h, owner, `${HALT_WORD} everything`)).rejects.toMatchObject({
+    message: promptTransformRefusalSentence(MANIFEST.name, HALT_REASON),
+  });
 });
 
 test("a member's plugin never runs in a room they do not host, so it cannot end the host's turn", { tags: ["slow"] }, async () => {

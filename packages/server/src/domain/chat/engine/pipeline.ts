@@ -722,7 +722,7 @@ async function applyDynamicTransform(args: RunTurnPipelineArgs, built: Assembled
   // §5.14 — the BUILD-side half of the typed abort (the SEND-side half is `assembly/context.ts`). Same coded
   // refusal, thrown rather than swallowed: a D53 skip keeps the draft and the turn, an abort ends both.
   if (outcome.aborted) {
-    throw promptTransformAbortedError(outcome.transformId, outcome.reason);
+    throw promptTransformAbortedError(outcome, args.toolExecFrame.triggeredBy);
   }
   const dynamic: string = outcome.text;
   return dynamic === built.dynamic ? built : { ...built, dynamic };

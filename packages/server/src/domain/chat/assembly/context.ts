@@ -393,6 +393,9 @@ interface BuildAssembleContextInput {
   readonly lastCharMessage?: string | undefined;
   /** In-flight (uncommitted) user turn — folded into the WI keyword haystack. */
   readonly pendingUserText?: string | undefined;
+  /** The human whose send is building this context; `null` or absent for a turn no human started. A refusal that
+   *  stops the send is worded for them. */
+  readonly triggerUserId?: UserId | null | undefined;
   readonly currentInput?: string | undefined;
   readonly userInjections: readonly ChatInjection[];
   readonly memory?: string | null | undefined;
@@ -900,7 +903,7 @@ async function runSendAuthorTransforms(
     // (not swallowed like a D53 skip): the turn does not happen and the author is told, in the transform's
     // own words, which is the whole difference between "it said no" and "it timed out".
     if (transformed.aborted) {
-      throw promptTransformAbortedError(transformed.transformId, transformed.reason);
+      throw promptTransformAbortedError(transformed, input.triggerUserId ?? null);
     }
     text = transformed.text;
   }

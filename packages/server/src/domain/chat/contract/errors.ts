@@ -10,6 +10,7 @@
 // the host) → ChatOperationError("not_host") — the existence is already known to a member, so this is an
 // authority refusal, not a leak. (Authoritative auth surface: docs/law/Spine-Identity-and-Auth.md.)
 
+import type { PromptTransformResult } from "@orb/contracts/chat";
 import {
   CHAT_NOT_HOST_OP_CODE,
   EMPTY_GENERATION_OP_CODE,
@@ -17,6 +18,9 @@ import {
   MESSAGE_MACRO_BUDGET_OP_CODE,
   MESSAGE_TOO_LONG_OP_CODE,
   PROMPT_TRANSFORM_ABORTED_OP_CODE,
+  PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY,
+  PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS,
+  promptTransformRefusalSentence,
   TURN_ABORTED_OP_CODE,
   TURN_HOST_UNAVAILABLE_OP_CODE,
   TURN_LOCKED_OP_CODE,
@@ -26,7 +30,7 @@ import {
 import { BACKGROUND_UNAVAILABLE_OP_CODE } from "@orb/contracts/theme";
 import type { DomainOperationDetail } from "@orb/kit/errors";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, UserId } from "@orb/kit/ids";
 
 export class ChatNotFoundError extends DomainNotFoundError {
   public readonly chatId: ChatId;
@@ -162,8 +166,9 @@ export const CHAT_OP_CODES = {
   /** A registered D50 prompt transform DELIBERATELY aborted the generation — an
    *  automation `transform_draft` rule or a plugin returned `{abort}` instead of a draft. Deliberately NOT the
    *  D53 skip: a broken/slow transform is skipped silently and the turn proceeds, while this is a transform
-   *  saying the turn must not happen, and the author is owed the difference. The reason string travels in the
-   *  message (it is the transform's own words, capped at `PROMPT_TRANSFORM_ABORT_REASON_MAX`). */
+   *  saying the turn must not happen, and the author is owed the difference. The transform's owner reads its name and its
+   *  own words (capped at `PROMPT_TRANSFORM_ABORT_REASON_MAX`) in the message; anyone else reads only that the room's
+   *  plugin stopped the turn (`promptTransformAbortedError`). */
   promptTransformAborted: PROMPT_TRANSFORM_ABORTED_OP_CODE,
   /** B7 — a reaction write/read arrived while the room's resolved `reactionsEnabled` posture is OFF
    *  (`chatMetadata.reactionsEnabled` over the host's per-user default). The caller IS a member (the
@@ -231,8 +236,20 @@ export class ChatOperationError extends DomainOperationError {
   }
 }
 
-/** The refusal a turn meets when a prompt transform ends it on purpose: the message names the transform, whose id carries
- *  its registrar's namespace (a plugin's slug), and the transform's own capped reason. */
-export function promptTransformAbortedError(transformId: string, reason: string): ChatOperationError {
-  return new ChatOperationError(CHAT_OP_CODES.promptTransformAborted, `prompt transform ${transformId} aborted this turn: ${reason}`);
+/** The refusal a turn meets when a prompt transform ends it on purpose. Its owner reads the transform's display name and
+ *  its own capped reason, as a message and as `detail`. Anyone else who triggered the turn reads only that the room's
+ *  plugin stopped it: the name identifies the owner's plugin, and the id carries its slug and a process counter, so
+ *  the id stays in the registry's log line and is never on the wire. `triggeredBy` is `null` for a turn no human started. */
+export function promptTransformAbortedError(
+  aborted: Extract<PromptTransformResult, { readonly aborted: true }>,
+  triggeredBy: UserId | null,
+): ChatOperationError {
+  const { source, reason } = aborted;
+  if (triggeredBy !== source.ownerId) {
+    return new ChatOperationError(CHAT_OP_CODES.promptTransformAborted, PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY);
+  }
+  return new ChatOperationError(CHAT_OP_CODES.promptTransformAborted, promptTransformRefusalSentence(source.name, reason), {
+    [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.source]: source.name,
+    [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.reason]: reason,
+  });
 }

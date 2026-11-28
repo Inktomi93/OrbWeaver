@@ -9,7 +9,7 @@
 //     branded ids, enum literals, plain scalars, and `MessageView` — credentials/secrets/baseUrls are
 //     TYPE-LEVEL UNREPRESENTABLE (no member declares a field to carry one).
 
-import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, WorldEntryId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, UserId, WorldEntryId } from "@orb/kit/ids";
 import type { ChatApi, EffortLevel, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
@@ -496,11 +496,20 @@ interface PromptTransformAbort {
 /** What ONE transform's `apply` may answer: the rewritten draft, or an abort. */
 export type PromptTransformOutcome = string | PromptTransformAbort;
 
+/** Who registered a transform: the name the person it stops is told, and the account that owns it. Only that owner reads
+ *  the name and the reason of a refusal; anyone else in the room reads that the room's transform stopped the turn
+ *  (`promptTransformRefusalSentence`). */
+export interface PromptTransformSource {
+  readonly name: string;
+  readonly ownerId: UserId;
+}
+
 /** What the REGISTRY's fold answers for a whole point — the transformed text, or the first abort with the
- *  id of the transform that raised it (the fold stops there; later transforms never see an aborted turn). */
+ *  transform that raised it (the fold stops there; later transforms never see an aborted turn). `transformId` is for
+ *  logs only. */
 export type PromptTransformResult =
   | { readonly aborted: false; readonly text: string }
-  | { readonly aborted: true; readonly transformId: string; readonly reason: string };
+  | { readonly aborted: true; readonly transformId: string; readonly source: PromptTransformSource; readonly reason: string };
 
 /** The abort reason a caller gives a guest invocation it stopped waiting for after logging the overrun itself, so
  *  the invocation's late rejection still counts a crash but is not logged a second time. */
@@ -514,7 +523,10 @@ export const DEADLINE_ABORT_REASON = "deadline-reported";
  *  outcome, distinct from the skip in both shape and consequence. `Signal` is the runtime's abort type, which this
  *  isomorphic package cannot name: the registry aborts it at the deadline, and the server binds `AbortSignal`. */
 export interface PromptTransform<Signal> {
+  /** The registry's key and the log line's name for this transform. It carries internal counters and a plugin's slug,
+   *  so no person is ever shown it. */
   readonly id: string;
+  readonly source: PromptTransformSource;
   readonly point: PromptTransformPoint;
   readonly order: number;
   readonly apply: (draft: string, env: PromptTransformEnv, signal: Signal) => Promise<PromptTransformOutcome>;
