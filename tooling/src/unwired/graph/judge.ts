@@ -16,7 +16,7 @@
 //   line, the observability home's declarations, the dev bridge) is observed by the operator, never judged. The sink is
 //   each send's resolved target, never the member's or the value's name.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
-//   whatever its bucket.
+//   whatever its bucket, and the sort never calls it dead (field-sort.ts).
 import type { JsxAttribute, Node, PropertyAssignment, PropertyDeclaration, SourceFile } from "@typescript/native/ast";
 import {
   getTokenAtPosition,
@@ -405,10 +405,10 @@ export function judgeMembers(
     // two walks can send one value from one site to one destination
     const sent = [...new Set(product.flatMap((site) => sendLine(site, sources)))];
     const handAuthored = product.some(({ role, file, at: site }) => role === "write" && sources.handWritten(file, site));
-    const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent });
+    const stored = persisted.get(decl) ?? [];
+    const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent, stored });
     const known = [sources.offset(info.file, name.pos), ...product.map((site) => sources.offset(site.file, site.at))];
     const sample = sampleOf(product, sources);
-    const stored = persisted.get(decl) ?? [];
     return { ...row, tests, sample, sent, stored, verdict, evidence, known, neverWritten: row.bucket === READ_ONLY, word: words[at] ?? null };
   });
   const control = wiredControl(

@@ -135,4 +135,4 @@ A failed run gives no verdict. It exits 2 (tool-broke), and its last log line st
 
 ## Stored members
 
-A member row's `stored` field lists the Drizzle JSON columns that persist the member, as `table.column`. A stored member is persisted data: rows already written hold it, so deleting it can break reading those rows, and no product read in the tree shows that. The columns come from each JSON column's declared type and from each value a Drizzle store writes into one (tooling/src/unwired/graph/persisted.ts).
+A member row's `stored` field lists the Drizzle JSON columns that persist the member, as `table.column`. A stored member is persisted data: rows already written hold it, so deleting it can break reading those rows, and no product read in the tree shows that. The columns come from each JSON column's declared type and from each value a Drizzle store writes into one (tooling/src/unwired/graph/persisted.ts). The sort sorts a stored member with no promise as `ask`, never `dead` (tooling/src/unwired/field-sort.ts).

@@ -66,3 +66,14 @@ test("a member a JSON column persists names the column; a member of an unstored 
     "Note.extra never-read -",
   ]);
 });
+
+// Deleting a stored member breaks reading rows already stored, so the sort never calls one dead: with no promise and no
+// receiver, a stored row asks a person and an unstored one stays dead.
+test("a stored member with no promise is sorted ask; an unstored one stays dead", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await fieldsScan(plantedTree, TREE);
+  const rows = report.unwired
+    .filter(({ file }) => file.endsWith("shapes.ts"))
+    .map(({ home, member, verdict }) => `${home}.${member} ${verdict}`)
+    .toSorted();
+  expect(rows).toEqual(["AuditFields.actor ask", "BackfillItem.label ask", "BackfillResult.done ask", "BackfillResult.items ask", "Note.extra dead"]);
+});
