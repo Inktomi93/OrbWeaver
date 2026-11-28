@@ -39,23 +39,17 @@ export type DeliberateEntry =
 const SETTLE_SIGNAL = "docs/law/Spine-Testing.md: a suite waits on the composed root's actual settle signal, never a delay";
 const PUBLISHED_API = "D266: the published plugin SDK surface; guest plugins outside the tree read and write it";
 const DORMANT_AGENTS = "D60: the design of record for agent principals; the admin view carries an agent's kind and owner for that rebuild";
-const KIND_PER_USE = "D350: the asset list carries every kind an asset is used as";
 const RAW_KV_INSERT =
   "packages/server/src/domain/plugin/persistence/plugin-kv.ts creates a row only through one raw INSERT … SELECT, so the per-plugin key cap rides the write as a subquery (.claude/rules/db.md, Writes); raw SQL text is no column site";
 const ROSTER_PRESET_OPS =
   "an op type that `domain/roster-preset` (and for `AddCharacterToChatOp` `domain/rpg`) is injected with names it in its signature, so it stays in `@orb/contracts` rather than a domain `contract/params.ts`";
 const FORENSIC_AUDIT =
   "docs/law/Tier-1-DB.md: the audit log is a database-only forensic record; the app writes it and an operator reads it with database tools on a copy of the file";
-const CARD_ROUND_TRIP =
-  "docs/law/Spine-Config-and-Serialization.md: a card round-trips import to export unchanged, so the V3 media manifest is parsed and carried on `residualData` for export to re-emit, and no consumer reads it by key";
 const PLUGIN_RAW_METADATA = "owner ruling 2026-11-27: the plugin provider's raw metadata stays";
 const STATED_REASON = "D107: a declared field is wired or cites its reason, and this one is where its registry row states that reason";
 const CONTENT_CLASS_PAIR =
   ".claude/rules/chat.md: the content-class policy table and its dispatch in spanToWirePart are edited together, and `wire` is the table's side of that pair";
 const BUG_BUNDLE = "D360: production picks this field by name into the bug-report bundle a user downloads";
-const LOG_FIELD = "D360: production picks this field by name into a log call's fields";
-const DEBUG_ROUTE = "D360: production picks this field by name into a debug route's projection";
-const DEV_TOOLING = "D360: a dev-bridge member a tooling script reads by name, or one a script under tooling/src/snap/ reads";
 const OUTSIDE_INPUT = "D360: an outside input fills this key, and the schema that validates it keeps it";
 const ST_RECEIVER = "D360: SillyTavern's parser reads this member of the file the SillyTavern export writes";
 const STACK_TOOLING = "D360: the stack tooling reads the health answer's harness flag by name to refuse adopting a harness stack";
@@ -68,7 +62,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { directory: "packages/contracts/src/plugin/", reason: PUBLISHED_API },
   { directory: "packages/plugin-sdk/", reason: PUBLISHED_API },
   { file: "packages/db/src/schema/audit.ts", home: "auditLogs", member: null, reason: FORENSIC_AUDIT },
-  { file: "packages/contracts/src/character/index.ts", home: "characterCardDataFields", member: "assets", reason: CARD_ROUND_TRIP },
   { file: "packages/contracts/src/chat/messages.ts", home: "pluginProviderMetadataSchema", member: "raw", reason: PLUGIN_RAW_METADATA },
   { file: "packages/contracts/src/automation/index.ts", home: "triggerFactPayloadSchema", member: null, reason: PUBLISHED_API },
   { file: "packages/contracts/src/automation/index.ts", home: "ListRulesParams", member: null, reason: `ListRulesOp is ${ROSTER_PRESET_OPS}` },
@@ -82,7 +75,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   },
   { file: "packages/contracts/src/identity/index.ts", home: "AdminUserView", member: "kind", reason: DORMANT_AGENTS },
   { file: "packages/contracts/src/identity/index.ts", home: "AdminUserView", member: "ownerHandle", reason: DORMANT_AGENTS },
-  { file: "packages/contracts/src/assets/index.ts", home: "AssetListItem", member: "kinds", reason: KIND_PER_USE },
   { file: "packages/db/src/schema/plugin.ts", home: "pluginKv", member: "pluginId", reason: RAW_KV_INSERT },
   { file: "packages/db/src/schema/plugin.ts", home: "pluginKv", member: "ownerId", reason: RAW_KV_INSERT },
   { file: "packages/db/src/schema/plugin.ts", home: "pluginKv", member: "key", reason: RAW_KV_INSERT },
@@ -91,13 +83,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/contracts/src/chat/content-classes.ts", home: "ContentClassPolicy", member: "wire", reason: CONTENT_CLASS_PAIR },
   { file: "packages/client/src/state/device-local-registry.ts", home: "DeviceLocalClassification", member: "why", reason: STATED_REASON },
   { file: "packages/client/src/state/config-section-partition.ts", home: "UnclaimedSettingsKey", member: "reason", reason: STATED_REASON },
-  { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "ConsoleErrorRecord", member: null, reason: DEV_TOOLING },
-  { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "OrbDebugHandle", member: "perf", reason: BUG_BUNDLE },
-  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "cls", reason: DEV_TOOLING },
-  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "loafs", reason: DEV_TOOLING },
-  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "nonVirtualizedCls", reason: DEV_TOOLING },
-  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "observedCls", reason: BUG_BUNDLE },
-  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "worstBlocking", reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportClientBundle", member: null, reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportEnvironment", member: null, reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportRoute", member: null, reason: BUG_BUNDLE },
@@ -109,17 +94,13 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "spec_version", reason: ST_RECEIVER },
   { file: "packages/contracts/src/chat/content-blocks.ts", home: "messageContentBlockSchema", member: "css", reason: OUTSIDE_INPUT },
   { file: "packages/contracts/src/chat/messages.ts", home: "VariableWriteResult", member: null, reason: PUBLISHED_API },
-  { file: "packages/contracts/src/debug/index.ts", home: "wireCaptureSchema", member: null, reason: DEBUG_ROUTE },
   { file: "packages/contracts/src/diagnostics/health.ts", home: "healthResponseSchema", member: "harness", reason: STACK_TOOLING },
-  { file: "packages/contracts/src/embeddings/accounting.ts", home: "embeddingBatchObservationSchema", member: "tokenDetails", reason: LOG_FIELD },
   { file: "packages/contracts/src/refinery/schema-forge.ts", home: "forgeDesignEnvelopeSchema", member: null, reason: OUTSIDE_INPUT },
   { file: "packages/contracts/src/refinery/schema-forge.ts", home: "forgeFieldRowSchema", member: null, reason: OUTSIDE_INPUT },
-  { file: "packages/contracts/src/settings/index.ts", home: "GlobalSettingView", member: null, reason: DEBUG_ROUTE },
   { file: "packages/contracts/src/workloads/result.ts", home: "importTokenUsageBackfillResultSchema", member: null, reason: OUTSIDE_INPUT },
   { file: "packages/db/src/tenancy/index.ts", home: "RowFor", member: null, reason: TABLE_SCOPING_CHECK },
   { file: "packages/db/src/tenancy/index.ts", home: "ScopingRow", member: null, reason: TABLE_SCOPING_CHECK },
   { file: "packages/inference/src/backends/agent-sdk/session/frames.ts", home: "entryRow", member: "isMeta", reason: OUTSIDE_INPUT },
-  { file: "packages/inference/src/contract/backend.ts", home: "WireCaptureSink", member: null, reason: DEBUG_ROUTE },
   { file: "packages/kit/src/bug-report/index.ts", home: "BugReportRecord", member: null, reason: BUG_BUNDLE },
   { file: "packages/server/src/domain/export/verbs/export-st-profile.ts", home: "StSettings", member: "personaDescriptions", reason: ST_RECEIVER },
   { file: "packages/server/src/domain/export/verbs/export-st-profile.ts", home: "StTag", member: null, reason: ST_RECEIVER },
@@ -133,7 +114,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
     member: "ingestCharacterAsset",
     reason: PUBLISHED_API,
   },
-  { file: "packages/server/src/foundation/observability/contract/logging.ts", home: "RequestRecord", member: null, reason: LOG_FIELD },
   { file: "packages/server/src/infra/plugin-host/contract/net-egress.ts", home: "PluginNetEgress", member: "fetchAsset", reason: PUBLISHED_API },
   { file: "packages/server/src/primitives/serde/chat/index.ts", home: "extraTypeFor", member: "type", reason: ST_RECEIVER },
 ];
