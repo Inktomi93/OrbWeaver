@@ -26,6 +26,7 @@ const CARD_READS = [
   "settings.getAppSettingsWithOverrides",
   "settings.listGlobalSettings",
   "admin.listUsers",
+  "connection.adminProviders",
   "share.status",
   "share.signInMode",
 ] as const;

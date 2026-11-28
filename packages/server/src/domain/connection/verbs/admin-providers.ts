@@ -1,0 +1,130 @@
+// verbs: listAdminProviders · createAdminProvider · updateAdminProvider · removeAdminProvider — the admin provider
+// rows (Tier-3b-Providers §1: a provider is a row through the one schema, built-in · plugin manifest · admin).
+// An admin row is deployment-wide and carries no secret: every user's picker offers it, and each user pairs it
+// with their own credential through the connection admission (D17). Every verb gates on the injected
+// `requireAdmin`; the router's `adminProcedure` is the first gate, this is the second.
+// - The admin who creates a row is its origin, and an edit keeps it.
+// - An edit changes only `AdminProviderPatch` fields. The endpoint is fixed once created, because users' sealed
+//   credentials ride the id to its base URL (`packages/contracts/src/inference/admin-provider.ts`).
+// - A fixed base URL passes the same egress admission a connection's does.
+// - Removing a row leaves the connections on it: they resolve `no-connection`, and the user's list shows them
+//   as "Provider unavailable", the same state a disabled plugin's provider leaves.
+
+import type { AdminProviderPatch, AdminProviderView, ProviderDef, ProviderId } from "@orb/contracts/inference";
+import { builtinProvider, CONNECTION_OP_CODES, isPluginProviderId, providerDefSchema } from "@orb/contracts/inference";
+import { DomainOperationError } from "@orb/kit/errors";
+import type { UserId } from "@orb/kit/ids";
+import { z } from "zod";
+import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
+import { fetchAdminProviderRow, listAdminProviderRows } from "../persistence/provider-rows.ts";
+import { requireAdmittedUrl } from "../substrate/admission.ts";
+
+type AdminProviderVerbs = Pick<ConnectionService, "listAdminProviders" | "createAdminProvider" | "updateAdminProvider" | "removeAdminProvider">;
+
+// A built-in id and a `plugin:` id are never an admin row's: the registry and the namespace CHECK keep them apart.
+const isReservedId = (id: ProviderId): boolean => builtinProvider(id) !== undefined || isPluginProviderId(id);
+const ENTITY_TYPE = "provider";
+
+function notAdminRow(id: ProviderId): DomainOperationError {
+  return new DomainOperationError(CONNECTION_OP_CODES.providerNotAdminRow, `"${id}" is not a provider an admin added.`);
+}
+
+// The row as the registry serves it now, refused unless it is an admin row.
+function requireAdminRow(ctx: ConnectionContext, id: ProviderId): ProviderDef {
+  const row = isReservedId(id) ? undefined : ctx.runtime.providers.registry.deploymentRow(id);
+  if (row === undefined) {
+    throw notAdminRow(id);
+  }
+  return row;
+}
+
+async function requireView(ctx: ConnectionContext, id: ProviderId): Promise<AdminProviderView> {
+  const view = await fetchAdminProviderRow(ctx.db, id);
+  if (view === null) {
+    throw notAdminRow(id);
+  }
+  return view;
+}
+
+// A `null` in the patch clears that optional field; an absent key keeps the row's value. The result is parsed
+// again, because a changed `apis` or `serves` must still fit the row's wire.
+function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDef {
+  const { serves: rowServes, docsUrl: rowDocsUrl, ...fixed } = row;
+  const serves = patch.serves === undefined ? rowServes : patch.serves;
+  const docsUrl = patch.docsUrl === undefined ? rowDocsUrl : patch.docsUrl;
+  return {
+    ...fixed,
+    label: patch.label ?? row.label,
+    apis: patch.apis ?? row.apis,
+    catalog: patch.catalog ?? row.catalog,
+    metered: patch.metered ?? row.metered,
+    ...(serves === null || serves === undefined ? {} : { serves }),
+    ...(docsUrl === null || docsUrl === undefined ? {} : { docsUrl }),
+  };
+}
+
+async function audit(ctx: ConnectionContext, admin: UserId, action: string, id: ProviderId): Promise<void> {
+  await ctx.audit({ actorUserId: admin, action, entityType: ENTITY_TYPE, entityId: id }, ctx.now());
+}
+
+function createList(ctx: ConnectionContext): ConnectionService["listAdminProviders"] {
+  return async ({ principal }): Promise<readonly AdminProviderView[]> => {
+    ctx.requireAdmin(principal);
+    return await listAdminProviderRows(ctx.db);
+  };
+}
+
+function createCreate(ctx: ConnectionContext): ConnectionService["createAdminProvider"] {
+  return async ({ principal, provider }): Promise<AdminProviderView> => {
+    const admin = ctx.requireAdmin(principal);
+    if (isReservedId(provider.id)) {
+      throw new DomainOperationError(
+        CONNECTION_OP_CODES.providerIdReserved,
+        `"${provider.id}" is reserved: it is a built-in provider's id or sits in the plugin: namespace.`,
+      );
+    }
+    if (provider.baseUrl !== undefined) {
+      await requireAdmittedUrl(ctx, provider.baseUrl);
+    }
+    if ((await ctx.runtime.providers.createAdmin(provider, admin)) === null) {
+      throw new DomainOperationError(CONNECTION_OP_CODES.providerIdTaken, `A provider with the id "${provider.id}" already exists.`);
+    }
+    await audit(ctx, admin, "provider.create", provider.id);
+    return await requireView(ctx, provider.id);
+  };
+}
+
+function createUpdate(ctx: ConnectionContext): ConnectionService["updateAdminProvider"] {
+  return async ({ principal, providerId, patch }): Promise<AdminProviderView> => {
+    const admin = ctx.requireAdmin(principal);
+    const parsed = providerDefSchema.safeParse(patched(requireAdminRow(ctx, providerId), patch));
+    if (!parsed.success) {
+      throw new DomainOperationError(CONNECTION_OP_CODES.providerRowInvalid, z.prettifyError(parsed.error));
+    }
+    // `null` here means the row went, or came back with another endpoint, after the read above.
+    if ((await ctx.runtime.providers.updateAdmin(parsed.data)) === null) {
+      throw notAdminRow(providerId);
+    }
+    await audit(ctx, admin, "provider.update", providerId);
+    return await requireView(ctx, providerId);
+  };
+}
+
+function createRemove(ctx: ConnectionContext): ConnectionService["removeAdminProvider"] {
+  return async ({ principal, providerId }): Promise<void> => {
+    const admin = ctx.requireAdmin(principal);
+    requireAdminRow(ctx, providerId);
+    await ctx.runtime.providers.drop(providerId);
+    await audit(ctx, admin, "provider.remove", providerId);
+  };
+}
+
+/** The admin provider-row verb bundle (one factory named for the file). */
+export function createAdminProviders(ctx: ConnectionContext): AdminProviderVerbs {
+  return {
+    listAdminProviders: createList(ctx),
+    createAdminProvider: createCreate(ctx),
+    updateAdminProvider: createUpdate(ctx),
+    removeAdminProvider: createRemove(ctx),
+  };
+}

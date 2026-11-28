@@ -110,7 +110,7 @@ test("an older store read cannot republish an admin provider after its durable r
   const { root, hold } = await rooted(stack);
   const registry = root.app.runtime.providers.registry;
   const admin = provider("admin-shared", "Shared");
-  await registry.register(admin, { admin: root.ownerId });
+  await registry.createAdmin(admin, root.ownerId);
   expect(registry.get(admin.id, root.ownerId)).toEqual(admin);
 
   // A refresh whose read began while the row existed, parked after its admin-rows select.
@@ -134,7 +134,7 @@ test("a failed store read does not poison later registry publication", async () 
   await expect(registry.dropPlugin(ids.typeId(ID_PREFIX.plugin))).rejects.toMatchObject({ cause: boom });
 
   const admin = provider("admin-after-failure", "After");
-  await registry.register(admin, { admin: root.ownerId });
+  await registry.createAdmin(admin, root.ownerId);
   expect(registry.get(admin.id, root.ownerId)).toEqual(admin);
 });
 

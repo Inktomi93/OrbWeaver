@@ -14,11 +14,14 @@ export interface ProviderRegistry {
   readonly list: (viewer: UserId) => readonly ProviderDef[];
   /** A deployment-wide row (built-in or admin) for a principal-free operator path. Never a plugin row. */
   readonly deploymentRow: (id: LookupText<ProviderId>) => ProviderDef | undefined;
-  /** Refuses a built-in id, a plugin row whose namespace is not its own plugin's, and a malformed row. */
-  readonly register: (row: unknown, origin: ProviderOrigin) => Promise<ProviderDef>;
+  /** Add the deployment's admin row; `null` when the id already has one. Refuses a built-in id, a `plugin:` id and
+   *  a malformed row. */
+  readonly createAdmin: (row: unknown, admin: UserId) => Promise<ProviderDef | null>;
+  /** Replace an admin row and keep who added it; `null` when no admin row of that id has this row's endpoint. */
+  readonly updateAdmin: (row: unknown) => Promise<ProviderDef | null>;
   readonly drop: (id: ProviderId) => Promise<void>;
   /** Validate the complete manifest set, then atomically link it to this plugin install owner's claims. */
-  readonly registerPlugin: (rows: readonly unknown[], origin: Extract<ProviderOrigin, { readonly plugin: PluginId }>) => Promise<readonly ProviderDef[]>;
+  readonly registerPlugin: (rows: readonly unknown[], origin: ProviderOrigin) => Promise<readonly ProviderDef[]>;
   /** Unlink this plugin install's claims; each owner's claimed definition remains as their tombstone. */
   readonly dropPlugin: (pluginId: PluginId) => Promise<void>;
 }

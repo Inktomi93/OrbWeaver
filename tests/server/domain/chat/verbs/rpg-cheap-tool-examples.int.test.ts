@@ -14,6 +14,7 @@ import {
   createCorpusHarness,
   createCorpusProviderExecution,
   SECRET_BOX_TEST_KEY,
+  seedAdminProvider,
 } from "@orb/testkit/node/composed";
 import { anthropicSse, messageEnd, messageStart, textBlock, toolUseBlock } from "@orb/testkit/node/helpers";
 import { z } from "zod";
@@ -110,7 +111,7 @@ test("only a direct Anthropic cheap round sends the state tool examples and requ
     throw new Error("The built-in Anthropic provider must declare an origin.");
   }
   const relay = providerDefSchema.parse({ ...direct, id: "corpus-anthropic-relay", baseUrl: "https://corpus-relay.invalid" });
-  await root.app.runtime.providers.registry.register(relay, { admin: root.ownerId });
+  await seedAdminProvider(root, relay, root.ownerId);
   const configuration: Parameters<typeof caller.rpg.updateConfig>[0] = {
     chatId: sample.chatId,
     extractionMode: "cheap",

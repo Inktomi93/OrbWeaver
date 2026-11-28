@@ -781,6 +781,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     syncEmbedTargets: (ownerId) => embedTargets.syncTargetGenerations(ownerId),
     previewTargetMove: (args) => embedTargets.previewTargetMove(args),
     emitUserEvent: publishUserEvent,
+    requireAdmin,
   };
   const connection = createConnectionService(connectionCtx);
 

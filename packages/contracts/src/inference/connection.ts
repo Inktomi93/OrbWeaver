@@ -172,6 +172,14 @@ export const CONNECTION_OP_CODES = {
   embedAuth: "connection_embed_auth",
   /** A role read found no usable connection: none is bound for the role, or the bound row is gone. */
   roleModelUnset: "connection_role_model_unset",
+  /** An admin provider id is a built-in's, or sits in the `plugin:` namespace plugin manifests own. */
+  providerIdReserved: "connection_provider_id_reserved",
+  /** The deployment already has an admin provider row with this id. */
+  providerIdTaken: "connection_provider_id_taken",
+  /** The id names no admin provider row: it is missing, built-in, or a plugin's. */
+  providerNotAdminRow: "connection_provider_not_admin_row",
+  /** An edited admin provider row fails the provider schema (an api or task its wire does not serve). */
+  providerRowInvalid: "connection_provider_row_invalid",
 } as const;
 
 /** The two widths an `embedWidthUnmakeable` refusal names: what the connection states, and what the model made. */
