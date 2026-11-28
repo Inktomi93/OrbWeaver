@@ -8,7 +8,7 @@ import { SettingSwitchRow } from "#components";
 import type { AutosaveSession } from "#forms/editor";
 import { RULE_INCLUDE_AUTOMATION_EVENTS_NAME, RULE_NAME_FIELD_NAME, RULE_TRIGGER_FIELD_NAME } from "../lib/automation-names.ts";
 import type { RuleEditorValues } from "../lib/contract/rule-editor.ts";
-import { triggerLabel } from "../lib/rule-copy.ts";
+import { TRIGGER_UNAVAILABLE_GROUP, triggerGroups, triggerLabel } from "../lib/rule-copy.ts";
 import { RuleOptionalField } from "./rule-optional-field.tsx";
 
 /** Scope never changes through an authored update; the trigger choices reflect that scope. */
@@ -40,10 +40,16 @@ export function RuleEditorSettings({
           <form.AppField name="trigger">
             {(field): ReactElement => {
               const allowed = triggers.filter((type) => !transformOnly || type === "turnStarted");
-              const items = allowed.map((value) => ({ value, label: triggerLabel(value) }));
-              const unavailable = !items.some((item) => item.value === field.state.value.type);
+              const items = triggerGroups(allowed).map((group) => ({
+                label: group.label,
+                items: group.types.map((value) => ({ value, label: triggerLabel(value) })),
+              }));
+              const unavailable = !allowed.some((type) => type === field.state.value.type);
               if (unavailable) {
-                items.push({ value: field.state.value.type, label: `${triggerLabel(field.state.value.type)} (unavailable)` });
+                items.push({
+                  label: TRIGGER_UNAVAILABLE_GROUP,
+                  items: [{ value: field.state.value.type, label: `${triggerLabel(field.state.value.type)} (unavailable)` }],
+                });
               }
               return (
                 <Field

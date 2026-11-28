@@ -48,13 +48,22 @@ export interface MacroTextProps {
    * block button); a second frame there would be the box-in-box CD2 defect.
    */
   readonly frame?: "quoted" | "bare";
+  /** The severity of each macro run the engine flags, keyed by the run's `value`. A flagged chip leaves the info tone for its
+   *  severity's, so the chip and the field's own list say one thing about the same text. Absent paints every chip as info. */
+  readonly flagged?: ReadonlyMap<string, "error" | "warning">;
 }
 
 /** Both arms preserve authored whitespace and break long unbroken tokens rather than overflowing. The quoted
  *  arm sets the run in a bordered, tinted card; the `bare` arm drops it. */
 
+const FLAGGED_TONES = { error: "destructive", warning: "warning" } as const;
+
+function chipTone(severity: "error" | "warning" | undefined): "info" | "destructive" | "warning" {
+  return severity === undefined ? "info" : FLAGGED_TONES[severity];
+}
+
 /** A template rendered as a template: prose as text, `{{macro}}` references as braced inline chips. */
-export function MacroText({ tokens, frame = "quoted" }: MacroTextProps): ReactElement {
+export function MacroText({ tokens, frame = "quoted", flagged }: MacroTextProps): ReactElement {
   const run = (
     <Text inset={frame === "quoted" ? "island" : undefined} whitespace="preWrap" cap="code" prose={true} voice="code" wrap="word">
       {tokens.map(
@@ -62,7 +71,7 @@ export function MacroText({ tokens, frame = "quoted" }: MacroTextProps): ReactEl
           token.kind === "macro" ? (
             // A text token stays a bare string child — strings in a `ReactNode[]` need no key, only
             // elements do. The key is index+value because the run is render-stable per template.
-            <InlineToken tone="info" key={`${String(i)}-${token.value}`}>
+            <InlineToken tone={chipTone(flagged?.get(token.value))} key={`${String(i)}-${token.value}`}>
               {`{{${token.value}}}`}
             </InlineToken>
           ) : (

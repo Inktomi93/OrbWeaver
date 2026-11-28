@@ -3,6 +3,22 @@
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { LimitSource } from "@orb/contracts/inference";
+import type { TemplateKind } from "@orb/contracts/preset";
+
+/** The Actions readout's trailing sentence under a template shown without a chat, per kind. A kind's tokens are not all chat
+ *  macros (an extraction row's are data the state round splices in), so each kind states only what is true of it. */
+export const TEMPLATE_KIND_UNBOUND_GLOSS: Record<TemplateKind, string> = {
+  steer: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
+  voice: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
+  studio: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
+  nudge: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
+  format: "Macros here fill when the assembler applies this row to a real turn. A frame's {{note}} is the wrapped injection's own content.",
+  group:
+    "The {{name}}/{{names}} tokens here are spliced per character or per person when the assembler builds a group room's prompt. They are not chat macros.",
+  teach: "{{user}} and {{char}} resolve through the chat's identity registry on each game turn. Open a game chat and this readout binds to it.",
+  extract:
+    "Braced tokens here are spliced from the game's own data at the state round. They are not chat macros. Binding a chat resolves only the identity names.",
+};
 
 /** The prompt delete confirmation's title. */
 export const PRESET_DELETE_SECTION_TITLE = "Delete this prompt?";

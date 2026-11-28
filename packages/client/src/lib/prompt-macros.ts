@@ -322,15 +322,32 @@ const RULE_RESOLVES_CATEGORY: Record<MacroCategory, boolean> = {
   user: false,
 };
 
-/** The macros outside those categories that still resolve in a rule: reads of the rule's own variables and the owner's globals (a
- *  write has no turn to land in), and the block forms, which are pure text. */
-const RULE_RESOLVES_NAMES = new Set(["getvar", "hasvar", "getglobalvar", ...Object.keys(BLOCK_INSERTIONS)].map((name) => name.toLowerCase()));
+/** The macros outside those categories that still resolve in every rule: the owner's globals (a write has no turn to land in),
+ *  and the block forms, which are pure text. */
+const RULE_RESOLVES_NAMES = new Set(["getglobalvar", ...Object.keys(BLOCK_INSERTIONS)].map((name) => name.toLowerCase()));
 
-/** The `{{` completion rows for an automation rule's template fields: only the builtins that resolve there. A module-level constant for
- *  the same reason as {@link BUILTIN_MACRO_SUGGESTIONS}: one array, one shared fuzzy index. */
-export const RULE_MACRO_SUGGESTIONS = curate(
-  BUILTIN_CATALOG.macros.filter(({ meta }) => RULE_RESOLVES_CATEGORY[meta.category] || RULE_RESOLVES_NAMES.has(meta.name.toLowerCase())),
-);
+/** The macros that resolve only in a rule that has a chat: reads of the chat's own variables. A library rule has no chat, so they
+ *  render empty there. */
+const RULE_CHAT_ONLY_NAMES = new Set(["getvar", "hasvar"]);
+
+function ruleSuggestions(hasChat: boolean): ReturnType<typeof curate> {
+  return curate(
+    BUILTIN_CATALOG.macros.filter(({ meta }) => {
+      const name = meta.name.toLowerCase();
+      return RULE_RESOLVES_CATEGORY[meta.category] || RULE_RESOLVES_NAMES.has(name) || (hasChat && RULE_CHAT_ONLY_NAMES.has(name));
+    }),
+  );
+}
+
+// Module-level constants for the same reason as BUILTIN_MACRO_SUGGESTIONS: one array per scope, one shared fuzzy index each.
+const CHAT_RULE_SUGGESTIONS = ruleSuggestions(true);
+const LIBRARY_RULE_SUGGESTIONS = ruleSuggestions(false);
+
+/** The `{{` completion rows for an automation rule's template fields: only the builtins that resolve in the rule's scope. A rule
+ *  with a chat reads the chat's variables; a library rule has none. */
+export function ruleMacroSuggestions(hasChat: boolean): ReturnType<typeof curate> {
+  return hasChat ? CHAT_RULE_SUGGESTIONS : LIBRARY_RULE_SUGGESTIONS;
+}
 
 /** Keyed by the AUTHORED defs array's identity (a form's `userMacros`, a query's preset config), then by the rest
  *  of the composition — the memo `<MacroTextarea>`'s identity-keyed fuzzy index needs to pay off: a fresh array
@@ -373,13 +390,15 @@ export function macroCatalog(authored: MacroPlane, context: readonly MacroPlane[
   return built;
 }
 
-/** One macro the engine flagged in a field's text: the call as typed, where it sits, and what is wrong with it. */
+/** One macro the engine flagged in a field's text: the call as typed, where it starts (`offset`, a unique key for the call; a
+ *  reader is told its `line`), and what is wrong with it. */
 export interface MacroTextDiagnostic {
   readonly macro: string;
+  readonly offset: number;
   readonly line: number;
-  readonly col: number;
   readonly severity: MacroDiagnostic["severity"];
   readonly message: string;
+  readonly refusal?: MacroDiagnostic["refusal"];
 }
 
 /** Keyed by a catalog's suggestions array, the identity a field already holds, so one registry serves every keystroke. */
@@ -408,11 +427,12 @@ function diagnosticRegistryFor(suggestions: readonly { readonly name: string }[]
 /** What the macro engine flags in `text`, for the message list under a macro field. `suggestions` is the field's
  *  own catalog, so a user macro it offers is not reported as unknown. */
 export function macroTextDiagnostics(text: string, suggestions: readonly { readonly name: string }[]): readonly MacroTextDiagnostic[] {
-  return diagnoseMacros(text, diagnosticRegistryFor(suggestions)).map(({ span, severity, message }) => ({
+  return diagnoseMacros(text, diagnosticRegistryFor(suggestions)).map(({ span, severity, message, refusal }) => ({
     macro: text.slice(span.offset, span.offset + span.length),
+    offset: span.offset,
     line: span.line,
-    col: span.col,
     severity,
     message,
+    ...(refusal === undefined ? {} : { refusal }),
   }));
 }

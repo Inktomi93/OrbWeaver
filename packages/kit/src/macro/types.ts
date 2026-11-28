@@ -42,6 +42,22 @@ export const MACRO_DIAGNOSTIC_CODES = [
   "non-integer-var",
 ] as const;
 
+/** The card fields a macro reads through its own `{{…}}` call and renders as prose (`{{description}}`, `{{charSysInfo}}`
+ *  …). A diagnostic raised inside one of them carries its name, because its span points into that field's text and not
+ *  into the text the render started from. */
+export const MACRO_CARD_FIELDS = [
+  "description",
+  "personality",
+  "scenario",
+  "appearance",
+  "backstory",
+  "example",
+  "systemPrompt",
+  "postHistory",
+  "firstMessage",
+] as const;
+export type MacroCardField = (typeof MACRO_CARD_FIELDS)[number];
+
 /** A single macro-DX diagnostic — an arg-validation / parse / expr failure carrying the source span of
  *  the offending macro call so an editor field lists it by position and assembly threads it into `AssembleTrace`.
  *  Lives here (not metadata.ts) because MacroContext's diagnostics sink references it and only
@@ -49,13 +65,17 @@ export const MACRO_DIAGNOSTIC_CODES = [
  *
  *  `refusal` is the CEL evaluator's own code on an `expr-error` that came from a refused evaluation (a spent cost
  *  meter or deadline, an invalid pattern). It is a closed vocabulary a log can carry, where `message` can quote
- *  the expression. Absent on a CEL parse error and on every other code. */
+ *  the expression. Absent on a CEL parse error and on every other code.
+ *
+ *  `field` names the card field whose text `span` points into, when the call sat inside one. Absent when the call
+ *  is in the text the render started from. */
 export interface MacroDiagnostic {
   readonly severity: (typeof MACRO_DIAGNOSTIC_SEVERITIES)[number];
   readonly code: (typeof MACRO_DIAGNOSTIC_CODES)[number];
   readonly message: string;
   readonly span: MacroSpan;
   readonly refusal?: CelEvalErrorCode;
+  readonly field?: MacroCardField;
 }
 
 // ── macro-DX vocabulary ──────────────────────────────────────────────────────────────────────────

@@ -146,22 +146,6 @@ export const TEMPLATE_KIND_DELIVERY: Record<TemplateKind, TemplateDelivery> = {
   },
 };
 
-/** The UNBOUND preview's trailing gloss, per kind — its predecessor claimed "every macro here resolves in
- *  chat" for all 67 rows, false for the game rows (extract tokens are DATA the seam splices; the chat macro
- *  engine passes them through untouched — `kit/macro/evaluator.ts`'s passthrough). */
-export const TEMPLATE_KIND_UNBOUND_GLOSS: Record<TemplateKind, string> = {
-  steer: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
-  voice: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
-  studio: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
-  nudge: "Every macro here resolves in chat. Open a chat and this readout binds to it, showing what the model actually receives.",
-  format: "Macros here fill when the assembler applies this row to a real turn. A frame's {{note}} is the wrapped injection's own content.",
-  group:
-    "The {{name}}/{{names}} tokens here are spliced per character or per person when the assembler builds a group room's prompt. They are not chat macros.",
-  teach: "{{user}} and {{char}} resolve through the chat's identity registry on each game turn. Open a game chat and this readout binds to it.",
-  extract:
-    "Braced tokens here are spliced from the game's own data at the state round. They are not chat macros. Binding a chat resolves only the identity names.",
-};
-
 /** The BOUND gloss's fire-time tail, per kind — the phrase after the surviving-token list. Its predecessor
  *  said "they fill in when you click" for every row; only the guided family fires on a click. */
 export const TEMPLATE_KIND_FIRE_TIME: Record<TemplateKind, string> = {
@@ -276,6 +260,62 @@ export function templateStoredText(config: PromptConfig, id: string): string {
  *  `baseVersion` is stamped on every draft: any save re-stamps, which is what "keep mine" means. */
 export function proseTemplateDraft(config: PromptConfig, id: ProseSlotId, value: string): PromptConfig["prose"] {
   return { ...config.prose, [id]: { text: value, baseVersion: PROSE_SLOTS[id].version } };
+}
+
+// This file stays node-safe, so a completion row is spelled structurally; every row of `@orb/ui/macro-textarea` satisfies it.
+interface TemplateMacro {
+  readonly name: string;
+  readonly category?: string;
+  readonly description?: string;
+}
+
+// One array per input: the completion's fuzzy index and the diagnostics registry are both keyed by the array's identity.
+const proseSlotMacros = new Map<ProseSlotId, readonly TemplateMacro[]>();
+const fieldSuggestions = new WeakMap<readonly TemplateMacro[], Map<TemplateDefId, readonly TemplateMacro[]>>();
+
+/** The macros a prose slot's own template field knows: the tokens the slot replaces with its own value. */
+export function proseSlotMacroSuggestions(slotId: ProseSlotId): readonly TemplateMacro[] {
+  const known = proseSlotMacros.get(slotId);
+  if (known !== undefined) {
+    return known;
+  }
+  const built = PROSE_SLOTS[slotId].requiredMacros.map((macro) => ({
+    name: macro.replaceAll(/[{}]/gu, ""),
+    category: "slot",
+    description: "Replaced with this slot's own value when the prompt is built.",
+  }));
+  proseSlotMacros.set(slotId, built);
+  return built;
+}
+
+/** What a template row's field knows: `base` plus the splice tokens the row declares (`{{note}}`, `{{input}}`), so the field's
+ *  completion offers them and its diagnostics do not call them unknown. The field, its flagged lines and the readout beside it
+ *  all read this one list. */
+export function templateFieldSuggestions<Row extends TemplateMacro>(def: TemplateDef, base: readonly Row[]): readonly (Row | TemplateMacro)[] {
+  const known = fieldSuggestions.get(base)?.get(def.id);
+  if (known !== undefined) {
+    return known;
+  }
+  const declared = new Set(base.map(({ name }) => name));
+  const splice: TemplateMacro[] = [];
+  for (const capability of def.caps) {
+    if (capability.kind !== "tokens") {
+      continue;
+    }
+    for (const token of capability.tokens) {
+      const name = token.replaceAll(/[{}]/gu, "");
+      // A token that is also a chat macro (`{{user}}`, `{{char}}`) keeps the catalog's own row.
+      if (!declared.has(name)) {
+        declared.add(name);
+        splice.push({ name, category: "slot", description: "Filled in by the assembler when this template is used." });
+      }
+    }
+  }
+  const merged = splice.length === 0 ? base : [...base, ...splice];
+  const byDef = fieldSuggestions.get(base) ?? new Map<TemplateDefId, readonly TemplateMacro[]>();
+  byDef.set(def.id, merged);
+  fieldSuggestions.set(base, byDef);
+  return merged;
 }
 
 /** Default / Customized — the state chip's derivation, shared by the row and the drill-in. EMPTY IS THE

@@ -53,9 +53,9 @@ function chatTriggerLabel(type: ChatTriggerType): string {
     case "turnAborted":
       return "when a reply is stopped";
     case "worldInfoActivated":
-      return "when a lore entry fires";
+      return "when a world book entry fires";
     case "personaSwitched":
-      return "when the persona changes";
+      return "when this chat switches persona";
     case "chatCreated":
       return "when the chat is created";
     case "messageHidden":
@@ -67,9 +67,9 @@ function chatTriggerLabel(type: ChatTriggerType): string {
     case "chatUpdated":
       return "when this chat's settings change";
     case "wiEntryAttached":
-      return "when a lore entry is attached";
+      return "when a world book entry is attached";
     case "wiEntryDetached":
-      return "when a lore entry is detached";
+      return "when a world book entry is detached";
     default: {
       const exhaustive: never = type;
       throw new Error(`unhandled chat trigger type: ${JSON.stringify(exhaustive)}`);
@@ -77,17 +77,18 @@ function chatTriggerLabel(type: ChatTriggerType): string {
   }
 }
 
-/** The plain-English phrase for a DOMAIN-bus trigger (library events, not room events). */
+/** The plain-English phrase for a DOMAIN-bus trigger (library events, not room events). Each names the library, so none reads
+ *  like a room event of the same noun. */
 function domainTriggerLabel(type: DomainTriggerType): string {
   switch (type) {
     case "character.updated":
-      return "when a character is edited";
+      return "when a library character is edited";
     case "asset.created":
       return "when an image is saved";
     case "persona.updated":
-      return "when a persona is edited";
+      return "when a library persona is edited";
     case "world-info.updated":
-      return "when a world book is edited";
+      return "when a library world book is edited";
     default: {
       const exhaustive: never = type;
       throw new Error(`unhandled domain trigger type: ${JSON.stringify(exhaustive)}`);
@@ -111,6 +112,56 @@ export function triggerLabel(type: string): string {
   }
   return isDomainTriggerType(type) ? domainTriggerLabel(type) : type;
 }
+
+/** The trigger picker's groups, in display order; every trigger belongs to exactly one (`TRIGGER_GROUP_OF`). */
+const TRIGGER_GROUPS = ["chat", "messages", "replies", "worldBooks", "library"] as const;
+type TriggerGroup = (typeof TRIGGER_GROUPS)[number];
+
+const TRIGGER_GROUP_LABELS: Record<TriggerGroup, string> = {
+  chat: "This chat",
+  messages: "Messages",
+  replies: "Replies",
+  worldBooks: "World books",
+  library: "Your library",
+};
+
+const TRIGGER_GROUP_OF: Record<ChatTriggerType | DomainTriggerType, TriggerGroup> = {
+  chatOpened: "chat",
+  chatCreated: "chat",
+  chatUpdated: "chat",
+  personaSwitched: "chat",
+  messageCommitted: "messages",
+  messageEdited: "messages",
+  messageHidden: "messages",
+  messagesDeleted: "messages",
+  reactionsChanged: "messages",
+  turnStarted: "replies",
+  turnCompleted: "replies",
+  turnAborted: "replies",
+  variantSelected: "replies",
+  worldInfoActivated: "worldBooks",
+  wiEntryAttached: "worldBooks",
+  wiEntryDetached: "worldBooks",
+  ["character.updated"]: "library",
+  ["asset.created"]: "library",
+  ["persona.updated"]: "library",
+  ["world-info.updated"]: "library",
+};
+
+/** `types` sorted into the trigger picker's labelled groups, in group order; a group with none of them is left out. */
+export function triggerGroups(
+  types: readonly (ChatTriggerType | DomainTriggerType)[],
+): { readonly label: string; readonly types: readonly (ChatTriggerType | DomainTriggerType)[] }[] {
+  return TRIGGER_GROUPS.map((group) => ({ label: TRIGGER_GROUP_LABELS[group], types: types.filter((type) => TRIGGER_GROUP_OF[type] === group) })).filter(
+    (group) => group.types.length > 0,
+  );
+}
+
+/** The trigger group labels the picker shows over the events a rule can use, in display order. */
+export const TRIGGER_GROUP_NAMES: readonly string[] = TRIGGER_GROUPS.map((group) => TRIGGER_GROUP_LABELS[group]);
+
+/** The group that holds a stored event this rule can no longer use, so it never sits among the usable ones. */
+export const TRIGGER_UNAVAILABLE_GROUP = "Not available here";
 
 /** The action picker's groups, in display order; every arm belongs to exactly one (`ARM_GROUP_OF`). */
 const ARM_GROUPS = ["chat", "story", "media", "advanced"] as const;

@@ -13,10 +13,10 @@
 // override locks. Those are ARRANGEMENT vocabulary — a section's. A guided template's firing condition is
 // the user's CLICK, so `fires` is a descriptive gloss and never a control.
 
-import type { TemplateCapability } from "@orb/contracts/preset";
+import type { TemplateCapability, TemplateDef } from "@orb/contracts/preset";
 import { MAX_INJECTION_TEMPLATE_LENGTH } from "@orb/contracts/preset";
 import type { ProseFooterState, ProseSlotId } from "@orb/contracts/prose";
-import { isPresetProseSlotId, PROSE_COUNTER_AT, PROSE_MAX_CHARS, PROSE_SLOTS, proseFooterState } from "@orb/contracts/prose";
+import { isPresetProseSlotId, PROSE_COUNTER_AT, PROSE_MAX_CHARS, proseFooterState } from "@orb/contracts/prose";
 import type { PresetId } from "@orb/kit/ids";
 import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
 import type { MessageRole } from "@orb/kit/message-role";
@@ -32,13 +32,13 @@ import { useRef } from "react";
 import { Notice } from "#components";
 import { CAPPED_FIELD_MAX_ROWS, showsCappedFieldCounter } from "#forms";
 import type { AppFormInstance } from "#forms/editor";
-import { CappedFieldCounter, macroFieldHelper } from "#forms/editor";
+import { CappedFieldCounter, macroFieldHelper, macroFieldInvalid } from "#forms/editor";
 import { useFocusOnSwap } from "#lib";
 import { GUIDED_INPUT_TOKEN, guidedFooterState } from "../lib/assembly-model.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { PRESET_BACK_TO_ACTIONS_NAME, presetTemplateEditorName } from "../lib/preset-names.ts";
 import type { TemplateRow } from "../lib/template-rows.ts";
-import { isGuidedActionKind, proseTemplateDraft, TEMPLATE_KIND_LABEL } from "../lib/template-rows.ts";
+import { isGuidedActionKind, proseSlotMacroSuggestions, proseTemplateDraft, TEMPLATE_KIND_LABEL, templateFieldSuggestions } from "../lib/template-rows.ts";
 import { DeliveryCluster } from "./delivery-cluster.tsx";
 import { PresetMacroSuggestions } from "./preset-macro-suggestions.tsx";
 
@@ -113,12 +113,14 @@ function TemplateBody({ form, presetId, row }: { readonly form: PresetForm; read
   const placeholder = factoryDefault;
   const label = "Template";
   if (isPresetProseSlotId(defId)) {
-    return <ProseTemplateBody form={form} label={label} placeholder={placeholder} slotId={defId} />;
+    return <ProseTemplateBody def={def} form={form} label={label} placeholder={placeholder} slotId={defId} />;
   }
   return (
     <PresetMacroSuggestions form={form} presetId={presetId}>
-      {(suggestions): ReactElement =>
-        !isGuidedActionKind(defId) ? (
+      {(catalog): ReactElement => {
+        // The row's own splice tokens are known to its field, so a `{{note}}` or `{{input}}` is not flagged as unknown.
+        const suggestions = templateFieldSuggestions(def, catalog);
+        return !isGuidedActionKind(defId) ? (
           <form.AppField name={`formatStrings.${defId}`}>
             {(field): ReactElement => (
               <Stack gap="field">
@@ -161,8 +163,8 @@ function TemplateBody({ form, presetId, row }: { readonly form: PresetForm; read
               </Stack>
             )}
           </form.AppField>
-        )
-      }
+        );
+      }}
     </PresetMacroSuggestions>
   );
 }
@@ -187,21 +189,19 @@ function TemplateBody({ form, presetId, row }: { readonly form: PresetForm; read
  *  trimming here fed the trimmed string back per keystroke and made the editor untypeable (no spaces, no
  *  newlines). The trim + drop-the-blank happen once, at the save boundary (`mergeOnSubmit`). */
 function ProseTemplateBody({
+  def,
   form,
   slotId,
   label,
   placeholder,
 }: {
+  readonly def: TemplateDef;
   readonly form: PresetForm;
   readonly slotId: ProseSlotId;
   readonly label: string;
   readonly placeholder: string;
 }): ReactElement {
-  const suggestions: readonly MacroSuggestion[] = PROSE_SLOTS[slotId].requiredMacros.map((macro) => ({
-    name: macro.replaceAll(/[{}]/gu, ""),
-    category: "slot",
-    description: "Replaced with this slot's own value when the prompt is built.",
-  }));
+  const suggestions: readonly MacroSuggestion[] = templateFieldSuggestions(def, proseSlotMacroSuggestions(slotId));
   return (
     <form.Subscribe selector={(state): string => state.values.prose[slotId]?.text ?? ""}>
       {(value): ReactElement => (
@@ -226,6 +226,7 @@ function ProseTemplateBody({
             rows={4}
             suggestions={suggestions}
             helper={macroFieldHelper(value, suggestions)}
+            invalid={macroFieldInvalid(value, suggestions)}
             value={value}
           />
           <ProseFooter footer={proseFooterState(slotId, value, form.state.values.prose[slotId])} length={value.length} />

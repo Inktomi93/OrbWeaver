@@ -165,6 +165,7 @@ function OpenPresetReadout({ presetId }: { readonly presetId: PresetId }): React
           presetId={presetId}
           sections={config.sections}
           templateText={(id): string => templateStoredText(config, id)}
+          userMacros={config.userMacros}
         />
       ) : null}
       {view === "data" ? <DataReadout config={config} /> : null}

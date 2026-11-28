@@ -11,7 +11,7 @@ import type { CharacterId, MessageId, UserId, WorldEntryId } from "@orb/kit/ids"
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { InjectionPlacement } from "@orb/kit/injection";
 import type { MacroDiagnostic, MacroSourceRef, MacroSpan, VarOp } from "@orb/kit/macro";
-import { MACRO_DIAGNOSTIC_CODES, MACRO_DIAGNOSTIC_SEVERITIES } from "@orb/kit/macro";
+import { MACRO_CARD_FIELDS, MACRO_DIAGNOSTIC_CODES, MACRO_DIAGNOSTIC_SEVERITIES } from "@orb/kit/macro";
 import type { MessageKind, RoomStanding } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { PersonaDescriptionPlacement } from "@orb/kit/persona";
@@ -292,9 +292,9 @@ export interface MacroSlice {
 }
 
 /** A macro diagnostic one assembly render produced, with the card whose context rendered it (`source`, the
- *  character's name). The `span` locates the call in the text that render read, which can be a nested field such as the
- *  description and not the section template. `message` can quote the macro or expression, so only host-gated
- *  surfaces carry it. */
+ *  character's name). The `span` locates the call in the text that render read, which can be a nested card field such
+ *  as the description (`field` names it) and not the section template. `message` can quote the macro or expression, so
+ *  only host-gated surfaces carry it. */
 export interface AssembleMacroDiagnostic extends MacroDiagnostic {
   readonly source: string;
 }
@@ -935,6 +935,7 @@ const assembleMacroDiagnosticSchema = z.strictObject({
   severity: z.enum(MACRO_DIAGNOSTIC_SEVERITIES),
   code: z.enum(MACRO_DIAGNOSTIC_CODES),
   refusal: z.enum(CEL_EVAL_ERROR_CODES).exactOptional(),
+  field: z.enum(MACRO_CARD_FIELDS).exactOptional(),
   message: z.string(),
   span: macroSpanSchema,
 }) satisfies z.ZodType<AssembleMacroDiagnostic>;

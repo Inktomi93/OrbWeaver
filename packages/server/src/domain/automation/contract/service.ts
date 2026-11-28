@@ -5,6 +5,7 @@
 // `AutomationOps` with the write ops — no stubs, no reserved slots here.
 
 import type {
+  AutomationCelPlanes,
   AutomationRuleTools,
   CreateRuleFromPresetOp,
   DeleteRuleOp,
@@ -18,13 +19,14 @@ import type {
   RunRuleNowResult,
   SetRuleEnabledOp,
   TestRunResult,
+  TriggerFact,
 } from "@orb/contracts/automation";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
 import type { Can, ResolveHostPrincipalOp, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { ExecutePluginSuggestion } from "@orb/contracts/plugin";
 import type { Db } from "@orb/db";
-import type { AutomationFireId, AutomationRuleId, IdSource } from "@orb/kit/ids";
+import type { AutomationFireId, AutomationRuleId, ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { SerialLanes } from "@orb/kit/serial-lanes";
 import type { Clock } from "@orb/kit/time";
@@ -89,6 +91,13 @@ export interface AutomationContext {
   /** The analysis CONFIRM executor (`engine/analysis-confirm.ts`), bound beside {@link runArm} because the
    *  confirm verb may not import `engine/` (`domain-substrate-mediates-subsystems`). */
   readonly runAnalysisConfirm: (deps: AnalysisConfirmDeps, pending: PendingSuggestion, rule: RuleRow, act: AnalysisConfirmAct) => Promise<void>;
+  /** The CEL planes a live dispatch reads (`engine/cel-env.ts`), bound beside {@link runArm} because the dry-run verb may not
+   *  import `engine/` and must preview the same variables the live render reads. */
+  readonly buildCelPlanes: (args: {
+    readonly authorUserId: UserId;
+    readonly chatId: ChatId | null;
+    readonly fact: TriggerFact;
+  }) => Promise<AutomationCelPlanes>;
   /** The in-process pre-check index — maintained by the enable/disable/delete/trigger-change verbs. */
   readonly enabled: EnabledRuleIndex;
   /** S4 — the in-RAM pending-ask map (RULED F1). One per process, created at compose beside `enabled`;
@@ -126,7 +135,7 @@ export interface AutomationContext {
 }
 
 /** Service inputs exclude the two owner-built runtime operations. */
-export type AutomationServiceDeps = Omit<AutomationContext, "runArm" | "runAnalysisConfirm" | "serialLanes">;
+export type AutomationServiceDeps = Omit<AutomationContext, "runArm" | "runAnalysisConfirm" | "buildCelPlanes" | "serialLanes">;
 
 /** The automation surface. The global-variable slice is owner-scoped on `principal.userId`; the
  *  rule-lifecycle slice gates host authority over the chat's membership. */

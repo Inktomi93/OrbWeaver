@@ -6,7 +6,7 @@ import { Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import type { AutosaveSession } from "#forms/editor";
-import { RULE_MACRO_SUGGESTIONS } from "#lib";
+import { ruleMacroSuggestions } from "#lib";
 import { RULE_SPEAKER_FIELD_LABEL } from "../lib/automation-names.ts";
 import type { RuleEditorValues } from "../lib/contract/rule-editor.ts";
 import { RuleAnalysisFields } from "./rule-analysis-fields.tsx";
@@ -74,7 +74,7 @@ export function RuleActionFields({
                   onRemove={(): void => field.handleChange(undefined)}
                   value={field.state.value}
                 >
-                  <field.MacroField label="Value template" suggestions={RULE_MACRO_SUGGESTIONS} />
+                  <field.MacroField label="Value template" suggestions={ruleMacroSuggestions(chatId !== null)} />
                 </RuleOptionalField>
               )}
             </form.AppField>
@@ -97,7 +97,7 @@ export function RuleActionFields({
             )}
           </form.AppField>
           <form.AppField name={`actions[${index}].template`}>
-            {(field): ReactElement => <field.MacroField label="Rewrite template" suggestions={RULE_MACRO_SUGGESTIONS} />}
+            {(field): ReactElement => <field.MacroField label="Rewrite template" suggestions={ruleMacroSuggestions(chatId !== null)} />}
           </form.AppField>
         </Stack>
       );
@@ -120,7 +120,7 @@ export function RuleActionFields({
             )}
           </form.AppField>
           <form.AppField name={`actions[${index}].messageTemplate`}>
-            {(field): ReactElement => <field.MacroField label="Notification template" suggestions={RULE_MACRO_SUGGESTIONS} />}
+            {(field): ReactElement => <field.MacroField label="Notification template" suggestions={ruleMacroSuggestions(chatId !== null)} />}
           </form.AppField>
         </Stack>
       );
@@ -138,7 +138,7 @@ export function RuleActionFields({
                 onRemove={(): void => field.handleChange(undefined)}
                 value={field.state.value}
               >
-                <field.MacroField label="Turn guidance" suggestions={RULE_MACRO_SUGGESTIONS} />
+                <field.MacroField label="Turn guidance" suggestions={ruleMacroSuggestions(chatId !== null)} />
               </RuleOptionalField>
             )}
           </form.AppField>
@@ -159,7 +159,7 @@ export function RuleActionFields({
                 onRemove={(): void => field.handleChange(undefined)}
                 value={field.state.value}
               >
-                <field.MacroField label="Background guidance" suggestions={RULE_MACRO_SUGGESTIONS} />
+                <field.MacroField label="Background guidance" suggestions={ruleMacroSuggestions(chatId !== null)} />
               </RuleOptionalField>
             )}
           </form.AppField>

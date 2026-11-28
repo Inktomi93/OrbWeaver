@@ -70,6 +70,9 @@ export interface MacroTextareaProps extends Pick<ComponentProps<typeof Textarea>
   maxLength?: number;
   /** Optional inline helper line under the textarea. */
   helper?: ReactNode;
+  /** Marks the textarea `aria-invalid`, for a helper that lists a problem in its text. A field inside a `<Field>` that is
+   *  already invalid keeps that state when this is absent. */
+  invalid?: boolean;
   /** Accessible name for the textarea when it isn't wrapped in a `<Field label>`. */
   "aria-label"?: string;
 }
@@ -233,6 +236,7 @@ export function MacroTextarea({
   disabled,
   maxLength,
   helper,
+  invalid,
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
 }: MacroTextareaProps): ReactElement {
@@ -326,6 +330,8 @@ export function MacroTextarea({
         aria-controls={open ? listboxId : undefined}
         aria-label={ariaLabel}
         {...(describedBy === "" ? {} : { "aria-describedby": describedBy })}
+        // Spread only when set: an explicit `aria-invalid={undefined}` would override the Field's own invalid state.
+        {...(invalid === true ? { "aria-invalid": true } : {})}
         data-slot="macro-textarea-control"
         disabled={disabled}
         // mergeProps treats an explicit key as an override even when undefined — a bare id={id}

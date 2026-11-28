@@ -8,7 +8,7 @@ import { Badge } from "@orb/ui/badge";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { MACRO_DIAGNOSTIC_SLOT } from "#lib";
+import { MACRO_CARD_FIELD_LABELS, MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroDiagnosticLabel, macroDiagnosticLine } from "#lib";
 
 /** `undefined` ⇒ the assembly flagged nothing, and the section is omitted. */
 export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: readonly AssembleMacroDiagnostic[] | undefined }): ReactElement | null {
@@ -20,18 +20,22 @@ export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: 
       <Stack gap="field">
         {diagnostics.map((diagnostic) => (
           <Stack
-            key={`${diagnostic.source}:${diagnostic.code}:${diagnostic.span.offset}:${diagnostic.message}`}
+            key={`${diagnostic.source}:${diagnostic.field ?? ""}:${diagnostic.code}:${diagnostic.span.offset}:${diagnostic.message}`}
             gap="row"
             data-slot={MACRO_DIAGNOSTIC_SLOT}
             data-severity={diagnostic.severity}
           >
             <Row gap="block" justify="between" align="center">
-              <Text voice="datum">{diagnostic.source}</Text>
-              <Badge tone={diagnostic.severity === "error" ? "destructive" : "warning"} variant="solid" size="sm">
-                {diagnostic.refusal ?? diagnostic.code}
+              {/* The text that carried it: the card, and which of its fields when the engine knows. */}
+              <Text voice="datum">
+                {diagnostic.field === undefined ? diagnostic.source : `${diagnostic.source} · ${MACRO_CARD_FIELD_LABELS[diagnostic.field]}`}
+              </Text>
+              {/* An outline, not a solid fill: the kind is a label on the row, and the severity is said in words below. */}
+              <Badge tone={diagnostic.severity === "error" ? "destructive" : "warning"} variant="outline" size="sm">
+                {macroDiagnosticLabel(diagnostic)}
               </Badge>
             </Row>
-            <Text voice="gloss">{`Line ${diagnostic.span.line}, column ${diagnostic.span.col}: ${diagnostic.message}`}</Text>
+            <Text voice="gloss">{`${MACRO_SEVERITY_WORDS[diagnostic.severity]}: ${macroDiagnosticLine({ ...diagnostic, line: diagnostic.span.line }, diagnostic.span.line > 1)}`}</Text>
           </Stack>
         ))}
       </Stack>

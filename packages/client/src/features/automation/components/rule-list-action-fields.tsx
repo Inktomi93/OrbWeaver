@@ -12,7 +12,7 @@ import type { ReactElement } from "react";
 import { useEffect, useId, useRef } from "react";
 import type { AutosaveSession } from "#forms/editor";
 import { touchedFieldError } from "#forms/editor";
-import { notify, RULE_MACRO_SUGGESTIONS } from "#lib";
+import { notify, ruleMacroSuggestions } from "#lib";
 import { useRemovalFocus } from "../hooks/use-removal-focus.ts";
 import { RULE_ADD_KEYWORD_NAME, ruleKeywordFieldLabel, ruleKeywordSubject } from "../lib/automation-names.ts";
 import type { RuleEditorValues } from "../lib/contract/rule-editor.ts";
@@ -86,7 +86,7 @@ export function RuleLoreFields({
         )}
       </form.Subscribe>
       <form.AppField name={`actions[${index}].contentTemplate`}>
-        {(field): ReactElement => <field.MacroField label="Lore content template" suggestions={RULE_MACRO_SUGGESTIONS} />}
+        {(field): ReactElement => <field.MacroField label="Lore content template" suggestions={ruleMacroSuggestions(chatId !== null)} />}
       </form.AppField>
       <form.AppField name={`actions[${index}].position`}>
         {(field): ReactElement => <field.SelectField label="Prompt position" items={ENTRY_POSITIONS.map((value) => ({ value, label: value }))} />}
@@ -184,7 +184,7 @@ function ReplyList({ form, index, action, ids }: ReplyFieldsProps & { readonly i
               {(field): ReactElement => <field.TextField label={`Reply ${choice + 1} label`} />}
             </form.AppField>
             <form.AppField name={`actions[${index}].choices[${choice}].sendTemplate`}>
-              {(field): ReactElement => <field.MacroField label={`Reply ${choice + 1} template`} suggestions={RULE_MACRO_SUGGESTIONS} />}
+              {(field): ReactElement => <field.MacroField label={`Reply ${choice + 1} template`} suggestions={ruleMacroSuggestions(true)} />}
             </form.AppField>
             <form.AppField name={`actions[${index}].choices[${choice}].mode`}>
               {(field): ReactElement => (
