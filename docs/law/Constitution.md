@@ -140,6 +140,7 @@ exports map has one entry, so no domain can reach a backend.
 | User docs | `user-docs.md` |
 | SillyTavern parity rulings | `../adr/README.md` (D46, D47, D49) |
 | Open work | `docs/work/README.md` |
+| How hard a work item is: its challenge rank | `challenge-rating.md` |
 | Docs and comments | `.claude/rules/writing.md`, `.claude/rules/comments.md` |
 | Which word names a concept | `vocabulary-map.md` |
 | Mission | `../Mission.md` |

@@ -3,8 +3,8 @@
 // which is what lets the orchestrator batch `set 12 14 17 done` without walking a lifecycle. Also the
 // `item --from` batch file's schema and the messages a landing and a `--commit` board write commit with.
 import { z } from "zod";
-import type { Blocker, ItemKind, ItemPatch, ItemSectionFlag, ItemState, NewItemInput, WorkItem } from "../contract/types.ts";
-import { DATE_RE, DOC_TOOL_TREES, ITEM_KINDS, ITEM_STATES } from "../contract/vocab.ts";
+import type { Blocker, ChallengeRank, ItemKind, ItemPatch, ItemSectionFlag, ItemState, NewItemInput, WorkItem } from "../contract/types.ts";
+import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DATE_RE, DOC_TOOL_TREES, ITEM_KINDS, ITEM_STATES } from "../contract/vocab.ts";
 import { splitDocument, titleOf, withFields, withTitle } from "./frontmatter-write.ts";
 import { basenameOf, padId, parseNumberedName } from "./names.ts";
 
@@ -31,6 +31,13 @@ export function isItemKind(value: string | undefined): value is ItemKind {
 export function isItemState(value: string | undefined): value is ItemState {
   return ITEM_STATES.some((state) => state === value);
 }
+
+export function isChallengeRank(value: string | undefined): value is ChallengeRank {
+  return CHALLENGE_RANKS.some((rank) => rank === value);
+}
+
+/** The scale and its rubric, as every `challenge` refusal states them. */
+export const CHALLENGE_SCALE = `${CHALLENGE_RANKS.join("|")} (${CHALLENGE_RUBRIC})`;
 
 export function isItemPath(path: string): boolean {
   return path.startsWith(DOC_TOOL_TREES.work) && parseNumberedName(basenameOf(path)) !== null;
@@ -69,6 +76,7 @@ export function parseItem(path: string, source: string): WorkItem | null {
     state: fields["status"],
     updated: fields["updated"] ?? "",
     priority: field("priority"),
+    challenge: field("challenge"),
     area: field("area"),
     lane: field("lane"),
     blocked: field("blocked"),
@@ -82,6 +90,9 @@ function fieldGrammarProblems(item: WorkItem): readonly string[] {
   const problems: string[] = [];
   if (item.priority !== null && !PRIORITY_RE.test(item.priority)) {
     problems.push(`priority must be P0..P3, found ${item.priority}`);
+  }
+  if (item.challenge !== null && !isChallengeRank(item.challenge)) {
+    problems.push(`challenge must be one of ${CHALLENGE_SCALE}, found ${item.challenge}`);
   }
   if (item.area !== null && !AREA_RE.test(item.area)) {
     problems.push(`area must be one lowercase token, found ${item.area}`);
@@ -150,7 +161,7 @@ export function applyPatch(source: string, item: WorkItem, patch: ItemPatch, tod
       next["evidence"] = null;
     }
   }
-  for (const key of ["priority", "area", "lane", "blocked", "plan", "evidence", "reviewed"] as const) {
+  for (const key of ["priority", "challenge", "area", "lane", "blocked", "plan", "evidence", "reviewed"] as const) {
     const value = patch[key];
     if (value !== undefined) {
       next[key] = value;
@@ -175,6 +186,7 @@ const BATCH_ENTRY = z.strictObject({
   title: z.string().trim().min(1),
   kind: z.enum(ITEM_KINDS),
   priority: optionalField,
+  challenge: z.enum(CHALLENGE_RANKS).nullable().optional(),
   area: optionalField,
   plan: optionalField,
   lane: optionalField,
@@ -196,6 +208,7 @@ export function parseItemBatch(json: unknown): { readonly items: readonly NewIte
       title: entry.title,
       kind: entry.kind,
       priority: entry.priority ?? null,
+      challenge: entry.challenge ?? null,
       area: entry.area ?? null,
       plan: entry.plan ?? null,
       lane: entry.lane ?? null,

@@ -432,15 +432,16 @@ test("overview narrows to the named states and area; with no filter it is the fu
   const ids = (lines: readonly string[]): readonly (string | undefined)[] =>
     lines.filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
   const full = overview(root);
-  expect(overview(root, { states: [], area: null })).toEqual(full);
+  const unfiltered = { states: [], area: null, plan: null, challenges: [] } as const;
+  expect(overview(root, unfiltered)).toEqual(full);
   expect(full.filter((line) => line.startsWith("  "))).toHaveLength(4);
-  const open = overview(root, { states: ["open"], area: null });
+  const open = overview(root, { ...unfiltered, states: ["open"] });
   expect(headers(open)).toEqual(["open (1)"]);
   expect(ids(open)).toEqual(["0001"]);
-  const active = overview(root, { states: ["blocked", "doing"], area: "ui" });
+  const active = overview(root, { ...unfiltered, states: ["blocked", "doing"], area: "ui" });
   expect(headers(active)).toEqual(["doing (1)", "blocked (1)"]);
   expect(ids(active)).toEqual(["0004", "0003"]);
-  const server = overview(root, { states: [], area: "server" });
+  const server = overview(root, { ...unfiltered, area: "server" });
   expect(headers(server)).toHaveLength(4);
   expect(ids(server)).toEqual(["0002"]);
 });

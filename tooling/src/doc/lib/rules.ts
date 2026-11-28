@@ -44,7 +44,7 @@ interface KindRule {
   readonly keys: readonly string[];
 }
 
-const ITEM_KEYS = ["priority", "area", "lane", "blocked", "plan", "evidence", "reviewed"];
+const ITEM_KEYS = ["priority", "challenge", "area", "lane", "blocked", "plan", "evidence", "reviewed"];
 const SUPERSESSION_KEYS = ["supersedes", "superseded-by"];
 
 /** Per-kind rules. Keys are the OPTIONAL keys a kind may carry beyond `kind`/`status`/`updated`. This map

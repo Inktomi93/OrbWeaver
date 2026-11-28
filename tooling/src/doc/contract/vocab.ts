@@ -9,6 +9,11 @@ export const ITEM_KINDS = ["bug", "work", "decision", "tooling"] as const;
 /** The four work-item states. Any transition is legal; the `doc` tool validates only the final shape. */
 export const ITEM_STATES = ["open", "doing", "blocked", "done"] as const;
 
+/** An item's challenge rank, easiest first. `docs/law/challenge-rating.md` scores what earns each one. */
+export const CHALLENGE_RANKS = ["D", "C", "B", "A", "S", "SS", "SSS"] as const;
+/** The rubric `challenge` refusals and the help text point at. */
+export const CHALLENGE_RUBRIC = "docs/law/challenge-rating.md";
+
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
 
 /** The D-numbers reserved by the ledger's renumbering window; `pnpm doc new adr` never mints into it. */

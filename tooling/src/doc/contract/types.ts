@@ -1,9 +1,10 @@
 // doc's shapes: the governed-tree snapshot the pure rules judge, the work item,
 // and the closed command union the cli dispatches on. A new verb is a new arm here plus its handler.
-import type { ITEM_KINDS, ITEM_STATES } from "./vocab.ts";
+import type { CHALLENGE_RANKS, ITEM_KINDS, ITEM_STATES } from "./vocab.ts";
 
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export type ItemState = (typeof ITEM_STATES)[number];
+export type ChallengeRank = (typeof CHALLENGE_RANKS)[number];
 
 /** One document's frontmatter block, as `lib/frontmatter.ts#parseFrontmatter` reads it. */
 export interface Frontmatter {
@@ -110,6 +111,7 @@ export interface NewItemInput {
   readonly plan: string | null;
   readonly lane: string | null;
   readonly blocked?: string | null;
+  readonly challenge?: ChallengeRank | null;
   readonly content: ItemContent;
 }
 
@@ -142,6 +144,8 @@ export interface WorkItem {
   readonly state: ItemState;
   readonly updated: string;
   readonly priority: string | null;
+  /** As written: `lib/items.ts#itemShapeProblems` refuses a value outside {@link CHALLENGE_RANKS}. */
+  readonly challenge: string | null;
   readonly area: string | null;
   /** The EXACT branch name the lane works on; `drift` matches it against the live worktrees. */
   readonly lane: string | null;
@@ -158,6 +162,7 @@ export interface ItemPatch {
   readonly kind?: ItemKind;
   readonly title?: string;
   readonly priority?: string | null;
+  readonly challenge?: ChallengeRank | null;
   readonly area?: string | null;
   readonly lane?: string | null;
   readonly blocked?: string | null;
@@ -215,10 +220,12 @@ export interface DriftFacts {
 /** The states `overview --status` can name; `done` is a count-only column. */
 export type OverviewState = Exclude<ItemState, "done">;
 
-/** An empty `states` list and a null `area` leave the board unfiltered. */
+/** An empty list and a null field leave the board unfiltered on that field. */
 export interface OverviewFilter {
   readonly states: readonly OverviewState[];
   readonly area: string | null;
+  readonly plan: string | null;
+  readonly challenges: readonly ChallengeRank[];
 }
 
 export type DocCommand =
@@ -252,6 +259,6 @@ export type DocCommand =
   | { readonly kind: "index" }
   | { readonly kind: "review"; readonly patterns: readonly string[] }
   | { readonly kind: "due"; readonly patterns: readonly string[] }
-  | { readonly kind: "overview"; readonly filter: OverviewFilter }
+  | { readonly kind: "overview"; readonly filter: OverviewFilter; readonly byChallenge: boolean }
   | { readonly kind: "drift" }
   | { readonly kind: "format"; readonly write: boolean; readonly files: readonly string[] };

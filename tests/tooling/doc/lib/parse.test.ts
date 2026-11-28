@@ -25,7 +25,17 @@ test("the minting verbs", () => {
   });
   expect(parseDocCommand(["item", "Fix", "the", "thing", "--kind", "bug", "--priority", "P1", "--lane", "cb-x", ...TEXT_FLAGS])).toEqual({
     kind: "item",
-    input: { title: "Fix the thing", kind: "bug", priority: "P1", area: null, plan: null, lane: "cb-x", blocked: null, content: WRITTEN_CONTENT },
+    input: {
+      title: "Fix the thing",
+      kind: "bug",
+      priority: "P1",
+      challenge: null,
+      area: null,
+      plan: null,
+      lane: "cb-x",
+      blocked: null,
+      content: WRITTEN_CONTENT,
+    },
     commit: false,
   });
   expect(parseDocCommand(["item", "Wait", "--kind", "work", "--blocked", "on 3", ...TEXT_FLAGS])).toEqual({
@@ -34,6 +44,7 @@ test("the minting verbs", () => {
       title: "Wait",
       kind: "work",
       priority: null,
+      challenge: null,
       area: null,
       plan: null,
       lane: null,
@@ -164,12 +175,17 @@ test("edit takes one id and the section flags it replaces; show takes a run of i
 });
 
 test("overview reads repeated or comma-separated --status and one --area; no filter is the whole board", () => {
-  expect(parseDocCommand(["overview"])).toEqual({ kind: "overview", filter: { states: [], area: null } });
+  expect(parseDocCommand(["overview"])).toEqual({ kind: "overview", byChallenge: false, filter: { states: [], area: null, plan: null, challenges: [] } });
   expect(parseDocCommand(["overview", "--status", "open,doing", "--status", "blocked", "--area", "ui"])).toEqual({
     kind: "overview",
-    filter: { states: ["open", "doing", "blocked"], area: "ui" },
+    byChallenge: false,
+    filter: { states: ["open", "doing", "blocked"], area: "ui", plan: null, challenges: [] },
   });
-  expect(parseDocCommand(["overview", "--status", "open,"])).toEqual({ kind: "overview", filter: { states: ["open"], area: null } });
+  expect(parseDocCommand(["overview", "--status", "open,"])).toEqual({
+    kind: "overview",
+    byChallenge: false,
+    filter: { states: ["open"], area: null, plan: null, challenges: [] },
+  });
   for (const argv of [
     ["overview", "--status", "done"],
     ["overview", "--status", "open,bogus"],

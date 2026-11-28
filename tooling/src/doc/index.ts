@@ -2,6 +2,7 @@
 // status, supersession, work-item transitions, archiving, link rewrites and the generated indexes.
 export type {
   Blocker,
+  ChallengeRank,
   DescribedDoc,
   DocCommand,
   DocEdit,
@@ -26,6 +27,8 @@ export type {
 export { ADR_SECTION_FLAGS, ITEM_SECTION_FLAGS, PLAN_SECTION_FLAGS } from "./contract/types.ts";
 export {
   ADR_KIND,
+  CHALLENGE_RANKS,
+  CHALLENGE_RUBRIC,
   DATE_RE,
   DOC_TOOL_TREE_PREFIXES,
   DOC_TOOL_TREES,
@@ -49,7 +52,7 @@ export { numberedName, padId, parseNumberedName, slugify } from "./lib/names.ts"
 export { parseDocCommand, USAGE } from "./lib/parse.ts";
 export { docProblems, KIND_RULES, nextFreeRulingId } from "./lib/rules.ts";
 export { adrTemplate, itemTemplate, lawTemplate, planTemplate } from "./lib/templates.ts";
-export { drift, driftFacts, loadPlans, overview } from "./ops/board.ts";
+export { challengeOverview, drift, driftFacts, loadPlans, overview } from "./ops/board.ts";
 export { docFileCount, docLayerProblems, introducedDocProblems, pendingDocProblems } from "./ops/check.ts";
 export type { FormatOutcome, FormatRefusal } from "./ops/format.ts";
 export { formatDocs, formatMarkdown, formatTargets } from "./ops/format.ts";
