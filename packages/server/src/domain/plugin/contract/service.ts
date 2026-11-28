@@ -227,6 +227,11 @@ interface ResidentPlugin {
  *  precedent). Created once per service; enable adds, disable/uninstall unregisters + disposes + removes. */
 export type PluginRegistry = Map<PluginId, ResidentPlugin>;
 
+/** The host.log lines of each plugin's LAST failed activation, so an errored plugin (which has no resident ring) still tells its
+ *  owner what it logged before it stopped. Created once per service beside {@link PluginRegistry} (`ASSUMES(single-replica)`, a
+ *  restart wipes it); the next activation attempt replaces the entry and a healthy one removes it. */
+export type PluginFailedActivationLogs = Map<PluginId, readonly PluginLogView[]>;
+
 /** The in-memory UI-surface STATE plane (`host.ui.setState` writes; `plugin.getSurfaceState` reads —
  *   U1). Minted ONCE per service at compose (the resident-registry / suggestion-store
  *  precedent), `ASSUMES(single-replica)`, respawn wipes. The FACTORY (`createPluginSurfaceStateStore`) lives in

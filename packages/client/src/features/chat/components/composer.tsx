@@ -79,6 +79,11 @@ export interface ComposerProps {
 
 const NONE: readonly never[] = [];
 
+/** Simple send is offered only while the composer holds something to post. */
+function simpleSendOf(canSubmit: boolean, post: () => void): (() => void) | undefined {
+  return canSubmit ? post : undefined;
+}
+
 export function Composer({
   chatId,
   tailRole = null,
@@ -350,6 +355,12 @@ export function Composer({
       {/* Utilities precede the input row; the menu doors and terminal Send stay beside the draft. */}
       <ComposerDropTarget dragActive={mediaDrop.dragActive} dropTargetProps={mediaDrop.dropTargetProps}>
         <ComposerGuidedCluster
+          onSimpleSend={simpleSendOf(canSubmit, (): void =>
+            sendMessage.commit(
+              value,
+              attachments.map((a) => a.file),
+            ),
+          )}
           messageInput={
             <Textarea
               ref={textareaRef}

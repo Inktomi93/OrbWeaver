@@ -10,7 +10,7 @@ import type { SearchContext, SearchService } from "../contract/service.ts";
 import { nearestAvatarCharacters, readSeedAvatarVector } from "../persistence/image-nearest.ts";
 import { withActiveQuerySpace } from "../persistence/space.ts";
 import { CAPTION_LENS, OWNER_OVERFETCH } from "../substrate/constants.ts";
-import { compareCslsBy, cslsAdjust, relevanceOf } from "../substrate/csls.ts";
+import { compareCslsBy, relevanceOf } from "../substrate/csls.ts";
 import { requirePositiveTopN } from "../substrate/top-n.ts";
 
 const DEFAULT_ART_LENS: ImageLens = "image-raw";
@@ -49,7 +49,6 @@ export function createSimilarArt(ctx: SearchContext): SearchService["similarArt"
           avatarHash: r.avatarHash,
           distance: r.distance,
           hubScore: r.hubScore,
-          score: cslsAdjust(r.distance, r.hubScore),
         }))
         .sort(
           compareCslsBy(
@@ -60,7 +59,6 @@ export function createSimilarArt(ctx: SearchContext): SearchService["similarArt"
         .slice(0, topN)
         .map((r) => ({
           characterId: r.characterId,
-          score: r.score,
           relevance: relevanceOf(r.distance),
           name: r.name,
           avatarHash: r.avatarHash,

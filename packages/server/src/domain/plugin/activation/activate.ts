@@ -23,6 +23,7 @@ import type {
   CrashPolicy,
   PluginActivationContext,
   PluginContext,
+  PluginFailedActivationLogs,
   PluginHostPort,
   PluginProviderLifecycle,
   PluginRegistry,
@@ -195,7 +196,7 @@ async function failUnreadableBundle(ctx: PluginContext, input: ActivateInput, er
 
 export function createActivate(
   ctx: PluginActivationContext,
-  registry: PluginRegistry,
+  residents: { readonly registry: PluginRegistry; readonly failedActivationLogs: PluginFailedActivationLogs },
   crashPolicy: CrashPolicy,
   providerLifecycle: PluginProviderLifecycle,
 ): (input: ActivateInput) => Promise<ActivateOutcome> {
@@ -232,6 +233,7 @@ export function createActivate(
       ...(netHosts !== undefined ? { netHosts } : {}),
     });
     if (!outcome.ok) {
+      residents.failedActivationLogs.set(input.pluginId, outcome.log);
       return await activationFailed(outcome.error, outcome.error);
     }
 
@@ -321,7 +323,8 @@ export function createActivate(
       discardActivation(ctx, instance, handles);
       return await activationFailed(providerError, `provider registration failed: ${providerError}`);
     }
-    registry.set(input.pluginId, { instance, handles, invoke, invokeForRead });
+    residents.registry.set(input.pluginId, { instance, handles, invoke, invokeForRead });
+    residents.failedActivationLogs.delete(input.pluginId);
     return { ok: true };
   };
 }

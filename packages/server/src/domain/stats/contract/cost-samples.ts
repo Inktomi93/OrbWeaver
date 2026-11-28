@@ -8,7 +8,6 @@ export interface SelectedCostSamples {
 }
 
 export interface SelectedCostMaps {
-  readonly characters: ReadonlyMap<CharacterId, SelectedCostSamples>;
   readonly models: ReadonlyMap<string, SelectedCostSamples>;
 }
 

@@ -48,6 +48,7 @@ import {
   refineryVersionRowLabel,
   refineryViewRunName,
 } from "../lib/refinery-names.ts";
+import { customRunChip } from "../lib/schema-line.ts";
 import { SETUP_ORIGINAL_CARD_ROW, SETUP_SCHEMA_ROWS, SETUP_VIEW_ACTION, schemaDoorActionOf, setupDoorName } from "../lib/setup-door-names.ts";
 import { ANALYZE_MODE_ITEMS, REWRITE_MODE_ITEMS, SETUP_CUSTOM_SCHEMA_TEXT, SETUP_MODE_ROWS } from "../lib/stage-mode-names.ts";
 import { verdictToneOf, verdictWordOf } from "../lib/verdict.ts";
@@ -131,7 +132,7 @@ function RunRow({
           <RefineryChip tone={STAGE_TONE[run.stage]}>{STAGE_WORD[run.stage]}</RefineryChip>
           <Text voice="label">round {run.iteration}</Text>
           {verdict !== null ? <RefineryChip tone={verdictToneOf(verdict)}>{verdictWordOf(verdict)}</RefineryChip> : null}
-          {run.payloadConfig.kind === "custom" ? <RefineryChip tone="info">Custom schema</RefineryChip> : null}
+          {run.payloadConfig.kind === "custom" ? <RefineryChip tone="info">{customRunChip(run.payloadConfig.schemaVersion)}</RefineryChip> : null}
           {armed ? <RefineryChip tone="good">In force for apply</RefineryChip> : null}
         </Row>
         <Row align="center" gap="field">

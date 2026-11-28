@@ -100,6 +100,8 @@ export interface ComposerGuidedClusterProps {
   readonly actionContributions: readonly ReactNode[];
   readonly roomContributions: readonly ReactNode[];
   readonly mediaContributions: readonly ReactNode[];
+  /** The composer's Simple send: post the draft and its attachments with no reply. Absent when there is nothing to post. */
+  readonly onSimpleSend: (() => void) | undefined;
   /** The composer-owned terminal send/stop control beside the draft. */
   readonly sendControl: ReactNode;
   readonly messageInput: ReactNode;
@@ -122,6 +124,7 @@ export function ComposerGuidedCluster(props: ComposerGuidedClusterProps): ReactE
     mediaContributions,
     sendControl,
     messageInput,
+    onSimpleSend,
   } = props;
   const guided = useGuidedActions({ chatId, onFireError: (firedText): void => onChange(firedText) });
   const utilities = useComposerUtilities(chatId);
@@ -200,12 +203,12 @@ export function ComposerGuidedCluster(props: ComposerGuidedClusterProps): ReactE
           <ComposerGuidedUtilityMenu
             moved={movedActions}
             hasText={hasText}
-            trimmed={trimmed}
             idle={idle}
             generationUnavailableReason={reasonFor("Wait for the current reply to finish")}
             canTargetTail={canTargetTail}
             guided={guided}
             utilities={utilities}
+            onSimpleSend={onSimpleSend}
             onChange={onChange}
             onRewrite={rewrite.open}
             game={game}

@@ -1,6 +1,6 @@
-import { selectRefinerySession, useSectionRegistry } from "@orb/client/state";
+import { selectRefinerySession, setRefineryArmedRewrite, useSectionRegistry } from "@orb/client/state";
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
-import type { RefinerySessionId } from "@orb/kit/ids";
+import type { RefineryRunId, RefinerySessionId } from "@orb/kit/ids";
 import { CtAppearanceChannels, CtClientProviders } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ReactElement, ReactNode } from "react";
@@ -32,6 +32,24 @@ export function RefineryActionGroupsStory({
           <Workbench sessionId={sessionId} />
         </Container>
       </CtAppearanceChannels>
+    </CtClientProviders>
+  );
+}
+
+/** The workbench with a rewrite already armed for apply, as the Runs tab's "use this round" leaves it. */
+export function RefineryArmedRewriteStory({
+  sessionId,
+  armedRewriteId,
+}: {
+  readonly sessionId: RefinerySessionId;
+  readonly armedRewriteId: RefineryRunId;
+}): ReactElement {
+  useState(() => setRefineryArmedRewrite(armedRewriteId));
+  return (
+    <CtClientProviders>
+      <Container role="group" aria-label="Refinery armed host" style={{ inlineSize: 960 }}>
+        <Workbench sessionId={sessionId} />
+      </Container>
     </CtClientProviders>
   );
 }

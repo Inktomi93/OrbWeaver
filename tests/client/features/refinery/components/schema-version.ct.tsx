@@ -5,13 +5,18 @@
 // @subject packages/client/src/features/refinery/components/schema-editor-dialog.tsx
 
 import { REFINERY_SCHEMA_STAGES } from "@orb/contracts/refinery";
+import { createTimeLib, MS_PER_DAY, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { savedSchemaLine, schemaVersionText } from "#client/features/refinery/lib/schema-line.ts";
 import { SETUP_SCHEMA_ROWS, setupDoorName } from "#client/features/refinery/lib/setup-door-names.ts";
+import { CREATED_STAMP_LEAD, SAVED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
 import { SCORE_MAX, SCORE_MIN } from "#contracts/refinery/core.ts";
 import type { SetupTabStory } from "./_setup-tab-stories.tsx";
+
+// The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
+const VIEWER_TIME = createTimeLib({ timeZone: UTC_TIME_ZONE });
 
 const STORY = "tests/client/features/refinery/components/_setup-tab-stories/SetupTabStory";
 const READS = ["settings.getUserSettings", "sessions.me", "refinery.getSession", "refinery.listSchemas", "refinery.schemaPlan"] as const;
@@ -37,6 +42,8 @@ test("a stage on an edited schema names the schema's new version in the Setup ro
   }
   const session = await caller.refinery.startSession({ characterId: character.id });
   const created = await caller.refinery.createSchema({ name: SCHEMA_NAME, description: "", stage: SCORE_STAGE, schema: SCORE_SCHEMA });
+  // Saved three days apart, so the editor has a beginning to put in front of the last save.
+  root.clock.advance(MS_PER_DAY * 3);
   const edited = await caller.refinery.updateSchema({ schemaId: created.id, patch: { schema: REVISED_SCHEMA } });
   expect(edited.version).toBeGreaterThan(created.version);
   const config = (await caller.refinery.getSession({ sessionId: session.id })).stageConfig;
@@ -49,4 +56,12 @@ test("a stage on an edited schema names the schema's new version in the Setup ro
 
   await page.getByRole("button", { name: setupDoorName("Edit", SETUP_SCHEMA_ROWS.score), exact: true }).click();
   await expect(page.getByRole("dialog").getByText(schemaVersionText(edited.version), { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText(
+        `${CREATED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(edited.createdAt)} · ${SAVED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(edited.updatedAt)}`,
+        { exact: true },
+      ),
+  ).toBeVisible();
 });

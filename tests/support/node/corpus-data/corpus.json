@@ -5117,7 +5117,6 @@
       "rulesFirst": [
         {
           "id": "automation_rule_000000000000000000000005rk",
-          "chatId": "chat_000000000000000000000005qy",
           "name": "Opener chips",
           "description": "When you open the room, offer a short deck of starters you can edit before sending.",
           "enabled": true,
@@ -5151,7 +5150,6 @@
       "rulesRepeated": [
         {
           "id": "automation_rule_000000000000000000000005rk",
-          "chatId": "chat_000000000000000000000005qy",
           "name": "Opener chips",
           "description": "When you open the room, offer a short deck of starters you can edit before sending.",
           "enabled": true,
@@ -9609,77 +9607,66 @@
       "similarRaw": [
         {
           "characterId": "character_0000000000000000000000007r",
-          "score": 0.2819055914878845,
           "relevance": 0.21809440851211548,
           "name": "Birdie Mae Holloway",
           "avatarHash": "d91d20234b6277fe0087c15343d1bac55b81f657e981dd996432c8ca6fa50aba"
         },
         {
           "characterId": "character_0000000000000000000000002f",
-          "score": 0.40573930740356445,
           "relevance": 0.09426069259643555,
           "name": "Charlotte",
           "avatarHash": "4204316e1c6d4d846f60a8784f9c54f4c9faf8d35257af89686f6284f7e328fa"
         },
         {
           "characterId": "character_0000000000000000000000003a",
-          "score": 0.4937187433242798,
           "relevance": 0.006281256675720215,
           "name": "JFC",
           "avatarHash": "a90d64fd073ac2a6b85238fcd54319c2ea31d640bfdd1b2cbde197508d16214a"
         },
         {
           "characterId": "character_00000000000000000000000050",
-          "score": 0.4998336434364319,
           "relevance": 0.00016635656356811523,
           "name": "Hana Mizushima",
           "avatarHash": "016ffe3a28c43408148cf11c829bb146a85d7a42e83888ee7f1234a6b4f92f49"
         },
         {
           "characterId": "character_0000000000000000000000005w",
-          "score": 0.5030485391616821,
           "relevance": 0,
           "name": "Morgatha, the Undying Dark",
           "avatarHash": "3d8fe8670f99b01c9f427c369bf97aba7fbb0350310b457ea34642947c5c38c6"
         },
         {
           "characterId": "character_0000000000000000000000009g",
-          "score": 0.5402064323425293,
           "relevance": 0,
           "name": "Calamity, Doomblade of the Ninth Epoch",
           "avatarHash": "cc8cac65e3a91c934e51150fa31053f9bb6f9a48510725da3c2cda6ea931ba75"
         },
         {
           "characterId": "character_000000000000000000000003dr",
-          "score": 0.5521689653396606,
           "relevance": 0,
           "name": "Orbital portrait 1",
           "avatarHash": "7d60df4fc3982644d0e6ae1a4d3b52f860ccb14505de53ab62be9652eda58257"
         },
         {
           "characterId": "character_000000000000000000000000ae",
-          "score": 0.5716999769210815,
           "relevance": 0,
           "name": "Elias Thorn",
           "avatarHash": "9b67380721584258ea541edbbea2a9ac8f05d94133ecfd9275f4ac27c9c0d66b"
         },
         {
           "characterId": "character_0000000000000000000000006t",
-          "score": 0.5796196460723877,
           "relevance": 0,
           "name": "Sabine Veyra",
           "avatarHash": "4cad41410b4f371cfec28f8cc7e4a0198dbf0a27336fc56d56e11440a7fe54a6"
         },
         {
           "characterId": "character_0000000000000000000000008m",
-          "score": 0.6084189414978027,
           "relevance": 0,
           "name": "Kohaku",
           "avatarHash": "7981639888cf4d33840d90e5293a50d192c0146e8e404cbf88a615d2fa08e08a"
         },
         {
           "characterId": "character_00000000000000000000000046",
-          "score": 0.8026770353317261,
           "relevance": 0,
           "name": "Niko",
           "avatarHash": "3d9644b4c03dd495584a44a37875fda3fc0949c1d3eb1a180bce6f3e253e518d"
@@ -9688,77 +9675,66 @@
       "similarCaptioned": [
         {
           "characterId": "character_0000000000000000000000007r",
-          "score": 0.3682267665863037,
           "relevance": 0.1317732334136963,
           "name": "Birdie Mae Holloway",
           "avatarHash": "d91d20234b6277fe0087c15343d1bac55b81f657e981dd996432c8ca6fa50aba"
         },
         {
           "characterId": "character_0000000000000000000000009g",
-          "score": 0.3773878216743469,
           "relevance": 0.12261217832565308,
           "name": "Calamity, Doomblade of the Ninth Epoch",
           "avatarHash": "cc8cac65e3a91c934e51150fa31053f9bb6f9a48510725da3c2cda6ea931ba75"
         },
         {
           "characterId": "character_00000000000000000000000050",
-          "score": 0.3971041440963745,
           "relevance": 0.10289585590362549,
           "name": "Hana Mizushima",
           "avatarHash": "016ffe3a28c43408148cf11c829bb146a85d7a42e83888ee7f1234a6b4f92f49"
         },
         {
           "characterId": "character_000000000000000000000003dr",
-          "score": 0.4111297130584717,
           "relevance": 0.08887028694152832,
           "name": "Orbital portrait 1",
           "avatarHash": "7d60df4fc3982644d0e6ae1a4d3b52f860ccb14505de53ab62be9652eda58257"
         },
         {
           "characterId": "character_000000000000000000000000ae",
-          "score": 0.46869009733200073,
           "relevance": 0.03130990266799927,
           "name": "Elias Thorn",
           "avatarHash": "9b67380721584258ea541edbbea2a9ac8f05d94133ecfd9275f4ac27c9c0d66b"
         },
         {
           "characterId": "character_00000000000000000000000046",
-          "score": 0.5009820461273193,
           "relevance": 0,
           "name": "Niko",
           "avatarHash": "3d9644b4c03dd495584a44a37875fda3fc0949c1d3eb1a180bce6f3e253e518d"
         },
         {
           "characterId": "character_0000000000000000000000003a",
-          "score": 0.510486364364624,
           "relevance": 0,
           "name": "JFC",
           "avatarHash": "a90d64fd073ac2a6b85238fcd54319c2ea31d640bfdd1b2cbde197508d16214a"
         },
         {
           "characterId": "character_0000000000000000000000002f",
-          "score": 0.5656737089157104,
           "relevance": 0,
           "name": "Charlotte",
           "avatarHash": "4204316e1c6d4d846f60a8784f9c54f4c9faf8d35257af89686f6284f7e328fa"
         },
         {
           "characterId": "character_0000000000000000000000005w",
-          "score": 0.5948524475097656,
           "relevance": 0,
           "name": "Morgatha, the Undying Dark",
           "avatarHash": "3d8fe8670f99b01c9f427c369bf97aba7fbb0350310b457ea34642947c5c38c6"
         },
         {
           "characterId": "character_0000000000000000000000006t",
-          "score": 0.6220016479492188,
           "relevance": 0,
           "name": "Sabine Veyra",
           "avatarHash": "4cad41410b4f371cfec28f8cc7e4a0198dbf0a27336fc56d56e11440a7fe54a6"
         },
         {
           "characterId": "character_0000000000000000000000008m",
-          "score": 0.7117114067077637,
           "relevance": 0,
           "name": "Kohaku",
           "avatarHash": "7981639888cf4d33840d90e5293a50d192c0146e8e404cbf88a615d2fa08e08a"

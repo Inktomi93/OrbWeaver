@@ -184,7 +184,13 @@ function RefinerySessionPane({ sessionId }: { sessionId: RefinerySessionId }): R
       // CD3's one focal is also the canvas's one FILLED run verb (the prop's own note).
       focal={lane.focal}
       hasRun={lane.run !== null}
-      onRun={(): void => runStage.mutate({ sessionId, stage: lane.stage }, { onSuccess: (run): void => noteLanded(run.id) })}
+      // Analyze judges the rewrite in force for apply, so the verdict and the apply never name two different rounds.
+      onRun={(): void =>
+        runStage.mutate(
+          { sessionId, stage: lane.stage, ...(lane.stage === "analyze" && lanes.armedRewrite !== null ? { rewriteRunId: lanes.armedRewrite.id } : {}) },
+          { onSuccess: (run): void => noteLanded(run.id) },
+        )
+      }
       onScopeOpen={(): void => setScopeOpen(true)}
       running={lane.running}
       stage={lane.stage}

@@ -518,7 +518,7 @@ export type GeneratePictureOp = (
   // Imagery's native warning vocabulary (e.g. `image_edit_dropped` — an edit/avatar-reference input dropped for
   // a non-edit model). `generateImage` maps these onto chat's OWN `warning` bus codes
   // (chat owns its bus vocabulary — the turnAbortNotice precedent) and emits one `warning` ChatEvent per entry.
-  readonly warnings: readonly { readonly code: string; readonly detail: string }[];
+  readonly warnings: readonly { readonly code: string }[];
 }>;
 
 /** Does `personaId` belong to `ownerId`? The persona-reattribution ownership belt: a line may be re-stamped

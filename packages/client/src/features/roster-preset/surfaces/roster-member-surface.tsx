@@ -21,7 +21,7 @@ import { useRef, useState } from "react";
 import { DetailHeader, EditorPage, SettingRowGroup, SettingSwitchRow, SettingTrackRow } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { CollectionMemberView } from "#lib";
-import { DIALOG_VERBS, talkativenessReadout, useFocusOnMount } from "#lib";
+import { DIALOG_VERBS, savedLifeStamp, talkativenessReadout, timeLib, useFocusOnMount } from "#lib";
 import { useUpdateRosterPreset } from "../hooks/use-roster-preset-mutations.ts";
 import { useRulePresetCatalogue } from "../hooks/use-saved-rosters.ts";
 import { useStartRoster } from "../hooks/use-start-roster.ts";
@@ -152,6 +152,9 @@ export function RosterMemberSurface({ view }: { readonly view: CollectionMemberV
         back={view.back}
         title={roster.name}
       />
+      <Text data-slot="roster-stamp" voice="gloss">
+        {savedLifeStamp(timeLib, roster.createdAt, roster.updatedAt)}
+      </Text>
       {/* NO `aria-label` on either cell (#1587). A `<Field>`'s label reaches its control through Base UI's
             `aria-labelledby`, which OUTRANKS `aria-label` in the accname algorithm — so "Roster name" /
             "Roster description" named nothing and the cells already announced "Name" / "Description"

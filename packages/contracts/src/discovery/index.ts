@@ -383,7 +383,7 @@ export interface ThemeTimelineBucket {
 }
 
 // ── insights (economics-composed half: forgottenGems + modelRouting) ──────────────────────
-/** A "forgotten gem" — a character with real invested message volume gone quiet. `tokensOut`/`costUsd` are
+/** A "forgotten gem" — a character with real invested message volume gone quiet. `tokensOut` is
  *  sourced from the injected `stats` op, never a raw `messages` sum in discovery. */
 export interface ForgottenGem {
   readonly characterId: CharacterId;
@@ -397,7 +397,6 @@ export interface ForgottenGem {
   readonly tokensOut: number | null;
   /** Origin of `tokensOut`; estimates remain approximate across the stats → discovery seam. */
   readonly tokensOutProvenance: TokenProvenance;
-  /** `null` = no selected variant reported a dollar cost. */
 }
 
 // ── composed views (content-only server verbs — home + themeDetail) ─────────────────────────────────────

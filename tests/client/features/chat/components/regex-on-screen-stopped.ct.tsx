@@ -11,6 +11,7 @@ import { captureCookieAuth, createCorpusHarness } from "@orb/testkit/node/compos
 import type { Page } from "@playwright/test";
 import { REGEX_SCRIPT_ENABLED_SETTING } from "#client/features/chat/lib/regex-section-model.ts";
 import { regexBrowserStoppedReason } from "#client/features/chat/lib/regex-stop-copy.ts";
+import { displayStopWhat } from "#client/lib/display-pass-copy.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { TranscriptBesideTabBusStory } from "./_chat-forks-stories.tsx";
 import { GHOST_ROOM_PROCEDURES, soloRoom } from "./ghost-room.fixtures.ts";
@@ -20,6 +21,9 @@ const UTC = "UTC";
 /** Backtracks exponentially on a run of `a` that does not end the line: at forty, for longer than any test runs. */
 const RUNAWAY = { name: "Runaway", findRegex: "(a+)+$", replaceString: "MATCHED" } as const;
 const RUNAWAY_TEXT = `${"a".repeat(40)}!`;
+/** Turns each `a` of a twenty-letter row into sixty thousand letters, so the row's output passes the display pass's output cap. */
+const OVERSIZE = { name: "Oversize", findRegex: "a", replaceString: "x".repeat(60_000) } as const;
+const OVERSIZE_TEXT = "a".repeat(20);
 /** The runaway's pattern once its author fixes it: it matches the whole row at once. */
 const FIXED_FIND = "^a+!$";
 const MEMBER_PASSWORD = "stopped-member-password";
@@ -184,6 +188,36 @@ test("a member's stopped host script points at the host, because the member's ro
   await expect(stoppedMark(row)).toHaveCount(1);
   await expect(row.getByRole("switch")).toHaveCount(0);
   const reason = row.locator('[data-slot="regex-stop-reason"]');
-  await expect(reason.getByText(regexBrowserStoppedReason("host"), { exact: true })).toBeVisible();
+  await expect(reason.getByText(regexBrowserStoppedReason(displayStopWhat("slow"), "host"), { exact: true })).toBeVisible();
   await expect(reason).not.toContainText(REGEX_SCRIPT_ENABLED_SETTING);
+});
+
+test("a script the Worker stops for making too much text says so on its roster row, not that it ran too long", async ({ mount, page, corpusMedia }) => {
+  await using root = await createCorpusHarness();
+  const { chatId } = await soloRoom(root);
+  const owner = await root.internalCallerFor(root.ownerId);
+  const script = await owner.regex.createScript({ input: { ...OVERSIZE, targets: ["AI_OUTPUT", "USER_INPUT"], passes: ["display"] } });
+  await owner.regex.attachGlobal({ scriptId: script.id });
+  const newest = (await owner.chat.listMessages({ chatId, limit: 1 })).messages.at(-1);
+  if (newest === undefined) {
+    throw new Error("The corpus room has no message to rewrite");
+  }
+  await owner.chat.editMessage({ chatId, messageId: newest.id, content: OVERSIZE_TEXT, timeZone: UTC });
+  await routeAuthConfig(page, await (await root.http.request("/api/auth/config")).text());
+  await routeTrpc(page, {
+    ...serveCorpusProcedures(owner, PROCEDURES),
+    "stream.attach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
+    "stream.detach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
+  });
+  await routeOrbSocket(page, { awaitRooms: [], frames: [] });
+  await corpusMedia();
+  await mount<typeof TranscriptBesideTabBusStory>(STORY, { chatId, isHost: (await owner.chat.getChat({ chatId })).viewerIsHost });
+  await page.getByRole("button", { name: /^Regex/u }).click();
+
+  const row = rosterRow(page, OVERSIZE.name);
+  // The positive control: the script is stopped on this device, with its reason under the row.
+  await expect(stoppedMark(row)).toHaveCount(1);
+  const reason = row.locator('[data-slot="regex-stop-reason"]');
+  await expect(reason.getByText(regexBrowserStoppedReason(displayStopWhat("oversize"), "switch"), { exact: true })).toBeVisible();
+  await expect(reason.getByText(regexBrowserStoppedReason(displayStopWhat("slow"), "switch"), { exact: true })).toHaveCount(0);
 });

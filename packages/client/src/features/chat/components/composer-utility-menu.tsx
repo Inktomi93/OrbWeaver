@@ -143,12 +143,13 @@ function MovedDraftSubmenu({ draft }: { readonly draft: ComposerDraftAction }): 
 interface ComposerGuidedUtilityMenuProps {
   readonly moved: ComposerMovedReplyActions | undefined;
   readonly hasText: boolean;
-  readonly trimmed: string;
   readonly idle: boolean;
   readonly generationUnavailableReason: string;
   readonly canTargetTail: boolean;
   readonly guided: ReturnType<typeof useGuidedActions>;
   readonly utilities: ReturnType<typeof useComposerUtilities>;
+  /** Post the draft and its attachments without a reply; absent when there is nothing to post. */
+  readonly onSimpleSend: (() => void) | undefined;
   readonly onChange: (text: string) => void;
   readonly onRewrite: () => void;
   readonly game: { readonly isGame: boolean; readonly plotAvailable: boolean };
@@ -163,12 +164,12 @@ export function ComposerGuidedUtilityMenu(props: ComposerGuidedUtilityMenuProps)
   const {
     moved,
     hasText,
-    trimmed,
     idle,
     generationUnavailableReason,
     canTargetTail,
     guided,
     utilities,
+    onSimpleSend,
     onChange,
     onRewrite,
     game,
@@ -189,7 +190,7 @@ export function ComposerGuidedUtilityMenu(props: ComposerGuidedUtilityMenuProps)
       onUndo={tailId !== null ? (): void => utilities.undoContinue(tailId) : undefined}
       onRevert={tailId !== null ? (): void => utilities.revertContinue(tailId) : undefined}
       onClear={hasText ? (): void => onChange("") : undefined}
-      onSimpleSend={hasText ? (): void => utilities.commitMessage(trimmed, () => onChange("")) : undefined}
+      onSimpleSend={onSimpleSend}
       // Regenerate is a plain reroll of the tail assistant, distinct from the steer-aware top-row action.
       onRegenerate={canTargetTail && idle ? (): void => guided.fireSwipe("") : undefined}
       // R3: the same trusted-template funnel the game steers ride (`gameSteer:"choices"` — the wire carries

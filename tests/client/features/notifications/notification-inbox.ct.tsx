@@ -8,6 +8,7 @@ import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import {
   acceptInvitationName,
+  DEFERRED_TURN_CHAT_GONE_COPY,
   DEFERRED_TURN_HOST_UNAVAILABLE_COPY,
   DISMISS_NAME_LEAD,
   declineInvitationName,
@@ -16,6 +17,7 @@ import {
   NOTIFICATIONS_BELL_NAME,
   NOTIFICATIONS_UNREAD_FLOOR_MARK,
   notificationsBellLabel,
+  OPEN_CHAT_NAME_LEAD,
   SHOW_DISMISSED_LABEL,
 } from "#client/features/notifications/lib/notifications-copy.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
@@ -31,6 +33,9 @@ const PAGE_SIZE = 50;
 const POPUP = '[data-slot="popover-popup"]';
 const ROW = '[data-slot="inbox-row"]';
 const DISMISSED_ROW = '[data-slot="inbox-dismissed-row"]';
+const ROOM_NOTICE = "The kettle is on";
+const ROOMLESS_NOTICE = "The kettle is off";
+const OPEN_CHAT_NAME_PATTERN = new RegExp(`^${RegExp.escape(OPEN_CHAT_NAME_LEAD)} `, "u");
 // The longest notice the payload admits, with nowhere to break: a URL in an automation message.
 const UNBROKEN_NOTICE = "x".repeat(200);
 
@@ -532,4 +537,42 @@ test("a queued reply dropped for consent says the host is unavailable", async ({
   await mount<typeof NotificationInboxStory>(STORY, {});
   await openBell(page);
   await expect(page.locator(ROW).filter({ hasText: DEFERRED_TURN_HOST_UNAVAILABLE_COPY })).toHaveCount(1);
+});
+
+test("a notice about a room opens that room, and one that names none or whose room is gone offers no door", async ({ corpus, mount, page }) => {
+  const reader = corpus.memberIdentities?.notificationReader.viewer;
+  if (reader === undefined) {
+    throw new Error("The shared corpus omitted its native notification reader");
+  }
+  await using root = await createCorpusHarness();
+  const readerId = brandedId("UserId").parse(reader.userId);
+  const rpc = await root.internalCallerFor(readerId);
+  const ruleId = root.ids.typeId("automation_rule");
+  await root.services.notifications.record({
+    event: { type: "automation-notice", recipientUserId: readerId, chatId: root.ids.typeId("chat"), source: { kind: "rule", ruleId }, message: ROOM_NOTICE },
+  });
+  await root.services.notifications.record({
+    event: { type: "automation-notice", recipientUserId: readerId, chatId: null, source: { kind: "rule", ruleId }, message: ROOMLESS_NOTICE },
+  });
+  await root.services.notifications.record({
+    event: { type: "deferred-turn-dropped", recipientUserId: readerId, chatId: root.ids.typeId("chat"), reason: "chat-gone" },
+  });
+  await routeTrpc(page, serveCorpusProcedures(rpc, INBOX_PROCEDURES));
+  await mount<typeof NotificationInboxStory>(STORY, {});
+  await openBell(page);
+  // The reader's inbox already holds the corpus's own notices; each row asked about is found by what it says.
+  const roomRow = page.locator(ROW).filter({ hasText: ROOM_NOTICE });
+  const roomlessRow = page.locator(ROW).filter({ hasText: ROOMLESS_NOTICE });
+  const goneRow = page.locator(ROW).filter({ hasText: DEFERRED_TURN_CHAT_GONE_COPY });
+  const open = roomRow.getByRole("button", { name: OPEN_CHAT_NAME_PATTERN });
+  await expect(roomRow).toHaveCount(1);
+  await expect(roomlessRow).toHaveCount(1);
+  // The corpus's own inbox may hold more than one such row; every one of them offers no door.
+  await expect(goneRow.first()).toBeVisible();
+  await expect(roomlessRow.getByRole("button", { name: OPEN_CHAT_NAME_PATTERN })).toHaveCount(0);
+  await expect(goneRow.getByRole("button", { name: OPEN_CHAT_NAME_PATTERN })).toHaveCount(0);
+  await expect(open).toHaveCount(1);
+  await expect(open).toHaveAccessibleName(new RegExp(RegExp.escape(ROOM_NOTICE), "u"));
+  await open.click();
+  await expect(page.locator(POPUP)).toHaveCount(0);
 });
