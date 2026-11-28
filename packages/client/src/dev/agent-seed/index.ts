@@ -5,7 +5,7 @@
 // hand-rolling tRPC seeders every time. Every write is the EXACT verb the real UI would call (the same wire
 // schemas `use-rpg-mutations` rides) — never a parallel mutation path or a raw insert.
 //
-// TWO profiles, both seedable (owner-requested — both panel states must be testable):
+// TWO rulesets, both seedable (owner-requested — both panel states must be testable):
 //   • d20      — the full sheet: the six-attribute grid (str/dex/con/int/wis/cha) + level + trackers + the rest.
 //   • freeform — everything EXCEPT the attribute grid (freeform has no attribute vocabulary — the sparser
 //                Sheet look). Pools/inventory/cast/quests/journal/plot/scene all seed identically.
@@ -26,9 +26,9 @@
 // calls run as the host (able to create games + write every plane).
 
 import { CHARACTER_LIST_MAX_LIMIT } from "@orb/contracts/character";
-import type { RpgActorOp, RpgActorRef } from "@orb/contracts/rpg";
+import type { RpgActorOp, RpgActorRef, RpgRuleset } from "@orb/contracts/rpg";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
-import type { OrbSeedHandle, SeedProfile } from "#src/lib/agent-bridge.ts";
+import type { OrbSeedHandle } from "#src/lib/agent-bridge.ts";
 import type { AgentSeedClient } from "./client.ts";
 import { GameSeedFlights, PendingGameSeed } from "./retry-attempt.ts";
 
@@ -343,13 +343,13 @@ export function buildAgentSeed(client: AgentSeedClient): OrbSeedHandle {
     return created.id;
   }
 
-  function game(args: { profile: SeedProfile; title?: string }): Promise<{ readonly chatId: ChatId }> {
-    const { profile } = args;
-    const title = args.title ?? `Seeded game — ${profile}`;
-    return gameFlights.run(profile, title, async () => {
+  function game(args: { ruleset: RpgRuleset; title?: string }): Promise<{ readonly chatId: ChatId }> {
+    const { ruleset } = args;
+    const title = args.title ?? `Seeded game — ${ruleset}`;
+    return gameFlights.run(ruleset, title, async () => {
       if (pendingGame !== null) {
         const attempt = pendingGame;
-        attempt.assertMatches(profile, title);
+        attempt.assertMatches(ruleset, title);
         await attempt.finish();
         pendingGame = attempt.releaseOwnership(pendingGame);
         return { chatId: attempt.chatId };
@@ -382,8 +382,8 @@ export function buildAgentSeed(client: AgentSeedClient): OrbSeedHandle {
       // inserts preserve the authored archive order.
       const steps = [
         async (): Promise<void> => {
-          // #862 — the seed profile IS the ruleset axis (`d20` | `freeform`); the verb derives the vocabulary.
-          await client.rpg.createGame.mutate({ chatId, mode: "lite", ruleset: profile });
+          // the verb derives the vocabulary from the ruleset
+          await client.rpg.createGame.mutate({ chatId, mode: "lite", ruleset });
         },
         async (): Promise<void> => {
           await client.rpg.updateConfig.mutate({ chatId, patch: { trackers: TRACKERS, relationshipHints: RELATIONSHIP_HINTS } });
@@ -396,7 +396,7 @@ export function buildAgentSeed(client: AgentSeedClient): OrbSeedHandle {
               className: "Warden of House Vane",
               flavor: "grim, dutiful, quicker with a blade than with words",
               level: PLAYER_LEVEL,
-              ...(profile === "d20" ? { attributes: D20_ATTRIBUTES } : {}),
+              ...(ruleset === "d20" ? { attributes: D20_ATTRIBUTES } : {}),
             },
           });
         },
@@ -427,7 +427,7 @@ export function buildAgentSeed(client: AgentSeedClient): OrbSeedHandle {
           await client.rpg.addJournalEntry.mutate({ chatId, ...entry });
         }),
       ];
-      const attempt = new PendingGameSeed(profile, title, chatId, steps);
+      const attempt = new PendingGameSeed(ruleset, title, chatId, steps);
       pendingGame = attempt;
       await attempt.finish();
       pendingGame = attempt.releaseOwnership(pendingGame);
@@ -437,6 +437,6 @@ export function buildAgentSeed(client: AgentSeedClient): OrbSeedHandle {
 
   return {
     game,
-    richGame: (profile: SeedProfile = "freeform") => game({ profile }),
+    richGame: (ruleset: RpgRuleset = "freeform") => game({ ruleset }),
   };
 }
