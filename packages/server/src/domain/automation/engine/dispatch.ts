@@ -391,6 +391,29 @@ async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Prom
   if (paused !== null) {
     return PAUSED;
   }
+  // THE DOMAIN-BUS SUBJECT GATE, keyed on the rule's BUS, never on its scope. The domain bus is a single global
+  // firehose and `loadEnabledDomainRules` matches enabled domain rules across EVERY owner, so without this an
+  // author's rule would fire on a STRANGER's card import or book edit — spending the author's budget to act on
+  // a row they do not own, and handing that row's id to the author's predicate. A CHAT-scoped domain rule needs
+  // it exactly as much as an owner-global one: the host authority below is decided against the rule's own
+  // room, and a library edit happens in no room, so that authority says nothing about whose edit this was.
+  // Fail-CLOSED and QUIET: the refusal is not the author's fault (their rule is fine, the event simply was not
+  // theirs), so it records no fire row and spends no error budget.
+  //
+  // IT RUNS AHEAD OF EVERY GATE THAT WRITES. The depth cap records `depth_refused` and the authority gate
+  // records `authority_refused` and ticks the error ledger; either one, reached by a stranger's edit, puts a
+  // row in this rule's fire log for an event that was never the author's. After a host handoff that log is the
+  // NEW host's to read, so it would tell them when any account edits its library, and twenty such rows would
+  // auto-disable the rule.
+  //
+  // A MANUAL run is exempt, and this is the ONE gate outside `runGates`' two whether-to-fire-by-itself skips
+  // that a manual run lifts — for a structural reason, not convenience: R7 synthesizes its fact from the
+  // rule's own trigger (`substrate/run-now.ts`, `synthFact`), and that fact names no row, so there is no
+  // subject to own and no stranger's id for the arms or the predicate to read. What the arm then does with a
+  // subject-less fact is the arm's own honest answer (an image arm with nothing to illustrate refuses typed).
+  if (rc.rule.triggerBus === "domain" && rc.deps.manualBy === null && !(await ownsFactSubject(rc.ctx.db, rc.deps.resolved.fact, rc.rule.ownerId))) {
+    return SKIPPED;
+  }
   const eventDepth = rc.deps.resolved.automationDepth;
   if (eventDepth >= AUTOMATION_DEPTH_HARD_CAP) {
     await record(rc, "depth_refused", { eventDepth });
@@ -401,22 +424,6 @@ async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Prom
   }
   if (!(await holdsAuthority(rc))) {
     return onRuleError(rc, "authority_refused", { code: "author-lost-authority" });
-  }
-  // C5 — THE OWNER-GLOBAL SUBJECT GATE, and it is the one gate the chat lane never needed. The domain bus is
-  // a single global firehose and `loadEnabledDomainRules` matches enabled domain rules across EVERY owner, so
-  // without this an author's chat-less rule would fire on a STRANGER's card import — spending the author's
-  // budget to act on a row they do not own. A chat rule cannot reach here: its authority was already decided
-  // against its own room's roster. Fail-CLOSED and QUIET: the refusal is not the author's fault (their rule is
-  // fine, the event simply was not theirs), so it records no fire row and spends no error budget — the same
-  // shape as the cascade-suppression skip above it.
-  //
-  // A MANUAL run is exempt, and this is the ONE gate outside `runGates`' two whether-to-fire-by-itself skips
-  // that a manual run lifts — for a structural reason, not convenience: R7 synthesizes its fact from the
-  // rule's own trigger (`substrate/run-now.ts`), so there IS no real subject to own, and the host who pressed
-  // the button already proved ownership at the verb's guard. What the arm then does with a subject-less fact
-  // is the arm's own honest answer (an image arm with nothing to illustrate refuses typed).
-  if (rc.chatId === null && rc.deps.manualBy === null && !(await ownsFactSubject(rc.ctx.db, rc.deps.resolved.fact, rc.rule.ownerId))) {
-    return SKIPPED;
   }
   if (rc.deps.manualBy !== null) {
     return null;
