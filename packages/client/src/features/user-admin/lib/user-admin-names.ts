@@ -76,6 +76,9 @@ export const ADMIN_PROVIDER_CATALOG_NAME = "Model list";
 export const ADMIN_PROVIDER_METERED_NAME = "Metered";
 export const ADMIN_PROVIDER_DOCS_URL_NAME = "Docs URL";
 
+/** What the Sign-in options mean, in the words the options carry. */
+export const ADMIN_PROVIDER_AUTH_NOTE = "Your own server: each connection names its own server. Hosted: this provider names one server, so give its base URL.";
+
 /** Who added a provider row; the account can be gone, which leaves the row and drops the name. */
 export function adminProviderOriginText(handle: string | null): string {
   return handle === null ? "Added by an account that no longer exists" : `Added by ${handle}`;
@@ -86,15 +89,18 @@ export function adminProviderUseText(count: number): string {
   return count === 0 ? "No connections use it" : `${count} ${count === 1 ? "connection uses" : "connections use"} it`;
 }
 
-/** What a refused provider write says in its dialog, by refusal. */
+/** What a refused provider save says in its dialog, by refusal: the server's and the form's own. */
 export const ADMIN_PROVIDER_REFUSAL_TEXT = {
+  idFormat: "Use lowercase letters, digits and dashes.",
   idTaken: "A provider with that id already exists. Pick another id.",
   idInUse: "Users still have connections or keys saved under that id, and they would be sent to this provider. Pick another id.",
-  idReserved: "That id belongs to a built-in provider or the plugin: namespace. Pick another id.",
+  idReserved: "That id is reserved for built-in and plugin providers. Pick another id.",
   gone: "That provider is gone. Close this dialog to see the current list.",
-  invalid: "The chat APIs or tasks do not fit this wire.",
+  invalid: "The chat APIs, tasks or dialect do not fit this wire.",
+  baseUrlMissing: "Enter the server's base URL. A provider you sign in to with a key sends every user's key there.",
   baseUrlInvalid: "The base URL is not an http(s) URL.",
   baseUrlRefused: "The base URL is a private address this deployment does not admit.",
+  docsUrlInvalid: "Enter a full web address that starts with https://.",
   other: "Couldn't save the provider.",
 } as const;
 

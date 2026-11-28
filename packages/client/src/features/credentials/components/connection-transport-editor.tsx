@@ -121,7 +121,7 @@ function HeadersField({
 }): ReactElement {
   const [error, setError] = useState<string | null>(null);
   return (
-    <Field grow="fill" className="min-inline-0" description="One per line, as `Name: value`." error={error} label="Extra headers">
+    <Field grow="fill" className="min-inline-0" description="One per line, as Name: value." error={error} label="Extra headers">
       <Textarea
         defaultValue={Object.entries(headers)
           .map(([name, value]) => `${name}: ${value}`)

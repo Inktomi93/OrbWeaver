@@ -41,17 +41,23 @@ export function builtinProvider(id: LookupText<ProviderId>): ProviderDef | undef
 // the label would name a host the key never goes to.
 declare const URL: { readonly parse: (url: string) => { readonly host: string } | null };
 
+/** What a row with no fixed server of its own says after its label, once an admin added it: the one word that keeps it apart from the built-in row of that name. */
+export const ADMIN_PROVIDER_LABEL_MARKER = "added by an admin";
+
 /** The name a person sees for a provider row. A label is free text, so only a built-in row shows it bare: a plugin row
- *  adds its plugin's name, and any other row with a fixed base URL adds that URL's host. A plugin or admin row labelled
- *  "Anthropic" then never reads as the built-in row of that name, which matters because a key typed under it goes to
- *  that row's server. */
+ *  adds its plugin's name, an admin row with a fixed base URL adds that URL's host, and an admin row with none (its
+ *  connections name the server) says an admin added it. A plugin or admin row labelled "Anthropic" then never reads as
+ *  the built-in row of that name, which matters because a key typed under it goes to that row's server. */
 export function providerDisplayLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">): string {
   const plugin = pluginNameOfProviderId(provider.id);
   if (plugin !== undefined) {
     return `${provider.label} · plugin ${plugin}`;
   }
-  const host = BUILTIN_BY_ID.has(provider.id) || provider.baseUrl === undefined ? undefined : URL.parse(provider.baseUrl)?.host;
-  return host === undefined ? provider.label : `${provider.label} · ${host}`;
+  if (BUILTIN_BY_ID.has(provider.id)) {
+    return provider.label;
+  }
+  const host = provider.baseUrl === undefined ? undefined : URL.parse(provider.baseUrl)?.host;
+  return `${provider.label} · ${host ?? ADMIN_PROVIDER_LABEL_MARKER}`;
 }
 
 /** The placeholder Server URL for a built-in endpoint row; `undefined` for any other row. */

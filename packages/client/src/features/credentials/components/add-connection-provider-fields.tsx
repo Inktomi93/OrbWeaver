@@ -17,7 +17,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MutedLine } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { touchedFieldError } from "#forms/editor";
-import { connectionHost, DIALOG_VERBS } from "#lib";
+import { CHAT_API_LABELS, connectionHost, DIALOG_VERBS } from "#lib";
 import type { useAddConnectionForm } from "../hooks/use-add-connection-form.ts";
 import {
   acceptsKey,
@@ -33,7 +33,7 @@ import {
   SAVED_KEY_UNAVAILABLE,
   savedKeyName,
 } from "../lib/add-connection-form-model.ts";
-import { CHAT_API_LABELS, showsApiControl } from "../lib/connections-model.ts";
+import { showsApiControl } from "../lib/connections-model.ts";
 import { API_KEY_FIELD_NAME, API_KEY_OPTIONAL_FIELD_NAME, keyRefusedNotice, keyUncheckedNotice, SETUP_TOKEN_FIELD_NAME } from "../lib/credentials-names.ts";
 import { typedModelAllowed } from "../lib/model-picker-model.ts";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";

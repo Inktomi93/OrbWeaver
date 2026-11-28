@@ -292,6 +292,14 @@ export {
   presetNamesPlane,
   RULE_MACRO_SUGGESTIONS,
 } from "./prompt-macros.ts";
+export {
+  CHAT_API_LABELS,
+  PROVIDER_AUTH_LABELS,
+  PROVIDER_CATALOG_LABELS,
+  PROVIDER_DIALECT_LABELS,
+  PROVIDER_TASK_LABELS,
+  PROVIDER_WIRE_LABELS,
+} from "./provider-labels.ts";
 export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {
   REGEX_PASS_GLYPHS,
