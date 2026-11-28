@@ -212,7 +212,7 @@ function forkVariantValues(args: {
     // strip above just removed, AND it embeds the whole assembled history including slots below a clamped
     // member's D16 floor that the SLOT copy correctly withheld. `params` + `macroDraws` are its two
     // co-passengers on the SAME host-gated reader (`loadVariantWire` selects exactly these three;
-    // `chat.getVariantWire` is `requireHost`): `params` is the initiator's per-send `UserIntent` (stop
+    // `chat.getVariantWire` is `requireHost`): `params` is the turn's effective `UserIntent` (stop
     // sequences, `compaction.instructions` prose, the `advanced.claudeEnv` escape hatch) and `macroDraws` is
     // the turn's user-macro draw record over host-authored pools. None of the three has ANY member-gated
     // reader, so a member-turned-host forker reading them through the fork's own inspector is the leak.

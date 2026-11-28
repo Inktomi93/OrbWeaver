@@ -1,6 +1,8 @@
 // Native react admission and registry execution drive the engine's actual second depth and folded lineage.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { makePromptConfig } from "../iso/preset-config.ts";
 import { CORPUS_PROVIDER_ENDPOINT } from "./corpus-provider.ts";
 import { RPG_RECURSION_CARD, RPG_RECURSION_CUE, RPG_RECURSION_MODEL } from "./corpus-rpg-flight-wire.ts";
 import { captureRpgRows, captureRpgTurnToolCalls } from "./factories/rows/rpg.ts";
@@ -26,7 +28,11 @@ interface CorpusRpgRecursion {
 export async function seedCorpusRpgRecursion(root: ServerTestHarness): Promise<CorpusRpgRecursion> {
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const preset = await caller.preset.create({ name: "Recursive RPG corpus", kind: "custom" });
+  const preset = await caller.preset.create({
+    name: "Recursive RPG corpus",
+    kind: "custom",
+    config: makePromptConfig({ params: { maxContextTokens: 32_000, maxOutputTokens: 128 } }),
+  });
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const connection = await root.services.connection.create({
     principal,
@@ -61,7 +67,6 @@ export async function seedCorpusRpgRecursion(root: ServerTestHarness): Promise<C
     chatId,
     content: RPG_RECURSION_CUE,
     timeZone: UTC_TIME_ZONE,
-    intent: { maxContextTokens: 32_000, maxOutputTokens: 128 },
   });
   await root.settleBackground();
   const assistant = turn.messages.find((message) => message.role === "assistant");

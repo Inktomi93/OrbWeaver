@@ -76,7 +76,7 @@ import {
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState, Principal } from "@orb/contracts/identity";
 import type { NotificationEvent } from "@orb/contracts/notifications";
-import type { GenerationType, GuidedImpersonatePerson, UserIntent, UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
+import type { GenerationType, GuidedImpersonatePerson, UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
 import { PRESET_FORMAT_SLOT_IDS, SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { composeProse, legacyProseOverrides, resolveProseText } from "@orb/contracts/prose";
 import { batchMany, isConstraintViolation } from "@orb/db/query";
@@ -506,7 +506,6 @@ type SharedTurnPrepFields = Pick<
   | "triggeredBy"
   | "funderUserId"
   | "runAsUserId"
-  | "intent"
   | "extraStopSequences"
   | "memoryConfig"
   | "memoryRecall"
@@ -526,17 +525,15 @@ function sharedTurnPrepFields(env: {
    *  same clone one level up. `resolveTurnIdentityVia`'s result and the deferred drain's consented triple both satisfy it. */
   readonly identity: { readonly triggeredBy: UserId; readonly funderUserId: ConsentingHostId; readonly runAsUserId: ConsentingHostId };
   readonly connection: Resolved<"chat">;
-  readonly intent: UserIntent | undefined;
   readonly toolRecurseLimit: number | undefined;
 }): SharedTurnPrepFields {
-  const { built, identity, connection, intent } = env;
+  const { built, identity, connection } = env;
   return {
     assembleContext: built.assembleContext,
     connection,
     triggeredBy: identity.triggeredBy,
     funderUserId: identity.funderUserId,
     runAsUserId: identity.runAsUserId,
-    intent: intent ?? {},
     extraStopSequences: built.chatBehavior.customStoppingStrings,
     attachmentQuality: built.chatBehavior.attachmentQuality,
     memoryConfig: built.memoryConfig,
@@ -1937,17 +1934,7 @@ async function holdsForOthers(ctx: ChatContext, chatId: ChatId, presentHumanUser
  *  the round, then (if autoMode) chain AI→AI, then run the host's post-round auto-behaviors.
  *  Member-gated; AI turns run as the host. A wait-for-everyone room may hold the round (see the file header). */
 function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): ChatService["send"] {
-  return async ({
-    principal,
-    chatId,
-    content: plainContent,
-    personaId,
-    blocks,
-    attachmentAssetIds,
-    intent,
-    guided,
-    timeZone,
-  }: SendParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, content: plainContent, personaId, blocks, attachmentAssetIds, guided, timeZone }: SendParams): Promise<TurnOutcome> => {
     // Block text only, as an attachment send's text reads: the mention resolvers below never see an alt.
     const content = blocks === undefined ? plainContent : sendBlockText(blocks);
     const { membership, room, identity, connection, group, userView, built } = await commitUserTurn(ctx, deps, {
@@ -1993,7 +1980,7 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
     using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
       chatId,
-      ...sharedTurnPrepFields({ built, identity, connection, intent, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
+      ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "send",
       respondsToLatestUserTurn,
       // WAVE MU: the per-turn user-macro registry + the fresh draw record — shared across the round's speakers
@@ -2059,7 +2046,7 @@ function createCommitMessage(ctx: ChatContext, deps: TurnDeps): ChatService["com
  *  the engine's pre-start refusals close the slot too — including the `locked` one `driveRound` SWALLOWS, which
  *  on this path is the only closer there is (the verb returns a normal empty round). */
 function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService["forceCharacterTurn"] {
-  return async ({ principal, chatId, characterId, intent, guided, timeZone }: ForceCharacterTurnParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, characterId, guided, timeZone }: ForceCharacterTurnParams): Promise<TurnOutcome> => {
     const membership = await requireHost(ctx, principal, chatId);
     const room = await loadRoom(ctx, chatId, membership.chat.anchorPersonaId);
     const identity = resolveTurnIdentityVia({
@@ -2113,7 +2100,7 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
     using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
       chatId,
-      ...sharedTurnPrepFields({ built, identity, connection, intent, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
+      ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "force",
       signal: handle.signal,
       // The accept above opened the client's slot, so the engine's PRE-START refusals owe it a `turnAborted`
@@ -2438,7 +2425,7 @@ async function closeSlotOnThrow<T>(
  *  a new selected variant. A guided rewrite also reads the slot's selected reply. `regenerate` is swipe on the
  *  last assistant message. A non-assistant / missing target is NOT_FOUND. */
 function createSwipe(ctx: ChatContext, deps: TurnDeps): ChatService["swipe"] {
-  return async ({ principal, chatId, messageId, intent, guided, timeZone }: SwipeParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, messageId, guided, timeZone }: SwipeParams): Promise<TurnOutcome> => {
     const membership = await requireParticipant(ctx, principal, chatId);
     // RECORDED TWIN: `continueTurn` opens with the same guard. Two sites, and each one's COMMENT is
     // the point — the leak-free NOT_FOUND means something different per verb (swipe-append vs extend-in-place)
@@ -2487,7 +2474,7 @@ function createSwipe(ctx: ChatContext, deps: TurnDeps): ChatService["swipe"] {
     return await runRegistered(ctx, deps, membership, {
       chatId,
       acceptedTurnId: turnId,
-      ...sharedTurnPrepFields({ built, identity, connection, intent, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
+      ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "swipe",
       respondsToLatestUserTurn,
       ...prepMacroFields(macroRegistry, userMacroDraws),
@@ -2504,7 +2491,7 @@ function createSwipe(ctx: ChatContext, deps: TurnDeps): ChatService["swipe"] {
  *  slot (+ a continue nudge) and the generated text is APPENDED to the variant, snapshotting `preContinue*` so
  *  `undoContinue` can restore it (D26). A non-assistant / missing target is a leak-free NOT_FOUND. */
 function createContinueTurn(ctx: ChatContext, deps: TurnDeps): ChatService["continueTurn"] {
-  return async ({ principal, chatId, messageId, intent, guided, timeZone }: ContinueTurnParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, messageId, guided, timeZone }: ContinueTurnParams): Promise<TurnOutcome> => {
     const membership = await requireParticipant(ctx, principal, chatId);
     // Chat-scoped load: a messageId from another chat matches nothing, so a member can't continue-append another room's canon.
     const target = await loadSlotTarget(ctx.db, chatId, messageId);
@@ -2534,7 +2521,7 @@ function createContinueTurn(ctx: ChatContext, deps: TurnDeps): ChatService["cont
     return await runRegistered(ctx, deps, membership, {
       chatId,
       acceptedTurnId: turnId,
-      ...sharedTurnPrepFields({ built, identity, connection, intent, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
+      ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "continue",
       ...prepMacroFields(macroRegistry, userMacroDraws),
       speakerCharacterId: target.characterId,
@@ -2654,7 +2641,7 @@ function createDeltaBridge(): DeltaBridge {
  *  `infra/providers/backends/http/abort-flatten.ts`; `domain/rpg/flush-barrier.ts` folds the same way for the
  *  same reason (providers is sealed to domain, so the fold is spelled, not imported). */
 function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService["impersonateStream"] {
-  return async function* ({ principal, chatId, personaId, intent, guided, signal, timeZone }: ImpersonateStreamParams): AsyncGenerator<ImpersonateStreamDelta> {
+  return async function* ({ principal, chatId, personaId, guided, signal, timeZone }: ImpersonateStreamParams): AsyncGenerator<ImpersonateStreamDelta> {
     const membership = await requireParticipant(ctx, principal, chatId);
     // An EXPLICIT personaId must be owned by the acting caller — even for a non-persisting draft, the persona
     // binds the assembled prompt's `{{user}}`/name, so a foreign id would read another user's private persona
@@ -2705,7 +2692,6 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
           funderUserId: identity.funderUserId,
           runAsUserId: identity.runAsUserId,
           kind: "impersonate",
-          intent: intent ?? {},
           // IMP-1 layer 2a — the CHAR-NAME STOP set. An impersonate draft is the USER's line, so a `\nSeren:`
           // is the model rolling on into the seated characters' lines; cut it at the wire (ST's `getStoppingStrings`
           // group arm, script.js:3010-3029 — one stop per present member). Measured need: the voice-lock
@@ -2831,7 +2817,7 @@ async function arbitrateGenerateSpeaker(
 /** `generate` — a lock-free auxiliary assistant generation: runs concurrent with a locked `send`. Commits a
  *  new assistant slot for the named speaker, or for the speaker the room's own policy picks. */
 function createGenerate(ctx: ChatContext, deps: TurnDeps): ChatService["generate"] {
-  return async ({ principal, chatId, speakerCharacterId, intent, guided, afterAssistant, timeZone }: GenerateParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, speakerCharacterId, guided, afterAssistant, timeZone }: GenerateParams): Promise<TurnOutcome> => {
     const membership = await requireParticipant(ctx, principal, chatId);
     const slot = { chatId, turnId: ctx.newChatTurnId(), kind: "generate", speakerCharacterId: null, targetMessageId: null } as const;
     // A reply generated onto a user line answers it, so a dice stamp there is the roll this reply is told about.
@@ -2891,7 +2877,7 @@ function createGenerate(ctx: ChatContext, deps: TurnDeps): ChatService["generate
       prep: {
         chatId,
         acceptedTurnId: slot.turnId,
-        ...sharedTurnPrepFields({ built: base, identity, connection, intent, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
+        ...sharedTurnPrepFields({ built: base, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
         kind: "generate",
         ...prepMacroFields(macroRegistry, userMacroDraws),
         speakerCharacterId: speaker,
@@ -3060,7 +3046,7 @@ async function runDeferredRound(
   // Persistence carries the initiator plus the frozen host. Reconstitute the triple once and pass it whole.
   const base: RoundBase = {
     chatId: row.chatId,
-    ...sharedTurnPrepFields({ built, identity, connection, intent: undefined, toolRecurseLimit: chat.metadata.toolRecurseLimit }),
+    ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: chat.metadata.toolRecurseLimit }),
     kind: "send",
     respondsToLatestUserTurn: built.respondsToLatestUserTurn,
     signal: handle.signal,
@@ -3405,7 +3391,7 @@ export function createRequestTurn(ctx: ChatContext, deps: TurnDeps): RequestTurn
     using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
       chatId,
-      ...sharedTurnPrepFields({ built, identity, connection, intent: undefined, toolRecurseLimit: chat.metadata.toolRecurseLimit }),
+      ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: chat.metadata.toolRecurseLimit }),
       kind: "auto",
       // The turn origin — the engine stamps both onto the new-slot reply; `getTurnOrigin` reads them
       // back for the cascade guard. NEVER a bus-event field (the D19/D50 allowlist).

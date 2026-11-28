@@ -3,7 +3,7 @@
 
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
-import { createControlledTimers, createFrozenClock, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { createControlledTimers, createFrozenClock, makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBEDDING_VECTOR,
@@ -36,6 +36,7 @@ test("a rate-limited turn fails as a provider rate-limit error that states when 
     anthropicMessages: () => [],
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { effort: "low" } }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) }, clock, timers },
     providerFetch: async (input, init) => {
@@ -59,7 +60,7 @@ test("a rate-limited turn fails as a provider rate-limit error that states when 
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
 
-  const settled = h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } }).then(
+  const settled = h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId }).then(
     () => ({ failure: null }),
     (error: unknown) => ({ failure: error }),
   );

@@ -5,10 +5,12 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { assemblyPreviewSchema } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { SECOND_HUMAN_HANDLE } from "@orb/tooling/seed";
+import { makePromptConfig } from "../iso/preset-config.ts";
 import { seedCorpusAccount } from "./corpus-auth.ts";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "./corpus-provider.ts";
 import { settleCorpusWorkloads } from "./corpus-workloads.ts";
@@ -40,9 +42,13 @@ export interface SeededRecallCorpus {
   readonly traces: readonly RecallRecord["trace"][];
 }
 
-/** Author the room and host preset through their real public writes. */
-export async function seedRecallRoom(caller: CorpusCaller): Promise<ChatId> {
-  const preset = await caller.preset.create({ name: "Funding control preset", kind: "custom" });
+/** Author the room and host preset through their real public writes; `params` are the generation knobs the preset sends on every turn. */
+export async function seedRecallRoom(caller: CorpusCaller, params?: UserIntent): Promise<ChatId> {
+  const preset = await caller.preset.create({
+    name: "Funding control preset",
+    kind: "custom",
+    ...(params === undefined ? {} : { config: makePromptConfig({ params }) }),
+  });
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const card = await caller.character.create({
     input: createCharacterSchema.parse({ handle: "funding-control", name: "Funding control", description: "A deterministic funding control." }),
@@ -55,13 +61,13 @@ export async function seedRecallCorpus(root: ServerHarness, options: SeedRecallC
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });
   await caller.settings.updateAppSettings({ partial: { memoryDefaults: { mode: "mixB", maxTier: 0 } } });
-  const chatId = await seedRecallRoom(caller);
+  const chatId = await seedRecallRoom(caller, RECALL_INTENT);
   await caller.chat.setGroupConfig({ chatId, config: { output: "per-speaker", cardScope: "scoped", policy: "list" } });
   await caller.connection.setBinding({ task: "chat", connectionId: options.chatConnectionId });
   await caller.connection.setBinding({ task: "summarize", connectionId: options.summarizeConnectionId });
   await caller.connection.setBinding({ task: "embed", connectionId: options.embedConnectionId });
   const principal = await root.principalFor(root.ownerId);
-  const historyTurn = await root.services.chat.send({ principal, chatId, content: "Witness the opening ledger scene.", intent: RECALL_INTENT });
+  const historyTurn = await root.services.chat.send({ principal, chatId, content: "Witness the opening ledger scene." });
   if (historyTurn.aborted || historyTurn.messages.length === 0) {
     throw new Error("synthetic recall corpus produced no completed history turn");
   }
@@ -74,7 +80,7 @@ export async function seedRecallCorpus(root: ServerHarness, options: SeedRecallC
       content: `Funding memory scene ${seq}: ${"The ledger records the remembered scene and its witnesses. ".repeat(32)}`,
     });
   }
-  const first = await root.services.chat.send({ principal, chatId, content: "Remember the ledger.", intent: RECALL_INTENT });
+  const first = await root.services.chat.send({ principal, chatId, content: "Remember the ledger." });
   if (first.aborted || first.messages.length === 0) {
     throw new Error("synthetic recall corpus produced no completed first turn");
   }
@@ -88,7 +94,7 @@ export async function seedRecallCorpus(root: ServerHarness, options: SeedRecallC
   await options.afterSettle?.(chatId);
   const previous = new Set(root.app.recallRecorder.recent({ chatId }).map((record) => record.seq));
   options.beforeRecall?.();
-  const recalled = await root.services.chat.send({ principal, chatId, content: "Which remembered scene held the ledger?", intent: RECALL_INTENT });
+  const recalled = await root.services.chat.send({ principal, chatId, content: "Which remembered scene held the ledger?" });
   if (recalled.aborted || recalled.messages.length === 0) {
     throw new Error("synthetic recall corpus produced no completed scoped recall turn");
   }

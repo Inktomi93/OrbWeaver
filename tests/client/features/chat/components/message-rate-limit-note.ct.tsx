@@ -7,7 +7,7 @@ import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
   CORPUS_EMBEDDING_VECTOR,
   CORPUS_STRUCTURED_REPLIES,
@@ -56,6 +56,7 @@ test("a warned reply names the provider's rate limit and a relaxed reply carries
     anthropicMessages: () => anthropicTextReply(MODEL, "The lamp is lit."),
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { effort: "low" } }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
     providerFetch: async (input, init) => {
@@ -76,9 +77,9 @@ test("a warned reply names the provider's rate limit and a relaxed reply carries
     model: MODEL,
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const warned = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const warned = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   remaining = REQUESTS_LIMIT;
-  const relaxed = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const relaxed = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   const warnedId = warned.messages.at(-1)?.id;
   const relaxedId = relaxed.messages.at(-1)?.id;
   if (warnedId === undefined || relaxedId === undefined) {

@@ -8,6 +8,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { pluginMacroName } from "../../../packages/server/src/domain/plugin/substrate/plugin-macros.ts";
+import { makePromptConfig } from "../iso/preset-config.ts";
 import type { seedCorpusActors } from "./corpus-actors.ts";
 import { CORPUS_PROVIDER_ENDPOINT } from "./corpus-provider.ts";
 import type { SeededCorpusLibraries } from "./corpus-seed.ts";
@@ -222,11 +223,16 @@ h.ui.registerCommand({name:"emit",describe:"Publish installer-scoped private dat
     characterId: library.character.id,
     input: { description: `${library.character.description}\nWitness: {{${pluginMacroName(CORPUS_PLUGIN_HOST_SLUG, "witness")}}}` },
   });
+  const turnPreset = await caller.preset.create({
+    name: "Plugin host turns",
+    kind: "custom",
+    config: makePromptConfig({ params: { maxContextTokens: 4096, maxOutputTokens: 64 } }),
+  });
+  await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
   const turn = await root.services.chat.send({
     principal,
     chatId: library.room.chat.id,
     content: CORPUS_PLUGIN_HOST_DRAFT,
-    intent: { maxContextTokens: 4096, maxOutputTokens: 64 },
     timeZone: UTC_TIME_ZONE,
   });
   await root.settleBackground();

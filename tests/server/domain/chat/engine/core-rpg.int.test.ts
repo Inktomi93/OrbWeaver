@@ -1,10 +1,11 @@
 // @subject packages/server/src/domain/chat/engine/recover-narrative.ts
 // @subject packages/server/src/domain/rpg/chat-ops/flush.ts
 import { WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { jsonValueSchema } from "@orb/kit/json";
-import { nonEmpty, present } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, readRoomCanon } from "@orb/testkit/node/composed";
@@ -19,9 +20,14 @@ const SCENE_TOOL = "update_scene" satisfies (typeof RPG_TOOL_ROUND_TOOL_NAMES)[n
 /** A model that accepts a tail prefill, so a turn that carries tools has one to stand down. */
 const PREFILL_TURNS = { assistantPrefill: true, midConversationSystem: true, historySystemRows: true } as const;
 
-async function foldedRoom(replies: readonly CoreWireReply[], options: { readonly prefill?: boolean } = {}): Promise<ChatRoot> {
+async function foldedRoom(replies: readonly CoreWireReply[], options: { readonly prefill?: boolean; readonly params?: UserIntent } = {}): Promise<ChatRoot> {
   await using construction = new AsyncDisposableStack();
-  const h = construction.use(await coreHttpRoom(replies, { server: { logLevel: "warn" } }));
+  const h = construction.use(
+    await coreHttpRoom(replies, {
+      server: { logLevel: "warn" },
+      ...(options.params === undefined ? {} : { promptConfig: makePromptConfig({ params: options.params }) }),
+    }),
+  );
   const connection = await h.root.services.connection.create({
     principal: h.owner,
     providerId: "custom-openai",
@@ -185,11 +191,11 @@ test.for(EMPTY_RPG_ROWS)("a real folded game refuses $label without a recovery l
       terminalSseLine({ finishReason: "tool_calls", usage: { promptTokens: 10, completionTokens: 4 } }),
     ]);
   };
-  await using h = await foldedRoom(row.calls ? [first, empty] : [empty]);
+  await using h = await foldedRoom(row.calls ? [first, empty] : [empty], { params: { maxOutputTokens: 4096 } });
   const outer = `controlled-core-rpg-abort:${h.chatId}`;
   const beforeTraces = new Set(h.root.observability.traces(100).map((trace) => trace.requestId));
   const generating = h.root.observability.inRequestSpan(outer, "controlled public folded generation", () =>
-    h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { maxOutputTokens: 4096 } }),
+    h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId }),
   );
   await expect(generating).rejects.toMatchObject({ code: CHAT_OP_CODES.emptyGeneration });
   await expect(generating).rejects.toThrow(row.detail);

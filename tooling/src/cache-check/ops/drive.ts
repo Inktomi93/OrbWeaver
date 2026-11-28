@@ -8,7 +8,7 @@ import type { OrbApi } from "../../floor/http/stage-trpc.ts";
 import type { Measure, ProbeStep, RoomRun, TurnStep } from "../contract/plan.ts";
 import { judgedReplies, plannedReplies } from "../contract/plan.ts";
 import type { CallUsage, CaseRun, RoomCaseResult, RoomResult } from "../contract/types.ts";
-import { CASE_PLANS, REPLY_MAX_TOKENS, ROOMS } from "../lib/fixture.ts";
+import { CASE_PLANS, ROOMS } from "../lib/fixture.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm cache:check");
 
@@ -69,16 +69,15 @@ async function lastReplyId(api: OrbApi, chatId: ChatId): Promise<MessageView["id
 const NO_RUN: CaseRun = { calls: [], replyCosts: [] };
 
 async function runTurn(api: OrbApi, chatId: ChatId, step: TurnStep): Promise<TurnOutcome> {
-  const intent = { maxOutputTokens: REPLY_MAX_TOKENS };
   // One fixed clock zone, so a probe's prompt bytes never vary with the box the tool runs on.
   const timeZone = UTC_TIME_ZONE;
   if (step.kind === "send") {
-    return await api.chat.send.mutate({ chatId, content: step.content, intent, timeZone });
+    return await api.chat.send.mutate({ chatId, content: step.content, timeZone });
   }
   if (step.kind === "continue") {
-    return await api.chat.continueTurn.mutate({ chatId, messageId: await lastReplyId(api, chatId), intent, timeZone });
+    return await api.chat.continueTurn.mutate({ chatId, messageId: await lastReplyId(api, chatId), timeZone });
   }
-  return await api.chat.generate.mutate({ chatId, intent, timeZone });
+  return await api.chat.generate.mutate({ chatId, timeZone });
 }
 
 async function runStep(api: OrbApi, chatId: ChatId, step: ProbeStep): Promise<CaseRun> {

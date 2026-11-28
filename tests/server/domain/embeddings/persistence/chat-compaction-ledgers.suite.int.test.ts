@@ -11,7 +11,7 @@ import { auditLogs, spendLedger } from "@orb/db";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { nonEmpty } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import type { Fixtures } from "@orb/testkit/node";
 import { expect } from "@orb/testkit/node";
 import { captureSdkSessionRows } from "@orb/testkit/node/rows";
@@ -65,7 +65,7 @@ for (const phase of PHASES) {
       allowBackground: false,
     });
     await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
-    const chatId = await fundingRoom(ownerCaller);
+    const chatId = await fundingRoom(ownerCaller, GENERATION_INTENT);
     for (let seq = 0; seq < 16; seq += 1) {
       await ownerCaller.chat.commitMessage({
         chatId,
@@ -77,7 +77,7 @@ for (const phase of PHASES) {
     const priorSpawns = nativeSdk.tokens.length;
     const warn = vi.spyOn(harness.logger, "warn");
     try {
-      const call = app.services.chat.send({ principal, chatId, content: `${phase}-compaction funding trigger`, intent: GENERATION_INTENT });
+      const call = app.services.chat.send({ principal, chatId, content: `${phase}-compaction funding trigger` });
       const committed = await SETTLEMENT[phase](call);
       await vi.waitFor(async () => {
         const events = await app.services.chat.replayChatEvents({ principal, chatId });
@@ -201,7 +201,11 @@ test("a native funding turn captures only its genuine canon-seeded session linea
     cachedFacts: true,
   });
   await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
-  const preset = await ownerCaller.preset.create({ name: "SDK lineage witness", kind: "custom" });
+  const preset = await ownerCaller.preset.create({
+    name: "SDK lineage witness",
+    kind: "custom",
+    config: makePromptConfig({ params: { maxContextTokens: 32_000, maxOutputTokens: 64 } }),
+  });
   await ownerCaller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const character = await ownerCaller.character.create({
     input: createCharacterSchema.parse({
@@ -222,7 +226,6 @@ test("a native funding turn captures only its genuine canon-seeded session linea
     principal,
     chatId,
     content: "post-compaction lineage witness",
-    intent: { maxContextTokens: 32_000, maxOutputTokens: 64 },
   });
   expect(outcome.aborted).toBe(false);
   expect(outcome.messages.filter((message) => message.role === "assistant").map((message) => message.content)).toEqual(["native funding reply"]);
@@ -236,7 +239,6 @@ test("a native funding turn captures only its genuine canon-seeded session linea
     principal,
     chatId: otherChatId,
     content: "post-compaction fresh empty-seed witness",
-    intent: { maxContextTokens: 32_000, maxOutputTokens: 64 },
   });
   expect(fresh.aborted).toBe(false);
   expect(fresh.messages.filter((message) => message.role === "assistant").map((message) => message.content)).toEqual(["native funding reply"]);

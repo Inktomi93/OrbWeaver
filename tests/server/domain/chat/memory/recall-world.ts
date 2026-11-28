@@ -7,7 +7,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
-import { present } from "@orb/testkit/iso";
+import { makePromptConfig, present } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -28,7 +28,7 @@ import { wireOf } from "../scenario-physical.ts";
 
 const RERANK_MODEL = modelIdSchema.parse("corpus-rerank");
 const RERANK_WINDOW_TOKENS = 2048;
-export const TURN_INTENT = { maxContextTokens: 4096, maxOutputTokens: 64 } as const;
+const TURN_INTENT = { maxContextTokens: 4096, maxOutputTokens: 64 } as const;
 /** A window no history can fill: the whole transcript stays verbatim in the prompt. */
 export const WHOLE_HISTORY_INTENT = { maxContextTokens: 400_000, maxOutputTokens: 64 } as const;
 /** One scene per arc. A scene is two transcript lines, so with `blockSize` 2 each arc is one tier-0 block. */
@@ -148,6 +148,7 @@ export const world: World = {
     await using construction = new AsyncDisposableStack();
     const h = construction.use(
       await createChatRoot({
+        promptConfig: makePromptConfig({ params: TURN_INTENT }),
         providerFetch: async (input, init) => {
           const request = new Request(input, init);
           if (new URL(request.url).pathname !== "/v1/rerank") {
@@ -191,7 +192,7 @@ export const world: World = {
       throw new Error("the recall world has no speaker");
     }
     // The warm-up turn builds the room's digests through the live memory pass; the sweeps put them in the active space.
-    const built = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: keeper.id, intent: TURN_INTENT });
+    const built = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: keeper.id });
     if (built.aborted) {
       throw new Error("the memory warm-up turn aborted");
     }
@@ -242,10 +243,25 @@ export interface RecallRun {
   readonly prompt: string;
 }
 
+/** A turn's context window and output ceiling are its preset's params: the default preset of the person whose turn
+ *  runs carries them, laid over the preset's own. A person with no default preset gets one that carries them. */
+export async function setTurnParams(h: ChatRoot, principal: ChatRoot["owner"], params: TurnIntent = TURN_INTENT): Promise<void> {
+  const caller = await h.root.internalCallerFor(principal.userId);
+  const { defaultPresetId } = (await caller.settings.getUserSettings()).config.seeds;
+  if (defaultPresetId === null) {
+    const preset = await caller.preset.create({ name: "Recall turns", kind: "custom", config: makePromptConfig({ params }) });
+    await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+    return;
+  }
+  const preset = await caller.preset.get({ id: defaultPresetId });
+  await caller.preset.update({ id: defaultPresetId, config: { ...preset.config, params: { ...preset.config.params, ...params } } });
+}
+
 /** Send one user line and read the single recall the turn recorded, with the prompt the chat model received. */
-export async function recallTurn(h: ChatRoot, content: string, intent: TurnIntent = TURN_INTENT): Promise<RecallRun> {
+export async function recallTurn(h: ChatRoot, content: string, params: TurnIntent = TURN_INTENT): Promise<RecallRun> {
+  await setTurnParams(h, h.owner, params);
   const before = h.root.app.recallRecorder.recent({ chatId: h.chatId }).at(-1)?.seq ?? 0;
-  const { outcome, bodies } = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content, intent }));
+  const { outcome, bodies } = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content }));
   expect(outcome.aborted).toBe(false);
   const recalls = h.root.app.recallRecorder.recent({ chatId: h.chatId }).filter((record) => record.seq > before);
   expect(recalls).toHaveLength(1);
@@ -287,7 +303,7 @@ export function sceneOf(view: MemoryView, arc: Arc): MemoryItemView {
 /** Rebuild the room's memory after a canon change: the live pass after a turn, then the corpus sweep. */
 export async function redigest(w: Pick<RecallWorld, "h" | "sweep">): Promise<void> {
   const keeper = present(w.h.characters[0]);
-  const turn = await w.h.root.services.chat.forceCharacterTurn({ principal: w.h.owner, chatId: w.h.chatId, characterId: keeper.id, intent: TURN_INTENT });
+  const turn = await w.h.root.services.chat.forceCharacterTurn({ principal: w.h.owner, chatId: w.h.chatId, characterId: keeper.id });
   expect(turn.aborted).toBe(false);
   await w.h.root.settleBackground();
   await w.sweep({ kind: "memory-backfill", params: {} });

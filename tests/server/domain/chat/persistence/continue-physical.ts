@@ -44,7 +44,6 @@ export async function signedRoom(): Promise<SignedRoom> {
       principal: image.h.owner,
       chatId: chat.chatId,
       messageId: slot.id,
-      intent: { replyMedia: "text+image", carryReasoning: "conversation" },
     });
     await image.h.root.settleBackground();
     const before = await held.db.select().from(messageVariants).where(eq(messageVariants.id, slot.selectedVariantId)).get();

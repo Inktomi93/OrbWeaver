@@ -7,7 +7,7 @@ import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginTo
 import type { UserIntent } from "@orb/contracts/preset";
 import type { MessageId, MessageVariantId } from "@orb/kit/ids";
 import type { CorpusPlayback } from "@orb/testkit/iso";
-import { createCorpusViewerReadResponder, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { createCorpusViewerReadResponder, makePromptConfig, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBEDDING_VECTOR,
@@ -177,6 +177,7 @@ test.for(cases)("Anthropic preserves the physical tool exchange with $name", asy
     },
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: intent }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY, pluginSpawn: spawn, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
     providerFetch: provider.execute,
@@ -210,7 +211,7 @@ test.for(cases)("Anthropic preserves the physical tool exchange with $name", asy
     enable: true,
   });
   expect(enabled.outcome.status).toBe("enabled");
-  const result = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent });
+  const result = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   expect(result.aborted).toBe(false);
   const events = await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId });
   const adjustments = new Set(
