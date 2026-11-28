@@ -137,6 +137,7 @@ export function wireTaskItems(wire: Wire): readonly SelectOption[] {
 
 const REFUSAL_COPY: Readonly<Partial<Record<RefusalReason, string>>> = {
   [CONNECTION_OP_CODES.providerIdTaken]: ADMIN_PROVIDER_REFUSAL_TEXT.idTaken,
+  [CONNECTION_OP_CODES.providerIdInUse]: ADMIN_PROVIDER_REFUSAL_TEXT.idInUse,
   [CONNECTION_OP_CODES.providerIdReserved]: ADMIN_PROVIDER_REFUSAL_TEXT.idReserved,
   [CONNECTION_OP_CODES.providerNotAdminRow]: ADMIN_PROVIDER_REFUSAL_TEXT.gone,
   [CONNECTION_OP_CODES.providerRowInvalid]: ADMIN_PROVIDER_REFUSAL_TEXT.invalid,

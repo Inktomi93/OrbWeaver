@@ -39,6 +39,14 @@ export async function listProviderLabels(db: Db, ownerId: UserId, provider: Prov
   return rows.flatMap((row) => (row.label === null ? [] : [row.label]));
 }
 
+/** Whether any owner holds a key on this provider id. */
+// an admin provider create asks whether any owner's sealed key still rides this id; only the boolean leaves, never a
+// row, an owner or a count. Ends if a non-admin door calls this or the answer starts carrying a row.
+export async function anyCredentialNamesProvider(db: Db, provider: ProviderId): Promise<boolean> {
+  const rows = await db.select({ id: userCredentials.id }).from(userCredentials).where(eq(userCredentials.provider, provider)).limit(1);
+  return rows.length > 0;
+}
+
 /** Rotate the sealed secret in place (preserve id; CLEAR revocation — a fresh key voids it). OWNER-SCOPED:
  *  the credentialId is caller-supplied (`replace`), so the owner is a query predicate and a foreign id
  *  matches no row. */

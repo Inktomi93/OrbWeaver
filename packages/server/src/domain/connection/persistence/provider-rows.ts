@@ -163,6 +163,14 @@ export async function fetchAdminProviderRow(db: Db, id: ProviderId): Promise<Adm
   return view ?? null;
 }
 
+/** Whether any owner's connection still names this provider id. */
+// an admin provider create asks whether any owner's connection still rides this id; only the boolean leaves, never a
+// row, an owner or a count. Ends if a non-admin door calls this or the answer starts carrying a row.
+export async function anyConnectionNamesProvider(db: Db, id: ProviderId): Promise<boolean> {
+  const rows = await db.select({ id: userConnections.id }).from(userConnections).where(eq(userConnections.providerId, id)).limit(1);
+  return rows.length > 0;
+}
+
 export async function deleteAdminProviderRow(db: Db, id: ProviderId): Promise<boolean> {
   const removed = await db
     .delete(providerRows)

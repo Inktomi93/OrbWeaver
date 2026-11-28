@@ -78,6 +78,9 @@ export interface ConnectionContext {
   readonly credentialOwned: CredentialOwned;
   /** Rename the caller's key from `from` to `to` when it still carries `from`. Bound to the credentials domain. */
   readonly relabelCredential: RelabelCredentialOp;
+  /** Does any user's saved key, across every owner, still name this provider id? Bound to the credentials domain. Only
+   *  the admin provider create asks, and only the yes or no leaves the credentials table. */
+  readonly providerKeysHeld: (providerId: ProviderId) => Promise<boolean>;
   /** Is this rule the caller's (its author)? Bound to the automation domain. */
   readonly ruleOwnedBy: RuleOwnedBy;
   /** The tasks this plugin routes through its own grant (`pluginGrantTasks` of its declared capabilities),

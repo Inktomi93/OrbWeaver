@@ -1,6 +1,6 @@
 // The Admin Providers section over a real root: each admin row names the admin who added it and its use, an added row
 // names the admin who added it, an edit keeps the endpoint fields fixed and the author unchanged, and a refused add is
-// said inline in the open dialog with the values kept.
+// said inline in the open dialog with the values kept, including an id a removed row's users still hold a key under.
 // @subject packages/client/src/features/user-admin/components/admin-providers-section.tsx
 
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -105,4 +105,23 @@ test("a refused add is said inline and keeps what the admin typed", async ({ pag
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toHaveText(ADMIN_PROVIDER_REFUSAL_TEXT.idTaken);
   await expect(dialog.getByRole("textbox", { name: ADMIN_PROVIDER_LABEL_NAME, exact: true })).toHaveValue("Second box");
+});
+
+test("re-adding a removed id that a member still holds a key under is refused inline as in use", async ({ page, mount }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const ownerCaller = await root.internalCallerFor(root.ownerId);
+  await ownerCaller.connection.createAdminProvider({ provider: SEEDED });
+  const member = await root.actor();
+  await (await root.internalCallerFor(member.id)).credentials.add({ provider: SEEDED.id, key: "member-box-key" });
+  await ownerCaller.connection.removeAdminProvider({ providerId: SEEDED.id });
+  await serveAsOwner(page, root);
+  await mount<typeof AdminProvidersStory>(STORY, {});
+
+  await expect(page.getByText(ADMIN_PROVIDERS_EMPTY, { exact: true })).toBeVisible();
+  await addEndpointProvider(page, SEEDED.id, SEEDED.label);
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toHaveText(ADMIN_PROVIDER_REFUSAL_TEXT.idInUse);
+  await expect(dialog.getByRole("textbox", { name: ADMIN_PROVIDER_ID_NAME, exact: true })).toHaveValue(SEEDED.id);
+  await expect(page.getByText(ADMIN_PROVIDERS_EMPTY, { exact: true })).toBeVisible();
 });

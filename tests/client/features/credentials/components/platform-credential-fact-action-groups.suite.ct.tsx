@@ -1,4 +1,5 @@
 import { DIALOG_VERBS } from "@orb/client/lib";
+import type { ProviderDef } from "@orb/contracts/inference";
 import { providerDisplayLabel } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry } from "@orb/testkit/browser/spec";
@@ -55,7 +56,7 @@ const REGIMES = [
  */
 async function savedKeySubject(
   caller: {
-    readonly connection: { readonly providersAvailable: () => Promise<readonly { readonly provider: { readonly id: string; readonly label: string } }[]> };
+    readonly connection: { readonly providersAvailable: () => Promise<readonly { readonly provider: Pick<ProviderDef, "id" | "label" | "baseUrl"> }[]> };
   },
   label: string,
 ): Promise<string> {

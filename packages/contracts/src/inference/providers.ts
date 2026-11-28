@@ -13,7 +13,7 @@ import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
 import type { ProviderId } from "./provider-id.ts";
-import { isPluginProviderId } from "./provider-id.ts";
+import { isPluginProviderId, pluginNameOfProviderId } from "./provider-id.ts";
 import type { ProviderDef } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
 import type { Task } from "./tasks.ts";
@@ -34,6 +34,24 @@ const BUILTIN_BY_ID: ReadonlyMap<LookupText<ProviderId>, ProviderDef> = new Map(
 
 export function builtinProvider(id: LookupText<ProviderId>): ProviderDef | undefined {
   return BUILTIN_BY_ID.get(id);
+}
+
+// The WHATWG URL parser, a global in both the browser and Node. Contracts declares no host types, so the one member read
+// here is declared locally. A hand-split host would disagree with the parser `fetch` dials through on a crafted URL, and
+// the label would name a host the key never goes to.
+declare const URL: { readonly parse: (url: string) => { readonly host: string } | null };
+
+/** The name a person sees for a provider row. A label is free text, so only a built-in row shows it bare: a plugin row
+ *  adds its plugin's name, and any other row with a fixed base URL adds that URL's host. A plugin or admin row labelled
+ *  "Anthropic" then never reads as the built-in row of that name, which matters because a key typed under it goes to
+ *  that row's server. */
+export function providerDisplayLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">): string {
+  const plugin = pluginNameOfProviderId(provider.id);
+  if (plugin !== undefined) {
+    return `${provider.label} · plugin ${plugin}`;
+  }
+  const host = BUILTIN_BY_ID.has(provider.id) || provider.baseUrl === undefined ? undefined : URL.parse(provider.baseUrl)?.host;
+  return host === undefined ? provider.label : `${provider.label} · ${host}`;
 }
 
 /** The placeholder Server URL for a built-in endpoint row; `undefined` for any other row. */

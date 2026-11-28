@@ -89,6 +89,7 @@ export function adminProviderUseText(count: number): string {
 /** What a refused provider write says in its dialog, by refusal. */
 export const ADMIN_PROVIDER_REFUSAL_TEXT = {
   idTaken: "A provider with that id already exists. Pick another id.",
+  idInUse: "Users still have connections or keys saved under that id, and they would be sent to this provider. Pick another id.",
   idReserved: "That id belongs to a built-in provider or the plugin: namespace. Pick another id.",
   gone: "That provider is gone. Close this dialog to see the current list.",
   invalid: "The chat APIs or tasks do not fit this wire.",
