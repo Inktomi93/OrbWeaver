@@ -26,7 +26,7 @@ export const PLUGIN_CRASH_DISABLE_THRESHOLD = 3;
 
 export function createCrashPolicy(ctx: PluginContext, deactivate: (pluginId: PluginId) => Promise<void>, lanes: PluginLifecycleLanes): CrashPolicy {
   return {
-    recordCrash: ({ pluginId, recipientUserId, error }): Promise<{ readonly disabled: boolean; readonly count: number }> =>
+    recordCrash: ({ pluginId, recipientUserId, error }): Promise<void> =>
       lanes.run(pluginId, async () => {
         const { previous, count } = await incrementCrashes(ctx.db, pluginId, ctx.now());
         if (count >= PLUGIN_CRASH_DISABLE_THRESHOLD) {
@@ -48,10 +48,9 @@ export function createCrashPolicy(ctx: PluginContext, deactivate: (pluginId: Plu
             // action uses (one durable-first inbox path — never a re-rolled delivery).
             await ctx.ops.notifications.emit({ type: "plugin-disabled", recipientUserId, pluginId });
           }
-          return { disabled: true, count };
+          return;
         }
         await setLastError(ctx.db, pluginId, error, ctx.now());
-        return { disabled: false, count };
       }),
     recordCleanRun: (pluginId: PluginId): Promise<void> => lanes.run(pluginId, () => resetCrashes(ctx.db, pluginId, ctx.now())),
   };

@@ -23,7 +23,7 @@ export function createCancel(ctx: WorkloadServiceContext): Pick<WorkloadService,
     const at = ctx.now();
     const result = await markCancelling(ctx.db, params.id, at);
     if (result.status === "cancelled") {
-      ctx.emitEvent({ type: "cancelled", workloadId: row.id, kind: row.kind, at });
+      ctx.emitEvent({ type: "cancelled", workloadId: row.id, at });
       // The status guard let this row end here or in the worker's claim, never both, so it never ran. A poison
       // row's view has no params, so its stored value is read for the owning domain to find what it holds.
       const stored = row.poison ? await loadStoredParams(ctx.db, row.id) : row.params;

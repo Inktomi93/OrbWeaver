@@ -24,6 +24,7 @@ import {
   guestRunner,
   installGuest,
   readRoomCanon,
+  seedChatInvite,
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -68,8 +69,8 @@ async function askRoom(): Promise<AskRoom> {
   const member = await h.root.principalFor((await h.root.actor()).id);
   // The member can fund the room after a handoff, so a confirmed turn under either host is visible in canon.
   await seedCorpusConnections(h.root, member);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: "The host opens the room." });
   const capabilities = ["chat.read", "turn.trigger"] as const;
   const memberPlugin = await installGuest(h.root, member, { slug: "member-asker", capabilities }, ASK_OPS);
@@ -209,8 +210,8 @@ test("an installer removed and invited back before the removal is swept gets no 
   try {
     await r.h.root.services.chat.kick({ principal: r.h.owner, chatId: r.h.chatId, userId: r.member.userId });
     r.h.root.clock.advance(CLOCK_STEP_MS);
-    const invitation = await r.h.root.services.chat.createInvite({ principal: r.h.owner, chatId: r.h.chatId, input: { invitedHandle: r.member.handle } });
-    await r.h.root.services.chat.acceptInvite({ principal: r.member, inviteId: invitation.invite.id });
+    const invitation = await seedChatInvite(r.h.root, { principal: r.h.owner, chatId: r.h.chatId, input: { invitedHandle: r.member.handle } });
+    await r.h.root.services.chat.acceptInvite({ principal: r.member, inviteId: invitation.inviteId });
 
     await expect(r.h.root.services.automation.confirmSuggestion({ principal: r.h.owner, suggestionId })).rejects.toMatchObject({
       code: "automation_suggestion_author_lost_authority",

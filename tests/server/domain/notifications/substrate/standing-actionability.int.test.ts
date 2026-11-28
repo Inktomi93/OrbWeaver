@@ -3,7 +3,7 @@
 // @subject packages/server/src/domain/notifications/verbs/replay-since.ts
 import type { InboxView } from "@orb/contracts/notifications";
 import type { Fixtures } from "@orb/testkit/node";
-import { freshCountedDb } from "@orb/testkit/node/composed";
+import { freshCountedDb, seedChatInvite } from "@orb/testkit/node/composed";
 import { test as base, expect } from "../_fixtures.ts";
 
 const test = base.extend<{ counted: Awaited<ReturnType<typeof freshCountedDb>> } & Pick<Fixtures, "db">>({
@@ -25,7 +25,7 @@ test("names the invite and nomination ids, deduped, and nothing else", async ({
 }) => {
   const svc = harness.services.notifications;
   const host = actors.host;
-  const other = await harness.services.chat.createInvite({ principal: host, chatId: actors.room.id, input: { invitedHandle: actors.alice.handle } });
+  const other = await seedChatInvite(harness, { principal: host, chatId: actors.room.id, input: { invitedHandle: actors.alice.handle } });
   const first = await svc.record({ event: actors.aliceInvite });
   const duplicate = await svc.record({ event: actors.aliceInvite });
   await svc.record({ event: decisions.nomination });
@@ -37,7 +37,7 @@ test("names the invite and nomination ids, deduped, and nothing else", async ({
   expect(page.items.filter((row) => row.payload.type === "invite").map((row) => row.payload)).toEqual([
     actors.aliceInvite,
     actors.aliceInvite,
-    expect.objectContaining({ inviteId: other.invite.id }),
+    expect.objectContaining({ inviteId: other.inviteId }),
   ]);
   expect(page.items.filter((row) => row.id === first.id || row.id === duplicate.id).map((row) => row.actionable)).toEqual([true, true]);
   const inviteSql = counted.queries.statements().filter((statement) => statement.includes('from "chat_invites"'));
@@ -67,13 +67,13 @@ test("a page of consent + informational rows asks NOTHING — no round trip is o
 });
 test("a decision the chat domain still holds open is actionable; one it does not is NOT", async ({ harness, notificationActors: actors }) => {
   const host = actors.host;
-  const settled = await harness.services.chat.createInvite({ principal: host, chatId: actors.room.id, input: { invitedHandle: actors.alice.handle } });
-  await harness.services.chat.declineInvite({ principal: actors.alice, inviteId: settled.invite.id });
+  const settled = await seedChatInvite(harness, { principal: host, chatId: actors.room.id, input: { invitedHandle: actors.alice.handle } });
+  await harness.services.chat.declineInvite({ principal: actors.alice, inviteId: settled.inviteId });
   await harness.services.notifications.record({ event: actors.aliceInvite });
   const page = await harness.services.notifications.list({ principal: actors.alice });
   expect(page.items.map((row) => [row.payload.type === "invite" ? row.payload.inviteId : null, row.actionable])).toEqual([
     [actors.aliceInvite.inviteId, true],
-    [settled.invite.id, false],
+    [settled.inviteId, false],
   ]);
 });
 test("a nomination follows its chat; an informational row is never actionable", async ({

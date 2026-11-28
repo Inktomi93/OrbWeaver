@@ -37,6 +37,6 @@ export function createAttachToCharacter(ctx: DatabankContext): DatabankService["
     // is untouched by this write, which is what lets the detach twin use the same lookup. Real attach only;
     // the idempotent re-attach returned above.
     await ctx.fanDatabankRoomsForCharacter(characterId);
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
   };
 }

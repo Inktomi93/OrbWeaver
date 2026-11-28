@@ -18,6 +18,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   makeAssetBytes,
+  seedCallerInvite,
   seedCorpusActors,
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -66,8 +67,8 @@ test("a preview subject funds the host's extraction only for a present member na
   const memberOwned = await character(memberCaller, "member-owned-subject");
   const { chat } = await hostCaller.chat.startChat({ characterIds: [seated.id], opening: "none" });
   await hostCaller.chat.commitMessage({ chatId: chat.id, content: "The seated subject waits by the door.", timeZone: UTC_TIME_ZONE });
-  const invite = await hostCaller.invites.createInvite({ chatId: chat.id, input: { invitedHandle: member.handle } });
-  await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+  const invite = await seedCallerInvite(hostCaller, { chatId: chat.id, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
   await root.settleBackground();
 
   // The extraction path reads the subject through `getCard`; the caption path reads it through `get`, then its avatar bytes.

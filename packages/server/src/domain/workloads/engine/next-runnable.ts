@@ -15,7 +15,7 @@ export function createNextRunnableWorkload(deps: NextRunnableWorkloadDeps): Next
       now,
       lane,
       onFailure: (failure): void => {
-        deps.emitEvent({ type: "failed", workloadId: failure.workloadId, kind: failure.kind, at: now, error: failure.error });
+        deps.emitEvent({ type: "failed", workloadId: failure.workloadId, at: now, error: failure.error });
       },
     });
 }

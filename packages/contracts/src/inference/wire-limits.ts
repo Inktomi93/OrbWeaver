@@ -18,10 +18,9 @@ const WIRE_SCHEMA_CEILINGS = [
 ] as const;
 type WireSchemaCeiling = (typeof WIRE_SCHEMA_CEILINGS)[number];
 
-/** Where in a plan a violation came from: the candidate format's index and the vehicle it was tried on. */
+/** Where in a plan a violation came from: the vehicle it was tried on. */
 interface ViolationOrigin {
   readonly mode: WireSchemaMode;
-  readonly shape?: number | undefined;
   readonly vehicle?: StructuredVehicle | undefined;
 }
 

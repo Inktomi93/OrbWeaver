@@ -43,7 +43,6 @@ export async function reapOrphanedWorkloads(args: ReapWorkloadsArgs): Promise<nu
         args.emitEvent({
           type: "failed",
           workloadId: row.id,
-          kind: row.kind,
           at: args.now,
           error,
         });

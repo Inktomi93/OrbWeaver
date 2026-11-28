@@ -45,7 +45,7 @@ export function createBackfillTitles(ctx: WorldInfoContext): WorldInfoService["b
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     return { filled: updates.length };
   };
 }

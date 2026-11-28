@@ -6,6 +6,7 @@ import { themeBackgroundSchema } from "@orb/contracts/theme";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { TOOL_RECURSE_LIMIT_DEFAULT } from "../../../packages/server/src/domain/chat/contract/metadata.ts";
 import { seedCorpusActors } from "./corpus-actors.ts";
+import { seedCallerInvite } from "./factories/chat.ts";
 import type { ServerTestHarness } from "./server.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -67,7 +68,7 @@ interface CorpusChatOutputs {
   readonly member: Pick<ChatReads, "getChat" | "listMessages" | "getMessageWindow" | "getMemberCard">;
   readonly history: ChatReads["listMessages"];
   readonly invitation: {
-    readonly created: Awaited<ReturnType<Caller["invites"]["createInvite"]>>;
+    readonly created: Awaited<ReturnType<typeof seedCallerInvite>>;
     readonly preview: Awaited<ReturnType<Caller["invites"]["previewInvite"]>>;
     readonly joined: Awaited<ReturnType<Caller["invites"]["redeemInvite"]>>;
     readonly listed: Awaited<ReturnType<Caller["invites"]["listInvites"]>>;
@@ -140,7 +141,7 @@ export async function seedCorpusChatOutputs(root: ServerTestHarness): Promise<Co
     content: `${CHAT_OUTPUT_BODY} <lie character="Output witness" type="secret" truth="${CHAT_OUTPUT_SECRET}" reason="private"/>`,
     timeZone: UTC_TIME_ZONE,
   });
-  const created = await caller.invites.createInvite({ ...scope, input: { maxUses: 2 } });
+  const created = await seedCallerInvite(caller, { ...scope, input: { maxUses: 2 } });
   const preview = await member.invites.previewInvite({ token: created.token });
   const joined = await member.invites.redeemInvite({ token: created.token });
   const listed = await caller.invites.listInvites(scope);
@@ -148,7 +149,7 @@ export async function seedCorpusChatOutputs(root: ServerTestHarness): Promise<Co
   const memberReads = {
     getChat: await member.chat.getChat(scope),
     listMessages: await member.chat.listMessages(scope),
-    getMessageWindow: await member.chat.getMessageWindow({ ...scope, target, limit: 1 }),
+    getMessageWindow: await member.chat.getMessageWindow({ ...scope, target }),
     getMemberCard: await member.chat.getMemberCard({ ...scope, characterId: character.id, timeZone: UTC_TIME_ZONE }),
   };
   await caller.invites.setMemberHistoryVisibility({ ...scope, userId: actors.secondUserId, visibility: "from-join" });
@@ -160,7 +161,7 @@ export async function seedCorpusChatOutputs(root: ServerTestHarness): Promise<Co
     checkSendAvailability: await caller.chat.checkSendAvailability(scope),
     getMemberCard: await caller.chat.getMemberCard({ ...scope, characterId: character.id, timeZone: UTC_TIME_ZONE }),
     listMessages: await caller.chat.listMessages({ ...scope, limit: 1 }),
-    getMessageWindow: await caller.chat.getMessageWindow({ ...scope, target, limit: 1 }),
+    getMessageWindow: await caller.chat.getMessageWindow({ ...scope, target }),
     listMessageVariants: await caller.chat.listMessageVariants({ ...scope, messageId: assistant.id }),
     listEffectiveRegex: await caller.chat.listEffectiveRegex(scope),
     getUserMacroPicks: await caller.chat.getUserMacroPicks(scope),

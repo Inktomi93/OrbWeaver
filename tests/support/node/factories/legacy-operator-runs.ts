@@ -19,7 +19,8 @@ interface MemberOperatorPeople {
 /** A paused bare operator-tree schedule held by the member. */
 export async function plantMemberOperatorSchedule(root: ServerProducerRoot, people: MemberOperatorPeople): Promise<WorkloadScheduleId> {
   const owner = await root.internalCallerFor(people.boxOwnerId);
-  const { id } = await owner.workloads.createSchedule({ input: BARE_OPERATOR_RUN, cadence: "hourly", mode: "singular", enabled: false });
+  const { id } = await owner.workloads.createSchedule({ input: BARE_OPERATOR_RUN, cadence: "hourly", mode: "singular" });
+  await owner.workloads.setScheduleEnabled({ id, enabled: false });
   await root.db.update(workloadSchedules).set({ ownerId: people.memberId }).where(eq(workloadSchedules.id, id));
   return id;
 }

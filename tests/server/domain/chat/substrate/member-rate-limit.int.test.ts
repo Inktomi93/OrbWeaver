@@ -12,6 +12,7 @@ import {
   createChatRoot,
   createCorpusProviderExecution,
   SECRET_BOX_TEST_KEY,
+  seedChatInvite,
 } from "@orb/testkit/node/composed";
 import { anthropicTextReply } from "@orb/testkit/node/helpers";
 
@@ -59,8 +60,8 @@ test("a member reads no rate-limit state on the page, in the replay or in a fork
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: "A line to answer." });
 
   await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });

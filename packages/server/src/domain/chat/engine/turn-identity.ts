@@ -17,14 +17,10 @@ interface TurnIdentity {
 }
 
 /** Resolve the identity triple from the ids the verb holds. Pure. Funding and assembly freeze the same host;
- *  `triggeredBy` is the caller unless an auto-mode chain-starter is supplied. */
-export function resolveTurnIdentity(params: {
-  readonly principalUserId: UserId;
-  readonly hostUserId: ConsentingHostId;
-  readonly triggeredBy?: UserId | undefined;
-}): TurnIdentity {
+ *  `triggeredBy` is the caller. */
+export function resolveTurnIdentity(params: { readonly principalUserId: UserId; readonly hostUserId: ConsentingHostId }): TurnIdentity {
   return {
-    triggeredBy: params.triggeredBy ?? params.principalUserId,
+    triggeredBy: params.principalUserId,
     funderUserId: params.hostUserId,
     runAsUserId: params.hostUserId,
   };

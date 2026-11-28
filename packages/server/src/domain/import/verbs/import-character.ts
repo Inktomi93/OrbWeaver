@@ -71,7 +71,7 @@ async function freeHandle(ctx: ImportContext, base: CharacterHandle): Promise<Ch
 
 async function attachCardTags(ctx: ImportContext, characterId: CharacterId, tags: readonly string[]): Promise<void> {
   for (const tagName of tags) {
-    await ctx.attachCardTag({ ownerId: ctx.ownerId, characterId, tagName });
+    await ctx.attachCardTag({ characterId, tagName });
   }
 }
 
@@ -214,7 +214,7 @@ async function resolveExisting({
       if (!png) {
         return true;
       }
-      const avatarAssetId = await ctx.storeAsset({ ownerId: ctx.ownerId, bytes, mime: PNG_MIME });
+      const avatarAssetId = await ctx.storeAsset({ bytes, mime: PNG_MIME });
       return await ctx.attachImportedArt({ ownerId: ctx.ownerId, characterId, avatarAssetId, importHash });
     },
   });
@@ -261,14 +261,13 @@ export function createImportCharacter(ctx: ImportContext): ImportService["import
         characterId: existing,
         created: false,
         name: await heldName(ctx, existing, characterCard.name),
-        importHash,
         ...attached,
         skippedOverlays: [...notes, ...attached.skippedOverlays],
       };
     }
 
     // Content-addressed store: a byte-identical re-import resolves to the same asset id.
-    const avatarAssetId = png ? await ctx.storeAsset({ ownerId: ctx.ownerId, bytes, mime: PNG_MIME }) : null;
+    const avatarAssetId = png ? await ctx.storeAsset({ bytes, mime: PNG_MIME }) : null;
     const baseInput = cardToCreateInput(parsed, avatarAssetId);
     // A content-new card is always a NEW character; only its per-owner-unique handle is disambiguated (the name stays).
     const handle = await freeHandle(ctx, baseInput.handle);
@@ -287,6 +286,6 @@ export function createImportCharacter(ctx: ImportContext): ImportService["import
     const characterId = ref.characterId;
     const attached = await attachAllPlanes(ctx, characterId, tags, carried);
 
-    return { characterId, created: true, name: baseInput.name, importHash, ...attached, skippedOverlays: [...notes, ...attached.skippedOverlays] };
+    return { characterId, created: true, name: baseInput.name, ...attached, skippedOverlays: [...notes, ...attached.skippedOverlays] };
   };
 }

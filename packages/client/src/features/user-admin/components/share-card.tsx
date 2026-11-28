@@ -21,7 +21,7 @@ import { useRevokeUserSessions } from "../hooks/use-admin-mutations.ts";
 import { useStartSharing, useStopSharing } from "../hooks/use-share-mutations.ts";
 import type { SHARE_PHASES, ShareLinkMemory } from "../lib/share-model.ts";
 import { dismissLinkChange, EMPTY_SHARE_LINK_MEMORY, rememberShareLink, shareStartFailure, shareStatusPollMs, shareView } from "../lib/share-model.ts";
-import { SIGN_EVERYONE_OUT_NAME, sessionsEndedText } from "../lib/user-admin-names.ts";
+import { SHARE_OLD_LINK_LEAD, SIGN_EVERYONE_OUT_NAME, sessionsEndedText } from "../lib/user-admin-names.ts";
 import { InviteRoomPicker } from "./share-invite-picker.tsx";
 import { ShareIpCertificate } from "./share-ip-certificate.tsx";
 import type { SeatingFacts } from "./share-preconditions.tsx";
@@ -221,7 +221,7 @@ function ShareCardBody({ localMultiUser, discreetLogin, onEnableSeating }: Seati
           {view.phase === "up" ? (
             <UpPanel
               url={view.url}
-              changed={nextMemory.changed !== null}
+              changed={nextMemory.changed}
               plainHttp={crossesNetworkInClear(authConfig)}
               linkCopyRef={linkCopyTarget}
               onDismissChange={(): void => {
@@ -287,7 +287,7 @@ function liveSentence(count: number): string {
 
 interface UpPanelProps {
   readonly url: string;
-  readonly changed: boolean;
+  readonly changed: ShareLinkMemory["changed"];
   readonly plainHttp: boolean;
   readonly linkCopyRef: Ref<HTMLButtonElement>;
   readonly onDismissChange: () => void;
@@ -297,7 +297,7 @@ interface UpPanelProps {
 function UpPanel({ url, changed, plainHttp, linkCopyRef, onDismissChange }: UpPanelProps): ReactElement {
   return (
     <Stack gap="field">
-      {changed ? <LinkChangedNotice onDismiss={onDismissChange} /> : null}
+      {changed === null ? null : <LinkChangedNotice oldUrl={changed.from} onDismiss={onDismissChange} />}
       <CopyButton ref={linkCopyRef} text={url} what={`the share link ${url}`}>
         <Text voice="code" className="min-inline-0" wrap="word" data-share-url={url}>
           <BreakableUrl url={url} />
@@ -349,7 +349,7 @@ function BreakableUrl({ url }: { readonly url: string }): ReactNode {
   });
 }
 
-function LinkChangedNotice({ onDismiss }: { readonly onDismiss: () => void }): ReactElement {
+function LinkChangedNotice({ oldUrl, onDismiss }: { readonly oldUrl: string; readonly onDismiss: () => void }): ReactElement {
   return (
     <Stack gap="tight" data-share-notice="link-changed">
       <Row gap="field" align="center" wrap={true}>
@@ -359,6 +359,10 @@ function LinkChangedNotice({ onDismiss }: { readonly onDismiss: () => void }): R
         <ShareWarningText role="alert">Your friends need the new link below</ShareWarningText>
       </Row>
       <ShareProse>Send it to your friends again. The old link is dead, and the relay cannot forward anyone from it.</ShareProse>
+      <ShareProse>{SHARE_OLD_LINK_LEAD}</ShareProse>
+      <Text voice="code" wrap="word" data-share-old-url={oldUrl}>
+        <BreakableUrl url={oldUrl} />
+      </Text>
       <ShareProse>
         Everyone is signed out at the new link and signs in again there. Drafts and appearance choices kept in the old link's browser storage stay behind;
         settings saved on this server are kept. Tabs still open on the old link have stopped: close them.

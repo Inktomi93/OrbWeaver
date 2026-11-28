@@ -108,7 +108,7 @@ async function admit(room: Room, handle: string, visibility: "full" | "from-join
   const signedIn = await signedInMember(room.root, castId<Handle>(handle));
   const guest = await room.root.principalFor(signedIn.id);
   const invite = await seedChatInvite(room.root, { principal: room.host, chatId, input: { invitedHandle: guest.handle } });
-  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.inviteId });
   await room.root.services.chat.setMemberHistoryVisibility({ principal: room.host, chatId, userId: guest.userId, visibility });
   return { principal: guest, cookie: signedIn.cookie };
 }
@@ -370,7 +370,7 @@ test("a picture placed twice in one shared room resolves once there and resolves
   });
   const elsewhere = (await room.root.services.chat.startChat({ principal: room.host, characterIds: [elsewhereCharacter.id], opening: "none" })).chat.id;
   const invite = await seedChatInvite(room.root, { principal: room.host, chatId: elsewhere, input: { invitedHandle: viewer.principal.handle } });
-  await seedInvitedChatParticipant(room.root, { principal: viewer.principal, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(room.root, { principal: viewer.principal, inviteId: invite.inviteId });
   const picture = await store(room.root, room.host, "attachment");
   await say(room, room.host, "", [picture.assetId]);
   await say(room, room.host, "Once more.", [picture.assetId]);

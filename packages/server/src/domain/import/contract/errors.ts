@@ -44,13 +44,9 @@ export class ProfileImportLimitError extends DomainOperationError {
  *  reports success. Carries the affected `path` + `operation` (never just "collection failed") and the
  *  original fs error as `cause`. */
 export class ImportInfraFailureError extends DomainOperationError {
-  readonly path: string;
-  readonly operation: string;
   constructor(operation: string, path: string, cause: unknown) {
     super("import_infra_failure", `${operation} failed for ${path}: ${cause instanceof Error ? cause.message : String(cause)}`);
     this.name = this.constructor.name;
-    this.path = path;
-    this.operation = operation;
     this.cause = cause;
   }
 }

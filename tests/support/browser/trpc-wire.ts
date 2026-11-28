@@ -47,9 +47,6 @@ export type NewConnection = TrpcInput<"connection.create">;
 /** The whole-object group config `chat.setGroupConfig` takes. */
 export type GroupConfigInput = TrpcInput<"chat.setGroupConfig">["config"];
 
-/** One guided steer as the wire schema accepts it — the same typed shape the composer wand sends on a real turn. */
-export type GuidedSteerInput = NonNullable<TrpcInput<"chat.previewAssembly">["guided"]>;
-
 /** ONE actor row in the tracker view — one shape for EVERY actor: roster members and scene NPCs, on stage and off. */
 /** An actor ref as the wire union accepts it. */
 export type ActorRefInput = TrpcInput<"rpg.patchSheet">["actorRef"];

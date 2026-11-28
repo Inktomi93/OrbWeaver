@@ -11,6 +11,7 @@ import {
   connectDevice,
   createCorpusProviderExecution,
   createServerHarness,
+  seedChatInvite,
   seedCorpusActors,
 } from "@orb/testkit/node/composed";
 
@@ -35,8 +36,8 @@ test("a real member continuation restores the exact canonical snapshot through t
   });
   const room = await root.services.chat.startChat({ principal: owner, characterIds: [card.id], opening: "none" });
   const chatId = room.chat.id;
-  const invitation = await root.services.chat.createInvite({ principal: owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const presence = new AbortController();
   await connectDevice(root, owner.userId, presence.signal);
   try {

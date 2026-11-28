@@ -10,7 +10,7 @@ import { createPersonaSchema } from "@orb/contracts/persona";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
+import { createServerHarness, makeAssetBytes, seedChatInvite } from "@orb/testkit/node/composed";
 
 const CHARACTER_NAME = "Lamplighter";
 const PIN_NAME = "Wick";
@@ -69,13 +69,13 @@ test("a member's roster in a disabled host's room shows the host's characters as
   });
   const seatMember = async (): Promise<ChatId> => {
     const chatId = (await hostCaller.chat.startChat({ characterIds: [card.id], opening: "none", anchorPersonaId: pin.id })).chat.id;
-    const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-    await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+    const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+    await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
     return chatId;
   };
   const chatId = await seatMember();
   // The joiner's invite is issued while the host is enabled and accepted after the disable.
-  const joinerInvite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: joiner.handle } });
+  const joinerInvite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: joiner.handle } });
   // The room with no host: its host left, which archives it, and the member still holds a seat.
   const hostless = await seatMember();
   await hostCaller.invites.selfLeave({ chatId: hostless });
@@ -102,7 +102,7 @@ test("a member's roster in a disabled host's room shows the host's characters as
   const withheld = await memberCaller.chat.getChat({ chatId });
   expect(characterSeatOf(withheld.participants)).toEqual(hostlessSeat);
   expect(await portraitsOf(chatId)).toEqual(hostlessPortraits);
-  const joined = await joinerCaller.invites.acceptInvite({ inviteId: joinerInvite.invite.id });
+  const joined = await joinerCaller.invites.acceptInvite({ inviteId: joinerInvite.inviteId });
   expect(characterSeatOf(joined.chat.participants)).toEqual(hostlessSeat);
   // The pin holds (D315): the room still reads the disabled host's persona by name.
   expect(withheld).toMatchObject({ anchorPersonaId: pin.id, anchorState: "held" });

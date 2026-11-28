@@ -66,7 +66,7 @@ export function createPromoteActor(ctx: RpgContext): Pick<RpgService, "promoteAc
     // above: `rawName` is model-authored at the extraction boundary with no max, and
     // `cardFaceFields.name` caps at `CARD_FACE_LIMITS.nameMax`. A refusal here would drop a model-authored
     // actor from canon over a name, so the mint CLAMPS instead (`clampActorCardName`, `contracts/rpg/actor.ts`).
-    const { value: name } = clampActorCardName(rawName);
+    const name = clampActorCardName(rawName);
     const participants = await ctx.resolveParticipants(game.chatId);
 
     // No claim of its own: the seat (`addCharacterToChat`) and the rekey (`writeHandState`) each claim after the
@@ -108,7 +108,7 @@ export function createPromoteActor(ctx: RpgContext): Pick<RpgService, "promoteAc
 
     // The whole panel re-resolves: she leaves the Scene tab's cast and appears on the Status participant list, under the
     // card's name, carrying the state she arrived with (§4.9).
-    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId, snapshotId: written.snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId });
     return { ok: true };
   }
   return { promoteActor };

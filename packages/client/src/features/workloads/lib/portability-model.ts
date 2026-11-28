@@ -18,6 +18,7 @@ import {
   importLeftBehindFiles,
   importPreviewCollidedHandleLine,
   importPreviewPairedFoldersLine,
+  importPreviewPresetAddedSectionsLine,
   importPreviewPresetLeftOutLine,
   importPreviewPresetScriptsLine,
   importPreviewScriptEntry,
@@ -320,11 +321,12 @@ function scriptVerdict(script: PreviewScript): string {
 }
 
 /** An entry's detail lines in the names panel. A preset: its own regex scripts with what the run does with each, then the
- *  fields the run leaves out. A card: the handle it takes when its file name's was held, then the chat folders that joined
+ *  sections it gains for orbweaver's own slots, then the fields the run leaves out. A card: the handle it takes when its file name's was held, then the chat folders that joined
  *  it by the name match. Empty for an entry with none of these. */
 export function previewItemDetailLines(item: ImportPreviewItem): readonly string[] {
   const scripts = item.regexScripts ?? [];
   const leftOut = item.leftOut ?? [];
+  const added = item.addedSections ?? [];
   const folders = item.pairedChatFolders ?? [];
   return [
     ...(item.collidedHandle === undefined ? [] : [importPreviewCollidedHandleLine(item.name, item.collidedHandle)]),
@@ -337,6 +339,7 @@ export function previewItemDetailLines(item: ImportPreviewItem): readonly string
             scripts.map((script) => importPreviewScriptEntry(script.name, scriptVerdict(script))),
           ),
         ]),
+    ...(added.length === 0 ? [] : [importPreviewPresetAddedSectionsLine(item.name, added)]),
     ...(leftOut.length === 0 ? [] : [importPreviewPresetLeftOutLine(item.name, leftOut)]),
   ];
 }

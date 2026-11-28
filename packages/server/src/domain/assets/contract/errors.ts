@@ -28,10 +28,8 @@ export class AssetContentRejectedError extends DomainOperationError {
 /** The asset an `addToGallery` referenced is missing OR isn't the caller's (the two collapse — no
  *  foreign-existence leak). */
 export class AssetNotFoundError extends DomainNotFoundError {
-  public readonly assetId: AssetId;
   constructor(assetId: AssetId) {
     super({ kind: "asset", id: assetId });
-    this.assetId = assetId;
     this.name = this.constructor.name;
   }
 }
@@ -39,10 +37,8 @@ export class AssetNotFoundError extends DomainNotFoundError {
 /** The gallery item a `removeFromGallery` referenced is missing OR isn't the caller's (owner resolved
  *  THROUGH the asset join; a non-owner is indistinguishable from missing). */
 export class GalleryItemNotFoundError extends DomainNotFoundError {
-  public readonly galleryItemId: GalleryItemId;
   constructor(galleryItemId: GalleryItemId) {
     super({ kind: "gallery_item", id: galleryItemId });
-    this.galleryItemId = galleryItemId;
     this.name = this.constructor.name;
   }
 }

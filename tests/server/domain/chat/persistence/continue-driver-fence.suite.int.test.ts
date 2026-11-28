@@ -6,7 +6,7 @@ import { chatEvents, messages, messageVariants, statsCanonVersions } from "@orb/
 import { ChatOperationError } from "@orb/server/domain/chat";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { freshHeldDb } from "@orb/testkit/node/composed";
+import { freshHeldDb, seedChatInvite } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 import { textRoom } from "../scenario-physical.ts";
 
@@ -57,8 +57,8 @@ test("post-success host demotion returns current member bytes without undoing th
   );
   const assistant = await continuedSlot(h);
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const gate = held.hold(/insert into "chat_events"/u);
   const restoring = h.root.services.chat.undoContinue({ principal: h.owner, chatId: h.chatId, messageId: assistant.id });
   const settled = Promise.allSettled([restoring]);

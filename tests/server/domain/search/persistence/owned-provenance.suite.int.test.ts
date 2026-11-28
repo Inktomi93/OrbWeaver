@@ -17,6 +17,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  seedChatInvite,
   seedCorpusConnections,
   seedRecallCorpus,
 } from "@orb/testkit/node/composed";
@@ -78,8 +79,8 @@ test("real global reorders remain owner-local and a room host orders every autho
     before.filter((rule) => rule.ownerId === member.userId),
   );
   const room = await harness.services.chat.startChat({ principal: owner, characterIds: [], opening: "none" });
-  const invitation = await harness.services.chat.createInvite({ principal: owner, chatId: room.chat.id, input: { invitedHandle: member.handle } });
-  await harness.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(harness, { principal: owner, chatId: room.chat.id, input: { invitedHandle: member.handle } });
+  await harness.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const roomA = await automation.createRule({ ...body, chatId: room.chat.id, principal: owner, name: "Previous host's room rule" });
   await harness.services.chat.nominateHostHandoff({ principal: owner, chatId: room.chat.id, userId: member.userId });
   await harness.services.chat.acceptHostHandoff({ principal: member, chatId: room.chat.id });
@@ -189,8 +190,8 @@ test("real host handoff into an unrecorded space preserves authorized sources wi
   await seedCorpusConnections(root, member);
   expect(await root.db.select().from(embedGenerationTargets).where(eq(embedGenerationTargets.ownerId, member.userId))).toEqual([]);
   expect(await root.db.select().from(embedSpaceState).where(eq(embedSpaceState.ownerId, member.userId))).toEqual([]);
-  const invitation = await root.services.chat.createInvite({ principal: owner, chatId: corpus.chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: owner, chatId: corpus.chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   await root.services.chat.nominateHostHandoff({
     principal: owner,
     chatId: corpus.chatId,

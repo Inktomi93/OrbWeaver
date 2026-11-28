@@ -44,8 +44,8 @@ async function newestInput(h: ChatRoot, act: () => Promise<unknown>): Promise<{ 
   return { system: inputSystem(body), history: inputMessages(body).map(messageText).join("\n") };
 }
 
-async function say(h: ChatRoot, content: string, personaId?: PersonaId): Promise<void> {
-  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content, ...(personaId === undefined ? {} : { personaId }) });
+async function say(h: ChatRoot, content: string): Promise<void> {
+  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content });
   expect(outcome.aborted).toBe(false);
 }
 

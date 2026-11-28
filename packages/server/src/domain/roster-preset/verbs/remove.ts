@@ -24,6 +24,6 @@ export function createRemove(ctx: RosterPresetContext): RosterPresetService["rem
       },
       ctx.now(),
     );
-    ctx.emitUserEvent(ownerId, { type: "rosterPresetsChanged", rosterPresetId: presetId });
+    ctx.emitUserEvent(ownerId, { type: "rosterPresetsChanged" });
   };
 }

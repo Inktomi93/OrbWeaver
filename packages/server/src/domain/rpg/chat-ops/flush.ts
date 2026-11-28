@@ -273,7 +273,7 @@ async function writeFlush(
 
   // The tool/extraction flush wrote a clone-forward snapshot → the whole panel re-resolves (§4.9). A journal
   // flush additionally scopes the paged Journal. Emit AFTER the durable writes commit.
-  ctx.emitBus({ type: "snapshotPatched", chatId: game.chatId, snapshotId: fold.headId });
+  ctx.emitBus({ type: "snapshotPatched", chatId: game.chatId });
   if (flush.journal.length > 0) {
     ctx.emitBus({ type: "journalChanged", chatId: game.chatId });
   }
@@ -287,8 +287,7 @@ async function writeFlush(
 }
 
 /** Report what the write boundary's reconcile did and return the snapshot id that is now HEAD (the fold's row
- *  when one landed, else the turn row's — the id the `snapshotPatched` event must carry, or the panel would
- *  re-resolve against a row it cannot see), plus what this turn lost at that merge.
+ *  when one landed, else the turn row's), plus what this turn lost at that merge.
  *
  *  A REFUSED or SHADOWED reconcile is LOGGED, never silent — the same posture as the write-boundary drop above:
  *  the turn's writes were erased and `onFlushDropped` exists to close exactly that blind spot (a round that

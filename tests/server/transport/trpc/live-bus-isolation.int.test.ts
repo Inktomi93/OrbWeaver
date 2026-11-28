@@ -166,7 +166,7 @@ test("same-ID workload cancellation keeps independent replay rings and disposing
   expect(firstRun.id).toBe(secondRun.id);
   const secondResult = await second.services.workloads.cancel({ caller: secondPrincipal, id: secondRun.id });
   expect(secondResult.status).toBe("cancelled");
-  const expected = [{ type: "cancelled", workloadId: secondRun.id, kind: "refresh-model-catalog", at: second.clock.now() }];
+  const expected = [{ type: "cancelled", workloadId: secondRun.id, at: second.clock.now() }];
   expect(first.app.liveBuses.workloads.getRecentWorkloadEvents(firstRun.id)).toEqual([]);
   expect(second.app.liveBuses.workloads.getRecentWorkloadEvents(secondRun.id)).toEqual(expected);
   await first.services.workloads.cancel({ caller: firstPrincipal, id: firstRun.id });

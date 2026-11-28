@@ -10,7 +10,7 @@ import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginTo
 import { stripHiddenSpans } from "@orb/kit/content";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { makePluginBundle, seedInstalledPlugin, seedPluginGrant } from "@orb/testkit/node/composed";
+import { makePluginBundle, seedChatInvite, seedInstalledPlugin, seedPluginGrant } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { coreFrame, coreProse, coreSse } from "../engine/core-physical.ts";
 import { turnToolsRoom } from "../verbs/turn-rpg-physical.ts";
@@ -71,8 +71,8 @@ async function runToolTurn(h: ChatRoot): Promise<Principal> {
   await h.root.services.chat.setReactionsEnabled({ principal: h.owner, chatId: h.chatId, enabled: true });
   await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: true });
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: "A line to react to." });
   const turn = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   expect(turn.aborted).toBe(false);
@@ -213,8 +213,8 @@ test("a member reads a plugin tool's prose result with its hidden span removed",
   });
   expect(enabled.outcome.status).toBe("enabled");
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   expect((await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })).aborted).toBe(false);
   // Control: the host reads the guest's prose as it returned it.
   expect(await hostRecord(h, PROSE_CALL)).toMatchObject({ result: PROSE_RESULT, isError: false });

@@ -32,7 +32,7 @@ export function createCreateBook(ctx: WorldInfoContext): WorldInfoService["creat
       at,
     );
 
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     return { id: bookId, name: input.name, description: null };
   };
 }

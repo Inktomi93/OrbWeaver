@@ -31,6 +31,6 @@ export function createAttachGlobal(ctx: DatabankContext): DatabankService["attac
     // PRESENTLY SEATED IN, for every co-member, so those rooms' racks just changed. Keyed on the ownerId
     // (`chat_participants`, untouched by this write) so the detach twin shares the lookup.
     await ctx.fanDatabankRoomsForMember(ownerId);
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
   };
 }

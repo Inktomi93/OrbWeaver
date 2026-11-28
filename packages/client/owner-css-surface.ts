@@ -645,6 +645,7 @@ export const OWNER_CSS_SLOTS = [
   "roster-member-editor",
   "roster-row",
   "roster-rules",
+  "roster-stamp",
   "row-handover-settled",
   "rpg-act-rail",
   "rpg-attribute-row",

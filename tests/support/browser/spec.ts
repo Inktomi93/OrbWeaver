@@ -61,7 +61,6 @@ export type {
   ActorRefInput,
   DistributiveOmit,
   GroupConfigInput,
-  GuidedSteerInput,
   NewConnection,
   PresetParams,
   ProcedureAt,

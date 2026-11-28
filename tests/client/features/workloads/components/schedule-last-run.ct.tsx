@@ -15,7 +15,7 @@ const READS = ["sessions.me", "workloads.listSchedules", "admin.listUsers", "set
 test("a schedule whose tick has run shows its last run and one that never ran says so", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
-  const created = await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily", enabled: true });
+  const created = await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily" });
   const listed = await caller.workloads.listSchedules({});
   const ran = listed.find((schedule) => schedule.lastRunAt !== null);
   const never = listed.find((schedule) => schedule.id === created.id);

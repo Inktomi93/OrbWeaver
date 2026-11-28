@@ -21,7 +21,7 @@ import { MS_PER_HOUR } from "@orb/kit/time";
 import { createControlledTimers, createFrozenClock, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { beginOidcLogin, cookieHeader, finishOidcLogin, signInWithOidc } from "@orb/testkit/node/auth";
-import { configureOidc, createServerHarness, freshDb, freshHeldDb } from "@orb/testkit/node/composed";
+import { configureOidc, createServerHarness, freshDb, freshHeldDb, seedCallerInvite } from "@orb/testkit/node/composed";
 import { createNativeIssuer, ISSUER, NATIVE_OIDC_SETTINGS as SETTINGS } from "@orb/testkit/node/helpers";
 import { sql } from "drizzle-orm";
 import type { JWTPayload } from "jose";
@@ -187,7 +187,7 @@ test.each([false, true])("a real JIT-closed pending join is consumed atomically 
   }
   const owner = await root.internalCallerFor(ownerId);
   const room = (await owner.chat.startChat({ characterIds: [], opening: "none" })).chat;
-  const invite = await owner.invites.createInvite({ chatId: room.id, input: { allowSignup: true, maxUses: 1, expiresAt: root.clock.now() + MS_PER_HOUR } });
+  const invite = await seedCallerInvite(owner, { chatId: room.id, input: { allowSignup: true, maxUses: 1, expiresAt: root.clock.now() + MS_PER_HOUR } });
   const tokensBefore = issuer.idTokens.length;
   const result = await finishOidcLogin(root, await beginOidcLogin(root, issuer, MEMBER, `?invite=${encodeURIComponent(invite.token)}`));
   const [idToken] = issuer.idTokens.slice(tokensBefore);
@@ -221,7 +221,7 @@ test.each([false, true])("a real JIT-closed pending join is consumed atomically 
     throw new Error("the successful real pending join produced no user row");
   }
   expect((await owner.chat.getChat({ chatId: room.id })).participants.filter(({ userId }) => userId === joiner.id)).toHaveLength(1);
-  expect((await owner.invites.listInvites({ chatId: room.id })).find(({ id }) => id === invite.invite.id)).toMatchObject({ remainingUses: 0 });
+  expect((await owner.invites.listInvites({ chatId: room.id })).find(({ id }) => id === invite.inviteId)).toMatchObject({ remainingUses: 0 });
   const replay = await root.http.request("/api/auth/oidc/pending/confirm", confirmInit);
   expect(replay.status).toBe(404);
   const signedIn = await root.http.request("/api/auth/me", { headers: { cookie: cookieHeader(confirmed) } });
@@ -261,7 +261,7 @@ test("a handle that became an owner seed-key look-alike after the callback is re
   }
   const owner = await first.internalCallerFor(ownerId);
   const room = (await owner.chat.startChat({ characterIds: [], opening: "none" })).chat;
-  const invite = await owner.invites.createInvite({ chatId: room.id, input: { allowSignup: true, maxUses: 1, expiresAt: first.clock.now() + MS_PER_HOUR } });
+  const invite = await seedCallerInvite(owner, { chatId: room.id, input: { allowSignup: true, maxUses: 1, expiresAt: first.clock.now() + MS_PER_HOUR } });
   const pending = await finishOidcLogin(
     first,
     await beginOidcLogin(
@@ -289,7 +289,7 @@ test("a handle that became an owner seed-key look-alike after the callback is re
   expect(
     (await restartedOwner.admin.listUsers()).filter(({ externalId }) => externalId === brandedId("ExternalId").parse("restart-policy-joiner")),
   ).toHaveLength(0);
-  expect((await restartedOwner.invites.listInvites({ chatId: room.id })).find(({ id }) => id === invite.invite.id)).toMatchObject({ remainingUses: 1 });
+  expect((await restartedOwner.invites.listInvites({ chatId: room.id })).find(({ id }) => id === invite.inviteId)).toMatchObject({ remainingUses: 1 });
   const signedOut = await restarted.http.request("/api/auth/me", { headers: { cookie: cookieHeader(confirmed) } });
   expect(authMeSchema.parse(await signedOut.json()).authenticated).toBe(false);
 });

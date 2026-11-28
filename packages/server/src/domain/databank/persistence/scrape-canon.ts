@@ -90,7 +90,7 @@ export async function finalizeScrape(ctx: DatabankContext, write: ScrapeWrite): 
   // shared canon tail for the same reason the tail exists: web/youtube/wiki differ only in the FETCH, and
   // three copies of one line is three places for the next scraper to forget it. A refused/failed fetch never
   // reaches this function, and the duplicate arm above returns before any write.
-  ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId: id });
+  ctx.emitUserEvent(ownerId, { type: "databankChanged" });
 
   const document = toDocumentView(await requireOwnedMeta(ctx.db, ownerId, id), 0);
   return { document, outcome: "created", ingest: queued.ingest, ...(extracted.meta.charCount === 0 ? { warning: "empty-extraction" as const } : {}) };

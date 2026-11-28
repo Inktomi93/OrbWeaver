@@ -19,7 +19,9 @@ export type {
   NewItemInput,
   NewPlanInput,
   OverviewFilter,
+  OverviewGroup,
   OverviewState,
+  PlanEditInput,
   PlanState,
   SectionContent,
   WorkItem,
@@ -36,6 +38,7 @@ export {
   ITEM_KINDS,
   ITEM_STATES,
   LAST_RESERVED_RULING,
+  OVERVIEW_GROUPS,
   PARKED,
   PLAN_KIND,
 } from "./contract/vocab.ts";
@@ -52,16 +55,16 @@ export { numberedName, padId, parseNumberedName, slugify } from "./lib/names.ts"
 export { parseDocCommand, USAGE } from "./lib/parse.ts";
 export { docProblems, KIND_RULES, nextFreeRulingId } from "./lib/rules.ts";
 export { adrTemplate, itemTemplate, lawTemplate, planTemplate } from "./lib/templates.ts";
-export { challengeOverview, drift, driftFacts, loadPlans, overview } from "./ops/board.ts";
+export { drift, driftFacts, loadPlans, overview, overviewBy, searchItems } from "./ops/board.ts";
 export { docFileCount, docLayerProblems, introducedDocProblems, pendingDocProblems } from "./ops/check.ts";
 export type { FormatOutcome, FormatRefusal } from "./ops/format.ts";
 export { formatDocs, formatMarkdown, formatTargets } from "./ops/format.ts";
 export { regenerateIndexes } from "./ops/indexes.ts";
 export type { ShownItems, WriteOutcome } from "./ops/items.ts";
-export { editItem, loadItems, newItem, newItems, newItemsFrom, runWrite, setItems, showItems } from "./ops/items.ts";
+export { editItem, loadItems, newItem, newItems, newItemsFrom, runWrite, STDIN_BATCH, setItems, showItems } from "./ops/items.ts";
 export type { LandOutcome } from "./ops/land.ts";
 export { landItems, landMerged, landStaged } from "./ops/land.ts";
-export { newAdr, newLaw, newPlan, nextAdrId } from "./ops/new.ts";
+export { editPlan, newAdr, newLaw, newPlan, nextAdrId } from "./ops/new.ts";
 export { removeDocs, textCiters } from "./ops/remove.ts";
 export { due, review } from "./ops/review.ts";
 export { runDocCommand } from "./ops/run.ts";

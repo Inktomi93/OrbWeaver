@@ -6,7 +6,7 @@ import { DEFAULT_GROUP_CONFIG } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed";
 
 const DESCRIPTION = "member-card-sheet-description";
 const STEERING = "member-card-host-only-steering";
@@ -23,8 +23,8 @@ test("the member-card level clamps a member's roster card read at the real door 
     input: createCharacterSchema.parse({ handle: "member-card-clamp", name: "Clamped", description: DESCRIPTION, systemPrompt: STEERING }),
   });
   const chatId = (await hostCaller.chat.startChat({ characterIds: [card.id], opening: "none" })).chat.id;
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
   const read = { chatId, characterId: card.id, timeZone: UTC_TIME_ZONE };
 
   await hostCaller.chat.setGroupConfig({ chatId, config: { ...DEFAULT_GROUP_CONFIG, memberCardVisibility: "name-avatar" } });

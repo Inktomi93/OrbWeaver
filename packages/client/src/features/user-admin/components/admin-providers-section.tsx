@@ -15,6 +15,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { QueryBoundary, RowActionsMenu } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
+import { createdStamp, timeLib } from "#lib";
 import { useRemoveAdminProvider } from "../hooks/use-admin-mutations.ts";
 import { ADMIN_PROVIDERS_SUBCATEGORY } from "../lib/admin-providers-nav.ts";
 import {
@@ -87,6 +88,7 @@ function AdminProvidersBody({ anchorId }: { readonly anchorId: string }): ReactE
                   row.provider.id,
                   row.provider.baseUrl ?? null,
                   adminProviderOriginText(row.originUserId === null ? null : (handles.get(row.originUserId) ?? null)),
+                  createdStamp(timeLib, row.createdAt),
                   adminProviderUseText(row.connectionCount),
                 ]
                   .filter((part) => part !== null)

@@ -4,7 +4,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
-import type { ChatId, Handle, TagId, UserId } from "@orb/kit/ids";
+import type { ChatId, Handle, UserId } from "@orb/kit/ids";
 import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { decodeStreamChunk } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
@@ -48,7 +48,7 @@ const wireEnvelopeSchema = z.object({
   message: z.string().optional(),
   ref: z.object({ channel: z.string() }).optional(),
   cursor: z.number().nullable().optional(),
-  event: z.object({ type: z.string().optional(), tagId: typeIdSchema(ID_PREFIX.tag).optional(), chatId: typeIdSchema(ID_PREFIX.chat).optional() }).optional(),
+  event: z.object({ type: z.string().optional(), chatId: typeIdSchema(ID_PREFIX.chat).optional() }).optional(),
 });
 
 export interface Frame {
@@ -107,7 +107,6 @@ export interface OutsiderDevice {
 /** One `user` room event as the socket delivered it. */
 interface UserEventRecord {
   readonly type: string;
-  readonly tagId?: TagId;
   readonly chatId?: ChatId;
 }
 
@@ -118,7 +117,8 @@ interface SocketLog {
   readonly userEvents: UserEventRecord[];
   readonly controls: Set<string | undefined>;
   readonly attachedChannels: Set<string>;
-  readonly barrierTagIds: Set<TagId>;
+  /** Count of `tagsChanged` events delivered: the delivery barrier creates a tag and waits for the count to move. */
+  tagEvents: number;
 }
 
 interface RoomSocket extends Pick<Device, "socketId" | "close"> {
@@ -147,10 +147,10 @@ function logWireLine(log: SocketLog, line: string): void {
   } else if (envelope.channel !== "user") {
     logControl(log, envelope);
   } else {
-    const { type = "", tagId, chatId } = envelope.event ?? {};
-    log.userEvents.push({ type, ...(tagId === undefined ? {} : { tagId }), ...(chatId === undefined ? {} : { chatId }) });
-    if (tagId !== undefined) {
-      log.barrierTagIds.add(tagId);
+    const { type = "", chatId } = envelope.event ?? {};
+    log.userEvents.push({ type, ...(chatId === undefined ? {} : { chatId }) });
+    if (type === "tagsChanged") {
+      log.tagEvents += 1;
     }
   }
 }
@@ -169,7 +169,7 @@ async function openSocket(root: ServerTestHarness, account: Account): Promise<Ro
     throw new Error("the socket omitted its stream");
   }
   const decoder = new TextDecoder();
-  const log: SocketLog = { frames: [], lags: [], userEvents: [], controls: new Set(), attachedChannels: new Set(), barrierTagIds: new Set() };
+  const log: SocketLog = { frames: [], lags: [], userEvents: [], controls: new Set(), attachedChannels: new Set(), tagEvents: 0 };
   let pending = "";
   const pull = async (): Promise<void> => {
     const next = await reader.read();
@@ -237,8 +237,9 @@ export async function openOutsider(room: Room, account: Account): Promise<Outsid
     },
     drained: async (): Promise<readonly Frame[]> => {
       const caller = await room.root.internalCallerFor(account.id);
-      const barrier = await caller.tag.createTag({ input: { name: `delivery-barrier-${room.root.ids.uuid()}` } });
-      await socket.pullUntil(() => log.barrierTagIds.has(barrier.id));
+      const delivered = log.tagEvents;
+      await caller.tag.createTag({ input: { name: `delivery-barrier-${room.root.ids.uuid()}` } });
+      await socket.pullUntil(() => log.tagEvents > delivered);
       return [...log.frames];
     },
     takeChair: async (): Promise<Device> => seatedDevice(room, socket, await seatAccount(room, account)),
@@ -385,7 +386,7 @@ export async function openRoom(): Promise<Room> {
 async function seatAccount(room: Room, account: Account): Promise<Seat> {
   const guest = await room.root.principalFor(account.id);
   const invite = await seedChatInvite(room.root, { principal: room.host, chatId: room.chatId, input: { invitedHandle: guest.handle } });
-  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.inviteId });
   return { ...account, [heldChair]: true };
 }
 

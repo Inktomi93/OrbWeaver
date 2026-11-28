@@ -82,7 +82,7 @@ export function createRemove(ctx: PersonaContext): PersonaService["remove"] {
       },
       ctx.now(),
     );
-    ctx.emitUserEvent(ownerId, { type: "personasChanged", personaId });
+    ctx.emitUserEvent(ownerId, { type: "personasChanged" });
     // The ROOM plane (§3.6 residual): every co-member seated on / anchored by this persona now re-reads the
     // clamped roster and finds the seat fell back — the captured-set fan repaints them. Live-only + past the
     // delete's success path, so it cannot fault the write that already committed.
