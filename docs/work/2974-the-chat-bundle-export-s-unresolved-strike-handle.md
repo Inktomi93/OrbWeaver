@@ -1,9 +1,10 @@
 ---
 kind: work
 status: open
-updated: 2026-11-14
+updated: 2026-11-28
 priority: P3
 area: chat
+plan: unwired-code
 ---
 
 # The chat bundle export's unresolved strike handle branch has no product path

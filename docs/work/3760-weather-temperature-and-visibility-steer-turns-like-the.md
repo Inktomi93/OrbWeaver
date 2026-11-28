@@ -1,9 +1,10 @@
 ---
 kind: work
 status: open
-updated: 2026-11-21
+updated: 2026-11-28
 priority: P3
 area: rpg
+plan: unwired-code
 ---
 
 # Weather temperature and visibility steer turns like the other scene fields

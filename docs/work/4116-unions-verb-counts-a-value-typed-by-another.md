@@ -1,9 +1,10 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-27
+updated: 2026-11-28
 priority: P3
 area: tooling
+plan: unwired-code
 ---
 
 # Unions verb counts a value typed by another tuple as building a tuple's members

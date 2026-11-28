@@ -1,9 +1,10 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-27
+updated: 2026-11-28
 priority: P3
 area: tooling
+plan: unwired-code
 ---
 
 # The tv variant pass misses default-parameter and computed-boolean writes

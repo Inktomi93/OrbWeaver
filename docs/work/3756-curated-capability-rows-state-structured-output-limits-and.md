@@ -1,9 +1,10 @@
 ---
 kind: work
 status: open
-updated: 2026-11-21
+updated: 2026-11-28
 priority: P3
 area: inference
+plan: unwired-code
 ---
 
 # Curated capability rows state structured output limits and the structured plan reads them

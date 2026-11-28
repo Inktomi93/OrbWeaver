@@ -1,9 +1,10 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-27
+updated: 2026-11-28
 priority: P3
 area: chat
+plan: unwired-code
 ---
 
 # The composer's next-turn line says when model availability is unknown
