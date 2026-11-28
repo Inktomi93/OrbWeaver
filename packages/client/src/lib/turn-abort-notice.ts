@@ -13,12 +13,19 @@
 //     `aborted` → SILENT (a stale lock rejects the AWAITED verb loudly with that op-code — server engine
 //     `runInLockWithHeartbeat` — and the bus notice above already owns that surface, so a generic "couldn't
 //     send" there would double-toast and say less); `locked`, `room_closing` and `host_unavailable` → the copy
-//     naming that room state, which the fallback used to hide; anything else → the caller's verb-specific
+//     naming that room state, which the fallback used to hide; `prompt_transform_aborted` → the server's own sentence,
+//     which names the transform that refused and its reason; anything else → the caller's verb-specific
 //     fallback, so a real fault still toasts and nothing genuine is swallowed.
 
 import type { TurnAbortReason } from "@orb/contracts/chat";
-import { TURN_ABORTED_OP_CODE, TURN_HOST_UNAVAILABLE_OP_CODE, TURN_LOCKED_OP_CODE, TURN_ROOM_CLOSING_OP_CODE } from "@orb/contracts/chat";
-import { trpcErrorReason } from "./trpc-error-reason.ts";
+import {
+  PROMPT_TRANSFORM_ABORTED_OP_CODE,
+  TURN_ABORTED_OP_CODE,
+  TURN_HOST_UNAVAILABLE_OP_CODE,
+  TURN_LOCKED_OP_CODE,
+  TURN_ROOM_CLOSING_OP_CODE,
+} from "@orb/contracts/chat";
+import { trpcErrorMessage, trpcErrorReason } from "./trpc-error-reason.ts";
 import { TURN_HOST_UNAVAILABLE_COPY, TURN_LOCKED_COPY, TURN_ROOM_CLOSING_COPY } from "./turn-refusal-copy.ts";
 
 // The bus owns the stale-abort notice so the awaited mutation does not duplicate it.
@@ -65,10 +72,18 @@ export function isSilencedTurnAbort(error: unknown): boolean {
  *     and no other feedback while the OTHER turn ran;
  *   • `room_closing` → the chat is no longer available (the room is being removed, so waiting cannot help);
  *   • `host_unavailable` → the host is unavailable, never why;
+ *   • `prompt_transform_aborted` → the server's sentence naming the transform and its reason;
  *   • anything else → the caller's own verb-specific fallback (a real fault still toasts, unchanged).
  */
 export function turnMutationToast(error: unknown, fallback: string): string | null {
-  return isSilencedTurnAbort(error) ? null : (turnRoomStateCopy(error) ?? fallback);
+  return isSilencedTurnAbort(error) ? null : (turnRoomStateCopy(error) ?? turnTransformRefusalCopy(error) ?? fallback);
+}
+
+// The server's own sentence for a turn a prompt transform ended on purpose, else `null`. It names the transform and
+// carries the transform's reason, both written by the plugin or rule that refused, so the client states it as sent. The
+// composer's failure line prints the same sentence from the failure's message.
+function turnTransformRefusalCopy(error: unknown): string | null {
+  return trpcErrorReason(error) === PROMPT_TRANSFORM_ABORTED_OP_CODE ? trpcErrorMessage(error) : null;
 }
 
 /** The copy for a turn refused because of the room's state (`locked`, `room_closing`, `host_unavailable`), else `null`.

@@ -135,6 +135,7 @@ export type {
   PluginPubsubSubscription,
   PluginSurfaceRegistration,
   PluginToolRegistration,
+  PluginTransformAnswer,
   PluginTransformRegistration,
 } from "./registrations.ts";
 export {
@@ -145,6 +146,8 @@ export {
   PLUGIN_TOOL_NAME_PREFIX,
   pluginCardStateKey,
   pluginToolWireName,
+  pluginTransformAnswerSchema,
+  pluginTransformId,
 } from "./registrations.ts";
 export type { PluginInstanceCreateData } from "./runtime-input.ts";
 export type { SnippetResult } from "./snippet.ts";

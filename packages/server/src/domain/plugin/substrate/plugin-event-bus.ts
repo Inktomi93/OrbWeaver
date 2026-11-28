@@ -30,7 +30,9 @@
 // character it ingested, an entry it wrote) is not delivered past it
 // (`packages/server/src/domain/plugin/verbs/registrar-ops.ts`). So a plugin that wakes
 // itself, or siblings that wake each other, stop after two hops at any rate, while an announcement and one reply to it
-// still deliver. The depth is held by the command authority in the app, which checks the depth the membrane stamps
+// still deliver. A write the command makes stamps one automation level deeper, so a chain of writes alone meets the hard
+// depth cap first; the bound is what stops a chain that mixes pubsub hops, which deepen only the plugin cascade, with a
+// write. The depth is held by the command authority in the app, which checks the depth the membrane stamps
 // as `chat.requestTurn`'s automation depth is, and carries it into the domain work the call runs (`cascade-scope.ts`).
 // The pubsub total stays bounded by `PLUGIN_PUBSUB_EMIT_PER_HOUR`, the emitter's hourly floor (`rate-floor.ts`).
 

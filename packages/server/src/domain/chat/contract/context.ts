@@ -323,7 +323,8 @@ export type PresenceReadOp = (userId: UserId) => Promise<PresenceView>;
  *  which guest, and what budget it ran under are all the other side's business. */
 // Not exported (the `ResolvePromptVariablesOp` precedent): its only consumers are `ChatContext` here
 // and compose, which reaches it as `ChatContext["pluginMacros"]` — an export nothing imports is a false public.
-type ResolvePluginMacrosOp = (authorUserId: UserId, chatId: ChatId) => Promise<readonly PluginMacroDefs[]>;
+// `automationDepth` is the cascade depth of the turn being built: a macro's guest call runs at it, so what the guest writes stamps one deeper.
+type ResolvePluginMacrosOp = (authorUserId: UserId, chatId: ChatId, automationDepth: number) => Promise<readonly PluginMacroDefs[]>;
 
 /** The names alone of the macros {@link ResolvePluginMacrosOp} resolves: no guest runs, so a read that is not a turn
  *  can list a plugin's macros without executing the plugin. */

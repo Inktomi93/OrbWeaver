@@ -1,5 +1,12 @@
 // The engine's actual capabilities: frozen turn inputs and execution, never request authorization.
-import type { DurableChatBusEvent, PromptTransformPoint, PromptTransformResult, ProviderWaitBusEvent, ToolCallRecord } from "@orb/contracts/chat";
+import type {
+  DurableChatBusEvent,
+  PromptTransformEnv,
+  PromptTransformPoint,
+  PromptTransformResult,
+  ProviderWaitBusEvent,
+  ToolCallRecord,
+} from "@orb/contracts/chat";
 import type { ChatMembership } from "@orb/contracts/identity";
 import type { AttachmentQuality } from "@orb/contracts/inference";
 import type { StatementToken } from "@orb/db/wiring";
@@ -88,12 +95,7 @@ export interface ChatToolOps {
 }
 
 /** A failed transform skips; a deliberate refusal remains distinct in the typed result. */
-export type ApplyPromptTransformsOp = (
-  point: PromptTransformPoint,
-  chatId: ChatId,
-  draft: string,
-  vars: Record<string, string>,
-) => Promise<PromptTransformResult>;
+export type ApplyPromptTransformsOp = (point: PromptTransformPoint, env: PromptTransformEnv, draft: string) => Promise<PromptTransformResult>;
 
 // Null omits a gone or policy-blocked attachment instead of sending an unauthorized reference.
 export type ResolveImageUrlOp = (params: {

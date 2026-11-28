@@ -102,6 +102,7 @@ export type {
   PromptTransformOutcome,
   PromptTransformPoint,
   PromptTransformResult,
+  PromptTransformSource,
   ProviderFailureReason,
   ProviderStatusPhase,
   ProviderWaitBusEvent,
@@ -126,6 +127,7 @@ export {
   HIDDEN_TAG_BROKEN_CODE,
   LIVE_ONLY_CHAT_EVENT_TYPES,
   PROMPT_TRANSFORM_ABORT_REASON_MAX,
+  PROMPT_TRANSFORM_ABORTED_OP_CODE,
   PROMPT_TRANSFORM_POINTS,
   PROVIDER_FAILURE_REASON_PREFIX,
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
@@ -341,6 +343,11 @@ export {
   CHAT_IDENTITY_KIND_POLICY,
   identityKey,
 } from "./producers.ts";
+export {
+  PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY,
+  PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS,
+  promptTransformRefusalSentence,
+} from "./prompt-transform-refusal.ts";
 // The app-tier slot table — `#prose` imports it to compose `PROSE_SLOTS`.
 export { CHAT_PROSE_SLOTS, CHAT_REACT_TOOL_DESCRIPTION } from "./prose.ts";
 // The message-reaction vocabulary + the grouped read projection, plus the segment anchor, the `react` tool

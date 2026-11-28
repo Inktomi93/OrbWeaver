@@ -8,7 +8,10 @@ import {
   CONNECTION_FIXABLE_FAILURE_REASONS,
   EMPTY_GENERATION_CAUSE,
   EMPTY_GENERATION_OP_CODE,
+  PROMPT_TRANSFORM_ABORTED_OP_CODE,
+  PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS,
   PROVIDER_FAILURE_REASON_PREFIX,
+  promptTransformRefusalSentence,
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
 } from "@orb/contracts/chat";
 import type { ChatId, UserId } from "@orb/kit/ids";
@@ -171,9 +174,11 @@ async function openRoom(
     readonly bus: boolean;
     /** The wire answer a Generate reply gets in place of the server's own, for a failure the harness cannot drive in real time. */
     readonly generateFailure?: ReturnType<typeof trpcError>;
+    /** The wire answer a send gets in place of the server's own, for a refusal that needs a plugin to produce. */
+    readonly sendFailure?: ReturnType<typeof trpcError>;
   },
 ): Promise<TrpcRecorder> {
-  const { viewer, chatId, provider, bus, generateFailure } = room;
+  const { viewer, chatId, provider, bus, generateFailure, sendFailure } = room;
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedShellState(page, { activeSection: "chats" });
   const rpc = routeTrpc(page, {
@@ -189,6 +194,7 @@ async function openRoom(
       "chat.swipe",
     ]),
     ...(generateFailure === undefined ? {} : { "chat.generate": () => generateFailure }),
+    ...(sendFailure === undefined ? {} : { "chat.send": () => sendFailure }),
     // The socket below serves this room alone.
     "stream.attach": ({ ref }) => (ref.channel === "chat" && ref.chatId !== chatId ? trpcError({ code: "NOT_FOUND" }) : null),
     "stream.detach": ({ ref }) => (ref.channel === "chat" && ref.chatId !== chatId ? trpcError({ code: "NOT_FOUND" }) : null),
@@ -266,6 +272,48 @@ test("a Generate reply the provider rate-limited says when the limit resets", as
   const line = page.locator(LINE);
   await expect(line).toHaveAttribute("data-reason", RATE_LIMITED_REASON);
   await expect(line.locator(RESET)).toHaveAttribute("data-resets-at", String(resetsAt));
+});
+
+// A transform's refusal is produced by a plugin the browser harness cannot run, so these cases script the wire answer
+// the server's formatter gives it (`tests/server/domain/plugin/substrate/prompt-transform-abort.int.test.ts` drives the
+// real refusal): the client owes the sender the server's sentence, which names the plugin and carries its reason. The
+// words come from the refusal-copy home the server builds its message from.
+const TRANSFORM_SOURCE = "Gatekeeper";
+const TRANSFORM_REASON = "the gate is shut";
+const TRANSFORM_REFUSAL = promptTransformRefusalSentence(TRANSFORM_SOURCE, TRANSFORM_REASON);
+const transformRefusal = (): ReturnType<typeof trpcError> =>
+  trpcError({
+    code: "BAD_REQUEST",
+    message: TRANSFORM_REFUSAL,
+    reason: PROMPT_TRANSFORM_ABORTED_OP_CODE,
+    detail: { [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.source]: TRANSFORM_SOURCE, [PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS.reason]: TRANSFORM_REASON },
+  });
+
+test("a send a prompt transform refused toasts the transform's own sentence, not a generic failure", async ({ mount, page }) => {
+  const provider = failingProvider(REJECTED_KEY);
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+  const { host, chatId } = await failingRoom(root);
+  await openRoom(page, root, { viewer: host, chatId, provider, bus: false, sendFailure: transformRefusal() });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
+  await send(page);
+
+  await expect(noticeToast(page, { title: TRANSFORM_REFUSAL })).toBeVisible();
+  await expect(noticeToast(page, { title: SEND_FAILED_TITLE })).toHaveCount(0);
+  await expect(page.locator(LINE)).toHaveCount(0);
+});
+
+test("a Generate reply a prompt transform refused says so on the composer line, in the transform's own sentence", async ({ mount, page }) => {
+  const provider = failingProvider(REJECTED_KEY);
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.fetch });
+  const { host, chatId } = await failingRoom(root);
+  await openRoom(page, root, { viewer: host, chatId, provider, bus: false, generateFailure: transformRefusal() });
+  await mount<typeof ChatRoomShellStory>(STORY, { chatId });
+  await generateReply(page);
+
+  const line = page.locator(LINE);
+  await expect(line).toHaveAttribute("data-reason", PROMPT_TRANSFORM_ABORTED_OP_CODE);
+  await expect(line).toContainText(TRANSFORM_REFUSAL);
+  await expect(page.locator(TOAST)).toHaveCount(0);
 });
 
 test("a rejected key's failure line states no reset", async ({ mount, page }) => {

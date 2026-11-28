@@ -18,7 +18,6 @@ import type {
   PromptTransformResult,
 } from "@orb/contracts/chat";
 import { DEADLINE_ABORT_REASON, PROMPT_TRANSFORM_ABORT_REASON_MAX } from "@orb/contracts/chat";
-import type { ChatId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
@@ -107,12 +106,12 @@ export function createPromptTransformRegistry(
 ): PromptTransformRegistry {
   const byId = new Map<string, PromptTransform<AbortSignal>>();
 
-  const apply = async (point: PromptTransformPoint, chatId: ChatId, draft: string, vars: Record<string, string>): Promise<PromptTransformResult> => {
+  const apply = async (point: PromptTransformPoint, env: PromptTransformEnv, draft: string): Promise<PromptTransformResult> => {
+    const { chatId } = env;
     const ordered = [...byId.values()].filter((t) => t.point === point).sort((a, b) => a.order - b.order);
     if (ordered.length === 0) {
       return { aborted: false, text: draft };
     }
-    const env: PromptTransformEnv = { chatId, vars };
     const skipped: string[] = [];
     // Fold the ordered transforms sequentially (each sees the prior's output — the ordered-step semantics 04 §6
     // pins). An async chain (not a for-await loop) so the inherently-sequential await needs no suppression;
@@ -132,7 +131,7 @@ export function createPromptTransformRegistry(
       }
       if (result.kind === "abort") {
         getLog(logger).info({ chatId, transformId: transform.id, point }, "chat: prompt transform ABORTED the generation");
-        return { aborted: true, transformId: transform.id, reason: result.reason };
+        return { aborted: true, transformId: transform.id, source: transform.source, reason: result.reason };
       }
       // A throw or deadline overrun of a transform that logs its own failures is already on the log with its cause.
       if (!(transform.logsOwnFailures === true && result.cause !== "empty")) {

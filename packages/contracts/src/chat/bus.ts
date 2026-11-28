@@ -9,7 +9,7 @@
 //     branded ids, enum literals, plain scalars, and `MessageView` — credentials/secrets/baseUrls are
 //     TYPE-LEVEL UNREPRESENTABLE (no member declares a field to carry one).
 
-import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, WorldEntryId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, UserId, WorldEntryId } from "@orb/kit/ids";
 import type { ChatApi, EffortLevel, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
@@ -382,6 +382,10 @@ export const TURN_ROOM_CLOSING_OP_CODE = "room_closing" as const;
  *  found. It names no account state: a member is told the host is unavailable, never why. */
 export const TURN_HOST_UNAVAILABLE_OP_CODE = "host_unavailable" as const;
 
+/** The `DomainOperationError.code` of a turn a registered prompt transform ended on purpose, before the provider call. The
+ *  server's `CHAT_OP_CODES.promptTransformAborted` derives this literal; the message names the transform and carries its reason. */
+export const PROMPT_TRANSFORM_ABORTED_OP_CODE = "prompt_transform_aborted" as const;
+
 /** The `DomainOperationError.code` of a turn whose generation ended with no prose. The server's
  *  `CHAT_OP_CODES.emptyGeneration` derives this literal. Its `detail.cause` is one of {@link EMPTY_GENERATION_CAUSE}, so a
  *  client names the cause, and the setting that fixes it, without reading the message. */
@@ -468,10 +472,13 @@ export const PROMPT_TRANSFORM_POINTS = [
 export type PromptTransformPoint = (typeof PROMPT_TRANSFORM_POINTS)[number];
 
 /** The read-only env a transform sees. `vars` is a snapshot of the chat's runtime fold cache — mutation goes
- *  through actions (`set_variable`), NEVER a transform (a transform only rewrites the draft it's handed). */
+ *  through actions (`set_variable`), NEVER a transform (a transform only rewrites the draft it's handed).
+ *  `automationDepth` is the cascade depth of the turn the transform runs in (0 for a human turn): a plugin transform's
+ *  guest call runs at it, so what the guest writes stamps one deeper. It never reaches a guest as a field. */
 export interface PromptTransformEnv {
   readonly chatId: ChatId;
   readonly vars: Record<string, string>;
+  readonly automationDepth: number;
 }
 
 /** The maximum length of a transform's ABORT reason — the string a refused turn tells its author. Capped
@@ -490,11 +497,20 @@ interface PromptTransformAbort {
 /** What ONE transform's `apply` may answer: the rewritten draft, or an abort. */
 export type PromptTransformOutcome = string | PromptTransformAbort;
 
+/** Who registered a transform: the name the person it stops is told, and the account that owns it. Only that owner reads
+ *  the name and the reason of a refusal; anyone else in the room reads that the room's transform stopped the turn
+ *  (`promptTransformRefusalSentence`). */
+export interface PromptTransformSource {
+  readonly name: string;
+  readonly ownerId: UserId;
+}
+
 /** What the REGISTRY's fold answers for a whole point — the transformed text, or the first abort with the
- *  id of the transform that raised it (the fold stops there; later transforms never see an aborted turn). */
+ *  transform that raised it (the fold stops there; later transforms never see an aborted turn). `transformId` is for
+ *  logs only. */
 export type PromptTransformResult =
   | { readonly aborted: false; readonly text: string }
-  | { readonly aborted: true; readonly transformId: string; readonly reason: string };
+  | { readonly aborted: true; readonly transformId: string; readonly source: PromptTransformSource; readonly reason: string };
 
 /** The abort reason a caller gives a guest invocation it stopped waiting for after logging the overrun itself, so
  *  the invocation's late rejection still counts a crash but is not logged a second time. */
@@ -508,7 +524,10 @@ export const DEADLINE_ABORT_REASON = "deadline-reported";
  *  outcome, distinct from the skip in both shape and consequence. `Signal` is the runtime's abort type, which this
  *  isomorphic package cannot name: the registry aborts it at the deadline, and the server binds `AbortSignal`. */
 export interface PromptTransform<Signal> {
+  /** The registry's key and the log line's name for this transform. It carries internal counters and a plugin's slug,
+   *  so no person is ever shown it. */
   readonly id: string;
+  readonly source: PromptTransformSource;
   readonly point: PromptTransformPoint;
   readonly order: number;
   readonly apply: (draft: string, env: PromptTransformEnv, signal: Signal) => Promise<PromptTransformOutcome>;
