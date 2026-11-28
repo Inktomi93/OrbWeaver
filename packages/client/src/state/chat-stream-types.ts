@@ -55,7 +55,7 @@ export interface GhostHandover {
 }
 
 /** The per-chat memory-recall phase, kept on a separate axis from the turn slot. */
-export type RecallState = { readonly phase: "recalling" } | { readonly phase: "recalled"; readonly count: number };
+export type RecallState = { readonly phase: "recalling" } | { readonly phase: "downloading" } | { readonly phase: "recalled"; readonly count: number };
 
 export interface ChatStreamApi {
   readonly beginTurn: (

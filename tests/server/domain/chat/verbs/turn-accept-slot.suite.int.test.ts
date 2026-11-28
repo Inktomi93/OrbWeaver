@@ -2,30 +2,31 @@
 // Accepted slots close across real context-read faults and a foreign physical lease, without replacing turn policy.
 import type { ChatBusEvent, MessageView, TurnOutcome } from "@orb/contracts/chat";
 import { SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClientWrap } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, PeerLease } from "@orb/testkit/node/composed";
 import { freshDb, seedPeerLease } from "@orb/testkit/node/composed";
+import { vi } from "vitest";
 import { textRoom } from "../scenario-physical.ts";
 
 const PRESET_READ_FAULT = "physical preset read unavailable";
 
-function presetReadFault(): { readonly wrap: LibSqlWrap; readonly arm: () => void; readonly failures: () => readonly string[] } {
+function presetReadFault(): { readonly wrap: DbClientWrap; readonly arm: () => void; readonly failures: () => readonly string[] } {
   let armed = false;
   const failures: string[] = [];
-  const wrap: LibSqlWrap = (client) => {
+  const wrap: DbClientWrap = (client) => {
     const execute = client.execute.bind(client);
-    client.execute = async (statement: Parameters<typeof client.migrate>[0][number], args?: Parameters<typeof execute>[1]): ReturnType<typeof execute> => {
+    vi.spyOn(client, "execute").mockImplementation(async (statement) => {
       const text = typeof statement === "string" ? statement : statement.sql;
       if (armed && text.includes('from "presets"')) {
         armed = false;
         failures.push(text);
         throw new Error(PRESET_READ_FAULT);
       }
-      return typeof statement === "string" ? await execute(statement, args) : await execute(statement);
-    };
+      return await execute(statement);
+    });
     return client;
   };
   return {

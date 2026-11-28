@@ -1,5 +1,6 @@
 // `<KEY>_FILE` over the real file reader: the line ending a file was saved with is not part of the secret, an empty
-// file means unset, and a database URL with stray whitespace is refused rather than opened as a different database.
+// file means unset, and a database URL with stray whitespace, or one that names no local database, is refused rather
+// than opened as a different database.
 // @subject packages/server/src/foundation/env/record/index.ts
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,7 +44,7 @@ test("a CRLF secret file loses its line ending for every key, and an empty file 
 
 test("a database URL with surrounding whitespace is refused from a file or the env, and the refusal prints no value", ({ importStagingDir }) => {
   const credential = "planted-url-credential";
-  const url = `libsql://db.example.test?authToken=${credential}`;
+  const url = `file:/srv/orb/${credential}.db`;
   const refusals = [
     { [DATABASE_URL_FILE_KEY]: fileHolding(importStagingDir, "space", `${url} \n`) },
     { [DATABASE_URL_FILE_KEY]: fileHolding(importStagingDir, "bom", `${UTF8_BOM}${url}\n`) },
@@ -54,4 +55,26 @@ test("a database URL with surrounding whitespace is refused from a file or the e
     expect(() => parseWith(source)).not.toThrow(credential);
   }
   expect(parseWith({ [DATABASE_URL_KEY]: url }).DATABASE_URL).toBe(url);
+});
+
+test("a database URL that is neither file: nor :memory: is refused from a file or the env, and the refusal prints no value", ({ importStagingDir }) => {
+  const credential = "planted-scheme-credential";
+  for (const url of [
+    `libsql://db.example.test?authToken=${credential}`,
+    `https://${credential}@db.example.test/orb`,
+    `${credential}.db`,
+    // A file: URL that names no local file: an empty path, a remote host, a malformed escape.
+    "file:",
+    `file:?${credential}`,
+    `file://${credential}.example.test/orb.db`,
+    `file:${credential}%ZZ.db`,
+  ]) {
+    for (const source of [{ [DATABASE_URL_FILE_KEY]: fileHolding(importStagingDir, "remote", `${url}\n`) }, { [DATABASE_URL_KEY]: url }]) {
+      expect(() => parseWith(source)).toThrow(EnvRefusedError);
+      expect(() => parseWith(source)).not.toThrow(credential);
+    }
+  }
+  for (const url of ["file:./data/db/orbweaver.db", "file:///srv/orb/a%20b.db", ":memory:"]) {
+    expect(parseWith({ [DATABASE_URL_KEY]: url }).DATABASE_URL).toBe(url);
+  }
 });

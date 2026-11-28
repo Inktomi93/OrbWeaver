@@ -22,13 +22,16 @@ beforeAll(async () => {
   await eslint.calculateConfigForFile(join(ROOT, COMPOSED));
 }, 120_000);
 
+// `db` is drizzle's own database class; `orbDb` is the house `Db`, whose `batch` the `@orb/db` driver declares.
 const PRELUDE = `
-import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import type { Db } from "@orb/db";
+import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 const rows = sqliteTable("rows", { id: text("id").primaryKey() });
-declare const db: LibSQLDatabase;
-declare const root: { readonly db: LibSQLDatabase };
+declare const db: BaseSQLiteDatabase<"async", unknown>;
+declare const root: { readonly db: BaseSQLiteDatabase<"async", unknown> };
+declare const orbDb: Db;
 declare const store: {
   insert(value: string): void; update(value: string): void; delete(value: string): void; run(value: string): void;
   select(): void; get(key: string): void; all(): void; values(): void; query: string;
@@ -85,7 +88,7 @@ test.for([
   ["an update inside a transaction", `await db.transaction(async (tx) => { await tx.update(rows).set({ id: "b" }); });`],
   ["a raw statement run", "await db.run(sql`UPDATE rows SET id = 'c'`);"],
   ["a delete through a root's database", "await root.db.delete(rows);"],
-  ["a batch of builders", "await db.batch([db.select().from(rows)]);"],
+  ["a batch of builders on the house database", "await orbDb.batch([orbDb.select().from(rows)]);"],
 ] as const)("%s outside the persistence tier is one write finding", async ([, body]) => {
   expect(await findings(WRITES, body)).toHaveLength(1);
 });

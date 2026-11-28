@@ -829,10 +829,9 @@ async function commitGeneration(args: {
  *    fenced by the signal alone.
  *
  * NOT A TRANSACTION-LEVEL FENCE, deliberately. `db.transaction()` is banned in product code and
- * `@orb/db/query::batchMany`'s header bans batching a SELECT ahead of writes (a DEFERRED batch that reads
- * first must upgrade its snapshot → an unretryable SQLITE_BUSY_SNAPSHOT), so the ownership predicate
- * cannot ride inside the commit batch. What remains is the batch's own latency instead of a whole
- * generation's — and {@link runInLockWithHeartbeat} no longer releases the lock while this body is still
+ * `@orb/db/query::batchMany`'s header bans batching a SELECT ahead of writes (a read's rows cannot gate
+ * the writes built beside it), so the ownership predicate cannot ride inside the commit batch. What
+ * remains is the batch's own latency instead of a whole generation's — and {@link runInLockWithHeartbeat} no longer releases the lock while this body is still
  * live, so the same-process half of the race is closed outright.
  */
 async function assertTurnMayCommit(ctx: EngineContext, deps: EngineDeps, prep: TurnPrep, keepsStoppedReply: boolean): Promise<void> {

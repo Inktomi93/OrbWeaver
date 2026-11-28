@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readlinkSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import process from "node:process";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { closeDb, createDb, detachWal, preCloseHousekeeping, runMigrations } from "@orb/db";
 import { sql } from "drizzle-orm";
 
 await test("native disposal on the installed graph", async () => {
-  // Resolve the public transitive driver from its actual owner, without a second test-only dependency.
-  const dbRequire = createRequire(import.meta.resolve("@orb/db"));
-  const clientRequire = createRequire(dbRequire.resolve("@libsql/client"));
-  const Database = clientRequire("libsql");
   const root = process.argv[2];
   assert.ok(root);
   const retained = [];
@@ -58,26 +54,29 @@ await test("native disposal on the installed graph", async () => {
 
   const rawDirectory = directory("raw");
   const rawPath = join(rawDirectory, "source.db");
-  const raw = keep(new Database(rawPath));
-  assert.equal(raw.open, true);
+  const raw = keep(new DatabaseSync(rawPath));
+  assert.equal(raw.isOpen, true);
   raw.exec("PRAGMA journal_mode=WAL; CREATE TABLE probe(value INTEGER UNIQUE); INSERT INTO probe VALUES(1),(2)");
   const write = keep(raw.prepare("INSERT INTO probe VALUES(?)"));
   write.run(3);
-  assert.throws(() => write.run(3), { code: "SQLITE_CONSTRAINT_UNIQUE" });
+  assert.throws(() => write.run(3), { code: "ERR_SQLITE_ERROR", errcode: 2067 });
   const read = keep(raw.prepare("SELECT value FROM probe ORDER BY value"));
   const records = keep(read.all());
   const iterator = keep(read.iterate());
   const record = keep(iterator.next().value);
   assert.equal(record.value, 1);
   raw.close();
-  assert.equal(raw.open, false);
+  assert.equal(raw.isOpen, false);
   assert.ok(retained.includes(read) && retained.includes(iterator));
   assertReleased(rawDirectory);
-  assert.throws(() => read.all(), /not open/u);
-  assert.throws(() => iterator.next(), /not open/u);
+  assert.throws(() => read.all(), /finalized|not open/u);
+  assert.throws(() => iterator.next(), /finalized|not open/u);
   assert.equal(record.value, 1);
-  assert.deepEqual(records, [{ value: 1 }, { value: 2 }, { value: 3 }]);
-  raw.close();
+  assert.deepEqual(
+    records.map((row) => ({ ...row })),
+    [{ value: 1 }, { value: 2 }, { value: 3 }],
+  );
+  assert.throws(() => raw.close(), /not open/u);
   await reopen(rawPath, 3);
   assertReleased(rawDirectory);
 
@@ -106,9 +105,18 @@ await test("native disposal on the installed graph", async () => {
   closeDb(failed);
   assertReleased(failedDirectory);
 
-  for (const mode of ["commit", "rollback", "close-held"]) {
-    const transactionDirectory = directory(`transaction-${mode}`);
-    const path = join(transactionDirectory, "source.db");
+  const batchCases = [
+    { mode: "commit", statements: ["INSERT INTO probe VALUES(1)"], settle: (batch) => batch, rows: 1 },
+    {
+      mode: "rollback",
+      statements: ["INSERT INTO probe VALUES(1)", "INSERT INTO probe VALUES(1)"],
+      settle: (batch) => assert.rejects(batch, { code: "SQLITE_CONSTRAINT", statementIndex: 1 }),
+      rows: 0,
+    },
+  ];
+  for (const { mode, statements, settle, rows } of batchCases) {
+    const batchDirectory = directory(`batch-${mode}`);
+    const path = join(batchDirectory, "source.db");
     let client;
     const db = keep(
       await createDb(url(path), (base) => {
@@ -117,18 +125,12 @@ await test("native disposal on the installed graph", async () => {
       }),
     );
     await db.run(sql`CREATE TABLE probe(value INTEGER UNIQUE)`);
-    const transaction = keep(await client.transaction("write"));
-    await transaction.execute("INSERT INTO probe VALUES(1)");
-    if (mode === "commit") {
-      await transaction.commit();
-    } else if (mode === "rollback") {
-      await transaction.rollback();
-    }
+    await settle(client.batch(statements));
     closeDb(db);
-    assertReleased(transactionDirectory);
-    await assert.rejects(transaction.execute("SELECT 1"), /closed/u);
-    await reopen(path, mode === "commit" ? 1 : 0);
-    assertReleased(transactionDirectory);
+    assertReleased(batchDirectory);
+    await assert.rejects(client.execute("SELECT 1"), { code: "CLIENT_CLOSED" });
+    await reopen(path, rows);
+    assertReleased(batchDirectory);
   }
 
   const sqlDirectory = directory("sql");

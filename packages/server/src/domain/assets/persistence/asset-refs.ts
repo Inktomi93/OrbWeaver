@@ -336,7 +336,7 @@ async function narrowToOwner(db: Db, candidates: ReadonlySet<AssetId>, ownerId: 
   const owned = new Set<AssetId>();
   const ids = [...candidates];
   for (let i = 0; i < ids.length; i += OWNER_FILTER_BATCH) {
-    // deliberate chunking: the loop steps by OWNER_FILTER_BATCH because the id set exceeds the libSQL bound-variable cap, so one round trip per chunk IS the batching. Ends if the driver lifts the cap.
+    // deliberate chunking: the loop steps by OWNER_FILTER_BATCH because the id set exceeds the SQLite bound-variable cap, so one round trip per chunk IS the batching. Ends if the driver lifts the cap.
     const rows = await db
       .select({ id: assets.id })
       .from(assets)

@@ -83,8 +83,8 @@ import { documents } from "./databank.ts";
 import { users } from "./users.ts";
 
 // THE DECLARED WIDTH IS NOT THE STORED WIDTH. An owner's space is as wide as the embedder they bound, so one
-// table holds vectors of several widths; the row's `dim` column records each one. libSQL enforces
-// `F32_BLOB(N)` only through a vector (ANN) index, and this schema builds none (exact scan, Tier-1-DB
+// table holds vectors of several widths; the row's `dim` column records each one. SQLite does not
+// enforce `F32_BLOB(N)` (an unknown type name is a BLOB-affinity hint), and this schema builds no vector index (exact scan, Tier-1-DB
 // esoteric #1), so the declared 1024 is inert DDL kept byte-identical to the existing tables rather than
 // rebuilt. Re-introducing an ANN index would need one sized column per width. Two rules make mixed widths
 // safe: every store asserts the vector against its generation's width (`domain/embeddings/verbs/store.ts`

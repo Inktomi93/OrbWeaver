@@ -11,12 +11,14 @@ import type { AuthMode } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, AUTH_MODES, SETUP_COMMAND, SIGN_IN_TARGET_MODES } from "@orb/contracts/identity";
 import { ALLOWED_HOSTS_KEY } from "@orb/kit/allowed-hosts";
 import { ENV_FROM_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
+import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
 import { OPENROUTER_API_KEY_ENV } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/tooling";
 import { SERVER_ENTRY_REL, SERVER_NODE_FLAGS } from "@orb/tooling/floor/process/server-entry";
 import type { StartLaunch } from "../../../../tooling/src/stack/index.ts";
 import {
   decideStartBuild,
+  decideStartBundle,
   effectiveAuthMode,
   OPEN_BROWSER_KEY,
   PORT_ENV,
@@ -86,6 +88,42 @@ test("the build decision always says WHY, so the one printed line is never a bar
   expect(decideStartBuild(MISSING, "auto").reason).toContain("packages/client/dist/index.html");
   expect(decideStartBuild(FRESH, "auto").reason).toContain("up to date");
   expect(decideStartBuild(MISSING, "skip").reason).toContain("--no-build");
+});
+
+const RELEASE_COMMIT = "a".repeat(40);
+const OTHER_COMMIT = "b".repeat(40);
+
+test("a prebuilt bundle stamped with the checkout's commit serves the launch with no build tools, and only that commit", () => {
+  const lean = { stampCommit: RELEASE_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: false };
+  expect(decideStartBundle(lean, "auto").kind).toBe("prebuilt");
+  expect(decideStartBundle(lean, "skip").kind).toBe("prebuilt");
+  // Control: the same lean install one commit later has a bundle that no longer matches its source.
+  const moved = decideStartBundle({ ...lean, checkoutCommit: OTHER_COMMIT }, "auto");
+  expect(moved.kind).toBe("refused");
+  expect(moved.kind === "refused" ? moved.reason : "").toContain(shortCommit(RELEASE_COMMIT));
+  expect(moved.kind === "refused" ? moved.reason : "").toContain(shortCommit(OTHER_COMMIT));
+  // Two unreadable commits are not a match: a checkout that cannot name its commit trusts no stamp.
+  expect(decideStartBundle({ stampCommit: UNKNOWN_COMMIT, checkoutCommit: UNKNOWN_COMMIT, buildTools: false }, "auto").kind).toBe("refused");
+});
+
+test("without a matching bundle, build tools hand over to the build decision and their absence refuses the launch", () => {
+  expect(decideStartBundle({ stampCommit: null, checkoutCommit: RELEASE_COMMIT, buildTools: true }, "auto").kind).toBe("build");
+  expect(decideStartBundle({ stampCommit: OTHER_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: true }, "auto").kind).toBe("build");
+  expect(decideStartBundle({ stampCommit: null, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "auto").kind).toBe("refused");
+});
+
+test("with the build tools installed a matching stamp proves nothing, so the source's freshness decides", () => {
+  expect(decideStartBundle({ stampCommit: RELEASE_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: true }, "auto").kind).toBe("build");
+});
+
+test("--no-build on a lean install without a matching bundle boots what is there instead of refusing", () => {
+  expect(decideStartBundle({ stampCommit: OTHER_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "skip").kind).toBe("build");
+  expect(decideStartBundle({ stampCommit: OTHER_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "auto").kind).toBe("refused");
+});
+
+test("--build builds over a matching bundle when the tools are there, and refuses when they are not", () => {
+  expect(decideStartBundle({ stampCommit: RELEASE_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: true }, "force").kind).toBe("build");
+  expect(decideStartBundle({ stampCommit: RELEASE_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "force").kind).toBe("refused");
 });
 
 test("single-user with no AUTH_FALLBACK gets `owner` on the CHILD env — the value docker/entrypoint.sh job 2 also states", () => {

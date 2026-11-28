@@ -1,7 +1,7 @@
 // @orb/contracts/providers — the cross-boundary provider RESULT shapes. These are the role-result
 // contracts produced by the sealed `infra/providers` runners and consumed by `role-clients`. Holds
 // ONLY result shapes — request shapes carry an `AbortSignal`/`ResolvedCredential` and stay infra-internal.
-// Vectors are `Float32Array` — the same binary format libSQL's `vector_idx` consumes.
+// Vectors are `Float32Array` — the same binary format the db's `vector32` blob column stores.
 
 // Strip mode: these schemas also read upstream responses, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";

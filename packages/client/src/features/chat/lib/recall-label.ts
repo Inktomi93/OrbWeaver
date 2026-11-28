@@ -12,5 +12,8 @@ export function recallLabel(recall: RecallState | null): string {
   if (recall.phase === "recalling") {
     return `${CHAT_MEMORY_ENTRY_PREFIX}recalling`;
   }
+  if (recall.phase === "downloading") {
+    return `${CHAT_MEMORY_ENTRY_PREFIX}downloading its model`;
+  }
   return `${CHAT_MEMORY_ENTRY_PREFIX}${recall.count} recalled`;
 }

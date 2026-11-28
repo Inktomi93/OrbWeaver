@@ -2,7 +2,8 @@ name: Install proof
 run-name: Install proof · ${{ github.event_name == 'schedule' && 'nightly' || github.ref_name }}
 
 # Source jobs exercise the README install, launch and stop on fresh runners.
-# The installer job runs install.sh and update.sh in a scratch directory without starting the app.
+# The installer jobs run install.sh or install.cmd in a scratch directory without starting the app, rewind the shallow
+# clone to the previous release, and prove update.sh or update.cmd fast-forwards it to the newest one.
 # Docker uses the published release tag so compose runs the immutable image.
 # pnpm downloads package.json's pinned Node; scheduled and manual jobs run the same install checks.
 on:
@@ -34,7 +35,7 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   source:
     needs: [head]
-    name: source (${{ matrix.os }})
+    name: source ${{ matrix.variant }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -44,6 +45,11 @@ jobs:
           - ubuntu-24.04
           - macos-latest
           - windows-latest
+        # `full` is the README's pnpm install; `lean` is what an installer leaves: a prebuilt client bundle stamped with
+        # this commit and production dependencies only, so the start below has no build tools to fall back on.
+        variant:
+          - full
+          - lean
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,6 +92,17 @@ jobs:
         run: |
           node --version || echo "no node on PATH"
           pnpm exec node -e "console.log('pnpm scripts run node', process.version, 'from', process.execPath)"
+      - name: Unpack a prebuilt client bundle and keep production dependencies only (lean)
+        if: matrix.variant == 'lean'
+        shell: bash
+        run: |
+          pnpm build
+          pnpm bundle:pack "$RUNNER_TEMP/client-bundle"
+          rm -rf packages/client/dist packages/showcase-plugins/dist
+          tar -xzf - < "$RUNNER_TEMP/client-bundle/$(cat scripts/launcher/client-bundle-asset.txt)"
+          pnpm install --frozen-lockfile --prod
+          test ! -e packages/client/node_modules/vite || { echo "::error title=Lean install::the client build tools are still installed"; exit 1; }
+          pnpm exec node -e "console.log('a production install runs node', process.version)"
       - name: Start, wait for /healthz, stop (Linux and macOS)
         if: runner.os != 'Windows'
         run: |
@@ -159,7 +176,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: install-source-${{ matrix.os }}
+          name: install-source-${{ matrix.variant }}-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/start*.log
             reports/
@@ -167,31 +184,101 @@ jobs:
           retention-days: 14
   installer:
     needs: [head]
-    name: installer scripts (ubuntu-24.04)
-    runs-on: ubuntu-24.04
+    name: installer scripts (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-latest
+          - windows-latest
+    # install.sh and install.cmd always clone the published release branch, so this proves this checkout's installer
+    # over the release branch's code; the update script that runs is the clone's own.
+    env:
+      ORB_MODE: source
+      ORB_START: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ needs.head.outputs.sha }}
+      - name: Choose the install folder
+        shell: bash
+        run: echo "ORB_DIR=$RUNNER_TEMP/orbweaver" >> "$GITHUB_ENV"
       - name: Install pnpm (the installer asks for it on a terminal, which a runner lacks)
+        if: runner.os != 'Windows'
         run: |
           export SHELL="${SHELL:-/bin/bash}"
           curl -fsSL https://get.pnpm.io/install.sh | sh -
-          echo "PNPM_HOME=${XDG_DATA_HOME:-$HOME/.local/share}/pnpm" >> "$GITHUB_ENV"
-          echo "${XDG_DATA_HOME:-$HOME/.local/share}/pnpm/bin" >> "$GITHUB_PATH"
-      - name: Pipe install.sh into bash, then run update.sh --no-start in the install
-        env:
-          ORB_MODE: source
-          ORB_START: "0"
+          if [ "$RUNNER_OS" = macOS ]; then pnpm_home="$HOME/Library/pnpm"; else pnpm_home="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm"; fi
+          echo "PNPM_HOME=$pnpm_home" >> "$GITHUB_ENV"
+          echo "$pnpm_home/bin" >> "$GITHUB_PATH"
+      - name: Install pnpm (Windows PowerShell)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          # install.sh always clones the published release branch, so this proves this checkout's installer over the release
-          # branch's code; the update.sh that runs is the clone's own.
-          export ORB_DIR="$RUNNER_TEMP/orbweaver"
-          bash < install.sh
-          cd "$ORB_DIR"
-          ./update.sh --no-start
+          Invoke-WebRequest https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expression
+          $pnpmHome = Join-Path $env:LOCALAPPDATA "pnpm"
+          "PNPM_HOME=$pnpmHome" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Join-Path $pnpmHome "bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Pipe install.sh into bash
+        if: runner.os != 'Windows'
+        run: bash < install.sh
+      - name: Run install.cmd
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmd.exe /d /c "call install.cmd < NUL"
+      - name: Prove the install is a shallow clone that reads its release tag
+        shell: bash
+        working-directory: ${{ env.ORB_DIR }}
+        run: |
+          test "$(git rev-parse --is-shallow-repository)" = true || { echo "::error title=Installer clone::the install is not a shallow clone"; exit 1; }
+          git describe --tags --exact-match --match 'v[0-9]*' HEAD
+      - id: rewind
+        name: Rewind the install to the previous release, as an install made before the newest release
+        shell: bash
+        working-directory: ${{ env.ORB_DIR }}
+        run: |
+          latest=$(git describe --tags --exact-match --match 'v[0-9]*' HEAD)
+          previous=$(git ls-remote --tags --refs origin 'v[0-9]*' | sed 's|.*refs/tags/||' | sort -V | grep -B 1 -x "$latest" | head -n 1)
+          test "$previous" != "$latest" || { echo "::error title=Installer update::no release before $latest"; exit 1; }
+          git fetch --quiet --depth 1 origin "+refs/tags/$previous:refs/tags/$previous"
+          git reset --quiet --hard "$previous"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+      - name: Run update.sh --no-start in the install
+        if: runner.os != 'Windows'
+        working-directory: ${{ env.ORB_DIR }}
+        run: ./update.sh --no-start
+      - name: Run update.cmd --no-start in the install
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: ${{ env.ORB_DIR }}
+        run: cmd.exe /d /c "call update.cmd --no-start < NUL"
+      - name: With Docker Compose present, install.sh runs the published image by default
+        if: runner.os == 'Linux'
+        env:
+          ORB_MODE: ""
+          ORB_START: "1"
+        run: |
+          ORB_DIR="$RUNNER_TEMP/orbweaver-docker" bash < install.sh
+          cd "$RUNNER_TEMP/orbweaver-docker"
+          test ! -e node_modules || { echo "::error title=Installer default::the default install ran from source"; exit 1; }
+          for _ in $(seq 1 60); do
+            if curl -fsS "$HEALTHZ" > /dev/null 2>&1; then break; fi
+            sleep 5
+          done
+          curl -fsS "$HEALTHZ" || { docker compose logs orbweaver; echo "::error title=Installer default::the container never answered /healthz"; exit 1; }
+          docker compose down
+      - name: Prove the update fast-forwarded to the newest release and stayed shallow
+        shell: bash
+        working-directory: ${{ env.ORB_DIR }}
+        env:
+          LATEST: ${{ steps.rewind.outputs.latest }}
+        run: |
+          test "$(git describe --tags --exact-match --match 'v[0-9]*' HEAD)" = "$LATEST" || { echo "::error title=Installer update::HEAD is not $LATEST"; exit 1; }
+          test "$(git rev-parse --is-shallow-repository)" = true || { echo "::error title=Installer update::the update unshallowed the clone"; exit 1; }
   docker:
     name: docker (ubuntu-24.04)
     runs-on: ubuntu-24.04

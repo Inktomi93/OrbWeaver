@@ -36,6 +36,8 @@ node_modules/
 dist/
 # The vendored plugin sandbox is built output by design (scripts/build-quickjs-wasm.sh rebuilds it).
 !vendor/quickjs-emscripten/*/dist/
+# The prebuilt client bundle's stamp (tooling/src/stack/lib/client-bundle.ts).
+/packages/client/bundle-stamp.json
 build/
 out/
 *.tsbuildinfo

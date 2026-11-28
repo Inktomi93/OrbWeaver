@@ -17,6 +17,7 @@ import { withActiveQuerySpace } from "../persistence/space.ts";
 import { DISCOVER_SEGMENT_POOL_CAP, DISCOVER_SEGMENT_POOL_FACTOR, DISCOVER_SEGMENTS_PER_CHAR, OWNER_OVERFETCH, SCOPED_POOL_K } from "../substrate/constants.ts";
 import { compareCslsBy, cslsAdjust, relevanceOf } from "../substrate/csls.ts";
 import { SCOPE_INSTRUCTIONS } from "../substrate/instructions.ts";
+import { requireRerankerReady } from "../substrate/model-readiness.ts";
 
 /** Delegated retrieval retains producer scope; digest scopes share the current-host scan below. */
 type DelegateVerbs = Pick<SearchService, "knn" | "findCharacters" | "discover" | "corpus" | "images" | "documents">;
@@ -201,6 +202,9 @@ export function createSearch(ctx: SearchContext, verbs: DelegateVerbs, coverage:
     }
   };
   return async (params): Promise<UnifiedSearchResult> => {
+    if (params.rerank === true) {
+      await requireRerankerReady(ctx, { ownerId: params.ownerId, signal: params.signal });
+    }
     const result = await run(params);
     const candidateLimit = searchCandidateLimit(params);
     return {

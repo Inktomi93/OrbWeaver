@@ -16,15 +16,9 @@ import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT } from "../floor/testing/coverage-col
 import { convertBrowserRun, convertNodeRun } from "./coverage-convert.ts";
 import { UNEXECUTED_KIND_MEANINGS, UNEXECUTED_KINDS } from "./coverage-kinds.ts";
 import type { CoverageInput, CoverageSuite } from "./coverage-merge.ts";
-import {
-  COVERAGE_SUITES,
-  diskHead,
-  isProductionSource,
-  istanbulMapSchema,
-  mergeCoverage,
-  PRODUCTION_COVERAGE_SCOPE,
-  underFilesPrefix,
-} from "./coverage-merge.ts";
+import { COVERAGE_SUITES, diskHead, isProductionSource, istanbulMapSchema, mergeCoverage, PRODUCTION_COVERAGE_SCOPE } from "./coverage-merge.ts";
+import type { WalkScope } from "./files-scope.ts";
+import { inScope, walkScope } from "./files-scope.ts";
 
 const DEFAULT_OUT = "reports/unwired/coverage.json";
 /** The run folder each suite writes its output and its run record into, relative to the root. */
@@ -63,7 +57,7 @@ const COVERAGE_LIMITS: readonly string[] = [
   "Specs on the surface base run only under scripts/surface-walk.ts, which the e2e suite's config ignores, so they collect nothing here.",
   "Each entry's kind is a heuristic over the source text at its position (tooling/src/unwired/coverage-kinds.ts), never a parse: it sorts the list for judgement and proves nothing.",
   "A Node case that bounds its own time, such as a linear-time check, can fail under V8 instrumentation; the failure is no test verdict and its coverage still merges.",
-  "A run with --files lists and counts only files under that prefix; its Node suite covers only them, so a file outside it is neither listed nor unseen.",
+  "A run with --files lists and counts only files under its prefixes; its Node suite covers only them, so a file outside them is neither listed nor unseen.",
 ];
 
 interface Args {
@@ -73,8 +67,8 @@ interface Args {
   /** Suites whose recorded run in the run folder is merged without running them again. */
   readonly merge: readonly CoverageSuite[];
   readonly paths: Readonly<Record<CoverageSuite, readonly string[]>>;
-  /** The `--files` prefix: the run reports only files under it. Null for the whole tree. */
-  readonly files: string | null;
+  /** The `--files` prefixes: the run reports only files under them. Null for the whole tree. */
+  readonly files: WalkScope;
 }
 
 const FLAG = /^--(root|out|suites|merge|node|ct|e2e|files)=(.+)$/u;
@@ -88,7 +82,7 @@ const SINGLE_FLAGS = ["root", "out", "files"] as const;
  * and `--node=--maxWorkers=<n>` lower a suite's peak below the shared profile's caps.
  */
 export const COVERAGE_USAGE =
-  "pnpm unwired coverage [--suites=node,ct,e2e] [--merge=node,ct,e2e] [--node=<file>|--node=--maxWorkers=<n>]... [--ct=<file>|--ct=--workers=<n>]... [--e2e=<arg>]... [--files=<prefix>] [--out=<file>]";
+  "pnpm unwired coverage [--suites=node,ct,e2e] [--merge=node,ct,e2e] [--node=<file>|--node=--maxWorkers=<n>]... [--ct=<file>|--ct=--workers=<n>]... [--e2e=<arg>]... [--files=<prefix>[,<prefix>]...] [--out=<file>]";
 
 function suiteList(flag: string, value: string): readonly CoverageSuite[] {
   const named = value.split(",").map((name) => {
@@ -124,7 +118,7 @@ function parseCoverageArgs(argv: readonly string[]): Args {
     out: single.out ?? DEFAULT_OUT,
     ...chosenSuites(lists),
     paths,
-    files: single.files ?? null,
+    files: walkScope(single.files ?? null),
   };
 }
 
@@ -338,11 +332,11 @@ function recordedRuns(runDir: string, suites: readonly CoverageSuite[], current:
   return runs;
 }
 
-// The globs vitest covers for a `--files` prefix: a superset of the files under it, which the merge narrows exactly.
-const prefixIncludes = (prefix: string | null): readonly string[] =>
-  prefix === null ? [PRODUCTION_COVERAGE_SCOPE.include] : [`${prefix}*.{ts,tsx}`, `${prefix}*/**/*.{ts,tsx}`];
+// The globs vitest covers for a `--files` scope: a superset of the files under its prefixes, which the merge narrows exactly.
+const prefixIncludes = (scope: WalkScope): readonly string[] =>
+  scope === null ? [PRODUCTION_COVERAGE_SCOPE.include] : scope.flatMap((prefix) => [`${prefix}*.{ts,tsx}`, `${prefix}*/**/*.{ts,tsx}`]);
 
-function suiteCommand(suite: CoverageSuite, paths: readonly string[], runDir: string, files: string | null): readonly string[] {
+function suiteCommand(suite: CoverageSuite, paths: readonly string[], runDir: string, files: WalkScope): readonly string[] {
   switch (suite) {
     case "node":
       // The command owns the scope: a CLI include or exclude replaces vitest.config.ts's lists, whose index.ts exclude
@@ -366,7 +360,7 @@ interface SuitePlan {
   readonly root: string;
   readonly runDir: string;
   readonly tree: TreeState;
-  readonly files: string | null;
+  readonly files: WalkScope;
   readonly log: (line: string) => void;
 }
 
@@ -472,7 +466,7 @@ export async function runCoverage(argv: readonly string[], log: (line: string) =
     unmapped.push(...converted.unmapped);
     lostPages.push(...converted.lost);
   }
-  const scope = underFilesPrefix(args.files);
+  const scope = (rel: string): boolean => inScope(args.files, rel);
   const merged = mergeCoverage(args.root, inputs, { scope });
   const mergePeakRssBytes = sampler.stop();
   const readHead = diskHead(args.root);

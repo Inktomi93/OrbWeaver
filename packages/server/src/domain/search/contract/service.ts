@@ -78,6 +78,15 @@ export interface ActiveQuerySpace {
   readonly connection: QueryEmbedConnection;
 }
 
+/** Whether a built-in model a search runs is ready. `downloading` started its download and answers without waiting
+ *  for it; a model served elsewhere, or one whose load failed, is `ready`, so the search runs and meets its own error. */
+export interface SearchModelReadiness {
+  /** The query encoder the search just resolved. */
+  readonly encoder: (connection: Pick<QueryEmbedConnection, "providerId" | "model">) => Promise<"ready" | "downloading">;
+  /** The owner's reranker. One that does not resolve is `ready`: the search degrades it to unreranked hits. */
+  readonly reranker: (params: { readonly ownerId: UserId; readonly signal: AbortSignal }) => Promise<"ready" | "downloading">;
+}
+
 /** DI bundle the search verbs close over. Read-only (ReadOnlyDb — a write call is a tsc error). */
 export interface SearchContext {
   readonly logger: Logger;
@@ -88,6 +97,8 @@ export interface SearchContext {
    *  OWNER's space (their `embed`/`imageEmbed` binding) and reranks on their `rerank` row. */
   readonly roleClientsFor: RoleClientsFor<AbortSignal>;
   readonly resolveEmbeddingConnection: ResolveQueryConnection;
+  /** Asked only by the unified search, so a first search does not hold the request for a model download. */
+  readonly searchModelReadiness: SearchModelReadiness;
   /** Consumed only by the lexical fields/suggest engine's per-owner BM25 index cache (TTL freshness). */
   readonly now: Clock;
   readonly digestConsolidationHash: (prefix: string, childHashes: readonly string[]) => string;

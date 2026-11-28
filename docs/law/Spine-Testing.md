@@ -77,7 +77,7 @@ The sibling legacy source named in `AGENTS.md` (Test layout) is reference-only. 
 
 **Mock doctrine — fake at the edges, inject at the root, never mock an internal module.**
 
-- **DB:** real libSQL `:memory:` for `.int` (`freshDb`). Never mocked — the point of the cake is that persistence is real, cheap, in-process.
+- **DB:** a real `node:sqlite` `:memory:` database for `.int` (`freshDb`). Never mocked — the point of the cake is that persistence is real, cheap, in-process.
 - **External execution:** script raw provider transport, SDK subprocess protocol, plugin-host or network inputs through the production root's execution seams. Keep native parsing, admission, funding, accounting and domain orchestration in production. A fake `RunChatTurnOp`, role client, Query or domain service does not replace these paths in rebuilt tests. Exhausted scripts refuse instead of cycling into a fabricated success.
 - **Cross-feature dependencies:** wire actual production owners through the root. Inject only external edges, not a copied rule or a fake collaborator that stands in for business behavior. Never mock an internal module.
 

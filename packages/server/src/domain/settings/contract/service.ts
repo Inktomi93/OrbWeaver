@@ -68,6 +68,7 @@ export interface SettingsContext {
    *  composition root over the SSRF-safe egress belt. Each returns a typed refusal instead of throwing, so this
    *  domain branches on it without importing an infra error class. */
   readonly probeUpstream: UpstreamProbes;
+  readonly onMemoryTurnedOn: SettingsServiceDeps["onMemoryTurnedOn"];
 }
 
 /** The env floors the effective-config resolver reads: the root's env record, with the root's auth mode and log level. */
@@ -99,6 +100,8 @@ export interface SettingsServiceDeps {
   readonly newBackgroundEntryId: NewBackgroundEntryId;
   readonly versionIdentity: () => VersionIdentity;
   readonly probeUpstream: UpstreamProbes;
+  /** Fired after a write turns this user's memory on, so the models memory needs start downloading before its first recall. */
+  readonly onMemoryTurnedOn: (ownerId: UserId) => void;
   /** Hands the resolved private-endpoint allowlist to the egress guard after every reload, boot included. The
    *  guard keeps its own copy, so a save that only rebuilt the cache would leave a host refused until a restart. */
   readonly publishPrivateEndpointAllowlist: ScopedEgress["publishPrivateEndpointAllowlist"];

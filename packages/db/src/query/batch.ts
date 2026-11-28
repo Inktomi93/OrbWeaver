@@ -5,28 +5,16 @@
 // `batchMany`. A db-layer primitive — it bridges `Parameters<Db["batch"]>`, a drizzle type, so it cannot
 // be `@orb/kit`-pure. (Core-0-Architecture-and-Structure.md §2, kit-purity.)
 //
-// TRANSACTION MODE — why every batch rides `BEGIN DEFERRED`, and why that is NOT a choice made here.
-// A raw `@libsql/client` batch takes a second `TransactionMode` arg (`Sqlite3Client.batch(stmts, mode)`,
-// sqlite3.js:85 — "write" → `BEGIN IMMEDIATE`, "deferred" → `BEGIN DEFERRED`, @libsql/core util.js:3).
-// drizzle 0.45.4 does NOT expose it: `LibSQLDatabase.batch` is declared with ONE parameter
-// (libsql/driver-core.d.ts:7) and its session calls `this.client.batch(builtQueries)` with no mode
-// (libsql/session.js:45), so libsql's own `mode = "deferred"` default applies to every batch we issue.
-// `Parameters<Db["batch"]>` is therefore a 1-tuple and {@link batchMany} returns the ONLY argument that
-// exists — there is no mode to thread. Reaching the arg would mean bypassing drizzle
-// (`$client.batch(rawStmts, "write")`), which forfeits the typed `BatchResponse<T>` rows that
-// {@link AwaitableBatchStmt} and the co-statement seam are built on and re-implements drizzle's
-// per-query prepare + `mapResult` inside @orb/db. Not worth it — the window it would close is:
-// DEFERRED takes no lock at BEGIN, so a batch that READS before it writes must upgrade its snapshot, and
-// if another writer committed in between SQLite fails it with SQLITE_BUSY_SNAPSHOT — which `busy_timeout`
-// does NOT retry (it is an immediate error requiring rollback + replay, unlike plain SQLITE_BUSY).
-// A pure-write batch never reads, so it takes the write lock at its first statement and IS covered by
-// busy_timeout, making IMMEDIATE vs DEFERRED a no-op for it. Swept: every `batchMany` call
-// site in `packages/server/src` batches writes ONLY — zero read statements — so the window is currently
-// unreachable. KEEP IT THAT WAY: do not batch a SELECT ahead of writes. If a drizzle bump ever surfaces
-// the mode param, "write" is the right value for these batches and this note is the reason.
+// TRANSACTION MODE — every batch runs in one `BEGIN IMMEDIATE` transaction (the driver's `batch` in
+// `../client/driver/client.ts`). IMMEDIATE takes the write lock at BEGIN, waiting up to `busy_timeout` for a writer
+// in another process, so no batch upgrades a read snapshot mid-transaction and none can fail with
+// SQLITE_BUSY_SNAPSHOT. The driver runs the whole batch inside one synchronous call, so no other work in this
+// process can enter it. A SELECT ahead of writes in a batch stays banned (`.claude/rules/db.md`): every statement is
+// built before the batch runs, so a read's rows cannot gate the writes after it. A guard rides inside the write as a
+// scalar subquery.
 
-import type { ResultSet } from "@libsql/client";
 import type { RunnableQuery } from "drizzle-orm/runnable-query";
+import type { DbResultSet } from "../client/driver/contract.ts";
 
 /** One statement `Db.batch` accepts (a query builder / prepared statement) whose result rows are not known here.
  *  drizzle's own batch item types the result `any`; `unknown` keeps a result read from an erased list honest. */
@@ -44,8 +32,8 @@ export type BatchStmt = RunnableQuery<unknown, "sqlite">;
  */
 export type AwaitableBatchStmt<TResult> = RunnableQuery<TResult, "sqlite"> & PromiseLike<TResult>;
 
-/** A write with no `.returning()`: awaited or batched, it reports libSQL's {@link ResultSet} (`rowsAffected`). */
-export type RowsAffectedStmt = AwaitableBatchStmt<ResultSet>;
+/** A write with no `.returning()`: awaited or batched, it reports the driver's {@link DbResultSet} (`rowsAffected`). */
+export type RowsAffectedStmt = AwaitableBatchStmt<DbResultSet>;
 
 /** Identity pass-through that checks a single statement is batchable at the build site. It keeps the
  *  statement's own type, so the row type `db.batch` reports for it survives. */
@@ -57,8 +45,7 @@ export function batchStmt<TStmt extends BatchStmt>(stmt: TStmt): TStmt {
  * Bridge a plain array of statements into the non-empty tuple `Db.batch` wants — the ONE sanctioned
  * cast. Replaces the scattered inline `as BatchItem[]` casts.
  *
- * AN EMPTY LIST IS A NO-OP, NOT AN ERROR : MEASURED against a
- * real migrated libSQL db, `db.batch([])` RESOLVES with `[]`. The
+ * AN EMPTY LIST IS A NO-OP, NOT AN ERROR: `db.batch([])` RESOLVES with `[]` (an empty transaction). The
  * type says non-empty, the runtime is total, and ~90 call sites hand this a computed array
  * whose empty case is a legitimate "nothing to write" (`setTagOrderBatch` among them). Refusing `[]` here
  * would convert every one of those silent no-ops into a crash, which is a regression wearing a

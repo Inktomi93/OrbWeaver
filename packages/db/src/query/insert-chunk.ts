@@ -1,8 +1,8 @@
-// insert-chunk — the libSQL bound-variable cap, made safe. A single prepared statement may bind at
-// most 32766 variables (the SQLITE_MAX_VARIABLE_NUMBER libSQL ships with). A bulk insert of
+// insert-chunk — the SQLite bound-variable cap, made safe. A single prepared statement may bind at
+// most SQLITE_MAX_VARIABLE_NUMBER variables (the default SQLite build `node:sqlite` ships with). A bulk insert of
 // `rows × columnsPerRow` placeholders blows that cap silently past the limit, so callers that batch
 // rollups (`discovery`, `stats`) chunk their rows through `chunkRows` first. A db-layer primitive (the
-// cap is a libSQL fact, cross-feature) — NOT a domain helper.
+// cap is a SQLite fact, cross-feature) — NOT a domain helper.
 
 const SQLITE_MAX_BOUND_VARS = 32_766;
 const MIN_ROWS_PER_INSERT = 1;

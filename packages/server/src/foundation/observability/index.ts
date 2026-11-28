@@ -1,5 +1,5 @@
-// foundation/observability — front door. The structured logger + request scope, OTel tracing + the libSQL
-// wrap, the per-request middleware, the best-effort audit writer, and the /api/_debug read surface. Read
+// foundation/observability — front door. The structured logger + request scope, OTel tracing + the database
+// client wrap, the per-request middleware, the best-effort audit writer, and the /api/_debug read surface. Read
 // DOWN by every tier; a root's logger, read through `getLog(base)`, is the only sanctioned output (the `noConsole` total ban).
 
 export { createAuditWiring } from "./audit.ts";
@@ -38,5 +38,5 @@ export {
   setSpanAttrs,
   span,
   withRequestSpan,
-  wrapLibSqlClient,
+  wrapDbClient,
 } from "./tracing.ts";

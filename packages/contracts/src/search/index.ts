@@ -409,6 +409,9 @@ export const searchSpaceStatusSchema = z.strictObject({ paused: z.boolean(), emb
 
 /** The refusal reason a vector search answers while the owner's index is moving to a new embedder. */
 export const SEARCH_SPACE_REINDEXING = "search_space_reindexing";
+
+/** The refusal reason a vector search answers while a built-in model it needs is still downloading. */
+export const SEARCH_MODEL_DOWNLOADING = "search_model_downloading";
 export type SearchSpaceStatus = z.infer<typeof searchSpaceStatusSchema>;
 
 export interface CorpusParams {
@@ -422,6 +425,8 @@ export interface CorpusParams {
  * them stays strict: its rerank failure refuses the call. */
 export interface DigestSearchEvents {
   readonly onRerankUnavailable: () => void;
+  /** Told once, before the retrieval waits out a built-in model's download, so the waiting person can be shown it. */
+  readonly onModelDownloading?: (() => void) | undefined;
 }
 interface RetrievalFallback<T> {
   readonly empty: T;

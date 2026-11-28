@@ -18,7 +18,7 @@
       "args": [
         "/",
         "--eval",
-        "(async()=>{const orb=window.__orb;if(!orb)throw new Error('__orb unavailable');const seeded=await orb.seed.game({profile:'d20'});if(!seeded||typeof seeded.chatId!=='string'||seeded.chatId.length===0)throw new Error('seed.game returned no chatId');const opened=await orb.nav.openChat(seeded.chatId);if(!opened.ok)throw new Error('openChat refused: '+opened.reason);return {chatId:seeded.chatId,openChat:opened};})()",
+        "(async()=>{const orb=window.__orb;if(!orb)throw new Error('__orb unavailable');const seeded=await orb.seed.game({ruleset:'d20'});if(!seeded||typeof seeded.chatId!=='string'||seeded.chatId.length===0)throw new Error('seed.game returned no chatId');const opened=await orb.nav.openChat(seeded.chatId);if(!opened.ok)throw new Error('openChat refused: '+opened.reason);return {chatId:seeded.chatId,openChat:opened};})()",
         "--context-tab",
         "rpg.status",
         "--wait-for",

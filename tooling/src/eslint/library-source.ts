@@ -15,6 +15,8 @@ import { posixPath } from "./syntax.ts";
 
 /** The packages the rules judge a declaration's origin by. */
 export const DRIZZLE_PACKAGE = "drizzle-orm";
+/** The workspace package whose driver declares the database class `Db` takes `batch` from. */
+export const ORB_DB_PACKAGE = "@orb/db";
 export const REACT_TYPES_PACKAGE = "@types/react";
 export const BASE_UI_PACKAGE = "@base-ui/react";
 /** The scope DefinitelyTyped publishes every package's types under. */

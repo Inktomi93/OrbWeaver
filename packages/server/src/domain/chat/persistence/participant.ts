@@ -44,7 +44,7 @@ export async function insertParticipants(db: Db, rows: readonly ParticipantInser
  *  message to the new member. The claim UPDATE is the batch's first statement and is a WRITE, so the batch
  *  already holds SQLite's write lock by the time this subquery runs: no concurrent message can land between
  *  the head read and the seat insert. (Not a SELECT statement AHEAD of the writes -- `@orb/db/query::batchMany`'s
- *  DEFERRED-snapshot rule bans that shape; this is a scalar subquery inside a write.)
+ *  header bans that shape; this is a scalar subquery inside a write.)
  *
  *  THE OUTER REFERENCE IS QUALIFIED BY HAND, AND THAT IS THE WHOLE CORRELATION. Drizzle renders every
  *  column inside an `INSERT … SELECT` projection WITHOUT its table qualifier, so passing `chatId` as a plain

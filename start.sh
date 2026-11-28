@@ -20,6 +20,6 @@ if orb_running "$port"; then
   exit 0
 fi
 
-[ -d node_modules ] || orb_spin "Installing dependencies (first run only)" pnpm install --frozen-lockfile
+[ -d node_modules ] || orb_spin "Installing dependencies (first run only)" orb_install_deps
 orb_step "Starting. Ctrl-C or closing this window stops it cleanly."
 exec pnpm start "$@"

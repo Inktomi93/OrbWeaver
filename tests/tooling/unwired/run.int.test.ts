@@ -8,6 +8,7 @@ import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import type { TestOptions } from "vitest";
 import { z } from "zod";
 import { DELIBERATE, DELIBERATE_MODULE, deliberateLabel } from "../../../tooling/src/unwired/deliberate.ts";
+import { JUDGED_MODULE } from "../../../tooling/src/unwired/judged.ts";
 import { JUDGED_FIELDS } from "../../../tooling/src/unwired/judged-fields.ts";
 import { graphTree } from "./_planted.ts";
 
@@ -46,17 +47,25 @@ function expectEveryBucket(run: { readonly stderr: string }, out: string): void 
   expect(buckets.filter((bucket) => !summary.split(" ").includes(bucket))).toEqual([]);
 }
 
-// A judged entry whose row the tree no longer reports is stale: the verb names it and fails. The planted tree reports
-// none of the fields list's rows, so every entry is stale there.
+// A judged entry whose row the tree no longer reports is stale: the verb names it, and fails in a root that holds the
+// judged list's own module. The planted tree reports none of the fields list's rows, so every entry is stale there; a
+// root without the module prints the same rows with the clean exit.
 const [JUDGED_ROW = { key: "", item: 0 }] = JUDGED_FIELDS;
 const STALE_JUDGED_ROW = `stale-judged\trow-gone\t${JUDGED_ROW.key}\t${String(JUDGED_ROW.item)}\n`;
+const JUDGED_TREE = { [JUDGED_MODULE]: "export {};\n" };
 
-test("unwired fields fails on a judged entry whose row is gone, and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
+test("unwired fields fails on a judged entry whose row is gone in the list's tree, and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
   const out = join(scratch, "report.json");
-  const run = await runCli("unwired", ["fields", `--root=${await plantedTree(graphTree({}))}`, `--out=${out}`]);
+  const run = await runCli("unwired", ["fields", `--root=${await plantedTree(graphTree(JUDGED_TREE))}`, `--out=${out}`]);
   await expect(run).toExitWith(EXIT.violations);
   expect(run.stdout).toContain(STALE_JUDGED_ROW);
   expectEveryBucket(run, out);
+});
+
+test("unwired fields names a gone judged row in another root and exits clean", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
+  const run = await runCli("unwired", ["fields", `--root=${await plantedTree(graphTree({}))}`, `--out=${join(scratch, "report.json")}`]);
+  await expect(run).toExitWith(EXIT.clean);
+  expect(run.stdout).toContain(STALE_JUDGED_ROW);
 });
 
 // A `--files` build walks only the files under its prefix, so a row whose readers sit outside it reports as part of a
@@ -67,7 +76,7 @@ const CLOSED_JUDGED_ROW = `stale-judged\titem-closed\t${JUDGED_ROW.key}\t${Strin
 test("unwired graph calls a judged row gone only on a whole-tree build, and names a closed item's row under its --files prefix", {
   timeout: 300_000,
 }, async ({ runCli, scratch, plantedTree }) => {
-  const root = await plantedTree(graphTree({ "packages/a/src/kept.ts": "export const kept = 1;\n" }));
+  const root = await plantedTree(graphTree({ ...JUDGED_TREE, "packages/a/src/kept.ts": "export const kept = 1;\n" }));
   const outside = "packages/a/";
   expect(JUDGED_FIELDS.filter(({ key }) => key.startsWith(outside))).toEqual([]);
   const graph = (...flags: string[]): ReturnType<typeof runCli> =>

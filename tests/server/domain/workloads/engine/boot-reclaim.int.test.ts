@@ -7,6 +7,7 @@ import type { WorkloadId } from "@orb/kit/ids";
 import { reclaimInFlightOnBoot } from "@orb/server/domain/workloads";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { createServerHarness } from "@orb/testkit/node/composed";
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { executeAdmitted } from "../funding.fixtures.ts";
@@ -26,6 +27,11 @@ async function enqueue(harness: ServerTestHarness, caller: Principal): Promise<W
 }
 
 type BootReclaimReport = Awaited<ReturnType<typeof reclaimInFlightOnBoot>>;
+
+// The reclaim reads every in-flight row, so no job runner may claim the root's own background rows meanwhile.
+function quietRoot(): Promise<ServerTestHarness> {
+  return createServerHarness({ startJobs: false });
+}
 
 /** Run the row to the point its body is executing, let `whileRunning` act on it, then boot over it. The body
  *  returns afterwards, as a run that outlived its process's bookkeeping would. */
@@ -53,7 +59,8 @@ async function bootOverInFlightRow(harness: ServerTestHarness, id: WorkloadId, w
   return report;
 }
 
-test("a row cancelled just before the process died ends cancelled at boot, not back in the queue", async ({ harness }) => {
+test("a row cancelled just before the process died ends cancelled at boot, not back in the queue", async () => {
+  await using harness = await quietRoot();
   const caller = await harness.principalFor((await harness.actor()).id);
   const id = await enqueue(harness, caller);
 
@@ -66,7 +73,8 @@ test("a row cancelled just before the process died ends cancelled at boot, not b
   expect(harness.app.workloadEvents.getRecentWorkloadEvents(id).at(-1)).toMatchObject({ type: "cancelled", workloadId: id });
 });
 
-test("a row still running when the process died goes back to the queue at boot", async ({ harness }) => {
+test("a row still running when the process died goes back to the queue at boot", async () => {
+  await using harness = await quietRoot();
   const caller = await harness.principalFor((await harness.actor()).id);
   const id = await enqueue(harness, caller);
 

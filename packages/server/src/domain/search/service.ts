@@ -7,6 +7,7 @@
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { SearchContext, SearchService } from "./contract/service.ts";
+import { withEncoderReadiness } from "./substrate/model-readiness.ts";
 import { createCorpus } from "./verbs/corpus.ts";
 import { createDigestSourceCoverage } from "./verbs/digest-sources.ts";
 import { createDigests } from "./verbs/digests.ts";
@@ -21,6 +22,22 @@ import { createSimilarArt } from "./verbs/similar-art.ts";
 import { createSimilarCharacters } from "./verbs/similar-characters.ts";
 import { createSourceState } from "./verbs/source-state.ts";
 import { createSpaceStatus } from "./verbs/space-status.ts";
+
+// The unified search runs its own instances of the siblings over the encoder-readiness context, so only the person's
+// search surface refuses as downloading; the service's own siblings keep waiting for a model, as a chat turn's recall needs.
+function unifiedSearch(base: SearchContext, coverage: ReturnType<typeof createDigestSourceCoverage>): SearchService["search"] {
+  const ctx = withEncoderReadiness(base);
+  const knn = createKnn(ctx);
+  const verbs = {
+    knn,
+    findCharacters: createFindCharacters(ctx, knn),
+    discover: createDiscover(ctx),
+    corpus: createCorpus(ctx, coverage),
+    images: createImages(ctx),
+    documents: createDocuments(ctx),
+  };
+  return createSearch(ctx, verbs, coverage);
+}
 
 export function createSearchService(input: DbAssemblyInput<SearchContext>): SearchService {
   const ctx: SearchContext = { ...input, db: databaseForOwner(input.db) };
@@ -45,7 +62,7 @@ export function createSearchService(input: DbAssemblyInput<SearchContext>): Sear
     documents,
     similarCharacters: createSimilarCharacters(ctx),
     similarArt: createSimilarArt(ctx),
-    search: createSearch(ctx, { knn, findCharacters, discover, corpus, images, documents }, coverage),
+    search: unifiedSearch(ctx, coverage),
     spaceStatus: createSpaceStatus(ctx),
   };
 }

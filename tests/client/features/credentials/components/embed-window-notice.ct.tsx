@@ -23,7 +23,8 @@ const LOCAL_LIGHT_CACHE: LocalLightModelCache = {
   scorePairs: unscripted,
   embedImages: unscripted,
   embedClipTexts: unscripted,
-  preload: unscripted,
+  // Each model call waits for its load first; this scripted edge has nothing to load.
+  preload: () => Promise.resolve(),
   loadFailed: () => false,
 };
 

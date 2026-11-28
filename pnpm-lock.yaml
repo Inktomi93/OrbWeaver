@@ -625,12 +625,8 @@ catalogs:
       version: 5.0.15
 
 overrides:
-  '@libsql/client': ^0.18.0
   '@trpc/server>typescript': '-'
   '@sentry/node@10.76.2>@opentelemetry/api': '>=1.9.1 <1.10.0'
-  '@libsql/client@0.18.0>libsql': 0.6.0-pre.43
-  libsql@0.6.0-pre.43>libsql-win32-x64-msvc: npm:@libsql/win32-x64-msvc@0.6.0-pre.43
-  libsql@0.6.0-pre.43>libsql-linux-arm64-musl: npm:@libsql/linux-arm64-musl@0.6.0-pre.43
   sharp: ^0.35.5
   '@typescript-eslint/utils': 8.72.0
   katex: ^0.19.0
@@ -672,15 +668,14 @@ patchedDependencies:
   chrome-devtools-mcp@1.11.0: f3f1f09662e22c856422d3be627d1ad300eff7badc4a4f90ad03f62849a8bc97
   cmdk@1.1.1: a6e7187df52e9d4f1cd63362a275f1138eb85222f332c5ef99f6b1d44fa35420
   colorjs.io@0.7.1: 12d81310907897d570f7f59553b3ce0243e2b40a802c22971beb75c2a3182220
-  drizzle-kit@0.31.11: ea954e0481192e954ac278daa00da8c1609aca3ed453cc2654d5d41a8d982de0
-  drizzle-orm@0.45.4: e3a5f0ed5ea809fed9d925f9f1fe0d7fa9c96c120577d0f78f9370ebd0941f6d
+  drizzle-kit@0.31.11: 1596f6a4ef2dfb56a4ef0aca57f57be596968d4f7d925cb854b57b53dfe82697
+  drizzle-orm@0.45.4: 7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a
   echarts-for-react@3.0.6: 1828d356a1f2394686c9ee7375f376f5d594d089b757268b8954b669e13eebf0
   echarts@6.1.0: f776ead5c152279386b697f3efa86ab0f9f475318ed5d8406aded576926d7c3d
   eslint-plugin-better-tailwindcss@4.10.0: aef47ec322be76a31a4914a3f75673c40cab9527f35bccfce3c350100978c034
   gel@2.2.1: 69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6
   hono@4.13.18: e400cb329312142523390d1e88df33d4dcadd6559dbbde56c8475a89db7574af
   isomorphic-git@1.44.3: b6d3daca10aea27090550cbe67f10d2a422ad36ff50cb2f1e7fbc6c3f46e7b5f
-  libsql@0.6.0-pre.43: 7b48aa0bd500a46194e7b41b77327ba74b34e5a0d6717f366ea745b4e7978031
   lighthouse@13.5.0: 6732bf30f93e9867ed2b147c5df3e3d268fd703b624c4b08c276b343d12492fe
   mutation-testing-report-schema@3.8.4: fe0204f47d9bed8f5726f8071afcc16120614b4723612c6ef41d7640f02cdbf2
   node-av@6.1.1: 36551009254ba2f04a7116d9f5c2e58bd9a276f4f026daac918fc75c72088039
@@ -695,6 +690,10 @@ patchedDependencies:
 importers:
 
   .:
+    dependencies:
+      node:
+        specifier: runtime:26.11.1
+        version: runtime:26.11.1
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
@@ -824,7 +823,7 @@ importers:
         version: 18.8.0-beta-1
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.4(patch_hash=e3a5f0ed5ea809fed9d925f9f1fe0d7fa9c96c120577d0f78f9370ebd0941f6d)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@libsql/client@0.18.0)(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
+        version: 0.45.4(patch_hash=7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
       eslint:
         specifier: 'catalog:'
         version: 10.13.0(jiti@2.7.0)(supports-color@7.2.0)
@@ -888,9 +887,6 @@ importers:
       mysql2:
         specifier: 'catalog:'
         version: 3.24.6(@types/node@26.6.5)
-      node:
-        specifier: runtime:26.11.1
-        version: runtime:26.11.1
       openid-client:
         specifier: 'catalog:'
         version: 6.8.8(patch_hash=219f46e70d5dce00d2a6642bec98eb502941b61db6b2de3c7c1d7dd55d8e77f5)
@@ -1066,9 +1062,6 @@ importers:
 
   packages/db:
     dependencies:
-      '@libsql/client':
-        specifier: ^0.18.0
-        version: 0.18.0
       '@orb/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -1077,14 +1070,14 @@ importers:
         version: link:../kit
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.4(patch_hash=e3a5f0ed5ea809fed9d925f9f1fe0d7fa9c96c120577d0f78f9370ebd0941f6d)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@libsql/client@0.18.0)(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
+        version: 0.45.4(patch_hash=7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
       drizzle-kit:
         specifier: 'catalog:'
-        version: 0.31.11(patch_hash=ea954e0481192e954ac278daa00da8c1609aca3ed453cc2654d5d41a8d982de0)
+        version: 0.31.11(patch_hash=1596f6a4ef2dfb56a4ef0aca57f57be596968d4f7d925cb854b57b53dfe82697)
 
   packages/default-content:
     dependencies:
@@ -1229,7 +1222,7 @@ importers:
         version: 0.7.3
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.4(patch_hash=e3a5f0ed5ea809fed9d925f9f1fe0d7fa9c96c120577d0f78f9370ebd0941f6d)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@libsql/client@0.18.0)(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
+        version: 0.45.4(patch_hash=7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
       fflate:
         specifier: 'catalog:'
         version: 0.8.3
@@ -1450,10 +1443,10 @@ importers:
         version: 5.104.5(@types/react@19.3.0)(react@19.3.1)
       drizzle-kit:
         specifier: 'catalog:'
-        version: 0.31.11(patch_hash=ea954e0481192e954ac278daa00da8c1609aca3ed453cc2654d5d41a8d982de0)
+        version: 0.31.11(patch_hash=1596f6a4ef2dfb56a4ef0aca57f57be596968d4f7d925cb854b57b53dfe82697)
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.4(patch_hash=e3a5f0ed5ea809fed9d925f9f1fe0d7fa9c96c120577d0f78f9370ebd0941f6d)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@libsql/client@0.18.0)(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
+        version: 0.45.4(patch_hash=7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
       fflate:
         specifier: 'catalog:'
         version: 0.8.3
@@ -1584,7 +1577,7 @@ importers:
         version: 8.72.0(@typescript/typescript6@6.0.2)(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
       drizzle-orm:
         specifier: 'catalog:'
-        version: 0.45.4(patch_hash=e3a5f0ed5ea809fed9d925f9f1fe0d7fa9c96c120577d0f78f9370ebd0941f6d)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@libsql/client@0.18.0)(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
+        version: 0.45.4(patch_hash=7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
       eslint:
         specifier: 'catalog:'
         version: 10.13.0(jiti@2.7.0)(supports-color@7.2.0)
@@ -3358,31 +3351,6 @@ packages:
 
   '@lezer/lr@1.4.11':
     resolution: {integrity: sha512-UwgZcl1R66H2hDzBrA7kWyYmX6s8p5TQ+e/t7CuvgCtBEPxbEPaHYHu+pJBvTvDotEJpuQkJjbXuHiw5Cixxgw==}
-
-  '@libsql/client@0.18.0':
-    resolution: {integrity: sha512-zMCCo58vv7w27j7+cnt/GW+X6/Rih6cHZ86PKi0AxCMOqMfrVgG9OZ5lW2bDMJhSeOjsv2szH2nJF3A9l36UmA==}
-
-  '@libsql/core@0.18.0':
-    resolution: {integrity: sha512-N8RR2CIpcgtbKZnXs2KVpw2lJQfinUj3I56e7qRDRpK18Hty0Rr8nr00VmFb4R/DsqOanPB/TaP3+QAQLZeXMg==}
-
-  '@libsql/hrana-client@0.10.0':
-    resolution: {integrity: sha512-OoA4EMqRAC7kn7V2P6EQqRcpZf2W+AjsNIyCizBg339Tq/aMC7sRnzs3SklderhmQWAqEzvv8A2vhxVmWpkVvw==}
-
-  '@libsql/isomorphic-ws@0.1.5':
-    resolution: {integrity: sha512-DtLWIH29onUYR00i0GlQ3UdcTRC6EP4u9w/h9LxpUZJWRMARk6dQwZ6Jkd+QdwVpuAOrdxt18v0K2uIYR3fwFg==}
-
-  '@libsql/linux-arm64-musl@0.6.0-pre.43':
-    resolution: {integrity: sha512-5hO1L+kFh8bhbUli3mzVnzJmUesZeoL3nwWQPsvISs4WdswVdGF8mJnXBK9oGxBcMD6Mv528N4Jwt5us5wlWdQ==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@libsql/win32-x64-msvc@0.6.0-pre.43':
-    resolution: {integrity: sha512-lA9UpkAGpcVWZp/b7+BwAc/ov6ZtX2TuPV165EEZrlQnM+PudwoQxWbEzfGReRCRZ48TX5QryLJSJoOmnmDXSw==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [win32]
 
   '@marcbachmann/cel-js@8.0.0':
     resolution: {integrity: sha512-oaTrAziGr3zDLFiMt/yLU3nZuRMawyWQB5X1a0I7s9eGy3JYzX9l8ZXXHyMd64nzbeVFZTewuUShwsZQdK6UCA==}
@@ -5590,7 +5558,7 @@ packages:
       '@aws-sdk/client-rds-data': '>=3'
       '@cloudflare/workers-types': '>=4'
       '@electric-sql/pglite': '>=0.2.0'
-      '@libsql/client': ^0.18.0
+      '@libsql/client': '>=0.10.0'
       '@libsql/client-wasm': '>=0.10.0'
       '@neondatabase/serverless': '>=0.10.0'
       '@netlify/db': '>=0.4.0'
@@ -6663,9 +6631,6 @@ packages:
   jpeg-js@0.4.4:
     resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
 
-  js-base64@3.9.4:
-    resolution: {integrity: sha512-PtOMXpEGuP0RRiRXsjzHzl44dMHxSu2CPvAhinupR1tBa88me+1DPqsobl7eupn5UukjLkln1ZnAOAOXOrYG0Q==}
-
   js-library-detector@6.7.0:
     resolution: {integrity: sha512-c80Qupofp43y4cJ7+8TTDN/AsDwLi5oOm/plBrWI+iQt485vKXCco+yVmOwEgdo9VOdsYTuV0UlTeetVPTriXA==}
     engines: {node: '>=12'}
@@ -6873,45 +6838,6 @@ packages:
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
-
-  libsql-darwin-arm64@0.6.0-pre.43:
-    resolution: {integrity: sha512-TNIJbZNjpiRfwj3xCjpgAmIC9zaKkDARAzXTBjKQ+a0jmDFPgVnyznh2QXmisJzr0hqzfbv/g//oYwn3y3fzjQ==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [darwin]
-
-  libsql-darwin-x64@0.6.0-pre.43:
-    resolution: {integrity: sha512-p0Ar+aOodOXim7MVySlZZ/mo+kA3z98g7eh0K3WWddh4FqLIydDoMpipcav25OvjJvcrDgNwYqgqVj/MSc7qEA==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [darwin]
-
-  libsql-linux-arm64-gnu@0.6.0-pre.43:
-    resolution: {integrity: sha512-HOgoJJItdPB6AWHo9JftpzFRqPJ4eKi2RogtHLDWwIbf6gLObCypHjpe9uwqnlFfSVvDD9HXh+/nYBgvT/3ivA==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  libsql-linux-x64-gnu@0.6.0-pre.43:
-    resolution: {integrity: sha512-vrwaW88NArF6ytm4HQsSq7Srf4VIxpsXulkJLVP6drJ6tir6tPo5GLjwFi1V5vcMHZz3LlAVjFS9YYWL6lyUrQ==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  libsql-linux-x64-musl@0.6.0-pre.43:
-    resolution: {integrity: sha512-YLWPyB0sClMNKoCvWldrShVo87mkhv6yko0tjc0OSRp3WNIVapFhvoojquvR/gfe4cMsfc6tD7kb2by/6vlGmw==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  libsql@0.6.0-pre.43:
-    resolution: {integrity: sha512-X8B9lhvr7w9oLjn+2FUq3P86LVOkwM3yLo1zkcyqYpN1a8lRrqoeJtR4xsjl4An3HRmRKAAB8gPsBXpY0vMnOw==}
-    engines: {node: '>= 10'}
-    cpu: [x64, arm64, wasm32, arm]
-    os: [darwin, linux, win32]
 
   lighthouse-logger@2.0.2:
     resolution: {integrity: sha512-vWl2+u5jgOQuZR55Z1WM0XDdrJT6mzMP8zHUct7xTlWhuQs+eV0g+QL0RQdFjT54zVmbhLCP8vIVpy1wGn/gCg==}
@@ -7838,9 +7764,6 @@ packages:
   progress@2.0.3:
     resolution: {integrity: sha512-7PiHtLll5LdnKIMw100I+8xJXR5gW2QwWYkT6iJva0bXitZKa/XMrSbdmg3r2Xnaidz9Qumd0VPaMrZlF9V9sA==}
     engines: {node: '>=0.4.0'}
-
-  promise-limit@2.7.0:
-    resolution: {integrity: sha512-7nJ6v5lnJsXwGprnGXga4wx6d1POjvi5Qmf1ivTRxTjH4Z/9Czja/UCMLVmB9N93GeWOU93XaFaEt6jbuoagNw==}
 
   prompts@2.4.2:
     resolution: {integrity: sha512-NxNv/kLguCA7p3jE8oL2aEBsrJWgAakBpgmgK6lpPWV+WuOmY6r2/zbAVnP+T8bQlA0nzHXSJSJW0Hq7ylaD2Q==}
@@ -10711,43 +10634,6 @@ snapshots:
     dependencies:
       '@lezer/common': 1.5.3
 
-  '@libsql/client@0.18.0':
-    dependencies:
-      '@libsql/core': 0.18.0
-      '@libsql/hrana-client': 0.10.0
-      js-base64: 3.9.4
-      libsql: 0.6.0-pre.43(patch_hash=7b48aa0bd500a46194e7b41b77327ba74b34e5a0d6717f366ea745b4e7978031)
-      promise-limit: 2.7.0
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
-  '@libsql/core@0.18.0':
-    dependencies:
-      js-base64: 3.9.4
-
-  '@libsql/hrana-client@0.10.0':
-    dependencies:
-      '@libsql/isomorphic-ws': 0.1.5
-      js-base64: 3.9.4
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
-  '@libsql/isomorphic-ws@0.1.5':
-    dependencies:
-      '@types/ws': 8.18.2
-      ws: 8.22.0
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
-  '@libsql/linux-arm64-musl@0.6.0-pre.43':
-    optional: true
-
-  '@libsql/win32-x64-msvc@0.6.0-pre.43':
-    optional: true
-
   '@marcbachmann/cel-js@8.0.0': {}
 
   '@marijn/find-cluster-break@1.0.4': {}
@@ -11852,6 +11738,7 @@ snapshots:
   '@types/ws@8.18.2':
     dependencies:
       '@types/node': 26.6.5
+    optional: true
 
   '@typescript-eslint/eslint-plugin@8.72.0(@typescript-eslint/parser@8.72.0(@typescript/typescript6@6.0.2)(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0))(@typescript/typescript6@6.0.2)(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
@@ -12697,7 +12584,7 @@ snapshots:
     dependencies:
       type-fest: 4.41.0
 
-  drizzle-kit@0.31.11(patch_hash=ea954e0481192e954ac278daa00da8c1609aca3ed453cc2654d5d41a8d982de0):
+  drizzle-kit@0.31.11(patch_hash=1596f6a4ef2dfb56a4ef0aca57f57be596968d4f7d925cb854b57b53dfe82697):
     dependencies:
       '@drizzle-team/brocli': 0.10.2
       '@esbuild-kit/esm-loader': 2.6.5
@@ -12705,11 +12592,10 @@ snapshots:
       tsx: 4.23.15
       zod: 3.25.42
 
-  drizzle-orm@0.45.4(patch_hash=e3a5f0ed5ea809fed9d925f9f1fe0d7fa9c96c120577d0f78f9370ebd0941f6d)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@libsql/client@0.18.0)(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5)):
+  drizzle-orm@0.45.4(patch_hash=7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5)):
     optionalDependencies:
       '@cloudflare/workers-types': 4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e)
       '@electric-sql/pglite': 0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1)
-      '@libsql/client': 0.18.0
       '@opentelemetry/api': 1.10.0
       gel: 2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6)
       mysql2: 3.24.6(@types/node@26.6.5)
@@ -13973,8 +13859,6 @@ snapshots:
 
   jpeg-js@0.4.4: {}
 
-  js-base64@3.9.4: {}
-
   js-library-detector@6.7.0: {}
 
   js-md4@0.3.2: {}
@@ -14150,31 +14034,6 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
       type-check: 0.4.0
-
-  libsql-darwin-arm64@0.6.0-pre.43:
-    optional: true
-
-  libsql-darwin-x64@0.6.0-pre.43:
-    optional: true
-
-  libsql-linux-arm64-gnu@0.6.0-pre.43:
-    optional: true
-
-  libsql-linux-x64-gnu@0.6.0-pre.43:
-    optional: true
-
-  libsql-linux-x64-musl@0.6.0-pre.43:
-    optional: true
-
-  libsql@0.6.0-pre.43(patch_hash=7b48aa0bd500a46194e7b41b77327ba74b34e5a0d6717f366ea745b4e7978031):
-    optionalDependencies:
-      libsql-darwin-arm64: 0.6.0-pre.43
-      libsql-darwin-x64: 0.6.0-pre.43
-      libsql-linux-arm64-gnu: 0.6.0-pre.43
-      libsql-linux-arm64-musl: '@libsql/linux-arm64-musl@0.6.0-pre.43'
-      libsql-linux-x64-gnu: 0.6.0-pre.43
-      libsql-linux-x64-musl: 0.6.0-pre.43
-      libsql-win32-x64-msvc: '@libsql/win32-x64-msvc@0.6.0-pre.43'
 
   lighthouse-logger@2.0.2(supports-color@7.2.0):
     dependencies:
@@ -15244,8 +15103,6 @@ snapshots:
   process@0.11.10: {}
 
   progress@2.0.3: {}
-
-  promise-limit@2.7.0: {}
 
   prompts@2.4.2:
     dependencies:

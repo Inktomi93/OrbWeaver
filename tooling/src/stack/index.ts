@@ -28,6 +28,7 @@ export type {
   LockHolder,
   ObservedInstance,
   PinSource,
+  PrebuiltBundleFacts,
   ProdRecord,
   ProdSpawnPlan,
   ProdSpawnPlanOpts,
@@ -48,6 +49,7 @@ export type {
   StartBrowser,
   StartBuildDecision,
   StartBuildMode,
+  StartBundleDecision,
   StartInvocation,
   StartLaunch,
   StartParse,
@@ -117,6 +119,7 @@ export {
 } from "./lib/stack-plan.ts";
 export {
   decideStartBuild,
+  decideStartBundle,
   OPEN_BROWSER_KEY,
   parseStartArgv,
   restateFileEnv,

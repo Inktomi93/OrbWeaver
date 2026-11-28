@@ -19,6 +19,7 @@ import { localLightCpuPercentSchema } from "@orb/contracts/inference";
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
 import { LOG_LEVELS } from "@orb/contracts/settings";
+import { databasePath } from "@orb/db/local-path";
 import { ALLOWED_HOSTS_KEY, parseAllowedHosts } from "@orb/kit/allowed-hosts";
 import { envNameKey, secretFileEnvName } from "@orb/kit/env-file";
 import { handleKey } from "@orb/kit/handle-key";
@@ -288,13 +289,15 @@ const envObjectSchema = z
     // ever live under it — so "copy DATA_DIR except cache/" is the whole backup rule. cwd-relative by default
     // (a prod launch runs at the repo root — buildProdSpawnPlan sets cwd); the container exports /app/data.
     DATA_DIR: z.string().min(1).default(DEFAULT_DATA_DIR),
-    // The db, under `<DATA_DIR>/db/` unless set. An explicit value is left where it is by the layout migration. Stray
-    // whitespace is refused because libSQL opens a new empty database under the padded name, and the refusal never
-    // echoes the value, which can carry a token.
+    // The db, under `<DATA_DIR>/db/` unless set: a `file:` URL, or `:memory:`. It points a run at its own database
+    // file (the e2e modes and the corpus fixture pin one). An explicit value is left where it is by the layout
+    // migration. Stray whitespace is refused because SQLite opens a new empty database under the padded name, and
+    // no refusal echoes the value.
     DATABASE_URL: z
       .string()
       .min(1)
       .refine((url) => url === url.trim(), "DATABASE_URL has leading or trailing whitespace. Remove it.")
+      .refine((url) => databasePath(url) !== undefined, "DATABASE_URL must be a file: URL or :memory:, such as file:./data/db/orbweaver.db.")
       .optional(),
     // Legacy root entries (`import-reports`, `variants`, ...) the layout migration leaves where they are,
     // comma-separated: the way out when a target cannot take an entry no slot key keeps (a mount point at
@@ -316,12 +319,11 @@ const envObjectSchema = z
     LOCAL_LIGHT_CACHE_DIR: z.string().min(1).optional(),
     // This budgets native threads only; tokenization and other auxiliary work have no CPU-time quota.
     LOCAL_LIGHT_CPU_PERCENT: z.coerce.number().optional().pipe(localLightCpuPercentSchema),
-    // Warm the local-light weights in the BACKGROUND just after the listener binds, instead of paying the
-    // whole download on the first search/import/avatar. ON by default: the stranger who clones this repo and
-    // runs it is exactly the person who would otherwise meet a several-minute stall with no explanation. Set
-    // `off` on a metered/air-gapped box, or when the operator wants nothing fetched until something needs it
-    // — the lazy path is unchanged either way, so `off` costs nothing but the first-use wait.
-    LOCAL_LIGHT_PREFETCH: z.enum(["on", "off"]).default("on"),
+    // `on` warms the local-light weights in the background just after the listener binds. Owner ruling: OFF by
+    // default, so a first start downloads nothing it does not need; the built-in search and rerank models download on
+    // the first search, which shows a downloading status meanwhile (`createSearchModelReadiness`,
+    // packages/server/src/entry/boot/local-light-prefetch.ts).
+    LOCAL_LIGHT_PREFETCH: z.enum(["on", "off"]).default("off"),
     // The ONNX weight quantization the local-light EMBED/imageEmbed encoder loads (jinaai/jina-clip-v2).
     // Owner ruling: the default is `q8`, not fp32. The published artifact sizes the
     // prefetch lane measured:

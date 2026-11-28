@@ -96,7 +96,8 @@ test("a pre-cancelled local-light embedding crosses real accounting without load
     scorePairs: unscripted,
     embedImages: unscripted,
     embedClipTexts: unscripted,
-    preload: unscripted,
+    // Each model call waits for its load first; this scripted edge has nothing to load.
+    preload: () => Promise.resolve(),
     loadFailed: () => false,
   };
   await using root = await createRuntimeRoot({ localLightCache });

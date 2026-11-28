@@ -40,6 +40,8 @@ interface ChatStreamState {
 const IDLE_TURN: TurnSlot = Object.freeze({ phase: "idle" as const });
 /** The stable "recalling" state — frozen so the selector returns one reference for the whole window. */
 const RECALLING: RecallState = Object.freeze({ phase: "recalling" as const });
+/** The stable "downloading" state: recall is waiting out the first download of a built-in model. */
+const DOWNLOADING: RecallState = Object.freeze({ phase: "downloading" as const });
 
 const useChatStreamStore = createGatedStore<ChatStreamState>("chat-stream", (): ChatStreamState => ({ turns: {}, recalls: {} }));
 
@@ -356,7 +358,11 @@ export const chatStream: ChatStreamApi = {
   setRecallPhase: (chatId, phase, count) => {
     // `recalling` is a stable frozen ref (one reference across the whole window → no churn); `recalled` carries
     // its count (null coalesces to 0 — a surfaced-nothing recall is still a completed recall, "retrieved: 0").
-    setRecall(chatId, phase === "recalling" ? RECALLING : { phase: "recalled", count: count ?? 0 }, "recall/phase");
+    const next = { recalling: RECALLING, downloading: DOWNLOADING, recalled: { phase: "recalled", count: count ?? 0 } } as const satisfies Record<
+      typeof phase,
+      RecallState
+    >;
+    setRecall(chatId, next[phase], "recall/phase");
   },
   resetRecall: (chatId) => {
     if (useChatStreamStore.getState().recalls[chatId] !== undefined) {

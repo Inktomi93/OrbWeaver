@@ -16,12 +16,12 @@ Every schema change ships as a numbered migration. Never regenerate the baseline
 4. Run `pnpm --filter @orb/db exec drizzle-kit check --config=drizzle.config.ts` and `pnpm exec biome check --write` on the meta files.
 5. Preserve the numbered migration and review its SQL before commit.
 6. Land a migration's body in the same merge as its number. Boot compares recorded migration hashes, so a database that booted a placeholder body refuses the real one.
-7. Write no row-returning statement in a migration. The browser libSQL migrator rejects it, so every corpus CT fails.
+7. Write no row-returning statement in a migration. The driver's `migrate` refuses it and rolls the migration back.
 8. State every stamp column in a migration's `INSERT`. The stored wall-clock default is not a value to rely on.
 9. When a migration rebuilds a table for another reason, write its stamps as `integer(name).notNull()` in the schema, so that rebuild drops the stored default.
 
 `pnpm seed:demo --fresh` is the only wipe. Never open the live db with the `sqlite3` CLI while
-the server runs; it can checkpoint and delete the WAL out from under libSQL. Read live state
+the server runs; it can checkpoint and delete the WAL out from under the server. Read live state
 through the app or an immutable copy.
 
 ## Writes

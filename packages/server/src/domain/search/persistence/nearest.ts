@@ -1,7 +1,7 @@
 // domain/search/persistence/nearest — the raw vector-scan reads. The ONE place vector_distance_cos SQL
 // appears (queries only, no business logic). Scan is exact (no ANN index); WHERE always double-belts
 // characters.ownerId (never a users read) AND character_embeddings.model (never cross-space compare), and
-// every scan ranks only rows as wide as its query: libSQL throws on a cross-width distance, and widths
+// every scan ranks only rows as wide as its query: `vector_distance_cos` throws on a cross-width distance, and widths
 // follow the embedder, so one table can hold several.
 
 import type { DocumentSearchParams } from "@orb/contracts/search";
@@ -28,7 +28,7 @@ interface NearestCharactersParams {
   readonly excludeCharacterId?: CharacterId | undefined;
 }
 
-/** Wrap a Float32Array as the raw little-endian blob libSQL's vector32() reads. */
+/** Wrap a Float32Array as the raw little-endian blob the driver's vector32() reads. */
 export function toVectorBlob(v: Float32Array): Uint8Array {
   return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
 }

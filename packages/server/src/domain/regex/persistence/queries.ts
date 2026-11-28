@@ -89,8 +89,8 @@ export async function setScriptsEnabledBulk(
  *  through the behavior schema); this file only writes them — an inline param shape, like `setScriptsEnabledBulk`'s
  *  `patch`. Per-row because the bodies differ (each keeps its own find/replace + any authored depth), so it is
  *  a BATCH of owner-scoped updates, not one `.set()`. Reads happen in the VERB (before this call), never here:
- *  the batch is pure writes, so it takes the write lock at its first statement and rides `busy_timeout` (the
- *  `db/query/batch` DEFERRED note — do not batch a SELECT ahead of writes). Stamps `updatedAt` for the same reason
+ *  the batch is pure writes, and it takes the write lock at BEGIN and rides `busy_timeout` (the
+ *  `db/query/batch` TRANSACTION MODE note — do not batch a SELECT ahead of writes). Stamps `updatedAt` for the same reason
  *  the single verb does: a bulk placement change IS an edit. Returns the count actually written — a row another
  *  device deleted between the verb's read and this write matches no WHERE and drops silently. */
 export async function setScriptsBehaviorBulk(
