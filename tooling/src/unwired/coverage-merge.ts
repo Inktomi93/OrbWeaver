@@ -3,9 +3,11 @@
 // A hit that lands on no universe entry is counted as unmatched, never added, so a transform's extra nodes cannot report
 // as code nothing ran.
 import { readFileSync } from "node:fs";
-import { relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { z } from "zod";
 import { GENERATED_HEAD_CHARS, isGeneratedFile } from "../floor/paths/generated-file.ts";
+import type { SourcePoint, UnexecutedKind } from "./coverage-kinds.ts";
+import { branchKind, functionKind } from "./coverage-kinds.ts";
 
 const positionSchema = z.object({ line: z.number(), column: z.number().nullable() });
 const rangeSchema = z.object({ start: positionSchema, end: positionSchema });
@@ -17,8 +19,11 @@ const istanbulFileSchema = z.object({
   // Compiler rewrites a component's body) but maps the name token exactly.
   fnMap: z.record(z.string(), z.object({ name: z.string(), decl: rangeSchema, loc: rangeSchema })),
   f: z.record(z.string(), z.number()),
-  // Only the arm count is read: an `if` with no `else` reports its implicit arm with an empty location.
-  branchMap: z.record(z.string(), z.object({ type: z.string(), loc: rangeSchema, locations: z.array(z.object({})) })),
+  // An `if` with no `else` reports its implicit arm with an empty location, so an arm's start is optional.
+  branchMap: z.record(
+    z.string(),
+    z.object({ type: z.string(), loc: rangeSchema, locations: z.array(z.object({ start: positionSchema.partial().optional() })) }),
+  ),
   b: z.record(z.string(), z.array(z.number())),
 });
 type IstanbulFile = z.infer<typeof istanbulFileSchema>;
@@ -66,6 +71,34 @@ export const diskHead =
   (rel: string): string =>
     readFileSync(`${root}/${rel}`, "utf8").slice(0, GENERATED_HEAD_CHARS);
 
+const diskSource =
+  (root: string) =>
+  (rel: string): string =>
+    readFileSync(join(root, rel), "utf8");
+
+/** Which repository-relative files a run covers. */
+export type CoverageScope = (rel: string) => boolean;
+
+const WHOLE_TREE: CoverageScope = () => true;
+
+/**
+ * The scope of `--files=<prefix>`: every file whose repository-relative path starts with `prefix`, the whole tree for
+ * null, as the graph verbs read the same flag.
+ */
+export const underFilesPrefix =
+  (prefix: string | null): CoverageScope =>
+  (rel): boolean =>
+    prefix === null || rel.startsWith(prefix);
+
+/** What {@link mergeCoverage} reads besides its inputs; each defaults to the files under `root`, the whole tree. */
+export interface MergeOptions {
+  /** A file's opening text, for {@link isProductionSource}. */
+  readonly readHead?: (rel: string) => string;
+  /** A file's whole source, for the kind tag of its unexecuted entries. */
+  readonly readSource?: (rel: string) => string;
+  readonly scope?: CoverageScope;
+}
+
 /**
  * Whether a Node process dump comes from the harness rather than the product.
  *
@@ -83,12 +116,18 @@ export function isHarnessProcess(root: string, scriptPaths: readonly string[]): 
 interface MergedFunction {
   readonly name: string;
   readonly line: number;
+  /** The universe's own points, which the kind tag reads the source at. */
+  readonly decl: SourcePoint;
+  readonly loc: SourcePoint;
   hit: boolean;
 }
 
 interface MergedBranch {
   readonly type: string;
   readonly line: number;
+  readonly start: SourcePoint;
+  /** Each arm's start, null for an arm with no location. */
+  readonly armStarts: readonly (SourcePoint | null)[];
   readonly arms: boolean[];
 }
 
@@ -113,6 +152,10 @@ interface MergedFile {
 }
 
 type Range = z.infer<typeof rangeSchema>;
+
+const pointOf = (position: Range["start"]): SourcePoint => ({ line: position.line, column: position.column ?? 0 });
+const armPointOf = (position: IstanbulFile["branchMap"][string]["locations"][number]["start"]): SourcePoint | null =>
+  position?.line === undefined ? null : { line: position.line, column: position.column ?? 0 };
 
 const at = (range: Range): string => `${String(range.start.line)}:${String(range.start.column ?? 0)}`;
 const branchKey = (type: string, range: Range): string => `${type}@${at(range)}`;
@@ -192,7 +235,7 @@ function seed(file: IstanbulFile): MergedFile {
   const named = new Map<string, MergedFunction>();
   const anonymousEntries: (readonly [string, string, MergedFunction])[] = [];
   for (const [id, fn] of Object.entries(file.fnMap)) {
-    const entry = { name: fn.name, line: fn.decl.start.line, hit: (file.f[id] ?? 0) > 0 };
+    const entry = { name: fn.name, line: fn.decl.start.line, decl: pointOf(fn.decl.start), loc: pointOf(fn.loc.start), hit: (file.f[id] ?? 0) > 0 };
     functions.set(at(fn.decl), entry);
     byLoc.set(at(fn.loc), entry);
     if (ANONYMOUS.test(fn.name)) {
@@ -203,7 +246,14 @@ function seed(file: IstanbulFile): MergedFile {
   }
   const branches = Object.entries(file.branchMap).map(([id, branch]) => {
     const counts = file.b[id] ?? [];
-    return { id, branch, entry: { type: branch.type, line: branch.loc.start.line, arms: branch.locations.map((_, arm) => (counts[arm] ?? 0) > 0) } };
+    const entry: MergedBranch = {
+      type: branch.type,
+      line: branch.loc.start.line,
+      start: pointOf(branch.loc.start),
+      armStarts: branch.locations.map((location) => armPointOf(location.start)),
+      arms: branch.locations.map((_, arm) => (counts[arm] ?? 0) > 0),
+    };
+    return { id, branch, entry };
   });
   const ordinals = branchOrdinals(file);
   const groupedBy = (grouping: BranchGrouping): Map<string, MergedBranch[]> =>
@@ -348,12 +398,15 @@ function projectBranches(into: MergedFile, file: IstanbulFile, rel: string, proj
   }
 }
 
-/** One production file's entries no run executed. */
+/** One production file's entries no run executed, each with its heuristic {@link UnexecutedKind}. */
 interface UnexecutedFile {
   readonly file: string;
-  readonly functions: readonly { readonly name: string; readonly line: number }[];
-  readonly branches: readonly { readonly type: string; readonly line: number; readonly arm: number }[];
+  readonly functions: readonly { readonly name: string; readonly line: number; readonly kind: UnexecutedKind }[];
+  readonly branches: readonly { readonly type: string; readonly line: number; readonly arm: number; readonly kind: UnexecutedKind }[];
 }
+
+/** How many unexecuted functions and branch arms carry each kind. */
+type KindCounts = Readonly<Record<"functions" | "branchArms", Readonly<Record<UnexecutedKind, number>>>>;
 
 interface CoverageTotals {
   readonly files: number;
@@ -368,6 +421,7 @@ export interface MergedCoverage {
   readonly seen: ReadonlySet<string>;
   readonly unexecuted: readonly UnexecutedFile[];
   readonly totals: CoverageTotals;
+  readonly kinds: KindCounts;
   /** Per later suite, its hits that found a universe entry, those that found none, and the matched share of each kind. */
   readonly projections: Readonly<Partial<Record<CoverageSuite, SuiteProjection>>>;
 }
@@ -377,15 +431,17 @@ export interface MergedCoverage {
  *
  * @remarks A file the first input lacks is seeded from the first later input that has it, so a partial run still
  * lists what it reached. The first input is the Node suite whenever it runs, and a full Node run lists every included
- * file, tested or not.
+ * file, tested or not. A file outside `options.scope` is left out, so a run of one package's suite does not list every
+ * other package's file as unexecuted.
  */
-export function mergeCoverage(root: string, inputs: readonly CoverageInput[], readHead: (rel: string) => string = diskHead(root)): MergedCoverage {
+export function mergeCoverage(root: string, inputs: readonly CoverageInput[], options: MergeOptions = {}): MergedCoverage {
+  const { readHead = diskHead(root), readSource = diskSource(root), scope = WHOLE_TREE } = options;
   const files = new Map<string, MergedFile>();
   const projections: Partial<Record<CoverageSuite, Projection>> = {};
   for (const { suite, map } of inputs) {
     for (const entry of Object.values(map)) {
       const rel = repoRelative(root, entry.path);
-      if (rel === null || !isProductionSource(rel, readHead)) {
+      if (rel === null || !scope(rel) || !isProductionSource(rel, readHead)) {
         continue;
       }
       const held = files.get(rel);
@@ -405,26 +461,44 @@ export function mergeCoverage(root: string, inputs: readonly CoverageInput[], re
       rated[suite] = withRates(projection);
     }
   }
-  return { seen: new Set(files.keys()), ...summarize(files), projections: rated };
+  return { seen: new Set(files.keys()), ...summarize(files, readSource), projections: rated };
 }
 
-function summarize(files: ReadonlyMap<string, MergedFile>): Pick<MergedCoverage, "unexecuted" | "totals"> {
+const zeroKinds = (): Record<UnexecutedKind, number> => ({ setting: 0, fallback: 0, handler: 0, other: 0 });
+
+// Reads a file's source only when it holds an unexecuted entry, so a well-covered tree reads little.
+function summarize(files: ReadonlyMap<string, MergedFile>, readSource: (rel: string) => string): Pick<MergedCoverage, "unexecuted" | "totals" | "kinds"> {
   const unexecuted: UnexecutedFile[] = [];
   const totals = { files: files.size, functions: 0, functionsUnexecuted: 0, branchArms: 0, branchArmsUnexecuted: 0 };
+  const kinds = { functions: zeroKinds(), branchArms: zeroKinds() };
   for (const [file, merged] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
-    const deadFunctions = [...merged.functions.values()].filter((fn) => !fn.hit).map(({ name, line }) => ({ name, line }));
-    const deadArms = merged.branches.flatMap(({ type, line, arms }) => arms.flatMap((hit, arm) => (hit ? [] : [{ type, line, arm }])));
+    const deadFunctions = [...merged.functions.values()].filter((fn) => !fn.hit);
+    const deadArms = merged.branches.flatMap((branch) => branch.arms.flatMap((hit, arm) => (hit ? [] : [{ branch, arm }])));
     totals.functions += merged.functions.size;
     totals.functionsUnexecuted += deadFunctions.length;
     totals.branchArms += merged.branches.reduce((sum, branch) => sum + branch.arms.length, 0);
     totals.branchArmsUnexecuted += deadArms.length;
     if (deadFunctions.length > 0 || deadArms.length > 0) {
+      const lines = readSource(file).split("\n");
+      const functions = deadFunctions.map((fn) => ({ name: fn.name, line: fn.line, kind: functionKind(lines, fn) }));
+      const branches = deadArms.map(({ branch, arm }) => ({
+        type: branch.type,
+        line: branch.line,
+        arm,
+        kind: branchKind(lines, { type: branch.type, start: branch.start, arm, armStart: branch.armStarts[arm] ?? null }),
+      }));
+      for (const { kind } of functions) {
+        kinds.functions[kind]++;
+      }
+      for (const { kind } of branches) {
+        kinds.branchArms[kind]++;
+      }
       unexecuted.push({
         file,
-        functions: deadFunctions.toSorted((a, b) => a.line - b.line),
-        branches: deadArms.toSorted((a, b) => a.line - b.line || a.arm - b.arm),
+        functions: functions.toSorted((a, b) => a.line - b.line),
+        branches: branches.toSorted((a, b) => a.line - b.line || a.arm - b.arm),
       });
     }
   }
-  return { unexecuted, totals };
+  return { unexecuted, totals, kinds };
 }
