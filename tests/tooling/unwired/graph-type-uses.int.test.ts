@@ -312,3 +312,35 @@ test("a value under a library call's inferred type parameter is sent whole", { t
   });
   expect(bucketsIn(scan)).toEqual(["member-sent-only onRoot.root", "member-sent-only onRoot.root", "member-untouched Unsent.root"]);
 });
+
+// `Registry<Def>` returned by `create<Def extends { id }>` checks the factory's constraint against the interface's, and
+// the factory reads `def.id`, as `createContributorRegistry` in packages/client/src/lib/registry.ts does: the interface's
+// `id` is read there. The factory's `spare` and the lone generic's `tag` have no reader behind them.
+test("a generic type instantiated with a constrained type parameter reads its constraint's member where that parameter's is read", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [FILE]: [
+      "export interface Registry<Def extends { readonly id: string; readonly spare: string }> { readonly list: () => readonly Def[] }",
+      "export function create<Def extends { readonly id: string; readonly spare: string }>(defs: readonly Def[]): Registry<Def> {",
+      '  if (defs.some((def) => def.id === "")) { throw new Error("id"); }',
+      "  return { list: () => defs };",
+      "}",
+      'export const made = create([{ id: "a", spare: "s" }]).list().length;',
+      "export function tagged<T extends { readonly id: string; readonly tag: string }>(rows: readonly T[]): readonly T[] {",
+      '  return rows.filter((row) => row.id !== "");',
+      "}",
+      'export const kept = tagged([{ id: "a", tag: "t" }]);',
+      'export const KINDS = ["a", "b"] as const;',
+      "type Kind = (typeof KINDS)[number];",
+      'const LABELS: { readonly [K in Kind]: { readonly text: string; readonly spare: string } } = { a: { text: "A", spare: "" }, b: { text: "B", spare: "" } };',
+      "export const labelOf = (kind: Kind): string => LABELS[kind].text;",
+    ].join("\n"),
+  });
+  expect(bucketsIn(scan)).toEqual([
+    "member-write-only create.spare",
+    "member-write-only tagged.tag",
+    "member-write-only LABELS.spare",
+    "member-untouched Registry.spare",
+  ]);
+});
