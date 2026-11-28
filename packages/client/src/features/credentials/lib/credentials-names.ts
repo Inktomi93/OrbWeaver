@@ -113,6 +113,17 @@ export const PROMPT_CACHE_IMPLICIT_GLOSS = {
 /** The lead of the Prompt caching tier's line naming the app's own prefix request. */
 export const PROMPT_CACHE_PREFIX_REQUEST_LEAD = "App prefix request:";
 
+/** The lead of the Prompt caching tier's line naming complete-response replay. */
+export const PROMPT_CACHE_REPLAY_LEAD = "Complete-response replay:";
+
+/** What the Prompt caching tier says decided replay: the connection's headers turned it on or off, or nothing set it. */
+export function promptCacheReplayState(enabled: boolean, setByConnection: boolean): string {
+  if (enabled) {
+    return "requested by connection headers";
+  }
+  return setByConnection ? "turned off by connection headers" : "off by default";
+}
+
 /** A revoked saved key's button and confirm that lift the flag. */
 export const CLEAR_REVOKED_NAME = "Clear revoked";
 

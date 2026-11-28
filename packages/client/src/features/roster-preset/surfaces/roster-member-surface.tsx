@@ -21,13 +21,12 @@ import { useRef, useState } from "react";
 import { DetailHeader, EditorPage, SettingRowGroup, SettingSwitchRow, SettingTrackRow } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { CollectionMemberView } from "#lib";
-import { DIALOG_VERBS, talkativenessReadout, timeLib, useFocusOnMount } from "#lib";
+import { DIALOG_VERBS, savedLifeStamp, talkativenessReadout, timeLib, useFocusOnMount } from "#lib";
 import { useUpdateRosterPreset } from "../hooks/use-roster-preset-mutations.ts";
 import { useRulePresetCatalogue } from "../hooks/use-saved-rosters.ts";
 import { useStartRoster } from "../hooks/use-start-roster.ts";
 import { rosterRuleKnobGloss, rulesetLine } from "../lib/roster-copy.ts";
 import { ROSTER_DESCRIPTION_FIELD_NAME, ROSTER_NAME_FIELD_NAME } from "../lib/roster-names.ts";
-import { rosterStampLine } from "../lib/roster-stamp.ts";
 
 /** The stored seats, resent VERBATIM on a rename (the update verb is a full replace). The view's ids
  *  stay BRANDED end to end (`CharacterId`; the wire's `z.input` accepts them). */
@@ -154,7 +153,7 @@ export function RosterMemberSurface({ view }: { readonly view: CollectionMemberV
         title={roster.name}
       />
       <Text data-slot="roster-stamp" voice="gloss">
-        {rosterStampLine(roster, timeLib)}
+        {savedLifeStamp(timeLib, roster.createdAt, roster.updatedAt)}
       </Text>
       {/* NO `aria-label` on either cell (#1587). A `<Field>`'s label reaches its control through Base UI's
             `aria-labelledby`, which OUTRANKS `aria-label` in the accname algorithm — so "Roster name" /

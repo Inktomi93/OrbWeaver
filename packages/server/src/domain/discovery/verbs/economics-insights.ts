@@ -4,7 +4,7 @@
 // (wired at the entry root onto the DI bundle, like `writeHubScores`/`summarize`). discovery NEVER SUMs a
 // raw `messages` economics column (docs/law/Knowledge-Cluster.md invariant 5).
 //   • forgottenGems — SEMANTIC ranking (assistant-message volume + recency) composed with per-character
-//     economics (`ctx.characterEconomics`) for the tokensOut/cost dimension.
+//     economics (`ctx.characterEconomics`) for the tokensOut dimension.
 //   • modelRouting  — discovery supplies each character's distilled GENRE (`character_summaries`), the stats
 //     op (`ctx.characterModelEconomics`) supplies which model performed how; grouped to (genre, model).
 
@@ -55,11 +55,9 @@ function gemRank(messageCount: number, lastActiveAt: number, newestActiveAt: num
 /**
  * The owner's revisit candidates — characters that carry real INVESTED message volume AND have gone quiet,
  * ranked by the conjunction of the two ({@link gemRank}). The SEMANTIC ranking is discovery's; the
- * `tokensOut`/`costUsd` come from the injected per-character economics op (never a raw `messages` SUM).
+ * `tokensOut` comes from the injected per-character economics op (never a raw `messages` SUM).
  * A character with no economics row keeps its semantic rank and reports `tokensOut: null` — "we have no
- * accounting for this one", which is most of an imported library and is NOT the zero it used to report
- *. Cost follows the same honesty rule: unrecorded is null, never a fabricated
- * zero-dollar observation.
+ * accounting for this one", which is most of an imported library and is NOT the zero it used to report.
  */
 async function forgottenGems(ctx: DiscoveryContext, ownerId: UserId, limit = DEFAULT_FORGOTTEN_GEMS_LIMIT): Promise<ForgottenGem[]> {
   const [candidates, economics] = await Promise.all([readForgottenGemCandidates(ctx.db, ownerId), ctx.characterEconomics(ownerId)]);

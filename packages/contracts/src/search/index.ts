@@ -214,7 +214,6 @@ export interface DiscoverResult {
 /** CSLS applies here (same-space image↔image), unlike the cross-modal images verb which skips it. */
 export interface SimilarArtHit {
   readonly characterId: CharacterId;
-  readonly score: number;
   readonly relevance: number;
   readonly name: string;
   readonly avatarHash: string | null;
@@ -359,7 +358,7 @@ const discoverResultSchema = z.strictObject({
   standaloneSegments: z.array(discoverSegmentSchema).readonly(),
 }) satisfies z.ZodType<DiscoverResult>;
 
-export const similarArtHitSchema = searchHitSchema.extend({
+export const similarArtHitSchema = searchHitSchema.omit({ score: true }).extend({
   name: z.string(),
   avatarHash: z.string().nullable(),
 }) satisfies z.ZodType<SimilarArtHit>;

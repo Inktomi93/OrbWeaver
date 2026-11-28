@@ -46,7 +46,7 @@ export function useStExportPreview(): StExportPreview {
       .then(
         (answer) => {
           if (!controller.signal.aborted) {
-            setState("report" in answer ? { status: "ready", report: answer.report } : { status: "running" });
+            setState(answer === null ? { status: "running" } : { status: "ready", report: answer });
           }
         },
         (error: unknown) => {

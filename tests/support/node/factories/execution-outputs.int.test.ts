@@ -64,6 +64,7 @@ test("the rule default admits its actual scope and matches native birth defaults
   const expected = makeRuleView();
   const input = automationRuleCreateSchema.strip().parse({
     ...expected,
+    chatId: null,
     timeZone: UTC_TIME_ZONE,
     creationRequestId: root.idSource.typeId(ID_PREFIX.automationRuleCreation),
   });

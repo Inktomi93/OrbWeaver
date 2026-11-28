@@ -17,11 +17,10 @@ import type { LibraryRowActions } from "#components";
 import { LibraryRow, useRowDeleteFocus } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { CollectionListView } from "#lib";
-import { timeLib } from "#lib";
+import { savedLifeStamp, timeLib } from "#lib";
 import { clearCollectionSelection } from "#state";
 import { useRemoveRosterPreset } from "../hooks/use-roster-preset-mutations.ts";
 import { rosterScent } from "../lib/roster-model.ts";
-import { rosterStampLine } from "../lib/roster-stamp.ts";
 
 function RosterLibraryRow({
   roster,
@@ -55,7 +54,7 @@ function RosterLibraryRow({
       // "members · rules"; `rosterScent` is that string and its one home, and the member-name gloss that
       // used to be the whole subtitle survives as its tail. Both slots ride `aria-describedby`, so the
       // spoken row is one sentence now rather than two.
-      subtitle={rosterScent(roster, rosterStampLine(roster, timeLib))}
+      subtitle={rosterScent(roster, savedLifeStamp(timeLib, roster.createdAt, roster.updatedAt))}
       subtitleStep="label"
       title={roster.name}
     />

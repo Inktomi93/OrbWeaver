@@ -261,7 +261,7 @@ test("settled search publication survives native authenticated clone reads and r
     const expectedNeighbours = restored.reads.similarRaw.output.map((hit) => hit.characterId).toSorted();
     expect(expectedNeighbours).toEqual(expect.arrayContaining(tiedCards.map((card) => card.id)));
     expect(restored.reads.similarRaw.output.map((hit) => hit.characterId)).toEqual(expectedNeighbours);
-    expect(nonEmpty(restored.reads.similarRaw.output).every((hit) => hit.score === 0 && hit.relevance === 1)).toBe(true);
+    expect(nonEmpty(restored.reads.similarRaw.output).every((hit) => hit.relevance === 1)).toBe(true);
     // Graceful source shutdown refreshes planner statistics before the real DB/CAS clone is read.
     await optimizeDb(sourceDb);
     const analyzed = await captureCorpusSearchPublication(root, source);
@@ -274,7 +274,7 @@ test("settled search publication survives native authenticated clone reads and r
     }
     for (const read of [restored.reads.imagesRaw, restored.reads.imagesCaptioned]) {
       assert(read.output.over === "images");
-      expect(nonEmpty(read.output.hits).every((hit) => hit.score === 0 && hit.relevance === 1)).toBe(true);
+      expect(nonEmpty(read.output.hits).every((hit) => hit.relevance === 1)).toBe(true);
       const assetIds = read.output.hits.map((hit) => hit.assetId);
       expect(assetIds).toEqual(assetIds.toSorted());
       expect((await caller.search.search({ ...read.input, topN: 1 })).hits).toEqual(read.output.hits.slice(0, 1));

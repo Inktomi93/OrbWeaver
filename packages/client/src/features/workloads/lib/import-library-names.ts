@@ -97,6 +97,11 @@ export function importPreviewPresetLeftOutLine(preset: string, fields: readonly 
   return `${preset}, left out: ${fields.map(({ field, reason }) => `${field} (${reason})`).join("; ")}`;
 }
 
+/** A preset's names-panel line for the sections it gains for orbweaver's own slots, which its file has no prompt for. */
+export function importPreviewPresetAddedSectionsLine(preset: string, sections: readonly string[]): string {
+  return `${preset}, added for orbweaver's own slots: ${sections.join(", ")}`;
+}
+
 /** A card's names-panel line for a file name that gives a handle an earlier card of its profile already holds. */
 export function importPreviewCollidedHandleLine(card: string, handle: string): string {
   return `${card}, its file name gives the handle ${handle}, which another card already holds, so a chat folder of that name goes to the other card`;

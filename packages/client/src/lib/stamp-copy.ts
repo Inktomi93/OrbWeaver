@@ -49,3 +49,9 @@ export function wasEditedAfterCreate(createdAt: number, updatedAt: number): bool
 export function createdStamp(time: StampClock, epochMs: number): string {
   return `${CREATED_STAMP_LEAD} ${stampWhen(time, epochMs)}`;
 }
+
+/** A saved entity's whole history in one line: when it was last saved, with when it began in front once it was edited since. */
+export function savedLifeStamp(time: StampClock, createdAt: number, updatedAt: number): string {
+  const saved = savedStamp(time, updatedAt);
+  return wasEditedAfterCreate(createdAt, updatedAt) ? `${createdStamp(time, createdAt)} · ${saved}` : saved;
+}

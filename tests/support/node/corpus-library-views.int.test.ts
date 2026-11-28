@@ -160,9 +160,7 @@ test("native library projections retain canonical usage, ordering, intake and re
   }
   expect(Object.keys(capturedRule.knobs).length).toBeGreaterThan(0);
   expect(roster.ruleCatalog.output.find((preset) => preset.id === CORPUS_LIBRARY_RULE_PRESET)).toMatchObject({ scope: "chat", spends: false, ruleCount: 1 });
-  expect(roster.firstRules.output).toMatchObject([
-    { chatId: roster.room.chat.id, enabled: true, rulePresetId: CORPUS_LIBRARY_RULE_PRESET, rulePresetKnobs: capturedRule.knobs },
-  ]);
+  expect(roster.firstRules.output).toMatchObject([{ enabled: true, rulePresetId: CORPUS_LIBRARY_RULE_PRESET, rulePresetKnobs: capturedRule.knobs }]);
   expect(roster.repeatedRules.output).toEqual(roster.firstRules.output);
   const originalSeat = roster.room.chat.participants.find((seat) => seat.characterId === library.character.id);
   const keptSeat = roster.chat.output.participants.find((seat) => seat.characterId === library.character.id);
@@ -371,23 +369,11 @@ test("native library projections retain canonical usage, ordering, intake and re
   const swappedPreset = structuredClone(captured);
   Object.assign(swappedPreset.libraryRelations.reads.presetEffective.output, { presetId: ownForeignPreset.id });
   expect(() => serializeCorpusWire(swappedPreset, authentication.secrets)).toThrow("relation identity mismatch");
-  const swappedRule = structuredClone(captured);
-  const rule = swappedRule.libraryRelations.reads.rulesRepeated.output[0];
-  if (rule === undefined) {
-    throw new Error("native live-rule publication omitted its minted witness");
-  }
-  Object.assign(rule, { chatId: library.room.chat.id });
-  expect(() => serializeCorpusWire(swappedRule, authentication.secrets)).toThrow("relation identity mismatch");
   const effectiveMarker = `"presetId":${JSON.stringify(library.preset.id)},"model":`;
   expect(published.split(effectiveMarker)).toHaveLength(2);
   expect(() => parseCorpusWire(published.replace(effectiveMarker, `"presetId":${JSON.stringify(ownForeignPreset.id)},"model":`))).toThrow(
     "relation identity mismatch",
   );
-  const ruleMarker = `"rulesRepeated":[{"id":${JSON.stringify(rule.id)},"chatId":${JSON.stringify(roster.room.chat.id)}`;
-  expect(published.split(ruleMarker)).toHaveLength(2);
-  expect(() =>
-    parseCorpusWire(published.replace(ruleMarker, `"rulesRepeated":[{"id":${JSON.stringify(rule.id)},"chatId":${JSON.stringify(library.room.chat.id)}`)),
-  ).toThrow("relation identity mismatch");
   const liveRule = roster.repeatedRules.output[0];
   assert(liveRule !== undefined, "native live-rule publication omitted its enabled witness");
   const ruleCaller = await root.internalCallerFor(root.ownerId);
@@ -521,7 +507,12 @@ test("native library projections retain canonical usage, ordering, intake and re
   expect(() => serializeCorpusWire(driftedPreset, secrets)).toThrow("Corpus publication contains private material");
   Object.assign(wrongWarningAxis.libraryRelations.reads.presetEffective.output, { [secret]: true });
   expect(() => serializeCorpusWire(wrongWarningAxis, secrets)).toThrow("Corpus publication contains private material");
-  Object.assign(rule, { [secret]: true });
-  expect(() => serializeCorpusWire(swappedRule, secrets)).toThrow("Corpus publication contains private material");
+  const driftedRules = structuredClone(captured);
+  const driftedRule = driftedRules.libraryRelations.reads.rulesRepeated.output[0];
+  if (driftedRule === undefined) {
+    throw new Error("native live-rule publication omitted its minted witness");
+  }
+  Object.assign(driftedRule, { [secret]: true });
+  expect(() => serializeCorpusWire(driftedRules, secrets)).toThrow("Corpus publication contains private material");
   expect(parseCorpusWire(serializeCorpusWire(base, secrets))).toEqual(base);
 });

@@ -400,7 +400,7 @@ export { bindSessionDocumentHost, leaseSessionDocumentHost, sessionDocument } fr
 export { settingGloss } from "./setting-gloss.ts";
 export { settingsValueAtPath, settingsValueDiffers } from "./settings-path.ts";
 export type { StampClock } from "./stamp-copy.ts";
-export { createdStamp, editedStamp, savedStamp, stampWhen, wasEditedAfterCreate } from "./stamp-copy.ts";
+export { createdStamp, editedStamp, savedLifeStamp, savedStamp, stampWhen, wasEditedAfterCreate } from "./stamp-copy.ts";
 export { isStorageRefusal } from "./storage-refusal.ts";
 export type { UnreadableConfigCopy } from "./stored-config-unreadable-copy.ts";
 export { PRESET_UNREADABLE_COPY, PRESET_UNREADABLE_ROW_MARKER, SETTINGS_UNREADABLE_COPY, unreadableConfigCause } from "./stored-config-unreadable-copy.ts";

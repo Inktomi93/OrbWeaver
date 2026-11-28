@@ -13,12 +13,11 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { CollectionGrid } from "#components";
 import { useSuspenseQueries, useTRPC } from "#data";
-import { timeLib } from "#lib";
+import { savedLifeStamp, timeLib } from "#lib";
 import { useStartRoster } from "../hooks/use-start-roster.ts";
 import { rosterCountsSuffix } from "../lib/roster-copy.ts";
 import { rosterScent } from "../lib/roster-model.ts";
 import { ROSTER_SAVED_NAME, rosterStartChatName } from "../lib/roster-names.ts";
-import { rosterStampLine } from "../lib/roster-stamp.ts";
 
 // Faces a row spends before the "+N" chip: the chat rows' budget, so a roster and its room match.
 const STACK_SLOTS = 4;
@@ -61,7 +60,7 @@ function RosterStartRow(props: {
       // Two-up rows wrap their pitch to two lines; the faces and Start stay on the name's line instead of centring on it.
       align="start"
       // A roster saved from a room has no description; its census and names stand in.
-      subtitle={roster.description === "" ? rosterScent(roster, rosterStampLine(roster, timeLib)) : roster.description}
+      subtitle={roster.description === "" ? rosterScent(roster, savedLifeStamp(timeLib, roster.createdAt, roster.updatedAt)) : roster.description}
       subtitleStep="label"
       subtitleWrap={true}
       title={roster.name}

@@ -20,12 +20,19 @@ import {
   PROMPT_CACHE_DEPTH_NAME,
   PROMPT_CACHE_IMPLICIT_GLOSS,
   PROMPT_CACHE_PREFIX_REQUEST_LEAD,
+  PROMPT_CACHE_REPLAY_LEAD,
   PROMPT_CACHE_RETENTION_24H_LABEL,
   PROMPT_CACHE_RETENTION_IN_MEMORY_LABEL,
   PROMPT_CACHE_RETENTION_INHERIT_LABEL,
+  promptCacheReplayState,
   promptCacheRetentionName,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionPromptCacheStory } from "./_prompt-cache-stories.tsx";
+
+/** The tier's complete-response replay line for a replay decision. */
+function replayLine(enabled: boolean, setByConnection: boolean): string {
+  return `${PROMPT_CACHE_REPLAY_LEAD} ${promptCacheReplayState(enabled, setByConnection)}.`;
+}
 
 /** The connection label the cache tier names its switches after. */
 const ROUTE_LABEL = "Caching route";
@@ -56,9 +63,9 @@ const CACHE_READS = [
 async function captureCacheRoute(
   providerId: ProviderId,
   model: string,
-  options: { readonly replay?: boolean; readonly change?: Partial<PromptCacheSettings>; readonly declared?: DeclaredCapability } = {},
+  options: { readonly replay?: "true" | "false"; readonly change?: Partial<PromptCacheSettings>; readonly declared?: DeclaredCapability } = {},
 ): Promise<CacheCapture> {
-  const { replay = false, change, declared } = options;
+  const { replay, change, declared } = options;
   const provider = builtinProvider(providerId);
   if (provider?.baseUrl === undefined) {
     throw new Error("The cache witness requires a canonical hosted provider");
@@ -112,7 +119,7 @@ async function captureCacheRoute(
     label: ROUTE_LABEL,
     baseUrl: null,
     model,
-    ...(replay ? { transport: { headers: { "X-OpenRouter-Cache": "true" } } } : {}),
+    ...(replay === undefined ? {} : { transport: { headers: { "X-OpenRouter-Cache": replay } } }),
     ...(declared === undefined ? {} : { declared }),
   });
   const connectionId = connection.id;
@@ -274,19 +281,41 @@ test("a fixed-retention route with no resolved refresh fact stays silent about r
 });
 
 test("header-requested complete-response replay is reported separately from prefix caching", async ({ page, mount }) => {
-  await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", { replay: true });
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", { replay: "true" });
   await installCacheRoute(page, captured);
   await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
     width: 870,
   });
   const tier = await openCacheTier(page);
-  await expect(tier.getByText(/Complete-response replay: requested by connection headers/u)).toBeVisible();
-  await expect(tier.getByText(/Complete-response replay: off by default/u)).toHaveCount(0);
+  await expect(tier.getByText(replayLine(true, true), { exact: false })).toBeVisible();
+  await expect(tier.getByText(replayLine(false, false), { exact: false })).toHaveCount(0);
 });
+
+const REPLAY_OFF_CASES = [
+  { who: "the connection's headers", header: "false", setByConnection: true },
+  { who: "nothing at all", header: undefined, setByConnection: false },
+] as const;
+
+for (const { who, header, setByConnection } of REPLAY_OFF_CASES) {
+  test(`complete-response replay left off by ${who} says so`, async ({ page, mount }) => {
+    await using captured = await captureCacheRoute(
+      providerIdSchema.parse("openrouter"),
+      "anthropic/claude-sonnet-5",
+      header === undefined ? {} : { replay: header },
+    );
+    await installCacheRoute(page, captured);
+    await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+      width: 870,
+    });
+    const tier = await openCacheTier(page);
+    await expect(tier.getByText(replayLine(false, setByConnection), { exact: false })).toBeVisible();
+    await expect(tier.getByText(replayLine(false, !setByConnection), { exact: false })).toHaveCount(0);
+  });
+}
 
 for (const width of [870, 486]) {
   test(`cache explanations retain their own prose typography and reading cap at ${width}`, async ({ page, mount }, testInfo) => {
-    await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", { replay: true });
+    await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", { replay: "true" });
     await installCacheRoute(page, captured);
     await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", { width });
     const tier = await openCacheTier(page);
