@@ -10,7 +10,6 @@ import type { Locator, Page } from "@playwright/test";
 import {
   CONNECTION_EDITOR_TIER_TITLES,
   ENDPOINT_QUIRKS_LABEL,
-  FACT_NAMES,
   FACT_RESET_VERB,
   factMaximumLabel,
   factOverrideName,
@@ -25,6 +24,7 @@ import {
   PROMPT_CACHE_RETENTION_INHERIT_LABEL,
   promptCacheRetentionName,
 } from "#client/features/credentials/lib/credentials-names.ts";
+import { SUMMARIZE_CONCURRENCY_NAME } from "#client/lib/endpoint-feature-leaves.ts";
 import type { ConnectionPromptCacheStory } from "./_prompt-cache-stories.tsx";
 
 /** The connection label the cache tier names its switches after. */
@@ -170,21 +170,21 @@ test("native implicit caching explains provider ownership without invented contr
   await expect(page.getByText(ENDPOINT_QUIRKS_LABEL, { exact: true })).toBeVisible();
   const concurrency = page.locator('[data-fact="features.concurrency.summarize"]');
   await expect(concurrency.getByText(String(foldFeatures(builtinProvider("google")?.features).concurrency?.summarize), { exact: true })).toBeVisible();
-  await concurrency.getByRole("button", { name: factOverrideName(FACT_NAMES.summarizeConcurrency), exact: true }).click();
-  const limit = concurrency.getByRole("textbox", { name: factYourValueName(FACT_NAMES.summarizeConcurrency), exact: true });
+  await concurrency.getByRole("button", { name: factOverrideName(SUMMARIZE_CONCURRENCY_NAME), exact: true }).click();
+  const limit = concurrency.getByRole("textbox", { name: factYourValueName(SUMMARIZE_CONCURRENCY_NAME), exact: true });
   await limit.fill(String(SUMMARIZE_CONCURRENCY_MAX + 1));
   await expect(concurrency.getByRole("alert")).toHaveText(factMaximumLabel(String(SUMMARIZE_CONCURRENCY_MAX)));
-  await expect(concurrency.getByRole("button", { name: factSaveName(FACT_NAMES.summarizeConcurrency), exact: true })).toBeDisabled();
+  await expect(concurrency.getByRole("button", { name: factSaveName(SUMMARIZE_CONCURRENCY_NAME), exact: true })).toBeDisabled();
   await limit.fill(String(SUMMARIZE_CONCURRENCY_MAX));
   await expect(concurrency.getByRole("alert")).toHaveCount(0);
-  await expect(concurrency.getByRole("button", { name: factSaveName(FACT_NAMES.summarizeConcurrency), exact: true })).toBeEnabled();
-  await concurrency.getByRole("button", { name: factSaveName(FACT_NAMES.summarizeConcurrency), exact: true }).click();
+  await expect(concurrency.getByRole("button", { name: factSaveName(SUMMARIZE_CONCURRENCY_NAME), exact: true })).toBeEnabled();
+  await concurrency.getByRole("button", { name: factSaveName(SUMMARIZE_CONCURRENCY_NAME), exact: true }).click();
   await expect(concurrency).toBeFocused();
-  await expect(concurrency.getByRole("button", { name: factResetName(FACT_NAMES.summarizeConcurrency), exact: true })).toBeVisible();
-  await concurrency.getByRole("button", { name: factResetName(FACT_NAMES.summarizeConcurrency), exact: true }).click();
+  await expect(concurrency.getByRole("button", { name: factResetName(SUMMARIZE_CONCURRENCY_NAME), exact: true })).toBeVisible();
+  await concurrency.getByRole("button", { name: factResetName(SUMMARIZE_CONCURRENCY_NAME), exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: FACT_RESET_VERB, exact: true }).click();
   await expect(concurrency).toBeFocused();
-  await expect(concurrency.getByRole("button", { name: factOverrideName(FACT_NAMES.summarizeConcurrency), exact: true })).toBeVisible();
+  await expect(concurrency.getByRole("button", { name: factOverrideName(SUMMARIZE_CONCURRENCY_NAME), exact: true })).toBeVisible();
   expect(captured.physicalRequests.length).toBeGreaterThan(0);
 });
 

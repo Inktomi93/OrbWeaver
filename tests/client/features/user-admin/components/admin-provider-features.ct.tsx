@@ -9,13 +9,13 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { makeProviderRow, nonEmpty } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
+import { FEATURE_LEAVES } from "#client/features/user-admin/lib/admin-provider-features.ts";
 import {
   ADMIN_EDIT_PROVIDER_NAME,
   ADMIN_PROVIDER_QUIRKS_NAME,
   adminProviderActionsName,
   adminProviderSubmitLabel,
 } from "#client/features/user-admin/lib/user-admin-names.ts";
-import { ENDPOINT_FEATURE_LABELS } from "#client/lib/provider-labels.ts";
 import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
 
 const STORY = "tests/client/features/user-admin/components/_admin-providers-stories/AdminProvidersStory";
@@ -46,8 +46,17 @@ async function openEdit(page: Page): Promise<Locator> {
 }
 
 const save = (dialog: Locator): Locator => dialog.getByRole("button", { name: adminProviderSubmitLabel("edit", false), exact: true });
-const rerankField = (dialog: Locator): Locator => dialog.getByRole("textbox", { name: ENDPOINT_FEATURE_LABELS.rerankPath, exact: true });
-const prefillField = (dialog: Locator): Locator => dialog.getByRole("combobox", { name: ENDPOINT_FEATURE_LABELS.prefill, exact: true });
+/** The label the dialog gives a quirk's field, read off the leaf the dialog renders it from. */
+function labelOf(id: string): string {
+  const leaf = FEATURE_LEAVES.find((entry) => entry.id === id);
+  if (leaf === undefined) {
+    throw new Error(`the quirk table has no leaf ${id}`);
+  }
+  return leaf.label;
+}
+
+const rerankField = (dialog: Locator): Locator => dialog.getByRole("textbox", { name: labelOf("rerankPath"), exact: true });
+const prefillField = (dialog: Locator): Locator => dialog.getByRole("combobox", { name: labelOf("prefill"), exact: true });
 
 test("a quirk set in the dialog is stored by the update verb and seeds the dialog on the next edit", async ({ page, mount }) => {
   await using root = await createServerHarness({ startJobs: false });
@@ -89,7 +98,7 @@ test("a declared path that names a host is refused on its own field and stores n
   await save(dialog).click();
 
   await expect(rerankField(dialog)).toHaveAttribute("aria-invalid", "true");
-  await expect(dialog.getByRole("alert")).toContainText(ENDPOINT_FEATURE_LABELS.rerankPath);
+  await expect(dialog.getByRole("alert")).toContainText(labelOf("rerankPath"));
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toBeUndefined();
 
   await rerankField(dialog).fill(RERANK_PATH);

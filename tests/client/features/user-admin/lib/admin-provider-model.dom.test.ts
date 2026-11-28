@@ -54,6 +54,14 @@ test("a stated quirk reaches the row, an edit patch carries the quirks only when
   expect(tooMany).toMatchObject({ ok: false, problems: [{ field: null, leafId: "concurrency-summarize" }] });
 });
 
+test("the provider row's own quirks, which no connection editor offers, reach the row", () => {
+  const draft = adminProviderDraft({
+    ...HOSTED,
+    featureDrafts: { ...HOSTED.featureDrafts, structuredMode: "gbnf", "samplerAliases-topK": "top_k, topk", antislop: "true" },
+  });
+  expect(draft).toMatchObject({ ok: true, row: { features: { structuredMode: "gbnf", samplerAliases: { topK: ["top_k", "topk"] }, antislop: true } } });
+});
+
 test("a task picked under another wire is dropped from the row, not refused", () => {
   const draft = adminProviderDraft({ ...HOSTED, wire: "anthropic-messages", apis: ["anthropic-messages"], serves: ["chat", "embed"] });
   expect(draft).toMatchObject({ ok: true, row: { serves: ["chat"] } });

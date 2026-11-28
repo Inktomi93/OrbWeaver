@@ -10,14 +10,8 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import {
-  ANTISLOP_NEEDS,
-  CONNECTION_EDITOR_TIER_TITLES,
-  factOverrideName,
-  factSaveName,
-  factYourValueName,
-  SAMPLER_ENVELOPE_NEEDS,
-} from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_EDITOR_TIER_TITLES, factOverrideName, factSaveName, factYourValueName } from "#client/features/credentials/lib/credentials-names.ts";
+import { ANTISLOP_NEEDS, SAMPLER_ENVELOPE_NEEDS } from "#client/lib/endpoint-feature-leaves.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";

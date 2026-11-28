@@ -156,7 +156,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
       <Stack key={entry.id} gap="field">
         <form.AppField name={`featureDrafts.${entry.id}`} listeners={{ onChange: (): void => clearQuirk(entry.id) }}>
           {(field): ReactElement =>
-            entry.control.kind === "enum" || entry.control.kind === "boolean" ? (
+            entry.control.kind === "enum" || entry.control.kind === "boolean" || entry.control.kind === "switch" ? (
               <field.SelectField label={entry.label} items={featureChoiceItems(entry.control)} />
             ) : (
               <field.TextField

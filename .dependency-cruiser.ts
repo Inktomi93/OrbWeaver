@@ -750,6 +750,10 @@ const TEST_CONSTANT_HOMES = {
     "userEnabledFieldName and adminSaveName: the per-account enabled switch and the admin override row Save names",
   "packages/client/src/features/user-admin/lib/admin-provider-model.ts":
     "ADMIN_PROVIDER_DEFAULTS and adminProviderDraft: the provider form's seed and its refusals, which the draft suite drives field by field",
+  "packages/client/src/lib/endpoint-feature-leaves.ts":
+    "ANTISLOP_NEEDS, SAMPLER_ENVELOPE_NEEDS and SUMMARIZE_CONCURRENCY_NAME: the own-server switch lines and the utility-calls fact name the connection editor suites locate rows by",
+  "packages/client/src/features/user-admin/lib/admin-provider-features.ts":
+    "FEATURE_LEAVES: the quirk leaves the Admin provider dialog edits, whose labels its suite locates each field by",
   "packages/client/src/lib/provider-labels.ts":
     "PROVIDER_AUTH_LABELS and its siblings: the plain names of a provider row's sign-in, wire, dialect, model list, chat APIs and tasks, which the Admin provider dialog and Connections picker print",
   "packages/client/src/features/user-admin/lib/system-tuning-nav.ts": "SYSTEM_TUNING_SUBCATEGORY: the System tuning section label its admin Save names",
