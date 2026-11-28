@@ -23,11 +23,11 @@ import type {
   WorkItem,
   WrittenPaths,
 } from "../contract/types.ts";
-import { DOC_TOOL_TREES } from "../contract/vocab.ts";
+import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DOC_TOOL_TREES } from "../contract/vocab.ts";
 import { sectionsOf, splitDocument, structuralHeadings, withFields, withSectionText } from "../lib/frontmatter-write.ts";
 import { allItems } from "../lib/generated.ts";
 import { DESIGN_FILE } from "../lib/indexes.ts";
-import { applyPatch, isItemPath, itemEditCommand, nextItemId, parseItemBatch, workCommitMessage } from "../lib/items.ts";
+import { applyPatch, challengeRankCommand, isItemPath, itemEditCommand, nextItemId, parseItemBatch, workCommitMessage } from "../lib/items.ts";
 import { basenameOf, folderOf, numberedName, parseNumberedName, referencePatterns, slugify } from "../lib/names.ts";
 import { ITEM_SECTIONS, itemTemplate, templateItemFlags, unwrittenItemFlags } from "../lib/templates.ts";
 import { introducedDocProblems, pendingDocProblems } from "./check.ts";
@@ -162,7 +162,7 @@ function planExists(slug: string, repoRoot: string): boolean {
 }
 
 /** The refusals an input earns before it has a path: an unknown plan, an empty title, two states, an
- *  authored section left blank or at its prompt. */
+ *  authored section left blank or at its prompt, no challenge rank. */
 function inputProblems(input: NewItemInput, repoRoot: string): readonly string[] {
   const problems: string[] = [];
   if (input.plan !== null && !planExists(input.plan, repoRoot)) {
@@ -176,6 +176,11 @@ function inputProblems(input: NewItemInput, repoRoot: string): readonly string[]
   }
   for (const flag of unwrittenItemFlags(input.content)) {
     problems.push(`"${input.title}": --${flag} (key \`${flag}\` in an --from file) needs real text, not a blank or the template prompt`);
+  }
+  if (input.challenge === null) {
+    problems.push(
+      `"${input.title}": no challenge rank — rate it by ${CHALLENGE_RUBRIC}, then pass --challenge ${CHALLENGE_RANKS.join("|")} (key \`challenge\` in an --from file)`,
+    );
   }
   return problems;
 }
@@ -192,7 +197,7 @@ function itemSource(input: NewItemInput, date: string): string {
   const fields: Record<string, string> = { kind: input.kind, status: mintedState(input), updated: date };
   for (const [key, value] of [
     ["priority", input.priority],
-    ["challenge", input.challenge ?? null],
+    ["challenge", input.challenge],
     ["area", input.area],
     ["plan", input.plan],
     ["lane", input.lane],
@@ -280,15 +285,19 @@ function itemEdit(item: WorkItem, patch: ItemPatch, repoRoot: string, date: stri
   return { from: item.path, doc: { path, source } };
 }
 
-/** An item with no written What, Why and Done when carries no work a lane could take, so `doing` and
- *  `--lane` refuse it; `open` and `blocked` stay available, which keeps the board writable. */
+/** An item with no written What, Why and Done when carries no work a lane could take, and neither does one
+ *  with no challenge rank, so `doing` and `--lane` refuse both; `open` and `blocked` stay available, which
+ *  keeps the board writable. The rank is read after the patch, so one `set` may rank and assign. */
 function laneRefusals(items: readonly WorkItem[], patch: ItemPatch, repoRoot: string): readonly string[] {
   if (patch.state !== "doing" && typeof patch.lane !== "string") {
     return [];
   }
   return items.flatMap((item) => {
     const unwritten = templateItemFlags(splitDocument(readDoc(item.path, repoRoot).source).body);
-    return unwritten.length === 0 ? [] : [`${String(item.id)}: still holds template text, so it cannot go to a lane — ${itemEditCommand(item.id, unwritten)}`];
+    const refusals =
+      unwritten.length === 0 ? [] : [`${String(item.id)}: still holds template text, so it cannot go to a lane — ${itemEditCommand(item.id, unwritten)}`];
+    const rank = patch.challenge === undefined ? item.challenge : patch.challenge;
+    return rank === null ? [...refusals, `${String(item.id)}: has no challenge rank, so it cannot go to a lane — ${challengeRankCommand(item.id)}`] : refusals;
   });
 }
 

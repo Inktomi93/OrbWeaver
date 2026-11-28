@@ -102,7 +102,8 @@ export type SectionContent<F extends string> = { readonly [K in F]?: string };
 /** The text an item is minted with: every authored section, so a mint cannot leave one to its prompt. */
 export type ItemContent = { readonly [K in ItemSectionFlag]: string };
 
-/** One item to mint. `lane` makes it `doing`, `blocked` makes it `blocked`, neither leaves it `open`. */
+/** One item to mint. `lane` makes it `doing`, `blocked` makes it `blocked`, neither leaves it `open`. A
+ *  `null` challenge is what a missing `--challenge` parses to; the mint refuses it. */
 export interface NewItemInput {
   readonly title: string;
   readonly kind: ItemKind;
@@ -111,7 +112,7 @@ export interface NewItemInput {
   readonly plan: string | null;
   readonly lane: string | null;
   readonly blocked?: string | null;
-  readonly challenge?: ChallengeRank | null;
+  readonly challenge: ChallengeRank | null;
   readonly content: ItemContent;
 }
 
