@@ -77,18 +77,9 @@ const diskSource =
     readFileSync(join(root, rel), "utf8");
 
 /** Which repository-relative files a run covers. */
-export type CoverageScope = (rel: string) => boolean;
+type CoverageScope = (rel: string) => boolean;
 
 const WHOLE_TREE: CoverageScope = () => true;
-
-/**
- * The scope of `--files=<prefix>`: every file whose repository-relative path starts with `prefix`, the whole tree for
- * null, as the graph verbs read the same flag.
- */
-export const underFilesPrefix =
-  (prefix: string | null): CoverageScope =>
-  (rel): boolean =>
-    prefix === null || rel.startsWith(prefix);
 
 /** What {@link mergeCoverage} reads besides its inputs; each defaults to the files under `root`, the whole tree. */
 export interface MergeOptions {

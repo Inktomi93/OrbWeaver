@@ -494,21 +494,24 @@ const REVISITED = DROPPED;
 /** The count a graph build adds for each chase the depth bound stopped. */
 export const CHASE_STOPPED = "send chases stopped by the depth bound";
 
-// Whether a call's callee is the in-tree dotted-path reader {@link NESTED_READS} names, by its declaration.
-function* readsNested(world: NativeWorld, call: Invocation): APIRequestGenerator<boolean> {
+// Whether a call's callee is an in-tree path reader {@link NESTED_READS} names, by its declaration, that reads argument
+// `index`.
+function* readsNested(world: NativeWorld, call: Invocation, index: number): APIRequestGenerator<boolean> {
   const { name } = calleeOf(call);
   const symbol = name === null ? undefined : yield* resolvedSymbol(world, name);
-  return (symbol?.declarations ?? []).some((handle) => NESTED_READS.some((reader) => reader.name === symbol?.name && world.fileOf(handle) === reader.file));
+  return (symbol?.declarations ?? []).some((handle) =>
+    NESTED_READS.some((reader) => reader.argument === index && reader.name === symbol?.name && world.fileOf(handle) === reader.file),
+  );
 }
 
-// What a call does with a value its callee alone decides: a serialization's destination or whole read, a dotted-path
-// reader's whole read of its first argument, a named construction or response; null for any other call.
+// What a call does with a value its callee alone decides: a serialization's destination or whole read, a path reader's
+// whole read of the argument it reads, a named construction or response; null for any other call.
 function* namedChase(world: NativeWorld, call: Invocation, index: number): APIRequestGenerator<Chase | null> {
   if (isCallExpression(call) && (yield* callsPlatform(world, call.expression, JSON_INTERFACE, STRINGIFY))) {
     const serialized = yield* serializedBy(world, call, 0);
     return serialized.whole ? READ_WHOLE : { ...sentChase([{ destination: serialized.destination, receiver: null }]), stopped: serialized.stopped };
   }
-  if (index === 0 && (yield* readsNested(world, call))) {
+  if (yield* readsNested(world, call, index)) {
     return READ_WHOLE;
   }
   const named = yield* namedDestination(world, call);

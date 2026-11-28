@@ -213,6 +213,8 @@ The embed and imageEmbed surfaces carry model and dimensions through to storage.
 
 Local-light executes model calls in its worker thread. Its host scheduler prioritizes `inputType: "query"` text embeddings between bounded indexing batches. An active native call finishes before the next call starts. Model loading and active inference still contribute to query latency. The scheduler preserves the shared request vocabulary and embedding space.
 
+12. **A plugin provider's metadata is stored whole and stays unread by key.** The plugin member of the `variantProviderMetadataSchema` union (`packages/contracts/src/chat/messages.ts`) keeps the provider's own bag under `raw` (`packages/inference/src/backends/wire/provider-metadata.ts` `pluginArm`). No host code reads a key of it, and it stays on the variant so a later reader can parse what the turn recorded.
+
 ## 11. Invariants (each names its enforcer)
 
 1. **A domain calls the runtime front door, never a backend.** No per-wire dispatch case in any domain. *(resolve-time: `packages/inference/package.json` exports exactly `"."`, so a deep import fails `tsc` TS2307 — plus the `inference-cake` dep-cruiser rule.)*

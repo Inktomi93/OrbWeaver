@@ -4,11 +4,13 @@
 import { relative } from "node:path";
 import { expect, plantedTsconfig, plantLink, test } from "@orb/testkit/tooling";
 import { NESTED_READS } from "../../../tooling/src/unwired/boundaries.ts";
-import { NativeWorld, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import { MEMBER_BUCKETS, NativeWorld, scanGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, HONO_CONTEXT, JSX_NAMESPACE, LIB, labelsIn, libraryModule, NODE_TYPES, WORLD } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/sends.ts`;
 const JSX_FILE = `${GRAPH_SOURCE}/card.tsx`;
+const MESSAGES = `${GRAPH_SOURCE}/messages.ts`;
+const STAND_IN = `${GRAPH_SOURCE}/stand-in.ts`;
 const source = (lines: readonly string[]): Record<string, string> => ({ [FILE]: lines.join("\n") });
 
 test("an object literal handed to an opaque parameter sends the list it holds; into a typed slot it only pairs", { timeout: 120_000 }, async ({
@@ -431,6 +433,104 @@ test("a dotted-path read and a compared serialization read a value's members; a 
     "http",
     "error",
   ]);
+});
+
+// A rule evaluator takes its bindings at its second argument and the rule text names the path, so a value bound there
+// is read at any depth, through a helper's returned literal and a spread too. A same-named evaluator elsewhere reads
+// nothing, so its value stays sent.
+const CEL_READER = NESTED_READS.find(({ argument }) => argument === 1) ?? { file: "", name: "", argument: 1 };
+const CEL_IMPORT = relative(GRAPH_SOURCE, CEL_READER.file);
+
+test("a value bound for a rule evaluator is read at any depth; a same-named function elsewhere reads nothing", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(plantedTree, {
+    [CEL_READER.file]: `export function ${CEL_READER.name}(program: string, bindings: Record<string, unknown>): unknown { return [program, bindings]; }`,
+    [`${GRAPH_SOURCE}/near.ts`]: `export const ${CEL_READER.name} = (program: string, bindings: Record<string, unknown>): unknown => [program, bindings];`,
+    ...source([
+      `import { ${CEL_READER.name} as evaluate } from "${CEL_IMPORT}";`,
+      `import { ${CEL_READER.name} as nearEvaluate } from "./near.ts";`,
+      "export interface Room { readonly messageCount: number; readonly deep: { readonly leaf: string } }",
+      "export interface Fact { readonly kind: string }",
+      "export interface Env { readonly chat: Room; readonly event: Fact | undefined }",
+      "export interface Stray { readonly kept: string }",
+      "const bindingsOf = (env: Env): Record<string, unknown> => {",
+      "  const base = { chat: env.chat };",
+      "  return env.event === undefined ? base : { ...base, event: env.event };",
+      "};",
+      "declare const env: Env;",
+      "declare const stray: Stray;",
+      'export const verdict = evaluate("chat.messageCount > 0", bindingsOf(env));',
+      'export const near = nearEvaluate("stray.kept", { stray });',
+    ]),
+  });
+  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Stray.kept"]);
+});
+
+// A local type the platform's global object is asserted to stands in for the platform's own declaration: the browser
+// supplies the value and reads what the product writes and passes into it, at any depth and through call returns. The
+// same shape asserted from a value of ours is judged by its own reads.
+test("a type the platform global is asserted to is the platform's, read at any depth; a local value's twin is judged", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Anim { readonly animationName: string }",
+      "export interface Anchor { href: string; download: string; click: () => void; readonly getAnimations: () => readonly Anim[] }",
+      'export interface Globals { readonly document?: { readonly createElement: (tag: "a") => Anchor } }',
+      "export interface Watch { readonly observe: (target: unknown, options: { readonly subtree: boolean }) => void }",
+      "export type WatchCtor = new (callback: () => void) => Watch;",
+      "export interface Twin { href: string; unread: string }",
+      "declare const local: unknown;",
+      "export const save = (href: string): void => {",
+      "  const doc = (globalThis as Globals).document;",
+      '  const a = doc?.createElement("a");',
+      '  if (a !== undefined) { a.href = href; a.download = "f.json"; a.click(); void a.getAnimations().map((anim) => anim.animationName); }',
+      '  const Ctor = Reflect.get(globalThis, "MutationObserver") as WatchCtor;',
+      "  new Ctor(() => undefined).observe(doc, { subtree: true });",
+      "  const twin = local as unknown as Twin;",
+      "  twin.href = href;",
+      "};",
+    ]),
+  );
+  expect({
+    written: labelsIn(scan, "member-write-only", FILE),
+    readOnly: labelsIn(scan, "member-read-only", FILE),
+    untouched: labelsIn(scan, "member-untouched", FILE),
+  }).toEqual({ written: ["Twin.href"], readOnly: [], untouched: ["Twin.unread"] });
+});
+
+// A stand-in's signature that names a product type declared in another file hands the platform only that value: the
+// type stays judged by its own roles, so `Msg.onlyWritten`, which nothing reads, stays write-only. A stand-in type the
+// assertion names from another file is the platform's: it reads `View.media`, which the product writes, and nothing
+// stays untouched but `View.spare`.
+test("a product type a stand-in's signature names elsewhere is judged by its own roles", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [MESSAGES]: [
+      "export interface Msg { readonly a: string; readonly onlyWritten: string }",
+      "export const keep = (msg: Msg): string => msg.a;",
+      'export const made = keep({ a: "a", onlyWritten: "w" });',
+    ].join("\n"),
+    [STAND_IN]: "export interface View { readonly matches: boolean; media: string; readonly spare: string }",
+    ...source([
+      'import type { Msg } from "./messages.ts";',
+      'import type { View } from "./stand-in.ts";',
+      "export interface Port { readonly post: (msg: Msg) => void }",
+      "export const send = (msg: Msg): void => {",
+      "  (globalThis as unknown as { readonly port: Port }).port.post(msg);",
+      "};",
+      "export const dark = (): boolean => {",
+      '  const view = (globalThis as { readonly matchMedia?: (query: string) => View }).matchMedia?.("x");',
+      '  if (view !== undefined) { view.media = "print"; }',
+      "  return view?.matches === true;",
+      "};",
+    ]),
+  });
+  expect({
+    messages: labelsIn(scan, "member-write-only", MESSAGES),
+    view: MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, STAND_IN).map((label) => `${bucket} ${label}`)),
+  }).toEqual({ messages: ["Msg.onlyWritten"], view: ["member-untouched View.spare"] });
 });
 
 // A typed value handed into a string-indexed type is read back by a literal key through that type in the same file:

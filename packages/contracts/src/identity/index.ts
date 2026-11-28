@@ -25,26 +25,22 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const userRoleSchema = z.enum(USER_ROLES) satisfies z.ZodType<UserRole>;
 
 // Principal-KIND axis. A tuple, never an `isAgent` boolean, so another flavor is a member here rather
-// than an `if`-branch at every reader; the agent-principal design set (docs/work/0048) is where such a
-// member would come from.
+// than an `if`-branch at every reader; D60's agent principal is where such a member comes from.
 export const USER_KINDS = ["human"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
-const userKindSchema = z.enum(USER_KINDS) satisfies z.ZodType<UserKind>;
 
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
 export const handleSchema = brandedId("Handle");
 export const externalIdSchema = brandedId("ExternalId");
 export const userIdSchema = brandedId("UserId");
 
-/** Never carries passwordHash or any secret column. ownerHandle names an agent's owner — null for humans. */
+/** Never carries passwordHash or any secret column. */
 export interface AdminUserView {
   readonly id: UserId;
   readonly handle: Handle;
   readonly externalId: ExternalId | null;
   readonly role: UserRole;
   readonly enabled: boolean;
-  readonly kind: UserKind;
-  readonly ownerHandle: Handle | null;
   readonly createdAt: number;
 }
 
@@ -55,8 +51,6 @@ export const adminUserViewSchema = z.strictObject({
   externalId: brandedId("ExternalId").nullable(),
   role: userRoleSchema,
   enabled: z.boolean(),
-  kind: userKindSchema,
-  ownerHandle: brandedId("Handle").nullable(),
   createdAt: z.number(),
 }) satisfies z.ZodType<AdminUserView>;
 

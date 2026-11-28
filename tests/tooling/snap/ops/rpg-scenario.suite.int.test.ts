@@ -65,7 +65,7 @@ function fixtureHtml(mode: FixtureMode): string {
       snap(){return {ready:true,game:activeChat};},
       shell(){return {section:"Chats",panels:[{side:"list",mode:"docked",available:true},{side:"context",mode:"docked",available:true}],chatOpen:activeChat !== null};},
       consoleErrors(){return {records:[],dropped:0,cap:128};},
-      seed:{async game(args){if(config.seedFailure) throw new Error("planted seed failure"); if(args.profile !== "d20") throw new Error("expected d20"); return {chatId:"chat_rpg_fixture"};}},
+      seed:{async game(args){if(config.seedFailure) throw new Error("planted seed failure"); if(args.ruleset !== "d20") throw new Error("expected d20"); return {chatId:"chat_rpg_fixture"};}},
       nav:{
         capabilities(){return {sections:["chats"],modalSlots:[],configGroups:[],contextTabs:allTabs,contextTabNames:allTabs.map((id)=>({id,label:labels[id]})),contextTabsPublished:true,chatPositions:["first","latest","current"]};},
         async openChat(chatId){if(config.navRefusal) return {ok:false,reason:"planted nav refusal"}; activeChat=chatId; return {ok:true};},

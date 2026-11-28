@@ -25,7 +25,6 @@ test("admin output captures retain native identities and clocks while excluding 
     handle: created.row.handle,
     role: "user",
     enabled: true,
-    ownerHandle: null,
     createdAt: root.clock.now(),
   });
   expect(created.row.passwordHash).not.toBeNull();

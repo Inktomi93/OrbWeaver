@@ -367,6 +367,55 @@ test("a member keyed by a declared unique symbol is a brand, judged by nothing",
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-sent-only Plain.note"]);
 });
 
+// The wiring handles (packages/db/src/client/wiring-capabilities.ts): a member keyed by a symbol its module creates and
+// never exports is one no other module can name. A `true` flag under such a key, or an optional member that only carries
+// a type parameter, makes the type nominal and holds no data, so it is a brand. A data member under a private key, and a
+// flag under an exported key, still report.
+test("a true flag or a type carrier keyed by a module-private symbol is a brand, judged by nothing", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      [RULES]: [
+        'const HANDLE = Symbol("handle");',
+        'const RESULT = Symbol("result");',
+        'const SECRET = Symbol("secret");',
+        'export const SHARED = Symbol("shared");',
+        "export interface Handle<T> { readonly [HANDLE]: true; readonly [RESULT]?: T; readonly [SECRET]: string; readonly [SHARED]: true }",
+        'export const make = <T>(): Handle<T> => Object.freeze({ [HANDLE]: true as const, [SECRET]: "s", [SHARED]: true as const });',
+        "export const sendAll = (handle: Handle<string>): string => JSON.stringify(handle);",
+      ].join("\n"),
+    }),
+  );
+  const scan = await scanGraph(root, quiet);
+  expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`)).toSorted()).toEqual([
+    "member-sent-only Handle.[SECRET]",
+    "member-sent-only Handle.[SHARED]",
+  ]);
+});
+
+// A symbol that leaves its file in any value position, a default export or an exported object's shorthand, can key a
+// member another module reads, so its member is data; the symbol held only as a key stays a brand.
+test("a member keyed by a symbol the file hands out as a value is judged as data", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      [RULES]: [
+        'const DEF = Symbol("def");',
+        'const HELD = Symbol("held");',
+        'const PRIVATE = Symbol("private");',
+        "export default DEF;",
+        "export const keys = { HELD };",
+        "export interface Box { readonly [DEF]: true; readonly [HELD]: true; readonly [PRIVATE]: true }",
+        "export const box = (): Box => Object.freeze({ [DEF]: true as const, [HELD]: true as const, [PRIVATE]: true as const });",
+        "export const sendAll = (value: Box): string => JSON.stringify(value);",
+      ].join("\n"),
+    }),
+  );
+  const scan = await scanGraph(root, quiet);
+  expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`)).toSorted()).toEqual([
+    "member-sent-only Box.[DEF]",
+    "member-sent-only Box.[HELD]",
+  ]);
+});
+
 // A type literal one branch of a conditional holds against an `unknown` branch is a requirement only a failing check
 // adds, as packages/kit/src/guards/index.ts `NamesEvery` spells a missing member: its members carry the compile-time
 // message, so nothing judges them. A conditional's data branch beside another data branch is judged.
