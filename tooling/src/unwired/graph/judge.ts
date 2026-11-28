@@ -13,8 +13,9 @@
 //   README line names it (field-sort.ts providerCite); with no such line it stays a judged row.
 // - A tRPC mutation's one-member output is the procedure's whole answer: its unread member is acknowledged, never judged.
 // - A member the product never reads and sends only to an observability sink (boundaries.ts OBSERVABILITY_SINKS: a log
-//   line, the observability home's declarations, the dev bridge) is observed by the operator, never judged. The sink is
-//   each send's resolved target, never the member's or the value's name.
+//   line, the observability home's declarations, the dev bridge) is observed by the operator, and needs no judging. The
+//   sink is each send's resolved target, never the member's or the value's name. The judged list outranks the observed
+//   split as the deliberate list does: an observed row an open item owns reports as judged.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
 //   whatever its bucket, and the sort never calls it dead (field-sort.ts).
 
@@ -432,16 +433,18 @@ export function judgeMembers(
     judged.filter(({ row, product }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(product)).map(({ row }) => row.key),
   );
   const { unwired, deliberate } = sortDeliberate(rows, rulings.deliberate);
+  // The judged list sees the observed rows, so an owner's entry on one still holds; the rest of them stay observed.
   const split = sortJudged(
-    unwired.filter(({ bucket, key }) => bucket !== VALIDATED && !acknowledgedKeys.has(key) && !observedKeys.has(key)),
+    unwired.filter(({ bucket, key }) => bucket !== VALIDATED && !acknowledgedKeys.has(key)),
     { root, judged: rulings.judged, scope },
   );
   return {
     ...split,
+    unwired: split.unwired.filter(({ key }) => !observedKeys.has(key)),
     deliberate,
     validated: unwired.filter(({ bucket }) => bucket === VALIDATED),
     acknowledged: unwired.filter(({ key }) => acknowledgedKeys.has(key)),
-    observed: unwired.filter(({ key }) => observedKeys.has(key)),
+    observed: split.unwired.filter(({ key }) => observedKeys.has(key)),
     received,
     literalStage: staged.stage,
   };
