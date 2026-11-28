@@ -8,6 +8,7 @@ import { Badge } from "@orb/ui/badge";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { MACRO_DIAGNOSTIC_SLOT } from "#lib";
 
 /** `undefined` ⇒ the assembly flagged nothing, and the section is omitted. */
 export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: readonly AssembleMacroDiagnostic[] | undefined }): ReactElement | null {
@@ -21,7 +22,7 @@ export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: 
           <Stack
             key={`${diagnostic.source}:${diagnostic.code}:${diagnostic.span.offset}:${diagnostic.message}`}
             gap="row"
-            data-slot="macro-diagnostic"
+            data-slot={MACRO_DIAGNOSTIC_SLOT}
             data-severity={diagnostic.severity}
           >
             <Row gap="block" justify="between" align="center">

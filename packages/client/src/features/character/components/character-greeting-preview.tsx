@@ -24,6 +24,7 @@ import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { useColorQuotedSpeech, usePromptMacroSuggestions } from "#data";
 import type { AppFormInstance } from "#forms/editor";
+import { macroFieldHelper } from "#forms/editor";
 import { DIALOG_VERBS, notify } from "#lib";
 import { useRovingChipFocus } from "../hooks/use-roving-chip-focus.ts";
 import type { CharacterCardFormValues } from "../lib/character-card-form-model.ts";
@@ -204,6 +205,7 @@ function GreetingBody({
               onChange={(next): void => field.handleChange(next)}
               onBlur={field.handleBlur}
               suggestions={suggestions}
+              helper={macroFieldHelper(field.state.value, suggestions)}
               rows={5}
               placeholder="The character's first message…"
             />

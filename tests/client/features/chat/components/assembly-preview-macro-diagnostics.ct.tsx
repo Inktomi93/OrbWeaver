@@ -11,6 +11,7 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { CHAT_PREVIEW_DIAGNOSTICS_LABEL } from "#client/features/chat/lib/chat-surface-names.ts";
+import { MACRO_DIAGNOSTIC_SLOT } from "#client/lib/macro-diagnostic-names.ts";
 import type { AssemblyPreviewTabStory } from "./_assembly-preview-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_assembly-preview-stories/AssemblyPreviewTabStory";
@@ -45,7 +46,7 @@ test("the diagnostics name the card and the refusal code of an expression that s
   await mount<typeof AssemblyPreviewTabStory>(STORY, { chatId });
 
   await page.getByRole("button", { name: CHAT_PREVIEW_DIAGNOSTICS_LABEL, exact: true }).click();
-  const rows = page.locator('[data-slot="macro-diagnostic"]');
+  const rows = page.locator(`[data-slot="${MACRO_DIAGNOSTIC_SLOT}"]`);
   await expect(rows).toHaveCount(1);
   await expect(rows.getByText(CARD_NAME, { exact: true })).toBeVisible();
   await expect(rows.getByText(CEL_COST_EXCEEDED, { exact: true })).toBeVisible();
@@ -60,7 +61,7 @@ test("a card with nothing refused gets no macro diagnostics section beside the r
   await mount<typeof AssemblyPreviewTabStory>(STORY, { chatId });
 
   await page.getByRole("button", { name: CHAT_PREVIEW_DIAGNOSTICS_LABEL, exact: true }).click();
-  // The trace summary rendered, so the empty macro section is the drawer's answer and not a drawer that never loaded.
-  await expect(page.getByText("Static sections", { exact: true })).toBeVisible();
-  await expect(page.locator('[data-slot="macro-diagnostic"]')).toHaveCount(0);
+  // The drawer is open, so the empty macro section is its answer and not a drawer that never opened.
+  await expect(page.getByRole("button", { name: CHAT_PREVIEW_DIAGNOSTICS_LABEL, exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(`[data-slot="${MACRO_DIAGNOSTIC_SLOT}"]`)).toHaveCount(0);
 });

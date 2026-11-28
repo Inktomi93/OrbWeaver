@@ -140,6 +140,9 @@ interface DerivedSuggestion {
 export type MacroPlane = {
   readonly source: MacroSourceRef;
   readonly defs: readonly UserMacroDef[];
+  /** Legacy spellings the turn still resolves to a macro of this plane. A field accepts them as known, and the
+   *  completion never offers them. */
+  readonly aliases?: readonly string[];
 } & (
   | {
       /** The plane this surface edits: the row says "This preset" and the browser offers no link to where the
@@ -216,13 +219,14 @@ export function pluginMacroPlanes(views: readonly PluginMacroView[]): readonly M
   if (cached !== undefined) {
     return cached;
   }
-  const byPlugin = new Map<string, { readonly plane: Pick<MacroPlane, "source" | "name">; readonly defs: UserMacroDef[] }>();
+  const byPlugin = new Map<string, { readonly plane: Pick<MacroPlane, "source" | "name">; readonly defs: UserMacroDef[]; readonly aliases: string[] }>();
   for (const view of views) {
-    const entry = byPlugin.get(view.pluginId) ?? { plane: { source: { kind: "plugin", id: view.pluginId }, name: view.pluginName }, defs: [] };
+    const entry = byPlugin.get(view.pluginId) ?? { plane: { source: { kind: "plugin", id: view.pluginId }, name: view.pluginName }, defs: [], aliases: [] };
     entry.defs.push({ name: view.name, description: view.description, args: [], body: "", inputs: [], strict: false });
+    entry.aliases.push(...view.aliases);
     byPlugin.set(view.pluginId, entry);
   }
-  const planes = [...byPlugin.values()].map(({ plane, defs }): MacroPlane => ({ ...plane, defs }));
+  const planes = [...byPlugin.values()].map(({ plane, defs, aliases }): MacroPlane => ({ ...plane, defs, aliases }));
   pluginPlanesCache.set(views, planes);
   return planes;
 }
@@ -268,6 +272,10 @@ export interface MacroCatalog {
   readonly rejected: readonly RejectedUserMacro[];
 }
 
+/** The legacy spellings a catalog's planes carry, keyed by its suggestions array: the identity a field holds. Declared
+ *  before `composeCatalog`, which the builtin catalog runs at module load. */
+const catalogAliases = new WeakMap<readonly object[], readonly string[]>();
+
 /** Compose a catalog the way a turn composes its registry: the default registry, then each plane in order. Kit
  *  refuses a name already taken, so plane order IS precedence. */
 function composeCatalog(planes: readonly MacroPlane[]): MacroCatalog {
@@ -283,7 +291,12 @@ function composeCatalog(planes: readonly MacroPlane[]): MacroCatalog {
     const plane = meta.source === undefined ? undefined : planeOf(meta.name);
     return plane === undefined ? { meta } : { meta, plane };
   });
-  return { suggestions: curate(macros), macros, rejected };
+  const suggestions = curate(macros);
+  catalogAliases.set(
+    suggestions,
+    planes.flatMap((plane) => plane.aliases ?? []),
+  );
+  return { suggestions, macros, rejected };
 }
 
 /** The builtin-only catalog. A module-level constant on purpose: `<MacroTextarea>` memoizes its fuzzy index by
@@ -327,7 +340,14 @@ const catalogCache = new WeakMap<readonly UserMacroDef[], Map<string, MacroCatal
 /** The planes' content, as the cache key. The context planes arrive off query views and fresh per render, so
  *  their bytes — not their array identity — are the honest key. */
 function compositionKey(authored: MacroPlane, context: readonly MacroPlane[]): string {
-  const plane = (p: MacroPlane): unknown => [p.source.kind, p.source.id, p.name, p.current === true, p.defs.map((def) => [def.name, def.description])];
+  const plane = (p: MacroPlane): unknown => [
+    p.source.kind,
+    p.source.id,
+    p.name,
+    p.current === true,
+    p.defs.map((def) => [def.name, def.description]),
+    p.aliases,
+  ];
   return JSON.stringify([authored.source.kind, authored.source.id, authored.name, authored.current === true, context.map(plane)]);
 }
 
@@ -374,7 +394,8 @@ function diagnosticRegistryFor(suggestions: readonly { readonly name: string }[]
     return known;
   }
   const registry = createDefaultRegistry();
-  for (const { name } of suggestions) {
+  const names = [...suggestions.map(({ name }) => name), ...(catalogAliases.get(suggestions) ?? [])];
+  for (const name of names) {
     const bare = name.split("::")[0] ?? name;
     if (registry.get(bare) === undefined) {
       registry.register(bare, () => "");
