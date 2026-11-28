@@ -749,22 +749,22 @@ export function createDefaultRegistry(): MacroRegistry {
   );
   registry.register(
     "appearance",
-    charField((ctx) => ctx.appearance, "appearance"),
+    charField((ctx) => ctx.appearance),
     recursiveChar,
   );
   registry.register(
     "backstory",
-    charField((ctx) => ctx.backstory, "backstory"),
+    charField((ctx) => ctx.backstory),
     recursiveChar,
   );
   registry.register(
     "example",
-    charField((ctx) => ctx.exampleMessages, "example"),
+    charField((ctx) => ctx.exampleMessages, "exampleMessages"),
     recursiveChar,
   );
   registry.register(
     "mesexamples",
-    charField((ctx) => ctx.exampleMessages, "example"),
+    charField((ctx) => ctx.exampleMessages, "exampleMessages"),
     recursiveChar,
   );
   registry.register(
@@ -774,7 +774,7 @@ export function createDefaultRegistry(): MacroRegistry {
   );
   registry.register(
     "charposthistory",
-    charField((ctx) => ctx.charPostHistory, "postHistory"),
+    charField((ctx) => ctx.charPostHistory, "postHistoryInstructions"),
     recursiveChar,
   );
   // {{original}} — the preset-level Main Prompt / Jailbreak the character marker wraps.
@@ -785,7 +785,7 @@ export function createDefaultRegistry(): MacroRegistry {
   );
   registry.register(
     "charfirstmessage",
-    charField((ctx) => ctx.firstMessage, "firstMessage"),
+    charField((ctx) => ctx.firstMessage),
     recursiveChar,
   );
 

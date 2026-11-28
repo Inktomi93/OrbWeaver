@@ -28,6 +28,7 @@ export { cacheTokensLabel } from "./cache-tokens-label.ts";
 export { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportPartialLine, cardImportRefusalLine } from "./card-import-copy.ts";
 export type { ScreenTitle } from "./census-title.ts";
 export { censusSuffix, censusTitle } from "./census-title.ts";
+export { CHARACTER_FACET_LABELS } from "./character-facet-labels.ts";
 export {
   BLANK_CHAT_NAME,
   CHARACTER_NEW_CHAT_NAME,
@@ -259,7 +260,6 @@ export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
 export {} from "./log-clock.ts";
 export {
-  MACRO_CARD_FIELD_LABELS,
   MACRO_DIAGNOSTIC_SLOT,
   MACRO_SEVERITY_WORDS,
   macroDiagnosticLabel,

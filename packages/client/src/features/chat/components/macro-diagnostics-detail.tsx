@@ -8,7 +8,7 @@ import { Badge } from "@orb/ui/badge";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { MACRO_CARD_FIELD_LABELS, MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroDiagnosticLabel, macroDiagnosticLine } from "#lib";
+import { CHARACTER_FACET_LABELS, MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroDiagnosticLabel, macroDiagnosticLine } from "#lib";
 
 /** `undefined` ⇒ the assembly flagged nothing, and the section is omitted. */
 export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: readonly AssembleMacroDiagnostic[] | undefined }): ReactElement | null {
@@ -28,7 +28,7 @@ export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: 
             <Row gap="block" justify="between" align="center">
               {/* The text that carried it: the card, and which of its fields when the engine knows. */}
               <Text voice="datum">
-                {diagnostic.field === undefined ? diagnostic.source : `${diagnostic.source} · ${MACRO_CARD_FIELD_LABELS[diagnostic.field]}`}
+                {diagnostic.field === undefined ? diagnostic.source : `${diagnostic.source} · ${CHARACTER_FACET_LABELS[diagnostic.field]}`}
               </Text>
               {/* An outline, not a solid fill: the kind is a label on the row, and the severity is said in words below. */}
               <Badge tone={diagnostic.severity === "error" ? "destructive" : "warning"} variant="outline" size="sm">

@@ -13,12 +13,12 @@ import { noticeToast, routeAuthConfig, routeToServer, routeTrpc, SECTION_PROCEDU
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import {
-  CHARACTER_FACET_LABELS,
   CHARACTER_OPEN_RESTORED_BOOK_NAME,
   CHARACTER_RESTORE_BOOK_NAME,
   characterBookRestoredEntries,
   characterBookRestoredTitle,
 } from "#client/features/character/lib/character-names.ts";
+import { CHARACTER_FACET_LABELS } from "#client/lib/character-facet-labels.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 
 const STORY = "tests/support/browser/ct-shell-reads-stories/ShellAmbientStory";

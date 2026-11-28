@@ -625,6 +625,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/forms/entity-form-base.ts": "DEFAULT_DEBOUNCE_MS: the autosave debounce a held-window case waits past to see a second write",
   "packages/client/src/features/character/lib/character-names.ts":
     "CHARACTER_SEARCH_NAME and its siblings: the accessible names the Characters library, editor and dialogs print",
+  "packages/client/src/lib/character-facet-labels.ts":
+    "CHARACTER_FACET_LABELS: the names of a card's text fields, which the editor's facet rows and a macro diagnostic's field name both print",
   "packages/client/src/features/character/lib/character-refusal-notice.ts":
     "characterRefusalCopy: the copy a coded character refusal raises, which a notice case reads its expected toast from",
   "packages/client/src/features/chat/lib/warning-notice.ts":
