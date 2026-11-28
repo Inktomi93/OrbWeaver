@@ -1,4 +1,4 @@
-import type { CelBindings, CelMeter } from "#cel";
+import type { CelBindings, CelEvalErrorCode, CelMeter } from "#cel";
 import type { ChatId, PluginId, PresetId } from "#ids";
 import type { RandomSource } from "./prng.ts";
 
@@ -30,15 +30,32 @@ export interface ArgDelivery {
   readonly block: boolean;
 }
 
+export const MACRO_DIAGNOSTIC_SEVERITIES = ["error", "warning"] as const;
+
+export const MACRO_DIAGNOSTIC_CODES = [
+  "unknown-macro",
+  "bad-arity",
+  "bad-arg-type",
+  "unclosed-block",
+  "budget-exceeded",
+  "expr-error",
+  "non-integer-var",
+] as const;
+
 /** A single macro-DX diagnostic — an arg-validation / parse / expr failure carrying the source span of
  *  the offending macro call so editors render it inline and assembly threads it into `AssembleTrace`.
  *  Lives here (not metadata.ts) because MacroContext's diagnostics sink references it and only
- *  needs MacroSpan — keeping the metadata.ts → types.ts import one-directional. */
+ *  needs MacroSpan — keeping the metadata.ts → types.ts import one-directional.
+ *
+ *  `refusal` is the CEL evaluator's own code on an `expr-error` that came from a refused evaluation (a spent cost
+ *  meter or deadline, an invalid pattern). It is a closed vocabulary a log can carry, where `message` can quote
+ *  the expression. Absent on a CEL parse error and on every other code. */
 export interface MacroDiagnostic {
-  readonly severity: "error" | "warning";
-  readonly code: "unknown-macro" | "bad-arity" | "bad-arg-type" | "unclosed-block" | "budget-exceeded" | "expr-error" | "non-integer-var";
+  readonly severity: (typeof MACRO_DIAGNOSTIC_SEVERITIES)[number];
+  readonly code: (typeof MACRO_DIAGNOSTIC_CODES)[number];
   readonly message: string;
   readonly span: MacroSpan;
+  readonly refusal?: CelEvalErrorCode;
 }
 
 // ── macro-DX vocabulary ──────────────────────────────────────────────────────────────────────────

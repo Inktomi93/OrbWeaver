@@ -193,14 +193,16 @@ function collectRootIdentifiers(node: unknown, out: string[]): void {
   collectRootIdentifiers(args, out);
 }
 
-// Why an evaluation failed: a runtime fault in the program, or a spent meter.
-type CelEvalErrorCode = "cel_eval_failed" | "cel_cost_exceeded";
+/** Why an evaluation failed: a runtime fault in the program, or a spent meter. */
+export const CEL_EVAL_ERROR_CODES = ["cel_eval_failed", "cel_cost_exceeded"] as const;
+export type CelEvalErrorCode = (typeof CEL_EVAL_ERROR_CODES)[number];
 
 /** Thrown by {@link evalCel} on a RUNTIME failure (missing field without `has()`, type mismatch, a spent
  *  {@link CelMeter}). The automation posture: the caller catches this and SKIPS the rule / renders `""` — the turn
  *  is never affected. A kit-local error so `@marcbachmann/cel-js`'s EvaluationError never leaks to catch sites. */
 export class CelEvalError extends DomainOperationError {
   override readonly name = "CelEvalError";
+  declare readonly code: CelEvalErrorCode;
   constructor(message: string, options?: { readonly cause?: unknown; readonly code?: CelEvalErrorCode }) {
     super(options?.code ?? "cel_eval_failed", message);
     if (options?.cause !== undefined) {

@@ -8,8 +8,8 @@
 // refactor. Until one is ruled, luxon stays HERE and nowhere else — and the five fixed-format clock
 // macros stay on it too, because a half-port would put two time libraries in one file for no dep saved.
 import { DateTime } from "luxon";
-import type { CelValue } from "#cel";
-import { evalCel, isCelParseError, parseCel } from "#cel";
+import type { CelEvalErrorCode, CelValue } from "#cel";
+import { CelEvalError, evalCel, isCelParseError, parseCel } from "#cel";
 import { diceNotationInBounds, parseDiceNotation, rollDiceNotation } from "#dice";
 import { readOwnKey, writeOwnKey } from "#objects";
 import { BUILTIN_MACRO_METADATA } from "./builtin-metadata.ts";
@@ -359,10 +359,11 @@ function coerceExprResult(value: CelValue): string {
 }
 
 // Push an expr-error diagnostic at the {{expr}} call's span (set by the evaluator on ctx.__currentSpan).
-// Sink-only — no span or no sink ⇒ nothing recorded (the render still degrades to "").
-function pushExprError(ctx: MacroContext, message: string): void {
+// Sink-only — no span or no sink ⇒ nothing recorded (the render still degrades to ""). `refusal` is the CEL
+// evaluator's code when it refused the run: `message` can quote the expression, so a log reads `refusal` instead.
+function pushExprError(ctx: MacroContext, message: string, refusal?: CelEvalErrorCode): void {
   if (ctx.diagnostics !== undefined && ctx.__currentSpan !== undefined) {
-    ctx.diagnostics.push({ severity: "error", code: "expr-error", message, span: ctx.__currentSpan });
+    ctx.diagnostics.push({ severity: "error", code: "expr-error", message, span: ctx.__currentSpan, ...(refusal === undefined ? {} : { refusal }) });
   }
 }
 
@@ -392,7 +393,11 @@ const exprHandler: MacroHandler = (args, ctx) => {
   try {
     return coerceExprResult(evalCel(parsed, ctx.celBindings ?? {}, ctx.celMeter));
   } catch (err) {
-    pushExprError(ctx, err instanceof Error ? err.message : String(err));
+    if (err instanceof CelEvalError) {
+      pushExprError(ctx, err.message, err.code);
+    } else {
+      pushExprError(ctx, err instanceof Error ? err.message : String(err));
+    }
     return "";
   }
 };
