@@ -103,8 +103,8 @@ export function buildPortabilityRegistry(deps: PortabilityDeps): PortabilityRegi
     resolveOwnerPrincipal: deps.resolveOwnerPrincipal,
     contextFor: (principal) => ({
       principal,
-      characterOps: createCharacterImportOps(principal, deps.character),
-      storeAsset: createImportAvatarStore(principal, deps.storeAvatar),
+      characterOps: createCharacterImportOps(principal, deps.character, 0),
+      storeAsset: createImportAvatarStore(principal, deps.storeAvatar, 0),
       attachCardTag: createImportedCardTag(principal.userId, deps.attachCardTag),
       exportCurrentCard: deps.exportCurrentCard,
       importLorebook: deps.importLorebook,

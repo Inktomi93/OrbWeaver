@@ -17,8 +17,8 @@ export function runProfileDirImport(deps: ProfileDirImportDeps): Promise<ImportR
     ...ownerOps,
     contextFor: (principal, store) => ({
       principal,
-      characterOps: createCharacterImportOps(principal, character),
-      storeAsset: createImportAvatarStore(principal, store),
+      characterOps: createCharacterImportOps(principal, character, 0),
+      storeAsset: createImportAvatarStore(principal, store, 0),
       attachCardTag: createImportedCardTag(principal.userId, deps.attachCardTag),
       exportCurrentCard,
     }),

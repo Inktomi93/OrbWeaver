@@ -3,14 +3,15 @@ import type { Principal } from "@orb/contracts/identity";
 import { CharacterNotFoundError } from "../contract/errors.ts";
 import type { CharacterImportOps, ImportCharacterPort } from "../contract/import-ops.ts";
 
-export function createCharacterImportOps(principal: Principal, character: ImportCharacterPort): CharacterImportOps {
+/** `automationDepth` is the cascade depth of the import's writes: 0 for a person's upload, the child depth for a plugin's ingest. */
+export function createCharacterImportOps(principal: Principal, character: ImportCharacterPort, automationDepth: number): CharacterImportOps {
   const ownerId = principal.userId;
   return {
     createCharacter: async ({ input, importedFrom, importHash, background }): ReturnType<CharacterImportOps["createCharacter"]> => {
       const created = await character.create({
         principal,
         input,
-        provenance: { importedFrom, importHash, ...(background === undefined ? {} : { background }) },
+        provenance: { importedFrom, importHash, automationDepth, ...(background === undefined ? {} : { background }) },
       });
       return { characterId: created.id };
     },

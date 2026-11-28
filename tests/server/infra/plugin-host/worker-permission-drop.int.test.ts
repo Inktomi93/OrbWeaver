@@ -203,7 +203,7 @@ async function runSnippetInBroker(
   const send = (frame: Parameters<typeof serializeMessage>[0]): void => {
     broker.send({ kind: "frame", generation, frame: serializeMessage(frame) } satisfies Extract<IpcEnvelope, { readonly kind: "frame" }>);
   };
-  const chat: InvocationChat = { chatId: mintTypeId("chat", ids.next), canWrite: false, automationDepth: 0 };
+  const chat: InvocationChat = { chatId: mintTypeId("chat", ids.next), canWrite: false };
   const grants: readonly PluginCapability[] = ["global_vars"];
   const value: SnippetCommandValue = { code: 'orb.host(1).variables.get("held").then((value) => orb.host(1).log.info("served " + value));', grants, chat };
   const commandId = ids.uuid();

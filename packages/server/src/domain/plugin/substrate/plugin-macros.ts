@@ -146,8 +146,9 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
       legacyName: pluginMacroLegacyName(req.slug, macro.name),
       description: macro.description,
       // The guest receives an EMPTY args object (the single-arg host→guest seam, arity-stable) and the turn's
-      // chat scope, so `chat.current()` works inside a macro resolver exactly as it does inside a tool handler.
-      resolve: async (chat, signal): Promise<string> => req.invoke(macro.handler, "{}", chat, signal),
+      // chat scope, so `chat.current()` works inside a macro resolver exactly as it does inside a tool handler. Prompt
+      // assembly hands it no turn depth, so it runs as a cascade root.
+      resolve: async (chat, signal): Promise<string> => req.invoke(macro.handler, "{}", { chat, automationDepth: 0 }, signal),
     }));
     const forInstaller = byInstaller.get(req.installer) ?? new Map<string, readonly RegisteredMacro[]>();
     forInstaller.set(req.slug, entries);
@@ -186,7 +187,7 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
     }
     // A macro resolver READS; `canWrite:false` means an attempted room write inside one becomes the S4 ask (or
     // the flat refusal) it already is elsewhere, rather than a silent write from inside prompt assembly.
-    const chat: InvocationChat = { chatId, canWrite: false, automationDepth: 0 };
+    const chat: InvocationChat = { chatId, canWrite: false };
     let cancelTimer: (() => void) | undefined;
     const deadline = new Promise<null>((resolve) => {
       cancelTimer = scheduleTimeout(() => resolve(null), PLUGIN_MACRO_RESOLVE_DEADLINE_MS);

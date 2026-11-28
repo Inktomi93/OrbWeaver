@@ -79,7 +79,9 @@ export function buildConfirmedActRunner(
         return;
       }
       case "generatePicture": {
-        await bridge.imagery.generatePicture(chatId, (act as Extract<PluginSuggestedAct, { kind: "generatePicture" }>).args, CONFIRMED_ACT_LIVENESS);
+        // The stashed child depth is replayed verbatim, as the turn's is.
+        const picture = act as Extract<PluginSuggestedAct, { kind: "generatePicture" }>;
+        await bridge.imagery.generatePicture(chatId, picture.automationDepth, picture.args, CONFIRMED_ACT_LIVENESS);
         return;
       }
       default: {

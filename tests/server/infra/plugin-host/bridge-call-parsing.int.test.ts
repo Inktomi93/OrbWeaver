@@ -1,6 +1,7 @@
 // The app parses a broker's bridge arguments with their owning schemas, because a shape the membrane or a forged
 // frame lets through would otherwise reach a domain write. A malformed variable op is the sharp case: the stored
-// delta log degrades to empty on read, so one bad op would erase the room's earlier variables at the next write.
+// delta log degrades to empty on read, so one bad op would erase the room's earlier variables at the next write. A child
+// write's depth is one such argument: a frame that rewrites it to the cascade root is refused like a malformed one.
 // @subject packages/server/src/infra/plugin-host/bridge-rpc.ts
 
 import { QUICK_REPLY_LABEL_MAX, QUICK_REPLY_MAX_CHOICES, QUICK_REPLY_SEND_MAX } from "@orb/contracts/automation";
@@ -28,6 +29,8 @@ const GUEST_OPS = {
   picture: "(h, room, a) => h.imagery.generatePicture(room, a.args)",
   turn: "(h, room, a) => h.chat.requestTurn(room, a.hints)",
   ingest: "(h, room, a) => h.databank.ingest(a.doc)",
+  // A V2 card's field names are its spec's snake_case, so the guest writes the card.
+  card: "(h, room, a) => h.character.ingest({ spec: 'chara_card_v2', spec_version: '2.0', data: { name: a.name, description: 'Knows the shoals.', personality: '', scenario: '', first_mes: '', mes_example: '' } })",
   // The value is built inside the guest so the realm, not the test's command args, holds the large string.
   repeatedValue: "(h, room, a) => h.chat.applyVariableOps(room, [{ op: 'set', key: a.key, value: 'x'.repeat(a.size) }])",
 } as const;
@@ -37,6 +40,9 @@ const REFUSED = { ok: false, name: TypeError.name };
 const ASKED = { ok: false, name: new PluginSuggestedError("generatePicture").name };
 const VALID_PICTURE = { mode: "free", prompt: "A lantern on the dock." };
 const VALID_DOCUMENT = { name: "Harbor ledger", text: "The harbor ledger lists every ship." };
+// A guest call from a command a person ran sits at the cascade root, so each child write it causes carries depth 1;
+// a frame that claims the root instead would let the write's own events re-fire a rule at full budget.
+const ROOT_DEPTH = 0;
 const MEBIBYTE = 1_048_576;
 // Past a third of the realm's memory limit, so the realm cannot serialize the argument for the host.
 const UNSERIALIZABLE_VALUE_CHARS = 11 * MEBIBYTE;
@@ -61,7 +67,15 @@ async function withRoom(body: (room: Room) => Promise<void>): Promise<void> {
   const memberPrincipal = await h.root.principalFor((await h.root.actor()).id);
   const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: memberPrincipal.handle } });
   await h.root.services.chat.acceptInvite({ principal: memberPrincipal, inviteId: invitation.invite.id });
-  const capabilities = ["chat.read", "chat.variables.write", "chat.quick_reply", "imagery.generate", "turn.trigger", "databank.ingest"] as const;
+  const capabilities = [
+    "chat.read",
+    "chat.variables.write",
+    "chat.quick_reply",
+    "imagery.generate",
+    "turn.trigger",
+    "databank.ingest",
+    "character.ingest",
+  ] as const;
   const hostPlugin = await installGuest(h.root, h.owner, { slug: "parsed-host", capabilities }, GUEST_OPS);
   const memberPlugin = await installGuest(h.root, memberPrincipal, { slug: "parsed-member", capabilities }, GUEST_OPS);
   await body({
@@ -125,6 +139,16 @@ const FORGED_CALLS: readonly ForgedCall[] = [
     admitted: (outcome) => expect(outcome).toEqual({ ok: true, value: null }),
   },
   {
+    name: "a turn request whose child depth claims the cascade root",
+    guest: "host",
+    operation: "chat.requestTurn",
+    guestOp: "turn",
+    args: { hints: {} },
+    position: 1,
+    forged: ROOT_DEPTH,
+    admitted: (outcome) => expect(outcome).toEqual({ ok: true, value: null }),
+  },
+  {
     name: "a databank document whose name is not text",
     guest: "host",
     operation: "databank.ingest",
@@ -140,9 +164,39 @@ const FORGED_CALLS: readonly ForgedCall[] = [
     operation: "imagery.generatePicture",
     guestOp: "picture",
     args: { args: VALID_PICTURE },
-    position: 1,
+    position: 2,
     forged: { mode: "not-a-mode" },
     admitted: (outcome) => expect(outcome).not.toEqual(REFUSED),
+  },
+  {
+    name: "a picture whose child depth claims the cascade root",
+    guest: "host",
+    operation: "imagery.generatePicture",
+    guestOp: "picture",
+    args: { args: VALID_PICTURE },
+    position: 1,
+    forged: ROOT_DEPTH,
+    admitted: (outcome) => expect(outcome).not.toEqual(REFUSED),
+  },
+  {
+    name: "a picture ask whose frozen child depth claims the cascade root",
+    guest: "member",
+    operation: "suggest",
+    guestOp: "picture",
+    args: { args: VALID_PICTURE },
+    position: 1,
+    forged: { kind: "generatePicture", automationDepth: ROOT_DEPTH, args: VALID_PICTURE },
+    admitted: (outcome) => expect(outcome).toEqual(ASKED),
+  },
+  {
+    name: "a card ingest whose child depth claims the cascade root",
+    guest: "host",
+    operation: "character.ingest",
+    guestOp: "card",
+    args: { name: "Harbor pilot" },
+    position: 1,
+    forged: ROOT_DEPTH,
+    admitted: (outcome) => expect(outcome).toMatchObject({ ok: true }),
   },
   {
     name: "a picture ask outside the action schema",

@@ -2,7 +2,7 @@
 // at `entry/compose` (collision = boot-fatal) and closed over its owning domain's service — tool-use never
 // imports a registrant. `ToolDefinition` stays domain-internal (no client surface enumerates tools).
 
-import type { InvocationChat } from "@orb/contracts/plugin";
+import type { PluginInvocationScope } from "@orb/contracts/plugin";
 import type { ChatToolExecutionData, PluginToolSpecData, SignalledToolHandlerDefinition, ToolExecutionData } from "@orb/contracts/tool-use";
 import type { ToolCallInput } from "@orb/inference";
 
@@ -19,9 +19,9 @@ export interface ChatToolExecutionContext extends ChatToolExecutionData {
 
 /** A RUNTIME plugin-tool registration: the contracts data plus `invoke`, which runs the guest handler under its
  *  invocation budget (the infra port's `invoke`, curried over the resident instance + the guest handler ref).
- *  `chat` is the resident handler's invocation-chat scope (`null` off-chat). */
+ *  `scope` is where the resident handler runs: its invocation-chat scope (`null` off-chat) and its automation depth. */
 export interface PluginToolSpec extends PluginToolSpecData {
-  readonly invoke: (argsJson: string, chat: InvocationChat | null, signal: AbortSignal) => Promise<string>;
+  readonly invoke: (argsJson: string, scope: PluginInvocationScope, signal: AbortSignal) => Promise<string>;
 }
 
 /** OpenAI function-name charset ∩ MCP tool-name charset — one name must survive both projections. */

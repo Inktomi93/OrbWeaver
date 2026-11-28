@@ -5,8 +5,10 @@ import type { AssetId, SandboxWireId } from "@orb/kit/ids";
  *  string-valued header map and a string body survive into the request. */
 export interface PluginNetEgress {
   readonly fetch: (url: string, init: unknown, liveness: PluginInvocationLiveness) => Promise<PluginNetResponse>;
+  /** `automationDepth` is the CHILD depth the stored asset's `asset.created` carries. */
   readonly fetchAsset: (
     url: string,
+    automationDepth: number,
     liveness: PluginInvocationLiveness,
   ) => Promise<{
     readonly assetId: SandboxWireId<AssetId>;

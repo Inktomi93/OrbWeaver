@@ -82,6 +82,7 @@ export interface SandboxMembrane {
   /** The Worker root's logger a detached host-call failure reports through. */
   readonly log: MembraneRuntime["log"];
   readonly currentCascadeDepth: MembraneRuntime["currentCascadeDepth"];
+  readonly currentAutomationDepth: MembraneRuntime["currentAutomationDepth"];
 }
 
 /** A guest error projected to plain data (never a live handle across the boundary). `line` is the guest
@@ -287,6 +288,7 @@ export class Sandbox implements Disposable {
             marshal,
             currentChat: (): InvocationChat | null => state.chat,
             currentCascadeDepth: opts.membrane.currentCascadeDepth,
+            currentAutomationDepth: opts.membrane.currentAutomationDepth,
             currentToken: (): string | null => state.token,
             inFlight: state.inFlight,
             pending: state.pending,

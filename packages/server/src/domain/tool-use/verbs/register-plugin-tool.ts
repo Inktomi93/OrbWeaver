@@ -48,8 +48,7 @@ async function resolveInvocationChat(spec: PluginToolSpec, exec: ToolExecutionCo
   if (!authority.canRead) {
     return "denied";
   }
-  // The invocation sits at its invoker's depth, so a `chat.requestTurn` or lore write from the tool stamps one deeper.
-  return { chatId: exec.chatId, canWrite: authority.canWrite, automationDepth: exec.automationDepth };
+  return { chatId: exec.chatId, canWrite: authority.canWrite };
 }
 
 export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginToolSpec) => PluginToolHandle {
@@ -119,7 +118,8 @@ export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginT
         }
         try {
           // The lifted-schema-parsed args cross to the guest as JSON; its string return IS the result verbatim.
-          const result = await spec.invoke(JSON.stringify(parsed.data), chat, exec.signal);
+          // The invocation sits at its invoker's depth, chat or not, so every write the tool causes stamps one deeper.
+          const result = await spec.invoke(JSON.stringify(parsed.data), { chat, automationDepth: exec.automationDepth }, exec.signal);
           return { kind: "result", ok: true, value: result };
         } catch (err) {
           return { kind: "threw", message: errorMessage(err) };

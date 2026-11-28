@@ -24,6 +24,7 @@ import type {
   PluginHandlerRef,
   PluginInstance,
   PluginInvocationLiveness,
+  PluginInvocationScope,
   PluginInvokeArgs,
   PluginLogLevel,
   PluginLogView,
@@ -211,6 +212,7 @@ interface AuthorityCommand {
   readonly phase: BridgeAuthority["phase"];
   readonly chat: InvocationChat | null;
   readonly cascadeDepth: BridgeAuthority["cascadeDepth"];
+  readonly automationDepth: BridgeAuthority["automationDepth"];
   readonly value?: unknown;
 }
 
@@ -230,7 +232,7 @@ interface LeasedInvokeInput {
   readonly lease: WarmRuntimeLease;
   readonly handler: PluginHandlerRef;
   readonly argsJson: PluginInvokeArgs;
-  readonly chat: InvocationChat | null | undefined;
+  readonly scope: PluginInvocationScope;
   readonly phase: PluginInvokePhase;
   readonly cascadeDepth: number;
 }
@@ -1495,7 +1497,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
 
   // `seen` receives the host refusal recorded for this command's calls, for a caller whose command can end without a
   // rejection, such as a rebuild whose main.js failed.
-  const commandWithAuthority = async ({ binding, operation, phase, chat, cascadeDepth, value }: AuthorityCommand, seen?: SeenRefusal): Promise<unknown> => {
+  const commandWithAuthority = async (
+    { binding, operation, phase, chat, cascadeDepth, automationDepth, value }: AuthorityCommand,
+    seen?: SeenRefusal,
+  ): Promise<unknown> => {
     const runtimeId = binding.runtimeId;
     if (runtimeId === undefined) {
       throw new Error("plugin host: physical runtime is not active");
@@ -1505,7 +1510,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     // command returned still issues its own host calls under this id. The Worker reports `authority-released`
     // once the command has completed and every call posted under the id has settled; the tail armed below
     // ends it regardless; retire, crash and disconnect clear the whole map.
-    binding.authorities.set(authorityId, { grants: binding.grants, chat, phase, cascadeDepth });
+    binding.authorities.set(authorityId, { grants: binding.grants, chat, phase, cascadeDepth, automationDepth });
     binding.hostRefusals.set(authorityId, null);
     try {
       return await broker.command({
@@ -1547,7 +1552,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     }
     const done = (async (): Promise<void> => {
       try {
-        await commandWithAuthority({ binding, operation: "dispose", phase: "lifecycle", chat: null, cascadeDepth: 0 });
+        await commandWithAuthority({ binding, operation: "dispose", phase: "lifecycle", chat: null, cascadeDepth: 0, automationDepth: 0 });
       } finally {
         bindings.delete(runtimeId);
         if (binding.runtimeId === runtimeId) {
@@ -1598,7 +1603,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     binding.suppressLogs = phase === "rehydration";
     try {
       return parseCreateOutcome(
-        await commandWithAuthority({ binding, operation: "create", phase, chat: serializable.chat, cascadeDepth: 0, value: serializable }, seen),
+        await commandWithAuthority(
+          { binding, operation: "create", phase, chat: serializable.chat, cascadeDepth: 0, automationDepth: 0, value: serializable },
+          seen,
+        ),
         binding.grants,
       );
     } finally {
@@ -1714,7 +1722,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     lease.release();
   };
 
-  const invokeWithLease = async ({ binding, lease, handler, argsJson, chat, phase, cascadeDepth }: LeasedInvokeInput, generation: number): Promise<string> => {
+  const invokeWithLease = async ({ binding, lease, handler, argsJson, scope, phase, cascadeDepth }: LeasedInvokeInput, generation: number): Promise<string> => {
     let builderId: string | undefined;
     try {
       requireLifecycle(binding, generation);
@@ -1733,9 +1741,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
         binding,
         operation: "invoke",
         phase,
-        chat: chat ?? null,
+        chat: scope.chat,
         cascadeDepth,
-        value: { handler, argsJson: boundArgs.wireArgs, chat, cascadeDepth },
+        automationDepth: scope.automationDepth,
+        value: { handler, argsJson: boundArgs.wireArgs, chat: scope.chat, cascadeDepth, automationDepth: scope.automationDepth },
       });
       if (typeof result !== "string") {
         throw new Error("plugin broker: malformed invoke response");
@@ -1825,7 +1834,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       }
     },
     invoke: async (...invokeParameters: Parameters<ProcessPluginHost["invoke"]>): Promise<string> => {
-      const [instance, handler, argsJson, chat, signal, phase = "invocation", cascadeDepth = 0] = invokeParameters;
+      const [instance, handler, argsJson, scope, signal, phase = "invocation", cascadeDepth = 0] = invokeParameters;
       const binding = instances.get(instance);
       if (binding === undefined || binding.disposed) {
         throw new Error("plugin host: invoke on an unknown/disposed instance");
@@ -1842,7 +1851,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       }
       const generation = binding.lifecycleGeneration;
       const lease = await pool.acquire(binding, { signal });
-      return await invokeWithLease({ binding, lease, handler, argsJson, chat, phase, cascadeDepth }, generation);
+      return await invokeWithLease({ binding, lease, handler, argsJson, scope, phase, cascadeDepth }, generation);
     },
     runSnippet: async (input): Promise<SnippetResult> => {
       const releaseAdmission = acquireSnippetAdmission();
@@ -1869,6 +1878,8 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
               phase: "snippet",
               chat: input.chat,
               cascadeDepth: 0,
+              // A snippet is a human-run one-shot, a cascade root.
+              automationDepth: 0,
               value: { code: input.code, grants: input.grants, chat: input.chat },
             }),
           );

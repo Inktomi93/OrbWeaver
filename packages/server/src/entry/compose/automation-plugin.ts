@@ -4,7 +4,7 @@
 import { mintToolCallId } from "@orb/contracts/chat";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { DatabaseHandle } from "@orb/db/wiring";
-import type { AssetId, CharacterId, IdSource, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
+import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import { createSerialLanes } from "@orb/kit/serial-lanes";
@@ -151,29 +151,12 @@ export interface AutomationPluginComposeDeps {
    *  the import-context wiring the root holds). Serializes the guest card to JSON bytes + runs the SAME
    *  `importCharacter` funnel a file upload takes (the ContentChanged-emitting path). Owner-scoped: the root
    *  resolves the installer's Principal and the import funnel re-gates ownership. */
-  readonly ingestCharacterCard: (req: {
-    readonly installerUserId: UserId;
-    readonly card: Record<string, unknown>;
-    /** The calling plugin's own manifest id (provenance — see `domain/plugin/contract/ops.ts`'s
-     *  `character.ingest` doc). */
-    readonly pluginId: PluginId | null;
-  }) => Promise<{
-    readonly characterId: SandboxWireId<CharacterId>;
-    readonly created: boolean;
-  }>;
+  readonly ingestCharacterCard: PluginHostOps["character"]["ingest"];
   /** The remote-image "summon with art" op, pre-built PER-INSTALLER at the composition root (same
    *  import-context wiring `ingestCharacterCard` needs). Reads the PNG from the installer's OWN CAS (owner-gated,
    *  leak-free on foreign/absent) and runs the SAME `importCharacter` funnel — so the character arrives WITH its
    *  embedded avatar. */
-  readonly ingestCharacterAsset: (req: {
-    readonly installerUserId: UserId;
-    readonly assetId: SandboxWireId<AssetId>;
-    /** See `ingestCharacterCard`'s `pluginId` (provenance). */
-    readonly pluginId: PluginId | null;
-  }) => Promise<{
-    readonly characterId: SandboxWireId<CharacterId>;
-    readonly created: boolean;
-  }>;
+  readonly ingestCharacterAsset: PluginHostOps["character"]["ingestAsset"];
 }
 
 /** The automation+plugin compose product. */
@@ -405,8 +388,8 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
       ingest: pluginRuntime.ingestDatabank,
     },
     character: {
-      ingest: ({ installerUserId, card, pluginId }) => deps.ingestCharacterCard({ installerUserId, card, pluginId }),
-      ingestAsset: ({ installerUserId, assetId, pluginId }) => deps.ingestCharacterAsset({ installerUserId, assetId, pluginId }),
+      ingest: deps.ingestCharacterCard,
+      ingestAsset: deps.ingestCharacterAsset,
       setCardData: pluginRuntime.cardState.setCardData,
       getCardData: pluginRuntime.cardState.getCardData,
       findCardData: pluginRuntime.cardState.findCardData,

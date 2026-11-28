@@ -40,6 +40,8 @@ const ARG_FIRST = 0;
 const ARG_SECOND = 1;
 const ARG_THIRD = 2;
 const THREE_ARGUMENTS = 3;
+const EMIT_AUTOMATION_DEPTH = 3;
+const EMIT_ARGUMENTS = 4;
 
 export interface BridgeAuthority {
   readonly grants: ReadonlySet<PluginCapability>;
@@ -49,6 +51,8 @@ export interface BridgeAuthority {
   readonly phase: "activation" | "rehydration" | "invocation" | "display" | "snippet" | "lifecycle";
   /** How many pubsub deliveries deep the command runs: 0 unless a delivery started it. */
   readonly cascadeDepth: number;
+  /** The rule-cascade depth the command runs at, chat or not; every child write it causes carries this + 1. */
+  readonly automationDepth: number;
 }
 
 const BRIDGE_HOST_FUNCTION = {
@@ -107,7 +111,7 @@ const turnHintsSchema = z
 const suggestedActSchema = z.discriminatedUnion("kind", [
   turnHintsSchema.extend({ kind: z.literal("requestTurn"), automationDepth: z.int().nonnegative() }),
   z.object({ kind: z.literal("worldInfoUpsert"), automationDepth: z.int().nonnegative(), entry: pluginWorldEntryUpsertSchema }).strip(),
-  z.object({ kind: z.literal("generatePicture"), args: generateImageActionArgsSchema }).strip(),
+  z.object({ kind: z.literal("generatePicture"), automationDepth: z.int().nonnegative(), args: generateImageActionArgsSchema }).strip(),
 ]) satisfies z.ZodType<PluginSuggestedAct>;
 
 const quickReplyChoicesSchema = z.array(z.object({ label: z.string(), sendText: z.string() }).strip()) satisfies z.ZodType<
@@ -238,8 +242,8 @@ export function createRemoteBridge(call: AsyncCall): PluginBridge {
         call("worldInfo.upsertEntry", [chatId, depth, entry], liveness) as ReturnType<PluginBridge["worldInfo"]["upsertEntry"]>,
     },
     imagery: {
-      generatePicture: (chatId, args, liveness) =>
-        call("imagery.generatePicture", [chatId, args], liveness) as ReturnType<PluginBridge["imagery"]["generatePicture"]>,
+      generatePicture: (chatId, depth, args, liveness) =>
+        call("imagery.generatePicture", [chatId, depth, args], liveness) as ReturnType<PluginBridge["imagery"]["generatePicture"]>,
     },
     variables: {
       get: (key, liveness) => call("variables.get", [key], liveness) as ReturnType<PluginBridge["variables"]["get"]>,
@@ -277,13 +281,16 @@ export function createRemoteBridge(call: AsyncCall): PluginBridge {
     },
     databank: { ingest: (doc, liveness) => call("databank.ingest", [doc], liveness) as ReturnType<PluginBridge["databank"]["ingest"]> },
     character: {
-      ingest: (card, liveness) => call("character.ingest", [card], liveness) as ReturnType<PluginBridge["character"]["ingest"]>,
-      ingestAsset: (assetId, liveness) => call("character.ingestAsset", [assetId], liveness) as ReturnType<PluginBridge["character"]["ingestAsset"]>,
+      ingest: (card, depth, liveness) => call("character.ingest", [card, depth], liveness) as ReturnType<PluginBridge["character"]["ingest"]>,
+      ingestAsset: (assetId, depth, liveness) =>
+        call("character.ingestAsset", [assetId, depth], liveness) as ReturnType<PluginBridge["character"]["ingestAsset"]>,
       setCardData: (characterId, data, liveness) => call("character.setCardData", [characterId, data], liveness) as Promise<void>,
       getCardData: (characterId, liveness) => call("character.getCardData", [characterId], liveness) as ReturnType<PluginBridge["character"]["getCardData"]>,
       findCardData: (values, liveness) => call("character.findCardData", [values], liveness) as ReturnType<PluginBridge["character"]["findCardData"]>,
     },
-    pubsub: { emit: (name, data, depth, liveness) => call("pubsub.emit", [name, data, depth], liveness) as Promise<void> },
+    pubsub: {
+      emit: (name, data, depths, liveness) => call("pubsub.emit", [name, data, depths.cascadeDepth, depths.automationDepth], liveness) as Promise<void>,
+    },
   };
 }
 
@@ -291,7 +298,7 @@ export function createRemoteBridge(call: AsyncCall): PluginBridge {
 export function createRemoteNetEgress(call: AsyncCall): PluginNetEgress {
   return {
     fetch: (url, init, liveness) => call("net.fetch", [url, init], liveness) as Promise<PluginNetResponse>,
-    fetchAsset: (url, liveness) => call("net.fetchAsset", [url], liveness) as ReturnType<PluginNetEgress["fetchAsset"]>,
+    fetchAsset: (url, depth, liveness) => call("net.fetchAsset", [url, depth], liveness) as ReturnType<PluginNetEgress["fetchAsset"]>,
   };
 }
 
@@ -399,35 +406,51 @@ function authorizePhase(authority: BridgeAuthority, operation: PluginBridgeOpera
   }
 }
 
-// A child act's depth is the admitted invocation's plus one; a child process that sends any other value is
-// forging its place in the cascade.
-function authorizeChildDepth(chat: InvocationChat | null, operation: PluginBridgeOperation, args: readonly unknown[]): void {
-  if (chat === null) {
-    throw new Error(`plugin broker: ${operation} is missing invocation chat authority`);
-  }
-  exact(args, THREE_ARGUMENTS, operation);
-  if (numberAt(args, ARG_SECOND, operation) !== chat.automationDepth + 1) {
-    throw new Error(`plugin broker: ${operation} carried a stale automation depth`);
+// A child write's depth is the admitted command's plus one; a child process that sends any other value is forging its
+// place in the cascade. Every op here carries it second; the chat-scoped ops already passed the chat check above, and the
+// chat-less ones answer to the same command depth, which a chat-less invocation holds too.
+const CHILD_DEPTH_ARITY = {
+  "chat.requestTurn": THREE_ARGUMENTS,
+  "worldInfo.upsertEntry": THREE_ARGUMENTS,
+  "imagery.generatePicture": THREE_ARGUMENTS,
+  "character.ingest": 2,
+  "character.ingestAsset": 2,
+  "net.fetchAsset": 2,
+} as const satisfies Partial<Record<PluginBridgeOperation, number>>;
+type ChildDepthOperation = keyof typeof CHILD_DEPTH_ARITY;
+
+function carriesChildDepth(operation: PluginBridgeOperation): operation is ChildDepthOperation {
+  return Object.hasOwn(CHILD_DEPTH_ARITY, operation);
+}
+
+function authorizeChildDepth(authority: BridgeAuthority, operation: ChildDepthOperation, args: readonly unknown[]): void {
+  exact(args, CHILD_DEPTH_ARITY[operation], operation);
+  if (numberAt(args, ARG_SECOND, operation) !== authority.automationDepth + 1) {
+    throw new MalformedBridgeArgumentsError(`plugin broker: ${operation} carried a stale automation depth`);
   }
 }
 
+// An emit carries the command's own rule-cascade depth, unchanged: the deliveries run where the emitter ran.
 function authorizeEmit(authority: BridgeAuthority, operation: PluginBridgeOperation, args: readonly unknown[]): void {
-  exact(args, THREE_ARGUMENTS, operation);
+  exact(args, EMIT_ARGUMENTS, operation);
   if (numberAt(args, ARG_THIRD, operation) !== authority.cascadeDepth + 1) {
     throw new Error("plugin broker: pubsub.emit carried a stale delivery depth");
   }
+  if (numberAt(args, EMIT_AUTOMATION_DEPTH, operation) !== authority.automationDepth) {
+    throw new MalformedBridgeArgumentsError("plugin broker: pubsub.emit carried a stale automation depth");
+  }
 }
 
-function authorizeSuggestion(chat: InvocationChat | null, args: readonly unknown[]): void {
+function authorizeSuggestion(authority: BridgeAuthority, chat: InvocationChat | null, args: readonly unknown[]): void {
   if (chat === null) {
     throw new Error("plugin broker: suggest is missing invocation chat authority");
   }
   if (chat.canWrite) {
     throw new Error("plugin broker: a suggestion cannot replace standing host authority");
   }
-  const act = recordAt(args, ARG_SECOND, "suggest");
-  if ((act["kind"] === "requestTurn" || act["kind"] === "worldInfoUpsert") && act["automationDepth"] !== chat.automationDepth + 1) {
-    throw new Error("plugin broker: suggestion carried a stale automation depth");
+  // Every act kind carries its frozen child depth; the schema refuses an act without one.
+  if (parsedAt(suggestedActSchema, args, ARG_SECOND, "suggest").automationDepth !== authority.automationDepth + 1) {
+    throw new MalformedBridgeArgumentsError("plugin broker: suggestion carried a stale automation depth");
   }
 }
 
@@ -452,11 +475,11 @@ export function authorizeBridgeCall(authority: BridgeAuthority, operation: Plugi
   if (chat !== null && DIRECT_CHAT_WRITES.has(operation) && !chat.canWrite) {
     throw new Error(`plugin broker: ${operation} requires host authority on the admitted chat`);
   }
-  if (operation === "chat.requestTurn" || operation === "worldInfo.upsertEntry") {
-    authorizeChildDepth(chat, operation, args);
+  if (carriesChildDepth(operation)) {
+    authorizeChildDepth(authority, operation, args);
   }
   if (operation === "suggest") {
-    authorizeSuggestion(chat, args);
+    authorizeSuggestion(authority, chat, args);
   }
   if (operation === "pubsub.emit") {
     authorizeEmit(authority, operation, args);
@@ -521,8 +544,13 @@ export async function dispatchBridgeCall(
       await bridge.worldInfo.upsertEntry(chatAt(args, ARG_FIRST, operation), numberAt(args, ARG_SECOND, operation), worldEntryAt(args, ARG_THIRD, operation));
       return undefined;
     case "imagery.generatePicture":
-      exact(args, 2, operation);
-      return await bridge.imagery.generatePicture(chatAt(args, 0, operation), parsedAt(generateImageActionArgsSchema, args, 1, operation), liveness);
+      exact(args, THREE_ARGUMENTS, operation);
+      return await bridge.imagery.generatePicture(
+        chatAt(args, ARG_FIRST, operation),
+        numberAt(args, ARG_SECOND, operation),
+        parsedAt(generateImageActionArgsSchema, args, ARG_THIRD, operation),
+        liveness,
+      );
     case "variables.get":
       exact(args, 1, operation);
       return await bridge.variables.get(stringAt(args, 0, operation));
@@ -541,8 +569,8 @@ export async function dispatchBridgeCall(
       exact(args, 2, operation);
       return await netEgress.fetch(stringAt(args, 0, operation), args[1], liveness);
     case "net.fetchAsset":
-      exact(args, 1, operation);
-      return await netEgress.fetchAsset(stringAt(args, 0, operation), liveness);
+      exact(args, 2, operation);
+      return await netEgress.fetchAsset(stringAt(args, ARG_FIRST, operation), numberAt(args, ARG_SECOND, operation), liveness);
     case "search.documents":
       exact(args, 2, operation);
       return await bridge.search.documents(stringAt(args, 0, operation), args[1] === undefined ? undefined : searchLimitAt(args, 1, operation), liveness);
@@ -601,11 +629,11 @@ export async function dispatchBridgeCall(
       exact(args, 1, operation);
       return await bridge.databank.ingest(parsedAt(databankTextDocumentSchema, args, 0, operation), liveness);
     case "character.ingest":
-      exact(args, 1, operation);
-      return await bridge.character.ingest(recordAt(args, 0, operation));
+      exact(args, 2, operation);
+      return await bridge.character.ingest(recordAt(args, ARG_FIRST, operation), numberAt(args, ARG_SECOND, operation));
     case "character.ingestAsset":
-      exact(args, 1, operation);
-      return await bridge.character.ingestAsset(stringAt(args, 0, operation));
+      exact(args, 2, operation);
+      return await bridge.character.ingestAsset(stringAt(args, ARG_FIRST, operation), numberAt(args, ARG_SECOND, operation));
     case "character.setCardData":
       exact(args, 2, operation);
       await bridge.character.setCardData(stringAt(args, 0, operation), recordAt(args, 1, operation));
@@ -617,8 +645,11 @@ export async function dispatchBridgeCall(
       exact(args, 1, operation);
       return await bridge.character.findCardData(arrayAt(args, 0, operation).map((_, index, values) => stringAt(values, index, operation)));
     case "pubsub.emit":
-      exact(args, THREE_ARGUMENTS, operation);
-      await bridge.pubsub.emit(stringAt(args, 0, operation), recordAt(args, 1, operation), numberAt(args, 2, operation));
+      exact(args, EMIT_ARGUMENTS, operation);
+      await bridge.pubsub.emit(stringAt(args, 0, operation), recordAt(args, 1, operation), {
+        cascadeDepth: numberAt(args, 2, operation),
+        automationDepth: numberAt(args, EMIT_AUTOMATION_DEPTH, operation),
+      });
       return undefined;
   }
 }

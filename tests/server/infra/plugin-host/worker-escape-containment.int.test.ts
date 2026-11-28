@@ -192,7 +192,7 @@ async function startProbedBroker(directory: string, ids: ReturnType<typeof creat
       answers.get(frame.id)?.resolve(frame);
     }
   });
-  const chat: InvocationChat = { chatId: mintTypeId("chat", ids.next), canWrite: false, automationDepth: 0 };
+  const chat: InvocationChat = { chatId: mintTypeId("chat", ids.next), canWrite: false };
   const grants: readonly PluginCapability[] = ["global_vars"];
   const owned = construction.move();
   return {

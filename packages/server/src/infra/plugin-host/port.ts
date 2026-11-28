@@ -80,11 +80,9 @@ function toLog(lines: readonly string[], at: number): PluginLogView[] {
 // guest heap, and the host-call in-flight counter are ALL shared per instance. `invoke` mutates the shared
 // scope (`setInvocationChat`) and then AWAITS into the guest — so two concurrent `invoke`s on the SAME resident
 // interleave: A sets chatA and awaits, B then sets chatB while A's guest is mid-flight, and when A resumes and
-// reads `chat.current()` (via the membrane's `resolveChat`) it sees chatB — corrupting BOTH `chatId` AND
-// `automationDepth`. A clobbered `automationDepth` breaks the loop-prevention belt: a `chat.requestTurn` from an
-// event handler stamps `depth+1` (membrane.ts requestTurn), so a corrupted depth lets a plugin launder an
-// event→turn→event cascade past `AUTOMATION_DEPTH_HARD_CAP` on an UNTRUSTED boundary (cascade containment is the
-// stake). REACHABLE: a single turn bursts several bus events → concurrent `fanOutToPluginSubscribers` →
+// reads `chat.current()` (via the membrane's `resolveChat`) it sees chatB and writes into the wrong room. (The
+// automation depth a child write stamps is not on this scope: it is read from the command's own authority lease,
+// and the app re-checks it against the command it holds, so an interleave cannot re-base it.) REACHABLE: a single turn bursts several bus events → concurrent `fanOutToPluginSubscribers` →
 // concurrent `sub.deliver` on the SAME subscriber → concurrent `invoke` on the SAME resident. All three invoke
 // callers (tool-use, the D50 transform apply, the event fan-out) share the ONE resident sandbox, so ONE queue
 // per instance is the single correct home. `runSnippet` (fresh disposed sandbox per call) + `createInstance`
@@ -201,9 +199,9 @@ function residentSandboxOptions(
   seams: LocalPluginHostSeams,
   log: Logger,
 ): Parameters<typeof Sandbox.create>[1] {
-  const { mirrorLog, netEgress, spanReport, currentCascadeDepth } = seams;
+  const { mirrorLog, netEgress, spanReport, currentCascadeDepth, currentAutomationDepth } = seams;
   return {
-    membrane: { grants, bridge: input.bridge, netEgress, log, currentCascadeDepth },
+    membrane: { grants, bridge: input.bridge, netEgress, log, currentCascadeDepth, currentAutomationDepth },
     ...(input.label !== undefined || mirrorLog !== undefined ? { logMirror: centralLogMirror(input.label, mirrorLog, log) } : {}),
     ...(spanReport === undefined ? {} : { spanReport }),
   };
@@ -374,7 +372,14 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
         // AFTER the context it accounts for is gone — never while a torn-down-but-not-yet-freed one lingers.
         using sandbox = await Sandbox.create(hostSeams, {
           // A snippet has no manifest, so its profile omits net.fetch; the forwarded egress is never reached.
-          membrane: { grants: new Set(input.grants), bridge: input.bridge, netEgress: seams.netEgress, log, currentCascadeDepth: seams.currentCascadeDepth },
+          membrane: {
+            grants: new Set(input.grants),
+            bridge: input.bridge,
+            netEgress: seams.netEgress,
+            log,
+            currentCascadeDepth: seams.currentCascadeDepth,
+            currentAutomationDepth: seams.currentAutomationDepth,
+          },
           limits: PLUGIN_SNIPPET_LIMITS,
           ...(seams.spanReport === undefined ? {} : { spanReport: seams.spanReport }),
         });

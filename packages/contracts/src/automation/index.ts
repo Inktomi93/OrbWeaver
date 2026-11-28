@@ -1151,8 +1151,8 @@ export interface PluginTriggerSubscriber {
    *  is suppressed. The HARD depth cap (`AUTOMATION_DEPTH_HARD_CAP`) applies regardless of this opt-in. */
   readonly matchAutomationEvents: boolean;
   /** Deliver one matched, authorized fact into the guest, tagged with the fact's resolved cascade depth (the
-   *  depth of the turn that triggered it — the plugin host folds `depth` onto the event handler's
-   *  `InvocationChat.automationDepth` so a `chat.requestTurn` from the handler stamps `depth + 1`, closing the
+   *  depth of the turn that triggered it — the plugin host runs the event handler at that depth, so every child
+   *  write from the handler, a `chat.requestTurn` or a library ingest, stamps `depth + 1`, closing the
    *  loop-prevention belt across the realm boundary). Fire-and-forget: the fan-out never awaits guest work and
    *  swallows a throw (self-safe — a hostile/broken guest never breaks the fan-out or the bus loop). */
   readonly deliver: (fact: TriggerFact, automationDepth: number) => void;

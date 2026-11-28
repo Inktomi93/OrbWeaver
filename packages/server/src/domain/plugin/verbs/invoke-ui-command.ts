@@ -76,7 +76,7 @@ async function resolveCommandChat(ctx: PluginContext, { caller, chatId }: Invoke
     throw new DomainNotFoundError({ kind: "chat", id: chatId });
   }
   // A human-initiated command is the cascade root; a turn it triggers stamps depth one.
-  return { chatId, canWrite: authority.canWrite, automationDepth: 0 };
+  return { chatId, canWrite: authority.canWrite };
 }
 
 async function revalidateDraftStanding(
@@ -131,7 +131,7 @@ export function createInvokeUiCommand(ctx: PluginContext, registry: PluginRegist
       // ONE `{ args }` object (the single-arg host→guest seam). The ROOM is not in the bag: it is the
       // invocation's chat SCOPE, which the guest reads through `chat.current()`'s opaque handle — one mint, one
       // accessor (see `registerCommand`'s contract).
-      const returned = await resident.invoke(command.onRun, serializeCommandInput(params, typedValues), chat, params.signal);
+      const returned = await resident.invoke(command.onRun, serializeCommandInput(params, typedValues), { chat, automationDepth: 0 }, params.signal);
       if (composerDraft !== undefined) {
         replacement = pluginComposerDraftSchema.parse(returned);
         await revalidateDraftStanding(ctx, registry, params, resident);

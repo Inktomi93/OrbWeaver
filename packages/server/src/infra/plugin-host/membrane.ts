@@ -139,6 +139,9 @@ export interface MembraneRuntime {
   /** How many cascade levels deep the command whose host call this is runs, read from that command's own authority, so a
    *  continuation that runs after a later invocation began still answers for its own command. */
   readonly currentCascadeDepth: LocalPluginHostSeams["currentCascadeDepth"];
+  /** The rule-cascade depth the command whose host call this is runs at, read from that command's own authority for the
+   *  same reason; every child write stamps it + 1, which the app re-checks against the command it holds. */
+  readonly currentAutomationDepth: LocalPluginHostSeams["currentAutomationDepth"];
   readonly currentToken: () => string | null;
   readonly inFlight: InFlightCounter;
   /** Host-call deferreds still in flight (registered on create, deregistered on settle). The Sandbox drains any
@@ -885,14 +888,14 @@ function setChat(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneR
       if (!scope.canWrite) {
         // POSTURE 2 — the installer holds the grant but not standing authority here, so the act becomes an
         // ASK the room's host confirms (`suggestAct`). It is not a write and it is not a refusal.
-        await suggestAct(runtime, scope, { kind: "requestTurn", automationDepth: scope.automationDepth + 1, ...buildTurnHints(args[1]) }, signal);
+        await suggestAct(runtime, scope, { kind: "requestTurn", automationDepth: runtime.currentAutomationDepth() + 1, ...buildTurnHints(args[1]) }, signal);
       }
       // The FUNDER (installer) is closed over DOMAIN-SIDE — the membrane supplies NONE (authority-blind): a plugin
       // can never fund a foreign budget because it cannot name the funder. The child cascade depth = the
       // invocation's context depth + 1; the domain `requestTurn` refuses a value past AUTOMATION_DEPTH_HARD_CAP,
       // so a plugin cannot launder an event→turn→event loop past the ceiling. Spend rides D17 + the per-member
       // turn budget (NOT the automation spend ceiling — the LOW-2 deferral, same class as plugin imagery).
-      await runtime.bridge.chat.requestTurn(scope.chatId, scope.automationDepth + 1, buildTurnHints(args[1]), invocationLiveness(signal));
+      await runtime.bridge.chat.requestTurn(scope.chatId, runtime.currentAutomationDepth() + 1, buildTurnHints(args[1]), invocationLiveness(signal));
       return null;
     },
   });
@@ -1064,14 +1067,14 @@ function setWorldInfo(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
         // POSTURE 2 — the ask carries the parsed entry; every domain gate it would have met directly
         // (attachment, the per-plugin entry ceiling, `neutralizeMacros`) is met again when the host confirms,
         // because the confirmed act re-enters through the plugin's OWN bridge.
-        await suggestAct(runtime, scope, { kind: "worldInfoUpsert", automationDepth: scope.automationDepth + 1, entry }, signal);
+        await suggestAct(runtime, scope, { kind: "worldInfoUpsert", automationDepth: runtime.currentAutomationDepth() + 1, entry }, signal);
       }
       // The ADMITTED chatId travels with the entry: the guest names the book, the DOMAIN decides whether that
       // book is attached to THIS room (the room's consent) and applies the per-plugin entry cap. Infra can
       // enforce neither — it holds no db — so its job is to hand the domain the scope it admitted, never to let
       // a guest-supplied bookId travel alone.
       // The write is a child act of this invocation, so it stamps one deeper, as `chat.requestTurn` does.
-      await runtime.bridge.worldInfo.upsertEntry(scope.chatId, scope.automationDepth + 1, entry, invocationLiveness(signal));
+      await runtime.bridge.worldInfo.upsertEntry(scope.chatId, runtime.currentAutomationDepth() + 1, entry, invocationLiveness(signal));
       return null;
     },
   });
@@ -1154,9 +1157,10 @@ function setImagery(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membra
       if (!scope.canWrite) {
         // POSTURE 2 — and the class §3-S4 RULED F4 most wants asked: this is SPEND on the installer, so
         // "should this happen" is a question with a price on it.
-        await suggestAct(runtime, scope, { kind: "generatePicture", args: pictureArgs }, signal);
+        await suggestAct(runtime, scope, { kind: "generatePicture", automationDepth: runtime.currentAutomationDepth() + 1, args: pictureArgs }, signal);
       }
-      return await runtime.bridge.imagery.generatePicture(scope.chatId, pictureArgs, invocationLiveness(signal));
+      // Each new picture is a child write of this invocation, so its `asset.created` stamps one deeper.
+      return await runtime.bridge.imagery.generatePicture(scope.chatId, runtime.currentAutomationDepth() + 1, pictureArgs, invocationLiveness(signal));
     },
   });
   runtime.marshal.setHostProp(surface, "imagery", imagery);
@@ -1404,7 +1408,8 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
       if (typeof card !== "object" || card === null || Array.isArray(card)) {
         throw new Error("plugin host: character.ingest requires a character-card object");
       }
-      return await runtime.bridge.character.ingest(card as Record<string, unknown>, invocationLiveness(signal));
+      // The import is a child write of this invocation, chat or not, so its events stamp one deeper.
+      return await runtime.bridge.character.ingest(card as Record<string, unknown>, runtime.currentAutomationDepth() + 1, invocationLiveness(signal));
     },
   });
 
@@ -1425,7 +1430,7 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
       if (typeof assetId !== "string") {
         throw new Error("plugin host: character.ingestAsset requires an assetId string");
       }
-      return await runtime.bridge.character.ingestAsset(assetId, invocationLiveness(signal));
+      return await runtime.bridge.character.ingestAsset(assetId, runtime.currentAutomationDepth() + 1, invocationLiveness(signal));
     },
   });
 
@@ -1861,8 +1866,14 @@ function setPubsub(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membran
       const data: Record<string, unknown> = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
       // The emitter's own slug is stamped DOMAIN-side (the bridge closes it over from the activation manifest),
       // so a guest supplies ONLY name + data and can never publish on another plugin's `plugin:<slug>:<name>`. The
-      // deliveries it opens run one deeper than this invocation, which the app checks against the command's authority.
-      await runtime.bridge.pubsub.emit(name, data, runtime.currentCascadeDepth() + 1, invocationLiveness(signal));
+      // deliveries it opens run one deeper than this invocation, which the app checks against the command's authority,
+      // and at this invocation's own automation depth, so a delivery cannot reset the depth its writes answer for.
+      await runtime.bridge.pubsub.emit(
+        name,
+        data,
+        { cascadeDepth: runtime.currentCascadeDepth() + 1, automationDepth: runtime.currentAutomationDepth() },
+        invocationLiveness(signal),
+      );
       return null;
     },
   });
@@ -1903,7 +1914,8 @@ function setNet(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRu
       if (typeof url !== "string") {
         throw new Error("plugin host: net.fetchAsset requires a URL string");
       }
-      return await runtime.netEgress.fetchAsset(url, invocationLiveness(signal));
+      // The stored asset is a child write of this invocation, so its `asset.created` stamps one deeper.
+      return await runtime.netEgress.fetchAsset(url, runtime.currentAutomationDepth() + 1, invocationLiveness(signal));
     },
   });
   runtime.marshal.setHostProp(surface, "net", net);

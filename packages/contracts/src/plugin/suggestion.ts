@@ -55,7 +55,8 @@ export type PluginSuggestedAct =
     }
   /** `automationDepth` is frozen at ask time for the reason `requestTurn`'s is. */
   | { readonly kind: "worldInfoUpsert"; readonly automationDepth: number; readonly entry: PluginWorldEntryUpsert }
-  | { readonly kind: "generatePicture"; readonly args: GenerateImageActionArgs };
+  /** `automationDepth` is frozen at ask time for the reason `requestTurn`'s is. */
+  | { readonly kind: "generatePicture"; readonly automationDepth: number; readonly args: GenerateImageActionArgs };
 
 /** The host-facing QUESTION for one act — a mapped-type Record over the kind union, so an act with no
  *  question fails `tsc` here (the `summarizeSuggestibleArm` precedent: these kinds are camelCase, so a

@@ -40,6 +40,8 @@ interface InvokeCommandValue {
   readonly chat?: Parameters<ReturnType<typeof createLocalPluginHost>["invoke"]>[3];
   /** How many cascade levels deep the invocation runs; every other command runs at 0. */
   readonly cascadeDepth: number;
+  /** The rule-cascade depth the invocation runs at; every other command is a root at 0. */
+  readonly automationDepth: number;
 }
 
 interface SnippetCommandValue {
@@ -120,6 +122,8 @@ interface AuthorityLease {
   refusal: RpcError | undefined;
   /** How many cascade levels deep the command runs, which every call posted under its authority answers for. */
   cascadeDepth: number;
+  /** The rule-cascade depth the command runs at, which every child write posted under its authority stamps + 1. */
+  automationDepth: number;
 }
 const authorityLeases = new Map<string, AuthorityLease>();
 
@@ -134,6 +138,7 @@ function openLease(authorityId: string): AuthorityLease {
     tail: undefined,
     refusal: undefined,
     cascadeDepth: 0,
+    automationDepth: 0,
   }));
   return lease;
 }
@@ -259,6 +264,15 @@ function callSync(operation: PluginSyncOperation, args: readonly unknown[]): unk
   return response.value;
 }
 
+// The lease of the command whose host call is running: a continuation answers for its own command, not the latest.
+function commandLease(): AuthorityLease {
+  const lease = authorityLeases.get(commandAuthority.getStore() ?? "");
+  if (lease === undefined) {
+    throw new Error("plugin broker worker: a host call escaped its command authority");
+  }
+  return lease;
+}
+
 const bridge = createRemoteBridge(callAsync);
 const host = createLocalPluginHost({
   nowEpochMs: () => syncNumberSchema.parse(callSync("seam.nowEpochMs", [])),
@@ -268,13 +282,8 @@ const host = createLocalPluginHost({
   netEgress: createRemoteNetEgress(callAsync),
   logLevel: identity.logLevel,
   spanReport,
-  currentCascadeDepth: () => {
-    const lease = authorityLeases.get(commandAuthority.getStore() ?? "");
-    if (lease === undefined) {
-      throw new Error("plugin broker worker: a host call escaped its command authority");
-    }
-    return lease.cascadeDepth;
-  },
+  currentCascadeDepth: () => commandLease().cascadeDepth,
+  currentAutomationDepth: () => commandLease().automationDepth,
 });
 
 let instance: PluginInstance | undefined;
@@ -333,7 +342,10 @@ port.on("message", (message: BrokerWorkerMessage) => {
     }
     return;
   }
-  openLease(message.authorityId).cascadeDepth = message.operation === "invoke" ? (message.value as InvokeCommandValue).cascadeDepth : 0;
+  const lease = openLease(message.authorityId);
+  const invoked = message.operation === "invoke" ? (message.value as InvokeCommandValue) : undefined;
+  lease.cascadeDepth = invoked?.cascadeDepth ?? 0;
+  lease.automationDepth = invoked?.automationDepth ?? 0;
   // a command rejection is posted to the broker as a response with the same command id and rpcError(error), which the parent rejects through handleResponse. Ends if the error response stops carrying the rejection.
   void commandAuthority
     .run(message.authorityId, () => run(message))

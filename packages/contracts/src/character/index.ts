@@ -1118,6 +1118,10 @@ export interface CharacterImportProvenance {
   /** The background the card carried, re-linked by its content hash onto the owner's own asset (then by its
    *  id); one the owner holds by neither is dropped. */
   readonly background?: ThemeBackground | null;
+  /** The cascade depth of the write that imported the card, carried on its `character.updated`: 0 for a person's
+   *  upload, the child depth for a plugin's ingest. Not stored. An app-authored create carries no provenance and is a
+   *  person's write at 0. */
+  readonly automationDepth: number;
 }
 
 export interface CreateCharacterParams extends CharacterActorParams {
