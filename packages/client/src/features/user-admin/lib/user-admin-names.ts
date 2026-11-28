@@ -5,6 +5,17 @@
 /** The verb on a session row's revoke button and its confirm. */
 export const SESSION_REVOKE_VERB = "Revoke";
 
+/** The sessions dialog's revoke-everything door and its confirm. */
+export const SESSIONS_REVOKE_ALL_VERB = "Revoke all";
+
+/** The Share card's door that ends every other account's sessions, and its confirm. */
+export const SIGN_EVERYONE_OUT_NAME = "Sign everyone out";
+
+/** What a revoke-all says it did: the count of live sessions it ended, which is zero for an account already signed out. */
+export function sessionsEndedText(count: number): string {
+  return `${count} ${count === 1 ? "session" : "sessions"} signed out.`;
+}
+
 const CREATE_USER_NAME = "Create user";
 const CREATING_USER_NAME = "Creating…";
 

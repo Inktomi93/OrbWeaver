@@ -29,12 +29,15 @@ import type { DiscoveryWorkloadDeps } from "./contract/service.ts";
 /** The cluster count when neither the run nor the triggering user's settings supply a `k`. */
 const DEFAULT_THEME_K = 12;
 
-/** The distill sweep's closing progress line — what landed, and what it declined to invent. `skipped` cards
- *  are name-only (no description / personality / scenario / greeting / examples), so the line names the fix
- *  rather than reporting a bare number the user can't act on. */
+/** The distill sweep's closing progress line — what landed, what it declined to invent and what the summarizer
+ *  could not answer. `skipped` cards are name-only (no description / personality / scenario / greeting /
+ *  examples), so the line names the fix rather than reporting a bare number the user can't act on; `failed`
+ *  cards were asked and a rerun may land them. */
 function distillProgressMessage(stats: DistillStats): string {
   const landed = `distilled ${stats.distilled} of ${stats.scanned} characters`;
-  return stats.skipped === 0 ? landed : `${landed} — skipped ${stats.skipped} with no card text to summarize (add a description first)`;
+  const skipped = stats.skipped === 0 ? "" : ` — skipped ${stats.skipped} with no card text to summarize (add a description first)`;
+  const failed = stats.failed === 0 ? "" : ` — ${stats.failed} got no usable summary (run it again)`;
+  return `${landed}${skipped}${failed}`;
 }
 
 /**
@@ -142,14 +145,15 @@ export function createDiscoveryWorkloadContributions(deps: DiscoveryWorkloadDeps
               report({ message: `distilling character summaries — ${done} of ${total}`, current: done, total });
             },
           });
-          // `AnalyticsResult` carries scanned/written only, so the SKIPPED cards (name-only — nothing to
-          // summarize but a name) would vanish between `scanned` and `written` with no account of themselves.
-          // The final progress line is their reader: it says what the sweep declined to invent, and names the
-          // fix. A count nobody can read is the same silence the on-demand refusal exists to end.
+          // The SKIPPED cards (name-only — nothing to summarize but a name) vanish between `scanned` and
+          // `written`, so the final progress line says what the sweep declined to invent and names the fix.
+          // The FAILED cards ride the result as well, so the finished row counts them.
           report({ message: distillProgressMessage(stats) });
           // An EMPTY LIBRARY is not a zero-change distill (the honest-accounting family): nothing was
           // scanned because there is nothing to scan, and the result says which.
-          return stats.scanned === 0 ? { scanned: 0, written: 0, emptyReason: "no-cards" } : { scanned: stats.scanned, written: stats.distilled };
+          return stats.scanned === 0
+            ? { scanned: 0, written: 0, emptyReason: "no-cards" }
+            : { scanned: stats.scanned, written: stats.distilled, ...(stats.failed > 0 ? { failed: stats.failed } : {}) };
         } finally {
           await announceCorpus(deps, ctx);
         }

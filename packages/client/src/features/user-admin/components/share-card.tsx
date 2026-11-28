@@ -21,6 +21,7 @@ import { useRevokeUserSessions } from "../hooks/use-admin-mutations.ts";
 import { useStartSharing, useStopSharing } from "../hooks/use-share-mutations.ts";
 import type { SHARE_PHASES, ShareLinkMemory } from "../lib/share-model.ts";
 import { dismissLinkChange, EMPTY_SHARE_LINK_MEMORY, rememberShareLink, shareStartFailure, shareStatusPollMs, shareView } from "../lib/share-model.ts";
+import { SIGN_EVERYONE_OUT_NAME, sessionsEndedText } from "../lib/user-admin-names.ts";
 import { InviteRoomPicker } from "./share-invite-picker.tsx";
 import { ShareIpCertificate } from "./share-ip-certificate.tsx";
 import type { SeatingFacts } from "./share-preconditions.tsx";
@@ -382,22 +383,28 @@ function SignEveryoneOut(): ReactElement {
   const revoke = useRevokeUserSessions({ trpc, invalidation, failureShownInline: "the revoke-sessions confirm's alert line" });
   const members = users.filter((user) => !userRoleSatisfies(user.role, "owner"));
   const nobody = members.length === 0;
+  const [ended, setEnded] = useState<number | null>(null);
   return (
     <>
       <DestructiveAction
         confirm={{
-          title: "Sign everyone out?",
+          title: `${SIGN_EVERYONE_OUT_NAME}?`,
           description: `Every session of the ${String(members.length)} other ${members.length === 1 ? "account" : "accounts"} ends on every device, and their open tabs disconnect. They can sign in again. Your own session stays.`,
-          confirmLabel: "Sign everyone out",
+          confirmLabel: SIGN_EVERYONE_OUT_NAME,
         }}
-        onConfirm={(): Promise<void> => Promise.all(members.map((member) => revoke.mutateAsync({ userId: member.id }))).then(() => undefined)}
+        onConfirm={(): Promise<void> =>
+          Promise.all(members.map((member) => revoke.mutateAsync({ userId: member.id }))).then((results) => {
+            setEnded(results.reduce((total, result) => total + result.revoked, 0));
+          })
+        }
         trigger={
           <Button type="button" variant="outline" size="sm" disabled={nobody} focusableWhenDisabled={true} aria-describedby={nobody ? describedId : undefined}>
-            Sign everyone out
+            {SIGN_EVERYONE_OUT_NAME}
           </Button>
         }
       />
       {nobody ? <ShareProse id={describedId}>No other accounts to sign out.</ShareProse> : null}
+      {ended === null ? null : <ShareProse role="status">{sessionsEndedText(ended)}</ShareProse>}
     </>
   );
 }

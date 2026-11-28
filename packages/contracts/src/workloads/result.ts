@@ -25,7 +25,8 @@ export interface MaintenanceResult {
   readonly changed: number;
   readonly dryRun: boolean;
   /** import-st: cards skipped by per-card isolation (a single card's defect never aborts the batch).
-   *  assets-rebuild-index: owner folders skipped because no user owns them. Optional — other maintenance kinds
+   *  assets-rebuild-index: owner folders skipped because no user owns them. assets-backfill: staged cards whose bytes
+   *  do not match their recorded hash, left unlinked. Optional — other maintenance kinds
    *  have no per-item failure plane. */
   readonly failed?: number;
   /** import-st only: path to the written import report (what landed / what didn't). Absent on a dry run. */

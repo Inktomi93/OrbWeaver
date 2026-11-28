@@ -5,6 +5,7 @@ import { CONNECTION_OP_CODES, LOCAL_LIGHT_SEED_ROWS, providerDisplayLabel } from
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { UserCredentialId } from "@orb/kit/ids";
+import type { ConnectionRefusalTarget } from "#lib";
 import { ADD_CONNECTION_PATH, ALLOW_BACKGROUND_SETTING } from "#lib";
 import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE } from "./credentials-names.ts";
 import { clauseOf, MODEL_REQUIRED_MESSAGE } from "./model-picker-model.ts";
@@ -221,6 +222,35 @@ export const URL_REFUSAL_CODES: ReadonlySet<RefusalReason> = new Set([CONNECTION
 /** The saved key as the dialog names it: the label the user gave it, or "unnamed" when they gave none. */
 export function savedKeyName(label: string | null): string {
   return label === null ? "Key saved (unnamed)" : `Key saved as “${label}”`;
+}
+
+/** Whether the add form holds a control for a refusal's target, so the refusal is said under that control with its step. */
+export function formHoldsRefusalTarget(target: ConnectionRefusalTarget, provider: ProviderDef): boolean {
+  switch (target) {
+    case "label":
+    case "provider":
+    case "model":
+      return true;
+    case "baseUrl":
+      return needsBaseUrl(provider);
+    case "api":
+    case "credential":
+    case "connection":
+      return false;
+    default:
+      throw new Error("Unreachable connection refusal target", { cause: target satisfies never });
+  }
+}
+
+/** A field refusal as the clause the footer names after its colon, in lower case so it reads as the middle of a sentence. A
+ *  refusal the form says under a control gives only its reason, since the control carries the step; one the form has no control
+ *  for gives its whole copy, so the step is said once, here. `null` for a failure that is not a field refusal. */
+export function refusalClauseOf(refusal: { readonly reason: string; readonly copy: string } | null, onControl: boolean): string | null {
+  if (refusal === null) {
+    return null;
+  }
+  const said = onControl ? refusal.reason : refusal.copy;
+  return `${said.charAt(0).toLowerCase()}${said.slice(1)}`;
 }
 
 /** The one inline sentence for a failed submit. With a key minted it says the key IS saved (and as which

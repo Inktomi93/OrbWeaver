@@ -83,7 +83,7 @@ export const portraitTest = test.extend<{ portrait: PortraitFixture }>({
 // The owner's generated images that carry a durable generation provenance, as the gallery detail reads them.
 export async function portraits(root: ServerTestHarness): Promise<GenerationProvenance[]> {
   const caller = await root.principalFor(root.ownerId);
-  const generated = await root.services.assets.listOwned({ principal: caller, kind: "generated", limit: ASSET_LIST_LIMIT_MAX });
+  const generated = await root.services.assets.listOwned({ principal: caller, kinds: ["generated"], limit: ASSET_LIST_LIMIT_MAX });
   const provenance = await Promise.all(generated.map(({ assetId }) => root.services.imagery.readProvenance({ caller, assetId })));
   return provenance.filter((row) => row !== null);
 }

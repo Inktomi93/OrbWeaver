@@ -5,6 +5,7 @@
 // serve); this router is the JSON verb surface (list/curate).
 
 import {
+  adoptAsBackgroundParamsSchema,
   assetBlobRefSchema,
   assetListItemSchema,
   galleryAddParamsSchema,
@@ -23,6 +24,11 @@ export const assetsRouter = t.router({
     .output(z.array(assetListItemSchema))
     .input(listOwnedParamsSchema)
     .query(({ ctx, input }) => ctx.services.assets.listOwned({ principal: ctx.auth, ...input })),
+
+  adoptAsBackground: authedProcedure
+    .output(assetBlobRefSchema)
+    .input(adoptAsBackgroundParamsSchema)
+    .mutation(({ ctx, input }) => ctx.services.assets.adoptAsBackground({ principal: ctx.auth, ...input })),
 
   addToGallery: authedProcedure
     .output(galleryItemViewSchema)

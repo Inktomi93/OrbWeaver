@@ -68,7 +68,13 @@ export {
   partialValueToken,
 } from "./config-search-tokens.ts";
 export type { ConnectionFieldRefusal, ConnectionRefusalTarget } from "./connection-refusal.ts";
-export { connectionBindingRefusalOf, connectionEditorRefusalLine, connectionFieldRefusalOf, editorPlacesRefusal } from "./connection-refusal.ts";
+export {
+  clearedFieldLine,
+  connectionBindingRefusalOf,
+  connectionEditorRefusalLine,
+  connectionFieldRefusalOf,
+  editorPlacesRefusal,
+} from "./connection-refusal.ts";
 export type { RoleConnectionFacts, RoleRequirementVerdict, RoleRow } from "./connection-roles.ts";
 export {
   ADD_CONNECTION_DOOR,

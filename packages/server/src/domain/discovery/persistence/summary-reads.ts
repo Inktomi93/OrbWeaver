@@ -69,6 +69,26 @@ export async function readOwnedDistillates(db: Db, ownerId: UserId, characterIds
     .where(and(eq(characters.ownerId, ownerId), inArray(characterSummaries.characterId, [...characterIds])));
 }
 
+/** The distilled prose and provenance of ONE owned card: undefined when the character is not the owner's or has no summary row. */
+export async function readOwnedCardSummary(
+  db: Db,
+  ownerId: UserId,
+  characterId: CharacterId,
+): Promise<{ readonly overview: string | null; readonly subGenres: string[]; readonly model: string; readonly computedAt: number } | undefined> {
+  const rows = await db
+    .select({
+      overview: characterSummaries.overview,
+      subGenres: characterSummaries.subGenres,
+      model: characterSummaries.model,
+      computedAt: characterSummaries.computedAt,
+    })
+    .from(characterSummaries)
+    .innerJoin(characters, eq(characters.id, characterSummaries.characterId))
+    .where(and(eq(characters.ownerId, ownerId), eq(characterSummaries.characterId, characterId)))
+    .limit(1);
+  return rows[0];
+}
+
 /** ONE owned/distilled card's facets — the owner belt for `askCard`/`characterDossier` (`undefined` when the
  *  character isn't owned by `ownerId` or has no `character_summaries` row). Owner scope via `characters.ownerId`. */
 export async function readOwnedCardFacet(db: Db, ownerId: UserId, characterId: CharacterId): Promise<CardFacetRow | undefined> {

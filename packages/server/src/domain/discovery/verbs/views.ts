@@ -18,18 +18,19 @@ import {
   readThemeClusterMembers,
   readThemeClusterTimeline,
 } from "../persistence/embed-store-reads.ts";
-import { readOwnedCardFacet } from "../persistence/summary-reads.ts";
+import { readOwnedCardFacet, readOwnedCardSummary } from "../persistence/summary-reads.ts";
 import { collapsedPairCount } from "../substrate/collapse.ts";
 
 const THEME_DETAIL_MEMBERS = 15;
 const THEME_SOURCE_LIMIT = 20;
 const DOSSIER_SIMILAR_TOP_N = 8;
 
-export function createViews(ctx: DiscoveryContext, deps: ViewsDeps): Pick<DiscoveryService, "home" | "themeDetail" | "characterDossier"> {
+export function createViews(ctx: DiscoveryContext, deps: ViewsDeps): Pick<DiscoveryService, "home" | "themeDetail" | "characterDossier" | "characterSummary"> {
   return {
     home: (userId) => home(ctx.db, userId, deps),
     themeDetail: (userId, clusterIdx, level) => themeDetail(ctx.db, deps, { ownerId: userId, clusterIdx, level }),
     characterDossier: (userId, characterId, signal) => characterDossier(ctx.db, deps, { ownerId: userId, characterId, signal }),
+    characterSummary: (userId, characterId) => readOwnedCardSummary(ctx.db, userId, characterId).then((row) => row ?? null),
   };
 }
 

@@ -199,9 +199,12 @@ function serverErrorsLines(section: ServerErrorsSection): readonly string[] {
 
 function diagnosticsMarkdown(bundle: PublicBugReportBundle, includeErrors: boolean): string {
   const browserErrors = bundle.browserErrors.records;
+  const { dropped } = bundle.browserErrors;
+  // The ring keeps only the newest errors, so a nonzero tally says the list above understates what happened.
+  const droppedNote = dropped === 0 ? "" : `; ${dropped} older ${dropped === 1 ? "error" : "errors"} had already left the browser's record`;
   const errorLines = includeErrors
     ? [
-        `- **Browser errors in the window:** ${browserErrors.length} (messages left out; they can quote chat text)`,
+        `- **Browser errors in the window:** ${browserErrors.length} (messages left out; they can quote chat text${droppedNote})`,
         ...browserErrors.slice(-SUMMARY_ERRORS_MAX).map(browserErrorLine),
         ...serverErrorsLines(bundle.serverErrors),
       ]

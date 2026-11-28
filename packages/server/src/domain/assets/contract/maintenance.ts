@@ -39,10 +39,12 @@ export interface BackfillParams {
   readonly signal: AbortSignal;
 }
 
-/** `backfillAvatars` outcome: cards scanned and avatars actually (re)linked; integrity mismatches are neither stored nor linked. */
+/** `backfillAvatars` outcome: cards scanned, avatars actually (re)linked, and `mismatched` cards whose bytes did not match
+ *  their recorded hash — neither stored nor linked. */
 export interface BackfillResult {
   readonly scanned: number;
   readonly linked: number;
+  readonly mismatched: number;
 }
 
 // ── collectGarbage (mark-sweep, grace-windowed) ──────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
 import { ChartColumn, Icon, Search } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
-import { Stack } from "@orb/ui/layout";
+import { Row, Stack } from "@orb/ui/layout";
 import { shownValue, Text } from "@orb/ui/text";
 import { Toggle } from "@orb/ui/toggle";
 import { ToggleGroup } from "@orb/ui/toggle-group";
@@ -20,12 +20,12 @@ import { VirtualList } from "@orb/ui/virtual-list";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useDeferredValue, useRef, useState } from "react";
-import { CHARACTER_SEARCH_NAME, LibraryRow, ListPage, QueryBoundary } from "#components";
-import type { Trpc } from "#data";
-import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { CLEAR_SEARCH_NAME, ESTIMATED_ROW_PX, NO_MATCHES_TITLE, testId, useFocusListArrival } from "#lib";
+import { CHARACTER_SEARCH_NAME, LibraryRow, ListPage } from "#components";
+import type { CollectionSurface, Trpc } from "#data";
+import { COLLECTION_FETCH_BATCH, createCollectionSurface, QueryErrorState, SkeletonRows, useTRPC } from "#data";
+import { CLEAR_SEARCH_NAME, ESTIMATED_ROW_PX, NO_MATCHES_TITLE, surfaceDeferredFailure, testId, useFocusListArrival } from "#lib";
 import { selectAnalyticsCharacterFromList, setAnalyticsSearchQuery, useAnalyticsSearchQuery, useSelectedAnalyticsCharacterId } from "#state";
-import { ANALYTICS_NO_ACTIVITY_TEXT } from "../lib/analytics-copy.ts";
+import { ANALYTICS_LEADERBOARD_LOAD_MORE_FAILED_TEXT, ANALYTICS_NO_ACTIVITY_TEXT, leaderboardProgressText } from "../lib/analytics-copy.ts";
 import { ANALYTICS_LEADERBOARD_NAME, ANALYTICS_LEADERBOARD_READ_LABEL, analyticsSortName } from "../lib/analytics-names.ts";
 import {
   ANALYTICS_DEFAULT_SORT,
@@ -48,6 +48,31 @@ type LeaderboardPage = inferOutput<Trpc["stats"]["leaderboard"]>;
 type LeaderboardPageRow = LeaderboardPage["rows"][number];
 
 const SKELETON_ROW_COUNT = 6;
+
+interface LeaderboardParams {
+  readonly sort: SortId;
+  readonly search: string;
+}
+
+// The ranking pages by how many rows the pages before it returned, and every page reports the whole ranking's size,
+// so the foot line can say how far the walk has got against it.
+const useLeaderboardCollection = createCollectionSurface({
+  query: (trpc: Trpc, params: LeaderboardParams) =>
+    trpc.stats.leaderboard.infiniteQueryOptions(
+      { sort: params.sort, limit: COLLECTION_FETCH_BATCH, ...(params.search === "" ? {} : { search: params.search }) },
+      {
+        initialCursor: 0,
+        getNextPageParam: (lastPage, allPages) => {
+          const loaded = allPages.reduce((count, loadedPage) => count + loadedPage.rows.length, 0);
+          return loaded < lastPage.total && lastPage.rows.length > 0 ? loaded : undefined;
+        },
+        getPreviousPageParam: () => undefined,
+      },
+    ),
+  itemsOf: (page: LeaderboardPage) => page.rows,
+  idOf: (row: LeaderboardPageRow) => row.characterId,
+  totalOf: (page: LeaderboardPage) => page.total,
+});
 
 export function AnalyticsListSurface(): ReactElement {
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -91,21 +116,15 @@ function LeaderboardRows({ sort, search }: { readonly sort: SortId; readonly sea
   // windowed rows the moment `VirtualList` mounts them.
   const rowsRef = useRef<HTMLDivElement>(null);
   useLeaderboardRoving(rowsRef);
-  // A search keystroke re-keys the page. The deferred key keeps the prior rows on screen while the next page
-  // loads, so only the first load shows the boundary's skeleton; the boundary keys on the same deferred values.
+  // A search keystroke re-keys the page. The collection keeps the prior rows on screen while the next page
+  // loads, so only the first load shows the skeleton.
   const trimmed = useDeferredValue(search.trim());
   const deferredSort = useDeferredValue(sort);
   // The bounded height is this wrapper's — `VirtualList` throws at mount on an unbounded scroll element — and
   // it is also the roving container (the Arrow-key contract over the windowed row bodies).
   return (
     <Stack ref={rowsRef} minHeight="shrinks" grow={true}>
-      <QueryBoundary
-        resetKeys={[deferredSort, trimmed]}
-        fallback={<SkeletonRows count={SKELETON_ROW_COUNT} shape="avatar-row" />}
-        renderError={(_error, retry): ReactElement => <QueryErrorState label={ANALYTICS_LEADERBOARD_READ_LABEL} onRetry={retry} />}
-      >
-        <LeaderboardPageRows sort={deferredSort} trimmed={trimmed} />
-      </QueryBoundary>
+      <LeaderboardPageRows sort={deferredSort} trimmed={trimmed} />
     </Stack>
   );
 }
@@ -113,20 +132,27 @@ function LeaderboardRows({ sort, search }: { readonly sort: SortId; readonly sea
 function LeaderboardPageRows({ sort, trimmed }: { readonly sort: SortId; readonly trimmed: string }): ReactElement {
   const trpc = useTRPC();
   const selectedId = useSelectedAnalyticsCharacterId();
-  const { data: page } = useSuspenseQuery(trpc.stats.leaderboard.queryOptions({ sort, ...(trimmed === "" ? {} : { search: trimmed }) }));
-  return <LeaderboardBody page={page} selectedId={selectedId} trimmed={trimmed} />;
+  const collection = useLeaderboardCollection({ trpc }, { sort, search: trimmed });
+  if (collection.isPending) {
+    return <SkeletonRows count={SKELETON_ROW_COUNT} shape="avatar-row" />;
+  }
+  if (collection.error !== null && collection.items.length === 0) {
+    return <QueryErrorState label={ANALYTICS_LEADERBOARD_READ_LABEL} onRetry={collection.refetch} />;
+  }
+  return <LeaderboardBody collection={collection} selectedId={selectedId} trimmed={trimmed} />;
 }
 
 function LeaderboardBody({
-  page,
+  collection,
   selectedId,
   trimmed,
 }: {
-  readonly page: { readonly rows: readonly LeaderboardPageRow[]; readonly total: number };
+  readonly collection: CollectionSurface<LeaderboardPageRow, CharacterId>;
   readonly selectedId: CharacterId | null;
   readonly trimmed: string;
 }): ReactElement {
-  if (page.rows.length === 0) {
+  const rows = collection.items;
+  if (rows.length === 0) {
     return trimmed === "" ? (
       // No action: activity rolls up from chatting, and this read-only pane has no verb that makes any.
       <EmptyState action={null} icon={<Icon icon={ChartColumn} size="lg" />} title={ANALYTICS_NO_ACTIVITY_TEXT} />
@@ -146,41 +172,71 @@ function LeaderboardBody({
 
   // Two characters can share a name; the row, its accessible name and the crown callout were then
   // identical. The map is computed over the WHOLE page so a ref appears on both twins, never just one.
-  const names = disambiguatedNames(page.rows);
+  const names = disambiguatedNames(rows);
+
+  const total = collection.totalCount ?? rows.length;
+  const moreToLoad = rows.length < total;
+  // A failed page, whether the scroll or the Retry press asked for it, leaves the rows shown and says so beside the walk.
+  const loadMoreFailed = collection.error !== null || collection.loadMoreFailed;
 
   return (
-    <VirtualList
-      aria-label={ANALYTICS_LEADERBOARD_NAME}
-      height="fill"
-      estimateSize={(): number => ESTIMATED_ROW_PX.ranked}
-      fadeEdge={true}
-      gapToken="row"
-      getItemKey={(row): string => row.characterId}
-      items={page.rows}
-      renderItem={(row, index): ReactElement => (
-        // The wrapper names the row's character, so Back from its drill can hand focus back to it.
-        <Stack {...{ [LEADERBOARD_ROW_ATTR]: row.characterId }}>
-          <LibraryRow
-            data-testid={testId("analyticsLeaderboardRow")}
-            leading={
-              // A fixed track, so a two-digit rank leaves the names where a one-digit rank put them.
-              <Text voice="datum" ink="muted" width="control" textAlign="center">
-                {index + 1}
+    <Stack minHeight="shrinks" height="fill">
+      <VirtualList
+        aria-label={ANALYTICS_LEADERBOARD_NAME}
+        height="fill"
+        {...collection.listProps}
+        estimateSize={(): number => ESTIMATED_ROW_PX.ranked}
+        fadeEdge={true}
+        gapToken="row"
+        items={rows}
+        renderItem={(row, index): ReactElement => (
+          // The wrapper names the row's character, so Back from its drill can hand focus back to it.
+          <Stack {...{ [LEADERBOARD_ROW_ATTR]: row.characterId }}>
+            <LibraryRow
+              data-testid={testId("analyticsLeaderboardRow")}
+              leading={
+                // A fixed track, so a two-digit rank leaves the names where a one-digit rank put them.
+                <Text voice="datum" ink="muted" width="control" textAlign="center">
+                  {index + 1}
+                </Text>
+              }
+              onSelect={(): void => selectAnalyticsCharacterFromList(row.characterId)}
+              selected={selectedId === row.characterId}
+              subtitle={`${formatCompactNoun(row.assistantTurns, "reply", "replies")} · ${formatDurationMs(row.totalGenTimeMs)}`}
+              subtitleStep="label"
+              title={names[row.characterId] ?? row.name}
+              trailing={
+                <Text voice="datumMono" whitespace="nowrap">
+                  {shownValue(formatTokens(row.tokensOut, row.tokensOutProvenance))}
+                </Text>
+              }
+            />
+          </Stack>
+        )}
+      />
+      {moreToLoad || loadMoreFailed ? (
+        <Row align="center" className="shrink-0" gap="field" justify="center" wrap={true}>
+          <Text as="span" voice="gloss">
+            {leaderboardProgressText(rows.length, total)}
+          </Text>
+          {loadMoreFailed ? (
+            <>
+              <Text role="alert" voice="gloss">
+                {ANALYTICS_LEADERBOARD_LOAD_MORE_FAILED_TEXT}
               </Text>
-            }
-            onSelect={(): void => selectAnalyticsCharacterFromList(row.characterId)}
-            selected={selectedId === row.characterId}
-            subtitle={`${formatCompactNoun(row.assistantTurns, "reply", "replies")} · ${formatDurationMs(row.totalGenTimeMs)}`}
-            subtitleStep="label"
-            title={names[row.characterId] ?? row.name}
-            trailing={
-              <Text voice="datumMono" whitespace="nowrap">
-                {shownValue(formatTokens(row.tokensOut, row.tokensOutProvenance))}
-              </Text>
-            }
-          />
-        </Stack>
-      )}
-    />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={(): void => {
+                  collection.loadMore().catch(surfaceDeferredFailure);
+                }}
+              >
+                Retry
+              </Button>
+            </>
+          ) : null}
+        </Row>
+      ) : null}
+    </Stack>
   );
 }

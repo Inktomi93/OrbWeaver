@@ -121,9 +121,9 @@ test("native surface suppliers preserve app override provenance, global settings
   expect(assets.candidates).toEqual([]);
   expect(assets.foreignOwned).toEqual([]);
   expect(assets.foreignGallery).toEqual([]);
-  const beforeBadImage = await owner.assets.listOwned({ kind: "background", limit: 10 });
+  const beforeBadImage = await owner.assets.listOwned({ kinds: ["background"], limit: 10 });
   await expect(owner.settings.addExternalBackground({ url: SURFACE_BAD_BACKGROUND_URL })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  expect(await owner.assets.listOwned({ kind: "background", limit: 10 })).toEqual(beforeBadImage);
+  expect(await owner.assets.listOwned({ kinds: ["background"], limit: 10 })).toEqual(beforeBadImage);
   await expect(other.assets.addToGallery({ assetId: settings.background.assetId, subjectCharacterId: characters.foreign.id })).rejects.toMatchObject({
     code: "NOT_FOUND",
   });
