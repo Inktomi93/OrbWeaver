@@ -240,6 +240,21 @@ jobs:
         shell: pwsh
         working-directory: ${{ env.ORB_DIR }}
         run: cmd.exe /d /c "call update.cmd --no-start < NUL"
+      - name: With Docker Compose present, install.sh runs the published image by default
+        if: runner.os == 'Linux'
+        env:
+          ORB_MODE: ""
+          ORB_START: "1"
+        run: |
+          ORB_DIR="$RUNNER_TEMP/orbweaver-docker" bash < install.sh
+          cd "$RUNNER_TEMP/orbweaver-docker"
+          test ! -e node_modules || { echo "::error title=Installer default::the default install ran from source"; exit 1; }
+          for _ in $(seq 1 60); do
+            if curl -fsS "$HEALTHZ" > /dev/null 2>&1; then break; fi
+            sleep 5
+          done
+          curl -fsS "$HEALTHZ" || { docker compose logs orbweaver; echo "::error title=Installer default::the container never answered /healthz"; exit 1; }
+          docker compose down
       - name: Prove the update fast-forwarded to the newest release and stayed shallow
         shell: bash
         working-directory: ${{ env.ORB_DIR }}

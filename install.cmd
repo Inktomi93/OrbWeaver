@@ -1,7 +1,8 @@
 @echo off
 rem Install Orbweaver on Windows: double-click this file. It installs Git and pnpm with winget when they are
-rem missing, clones the stable `release` branch into %USERPROFILE%\OrbWeaver (or ORB_DIR), then runs it from
-rem source or with Docker (ORB_MODE=source or docker skips the question). ORB_START=0 installs and stops before starting it.
+rem missing, clones the stable `release` branch into %USERPROFILE%\OrbWeaver (or ORB_DIR), then runs the published
+rem Docker image when Docker Compose is present, else from source. `install.cmd --source` (or ORB_MODE=source) runs
+rem from source anyway. ORB_START=0 installs and stops before starting it.
 rem Standalone on purpose: it runs before the repository exists on this machine.
 setlocal
 for /f %%e in ('echo prompt $E^| cmd') do set "ESC=%%e"
@@ -30,17 +31,17 @@ where git >nul 2>nul
 if errorlevel 1 call :wingetinstall Git.Git "Git" "%ProgramFiles%\Git\cmd"
 where git >nul 2>nul || (echo %R%x%X% Git still isn't available. Install Git for Windows, then run install.cmd again. & goto :failed)
 
+rem With Docker Compose present the published image runs, with nothing to build. --source (or ORB_MODE=source) runs
+rem it from the checkout instead; ORB_MODE=docker insists on the image.
 set "MODE=source"
 if defined ORB_MODE set "MODE=%ORB_MODE%"
+if /i "%~1"=="--source" (set "MODE=source" & goto :choosepnpm)
+if not "%~1"=="" (echo %R%x%X% Unknown option %~1. The one option is --source. & goto :failed)
 if defined ORB_MODE goto :choosepnpm
 where docker >nul 2>nul || goto :choosepnpm
 docker compose version >nul 2>nul || goto :choosepnpm
-echo   %B%1%X%  From source  %D%pnpm; the default, best for tinkering%X%
-echo   %B%2%X%  Docker       %D%the published image; nothing to build%X%
-echo.
-set "CHOICE=1"
-set /p "CHOICE=%E%?%X% How do you want to run it? [1] "
-if "%CHOICE%"=="2" set "MODE=docker"
+set "MODE=docker"
+echo %D%  Docker Compose is here, so this runs the published image. Run install.cmd --source to run it from the checkout.%X%
 
 :choosepnpm
 if "%MODE%"=="docker" goto :clone

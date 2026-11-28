@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Install Orbweaver on Linux or macOS:
 #   curl -fsSL https://raw.githubusercontent.com/Inktomi93/OrbWeaver/release/install.sh | bash
-# Clones the stable `release` branch into ./OrbWeaver (or ORB_DIR), then runs it from source or with Docker
-# (ORB_MODE=source or docker skips the question). ORB_START=0 installs and stops before starting it; pnpm must already be
-# installed then, because the offer to install it needs the terminal.
+# Clones the stable `release` branch into ./OrbWeaver (or ORB_DIR), then runs the published Docker image when Docker
+# Compose is present, else from source. `| bash -s -- --source` (or ORB_MODE=source) runs from source anyway.
+# ORB_START=0 installs and stops before starting it; pnpm must already be installed then, because the offer to
+# install it needs the terminal.
 # Under `curl | bash` stdin is this script, so questions read the terminal directly.
 set -euo pipefail
 
@@ -39,15 +40,20 @@ main() {
   command -v git > /dev/null 2>&1 || fail "git isn't installed. Install it (apt install git, dnf install git, brew install git...), then run this again."
   [ -e "$TARGET" ] && fail "$TARGET already exists. To update it, run ./update.sh inside it. To install fresh, set ORB_DIR to another folder."
 
-  # ORB_MODE=source or ORB_MODE=docker answers the question below without asking.
-  local mode="${ORB_MODE:-source}"
+  # With Docker Compose present the published image runs, with nothing to build. --source (or ORB_MODE=source) runs
+  # it from the checkout instead; ORB_MODE=docker insists on the image.
+  local mode="${ORB_MODE:-}"
+  case "${1:-}" in
+    "") ;;
+    --source) mode="source" ;;
+    *) fail "Unknown option $1. The one option is --source." ;;
+  esac
+  if [ -z "$mode" ]; then
+    mode="source"
+    command -v docker > /dev/null 2>&1 && docker compose version > /dev/null 2>&1 && mode="docker"
+  fi
   # ORB_START=0 runs everything but the start, so a script or a CI job gets control back.
   local start="${ORB_START:-1}"
-  if [ -z "${ORB_MODE:-}" ] && command -v docker > /dev/null 2>&1 && docker compose version > /dev/null 2>&1; then
-    printf '  %s1%s  From source  %s(pnpm; the default, best for tinkering)%s\n' "$B" "$X" "$D" "$X"
-    printf '  %s2%s  Docker       %s(the published image; nothing to build)%s\n\n' "$B" "$X" "$D" "$X"
-    [ "$(ask "How do you want to run it? [1]" 1)" = 2 ] && mode="docker"
-  fi
 
   if [ "$mode" = source ] && ! command -v pnpm > /dev/null 2>&1; then
     step "Orbweaver runs on pnpm, which also fetches the Node version it needs."
@@ -77,6 +83,7 @@ main() {
     return 0
   fi
   if [ "$mode" = docker ]; then
+    note "Docker Compose is here, so this runs the published image. Install with --source to run it from the checkout."
     step "Starting the container (the first pull takes a minute)"
     docker compose up -d
     ok "Orbweaver is running at http://localhost:8788"

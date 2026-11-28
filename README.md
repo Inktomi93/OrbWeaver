@@ -125,7 +125,9 @@ curl -fsSL https://raw.githubusercontent.com/Inktomi93/OrbWeaver/release/install
 Windows: download [`install.cmd`](https://raw.githubusercontent.com/Inktomi93/OrbWeaver/release/install.cmd) and
 double-click it. It installs Git and pnpm with winget if they're missing.
 
-Both clone the stable release, ask whether to run it from source or with Docker, and start it. Afterwards,
+Both clone the stable release and start it. When Docker Compose is installed they run the published image;
+otherwise they run it from source. To run from source anyway, pass `--source`: `curl -fsSL ... | bash -s -- --source`
+on Linux and macOS, or `install.cmd --source` in a Windows terminal. Afterwards,
 `start.sh` / `start.cmd` runs it and `update.sh` / `update.cmd` updates it. The update waits for a running
 server to stop cleanly in its own window before it pulls, so nothing is cut off mid-write. The manual steps
 below do the same things by hand.
