@@ -8,13 +8,8 @@ import { actionGroupGeometry } from "@orb/testkit/browser/spec";
 import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import {
-  ANTISLOP_NEEDS,
-  CONNECTION_EDITOR_TIER_TITLES,
-  factOverrideName,
-  factYourValueName,
-  SAMPLER_ENVELOPE_NEEDS,
-} from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_EDITOR_TIER_TITLES, factOverrideName, factYourValueName } from "#client/features/credentials/lib/credentials-names.ts";
+import { ANTISLOP_NEEDS, SAMPLER_ENVELOPE_NEEDS } from "#client/lib/endpoint-feature-leaves.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";

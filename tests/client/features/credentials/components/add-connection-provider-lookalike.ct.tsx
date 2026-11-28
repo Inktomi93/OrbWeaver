@@ -22,6 +22,8 @@ const SERVED = [
 ] as const;
 const LOOKALIKE_HOST = "api.lookalike.test";
 const PUBLIC_ADDRESS = "93.184.215.14";
+// Wider than a phone's option row in one run, so only a wrapping label can show all of it.
+const LONG_HOST = "inference-gateway.eu-central.internal-deployment.lookalike.test";
 
 test("an admin row labelled like a built-in lists beside it under its own server's host", async ({ corpus, mount, page }) => {
   const anthropic = builtinProvider("anthropic");
@@ -63,4 +65,32 @@ test("an own-server admin row labelled like a built-in lists beside it as added 
 
   await expect(page.getByRole("option", { name: anthropic.label, exact: true })).toHaveCount(1);
   await expect(page.getByRole("option", { name: `${anthropic.label} · ${ADMIN_PROVIDER_LABEL_MARKER}`, exact: true })).toHaveCount(1);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 740 }, isMobile: true, hasTouch: true });
+
+  test("an admin row's host is read in full in the picker, none of it clipped past the option or the screen", async ({ corpus, mount, page }) => {
+    await using root = await createCorpusHarness(undefined, {
+      networkExecution: { fetch: () => Promise.reject(new Error("no dial is scripted")), resolver: () => Promise.resolve([PUBLIC_ADDRESS]) },
+    });
+    const caller = await root.internalCallerFor(root.ownerId);
+    const row = makeProviderRow("acme-long-host", { label: "Acme", auth: "apiKey", baseUrl: `https://${LONG_HOST}/v1` });
+    await caller.connection.createAdminProvider({ provider: row });
+    await routeTrpc(page, { ...createShellAmbientReads(corpus, root.ownerId), ...serveCorpusProcedures(caller, SERVED) });
+    await mount<typeof ConnectionsListStory>(STORY, {});
+
+    await page.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+    await page.getByRole("dialog").getByRole("combobox", { name: CONNECTION_PROVIDER_FIELD_NAME, exact: true }).click();
+
+    const option = page.getByRole("option", { name: `${row.label} · ${LONG_HOST}`, exact: true });
+    await expect(option).toBeVisible();
+    await expect(option).toBeInViewport({ ratio: 1 });
+    // A truncating label keeps its text in the DOM and cuts it at the box, so the name matches either way; the overflow
+    // read tells the two apart.
+    const clipped = await option.evaluate(
+      (element) => [element, ...element.querySelectorAll("*")].filter((node) => node.scrollWidth > node.clientWidth).length,
+    );
+    expect(clipped).toBe(0);
+  });
 });

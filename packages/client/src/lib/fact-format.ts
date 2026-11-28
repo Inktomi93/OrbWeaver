@@ -10,8 +10,3 @@ export function grouped(value: unknown): string {
 export function tokens(value: unknown): string {
   return `${grouped(value)} tokens`;
 }
-
-// A sampler's plain name from its key ("repetitionPenaltyRange" → "repetition penalty range").
-export function samplerWords(knob: string): string {
-  return knob.replaceAll(/([A-Z])/gu, " $1").toLowerCase();
-}

@@ -185,7 +185,12 @@ export {
   SEARCH_PAUSED_COPY,
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";
+export type { QuirkLeaf } from "./endpoint-feature-leaves.ts";
+export { ENDPOINT_FEATURE_LEAVES_BY_FIELD } from "./endpoint-feature-leaves.ts";
 export { AppErrorBoundary } from "./error-boundary.tsx";
+export { numberEdit } from "./fact-bounds.ts";
+export { grouped, tokens } from "./fact-format.ts";
+export type { BooleanLabels, FactChoice, FactLeaf, FactRow } from "./fact-types.ts";
 export { filteredCensus } from "./filtered-census.ts";
 export { MESSAGE_TOOLS_LABEL, SIDECAR_PANELS_LABEL, SIDECAR_PANELS_NOUN } from "./flank-names.ts";
 export { publishFlankHost, publishInlineFlankFit, setFlankSheetOpen, useFlankHost, useFlankSheetOpen, useInlineFlankFits } from "./flank-placement.ts";

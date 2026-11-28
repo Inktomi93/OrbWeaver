@@ -6,15 +6,19 @@
 // - The admin who creates a row is its origin, and an edit keeps it.
 // - An edit changes only `AdminProviderPatch` fields. The endpoint is fixed once created, because users' sealed
 //   credentials ride the id to its base URL (`packages/contracts/src/inference/admin-provider.ts`).
+// - A label cannot contain the dot of `CONNECTION_LABEL_SEPARATOR`: the picker appends ` · <host>` to it, and a label with its own
+//   separator could place a fake host before the real one.
 // - A fixed base URL passes the same egress admission a connection's does.
 // - Removing a row leaves the connections on it: they resolve `no-connection`, and the user's list shows them
 //   as "Provider unavailable", the same state a disabled plugin's provider leaves.
+// - Create, edit and removal each announce `connectionsChanged` to every enabled user, so a picker follows the row
+//   without a reload. The user list comes from the injected `listEnabledUserIds`: this domain never reads the users table.
 // - A connection and a saved key carry only the provider id, and the id is half of the key's AAD, so a retained row
 //   follows the id to whatever definition the registry holds for it next. Create therefore refuses an id that any
 //   user's connection or key still names, whichever admin removed the old row (Tier-3b-Providers §11.12, D17).
 
 import type { AdminProviderPatch, AdminProviderView, ProviderDef, ProviderId } from "@orb/contracts/inference";
-import { builtinProvider, CONNECTION_OP_CODES, isPluginProviderId, providerDefSchema } from "@orb/contracts/inference";
+import { builtinProvider, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES, isPluginProviderId, providerDefSchema } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -52,11 +56,13 @@ async function requireView(ctx: ConnectionContext, id: ProviderId): Promise<Admi
 // A `null` in the patch clears that optional field; an absent key keeps the row's value. The result is parsed
 // again, because a changed `apis` or `serves` must still fit the row's wire.
 function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDef {
-  const { serves: rowServes, docsUrl: rowDocsUrl, ...fixed } = row;
+  const { serves: rowServes, docsUrl: rowDocsUrl, features: rowFeatures, ...fixed } = row;
   const serves = patch.serves === undefined ? rowServes : patch.serves;
   const docsUrl = patch.docsUrl === undefined ? rowDocsUrl : patch.docsUrl;
+  const features = patch.features === undefined ? rowFeatures : patch.features;
   return {
     ...fixed,
+    ...(features === null || features === undefined ? {} : { features }),
     label: patch.label ?? row.label,
     apis: patch.apis ?? row.apis,
     catalog: patch.catalog ?? row.catalog,
@@ -64,6 +70,16 @@ function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDef {
     ...(serves === null || serves === undefined ? {} : { serves }),
     ...(docsUrl === null || docsUrl === undefined ? {} : { docsUrl }),
   };
+}
+
+// The picker names an admin row `<label> · <host>`, so a label carrying the separator could end in a host of its own
+// and read as the row's server before the real suffix. The check runs on the label a write would store, and on the bare
+// dot, so dropping the spaces around it does not slip a lookalike past.
+const LABEL_SEPARATOR_MARK = CONNECTION_LABEL_SEPARATOR.trim();
+function requireSeparatorFreeLabel(label: string): void {
+  if (label.includes(LABEL_SEPARATOR_MARK)) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.providerLabelSeparator, `A provider label cannot contain "${LABEL_SEPARATOR_MARK}".`);
+  }
 }
 
 function idTaken(id: ProviderId): DomainOperationError {
@@ -87,6 +103,14 @@ async function audit(ctx: ConnectionContext, admin: UserId, action: string, id: 
   await ctx.audit({ actorUserId: admin, action, entityType: ENTITY_TYPE, entityId: id }, ctx.now());
 }
 
+// Every enabled user's picker offers an admin row, so each write tells every one of them. The audience is read before
+// the write, so this emit after it is total: nothing past the durable write can reject.
+function announce(ctx: ConnectionContext, everyone: readonly UserId[]): void {
+  for (const userId of everyone) {
+    ctx.emitUserEvent(userId, { type: "connectionsChanged" });
+  }
+}
+
 function createList(ctx: ConnectionContext): ConnectionService["listAdminProviders"] {
   return async ({ principal }): Promise<readonly AdminProviderView[]> => {
     ctx.requireAdmin(principal);
@@ -103,15 +127,18 @@ function createCreate(ctx: ConnectionContext): ConnectionService["createAdminPro
         `"${provider.id}" is reserved: it is a built-in provider's id or sits in the plugin: namespace.`,
       );
     }
+    requireSeparatorFreeLabel(provider.label);
     await requireUnclaimedId(ctx, provider.id);
     if (provider.baseUrl !== undefined) {
       await requireAdmittedUrl(ctx, provider.baseUrl);
     }
+    const everyone = await ctx.listEnabledUserIds(principal);
     // A second create racing this one still lands once: the store's insert refuses the later id.
     if ((await ctx.runtime.providers.createAdmin(provider, admin)) === null) {
       throw idTaken(provider.id);
     }
     await audit(ctx, admin, "provider.create", provider.id);
+    announce(ctx, everyone);
     return await requireView(ctx, provider.id);
   };
 }
@@ -119,15 +146,19 @@ function createCreate(ctx: ConnectionContext): ConnectionService["createAdminPro
 function createUpdate(ctx: ConnectionContext): ConnectionService["updateAdminProvider"] {
   return async ({ principal, providerId, patch }): Promise<AdminProviderView> => {
     const admin = ctx.requireAdmin(principal);
-    const parsed = providerDefSchema.safeParse(patched(requireAdminRow(ctx, providerId), patch));
+    const next = patched(requireAdminRow(ctx, providerId), patch);
+    requireSeparatorFreeLabel(next.label);
+    const parsed = providerDefSchema.safeParse(next);
     if (!parsed.success) {
       throw new DomainOperationError(CONNECTION_OP_CODES.providerRowInvalid, z.prettifyError(parsed.error));
     }
+    const everyone = await ctx.listEnabledUserIds(principal);
     // `null` here means the row went, or came back with another endpoint, after the read above.
     if ((await ctx.runtime.providers.updateAdmin(parsed.data)) === null) {
       throw notAdminRow(providerId);
     }
     await audit(ctx, admin, "provider.update", providerId);
+    announce(ctx, everyone);
     return await requireView(ctx, providerId);
   };
 }
@@ -136,8 +167,10 @@ function createRemove(ctx: ConnectionContext): ConnectionService["removeAdminPro
   return async ({ principal, providerId }): Promise<void> => {
     const admin = ctx.requireAdmin(principal);
     requireAdminRow(ctx, providerId);
+    const everyone = await ctx.listEnabledUserIds(principal);
     await ctx.runtime.providers.drop(providerId);
     await audit(ctx, admin, "provider.remove", providerId);
+    announce(ctx, everyone);
   };
 }
 

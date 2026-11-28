@@ -3,7 +3,7 @@
 // with a failure never reaches Save.
 
 import type { z } from "zod";
-import type { NumberBound, NumberEdit } from "./connection-fact-types.ts";
+import type { NumberBound, NumberEdit } from "./fact-types.ts";
 
 type ContractNumber = z.ZodNumber | z.ZodNumberFormat;
 
