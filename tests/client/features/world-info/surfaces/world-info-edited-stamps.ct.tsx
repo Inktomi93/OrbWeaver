@@ -1,6 +1,7 @@
 // @subject packages/client/src/features/world-info/components/world-info-collection-rows.tsx
 // @subject packages/client/src/features/world-info/surfaces/world-info-member-surface.tsx
 // A book row in the library says when the book or any entry in it last changed, and each entry row inside a book says when that entry was edited.
+import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -25,6 +26,9 @@ const MEMBER_PROCEDURES = [
 
 test.use({ viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
 
+// The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
+const VIEWER_TIME = createTimeLib({ timeZone: UTC_TIME_ZONE });
+
 test("every book row on screen in the World Info library says when the book last changed", async ({ corpus, mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
@@ -41,9 +45,17 @@ test("every book row on screen in the World Info library says when the book last
   // row in it carries the stamp. The book row's stamp is the newer of its own edit and its entries', so it carries the shared edited lead.
   const rows = page.locator('[data-slot="list-row-root"]');
   await expect(rows.filter({ hasText: books[0]?.name ?? "" }).first()).toBeVisible();
-  const rendered = await rows.count();
-  expect(rendered).toBeGreaterThan(0);
-  await expect(rows.filter({ hasText: EDITED_STAMP_LEAD })).toHaveCount(rendered);
+  const rendered = await rows.all();
+  expect(rendered.length).toBeGreaterThan(0);
+  // Each row on screen prints its own book's time: the row's text names its book, and the stamp beside it is that book's stamp.
+  for (const row of rendered) {
+    const text = (await row.textContent()) ?? "";
+    const book = books.filter((candidate) => text.includes(candidate.name)).toSorted((a, b) => b.name.length - a.name.length)[0];
+    if (book === undefined) {
+      throw new Error(`A library row names no book: ${text}`);
+    }
+    await expect(row).toContainText(`${EDITED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(book.updatedAt)}`);
+  }
 });
 
 test("every entry row inside a book carries its own compact edit stamp in the meta column", async ({ corpus, mount, page }) => {
@@ -59,7 +71,10 @@ test("every entry row inside a book carries its own compact edit stamp in the me
   const component = await mount<typeof WorldInfoMemberStory>(MEMBER_STORY, { bookId, context: false });
   const stamps = component.locator('[data-slot="list-row-meta"]');
   await expect(stamps).toHaveCount(entries.length);
-  // Each meta is the bare compact stamp: one non-empty token with no lead word, which reads as code beside a lead.
+  // Each meta is the bare compact stamp of one entry's own edit time, with no lead word, which reads as code beside a lead: the printed set
+  // is the entries' set, one stamp each.
+  const printed = await stamps.allTextContents();
+  expect(printed.toSorted()).toEqual(entries.map((entry) => VIEWER_TIME.formatRelativeCompact(entry.updatedAt)).toSorted());
   for (const stamp of await stamps.all()) {
     await expect(stamp).toHaveText(/^\S+$/u);
     await expect(stamp).not.toContainText(EDITED_STAMP_LEAD);
