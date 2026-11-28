@@ -420,6 +420,38 @@ test("a dotted-path read and a compared serialization read a value's members; a 
   ]);
 });
 
+// A rule evaluator takes its bindings at its second argument and the rule text names the path, so a value bound there
+// is read at any depth, through a helper's returned literal and a spread too. A same-named evaluator elsewhere reads
+// nothing, so its value stays sent.
+const CEL_READER = NESTED_READS.find(({ argument }) => argument === 1) ?? { file: "", name: "", argument: 1 };
+const CEL_IMPORT = relative(GRAPH_SOURCE, CEL_READER.file);
+
+test("a value bound for a rule evaluator is read at any depth; a same-named function elsewhere reads nothing", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(plantedTree, {
+    [CEL_READER.file]: `export function ${CEL_READER.name}(program: string, bindings: Record<string, unknown>): unknown { return [program, bindings]; }`,
+    [`${GRAPH_SOURCE}/near.ts`]: `export const ${CEL_READER.name} = (program: string, bindings: Record<string, unknown>): unknown => [program, bindings];`,
+    ...source([
+      `import { ${CEL_READER.name} as evaluate } from "${CEL_IMPORT}";`,
+      `import { ${CEL_READER.name} as nearEvaluate } from "./near.ts";`,
+      "export interface Room { readonly messageCount: number; readonly deep: { readonly leaf: string } }",
+      "export interface Fact { readonly kind: string }",
+      "export interface Env { readonly chat: Room; readonly event: Fact | undefined }",
+      "export interface Stray { readonly kept: string }",
+      "const bindingsOf = (env: Env): Record<string, unknown> => {",
+      "  const base = { chat: env.chat };",
+      "  return env.event === undefined ? base : { ...base, event: env.event };",
+      "};",
+      "declare const env: Env;",
+      "declare const stray: Stray;",
+      'export const verdict = evaluate("chat.messageCount > 0", bindingsOf(env));',
+      'export const near = nearEvaluate("stray.kept", { stray });',
+    ]),
+  });
+  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Stray.kept"]);
+});
+
 // A typed value handed into a string-indexed type is read back by a literal key through that type in the same file:
 // the key reads the value's member of its name, at any depth. A member no key names stays sent.
 test("a literal key read through a string-indexed type reads the handed value's member of that name", { timeout: 120_000 }, async ({ plantedTree }) => {

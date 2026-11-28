@@ -45,8 +45,6 @@ const BUG_BUNDLE = "D360: production picks this field by name into the bug-repor
 const OUTSIDE_INPUT = "D360: an outside input fills this key, and the schema that validates it keeps it";
 const ST_RECEIVER = "D360: SillyTavern's parser reads this member of the file the SillyTavern export writes";
 const STACK_TOOLING = "D360: the stack tooling reads the health answer's harness flag by name to refuse adopting a harness stack";
-const CEL_ENV =
-  "docs/law/unwired-fields-scan.md: a read inside a user's CEL rule is one the scan cannot see, and this is the environment those rules read by name";
 
 export const DELIBERATE: readonly DeliberateEntry[] = [
   { directory: "packages/contracts/src/plugin/", reason: PUBLISHED_API },
@@ -61,7 +59,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportRoute", member: null, reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/bug-report-public.ts", home: "PublicBugReportBundle", member: null, reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/plugin-ui-guest-protocol.ts", home: "UiGuestEventMessage", member: "event", reason: PUBLISHED_API },
-  { file: "packages/contracts/src/automation/index.ts", home: "AutomationCelEnv", member: null, reason: CEL_ENV },
   { file: "packages/contracts/src/character/index.ts", home: "characterCardDataFields", member: null, reason: OUTSIDE_INPUT },
   { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "data", reason: ST_RECEIVER },
   { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "spec_version", reason: ST_RECEIVER },
