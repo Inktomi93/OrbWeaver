@@ -9,7 +9,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { MemoryItemView, MemoryView } from "@orb/contracts/chat";
 import { routeAuthConfig, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { nonEmpty, present } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
@@ -98,6 +98,7 @@ async function memoryRoom(options: RoomOptions = {}): Promise<ChatRoot & { reado
   await using construction = new AsyncDisposableStack();
   const h = construction.use(
     await createChatRoot({
+      promptConfig: makePromptConfig({ params: { maxContextTokens: 8192, maxOutputTokens: 64 } }),
       server: { startJobs: false },
       providerFetch: physical.execute,
       memoryEnabled: true,
@@ -126,7 +127,6 @@ async function memoryRoom(options: RoomOptions = {}): Promise<ChatRoot & { reado
       principal: h.owner,
       chatId: h.chatId,
       characterId: keeper.id,
-      intent: { maxContextTokens: 8192, maxOutputTokens: 64 },
     });
     await h.root.settleBackground();
     await sweep();

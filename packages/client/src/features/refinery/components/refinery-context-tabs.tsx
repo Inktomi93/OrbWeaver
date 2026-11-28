@@ -24,7 +24,7 @@ import { useUpdateRefinerySession } from "../hooks/use-refinery-mutations.ts";
 import { useRefinerySchemas } from "../hooks/use-refinery-schemas.ts";
 import { useRefineryRuns, useRefinerySession } from "../hooks/use-refinery-sessions.ts";
 import { scopeChipLabelOf } from "../lib/render-plan.ts";
-import { BUILT_IN_SCHEMA_LINE } from "../lib/schema-line.ts";
+import { BUILT_IN_SCHEMA_LINE, savedSchemaLine } from "../lib/schema-line.ts";
 import { RunsTab, SetupTab, VersionsTab } from "./context-tabs.tsx";
 import { OriginalCardDialog } from "./original-card-dialog.tsx";
 import type { SchemaEditorDialogProps } from "./schema-editor-dialog.tsx";
@@ -57,7 +57,8 @@ function customNameOf(config: SessionView["stageConfig"]["score"] | SessionView[
   if (config.kind !== "custom") {
     return null;
   }
-  return schemas?.find((s) => s.id === config.schemaId)?.name ?? "custom (missing)";
+  const row = schemas?.find((s) => s.id === config.schemaId);
+  return row === undefined ? "custom (missing)" : savedSchemaLine(row.name, row.version);
 }
 
 /** ONE stage's payload-schema readout — the custom row's name, or the fixed-built-in state. Per stage now
@@ -74,7 +75,7 @@ function editingRowOf(config: RefineryStageConfig["score"] | RefineryStageConfig
     return null;
   }
   const row = schemas?.find((s) => s.id === config.schemaId);
-  return row === undefined ? null : { id: row.id, name: row.name, description: row.description, schema: row.schema };
+  return row === undefined ? null : { id: row.id, name: row.name, description: row.description, schema: row.schema, version: row.version };
 }
 
 /** Point a stage's config at a newly-saved custom schema. Literal-key branch (not a computed `[stage]`),
@@ -85,10 +86,8 @@ function stageCustomPatch(stageConfig: RefineryStageConfig, stage: RefinerySchem
   return stage === "score" ? { ...stageConfig, score: custom } : { ...stageConfig, analyze: custom };
 }
 
-function stageModesLineOf(view: SessionView): string {
-  const scoreMode = view.stageConfig.score.kind === "fixed" ? view.stageConfig.score.mode : "custom";
-  const analyzeMode = view.stageConfig.analyze.kind === "fixed" ? view.stageConfig.analyze.mode : "custom";
-  return `score ${scoreMode} · rewrite ${view.stageConfig.rewrite.mode} · analyze ${analyzeMode}`;
+function scoreModeLineOf(view: SessionView): string {
+  return view.stageConfig.score.kind === "fixed" ? view.stageConfig.score.mode : "custom schema";
 }
 
 // PROMPT FIT LEFT THIS PANE (#158 item 2, 2026-08-17 — the one-home ruling). `fitLineOf`/`fitWarnOf` used
@@ -159,7 +158,15 @@ export function SetupTabBody({ state }: { state: RefineryContextState }): ReactE
         onViewOriginal={(): void => setOriginalOpen(true)}
         scopeLine={scopeLineOf(view)}
         scoreSchemaLine={stageSchemaLineOf(customNameOf(view.stageConfig.score, schemas.data))}
-        stageModesLine={stageModesLineOf(view)}
+        scoreModeLine={scoreModeLineOf(view)}
+        rewriteMode={view.stageConfig.rewrite.mode}
+        analyzeMode={view.stageConfig.analyze.kind === "fixed" ? view.stageConfig.analyze.mode : null}
+        onPickRewriteMode={(mode): void =>
+          updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: { ...view.stageConfig, rewrite: { kind: "fixed", mode } } } })
+        }
+        onPickAnalyzeMode={(mode): void =>
+          updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: { ...view.stageConfig, analyze: { kind: "fixed", mode } } } })
+        }
       />
       {originalOpen ? <OriginalCardDialog card={view.originalCard} onOpenChange={setOriginalOpen} /> : null}
       {/* THE SECOND SCOPE EDITOR LEFT WITH ITS ROW (#158 item 1). This body used to mount its OWN

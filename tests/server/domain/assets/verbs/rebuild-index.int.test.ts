@@ -16,7 +16,7 @@ test("an owner's rebuild re-indexes an orphan blob as the chosen kind and report
   const orphan = makeAssetBytes(box.root.idSource.typeId(ID_PREFIX.asset));
   await box.cas.putBytes(box.root.ownerId, orphan, box.root.clock.now());
   const owned = async (): Promise<readonly string[]> =>
-    (await box.root.services.assets.listOwned({ principal: box.principal, kind: "avatar", limit: 10 })).map((item) => item.hash);
+    (await box.root.services.assets.listOwned({ principal: box.principal, kinds: ["avatar"], limit: 10 })).map((item) => item.hash);
   expect(await owned()).toEqual([]);
 
   const caller = await box.root.internalCallerFor(box.root.ownerId);
@@ -47,7 +47,7 @@ test("a files folder whose owner is not a user is skipped and counted, and the l
   expect(row).toMatchObject({ status: "succeeded", result: { scanned: 2, changed: 1, failed: 1, dryRun: false } });
   // The result carries counts only: no driver error text reaches it.
   expect(JSON.stringify(row)).not.toMatch(/FOREIGN KEY|constraint|SQLITE|insert into/i);
-  expect(await box.root.services.assets.listOwned({ principal: box.principal, kind: "avatar", limit: 10 })).toHaveLength(1);
+  expect(await box.root.services.assets.listOwned({ principal: box.principal, kinds: ["avatar"], limit: 10 })).toHaveLength(1);
 });
 
 test("a member cannot start the rebuild, which is bulk-only like the garbage collector, and nothing is queued", async () => {

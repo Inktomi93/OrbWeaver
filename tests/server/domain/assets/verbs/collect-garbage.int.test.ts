@@ -102,7 +102,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
     name: "ledger.txt",
   });
   // The upload is this box's only document-kind asset, so the one the owner's library lists is its source blob.
-  const [source, ...extra] = await root.services.assets.listOwned({ principal, kind: "document", limit: 2 });
+  const [source, ...extra] = await root.services.assets.listOwned({ principal, kinds: ["document"], limit: 2 });
   if (source === undefined || extra.length > 0) {
     throw new Error("databank upload kept no single source asset");
   }
@@ -110,7 +110,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
 
   // The owner's plugin-kind library gains exactly the bundle zip and its shipped image on install.
   const pluginAssets = async (): Promise<readonly AssetListItem[]> =>
-    await root.services.assets.listOwned({ principal, kind: "plugin", limit: ASSET_LIST_LIMIT_MAX });
+    await root.services.assets.listOwned({ principal, kinds: ["plugin"], limit: ASSET_LIST_LIMIT_MAX });
   const beforeInstall = new Set((await pluginAssets()).map(({ assetId }) => assetId));
   await seedInstalledPlugin(root, {
     caller: principal,

@@ -48,6 +48,7 @@ import { ANALYSIS_GUIDANCE_MAX, ANALYSIS_REWRITE_MAX, ANALYSIS_SCORE_MAX } from 
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { LoreEntrySpan } from "@orb/contracts/world-info";
 import { runStructuredTurn, StructuredOutputError } from "@orb/inference";
 import { stripHiddenSpans } from "@orb/kit/content";
 import type { VarOp } from "@orb/kit/macro";
@@ -204,6 +205,13 @@ function quoted(text: string): string {
   return trimmed.length > CARD_QUOTE_MAX ? `${trimmed.slice(0, CARD_QUOTE_MAX)}…` : trimmed;
 }
 
+/** The seq range of the settled rows a pass read; `null` when the lore route read none. */
+function readSpanOf(settled: readonly AnalysisWindowRow[] | null): LoreEntrySpan | null {
+  const first = settled?.[0];
+  const last = settled?.at(-1);
+  return first === undefined || last === undefined ? null : { fromSeq: first.seq, throughSeq: last.seq };
+}
+
 /** Span-stamp a model entry key: `s<spanStart>.<key>` — a watermark-unmoved RETRY re-produces the same
  *  span start and therefore overwrites its OWN titles (idempotent-on-re-run, the C2 substrate). */
 function spanStampedKey(spanStart: number, key: string): string {
@@ -216,6 +224,8 @@ interface PassResolution {
   readonly action: RunAnalysisAction;
   /** Coverage/title bounds and actual read provenance differ on a capped cold start. */
   readonly span: { readonly start: number; readonly end: number } | null;
+  /** The first and last row the model was actually shown, recorded on each lore entry it distilled. */
+  readonly read: LoreEntrySpan | null;
   /** C3 — the reply this pass audited (`null` = no rewrite route, or nothing auditable). Carried onto the
    *  RESOLUTION rather than re-read at apply time on purpose: the card must pin the variant the MODEL saw,
    *  not whatever is selected by the time the applier runs. */
@@ -279,6 +289,8 @@ const ROUTE_APPLIERS: Record<AnalysisOutputClass, RouteApplier> = {
       entryKey: spanStampedKey(span.start, neutralizeMacros(entry.key)),
       keys: entry.keys.map((k) => neutralizeMacros(k)),
       content: neutralizeMacros(entry.content),
+      // Provenance names the rows the model was shown, which on a capped cold start is narrower than the covered span.
+      ...(pass.read === null ? {} : { span: pass.read }),
     }));
     if (route.apply === "confirm") {
       raiseAnalysisCard(deps, frame, {
@@ -562,7 +574,7 @@ export async function runRunAnalysis(deps: ArmExecutorDeps, action: RunAnalysisA
   }
 
   // 3. Route the outputs; first failure aborts with no state write.
-  const pass: PassResolution = { payload, action, span: inputs.span, audited: inputs.audited };
+  const pass: PassResolution = { payload, action, span: inputs.span, read: readSpanOf(inputs.settled), audited: inputs.audited };
   const routed = await applyRoutes(deps, frame, pass, { i: 0, suggested: false, watermark: inputs.state.settledThroughSeq });
   if (!routed.ok) {
     return { ok: false, kind: "arm_error", detail: routed.detail };

@@ -90,8 +90,16 @@ const inspectedEventSchema = z.strictObject({
   createdAt: z.number(),
 });
 
-/** The `GET /api/_debug/db/chat/:id` response: a deep dump of one chat's stored state. */
+/** The chat's turn lease as stored: who holds it, when it was taken and when it goes stale. */
+const inspectedLockSchema = z.strictObject({
+  holder: z.string(),
+  acquiredAt: z.number(),
+  expiresAt: z.number(),
+});
+
+/** The `GET /api/_debug/db/chat/:id` response: a deep dump of one chat's stored state. `lock` is null when no turn holds the room. */
 const chatInspectionFields = z.strictObject({
+  lock: inspectedLockSchema.nullable(),
   participants: z.array(inspectedParticipantSchema),
   messages: z.array(inspectedMessageSchema),
   sessionFrameCount: z.int(),

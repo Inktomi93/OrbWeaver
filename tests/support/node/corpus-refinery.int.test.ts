@@ -75,7 +75,9 @@ test("the refinery corpus retains real fixed/manual run lineage and reviewed cop
   expect(present(result.copy.character).id).not.toBe(result.character.id);
   expect(result.copy.applied).toEqual([{ field: "description", kind: "replaced" }]);
   expect(result.applied.snapshotId).not.toBeNull();
-  expect(result.applied.character).toMatchObject({ id: result.character.id, description: "A careful keeper records the orbital witnesses in a ledger." });
+  expect(await caller.character.get({ characterId: result.character.id })).toMatchObject({
+    description: "A careful keeper records the orbital witnesses in a ledger.",
+  });
   expect(result.sessions.find((candidate) => candidate.id === result.session.id)).toMatchObject({
     status: "completed",
     iterationCount: 1,
@@ -107,10 +109,7 @@ test("the refinery corpus retains real fixed/manual run lineage and reviewed cop
     expect(refinerySessionViewSchema.safeParse(corrupt).success).toBe(false);
   }
   using applyFields = vi.spyOn(root.services.refinery, "applyFields");
-  for (const corrupt of [
-    { ...result.applied, unexpected: true },
-    { ...result.applied, character: { ...result.applied.character, unexpected: true } },
-  ]) {
+  for (const corrupt of [{ ...result.applied, unexpected: true }]) {
     applyFields.mockResolvedValueOnce(corrupt);
     await expect(caller.refinery.applyFields({ sessionId: session.id, accepts: [{ field: "description" }] })).rejects.toMatchObject({
       code: "INTERNAL_SERVER_ERROR",
@@ -121,7 +120,7 @@ test("the refinery corpus retains real fixed/manual run lineage and reviewed cop
   using applyAsCopy = vi.spyOn(root.services.refinery, "applyAsCopy");
   for (const corrupt of [
     { ...result.copy, unexpected: true },
-    { ...result.copy, character: { ...result.applied.character, unexpected: true } },
+    { ...result.copy, character: { ...(await caller.character.get({ characterId: result.character.id })), unexpected: true } },
   ]) {
     applyAsCopy.mockResolvedValueOnce(corrupt);
     await expect(caller.refinery.applyAsCopy({ sessionId: session.id, accepts: [{ field: "description" }] })).rejects.toMatchObject({

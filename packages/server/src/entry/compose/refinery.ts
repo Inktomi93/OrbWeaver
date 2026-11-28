@@ -63,7 +63,6 @@ export function buildRefinery(deps: RefineryComposeDeps): RefineryCompose {
     snapshotCharacter: deps.character.snapshot,
     deleteSnapshot: createDeleteSnapshot({ db: deps.db }),
     updateCharacter: deps.character.update,
-    getCharacter: deps.character.get,
     duplicateCharacter: deps.character.duplicate,
   });
   return {

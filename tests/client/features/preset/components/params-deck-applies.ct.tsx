@@ -147,3 +147,26 @@ test("an adaptive-reasoning model offers its effort levels and a model that does
   await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Effort", exact: true })).toHaveCount(0);
 });
+
+test("a model that takes its own earlier thinking back offers Reasoning carry, and the chosen rung is stored", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const connections = await seedConnections(caller);
+  const credential = await caller.credentials.add({ provider: "anthropic", key: "synthetic-carry-key" });
+  const signed = await caller.connection.create({ providerId: "anthropic", credentialId: credential.id, baseUrl: null, model: "claude-opus-5", label: "Opus" });
+  const preset = await caller.preset.create({ name: "Carry", kind: "generation" });
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+  const carry = page.getByRole("combobox", { name: ADJUSTED_KNOB_NAMES.carryReasoning.label, exact: true });
+
+  await caller.connection.setBinding({ task: "chat", connectionId: signed.id });
+  await openParams(page, mount, preset.id);
+  await expect(carry).toBeVisible();
+  await carry.click();
+  await page.getByRole("option", { name: "Conversation", exact: true }).click();
+  await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params).toMatchObject({ carryReasoning: "conversation" });
+
+  await bindChat(caller, connections.lacks);
+  await openParams(page, mount, preset.id);
+  await expect(page.getByRole("textbox", { name: "Temperature value", exact: true })).toBeVisible();
+  await expect(carry).toHaveCount(0);
+});

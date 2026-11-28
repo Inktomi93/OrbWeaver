@@ -11,6 +11,8 @@ import { z } from "zod";
 export interface ConnectionCapabilityView {
   readonly cache: CachePolicy;
   readonly cacheWarnings: readonly ResolvedWarning[];
+  /** What the capability fold says about its own evidence: a declared field that overrides a dated measurement. */
+  readonly warnings: readonly ResolvedWarning[];
   readonly capability: Capability;
   /** The same evidence fold with this row's declaration omitted. */
   readonly baseline: Capability;
@@ -22,6 +24,7 @@ export interface ConnectionCapabilityView {
 export const connectionCapabilityViewSchema = z.strictObject({
   cache: cachePolicySchema,
   cacheWarnings: z.array(emittedWarningSchema).readonly(),
+  warnings: z.array(emittedWarningSchema).readonly(),
   capability: capabilitySchema,
   baseline: capabilitySchema,
   tasks: z.array(taskSchema).readonly(),

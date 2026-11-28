@@ -24,7 +24,7 @@ import type {
 import type { ChatDocumentVisibility } from "@orb/contracts/databank";
 import type { Principal } from "@orb/contracts/identity";
 import type { GeneratePicturePrompt, SizePresetName } from "@orb/contracts/imagery";
-import type { UserIntent, UserMacroValues } from "@orb/contracts/preset";
+import type { UserMacroValues } from "@orb/contracts/preset";
 import type { RpgGameTemplate } from "@orb/contracts/rpg";
 import type { MessageWindowCursor, MessageWindowTarget } from "@orb/contracts/search";
 import type { ThemeBackground } from "@orb/contracts/theme";
@@ -206,12 +206,11 @@ export interface SendParams extends ChatScopedParams, ViewerClockParams {
   readonly blocks?: readonly SendContentBlock[] | undefined;
   /** The inline images the user attached to this send; each must be owned by the actor. */
   readonly attachmentAssetIds?: readonly AssetId[] | undefined;
-  readonly intent?: UserIntent | undefined;
   readonly guided?: GuidedSteer | undefined;
 }
 
 /** `commitMessage` — the "Simple Send" / post-without-generate lever (D56): commit a user message WITHOUT
- *  firing the AI turn. `SendParams` MINUS `intent`/`guided` (no generation ⇒ no gen-config, no steer). */
+ *  firing the AI turn. `SendParams` MINUS `guided` (no generation ⇒ no steer). */
 export interface CommitMessageParams extends ChatScopedParams, ViewerClockParams {
   readonly content: string;
   readonly personaId?: PersonaId | null | undefined;
@@ -221,7 +220,6 @@ export interface CommitMessageParams extends ChatScopedParams, ViewerClockParams
 
 /** `swipe` — appends a fresh variant to an assistant slot (a reroll; slot attribution unchanged). */
 export interface SwipeParams extends MessageScopedParams, ViewerClockParams {
-  readonly intent?: UserIntent | undefined;
   readonly guided?: GuidedSteer | undefined;
 }
 
@@ -231,7 +229,6 @@ export interface SwipeParams extends MessageScopedParams, ViewerClockParams {
  *  voice. The verb yields text deltas (see {@link ChatService.impersonateStream}). */
 export interface ImpersonateStreamParams extends ChatScopedParams, ViewerClockParams {
   readonly personaId?: PersonaId | null | undefined;
-  readonly intent?: UserIntent | undefined;
   readonly guided?: GuidedSteer | undefined;
   /** The subscription's abort signal (transport-supplied) — cancels the in-flight generation when the client
    *  tears down the stream (unmount / user cancel). Absent in a non-streaming caller (a test driving it directly). */
@@ -241,7 +238,6 @@ export interface ImpersonateStreamParams extends ChatScopedParams, ViewerClockPa
 /** `generate` — a lock-free auxiliary generation (runs concurrent with a locked send). */
 export interface GenerateParams extends ChatScopedParams, ViewerClockParams {
   readonly speakerCharacterId?: CharacterId | null | undefined;
-  readonly intent?: UserIntent | undefined;
   readonly guided?: GuidedSteer | undefined;
   /** The wand's Response icon sets this when the tail canon row is an ASSISTANT turn (it already resolves
    *  `tailAssistantMessageId`): a reply generated after the model's OWN last line needs the `responseNudge`
@@ -256,7 +252,6 @@ export interface ReplyToTailParams extends ChatScopedParams, ViewerClockParams {
 
 /** `continueTurn` — extends the tail assistant message in place. */
 export interface ContinueTurnParams extends MessageScopedParams, ViewerClockParams {
-  readonly intent?: UserIntent | undefined;
   readonly guided?: GuidedSteer | undefined;
 }
 
@@ -269,7 +264,6 @@ export interface RevertContinueParams extends MessageScopedParams {}
 /** `forceCharacterTurn` — forces a specific roster character to speak next (host-only). */
 export interface ForceCharacterTurnParams extends ChatScopedParams, ViewerClockParams {
   readonly characterId: CharacterId;
-  readonly intent?: UserIntent | undefined;
   readonly guided?: GuidedSteer | undefined;
 }
 

@@ -16,6 +16,7 @@
 import type { CharacterHandle, CharacterId, ChatId, Handle, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { makePromptConfig } from "@orb/testkit/iso";
 import type { ActorClient } from "./support/actors.ts";
 import { addMemberToChat, configureCustomProvider, loginLocal, ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -481,7 +482,13 @@ test("D122 TRIGGER: a MEMBER-triggered turn ships THEIR persona in the assembled
 
     // The MEMBER fires the turn. The anchor is deliberately UNSET, so the only way their persona can reach
     // the prompt is the trigger-plane resolution D122 widened.
-    await member.trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: "What happened to the well?", intent: { maxOutputTokens: 64 } });
+    const turnPreset = await member.trpc.preset.create.mutate({
+      name: "e2e turn params",
+      kind: "chat",
+      config: makePromptConfig({ params: { maxOutputTokens: 64 } }),
+    });
+    await member.trpc.settings.updateUserSettingsSection.mutate({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
+    await member.trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: "What happened to the well?" });
     // The presence socket must have SEEN the reply: a timed-out socket means the host was offline for part of
     // the turn, and the proof below would then describe a deferred turn rather than a live one.
     requireSatisfied(await hostSocket.collection, "host presence socket");

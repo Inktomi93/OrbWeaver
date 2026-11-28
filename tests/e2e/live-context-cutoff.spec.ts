@@ -25,6 +25,7 @@ import { gotoChatsList, messageRow } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { CASE_LIVE_FOLLOW_UP_MS, WAIT_SURFACE_MS } from "./support/timeouts.ts";
 import {
+  activateTurnPreset,
   createPreset,
   deleteChat,
   getUserSettings,
@@ -33,7 +34,7 @@ import {
   previewContextFit,
   removePreset,
   sendTurn,
-  setPresetMaxContextTokens,
+  setPresetParams,
   startChat,
   updateSettingsSection,
 } from "./support/trpc.ts";
@@ -57,9 +58,19 @@ test("the context-boundary divider is present-tense: preview-driven, knob-respon
   const chatId = await startChat([characterId]);
   try {
     // `mode:"auto"` on every turn ⇒ no managed marker ⇒ the divider is purely fit-driven (this spec's subject).
-    await sendTurn(chatId, "Count to three.", undefined, AUTO);
-    await sendTurn(chatId, "Name a color.", undefined, AUTO);
-    await sendTurn(chatId, "Say ok.", TINY_CEILING, AUTO);
+    const restoreAuto = await activateTurnPreset("e2e-cutoff-auto", { compaction: AUTO });
+    try {
+      await sendTurn(chatId, "Count to three.");
+      await sendTurn(chatId, "Name a color.");
+    } finally {
+      await restoreAuto();
+    }
+    const restoreTiny = await activateTurnPreset("e2e-cutoff-tiny", { compaction: AUTO, maxContextTokens: TINY_CEILING });
+    try {
+      await sendTurn(chatId, "Say ok.");
+    } finally {
+      await restoreTiny();
+    }
 
     // The canon PROVENANCE recorded the tiny-ceiling cut (a real mid-transcript boundary)…
     const canon = await listCanon(chatId);
@@ -82,7 +93,7 @@ test("the context-boundary divider is present-tense: preview-driven, knob-respon
     const priorDefaultPresetId = (await getUserSettings()).config.seeds.defaultPresetId;
     const tinyPreset = await createPreset("e2e-tiny-context");
     try {
-      await setPresetMaxContextTokens(tinyPreset.id, TINY_CEILING);
+      await setPresetParams(tinyPreset.id, { maxContextTokens: TINY_CEILING });
       await updateSettingsSection("seeds", { defaultPresetId: tinyPreset.id });
 
       // The API preview now reports a REAL mid-transcript boundary under the preset ceiling…

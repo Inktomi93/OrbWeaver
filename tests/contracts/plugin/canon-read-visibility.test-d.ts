@@ -9,13 +9,14 @@ import { expectTypeOf } from "vitest";
 type ReadOptions = Parameters<PluginChatReads["listMessages"]>[1];
 type Resolved = Awaited<ReturnType<ResolveViewerVisibility>>;
 interface HandBuilt {
-  readonly role: "member";
   readonly historyFloorSeq: HistoryFloorSeq;
   readonly readsHidden: false;
 }
 
 // A present member's resolved answer reads.
 expectTypeOf<{ readonly visibility: NonNullable<Resolved> }>().toExtend<ReadOptions>();
+// The answer carries the hidden-content verdict and no role, so a consumer cannot re-derive the host bit (Spine-Identity-and-Auth §2c).
+expectTypeOf<NonNullable<Resolved>>().not.toHaveProperty("role");
 // @ts-expect-error The resolver's non-member answer is `null`, and the read has no spelling for it.
 expectTypeOf<{ readonly visibility: Resolved }>().toExtend<ReadOptions>();
 // @ts-expect-error A hand-built answer with a defaulted floor is not a minted visibility.

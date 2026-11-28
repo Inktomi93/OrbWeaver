@@ -9,7 +9,6 @@
 // time jump) must never be able to disable the DoS kill — so the interrupt reads real monotonic time, the
 // guest reads the seam.
 
-import type { PluginBudgets } from "@orb/contracts/plugin";
 import { PLUGIN_CONTINUATION_WINDOW_MS } from "@orb/contracts/plugin";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import type { PluginCommandOperation } from "./contract/process-protocol.ts";
@@ -344,6 +343,13 @@ export const PLUGIN_RUNTIME_REQUEST_QUEUE_MAX = 32;
  *  divided. */
 export function pluginOwnerShare(capacity: number): number {
   return Math.max(1, capacity - 1);
+}
+
+/** The limits one sandbox runs under. The host picks them by profile, resident or snippet; no instance input sets them. */
+export interface PluginBudgets {
+  readonly cpuDeadlineMs: number;
+  readonly memoryLimitBytes: number;
+  readonly settleGraceMs: number;
 }
 
 /** A resident invocation's limits: its CPU account, its heap, and the grace its settlement wall adds past the account. */

@@ -1,9 +1,14 @@
-// Reconcile the Appearance manifest with settings leaves, editor ownership and observable carrier arms.
+// Reconcile the Appearance manifest with settings leaves, editor ownership, observable carrier arms and the live consumer each row names.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import type { AppearanceConsumerBinding } from "@orb/kit/appearance-manifest";
 import { APPEARANCE_CARRIER_PLANES, APPEARANCE_CHANNEL_ROWS, APPEARANCE_EDITOR_OWNERS } from "@orb/kit/appearance-manifest";
 import { expect, test } from "@orb/testkit/node";
 import { APPEARANCE_CARRIER_MANIFEST, APPEARANCE_CARRIER_OBSERVABLES, APPEARANCE_OWNER_KEYS } from "#client/lib/appearance-carrier-manifest.ts";
 
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const MANIFEST_ROWS = Object.entries(APPEARANCE_CARRIER_MANIFEST);
 // The axes the first frame replays before React mounts; density is seeded into React's first commit instead.
 const PREPAINT_KEYS = ["fontScale", "increasedContrast", "reducedMotion"];
@@ -51,4 +56,30 @@ test("font scale and the two OS preferences are prepaint; density is hydrated fr
   const prepaint = MANIFEST_ROWS.filter(([, row]) => row.lifecycle === "prepaint-and-hydrated").map(([key]) => key);
   expect(prepaint.toSorted()).toEqual(PREPAINT_KEYS);
   expect(APPEARANCE_CARRIER_MANIFEST.density.lifecycle).toBe("hydrated-from-prepaint-hint");
+});
+
+/** Why a binding names no live consumer, or `null` when its file exists and declares or re-exports its symbol. */
+function consumerRefusal(binding: AppearanceConsumerBinding, root: string): string | null {
+  const path = join(root, binding.file);
+  if (!existsSync(path)) {
+    return `${binding.file} does not exist`;
+  }
+  const text = readFileSync(path, "utf8");
+  const declared = new RegExp(`export\\s+(?:default\\s+)?(?:async\\s+)?(?:function\\*?|const|let|class|interface|type|enum)\\s+${binding.symbol}\\b`, "u");
+  const reexported = new RegExp(`export\\s*(?:type\\s*)?\\{[^}]*\\b${binding.symbol}\\b[^}]*\\}`, "u");
+  return declared.test(text) || reexported.test(text) ? null : `${binding.file} does not export ${binding.symbol}`;
+}
+
+test("every row's consumer file exists and exports the symbol it names", () => {
+  for (const [key, row] of MANIFEST_ROWS) {
+    expect(consumerRefusal(row.consumer, REPO_ROOT), `${key} names a consumer that is not there`).toBeNull();
+  }
+});
+
+test("a binding whose file is missing, or whose file does not export its symbol, is refused", () => {
+  const live = APPEARANCE_CARRIER_MANIFEST.chatStyle.consumer;
+  // Control: the live binding passes, so each refusal below is the planted defect and not a broken reader.
+  expect(consumerRefusal(live, REPO_ROOT)).toBeNull();
+  expect(consumerRefusal({ file: "packages/client/src/lib/no-such-consumer.ts", symbol: live.symbol }, REPO_ROOT)).toMatch(/does not exist/u);
+  expect(consumerRefusal({ file: live.file, symbol: "useNoSuchConsumer" }, REPO_ROOT)).toMatch(/does not export useNoSuchConsumer/u);
 });

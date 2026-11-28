@@ -566,7 +566,7 @@ async function documentViews(root: ServerTestHarness, library: Library, caller: 
     global: await read<"databank.listGlobal">(undefined, caller.databank.listGlobal),
     attachments: await read<"databank.listAttachments">({ id: library.document.id }, caller.databank.listAttachments),
     active: await read<"databank.listActiveForChat">({ chatId: library.room.chat.id }, caller.databank.listActiveForChat),
-    assets: await read<"assets.listOwned">({ kind: "gallery", limit: ASSET_LIST_LIMIT_MAX }, caller.assets.listOwned),
+    assets: await read<"assets.listOwned">({ kinds: ["gallery"], limit: ASSET_LIST_LIMIT_MAX }, caller.assets.listOwned),
     gallery: await read<"assets.listGallery">({ subjectCharacterId: library.character.id, limit: ASSET_LIST_LIMIT_MAX }, caller.assets.listGallery),
     blobs: await read<"assets.resolveBlobRefs">({ assetIds: [library.asset.assetId] }, caller.assets.resolveBlobRefs),
   };

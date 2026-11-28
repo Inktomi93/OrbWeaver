@@ -34,9 +34,9 @@ export async function seedUserCredentialRows(root: ServerProducerRoot, params: P
 /** Persist and resolve an API key through its real owner; never manufacture execution evidence. */
 export async function seedApiKeySecretRows(
   root: ServerProducerRoot,
-  params: Omit<Parameters<CredentialsService["add"]>[0], "metadata">,
+  params: Parameters<CredentialsService["add"]>[0],
 ): ReturnType<CredentialsService["resolve"]> {
-  const captured = await seedUserCredentialRows(root, { ...params, metadata: { auth: "apiKey" } });
+  const captured = await seedUserCredentialRows(root, params);
   return await makeResolvedSecret(root, {
     ownerId: params.principal.userId,
     credentialId: captured.row.id,

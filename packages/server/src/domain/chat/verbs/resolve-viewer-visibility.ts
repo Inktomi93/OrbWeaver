@@ -43,7 +43,6 @@ export function createResolveViewerVisibility(input: DbAssemblyInput<VisibilityC
     }
     return mintViewerVisibility({
       chatId,
-      role: membership.role,
       historyFloorSeq: resolveHistoryFloorSeq(membership),
       readsHidden: viewerReadsHidden(membership),
     });

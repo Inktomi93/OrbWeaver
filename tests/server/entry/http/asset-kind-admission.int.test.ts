@@ -74,7 +74,7 @@ test.for(ASSET_KINDS)("the store keeps an asset of kind %s only of a medium its 
   await expect(root.app.assets.store({ principal, bytes: refusedSample.bytes, kind, mime: refusedSample.type })).rejects.toMatchObject({
     refusal: refusalFor(kind),
   });
-  expect(await root.app.assets.listOwned({ principal, kind, limit: 1 })).toEqual([]);
+  expect(await root.app.assets.listOwned({ principal, kinds: [kind], limit: 1 })).toEqual([]);
   if (accepted === null) {
     return;
   }
@@ -131,7 +131,7 @@ forEachNonEmpty(
       const response = await upload(root, kind, accepted ?? CASES[kind].refused);
       expect(response.status).toBe(BAD_REQUEST);
       await response.arrayBuffer();
-      expect(await root.app.assets.listOwned({ principal, kind, limit: 1 })).toEqual([]);
+      expect(await root.app.assets.listOwned({ principal, kinds: [kind], limit: 1 })).toEqual([]);
     });
   },
 );

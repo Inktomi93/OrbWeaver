@@ -238,9 +238,7 @@ test("a campaign's turn-anchored rows land on the restored variant of the turn t
   }
   expect(first.selectedVariantId).not.toBe(second.selectedVariantId);
 
-  expect((await root.services.rpg.listTurnToolCalls(params)).map((record) => ({ messageId: record.messageId, variantId: record.variantId }))).toEqual([
-    { messageId: second.id, variantId: second.selectedVariantId },
-  ]);
+  expect((await root.services.rpg.listTurnToolCalls(params)).map((record) => record.variantId)).toEqual([second.selectedVariantId]);
   // The snapshot is the head only while its own turn is the selected one, so the read proves it pinned to that variant.
   expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: ANCHORED_LOCATION });
   expect((await root.services.rpg.listJournal(params)).map((entry) => entry.title)).toEqual([ANCHORED_JOURNAL]);

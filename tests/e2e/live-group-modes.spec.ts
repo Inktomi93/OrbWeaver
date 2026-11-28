@@ -18,7 +18,7 @@
 //
 // SPEND: local vLLM only, ~30 short turns at a 32-token output ceiling (`GROUP_TURN_MAX_OUTPUT_TOKENS`).
 // The `chat` Model role is bound to the harness's local-engine connection (the STATELESS openai-compat wire)
-// and RESTORED in a finally — the agent-sdk arm rejects the per-send `maxOutputTokens` intent
+// and RESTORED in a finally — the agent-sdk arm rejects the `maxOutputTokens` ceiling
 // (`result success-subtype flagged is_error`), which would burn unbounded tokens per speaker. Nothing here
 // touches a hosted credential.
 //
@@ -36,11 +36,13 @@ import { expect, test } from "./support/corpus-test.ts";
 import { runName } from "./support/run-names.ts";
 import type { GroupConfigInput, TrpcClientOutput } from "./support/trpc.ts";
 import {
+  activateTurnPreset,
   assistantTurns,
   characterSeats,
   countMessageVariants,
   deleteChat,
   forceCharacterTurn,
+  GROUP_TURN_MAX_OUTPUT_TOKENS,
   mintFreshCharacter,
   pinChatToLocalEngine,
   probeLocalChatBackend,
@@ -105,6 +107,8 @@ test.describe("group modes on the live local stack", () => {
   let priorChatBinding: { readonly connectionId: UserConnectionId } | null = null;
   /** Null ⇒ the local engine is there; a string ⇒ the unavailable reason every arm reports to the runner. */
   let unavailable: string | null = null;
+  /** Re-points the user's default preset after the throwaway one that carries the group turns' output ceiling. */
+  let restoreTurnPreset: (() => Promise<void>) | undefined;
 
   // The ENVIRONMENT verdict, paid ONCE: pin the stateless local route, then ask production's probe whether the engine
   // is there. A box with no local vllm engine listening at the harness's loopback port fails every local turn — an
@@ -114,9 +118,11 @@ test.describe("group modes on the live local stack", () => {
     // The stateless openai-compat local wire — the arm that honors the per-send `maxOutputTokens` ceiling.
     priorChatBinding = await pinChatToLocalEngine();
     unavailable = await probeLocalChatBackend();
+    restoreTurnPreset = await activateTurnPreset("e2e-group-turns", { maxOutputTokens: GROUP_TURN_MAX_OUTPUT_TOKENS });
   });
 
   test.afterAll(async () => {
+    await restoreTurnPreset?.();
     await restoreChatBinding(priorChatBinding);
   });
 

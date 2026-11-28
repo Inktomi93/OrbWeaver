@@ -3,7 +3,6 @@
 // ruling; the read layer synthesizes the default state), and writes the opaque `chats.metadata.rpg` pointer
 // through the injected chat op.
 
-import type { CreateGameResult } from "@orb/contracts/rpg";
 import { RPG_GAME_MODES } from "@orb/contracts/rpg";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import { RpgModeUnbuiltError } from "#src/domain/rpg/contract/errors.ts";
@@ -15,7 +14,7 @@ import { assertHostRole } from "#src/domain/rpg/guard.ts";
 import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
 
 export function createCreateGame(ctx: RpgContext): Pick<RpgService, "createGame"> {
-  async function createGame(params: CreateGameParams): Promise<CreateGameResult> {
+  async function createGame(params: CreateGameParams): Promise<void> {
     // Mode gate FIRST (before authority reveals anything): a bad mode is a caller error, `"full"` is the PHASE
     // refusal that NAMES the graft.
     if (!(RPG_GAME_MODES as readonly string[]).includes(params.mode)) {
@@ -43,9 +42,7 @@ export function createCreateGame(ctx: RpgContext): Pick<RpgService, "createGame"
 
     // The birth mechanics (row + pointer mirror + bus emit, no born snapshot) live in the ONE shared
     // mint (`game-mint.ts`) — the chat-ops draft-time `startGame` door births through the same code.
-    const gameId = await mintLiteGame(ctx, { chatId: params.chatId, ruleset: params.ruleset });
-
-    return { gameId };
+    await mintLiteGame(ctx, { chatId: params.chatId, ruleset: params.ruleset });
   }
   return { createGame };
 }

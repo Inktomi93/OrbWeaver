@@ -202,10 +202,15 @@ const FIELDS_ON_DEVICE_FORM: Readonly<Record<ConnectionRefusalTarget, number>> =
   connection: 0,
 };
 
+/** A sentence as the middle of one: the footer opens its clause after a colon in lower case. */
+function lowerFirst(sentence: string): string {
+  return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+}
+
 async function submitRefused(
   reason: (typeof CREATE_REFUSALS)[number],
   { corpus, mount, page }: { readonly corpus: CorpusPlayback; readonly mount: MountFn; readonly page: Page },
-): Promise<{ readonly line: Locator; readonly said: string; readonly fieldLine: Locator; readonly onField: number }> {
+): Promise<{ readonly line: Locator; readonly said: string; readonly copy: string; readonly fieldLine: Locator; readonly onField: number }> {
   const { caller, label, providerId, providers } = await scenario();
   await routeTrpc(page, {
     ...createShellAmbientReads(corpus, root.ownerId),
@@ -228,26 +233,38 @@ async function submitRefused(
   await page.keyboard.press("Enter");
   await dialog.getByRole("button", ADD).click();
 
-  const refusal = connectionFieldRefusalOf({ data: { code: "BAD_REQUEST", reason } });
+  // The device provider is a hosted one: it takes no Server URL, so that refusal names the case that applies.
+  const refusal = connectionFieldRefusalOf({ data: { code: "BAD_REQUEST", reason } }, { ownServer: false });
   if (refusal === null) {
     throw new Error(`${reason} is a connection write refusal, so the form reads it`);
   }
+  const onField = FIELDS_ON_DEVICE_FORM[refusal.target];
   return {
     line: dialog.locator('[data-slot="add-connection-failure"]'),
-    said: refusal.copy.replace(/\.$/u, ""),
+    // The footer names a refusal once: the reason alone where a control carries the step, the whole copy where none does.
+    said: lowerFirst(onField > 0 ? refusal.reason : refusal.copy).replace(/\.$/u, ""),
+    copy: refusal.copy,
     fieldLine: dialog.getByText(refusal.copy, { exact: true }),
-    onField: FIELDS_ON_DEVICE_FORM[refusal.target],
+    onField,
   };
 }
 
 for (const reason of CREATE_REFUSALS) {
   test(`a ${reason} refusal of the create is said in the dialog's own words`, async ({ corpus, mount, page }) => {
-    const { line, said, fieldLine, onField } = await submitRefused(reason, { corpus, mount, page });
+    const { line, said, copy, fieldLine, onField } = await submitRefused(reason, { corpus, mount, page });
     await expect(fieldLine).toHaveCount(onField);
     await expect(line).toContainText(said);
+    // The footer opens its clause in lower case and never repeats the field's capitalised sentence.
+    expect((await line.textContent()) ?? "").not.toContain(copy);
     await expect(line).not.toContainText(SERVER_SENTENCE);
   });
 }
+
+test("a refused Server URL on a hosted provider says the one case that applies, once", async ({ corpus, mount, page }) => {
+  const { line } = await submitRefused(CONNECTION_OP_CODES.baseUrlShape, { corpus, mount, page });
+  await expect(line).toContainText("nothing was saved: a hosted provider takes no Server URL", { ignoreCase: true });
+  await expect(line).not.toContainText("your own server needs one", { ignoreCase: true });
+});
 
 test("the Add connection button waits for a provider", async ({ corpus, mount, page }) => {
   const { caller, label, providerId, providers } = await scenario();

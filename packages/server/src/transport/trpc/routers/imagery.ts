@@ -10,7 +10,13 @@
 // via tRPC `inferOutput`, so no contract result type is duplicated here.
 
 import { assetIdSchema } from "@orb/contracts/assets";
-import { extractedPromptSchema, generatedPictureSchema, generationProvenanceSchema, promptTemplateModeSchema } from "@orb/contracts/imagery";
+import {
+  extractedPromptSchema,
+  generatedPictureSchema,
+  generationProvenanceSchema,
+  IMAGE_EDIT_REFERENCES_MAX,
+  promptTemplateModeSchema,
+} from "@orb/contracts/imagery";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { reportedTimeZoneSchema } from "@orb/kit/time";
 import { z } from "zod";
@@ -39,6 +45,7 @@ export const imageryRouter = t.router({
         instruction: z.string().trim().min(1).max(MAX_INSTRUCTION_CHARS),
         n: z.int().min(MIN_IMAGE_COUNT).max(MAX_IMAGE_COUNT).optional(),
         chatId: typeIdSchema(ID_PREFIX.chat).optional(),
+        referenceAssetIds: z.array(assetIdSchema).max(IMAGE_EDIT_REFERENCES_MAX).optional(),
       }),
     )
     .mutation(({ ctx, input, signal }) =>
@@ -47,6 +54,7 @@ export const imageryRouter = t.router({
         signal: procedureSignal(signal),
         source: { assetId: input.sourceAssetId },
         instruction: input.instruction,
+        ...(input.referenceAssetIds === undefined ? {} : { referenceAssetIds: input.referenceAssetIds }),
         ...(input.n === undefined ? {} : { n: input.n }),
         ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
       }),

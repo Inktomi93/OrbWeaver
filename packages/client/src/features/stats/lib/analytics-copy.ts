@@ -36,3 +36,11 @@ export const ANALYTICS_BUSIEST_DAY_LEAD = "Your busiest day was";
 
 /** The analytics list's empty state before any rolled-up activity exists. */
 export const ANALYTICS_NO_ACTIVITY_TEXT = "No characters have any rolled-up activity yet.";
+
+/** The foot of the leaderboard while ranked rows remain unloaded: how far the walk has got of the whole ranking. */
+export function leaderboardProgressText(loaded: number, total: number): string {
+  return `${String(loaded)} of ${String(total)} ranked characters loaded`;
+}
+
+/** Said when the next page of the leaderboard fails to load. */
+export const ANALYTICS_LEADERBOARD_LOAD_MORE_FAILED_TEXT = "Couldn't load more characters.";

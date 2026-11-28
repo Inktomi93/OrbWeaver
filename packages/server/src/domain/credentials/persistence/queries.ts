@@ -2,7 +2,7 @@
 // stores/reads the sealed bytes. `toCredentialView` is the only projection to the wire shape — it drops
 // `ciphertext`/`iv`/`tag`.
 
-import type { CredentialView, CredRevokedReason, ProviderMetadata } from "@orb/contracts/credentials";
+import type { CredentialView, CredRevokedReason } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { userCredentials } from "@orb/db";
@@ -74,7 +74,6 @@ export function insertSealed(
     readonly provider: ProviderId;
     readonly label: string;
     readonly sealed: Sealed;
-    readonly metadata: ProviderMetadata;
     readonly now: number;
   },
 ): Promise<unknown> {
@@ -87,7 +86,6 @@ export function insertSealed(
     iv: args.sealed.iv,
     tag: args.sealed.tag,
     ...CLEARED_REVOCATION,
-    metadata: args.metadata,
     createdAt: args.now,
     updatedAt: args.now,
   });

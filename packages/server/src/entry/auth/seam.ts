@@ -151,7 +151,6 @@ async function resolveCookiePrincipal(sessions: SessionsService, headers: Header
       userId: validated.userId,
       role: validated.role,
       handle: validated.handle,
-      externalId: validated.externalId,
       via: "cookie",
     }),
     sessionId: validated.sessionId,
@@ -234,7 +233,6 @@ async function resolveHeaderOrFallbackPrincipal(
     userId: provisioned.userId,
     role: provisioned.role,
     handle: res.identity.handle,
-    externalId: res.identity.externalId,
     via: res.via,
   });
 }
@@ -253,7 +251,6 @@ function principalFromRow(userId: UserId, fields: UserPrincipalFields | null): P
     userId,
     role: fields?.role ?? captureUserRole("user"),
     handle: fields?.handle ?? handleSchema.parse(userId),
-    externalId: fields?.externalId ?? null,
     via: "fallback",
   });
 }

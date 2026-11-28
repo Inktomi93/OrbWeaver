@@ -26,12 +26,13 @@ import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTR
 import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
 import { useUpdateBackground } from "../hooks/use-appearance-mutations.ts";
-import { ADD_BACKGROUND_NAME, BACKGROUND_IMAGE_NAME } from "../lib/app-shell-names.ts";
+import { ADD_BACKGROUND_NAME, BACKGROUND_IMAGE_NAME, OWNED_BACKGROUND_NAME } from "../lib/app-shell-names.ts";
 import { APPEARANCE_BACKGROUND_KEYS, APPEARANCE_BACKGROUND_SUBCATEGORY } from "../lib/appearance-background-model.ts";
 import { BACKGROUND_BLUR_MAX, BACKGROUND_BLUR_MIN } from "../lib/appearance-bounds.ts";
 import { BACKGROUND_FIT_ITEMS } from "../lib/appearance-select-items.ts";
 import { BackgroundUploadField } from "./background-upload-field.tsx";
 import { ExternalBackgroundField } from "./external-background-field.tsx";
+import { OwnedBackgroundField } from "./owned-background-field.tsx";
 
 type BackgroundForm = Pick<AppearanceSettings, (typeof APPEARANCE_BACKGROUND_KEYS)[number]>;
 
@@ -179,6 +180,19 @@ function BackgroundBody({
                 </form.Subscribe>
                 <ExternalBackgroundField onAdded={addBackground} />
               </Stack>
+            </CollapsiblePanel>
+          </Collapsible>
+
+          {/* FROM YOUR IMAGES — a gallery or generated picture becomes a backdrop with no second upload. Its own disclosure
+              so the owned-image read costs nothing until it opens, and it ends in the SAME append+select path. */}
+          <Collapsible>
+            <CollapsibleTrigger size="control">
+              <Text as="span" voice="interactiveKicker">
+                {OWNED_BACKGROUND_NAME}
+              </Text>
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <OwnedBackgroundField onPicked={addBackground} />
             </CollapsiblePanel>
           </Collapsible>
 

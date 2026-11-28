@@ -41,6 +41,7 @@ import type { VersionedParseIssue } from "#versioned-config";
 import { defineVersionedConfig, liftConfigForward } from "#versioned-config";
 import type { VisibleRoomRef } from "../chat/visible-rooms.ts";
 import { visibleRoomRefSchema } from "../chat/visible-rooms.ts";
+import type { ImportFieldNote } from "../import/field-note.ts";
 import type { CachePolicy } from "../inference/cache-policy.ts";
 import { cachePolicySchema } from "../inference/cache-policy.ts";
 import { SAMPLING_RANGE_KNOBS } from "../inference/capability/generation.ts";
@@ -344,7 +345,7 @@ const REPLY_MEDIA = ["text", "text+image"] as const;
 //                      property).
 //   • `conversation` — additionally replay prior TURNS' thinking, materialized onto their assistant rows.
 // GLOBAL and preset-owned like every gen setting (D154).
-const CARRY_REASONING_MODES = ["off", "tool-chain", "conversation"] as const;
+export const CARRY_REASONING_MODES = ["off", "tool-chain", "conversation"] as const;
 export type CarryReasoning = (typeof CARRY_REASONING_MODES)[number];
 
 /** The rung an absent `carryReasoning` reads as — stated once so the funnel and the panel agree. */
@@ -3258,17 +3259,9 @@ const stPresetSchema = z.looseObject({
   prompt_order: z.array(z.object({ character_id: z.number(), order: z.array(stOrderEntrySchema) }).strip()).optional(),
 });
 
-/** A SillyTavern field the import reports. A field that was imported with its value brought into range carries
- *  `clamped`, which a door reads instead of matching the reason's text; every other entry found no seat. */
-export interface StDroppedField {
-  field: string;
-  reason: string;
-  clamped?: { readonly sent: number; readonly landedAs: number };
-}
-
 interface StImportResult {
   config: PromptConfig;
-  dropped: StDroppedField[];
+  dropped: ImportFieldNote[];
   /** How many sections the import produced (markers + literals). */
   sectionCount: number;
   /** The names of the sections the import added for orb's own slots, which the file has no prompt for. */
@@ -3305,7 +3298,7 @@ function triggerOf(prompt: StPrompt): GenerationType[] | undefined {
  * `injection_depth` would silently replace the user's entire preset with orb's default while `dropped`
  * stayed empty. A per-value clamp degrades ONE field, visibly.
  */
-function clampForeignValue(value: number, [min, max]: readonly [number, number], field: string, dropped: StDroppedField[]): number {
+function clampForeignValue(value: number, [min, max]: readonly [number, number], field: string, dropped: ImportFieldNote[]): number {
   const clamped = Math.min(Math.max(Math.round(value), min), max);
   if (clamped !== value) {
     dropped.push({
@@ -3319,7 +3312,7 @@ function clampForeignValue(value: number, [min, max]: readonly [number, number],
 
 /** Absolute-depth injection (ST injection_position === ABSOLUTE) → `inject`. Foreign values are CLAMPED to
  *  the schema's bounds ({@link clampForeignValue}), never carried through to sink the whole import. */
-function injectOf(prompt: StPrompt, dropped: StDroppedField[]): SectionInject | undefined {
+function injectOf(prompt: StPrompt, dropped: ImportFieldNote[]): SectionInject | undefined {
   if (prompt.injection_position !== ST_INJECTION_ABSOLUTE) {
     return;
   }
@@ -3354,7 +3347,7 @@ function overrideFields(prompt: StPrompt, marker: MarkerType): { template?: stri
 
 /** Build ONE section from an ST prompt + its prompt_order enabled flag. `dropped` collects the per-value
  *  clamps this section's foreign numbers needed. */
-function sectionFromPrompt(prompt: StPrompt, id: PromptSectionId, enabled: boolean, dropped: StDroppedField[]): PromptSection {
+function sectionFromPrompt(prompt: StPrompt, id: PromptSectionId, enabled: boolean, dropped: ImportFieldNote[]): PromptSection {
   const name = resolveSectionName(prompt.name, id);
   const marker = ST_IDENTIFIER_TO_MARKER[id];
   const inject = injectOf(prompt, dropped);
@@ -3408,7 +3401,7 @@ const ST_CONTINUE_POSTFIX: Record<string, ContinuePostfix> = {
 };
 
 // Top-level ST fields with no neo home — reported (when present + meaningful) so the user knows.
-const DROPPABLE_FIELDS: readonly StDroppedField[] = [
+const DROPPABLE_FIELDS: readonly ImportFieldNote[] = [
   {
     field: "group_nudge_prompt",
     reason: "SillyTavern uses it to nudge the next speaker in a group chat. Here nudges are set per chat, so it was not imported.",
@@ -3453,7 +3446,7 @@ const UNUSED_FIELD_REASON = "This app does not use this SillyTavern setting, so 
 interface StSeats {
   readonly params: Record<string, unknown>;
   readonly formatStrings: Record<string, string>;
-  readonly dropped: StDroppedField[];
+  readonly dropped: ImportFieldNote[];
   namesBehavior?: NamesBehavior;
   continuePostfix?: ContinuePostfix;
 }
@@ -3627,7 +3620,7 @@ const REPEATED_PROMPT_REASON = "The prompt order lists this prompt more than onc
 function buildSections(
   byId: Map<string, StPrompt>,
   walk: { identifier: string; enabled: boolean }[],
-  dropped: StDroppedField[],
+  dropped: ImportFieldNote[],
 ): PromptSection[] | { readonly unkeyed: string } {
   const sections: PromptSection[] = [];
   const placed = new Set<string>();
@@ -3654,8 +3647,8 @@ function buildSections(
 /** The top-level ST fields with no neo home that carry a meaningful value (reported to the user): the listed ones
  *  with their reasons, then every other populated field the mapper does not read. `handled` names the fields the
  *  caller reads itself. */
-function collectDroppableFields(rawObj: Record<string, unknown>, handled: readonly string[]): StDroppedField[] {
-  const out: StDroppedField[] = [];
+function collectDroppableFields(rawObj: Record<string, unknown>, handled: readonly string[]): ImportFieldNote[] {
+  const out: ImportFieldNote[] = [];
   for (const { field, reason } of DROPPABLE_FIELDS) {
     if (isMeaningful(rawObj[field])) {
       out.push({ field, reason });
@@ -3734,7 +3727,7 @@ function stReasoningParse(powerUser: Record<string, unknown>): PromptConfig["rea
 
 // `power_user` keys that are GENERATION-adjacent (so they would belong on a preset) but have no orb seat at
 // all. Reported on the LIVE preset's dropped list so the operator sees them exactly where they'd have landed.
-const DROPPABLE_POWER_USER_FIELDS: readonly StDroppedField[] = [
+const DROPPABLE_POWER_USER_FIELDS: readonly ImportFieldNote[] = [
   {
     field: "token_padding",
     reason: "SillyTavern pads its token count to allow for its own counting error. This app counts from what the provider reports, so it was not imported.",
@@ -3772,7 +3765,7 @@ function stPowerUserGenerationKnobs(powerUser: unknown): {
   readonly stop: string[] | undefined;
   readonly postProcess: PromptConfig["postProcess"];
   readonly reasoningParse: PromptConfig["reasoningParse"];
-  readonly dropped: StDroppedField[];
+  readonly dropped: ImportFieldNote[];
 } {
   const pu: Record<string, unknown> =
     powerUser !== null && typeof powerUser === "object" && !Array.isArray(powerUser) ? (powerUser as Record<string, unknown>) : {};
@@ -3857,7 +3850,7 @@ export function tryImportStChatCompletionPreset(raw: unknown, options: StImportO
   const byId = new Map<string, StPrompt>(prompts.map((p): [string, StPrompt] => [p.identifier, p]));
   const walk = buildWalk(pickOrder(data.prompt_order ?? []), prompts);
 
-  const dropped: StDroppedField[] = [];
+  const dropped: ImportFieldNote[] = [];
   const sections = buildSections(byId, walk, dropped);
   return Array.isArray(sections) ? stConfigOutcome(rawObj, sections, dropped, options) : unkeyedRefusal(sections.unkeyed);
 }
@@ -3927,7 +3920,7 @@ function stPromptOf(section: PromptSection): Record<string, unknown> {
 }
 
 // The config's sampling intent on SillyTavern's fields, naming each one SillyTavern has no preset field for.
-function stParamsOf(params: Readonly<Record<string, unknown>>, out: Record<string, unknown>, left: StDroppedField[]): void {
+function stParamsOf(params: Readonly<Record<string, unknown>>, out: Record<string, unknown>, left: ImportFieldNote[]): void {
   for (const [key, value] of Object.entries(params)) {
     const field = KNOB_TO_ST[key];
     if (field !== undefined) {
@@ -3949,8 +3942,8 @@ function stParamsOf(params: Readonly<Record<string, unknown>>, out: Record<strin
 export function exportStChatCompletionPreset(
   config: PromptConfig,
   regexScripts: readonly unknown[] = [],
-): { readonly preset: Record<string, unknown>; readonly left: readonly StDroppedField[] } {
-  const left: StDroppedField[] = [];
+): { readonly preset: Record<string, unknown>; readonly left: readonly ImportFieldNote[] } {
+  const left: ImportFieldNote[] = [];
   const sections = config.sections.filter((section) => !(section.type === "marker" && ORB_ONLY_SLOT_SET.has(section.marker)));
   const preset: Record<string, unknown> = {
     prompts: sections.map(stPromptOf),
@@ -3991,7 +3984,7 @@ function unkeyedRefusal(identifier: string): StImportOutcome {
 }
 
 /** The mapped config's validated outcome once every section is keyed. */
-function stConfigOutcome(rawObj: Record<string, unknown>, authored: PromptSection[], dropped: StDroppedField[], options: StImportOptions): StImportOutcome {
+function stConfigOutcome(rawObj: Record<string, unknown>, authored: PromptSection[], dropped: ImportFieldNote[], options: StImportOptions): StImportOutcome {
   const { sections, added } = withOrbSlots(authored);
   // The read schema keeps a repeated key's first section, which here would silently drop a section the import built.
   const [repeated] = repeatedSectionIds(sections);

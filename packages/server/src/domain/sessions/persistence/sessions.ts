@@ -40,7 +40,6 @@ interface SessionValidationRow {
   expiresAt: number;
   lastSeenAt: number;
   handle: Handle;
-  externalId: ExternalId | null;
   role: UserRole;
   enabled: boolean;
 }
@@ -87,7 +86,6 @@ export async function selectForValidation(db: Db, tokenHash: string): Promise<Se
       expiresAt: sessions.expiresAt,
       lastSeenAt: sessions.lastSeenAt,
       handle: users.handle,
-      externalId: users.externalId,
       role: users.role,
       enabled: users.enabled,
     })

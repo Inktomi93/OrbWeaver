@@ -137,16 +137,6 @@ export function createWiredChatGuards(ctx: DbAssemblyInput<GuardCtx>): {
   };
 }
 
-/** The slot author stays caller-supplied; conversion does not decide or cache authority. */
-export function requireWiredAuthorOrHost(
-  ctx: DbAssemblyInput<GuardCtx>,
-  principal: Principal,
-  chatId: ChatId,
-  authorUserId: Principal["userId"] | null,
-): Promise<GatedMembership> {
-  return requireAuthorOrHost({ ...ctx, db: databaseForOwner(ctx.db) }, principal, chatId, authorUserId);
-}
-
 /** A nominee is a present non-host target; the caller's requireHost gate remains separate. */
 export function requireHandoffNominee<T extends Pick<ParticipantRow, "role" | "userId">>(
   participants: readonly T[],

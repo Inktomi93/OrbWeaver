@@ -6,7 +6,7 @@ import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
   CORPUS_EMBEDDING_VECTOR,
   CORPUS_STRUCTURED_REPLIES,
@@ -59,6 +59,7 @@ test("a redacted reply names the redaction and an ordinary reply keeps its reaso
     ],
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { effort: "low" } }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
     providerFetch: provider.execute,
@@ -72,9 +73,9 @@ test("a redacted reply names the redaction and an ordinary reply keeps its reaso
     model: MODEL,
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const redacted = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const redacted = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   redactNext = false;
-  const ordinary = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const ordinary = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   const redactedId = redacted.messages.at(-1)?.id;
   const ordinaryId = ordinary.messages.at(-1)?.id;
   if (redactedId === undefined || ordinaryId === undefined) {

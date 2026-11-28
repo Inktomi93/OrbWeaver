@@ -32,7 +32,6 @@ import type { CopyPresetToUser, PresetReadable } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type {
   CancelStateRoundsOp,
-  CreateGameResult,
   EmitRpgEvent,
   HandDoorResult,
   PopulateResult,
@@ -905,9 +904,9 @@ export type HandStateWrite =
  *  the cross-tenant trust boundary). Types the verbs return home in `@orb/contracts/rpg` (the views) or
  *  `./results` (the two internal results). */
 export interface RpgService {
-  /** Host. Mints the game row (lite only; `"full"` → `RpgModeUnbuiltError`), seeds the born snapshot, writes
-   *  the opaque pointer. Returns the birth summary. */
-  readonly createGame: (params: CreateGameParams) => Promise<CreateGameResult>;
+  /** Host. Mints the game row (lite only; `"full"` → `RpgModeUnbuiltError`), writes
+   *  the opaque pointer. */
+  readonly createGame: (params: CreateGameParams) => Promise<void>;
   /** Host. The ONE config write door: profile mutability matrix + `steeringNote` + the `gmPresetId` +
    *  `extractionMode` knobs. */
   readonly updateConfig: (params: UpdateConfigParams) => Promise<void>;

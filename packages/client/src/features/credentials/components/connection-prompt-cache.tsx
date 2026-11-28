@@ -236,7 +236,7 @@ function MarkerRetention({ session: { form }, generation, fixedTtl, policy, busy
         <Text voice="label">Cache retention</Text>
         <Text cap="prose" prose={true} voice="gloss">
           {PROMPT_CACHE_TTL_OPTIONS.find((option) => option.value === fixedTtl)?.label} applied by this route. Other saved marker retention choices do not
-          apply.{generation?.turns?.cacheRetentionRefresh === false ? " Cache hits do not extend retention." : null}
+          apply.{policy.implicit.refreshOnHit === false ? " Cache hits do not extend retention." : null}
         </Text>
       </Stack>
     );

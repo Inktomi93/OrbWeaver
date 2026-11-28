@@ -210,11 +210,6 @@ export const tagReachViewSchema = z.strictObject({
   hasMore: z.boolean(),
 }) satisfies z.ZodType<TagReachView>;
 
-export interface PruneUnusedResult {
-  readonly removed: number;
-}
-export const pruneUnusedResultSchema = z.strictObject({ removed: z.number() }) satisfies z.ZodType<PruneUnusedResult>;
-
 export const tagReachInputSchema = z.strictObject({ tagId: typeIdSchema(ID_PREFIX.tag), targetType: tagTargetTypeSchema });
 
 export const pendingTagSuggestionsInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character).optional() }).optional();

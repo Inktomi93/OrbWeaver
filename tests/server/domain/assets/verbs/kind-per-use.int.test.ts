@@ -25,11 +25,11 @@ test.for(ORDERS)("a picture stored as %s and then as %s is one asset each kind's
 
   expect(again).toEqual({ assetId: stored.assetId, hash: stored.hash, created: false });
   for (const kind of [first, second]) {
-    const listed = await root.services.assets.listOwned({ principal, kind, limit: 10 });
+    const listed = await root.services.assets.listOwned({ principal, kinds: [kind], limit: 10 });
     expect(listed.map((row) => row.assetId)).toEqual([stored.assetId]);
     expect([...(listed[0]?.kinds ?? [])].toSorted()).toEqual([first, second].toSorted());
   }
-  expect(await root.services.assets.listOwned({ principal, kind: "document", limit: 10 })).toEqual([]);
+  expect(await root.services.assets.listOwned({ principal, kinds: ["document"], limit: 10 })).toEqual([]);
 });
 
 test.for([

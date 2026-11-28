@@ -52,10 +52,15 @@ export type UpdateBookInput = z.infer<typeof updateBookSchema>;
 //  `upsertEntries` mint owns this shape so every machine consumer inherits the same guarantee.
 //  `position` is the seat the writer last stamped, the same belt for the seat: an entry whose stored
 //  `metadata.position` differs from it was moved by the host, and a re-write leaves that seat.
+//  `span` is the chat's message sequence range the writer distilled the entry from; only a writer that reads a chat stamps one.
+const loreEntrySpanSchema = z.object({ fromSeq: z.int().min(0), throughSeq: z.int().min(0) }).strip();
+export type LoreEntrySpan = z.infer<typeof loreEntrySpanSchema>;
+
 const loreEntryProvenanceSchema = z
   .object({
     contentHash: z.string(),
     position: z.enum(ENTRY_POSITIONS).exactOptional(),
+    span: loreEntrySpanSchema.exactOptional(),
   })
   .strip();
 export type LoreEntryProvenance = z.infer<typeof loreEntryProvenanceSchema>;
@@ -300,12 +305,14 @@ export type BulkImportLorebookResult = BulkImportLorebookResultBase &
 /** One entry a machine writer upserts. `title` is the upsert key within the book; `keys` drive the keyword
  *  match (a lore entry is keyed, not constant). `position` is the seat the writer chose: an insert stores it, an
  *  update replaces the stored seat with it, and an absent one leaves the seat as it was (a new entry lands at
- *  the default seat). */
+ *  the default seat). `span` is the chat message range a writer that reads a chat distilled the entry from; the
+ *  write stamps it into the entry's provenance, replacing an earlier span on an update. */
 export interface UpsertLoreEntryInput {
   readonly title: string;
   readonly keys: readonly string[];
   readonly content: string;
   readonly position?: EntryPosition;
+  readonly span?: LoreEntrySpan;
 }
 
 /** The shared machine-writer op: upsert `entries` into `bookId` as the book owner `authorUserId`.

@@ -29,6 +29,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { MutedLine } from "#components";
 import { includeBodyText, parseIncludeBody } from "../lib/connection-editor-model.ts";
+import { parseHeaders } from "../lib/pasted-fields.ts";
 
 /** The `responseMap` paths, in the pane's reading order with their plain-word names. A `Record` over the
  *  schema's own keys, so a new path is a `tsc` error here rather than a field nothing can author. */
@@ -248,17 +249,6 @@ function resolveDotPath(root: unknown, path: string): unknown {
     cursor = (cursor as Record<string, unknown>)[segment];
   }
   return cursor;
-}
-
-function parseHeaders(raw: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of raw.split("\n")) {
-    const at = line.indexOf(":");
-    if (at > 0) {
-      out[line.slice(0, at).trim()] = line.slice(at + 1).trim();
-    }
-  }
-  return out;
 }
 
 function parseList(raw: string): readonly string[] {

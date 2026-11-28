@@ -37,7 +37,8 @@ export const fieldVariants = tv({
     // min-content, so an unbroken value cannot widen a grid track or a shrink-wrapped box around the row; `min-inline-0` lifts the
     // automatic minimum a grid item (the track arm's description) carries.
     description: `${CAPTION} wrap-anywhere max-inline-(--reading-measure-prose) min-inline-0`,
-    error: "text-label leading-label text-destructive",
+    // The measure rides the base slot like the description's: a server sentence in a wide pane otherwise runs the whole row.
+    error: "text-label leading-label wrap-anywhere text-destructive max-inline-(--reading-measure-prose) min-inline-0",
     labelBlock: `${FIELD_STACK} min-inline-0`,
     controlCol: "flex shrink-0 flex-col items-end gap-field",
   },

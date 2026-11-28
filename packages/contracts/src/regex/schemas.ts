@@ -160,7 +160,7 @@ export type RegexScriptBehavior = z.infer<typeof regexScriptBehaviorSchema>;
  *  "New script", so without a per-row discriminator a library of them is unreadable — the preset list
  *  carries the same stamp). It rides on the ROW rather than on a separate list-summary shape
  *  because the library has no separate summary: `regex.listScripts` returns exactly this. */
-export const regexScriptSchema = regexScriptBehaviorSchema.extend({
+const regexScriptSchema = regexScriptBehaviorSchema.extend({
   id: typeIdSchema(ID_PREFIX.regexScript),
   name: z.string().max(REGEX_SCRIPT_NAME_MAX),
   enabled: z.boolean().default(true),

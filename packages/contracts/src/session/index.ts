@@ -1,8 +1,8 @@
-// Browser-session views, not agent-SDK prompt-cache lineage. Tokens, token hashes and sealed OIDC
-// credentials never cross this boundary. Only the admin view carries the queried user's id.
+// Browser-session views, not agent-SDK prompt-cache lineage. Tokens, token hashes, sealed OIDC credentials and
+// the owning user's id never cross this boundary.
 
 import type { ExternalId, Handle, SessionId, UserId } from "@orb/kit/ids";
-import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { UserRoleState } from "#identity";
 
@@ -17,23 +17,17 @@ export interface SessionView {
   userAgent: string | null;
 }
 
-/** The secret-free session view, stamped with the user the admin asked for. */
-export interface SessionAdminView extends Readonly<SessionView> {
-  readonly userId: UserId;
-}
-
 // `.readonly()` keeps the wire type's readonly fields: the device list narrows `revokedAt` through a const alias,
 // which TypeScript honours only on a readonly property.
-export const sessionAdminViewSchema = z
+export const sessionViewSchema = z
   .strictObject({
     id: typeIdSchema(ID_PREFIX.session),
-    userId: brandedId("UserId"),
     expiresAt: z.number(),
     lastSeenAt: z.number(),
     revokedAt: z.number().nullable(),
     userAgent: z.string().nullable(),
   })
-  .readonly() satisfies z.ZodType<SessionAdminView>;
+  .readonly() satisfies z.ZodType<Readonly<SessionView>>;
 
 /** Why a link claim bound nothing, read from settled durable state after the fact. `already-linked` = the row
  *  already carried exactly this subject (idempotent no-op); `not-found` = no such row; `target-bound` = the row

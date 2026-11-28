@@ -16,6 +16,7 @@ import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "../embedding
 import { EMBEDDING_CALL_TASKS, EMBEDDING_INVOCATION_OUTCOMES } from "../embeddings/accounting.ts";
 import type { Modality } from "../inference/modalities.ts";
 import { modalitySchema } from "../inference/modalities.ts";
+import { pageDirectionShape } from "../rpc/index.ts";
 
 /** The page CEILING for the stats top-N reads (`leaderboard`, `byModel`), enforced at the transport trust
  *  boundary (the `CHARACTER_LIST_MAX_LIMIT` precedent). The same 200 the persistence `rollups.ts` DoS clamp
@@ -845,6 +846,10 @@ export const statsLeaderboardInputSchema = z
     limit: z.int().positive().max(STATS_LIST_MAX_LIMIT).optional(),
     // Narrows the ranked page and census without changing owner scope.
     search: z.string().optional(),
+    // How many ranked rows an earlier page already returned, so a library past one page reads on in rank order.
+    cursor: z.int().nonnegative().optional(),
+    // `infiniteQueryOptions` sends the page direction beside the cursor, so the schema admits it as the other paged reads do.
+    ...pageDirectionShape,
   })
   .optional();
 

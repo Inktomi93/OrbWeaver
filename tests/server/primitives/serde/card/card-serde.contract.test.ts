@@ -11,15 +11,15 @@ import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { messageRoleToSt } from "@orb/kit/message-role";
 import { matchEntryKeys } from "@orb/kit/world-info";
-import type { CardImportIdentity, ExportCardFields, ExportWorldEntry } from "@orb/server/primitives/serde/card";
+import type { CardImportIdentity, ExportCardFields, ExportWorldEntry, LoreEntryColumns } from "@orb/server/primitives/serde/card";
 import {
   buildCardV3,
   cardContentHash,
   cardImportHash,
   extractLorebook,
-  loreEntryColumns,
   loreEntryMetadata,
   readCardJson,
+  readLoreEntry,
   selectBestCharacterBook,
   UNTITLED_LORE_ENTRY_TITLE,
 } from "@orb/server/primitives/serde/card";
@@ -29,6 +29,9 @@ import { describe } from "vitest";
 import { z } from "zod";
 
 const FALLBACK = "From the filename";
+
+/** One entry read as a book entry is, for the cases that look at its columns alone. */
+const loreEntryColumns = (entry: Record<string, unknown>): LoreEntryColumns => readLoreEntry(entry, "", []);
 
 /** A card as a file carries it: written out as JSON text and read back through the decoder the import doors use. */
 const importCard = (card: unknown, fallbackName: string): CharacterCard => readCardJson(present(parseJsonText(JSON.stringify(card))), fallbackName).card;

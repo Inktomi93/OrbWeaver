@@ -36,10 +36,12 @@ import {
   characterBookEntryFields,
   characterBookFields,
   characterCardDataFields,
+  characterCardExtensionFields,
   characterCardV3Fields,
   characterCardV3Schema,
   portableCharacterHandle,
 } from "@orb/contracts/character";
+import type { ImportFieldNote } from "@orb/contracts/import";
 import type { AttachedRegexScriptRef, RegexScriptCard } from "@orb/contracts/regex";
 import { ATTACHED_REGEX_SCRIPTS_WIRE_KEY, toRegexScriptCardWire } from "@orb/contracts/regex";
 import type { ThemeBackground } from "@orb/contracts/theme";
@@ -69,7 +71,6 @@ import {
   ST_WORLD_INFO_POSITION,
 } from "@orb/kit/world-info";
 import { z } from "zod";
-import type { StScriptNote } from "#primitives/serde/regex";
 import { readStScriptList, stScriptListNotes } from "#primitives/serde/regex";
 
 function nullIfEmpty(s: string): string | null {
@@ -110,7 +111,7 @@ function readsAs(schema: z.core.$ZodType, value: unknown): boolean {
 interface FieldRead {
   readonly value: unknown;
   readonly field: string;
-  readonly notes: StScriptNote[] | null;
+  readonly notes: ImportFieldNote[] | null;
   readonly heal?: FieldHeal | undefined;
 }
 
@@ -154,8 +155,9 @@ function readFields<Shape extends z.core.$ZodShape>(fields: z.ZodObject<Shape>, 
 const CARD_DATA = characterCardDataFields.shape;
 type CardDataKey = keyof typeof CARD_DATA;
 
-// The book is read apart ({@link CardBookRead}): its entries keep their whole source spelling as metadata.
-const cardDataRead = characterCardDataFields.omit({ character_book: true }).partial();
+// The book is read apart ({@link CardBookRead}): its entries keep their whole source spelling as metadata. So are the
+// extensions ({@link readExtensions}), whose keys each drop on their own.
+const cardDataRead = characterCardDataFields.omit({ character_book: true, extensions: true }).partial();
 
 /** The card's `data` block in the card schema's shape: only the schema's own keys, each read through its own
  *  schema, whatever spec the card was written in. The embedded book is {@link CardBookRead}. */
@@ -189,7 +191,7 @@ const CARRIED_FIELDS = [
 ] as const satisfies readonly CardDataKey[];
 
 // The notes a field's drop is named in, or null when the drop loses nothing the owner wrote.
-function notesFor(key: string, notes: StScriptNote[]): StScriptNote[] | null {
+function notesFor(key: string, notes: ImportFieldNote[]): ImportFieldNote[] | null {
   return isResidueField(key) || CARRIED_FIELDS.some((field) => field === key) ? null : notes;
 }
 
@@ -284,72 +286,67 @@ function cardDataContainer(raw: JsonValue, root: Readonly<Record<string, unknown
   return Array.isArray(nested) || Array.isArray(raw) ? {} : root;
 }
 
-function readCardData(layout: CardLayout, notes: StScriptNote[]): CardData {
+function readCardData(layout: CardLayout, notes: ImportFieldNote[]): CardData {
   return readFields(cardDataRead, (key) => ({ ...layout.at(key), notes: notesFor(key, notes), heal: CARD_DATA_HEAL[key] }));
 }
 
 // ST default for the Character's Note depth when absent / non-numeric.
 const ST_DEFAULT_DEPTH = 4;
 
-// ST `data.extensions.depth_prompt = { prompt, depth, role }`. Role defaults to `system` (via the ST
-// bimap) to match neo card behaviour.
-function parseDepthPrompt(raw: unknown): CharacterCard["depthPrompt"] {
-  if (!isPlainObject(raw)) {
+// The Character's Note as the column keeps it, from the extension key the card spelled. Role defaults to `system` (via
+// the ST bimap) to match neo card behaviour.
+function depthPromptColumn(read: z.output<typeof characterCardExtensionFields>["depth_prompt"]): CharacterCard["depthPrompt"] {
+  const prompt = read?.prompt?.trim() ?? "";
+  if (read === undefined || prompt.length === 0) {
     return null;
   }
-  const prompt = typeof raw["prompt"] === "string" ? raw["prompt"].trim() : "";
-  if (prompt.length === 0) {
-    return null;
-  }
-  const depthNum = Number(raw["depth"]);
+  const depthNum = Number(read.depth);
   const depth = Number.isFinite(depthNum) && depthNum >= 0 ? Math.floor(depthNum) : ST_DEFAULT_DEPTH;
-  return { prompt, depth, role: messageRoleFromSt(raw["role"]) ?? "system" };
+  return { prompt, depth, role: messageRoleFromSt(read.role) ?? "system" };
 }
 
 // A value the card holds (not absent, not JSON null) in a shape its reader cannot read is named and left out.
-function noteUnreadable(value: unknown, readable: boolean, field: string, notes: StScriptNote[]): void {
+export function noteUnreadable(value: unknown, readable: boolean, field: string, notes: ImportFieldNote[]): void {
   if (value !== undefined && value !== null && !readable) {
     notes.push({ field, reason: MALFORMED_FIELD });
   }
 }
 
-const ST_SCRIPTS_KEY = "regex_scripts";
+/** The card's `data.extensions` keys this app owns a column for, each read through its own schema so one the card
+ *  spells wrong drops alone and is named. Every other key is a vendor's, kept by {@link residualExtensions}. */
+function readExtensions(layout: CardLayout, notes: ImportFieldNote[]): z.output<typeof characterCardExtensionFields> {
+  const { value, field } = layout.at("extensions");
+  noteUnreadable(value, isPlainObject(value), field, notes);
+  const held = isPlainObject(value) ? value : {};
+  return readFields(characterCardExtensionFields, (key) => ({ value: held[key], field: `${field}.${key}`, notes }));
+}
 
 /** The card's ST regex scripts (the LIFT payload — D121-E: there is no `regexScripts` column any more; the
  *  importer hands these to the regex domain), and a note for each script refused or each placement lost, by its
- *  position. The list is V3 `data.extensions.regex_scripts`, else the V2 root `data.regex_scripts`, which no
- *  schema field holds. */
-function parseRegexScripts(extensions: CardData["extensions"], layout: CardLayout, notes: StScriptNote[]): RegexScriptCard[] {
-  const nested = extensions?.[ST_SCRIPTS_KEY];
-  const nestedField = `${layout.at("extensions").field}.${ST_SCRIPTS_KEY}`;
-  noteUnreadable(nested, Array.isArray(nested), nestedField, notes);
-  if (Array.isArray(nested)) {
-    const read = readStScriptList(nested, nestedField, "scoped");
-    notes.push(...stScriptListNotes(read));
-    return read.scripts;
-  }
-  const atRoot = layout.data?.[ST_SCRIPTS_KEY];
-  const rootField = layout.at(ST_SCRIPTS_KEY).field;
-  noteUnreadable(atRoot, Array.isArray(atRoot), rootField, notes);
-  const read = readStScriptList(Array.isArray(atRoot) ? atRoot : [], rootField, "scoped");
+ *  position. The list is V3 `data.extensions.regex_scripts`, else the V2 `data.regex_scripts` at the data block's root. */
+function parseRegexScripts(
+  extensions: z.output<typeof characterCardExtensionFields>,
+  data: CardData,
+  layout: CardLayout,
+  notes: ImportFieldNote[],
+): RegexScriptCard[] {
+  const nested = extensions.regex_scripts;
+  const atRoot = data.regex_scripts;
+  const field = nested === undefined ? layout.at("regex_scripts").field : `${layout.at("extensions").field}.regex_scripts`;
+  const read = readStScriptList(nested ?? atRoot ?? [], field, "scoped");
   notes.push(...stScriptListNotes(read));
   return read.scripts;
 }
 
-// The extension keys a card's typed columns own: the Character's Note, the favourite flag and the scripts. Each one the
-// card holds in a shape its reader cannot read is named and left out.
-function extensionPlanes(
-  extensions: CardData["extensions"],
-  layout: CardLayout,
-  notes: StScriptNote[],
-): Pick<CharacterCard, "depthPrompt" | "starred" | "regexScripts"> {
-  const at = layout.at("extensions").field;
-  const depthPrompt = extensions?.["depth_prompt"];
-  noteUnreadable(depthPrompt, isPlainObject(depthPrompt) && ["string", "undefined"].includes(typeof depthPrompt["prompt"]), `${at}.depth_prompt`, notes);
-  const fav = extensions?.["fav"];
-  noteUnreadable(fav, typeof fav === "boolean", `${at}.fav`, notes);
+// The extension keys a card's typed columns own: the Character's Note, the favourite flag and the scripts.
+function extensionPlanes(data: CardData, layout: CardLayout, notes: ImportFieldNote[]): Pick<CharacterCard, "depthPrompt" | "starred" | "regexScripts"> {
+  const extensions = readExtensions(layout, notes);
   // ST's favorite flag → `characters.starred` (strict `true` only — ST writes booleans).
-  return { depthPrompt: parseDepthPrompt(depthPrompt), starred: fav === true, regexScripts: parseRegexScripts(extensions, layout, notes) };
+  return {
+    depthPrompt: depthPromptColumn(extensions.depth_prompt),
+    starred: extensions.fav === true,
+    regexScripts: parseRegexScripts(extensions, data, layout, notes),
+  };
 }
 
 /** `data.extensions` MINUS the fields promoted to typed columns (`depth_prompt`, `regex_scripts`, `fav`) —
@@ -364,10 +361,10 @@ function residualExtensions(data: CardDataJson | null): JsonObject | null {
 }
 
 // The top-level `data.*` keys with a typed home, which the residue leaves out so they never double-emit on a
-// round-trip: every card schema field but the column-less ones, which ride the residue verbatim, plus the V2 root
-// `regex_scripts`. The carried planes are among them: the handle and background are not card content, and a residual
-// copy of the handle would enter the import hash, so a renamed character would stop deduping against itself.
-const PROMOTED_DATA_KEYS: ReadonlySet<string> = new Set([...characterCardDataFields.keyof().options.filter((key) => !isResidueField(key)), "regex_scripts"]);
+// round-trip: every card schema field but the column-less ones, which ride the residue verbatim. The carried planes are
+// among them: the handle and background are not card content, and a residual copy of the handle would enter the import
+// hash, so a renamed character would stop deduping against itself.
+const PROMOTED_DATA_KEYS: ReadonlySet<string> = new Set([...characterCardDataFields.keyof().options.filter((key) => !isResidueField(key))]);
 
 /** TOP-LEVEL `data.*` keys MINUS the ones with a typed column (the top-level sibling of
  *  {@link residualExtensions}, which only covers `data.extensions.*`): genuinely-unknown vendor residue PLUS the
@@ -434,11 +431,25 @@ function detectSpec(layout: CardLayout): CardSpec | null {
 
 /** A V2 or V3 card that keeps a field at its root as well as in its `data` block: the root's copy is read when the
  *  block's is empty. Null for a card whose fields sit at the root. */
-function rootFallback<T>(layout: CardLayout, schema: z.ZodType<T>, key: CardDataKey, notes: StScriptNote[]): T | undefined {
+function rootFallback<T>(layout: CardLayout, schema: z.ZodType<T>, key: CardDataKey, notes: ImportFieldNote[]): T | undefined {
   if (layout.data === null || layout.data === layout.root) {
     return undefined;
   }
   return readValue(schema, { value: layout.root[key], field: key, notes, heal: CARD_DATA_HEAL[key] });
+}
+
+const ROOT_TAGS_USED = "the card's data block holds no readable tags, so the tags at its root were used";
+
+// The tags the card's data block holds, else the root's, which the read names when they stand in.
+function cardTags(read: CardData, layout: CardLayout, notes: ImportFieldNote[]): string[] | undefined {
+  if ((read.tags ?? []).length > 0) {
+    return read.tags;
+  }
+  const atRoot = rootFallback(layout, CARD_DATA.tags, "tags", notes);
+  if (atRoot !== undefined && atRoot.length > 0) {
+    notes.push({ field: layout.at("tags").field, reason: ROOT_TAGS_USED });
+  }
+  return atRoot;
 }
 
 // greetings[0] is THE first message; the rest are alternates (`groupOnly` absent), then the group-only greetings
@@ -477,7 +488,7 @@ export interface CardRead {
   readonly card: CharacterCard;
   readonly data: CardData;
   readonly book: CardBookRead | null;
-  readonly notes: readonly StScriptNote[];
+  readonly notes: readonly ImportFieldNote[];
 }
 
 // The card's free-text fields: an empty one is no value.
@@ -523,9 +534,9 @@ function cardText(
  */
 export function readCardJson(raw: JsonValue, fallbackName: string): CardRead {
   const layout = cardLayout(raw);
-  const notes: StScriptNote[] = [];
+  const notes: ImportFieldNote[] = [];
   const read = readCardData(layout, notes);
-  const tags = (read.tags ?? []).length > 0 ? read.tags : rootFallback(layout, CARD_DATA.tags, "tags", notes);
+  const tags = cardTags(read, layout, notes);
   const data: CardData = { ...read, ...(tags === undefined ? {} : { tags }) };
   const book = readCardBook(layout, notes);
   const residue = cardDataJson(raw, layout);
@@ -539,7 +550,7 @@ export function readCardJson(raw: JsonValue, fallbackName: string): CardRead {
     source: data.source ?? null,
     creationDate: data["creation_date"] ?? null,
     modificationDate: data["modification_date"] ?? null,
-    ...extensionPlanes(data.extensions, layout, notes),
+    ...extensionPlanes(data, layout, notes),
     extensions: residualExtensions(residue),
     residualData: residualData(residue),
     avatarAssetId: null,
@@ -880,7 +891,7 @@ export const UNTITLED_LORE_ENTRY_TITLE = "Untitled";
  *  field that fails it drops to its default and is named in `notes` under `at`. ST uses `comment` (falling back to
  *  `name`, then the first key) as the author-facing memo → our `title`; when `comment` differs from the resolved
  *  title it is ALSO kept as `description` (lossless). `insertion_order` → `priority`. */
-function readLoreEntry(entry: Readonly<Record<string, unknown>>, at: string, notes: StScriptNote[] | null): LoreEntryColumns {
+export function readLoreEntry(entry: Readonly<Record<string, unknown>>, at: string, notes: ImportFieldNote[]): LoreEntryColumns {
   const read = readFields(bookEntryRead, (key) => ({ value: entry[key], field: `${at}.${key}`, notes, heal: key === "keys" ? "items" : undefined }));
   const keys = read.keys ?? [];
   const comment = read.comment ?? "";
@@ -898,15 +909,9 @@ function readLoreEntry(entry: Readonly<Record<string, unknown>>, at: string, not
   };
 }
 
-/** {@link readLoreEntry} for a door with no note channel: a standalone world file's entry. The source entry is kept
- *  whole as its metadata, so a dropped field still rides there. */
-export function loreEntryColumns(entry: Record<string, unknown>): LoreEntryColumns {
-  return readLoreEntry(entry, "", null);
-}
-
 // The card's embedded book: the best of its `data` block's and its root's, read through the book schema. A slot that
 // is not an entry object is named and left out.
-function readCardBook(layout: CardLayout, notes: StScriptNote[]): CardBookRead | null {
+function readCardBook(layout: CardLayout, notes: ImportFieldNote[]): CardBookRead | null {
   const inData = layout.at("character_book");
   const atRoot: CardField = { value: layout.root["character_book"], field: "character_book" };
   const candidates = layout.data === null || layout.data === layout.root ? [inData] : [inData, atRoot];

@@ -207,16 +207,21 @@ const ownedAssetCursorSchema = z.strictObject({
 });
 export type OwnedAssetCursor = z.infer<typeof ownedAssetCursorSchema>;
 
-/** `listOwned` wire params. `galleryCandidatesFor` narrows to the caller's images not already in that
- *  character's gallery (the add-picker's read); it filters inside the owner scope and never widens it. */
+/** `listOwned` wire params. `kinds` keeps the assets used as any one of them. `galleryCandidatesFor` narrows to the
+ *  caller's images not already in that character's gallery (the add-picker's read); it filters inside the owner scope
+ *  and never widens it. */
 export const listOwnedParamsSchema = z.strictObject({
-  kind: assetKindSchema.optional(),
+  kinds: z.array(assetKindSchema).min(1).readonly().optional(),
   limit: z.int().min(ASSET_LIST_LIMIT_MIN).max(ASSET_LIST_LIMIT_MAX),
   galleryCandidatesFor: characterIdSchema.optional(),
   cursor: ownedAssetCursorSchema.optional(),
   ...pageDirectionShape,
 });
 export type ListOwnedParams = z.infer<typeof listOwnedParamsSchema>;
+
+/** `adoptAsBackground` wire params: one asset the caller owns, to be recorded as used for a background. */
+export const adoptAsBackgroundParamsSchema = z.strictObject({ assetId: assetIdSchema });
+export type AdoptAsBackgroundParams = z.infer<typeof adoptAsBackgroundParamsSchema>;
 
 /** `addToGallery` wire params. Owner-only: the asset and — when given — the subject character must
  *  both be owned by the actor; enforced server-side. */

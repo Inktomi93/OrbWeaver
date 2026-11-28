@@ -12,7 +12,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { ResolvedEmbedKnobs } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EmbedRequest, RoleClientsWithSignal, StructuredCallOptions, SummarizeCallOptions, TaskSampling } from "../contract/roles.ts";
-import type { BindRoleClients } from "../contract/runtime.ts";
+import type { BindRoleClients, InferenceLog } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { resolveEmbed } from "../funnel/resolve-embed.ts";
 import { NoConnectionError, resolveTask } from "../resolve/resolve-task.ts";
@@ -58,8 +58,12 @@ function embedRequestOf(conn: Resolved<"embed">, input: string | readonly string
   };
 }
 
-export function createRoleClientsFor(args: { readonly ctx: ResolverContext; readonly executor: ProviderExecutor }): BindRoleClients {
-  const { ctx, executor } = args;
+export function createRoleClientsFor(args: {
+  readonly ctx: ResolverContext;
+  readonly executor: ProviderExecutor;
+  readonly log: InferenceLog;
+}): BindRoleClients {
+  const { ctx, executor, log } = args;
 
   return (funder: Principal, actor?: BindingActor): RoleClientsWithSignal => {
     const live = async <T extends RoleClientTask>(task: T, signal: AbortSignal): Promise<Resolved<T>> => {
@@ -79,6 +83,9 @@ export function createRoleClientsFor(args: { readonly ctx: ResolverContext; read
           throw new ProviderError({ kind: "invalid", retryable: false, message: "the embed binding resolved to a non-embedding model" });
         }
         const knobs = resolveEmbed({ inputType: opts.inputType, instruction: opts.instruction }, conn.capability.embedding);
+        for (const warning of knobs.warnings) {
+          log.warn({ code: warning.code, message: warning.message }, "inference: embed knob dropped");
+        }
         return executor.embed(embedRequestOf(conn, input, knobs, opts.signal));
       },
       rerank: async (query: RerankQuery, documents: RerankDocument[], opts: RerankCallOptions<AbortSignal>): Promise<RerankResult> => {

@@ -87,6 +87,7 @@ export type {
   CharacterComparisonDeep,
   CharacterDossier,
   CharacterFacets,
+  CharacterSummaryView,
   ComparedCharacter,
   ComparisonNarrative,
   CorpusPoint,

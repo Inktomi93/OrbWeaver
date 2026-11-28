@@ -16,7 +16,7 @@ import { RPG_STATE_CHANGES_FIELD } from "#contracts/rpg/structured-round.ts";
 import { fundingConnection, test } from "../verbs/runtime-funding.fixtures.ts";
 
 test("nested real provider failure preserves its original outer object and strikes once", async ({ app, harness, db, ownerCaller, fundingProvider }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "nested-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "nested-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
   fundingProvider.wrapFailures(true);
   fundingProvider.status(401);
@@ -47,7 +47,7 @@ test("an HTTP stream transport failure preserves the normalized error without in
   ownerCaller,
   fundingProvider,
 }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "stream-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "stream-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: key.id });
   const { chat } = await ownerCaller.chat.startChat({ characterIds: [], opening: "none" });
   const stream = fundingProvider.holdChatStream();
@@ -98,7 +98,7 @@ test("an HTTP stream transport failure preserves the normalized error without in
 
 test("a native SDK utility rejection settles its owned timer and strikes once", async ({ app, harness, db, ownerCaller, nativeSdk }) => {
   const providerId = providerIdSchema.parse("claude-sub");
-  const key = await ownerCaller.credentials.add({ provider: providerId, key: "sdk-utility-funding-token", metadata: { auth: "oauthToken" } });
+  const key = await ownerCaller.credentials.add({ provider: providerId, key: "sdk-utility-funding-token" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "summarize", providerId, baseUrl: null, credentialId: key.id, cachedFacts: true });
   await harness.settleBackground();
   const timersBefore = harness.timers.pending();
@@ -130,7 +130,7 @@ test("a native SDK utility rejection settles its owned timer and strikes once", 
 
 for (const vehicle of ["structured", "tools"] as const) {
   test(`RPG's composed ${vehicle} resync strikes the provider-rejected chat key exactly once`, async ({ harness, db, ownerCaller, fundingProvider }) => {
-    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "rpg-funding-key", metadata: { auth: "endpoint" } });
+    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "rpg-funding-key" });
     const connection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: key.id, allowBackground: false });
     await ownerCaller.connection.update({
       connectionId: connection.connectionId,

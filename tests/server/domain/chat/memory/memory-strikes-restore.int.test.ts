@@ -22,7 +22,7 @@ import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { wireOf } from "../scenario-physical.ts";
 import type { Arc } from "./recall-world.ts";
-import { BOTH, blockOf, RECALL_KNOBS, recallTurn, TURN_INTENT, world } from "./recall-world.ts";
+import { BOTH, blockOf, RECALL_KNOBS, recallTurn, world } from "./recall-world.ts";
 
 function chatArm(h: ChatRoot): NonNullable<ReturnType<ChatRoot["root"]["app"]["portability"]["find"]>> {
   return present(h.root.app.portability.find((entity) => entity.kind === "chat"));
@@ -69,7 +69,6 @@ async function buildRestoredMemory(w: RecallWorld, chatId: ChatId): Promise<void
     principal: w.h.owner,
     chatId,
     characterId: present(w.h.characters[0]).id,
-    intent: TURN_INTENT,
   });
   expect(built.aborted).toBe(false);
   await w.h.root.settleBackground();
@@ -210,7 +209,7 @@ async function expectStormStruckOnSharedCopy(w: RecallWorld, chatId: ChatId): Pr
   // The restored room keeps the file's group config, so one send would reply for every speaker; one forced turn is one prompt.
   await w.h.root.services.chat.commitMessage({ principal: w.h.owner, chatId, content: BOTH });
   const { outcome, bodies } = await wireOf(w.h, () =>
-    w.h.root.services.chat.forceCharacterTurn({ principal: w.h.owner, chatId, characterId: present(w.h.characters[0]).id, intent: TURN_INTENT }),
+    w.h.root.services.chat.forceCharacterTurn({ principal: w.h.owner, chatId, characterId: present(w.h.characters[0]).id }),
   );
   expect(outcome.aborted).toBe(false);
   const prompt = present(

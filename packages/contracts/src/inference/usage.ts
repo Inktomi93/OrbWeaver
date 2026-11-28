@@ -53,7 +53,7 @@ export type TokenPricing = z.infer<typeof tokenPricingSchema>;
 
 /** Per-phase / per-party upstream cost breakdown — the ONE parser for `message_variants.cost_details`. */
 export const costDetailsSchema = z.strictObject({
-  totalUsd: usd,
+  totalUsd: usd.optional(),
   /** The inference split, when a wire reports one or the estimated arm derives one. */
   promptUsd: usd.optional(),
   completionUsd: usd.optional(),

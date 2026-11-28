@@ -26,7 +26,7 @@ interface Room {
 
 /** `commitMessage` resolves the chat connection even though it never generates, so each principal binds a real one. */
 async function bindChatConnection(harness: ServerTestHarness, caller: Caller, userId: UserId): Promise<void> {
-  const credential = await caller.credentials.add({ provider: "claude-sub", key: "reasoning-move-physical-token", metadata: { auth: "oauthToken" } });
+  const credential = await caller.credentials.add({ provider: "claude-sub", key: "reasoning-move-physical-token" });
   const connection = await caller.connection.create({
     providerId: "claude-sub",
     credentialId: credential.id,

@@ -80,9 +80,8 @@ export function createApplyFields(ctx: RefineryContext): RefineryService["applyF
     }
     if (chosen.length === 0) {
       // A refused entry (or none kept) — an honest ZERO-WRITE result (the client renders the drops): no
-      // snapshot (snapshotId null, stated in the surface copy), no update, just the current detail.
-      const detail = await ctx.getCharacter({ principal, characterId: session.characterId });
-      return { applied, dropped, character: detail, snapshotId: null };
+      // snapshot (snapshotId null, stated in the surface copy) and no update.
+      return { applied, dropped, snapshotId: null };
     }
 
     const { patch, removedGreetingIndexes } = buildPatch(liveCard, chosen);
@@ -101,9 +100,8 @@ export function createApplyFields(ctx: RefineryContext): RefineryService["applyF
     // that moved refuses TOTALLY (`CHARACTER_STALE_BASIS`) — nothing is half-applied, the other edit stands,
     // and the user re-runs the apply against a fresh diff. See {@link basisOf} for WHAT is compared.
     const snapshot = await ctx.snapshotCharacter({ principal, characterId: session.characterId, label: applySnapshotLabelOf(sessionId) });
-    let detail: Awaited<ReturnType<typeof ctx.updateCharacter>>;
     try {
-      detail = await ctx.updateCharacter({ principal, characterId: session.characterId, input, expectedBasis: basisOf(liveCard), signal });
+      await ctx.updateCharacter({ principal, characterId: session.characterId, input, expectedBasis: basisOf(liveCard), signal });
     } catch (err) {
       // The snapshot above is the apply's WITNESS, not its prelude (the `restoreCardInPlace`
       // precedent's own words): it exists to record what the card looked like BEFORE THIS APPLY, so it has
@@ -134,6 +132,6 @@ export function createApplyFields(ctx: RefineryContext): RefineryService["applyF
     // `character.update` (one event per surface — re-emitting it here is the double-invalidate storm), and
     // the zero-write arm above returns BEFORE this line because it moved no row at all.
     ctx.emitUserEvent(ownerId, { type: "refineryChanged", sessionId });
-    return { applied, dropped, character: detail, snapshotId: snapshot.id };
+    return { applied, dropped, snapshotId: snapshot.id };
   };
 }

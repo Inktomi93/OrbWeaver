@@ -4,7 +4,7 @@
 // later read of the room; a reply under no pressure carries nothing.
 
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBEDDING_VECTOR,
@@ -36,6 +36,7 @@ test("a warned reply keeps the provider's reset moment and a relaxed reply keeps
   // Only the provider's response headers are scripted: the first call is near its limit, the second has headroom.
   let remaining = 5;
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { effort: "low" } }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
     providerFetch: async (input, init) => {
@@ -57,9 +58,9 @@ test("a warned reply keeps the provider's reset moment and a relaxed reply keeps
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
 
-  const warned = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const warned = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   remaining = REQUESTS_LIMIT;
-  const relaxed = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const relaxed = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
 
   const resetsAt = Date.parse(RESET_AT);
   expect(warned.messages.at(-1)?.rateLimit).toEqual({ status: "allowed_warning", resetsAt });

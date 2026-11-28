@@ -10,7 +10,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { nonEmpty } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -215,12 +215,17 @@ test("a turn with the embedder refusing still fails on its retrieval", async () 
   await room.attachLore(opened.chat.id);
   room.refuseEmbeds(true);
   const principal = await room.root.principalFor(room.root.ownerId);
+  const preset = await room.caller.preset.create({
+    name: "Save pass turns",
+    kind: "custom",
+    config: makePromptConfig({ params: { maxContextTokens: 4096, maxOutputTokens: 64 } }),
+  });
+  await room.caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   await expect(
     room.root.services.chat.send({
       principal,
       chatId: opened.chat.id,
       content: "What does the ledger say?",
-      intent: { maxContextTokens: 4096, maxOutputTokens: 64 },
     }),
   ).rejects.toMatchObject({ message: expect.stringContaining("embedding refused") });
 });

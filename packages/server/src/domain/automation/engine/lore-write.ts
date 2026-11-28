@@ -76,6 +76,7 @@ async function writeUnderTheBelts(deps: Pick<ArmExecutorDeps, "db" | "ops" | "se
       keys: [...entry.keys],
       content: entry.content,
       ...(entry.position === undefined ? {} : { position: entry.position }),
+      ...(entry.span === undefined ? {} : { span: entry.span }),
     })),
   });
   return { ok: true };

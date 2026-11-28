@@ -34,8 +34,8 @@ export type TrpcPath = ProcedurePaths<RouterRecord>;
 export type TrpcInput<TPath extends TrpcPath> = Extract<ProcedureAt<RouterRecord, TPath>, ProcedureNode>["_def"]["$types"]["input"];
 
 /** One canon message row — the fields the honesty specs read come straight off `chat.listMessages`. */
-/** The managed-compaction per-send intent knob (`chat.send`'s `intent.compaction`) the specs drive. */
-export type CompactionIntent = NonNullable<NonNullable<TrpcInput<"chat.send">["intent"]>["compaction"]>;
+/** The generation knobs a preset carries (`params`), which the specs set on a throwaway preset for a turn. */
+export type PresetParams = NonNullable<NonNullable<TrpcInput<"preset.update">["config"]>["params"]>;
 
 /** What `connection.create` is sent. */
 export type NewConnection = TrpcInput<"connection.create">;

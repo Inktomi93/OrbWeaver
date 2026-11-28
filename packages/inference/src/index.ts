@@ -344,7 +344,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     onAuthFailed: deps.onAuthFailed,
   });
   const diagnostics = createProviderDiagnostics(built.registry);
-  const roleClientsFor = createRoleClientsFor({ ctx, executor });
+  const roleClientsFor = createRoleClientsFor({ ctx, executor, log: deps.log });
   const probe = built.openAiCompat.reachability.probe;
 
   const catalogModels = createCatalogListing({

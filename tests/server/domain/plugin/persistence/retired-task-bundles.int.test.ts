@@ -140,7 +140,7 @@ test("a published bundle this build refuses is skipped and reported, and the pub
   // Nothing of the refused bundle landed for the member, and the record still points at the bytes it held.
   const memberRows = await root.db.select({ slug: plugins.slug, bundleAssetId: plugins.bundleAssetId }).from(plugins).where(eq(plugins.ownerId, member.userId));
   expect(memberRows.map((row) => row.slug)).toEqual([LATER_PLUGIN]);
-  expect((await root.services.assets.listOwned({ principal: member, kind: "plugin", limit: ASSET_LIST_LIMIT_MAX })).map((row) => row.assetId)).toEqual(
+  expect((await root.services.assets.listOwned({ principal: member, kinds: ["plugin"], limit: ASSET_LIST_LIMIT_MAX })).map((row) => row.assetId)).toEqual(
     memberRows.map((row) => row.bundleAssetId),
   );
   const [record] = await root.db

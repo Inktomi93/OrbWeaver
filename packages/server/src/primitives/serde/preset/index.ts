@@ -9,7 +9,8 @@
 // The NAME is the caller's, read from the file name: SillyTavern names an imported preset by its file stem and
 // never reads the `name` a preset file may carry, so that field is handled here and reported nowhere.
 
-import type { PresetFile, StDroppedField } from "@orb/contracts/preset";
+import type { ImportFieldNote } from "@orb/contracts/import";
+import type { PresetFile } from "@orb/contracts/preset";
 import { buildPresetFile, ST_PRESET_SCRIPT_LIST_FIELD, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import type { RegexScriptCard, RegexScriptRefusal } from "@orb/contracts/regex";
 import { isPlainObject } from "@orb/kit/guards";
@@ -26,7 +27,7 @@ export interface ParsedStPreset {
   /** Fed verbatim to the preset domain's `ImportPresets` op as UTF-8 JSON bytes. */
   readonly file: PresetFile;
   /** ST fields present with a meaningful value that orb has no seat for, and what a kept script lost on the way in. */
-  readonly unmapped: readonly StDroppedField[];
+  readonly unmapped: readonly ImportFieldNote[];
   /** The preset's own regex scripts, lifted onto the library and attached to the preset AFTER its row exists.
    *  Not part of the preset file: scripts are owner-library rows, never embedded config (D121-E). */
   readonly regexScripts: readonly RegexScriptCard[];
@@ -51,7 +52,7 @@ export type StPresetParse =
 function parsePresetExtensions(raw: Record<string, unknown>): {
   readonly regexScripts: RegexScriptCard[];
   readonly refusedScripts: RegexScriptRefusal[];
-  readonly dropped: StDroppedField[];
+  readonly dropped: ImportFieldNote[];
 } {
   const ext = raw[ST_PRESET_EXTENSIONS_KEY];
   if (!isPlainObject(ext)) {
@@ -59,7 +60,7 @@ function parsePresetExtensions(raw: Record<string, unknown>): {
   }
   const { regex_scripts: rawScripts, ...residue } = ext;
   const read = readStScriptList(Array.isArray(rawScripts) ? rawScripts : [], ST_PRESET_SCRIPT_LIST_FIELD, "scoped");
-  const dropped: StDroppedField[] = [...read.notes];
+  const dropped: ImportFieldNote[] = [...read.notes];
   for (const key of Object.keys(residue)) {
     dropped.push({
       field: `${ST_PRESET_EXTENSIONS_KEY}.${key}`,

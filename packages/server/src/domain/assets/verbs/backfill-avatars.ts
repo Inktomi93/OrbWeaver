@@ -59,13 +59,14 @@ async function storeWave(ctx: AssetsContext, ownerId: UserId, cards: readonly Ba
 export function createBackfillAvatars(ctx: AssetsContext): AssetsService["backfillAvatars"] {
   return async ({ ownerId, cards, dryRun = false, signal }) => {
     if (isAborted(signal)) {
-      return { scanned: 0, linked: 0 };
+      return { scanned: 0, linked: 0, mismatched: 0 };
     }
     if (dryRun) {
       // Validate-only: nothing is stored, but the integrity verdict comes from the bytes, so the forecast is
       // the REAL split the run would produce ("report what WOULD link" — contract/maintenance.ts). A fixed
       // 0/0 forecast reported an all-clear for a population that was entirely mismatched.
-      return { scanned: cards.length, linked: cards.filter(matchesImportHash).length };
+      const linked = cards.filter(matchesImportHash).length;
+      return { scanned: cards.length, linked, mismatched: cards.length - linked };
     }
 
     const links: CharacterAvatarLink[] = [];
@@ -85,6 +86,6 @@ export function createBackfillAvatars(ctx: AssetsContext): AssetsService["backfi
       // owning-domain op, never an assets-side UPDATE (Constitution.md §2; Tier-1-DB.md §"Cross-tier composition").
       await ctx.linkCharacterAvatars({ ownerId, links });
     }
-    return { scanned, linked: links.length };
+    return { scanned, linked: links.length, mismatched: scanned - links.length };
   };
 }

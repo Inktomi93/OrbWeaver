@@ -1,5 +1,4 @@
-// verb: pruneUnusedTags — delete the owner's zero-usage tags (no row in any of the five junctions); returns
-// the removed count. A pending-suggestion junction row counts as usage (the rollup includes it) — a staged
+// verb: pruneUnusedTags — delete the owner's zero-usage tags (no row in any of the five junctions). A pending-suggestion junction row counts as usage (the rollup includes it) — a staged
 // suggestion is a live reference, so it is NOT pruned.
 
 import type { PruneUnusedTagsParams } from "../contract/params.ts";
@@ -21,6 +20,5 @@ export function createPrune(ctx: TagContext): TagService["pruneUnusedTags"] {
       });
       ctx.emitUserEvent(params.principal.userId, { type: "tagsChanged" });
     }
-    return { removed };
   };
 }

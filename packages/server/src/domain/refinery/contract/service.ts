@@ -9,7 +9,6 @@ import type {
   CountRefineryScoreTargetsOp,
   DeleteSnapshotOp,
   DuplicateCharacterOp,
-  GetCharacterOp,
   ListRefineryScoreTargetsOp,
   LoadOwnedCardOp,
   SnapshotCharacterOp,
@@ -115,9 +114,6 @@ export interface RefineryContext {
   readonly deleteSnapshot: DeleteSnapshotOp;
   /** `character.update` — the ONE canon write of an apply; the full character belt runs inside it. */
   readonly updateCharacter: UpdateCharacterOp<AbortSignal>;
-  /** `character.get` — the detail read for the zero-write apply arm (every accept dropped): a no-op
-   *  `update({})` would still run character's whole write path for nothing. */
-  readonly getCharacter: GetCharacterOp;
   /** `character.duplicate` — the `applyAsCopy` chassis (schema-renderer §17): what a duplicate carries
    *  (avatar ref, tags, attached books) FOLLOWS that verb's own rulings — one fork-copy law, not two. */
   readonly duplicateCharacter: DuplicateCharacterOp;

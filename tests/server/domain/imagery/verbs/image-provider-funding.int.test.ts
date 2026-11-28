@@ -9,7 +9,7 @@ import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { fundingConnection, test } from "../../embeddings/verbs/runtime-funding.fixtures.ts";
 
 test("imagery's real provider op reports an auth rejection against its dispatched key", async ({ app, harness, ownerCaller, fundingProvider }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "image-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "image-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "generateImage", credentialId: key.id, allowBackground: false });
   const imagery = createImageProviderOps({ resolve: app.runtime.resolve, generateImage: app.runtime.executor.generateImage });
   const request = {

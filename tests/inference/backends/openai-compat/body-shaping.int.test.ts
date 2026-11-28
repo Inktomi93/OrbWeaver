@@ -444,8 +444,16 @@ test("participant names, a prior reply's image and the image detail ride the wir
   expect(owned.body["messages"]).toEqual(theirs);
 });
 
+// The placement floor sits below the fixture's tiny rows, so a requested depth places its breakpoint.
 const CACHEABLE = generationCapability({
-  turns: { assistantPrefill: false, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict", explicitPromptCache: true },
+  turns: {
+    assistantPrefill: false,
+    midConversationSystem: false,
+    historySystemRows: false,
+    roleHandlingFloor: "strict",
+    explicitPromptCache: true,
+    cacheMinTokens: 1,
+  },
 });
 // The curated openai rows' spelling for a user who TURNED explicit caching on: the default-enabled fact
 // (resolve-task reads it into `promptSettings.enabled`; the curated rows ship it `false`) and a placement
@@ -464,32 +472,33 @@ const OPENAI_SPELLING = generationCapability({
   },
 });
 const ANTHROPIC_ON_OPENROUTER = { providerId: providerIdSchema.parse("openrouter"), model: "anthropic/claude-sonnet-4.5", capability: CACHEABLE } as const;
-const MARKED = { cacheBreakpoint: true } as const;
 
 function contentOf(body: RecordedRequest["body"], index: number): unknown {
   return wireRows(body)[index]?.["content"];
 }
 
-test("an OpenRouter cache marker rides its row's last text part, and a row with no text hands it to the nearest earlier row with text", async () => {
+test("an OpenRouter cache breakpoint rides its row's last text part, and a tool exchange never holds it", async () => {
   const withText: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },
-    { role: "assistant", wireMeta: MARKED, content: [{ type: "text", text: "Two." }] },
+    { role: "assistant", content: [{ type: "text", text: "Two." }] },
     { role: "user", content: [{ type: "text", text: "Three." }] },
   ];
-  const own = await send(ANTHROPIC_ON_OPENROUTER, { history: withText });
+  const own = await send(ANTHROPIC_ON_OPENROUTER, { history: withText, cacheBreakpointDepth: 1 });
   expect(contentOf(own.body, 2)).toEqual([expect.objectContaining({ text: "Two.", ["cache_control"]: expect.anything() })]);
   expect(contentOf(own.body, 1)).toBe("One.");
 
-  const toolCallOnly: ChatHistoryMessage[] = [
+  const withToolExchange: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },
-    { role: "assistant", wireMeta: MARKED, content: [{ type: "tool-call", toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" }] },
+    { role: "assistant", content: [{ type: "text", text: "Two." }] },
+    { role: "assistant", content: [{ type: "tool-call", toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" }] },
     { role: "tool", content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("c1"), content: "{}" }] },
     { role: "user", content: [{ type: "text", text: "Three." }] },
   ];
-  const moved = await send(ANTHROPIC_ON_OPENROUTER, { history: toolCallOnly });
-  expect(contentOf(moved.body, 1)).toEqual([expect.objectContaining({ text: "One.", ["cache_control"]: expect.anything() })]);
-  expect(wireRows(moved.body)[2]).not.toHaveProperty("cache_control");
-  expect(wireRows(moved.body)[2]?.["content"]).toBeNull();
+  // A tool exchange is transparent to depth, so the breakpoint lands on the last conversational row before it.
+  const moved = await send(ANTHROPIC_ON_OPENROUTER, { history: withToolExchange, cacheBreakpointDepth: 1 });
+  expect(contentOf(moved.body, 2)).toEqual([expect.objectContaining({ text: "Two.", ["cache_control"]: expect.anything() })]);
+  expect(wireRows(moved.body)[3]).not.toHaveProperty("cache_control");
+  expect(wireRows(moved.body)[3]?.["content"]).toBeNull();
 });
 
 /** The last `provider.*` line of this event the root ring holds, fields parsed off the JSON line. */
@@ -525,11 +534,11 @@ test("the provider.cache receipt fires on placement, not dialect: a plain openai
 test("same-role rows fold into one message of parts on a block-end-preserving prefix, each marker on its own part, and stay separate elsewhere", async () => {
   const history: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },
-    { role: "user", wireMeta: MARKED, content: [{ type: "text", text: "Uno." }] },
+    { role: "user", content: [{ type: "text", text: "Uno." }] },
     { role: "assistant", content: [{ type: "text", text: "Two." }] },
     { role: "user", content: [{ type: "text", text: "Three." }] },
   ];
-  const folded = await send(ANTHROPIC_ON_OPENROUTER, { history });
+  const folded = await send(ANTHROPIC_ON_OPENROUTER, { history, cacheBreakpointDepth: 2 });
   expect(contentOf(folded.body, 1)).toEqual([{ type: "text", text: "One." }, expect.objectContaining({ text: "Uno.", ["cache_control"]: expect.anything() })]);
   expect(wireRows(folded.body)).toHaveLength(4);
 
@@ -602,8 +611,8 @@ test("an image detail is stamped only where the capability admits one", async ()
 
 test("a messages array the user set keeps its own cache marker where they put it", async () => {
   const theirs = [{ role: "user", content: [{ type: "text", text: "Their row." }], ["cache_control"]: { type: "ephemeral" } }];
-  const history: ChatHistoryMessage[] = [{ role: "user", wireMeta: MARKED, content: [{ type: "text", text: "Ours." }] }];
-  const sent = await send({ ...ANTHROPIC_ON_OPENROUTER, transport: { includeBody: { messages: theirs } } }, { history });
+  const history: ChatHistoryMessage[] = [{ role: "user", content: [{ type: "text", text: "Ours." }] }];
+  const sent = await send({ ...ANTHROPIC_ON_OPENROUTER, transport: { includeBody: { messages: theirs } } }, { history, cacheBreakpointDepth: 0 });
   expect(sent.body["messages"]).toEqual(theirs);
 });
 

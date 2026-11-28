@@ -70,7 +70,7 @@ test("native library projections retain canonical usage, ordering, intake and re
   expect(world.orderedEntries.output.find((entry) => entry.id === world.first.id)).toMatchObject({ worldBookId: world.book.id, priority: 1 });
   expect(world.imported.output).toMatchObject({ created: true, renamedFrom: world.book.name });
   expect(world.imported.output.name).not.toBe(world.book.name);
-  expect(world.repeated.output).toEqual({ created: false, name: world.imported.output.name, renamedFrom: null });
+  expect(world.repeated.output).toEqual({ created: false, name: world.imported.output.name, renamedFrom: null, notes: [] });
   expect(world.deleted.output).toBeUndefined();
 
   const regex = result.regex;

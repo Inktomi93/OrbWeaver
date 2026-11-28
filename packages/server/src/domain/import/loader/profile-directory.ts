@@ -1,7 +1,7 @@
 import type { StoreAvatarAsset } from "@orb/contracts/assets";
 import type { ImportedDocumentScopes } from "@orb/contracts/databank";
 import type { Principal } from "@orb/contracts/identity";
-import type { ImportDirectory, ImportFsPort, ImportKindCounts, ImportPreview } from "@orb/contracts/import";
+import type { ImportDirectory, ImportFieldNote, ImportFsPort, ImportKindCounts, ImportPreview } from "@orb/contracts/import";
 import { clipImportText, IMPORT_PREVIEW_KINDS } from "@orb/contracts/import";
 import type { ImportCardScriptsResult, ImportGlobalScripts, RegexScriptCard } from "@orb/contracts/regex";
 import type { BackgroundLibraryEntry } from "@orb/contracts/settings";
@@ -148,7 +148,7 @@ async function collectProfileRoot(deps: ProfileDirImportDeps): Promise<ProfileCo
   const orphanBundles: CollectResult["orphanBundles"] = [];
   // Global regex scripts CONCAT across dirs (the lift content-dedups repeats).
   const globalRegexScripts: RegexScriptCard[] = [];
-  const globalRegexScriptNotes: { readonly field: string; readonly reason: string }[] = [];
+  const globalRegexScriptNotes: ImportFieldNote[] = [];
   const documents: CollectedDocument[] = [];
   const galleryImages: CollectedGalleryImage[] = [];
   const r: ProfileCollectRecords = {
@@ -402,6 +402,7 @@ async function importCollectedWorlds(
       entries: world.book.entries.length,
       inertFields: inertFieldCounts(world.book.entries),
       seatlessSlots: seatlessSlotCounts(world.book.entries),
+      fields: world.notes,
     });
   }
   return { created, reused, notes, landed };

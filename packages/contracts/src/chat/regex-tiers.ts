@@ -26,7 +26,7 @@ import type { CharacterId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { RegexScriptRow } from "../regex/index.ts";
-import { regexScriptSchema, regexScriptViewSchema } from "../regex/index.ts";
+import { regexScriptViewSchema } from "../regex/index.ts";
 
 /** The `character:` tier-key prefix — the ONE spelling, read by the mint and the parser below. */
 const CHARACTER_TIER_PREFIX = "character:";
@@ -142,22 +142,16 @@ export interface RegexTierGroupView {
   readonly rows: readonly RegexTierRowView[];
 }
 
-/** ONE entry of the effective run order — the deduped, allow-filtered set, in the order the turn applies it. */
-export interface EffectiveRegexEntry {
-  readonly scriptId: RegexScriptRow["id"];
-  /** 1-based rank. Position 1 runs first. */
-  readonly runsAt: number;
-}
-
 /** What `chat.listEffectiveRegex` answers (host-gated, D19): the room's regex as the section draws it. The
  *  two halves are deliberately BOTH returned — the tiers half is the listing (including what is switched off),
- *  the effective half is the run order, and the ranks in the first come only from the second. */
+ *  the effective half is how many scripts run, and the ranks in the first come only from the run order behind it. */
 export interface EffectiveRegexView {
-  /** Whether the room's MASTER (`ChatMetadata.regexEnabled`) is on. With it off, `effective` is empty and
+  /** Whether the room's MASTER (`ChatMetadata.regexEnabled`) is on. With it off, `effectiveCount` is 0 and
    *  every row's `runsAt` is null — the section says `off` in its kicker instead of a count. */
   readonly enabled: boolean;
   readonly tiers: readonly RegexTierGroupView[];
-  readonly effective: readonly EffectiveRegexEntry[];
+  /** How many scripts run in the room: the length of the deduped, allow-filtered run order. */
+  readonly effectiveCount: number;
 }
 
 /** The room's regex levers as the resolver consumes them — the two `ChatMetadata` keys, lifted out of the
@@ -182,7 +176,6 @@ const regexTierGroupViewSchema = z.strictObject({
   label: z.string().optional(),
   rows: z.array(regexTierRowViewSchema).readonly(),
 }) satisfies z.ZodType<RegexTierGroupView>;
-const effectiveRegexEntrySchema = z.strictObject({ scriptId: regexScriptSchema.shape.id, runsAt: z.number() }) satisfies z.ZodType<EffectiveRegexEntry>;
 /** Where a display-pass script comes from when it is not one of the room's tiers: the viewer's own library. */
 export const REGEX_VIEWER_SOURCE = "viewer";
 
@@ -206,5 +199,5 @@ export const regexDisplayEntrySchema = z.strictObject({
 export const effectiveRegexViewSchema = z.strictObject({
   enabled: z.boolean(),
   tiers: z.array(regexTierGroupViewSchema).readonly(),
-  effective: z.array(effectiveRegexEntrySchema).readonly(),
+  effectiveCount: z.number().int().nonnegative(),
 }) satisfies z.ZodType<EffectiveRegexView>;

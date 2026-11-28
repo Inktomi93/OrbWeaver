@@ -11,6 +11,7 @@
 // rows that replaced it are the ones CONTENT never shows:
 //
 //   ORIGIN    where this card came from — added / source / card quality (handle dropped: the hero prints it)
+//   SUMMARY   what the distill pass wrote: overview, sub-genres, and the model and time that wrote them (when it has run)
 //   ACTIVITY  when you two last spoke — the one chat fact the hero's count does NOT state
 //   TAGS      what she is filed under, read-only (the editing strip stays in the CONTENT hero)
 //
@@ -27,7 +28,7 @@
 // program moved every tab onto one persistent tab strip — so the tab they previewed is now one thumb-tap
 // away, and a preview of a control that is always on screen is chrome, not a glance.
 //
-// COST, NOW: one read — `character.get` (which carries `tags`) plus the `chat.listChats` page-of-one. The
+// COST, NOW: one read — `character.get` (which carries `tags`) plus the `chat.listChats` page-of-one and `discovery.characterSummary`. The
 // `worldInfo.listForCharacter` + `persona.listConnectedToCharacter` pair left with the Links group.
 //
 // Voice: the four-voice grammar (§2.3) the rpg tabs set — a caps-micro KICKER with a hairline names each
@@ -45,7 +46,14 @@ import { useId } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, useSuspenseQueries, useTRPC } from "#data";
 import { deriveChatTitle, stampWhen, timeLib, wasEditedAfterCreate } from "#lib";
-import { CHARACTER_ADDED_LABEL, CHARACTER_EDITED_LABEL, CHARACTER_NEVER_SPOKE_TEXT } from "../lib/character-names.ts";
+import {
+  CHARACTER_ADDED_LABEL,
+  CHARACTER_EDITED_LABEL,
+  CHARACTER_NEVER_SPOKE_TEXT,
+  CHARACTER_SUBGENRES_LABEL,
+  CHARACTER_SUMMARIZED_LABEL,
+  CHARACTER_SUMMARY_KICKER,
+} from "../lib/character-names.ts";
 
 const REFINERY_SCORE_DECIMALS = 2;
 
@@ -84,8 +92,12 @@ function OverviewBody({ characterId }: CharacterOverviewCardProps): ReactElement
   // HER page-of-one (2026-08-09): `items[0]` is her newest-updated thread, and the list's own order is
   // last-activity — so that row IS the last time you two spoke, and it is the same row the chats projection's
   // identity gloss reads, so the two surfaces cannot print different "last" times.
-  const [{ data }, { data: chats }] = useSuspenseQueries({
-    queries: [trpc.character.get.queryOptions({ characterId }), trpc.chat.listChats.queryOptions({ characterId, limit: NEWEST_THREAD_ONLY })],
+  const [{ data }, { data: chats }, { data: summary }] = useSuspenseQueries({
+    queries: [
+      trpc.character.get.queryOptions({ characterId }),
+      trpc.chat.listChats.queryOptions({ characterId, limit: NEWEST_THREAD_ONLY }),
+      trpc.discovery.characterSummary.queryOptions({ characterId }),
+    ],
   });
 
   const newest = chats.items[0];
@@ -122,6 +134,25 @@ function OverviewBody({ characterId }: CharacterOverviewCardProps): ReactElement
           <OverviewRow label="Card quality" value={data.refinery.score.toFixed(REFINERY_SCORE_DECIMALS)} mono={true} />
         )}
       </Stack>
+
+      {/* THE DISTILLED SUMMARY, WHEN THE DISTILL PASS HAS WRITTEN ONE. The pass costs a model call per card and its overview and
+          sub-genres were thrown away at read; the card is where a reader asks what a character IS. Omitted for a card the pass has not
+          reached: the Corpus rail is the one place that says what has not run. The model and the time say who wrote it and when, so
+          a stale or odd summary can be told from the card's own text. */}
+      {summary === null ? null : (
+        <Stack gap="row">
+          <Kicker>{CHARACTER_SUMMARY_KICKER}</Kicker>
+          {summary.overview === null || summary.overview === "" ? null : (
+            <Text cap="prose" prose={true} voice="gloss">
+              {summary.overview}
+            </Text>
+          )}
+          {summary.subGenres.length === 0 ? null : (
+            <OverviewRow label={CHARACTER_SUBGENRES_LABEL} value={String(summary.subGenres.length)} gloss={nameGloss(summary.subGenres)} mono={true} />
+          )}
+          <OverviewRow label={CHARACTER_SUMMARIZED_LABEL} value={stampWhen(timeLib, summary.computedAt)} gloss={summary.model} mono={false} />
+        </Stack>
+      )}
 
       <Stack gap="row">
         <Kicker>Activity</Kicker>

@@ -350,7 +350,7 @@ function variantPayloadOf(
     stopReason: e?.stopReason ?? null,
     terminalReason: e?.terminalReason ?? null,
     generationId: e?.generationId ?? null,
-    // The EFFECTIVE settings the request ran under (preset params folded with the per-send intent) — the same
+    // The EFFECTIVE settings the request ran under (the preset's params, custom stops joined) — the same
     // value the pipeline handed the wire, recorded as-is.
     params: result.request.intent,
     promptSnapshot: result.request.prompt,
@@ -984,29 +984,23 @@ function fireRpgTurnAborted(ctx: EngineContext, chatId: ChatId, turnId: ChatTurn
  *  leaves the EXISTING marker untouched and emits a `compaction_failed` warning (never a half-written marker).
  *  Instructions are preset-overridable (`compaction.instructions`), falling back to `DEFAULT_COMPACT_INSTRUCTIONS`.
  *  Fire-and-forget — a background marker build must NEVER fault the committed reply. */
-/** The EFFECTIVE compaction config + context cap this turn runs under — the PRESET params (`promptConfig.params`)
- *  folded with the per-send `intent` (per-send wins, mirroring `foldGenerationParams`). CRITICAL: the trigger must
- *  read THIS, not `prep.intent` alone — a preset that sets `compaction.mode:"managed"` + `maxContextTokens` (the
- *  normal UX path) carries them on `promptConfig.params`, never on the per-send intent. Reading `prep.intent`
- *  alone silently never fired the pct arm on a preset-configured chat (the reviewer's 56.9%-no-fire receipt). */
+/** The compaction config + context cap this turn runs under — the PRESET params (`promptConfig.params`), the one
+ *  home a managed mode, a cap and a context ceiling are set. */
 function resolveEffectiveCompaction(prep: TurnPrep): {
   readonly compaction: NonNullable<UserIntent["compaction"]>;
   readonly maxContextTokens: number | undefined;
   readonly maxOutputTokens: number | undefined;
 } {
   const presetParams = prep.assembleContext.promptConfig.params;
-  // The whole `compaction` object folds atomically (per-send replaces preset when present), matching the
-  // `...base, ...override` spread `foldGenerationParams` applies. This is the item-3 fix — the trigger reads the
-  // EFFECTIVE (preset ⊕ intent) config, not `prep.intent` alone, so a preset-configured managed mode + cap fires.
   // OWNER RULING: compaction is a SAFETY property (no chat may error from context growth) — turning it OFF is not
   // an option. Absent on BOTH ⇒ the RESOLVED default `DEFAULT_COMPACTION_MODE` (managed) + the default pct, so an
   // unconfigured agent-sdk chat gets OUR durable marker, never nothing. `auto` can't be the safe floor while its
   // functioning on non-Anthropic backends is unverified (probe-1 gap). ONE home for the default; the UI reads it too.
-  const configured = prep.intent.compaction ?? presetParams.compaction;
+  const configured = presetParams.compaction;
   return {
     compaction: configured ?? { mode: DEFAULT_COMPACTION_MODE, thresholdPct: MANAGED_COMPACT_DEFAULT_PCT },
-    maxContextTokens: prep.intent.maxContextTokens ?? presetParams.maxContextTokens,
-    maxOutputTokens: prep.intent.maxOutputTokens ?? presetParams.maxOutputTokens,
+    maxContextTokens: presetParams.maxContextTokens,
+    maxOutputTokens: presetParams.maxOutputTokens,
   };
 }
 
@@ -1141,9 +1135,8 @@ function applyCompactionOverlay(ctx: AssembleContext, overlay: CompactionOverlay
 }
 
 /** The pre-turn arm's ELIGIBILITY read, lifted out of the orchestration below so its failure arm can stay
- *  inline, where a reader sees who owns the throw. The EFFECTIVE compaction
- *  config = preset params folded with the per-send intent, per-send wins — reading `prep.intent` alone missed
- *  a preset-configured managed mode + cap (the reviewer's no-fire receipt). A `coveragePoint` of `undefined`
+ *  inline, where a reader sees who owns the throw. The compaction config is the preset's
+ *  params. A `coveragePoint` of `undefined`
  *  is "not eligible this turn": not managed, not the agent-sdk api, or nothing above the verbatim tail. */
 async function preTurnCompactionPlan(
   ctx: EngineContext,
@@ -1265,7 +1258,7 @@ function fireManagedCompaction(
 ): void {
   const { compactionInFlight } = deps;
   const { turnId } = turn;
-  // The EFFECTIVE compaction config (preset params folded with the per-send intent) — NOT `prep.intent` alone.
+  // The compaction config is the preset's params.
   const { compaction } = resolveEffectiveCompaction(prep);
   // WRITE is agent-sdk-API-only (the runner axis) — a stateless api never generates a marker.
   if (compaction.mode !== "managed" || !supportsManagedCompaction(prep.connection) || !compactionTriggered(compaction, turn.result)) {
@@ -1518,7 +1511,7 @@ function captureTurnFault(ctx: EngineContext, prep: TurnPrep, err: unknown, reas
       tokensOut: null,
       maxOutputTokens: null,
       modelCalls: null,
-      reasoningEffort: prep.intent.effort ?? null,
+      reasoningEffort: prep.assembleContext.promptConfig.params.effort ?? null,
       toolCalls: [],
       // A fault threw out of the pipeline, so no warning or runner event it may have carried survived to this arm.
       warnings: [],
@@ -2085,7 +2078,6 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       // The D50 `assembled_dynamic` PromptTransform op; null ⇒ byte-identical dynamic half.
       applyPromptTransforms: ctx.promptTransforms,
       connection,
-      intent: prep.intent,
       extraStopSequences: prep.extraStopSequences,
       kind: prep.kind,
       chatId: prep.chatId,
@@ -2429,7 +2421,6 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
       macroRegistry: prep.macroRegistry,
       applyPromptTransforms: ctx.promptTransforms,
       connection,
-      intent: prep.intent,
       extraStopSequences: prep.extraStopSequences,
       kind: prep.kind,
       chatId: prep.chatId,

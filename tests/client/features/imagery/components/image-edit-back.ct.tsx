@@ -19,6 +19,8 @@ const READS = [
   "connection.list",
   "connection.listBindings",
   "imagery.readProvenance",
+  "chat.getChat",
+  "assets.listOwned",
 ] as const;
 const STORY = "tests/client/features/imagery/components/_image-edit-stories/ImageEditShellStory";
 
