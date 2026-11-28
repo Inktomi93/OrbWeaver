@@ -4,11 +4,13 @@
 import { relative } from "node:path";
 import { expect, plantedTsconfig, plantLink, test } from "@orb/testkit/tooling";
 import { NESTED_READS } from "../../../tooling/src/unwired/boundaries.ts";
-import { NativeWorld, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import { MEMBER_BUCKETS, NativeWorld, scanGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, HONO_CONTEXT, JSX_NAMESPACE, LIB, labelsIn, libraryModule, NODE_TYPES, WORLD } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/sends.ts`;
 const JSX_FILE = `${GRAPH_SOURCE}/card.tsx`;
+const MESSAGES = `${GRAPH_SOURCE}/messages.ts`;
+const STAND_IN = `${GRAPH_SOURCE}/stand-in.ts`;
 const source = (lines: readonly string[]): Record<string, string> => ({ [FILE]: lines.join("\n") });
 
 test("an object literal handed to an opaque parameter sends the list it holds; into a typed slot it only pairs", { timeout: 120_000 }, async ({
@@ -497,6 +499,38 @@ test("a type the platform global is asserted to is the platform's, read at any d
     readOnly: labelsIn(scan, "member-read-only", FILE),
     untouched: labelsIn(scan, "member-untouched", FILE),
   }).toEqual({ written: ["Twin.href"], readOnly: [], untouched: ["Twin.unread"] });
+});
+
+// A stand-in's signature that names a product type declared in another file hands the platform only that value: the
+// type stays judged by its own roles, so `Msg.onlyWritten`, which nothing reads, stays write-only. A stand-in type the
+// assertion names from another file is the platform's: it reads `View.media`, which the product writes, and nothing
+// stays untouched but `View.spare`.
+test("a product type a stand-in's signature names elsewhere is judged by its own roles", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [MESSAGES]: [
+      "export interface Msg { readonly a: string; readonly onlyWritten: string }",
+      "export const keep = (msg: Msg): string => msg.a;",
+      'export const made = keep({ a: "a", onlyWritten: "w" });',
+    ].join("\n"),
+    [STAND_IN]: "export interface View { readonly matches: boolean; media: string; readonly spare: string }",
+    ...source([
+      'import type { Msg } from "./messages.ts";',
+      'import type { View } from "./stand-in.ts";',
+      "export interface Port { readonly post: (msg: Msg) => void }",
+      "export const send = (msg: Msg): void => {",
+      "  (globalThis as unknown as { readonly port: Port }).port.post(msg);",
+      "};",
+      "export const dark = (): boolean => {",
+      '  const view = (globalThis as { readonly matchMedia?: (query: string) => View }).matchMedia?.("x");',
+      '  if (view !== undefined) { view.media = "print"; }',
+      "  return view?.matches === true;",
+      "};",
+    ]),
+  });
+  expect({
+    messages: labelsIn(scan, "member-write-only", MESSAGES),
+    view: MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, STAND_IN).map((label) => `${bucket} ${label}`)),
+  }).toEqual({ messages: ["Msg.onlyWritten"], view: ["member-untouched View.spare"] });
 });
 
 // A typed value handed into a string-indexed type is read back by a literal key through that type in the same file:

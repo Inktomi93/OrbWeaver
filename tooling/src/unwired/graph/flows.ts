@@ -67,6 +67,7 @@ import {
   isSpreadAssignment,
   isSpreadElement,
   isTypeAssertion,
+  isTypeReferenceNode,
   isVariableDeclaration,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
@@ -77,6 +78,7 @@ import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderR
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { GLOBAL_OBJECT_NAMES, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
@@ -221,6 +223,19 @@ function platformSupplied(node: Node, names: LibraryNames): boolean {
     target !== undefined &&
     platformSupplied(target, names)
   );
+}
+
+// The names of the types a type node refers to, at any depth: `Port` and `View` in `{ port: Port; view: () => View }`.
+function typeNamesIn(node: Node): readonly Node[] {
+  const out: Node[] = [];
+  const visit = (at: Node): void => {
+    if (isTypeReferenceNode(at)) {
+      out.push(at.typeName);
+    }
+    at.forEachChild(visit);
+  };
+  visit(node);
+  return out;
 }
 
 // The dev bridge: a global our own `declare global` declares, which snap and agent probes read outside the program.
@@ -395,7 +410,9 @@ export class Flows {
   // and escapes only where the chase names a receiver or a provider request: an unfollowed cast is no send. Of the
   // platform's own value, the asserted type stands in for the platform's declaration: the browser supplies the object,
   // so it writes each member the product reads and reads each member the product writes or passes in, through calls and
-  // constructions (state.ts `hostSupplied`).
+  // constructions (state.ts `hostSupplied`). Only a member declared in the asserting file, or in the file of a type the
+  // assertion names, is the stand-in's: a product type a stand-in's signature names from elsewhere is a value the product
+  // hands the platform, judged by its own roles.
   #assertions(sites: FileSites): void {
     const { state } = this;
     const { assertions } = sites;
@@ -404,11 +421,19 @@ export class Flows {
     }
     const asserted = state.world.typesAt(assertions);
     const names = libraryNames(state.world);
-    for (const [at, assertion] of assertions.entries()) {
+    const platform = assertions.flatMap((assertion, at) => {
       const type = asserted[at];
-      if (type !== undefined && platformSupplied(assertion.expression, names)) {
-        state.hostSupply(this.#deepMembers(type, "signatures"));
-      }
+      return type !== undefined && platformSupplied(assertion.expression, names) ? [{ assertion, type }] : [];
+    });
+    const named = platform.map(({ assertion }) => typeNamesIn(assertion.type));
+    const symbols = state.batch(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
+    const files = state.declarations(symbols).map((keys) => keys.map((key) => declKeyParts(key).file));
+    let next = 0;
+    for (const [y, { type }] of platform.entries()) {
+      const count = named[y]?.length ?? 0;
+      const standIn = new Set([sites.file, ...files.slice(next, next + count).flat()]);
+      next += count;
+      state.hostSupply(this.#deepMembers(type, "signatures").filter((key) => standIn.has(declKeyParts(key).file)));
     }
     const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
     const libraries = state.batch(assertions.map((assertion) => assertedDestination(state.world, assertion)));
