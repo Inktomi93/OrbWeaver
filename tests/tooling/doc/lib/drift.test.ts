@@ -3,7 +3,17 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { DriftFacts, PlanState, WorkItem } from "../../../../tooling/src/doc/index.ts";
-import { CHALLENGE_RUBRIC, closesTrailer, driftLines, planWakeConditions, wakeConditions } from "../../../../tooling/src/doc/index.ts";
+import {
+  CHALLENGE_RUBRIC,
+  closesTrailer,
+  driftByKind,
+  driftLines,
+  driftSummaryLines,
+  landingMessage,
+  landsDeletion,
+  planWakeConditions,
+  wakeConditions,
+} from "../../../../tooling/src/doc/index.ts";
 
 function item(overrides: Partial<WorkItem>): WorkItem {
   return {
@@ -136,4 +146,37 @@ test("wake conditions are collected from blocked items only, and the Closes trai
   expect(closesTrailer("fix(x): y\n\nCloses: 12, 14\nCo-Authored-By: a <a@b.c>\n")).toEqual([12, 14]);
   expect(closesTrailer("fix(x): y\n")).toEqual([]);
   expect(closesTrailer("Closes: twelve, 0, 7\n")).toEqual([7]);
+});
+
+test("a deletion lands only under the header land --commit writes or a Closes: trailer naming the id", () => {
+  const records = [
+    { id: 4, title: "Four", evidence: null, what: "w" },
+    { id: 9, title: "Nine", evidence: "abc1234", what: "w" },
+  ];
+  const fromTool = landsDeletion(landingMessage(records, "Co-Authored-By: x <x@y.z>"));
+  expect([fromTool(4), fromTool(9), fromTool(11)]).toEqual([true, true, true]);
+  const trailer = landsDeletion("feat(x): ship it\n\nCloses: 4, 9\n");
+  expect([trailer(4), trailer(9), trailer(11)]).toEqual([true, true, false]);
+  const fold = landsDeletion("chore(work): fold duplicates\n\nNothing closes here.\n");
+  expect([fold(4), fold(9)]).toEqual([false, false]);
+});
+
+test("the summary names every drift kind with its count of lines, a clean kind at zero, and the total", () => {
+  const mixed = facts({
+    items: [item({ id: 1, state: "doing", lane: "gone" }), item({ id: 2, state: "doing", lane: "gone-too" }), item({ id: 3, challenge: null })],
+    templateItems: [{ id: 3, flags: ["what"] }],
+  });
+  expect(driftSummaryLines(mixed)).toEqual([
+    "stale-doing 2",
+    "unlanded 0",
+    "blocker-done 0",
+    "woken 0",
+    "finished-plans 0",
+    "woken-plans 0",
+    "template-text 1",
+    "unranked 1",
+    "drift — 4 line(s)",
+  ]);
+  expect(driftByKind(mixed).flatMap(({ lines }) => lines)).toEqual(driftLines(mixed));
+  expect(driftSummaryLines(facts({}))).toContain("drift — 0 line(s)");
 });

@@ -1,11 +1,12 @@
 // doc's shapes: the governed-tree snapshot the pure rules judge, the work item,
 // and the closed command union the cli dispatches on. A new verb is a new arm here plus its handler.
-import type { CHALLENGE_RANKS, ITEM_KINDS, ITEM_STATES, OVERVIEW_GROUPS } from "./vocab.ts";
+import type { CHALLENGE_RANKS, DRIFT_KINDS, DRIFT_MODES, ITEM_KINDS, ITEM_STATES, OVERVIEW_GROUPS } from "./vocab.ts";
 
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export type ItemState = (typeof ITEM_STATES)[number];
 export type ChallengeRank = (typeof CHALLENGE_RANKS)[number];
 export type OverviewGroup = (typeof OVERVIEW_GROUPS)[number];
+export type DriftKind = (typeof DRIFT_KINDS)[number];
 
 /** One document's frontmatter block, as `lib/frontmatter.ts#parseFrontmatter` reads it. */
 export interface Frontmatter {
@@ -232,8 +233,9 @@ export interface DriftFacts {
 export type OverviewState = Exclude<ItemState, "done">;
 
 /** An empty list and a null field leave the board unfiltered on that field. `text` keeps the items whose file
- *  holds every one of its words, in any letter case. */
+ *  holds every one of its words, in any letter case. `ids` keeps the items with one of those ids. */
 export interface OverviewFilter {
+  readonly ids: readonly number[];
   readonly states: readonly OverviewState[];
   readonly area: string | null;
   readonly plan: string | null;
@@ -243,6 +245,21 @@ export interface OverviewFilter {
   readonly kind: ItemKind | null;
   readonly text: string | null;
 }
+
+/** How a mint reports and what it does besides writing: `commit` commits the write, `check` judges the text rules and
+ *  writes nothing, `dupCheck` lists the open items a new title resembles, `json` prints one JSON object. */
+export interface MintOutput {
+  readonly commit: boolean;
+  readonly check: boolean;
+  readonly dupCheck: boolean;
+  readonly json: boolean;
+}
+
+/** What `show` prints per item: the whole file, one line, or only the named sections (item edit flags). */
+export type ShowView = { readonly mode: "file" } | { readonly mode: "brief" } | { readonly mode: "sections"; readonly sections: readonly ItemEditFlag[] };
+
+/** `drift` prints its lines; `summary` prints a count per kind; `summary-full` prints the counts and then the lines. */
+export type DriftMode = (typeof DRIFT_MODES)[number];
 
 export type DocCommand =
   | { readonly kind: "help"; readonly text: string }
@@ -255,8 +272,8 @@ export type DocCommand =
       readonly content: SectionContent<PlanSectionFlag>;
     }
   | { readonly kind: "new-law"; readonly slug: string; readonly title: string | null }
-  | { readonly kind: "item"; readonly input: NewItemInput; readonly commit: boolean }
-  | { readonly kind: "item-batch"; readonly from: string; readonly commit: boolean }
+  | { readonly kind: "item"; readonly input: NewItemInput; readonly output: MintOutput }
+  | { readonly kind: "item-batch"; readonly from: string; readonly output: MintOutput }
   | {
       readonly kind: "status";
       readonly status: string;
@@ -269,14 +286,17 @@ export type DocCommand =
   | { readonly kind: "set"; readonly ids: readonly number[]; readonly patch: ItemPatch; readonly commit: boolean }
   | { readonly kind: "edit"; readonly id: number; readonly sections: SectionContent<ItemEditFlag>; readonly commit: boolean }
   | ({ readonly kind: "edit-plan" } & PlanEditInput)
-  | { readonly kind: "show"; readonly ids: readonly number[] }
-  | { readonly kind: "land"; readonly ids: readonly number[]; readonly evidence: string }
-  | { readonly kind: "land-stage"; readonly ids: readonly number[] }
-  | { readonly kind: "land-merged"; readonly headMerge: boolean }
+  | { readonly kind: "show"; readonly ids: readonly number[]; readonly view: ShowView }
+  | { readonly kind: "path"; readonly ids: readonly number[] }
+  | { readonly kind: "land"; readonly ids: readonly number[]; readonly evidence: string; readonly json: boolean }
+  | { readonly kind: "land-stage"; readonly ids: readonly number[]; readonly json: boolean }
+  | { readonly kind: "land-merged"; readonly headMerge: boolean; readonly json: boolean }
   | { readonly kind: "index" }
   | { readonly kind: "review"; readonly patterns: readonly string[] }
   | { readonly kind: "due"; readonly patterns: readonly string[] }
   | { readonly kind: "overview"; readonly filter: OverviewFilter; readonly by: OverviewGroup | null }
   | { readonly kind: "search"; readonly filter: OverviewFilter; readonly json: boolean }
-  | { readonly kind: "drift" }
+  | { readonly kind: "drift"; readonly mode: DriftMode }
+  | { readonly kind: "stats"; readonly days: number; readonly json: boolean }
+  | { readonly kind: "next"; readonly plan: string | null; readonly area: string | null; readonly limit: number | null }
   | { readonly kind: "format"; readonly write: boolean; readonly files: readonly string[] };

@@ -1,17 +1,22 @@
 // The read verbs over the items: `overview` (the column view, every state named with its count so an
 // empty column is a fact and not an omission), `overview --by <field>` (the same live items grouped by one
-// field, every group named with its count), `search` (the filter's items as lines or JSON) and `drift` (the
-// orchestrator nag over resolved git facts, the plans' lifecycle included).
+// field, every group named with its count), `search` (the filter's items as lines or JSON), `next` (the open ranked
+// items to build, in plan order), `stats` (counts, ages and landings, the last two read from git history) and `drift`
+// (the orchestrator nag over resolved git facts, the plans' lifecycle included).
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
-import type { ChallengeRank, DriftFacts, OverviewFilter, OverviewGroup, PlanState, WorkItem } from "../contract/types.ts";
-import { CHALLENGE_RANKS, PLAN_KIND } from "../contract/vocab.ts";
-import { closesTrailer, driftLines, planWakeConditions, wakeConditions } from "../lib/drift.ts";
+import type { ChallengeRank, DriftFacts, DriftMode, OverviewFilter, OverviewGroup, PlanState, WorkItem } from "../contract/types.ts";
+import { CHALLENGE_RANKS, PARKED, PLAN_KIND } from "../contract/vocab.ts";
+import { closesTrailer, driftLines, driftSummaryLines, planWakeConditions, wakeConditions } from "../lib/drift.ts";
 import { splitDocument } from "../lib/frontmatter-write.ts";
 import { parseRank, planSlugOf } from "../lib/indexes.ts";
+import { isChallengeRank } from "../lib/items.ts";
 import { basenameOf, padId } from "../lib/names.ts";
+import { planOrder } from "../lib/plan-order.ts";
+import type { BoardStats } from "../lib/stats.ts";
+import { computeStats } from "../lib/stats.ts";
 import { templateItemFlags } from "../lib/templates.ts";
 import { loadItems } from "./items.ts";
-import { closingCommits, governedPaths, pathExists, readDoc, root, unmergedBranches, workFileNamesAt, worktreeBranches } from "./tree.ts";
+import { closingCommits, governedPaths, itemHistory, pathExists, readDoc, root, today, unmergedBranches, workFileNamesAt, worktreeBranches } from "./tree.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm doc <overview|drift>");
 
@@ -37,7 +42,7 @@ function ordered(items: readonly WorkItem[]): readonly WorkItem[] {
   });
 }
 
-const UNFILTERED: OverviewFilter = { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null };
+const UNFILTERED: OverviewFilter = { ids: [], states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null };
 
 function namedStates(filter: OverviewFilter): readonly WorkItem["state"][] {
   return filter.states.length === 0 ? STATES : STATES.filter((state) => filter.states.some((named) => named === state));
@@ -57,6 +62,7 @@ function holdsText(item: WorkItem, text: string, repoRoot: string): boolean {
 function filtered(items: readonly WorkItem[], filter: OverviewFilter, repoRoot: string): readonly WorkItem[] {
   return items.filter(
     (item) =>
+      (filter.ids.length === 0 || filter.ids.includes(item.id)) &&
       (filter.area === null || item.area === filter.area) &&
       (filter.plan === null || item.plan === filter.plan) &&
       (filter.lane === null || item.lane === filter.lane) &&
@@ -260,6 +266,73 @@ export function driftFacts(repoRoot = root): DriftFacts {
   };
 }
 
-export function drift(repoRoot = root): readonly string[] {
-  return driftLines(driftFacts(repoRoot));
+/** The drift report: the lines (`full`), a count per kind (`summary`), or the counts then the lines (`summary-full`). */
+export function drift(repoRoot = root, mode: DriftMode = "full"): readonly string[] {
+  const facts = driftFacts(repoRoot);
+  switch (mode) {
+    case "full":
+      return driftLines(facts);
+    case "summary":
+      return driftSummaryLines(facts);
+    case "summary-full":
+      return [...driftSummaryLines(facts), ...driftLines(facts)];
+    default:
+      return assertNeverMode(mode);
+  }
+}
+
+function assertNeverMode(mode: never): never {
+  throw new Error(`unhandled drift mode ${String(mode)}`);
+}
+
+/** The ranked, open, unblocked items to build next: plan order, then priority (none last), then id. */
+export interface NextFilter {
+  readonly plan: string | null;
+  readonly area: string | null;
+  readonly limit: number | null;
+}
+
+export interface NextItems {
+  readonly items: readonly WorkItem[];
+  /** Items that match the filter but wait in a parked plan, so they are not offered. */
+  readonly parked: number;
+}
+
+/** Priority P0..P3 sorts in letter order; an item with none sorts after P3. */
+const NO_PRIORITY_SORT = "~";
+
+export function nextItems(repoRoot = root, filter: NextFilter = { plan: null, area: null, limit: null }): NextItems {
+  const plans = loadPlans(repoRoot);
+  const parkedPlans = new Set(plans.filter((plan) => plan.status === PARKED).map((plan) => plan.slug));
+  const position = new Map(planOrder(plans).map((slug, index) => [slug, index] as const));
+  const candidates = loadItems(repoRoot).filter(
+    (item) =>
+      item.state === "open" &&
+      isChallengeRank(item.challenge ?? undefined) &&
+      (filter.plan === null || item.plan === filter.plan) &&
+      (filter.area === null || item.area === filter.area),
+  );
+  const offered = candidates
+    .filter((item) => item.plan === null || !parkedPlans.has(item.plan))
+    .toSorted(
+      (left, right) =>
+        (position.get(left.plan ?? "") ?? Number.MAX_SAFE_INTEGER) - (position.get(right.plan ?? "") ?? Number.MAX_SAFE_INTEGER) ||
+        (left.priority ?? NO_PRIORITY_SORT).localeCompare(right.priority ?? NO_PRIORITY_SORT) ||
+        left.id - right.id,
+    );
+  return { items: filter.limit === null ? offered : offered.slice(0, filter.limit), parked: candidates.length - offered.length };
+}
+
+/** `next`: one line per item with its rank, then the count and what the parked plans hold back. */
+export function nextLines({ items, parked }: NextItems): readonly string[] {
+  const held = parked === 0 ? "" : `; ${String(parked)} more wait in parked plans`;
+  return [
+    ...items.map((item) => itemLine(item, [item.challenge, item.area].filter((part) => part !== null).join(", "))),
+    `doc next — ${String(items.length)} item(s)${held}`,
+  ];
+}
+
+/** The board's counts, ages and landings, read from the tree and git history; `date` is today. */
+export function boardStats(days: number, repoRoot = root, date = today()): BoardStats {
+  return computeStats({ items: loadItems(repoRoot), plans: loadPlans(repoRoot), history: itemHistory(repoRoot), today: date, days });
 }

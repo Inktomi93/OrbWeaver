@@ -13,11 +13,13 @@ import { runNicedSync } from "../../floor/process/proc.ts";
 import { inheritedProcessEnv } from "../../floor/process/process-env.ts";
 import type { CommitOutcome, DocsRootEntry, DocTree, GitFailure, GovernedDoc, StageOutcome, WrittenPaths } from "../contract/types.ts";
 import { DOC_TOOL_TREE_PREFIXES, DOC_TOOL_TREES, INSTRUCTION_PATHS } from "../contract/vocab.ts";
+import { landsDeletion } from "../lib/drift.ts";
 import { allItems } from "../lib/generated.ts";
 import { foreignHolders } from "../lib/id-holders.ts";
 import { isGeneratedPath } from "../lib/indexes.ts";
 import { isCommitId } from "../lib/items.ts";
 import { basenameOf, padId, parseNumberedName } from "../lib/names.ts";
+import type { ItemHistory } from "../lib/stats.ts";
 import { formatMarkdown } from "./format.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm doc <verb>");
@@ -26,6 +28,10 @@ export const root = REPO_ROOT;
 const DOCS_DIR = "docs";
 const MISSION_PATH = "docs/Mission.md";
 const MAIN = "main";
+/** The ceiling on `itemHistory`'s log: every commit message that touched the work tree, landing records included, runs far past the default 1 MiB. */
+const HISTORY_MAX_BYTES = 268_435_456;
+/** The length of the sha a resolved evidence ref is recorded as. */
+const SHORT_SHA_LENGTH = 12;
 /** A porcelain status entry is `XY ` — two status letters and a space — then the path. */
 const STATUS_PREFIX = 3;
 
@@ -449,4 +455,63 @@ export function landedCommit(id: number, repoRoot = root): string | null {
   const out = git(repoRoot, ["log", "-1", "-c", "--format=%H", "--diff-filter=D", "--", `:(glob)${DOC_TOOL_TREES.work}${padId(id)}-*.md`]) ?? "";
   const [first = ""] = out.trim().split(/\r?\n/u);
   return first === "" ? null : first;
+}
+
+/** The short sha of the commit a git ref names (`HEAD`, a branch, a tag, a sha), or null when it names none. A ref
+ *  that opens with `-` is no ref, and `--end-of-options` keeps it from ever being read as a flag. */
+export function resolveCommitRef(ref: string, repoRoot = root): string | null {
+  if (ref === "" || ref.startsWith("-")) {
+    return null;
+  }
+  const out = git(repoRoot, ["rev-parse", "--verify", `--short=${String(SHORT_SHA_LENGTH)}`, "--end-of-options", `${ref}^{commit}`]);
+  return out === null ? null : out.trim();
+}
+
+interface WorkCommit {
+  readonly date: string;
+  readonly lands: (id: number) => boolean;
+  readonly changes: readonly { readonly status: string; readonly id: number }[];
+}
+
+/** One commit of the `itemHistory` log (`%as`, `\u0002`, the message, `\u0003`, then its name-status lines), or null for
+ *  the empty chunk before the first commit. */
+function workCommit(chunk: string): WorkCommit | null {
+  const messageStart = chunk.indexOf("\u0002");
+  const messageEnd = chunk.indexOf("\u0003");
+  if (messageStart < 0 || messageEnd < messageStart) {
+    return null;
+  }
+  const changes = chunk
+    .slice(messageEnd + 1)
+    .split(/\r?\n/u)
+    .flatMap((line) => {
+      const [status = "", path = ""] = line.split("\t");
+      const name = parseNumberedName(basenameOf(path));
+      return name === null ? [] : [{ status, id: name.id }];
+    });
+  return { date: chunk.slice(0, messageStart).trim(), lands: landsDeletion(chunk.slice(messageStart + 1, messageEnd)), changes };
+}
+
+/** Each item id's first add day and landing day under the work tree, from HEAD's history, in one pass. A retitle
+ *  deletes and adds under a new name, so an id's first add is its earliest. A deletion is a landing only when its
+ *  commit says so (`landsDeletion`); a fold, a `doc remove` and a renumber delete without landing. The caller
+ *  drops an id the tree still holds. Empty outside a repository. */
+export function itemHistory(repoRoot = root): ItemHistory {
+  const added = new Map<number, string>();
+  const landed = new Map<number, string>();
+  const log = runGit(repoRoot, ["log", "--no-renames", "--diff-filter=AD", "--name-status", "--format=%x01%as%x02%B%x03", "--", DOC_TOOL_TREES.work], {
+    maxBuffer: HISTORY_MAX_BYTES,
+  });
+  const out = log.status === 0 ? log.stdout : null;
+  // Newest commit first: the last add read is the earliest, the first landing read is the latest.
+  for (const commit of (out ?? "").split("\u0001").flatMap((chunk) => workCommit(chunk) ?? [])) {
+    for (const { status, id } of commit.changes) {
+      if (status === "A") {
+        added.set(id, commit.date);
+      } else if (status === "D" && !landed.has(id) && commit.lands(id)) {
+        landed.set(id, commit.date);
+      }
+    }
+  }
+  return { added, landed };
 }

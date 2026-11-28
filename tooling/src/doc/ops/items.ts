@@ -24,8 +24,10 @@ import type {
   WrittenPaths,
 } from "../contract/types.ts";
 import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DOC_TOOL_TREES } from "../contract/vocab.ts";
+import { duplicateWarning, similarItems } from "../lib/duplicates.ts";
 import { sectionsOf, splitDocument, structuralHeadings, withFields, withSectionText } from "../lib/frontmatter-write.ts";
 import { allItems } from "../lib/generated.ts";
+import { withFixHint } from "../lib/hints.ts";
 import { DESIGN_FILE } from "../lib/indexes.ts";
 import { applyPatch, challengeRankCommand, isItemPath, itemEditCommand, nextItemId, parseItemBatch, workCommitMessage } from "../lib/items.ts";
 import { basenameOf, folderOf, numberedName, parseNumberedName, referencePatterns, slugify } from "../lib/names.ts";
@@ -211,18 +213,28 @@ function itemSource(input: NewItemInput, date: string): string {
   return formattedDoc(itemTemplate(fields, input.title, input.content));
 }
 
-/** Mint N items at consecutive ids, judged together and written together with one index regeneration. */
-export function newItems(inputs: readonly NewItemInput[], repoRoot = root, date = today()): WriteOutcome {
+/** The files a mint of `inputs` would write and every refusal it earns: an input's own problems, then the docs check over
+ *  the files as written. The one judgment `newItems` writes on and `checkItems` reports. */
+function judgeMint(
+  inputs: readonly NewItemInput[],
+  repoRoot: string,
+  date: string,
+): { readonly pending: readonly GovernedDoc[]; readonly refusals: readonly string[] } {
   const early = inputs.flatMap((input) => inputProblems(input, repoRoot));
   if (early.length > 0) {
-    return { written: [], created: [], refusals: early };
+    return { pending: [], refusals: early };
   }
   const first = nextItemId(loadItems(repoRoot), highestHistoricId("work", repoRoot));
   const pending: readonly GovernedDoc[] = inputs.map((input, index) => ({
     path: `${DOC_TOOL_TREES.work}${numberedName(first + index, slugify(input.title))}`,
     source: itemSource(input, date),
   }));
-  const refusals = pendingDocProblems(pending, repoRoot);
+  return { pending, refusals: pendingDocProblems(pending, repoRoot) };
+}
+
+/** Mint N items at consecutive ids, judged together and written together with one index regeneration. */
+export function newItems(inputs: readonly NewItemInput[], repoRoot = root, date = today()): WriteOutcome {
+  const { pending, refusals } = judgeMint(inputs, repoRoot, date);
   if (refusals.length > 0) {
     return { written: [], created: [], refusals };
   }
@@ -233,17 +245,32 @@ export function newItems(inputs: readonly NewItemInput[], repoRoot = root, date 
   return { written: [...minted, ...regenerateIndexes(repoRoot)], created: minted, refusals: [] };
 }
 
-export function newItem(input: NewItemInput, repoRoot = root, date = today()): WriteOutcome {
-  return newItems([input], repoRoot, date);
+/** `item --check`: every refusal the mint of `inputs` would earn, each text rule's with its fix hint, and nothing written. */
+export function checkItems(inputs: readonly NewItemInput[], repoRoot = root, date = today()): WriteOutcome {
+  const { pending, refusals } = judgeMint(inputs, repoRoot, date);
+  const hinted = refusals.map((line) => {
+    const doc = pending.find((candidate) => line.startsWith(`${candidate.path}:`));
+    return doc === undefined ? line : withFixHint(line, doc.source);
+  });
+  return { written: [], created: [], refusals: hinted };
+}
+
+/** One warning per new title that resembles a live item. A warning never refuses. */
+export function duplicateWarnings(inputs: readonly NewItemInput[], repoRoot = root): readonly string[] {
+  const live = loadItems(repoRoot).filter((item) => item.state !== "done");
+  return inputs.flatMap((input) => {
+    const similar = similarItems(input.title, live);
+    return similar.length === 0 ? [] : [duplicateWarning(input.title, similar)];
+  });
 }
 
 /** The `--from` value that reads the batch from standard input. */
 export const STDIN_BATCH = "-";
 
-/** `item --from <file>`: the batch file is an argument, so an unreadable or malformed one is misuse (exit
- *  3); a relative path resolves from the repository root, where `pnpm doc` runs. `--from -` reads the batch
+/** The items `item --from <file>` names: the batch file is an argument, so an unreadable or malformed one is misuse
+ *  (exit 3); a relative path resolves from the repository root, where `pnpm doc` runs. `--from -` reads the batch
  *  from `readStdin`, standard input by default. */
-export function newItemsFrom(from: string, repoRoot = root, date = today(), readStdin = (): string => readFileSync(0, "utf8")): WriteOutcome {
+export function readBatch(from: string, repoRoot = root, readStdin = (): string => readFileSync(0, "utf8")): readonly NewItemInput[] {
   const abs = isAbsolute(from) ? from : join(repoRoot, from);
   if (from !== STDIN_BATCH && !existsSync(abs)) {
     throw new UsageError(`item --from ${from}: no such file`);
@@ -258,7 +285,7 @@ export function newItemsFrom(from: string, repoRoot = root, date = today(), read
   if ("error" in batch) {
     throw new UsageError(`item --from ${from}: not an item batch (a non-empty array of items)\n${batch.error}`);
   }
-  return newItems(batch.items, repoRoot, date);
+  return batch.items;
 }
 
 /** Point every reference to the doc at `from` at `to` instead: the folder-qualified name anywhere, the
@@ -465,6 +492,28 @@ export function editSections<F extends string>(original: GovernedDoc, edit: Sect
   return { written: [path, ...regenerateIndexes(repoRoot)], created: [], refusals: [] };
 }
 
+/** The items by id in the order given, and a refusal per id with no item. */
+export interface PickedItems {
+  readonly items: readonly WorkItem[];
+  readonly refusals: readonly string[];
+}
+
+/** Look items up by id. Read-only; an unknown id refuses by name and the others still come back. */
+export function pickItems(ids: readonly number[], repoRoot = root): PickedItems {
+  const byId = new Map(loadItems(repoRoot).map((item) => [item.id, item] as const));
+  const items: WorkItem[] = [];
+  const refusals: string[] = [];
+  for (const id of new Set(ids)) {
+    const item = byId.get(id);
+    if (item === undefined) {
+      refusals.push(`${String(id)}: no such item under ${DOC_TOOL_TREES.work} — pnpm doc overview lists them`);
+    } else {
+      items.push(item);
+    }
+  }
+  return { items, refusals };
+}
+
 /** What `show` found: the item files by id in the order given, and a refusal per id with no item. */
 export interface ShownItems {
   readonly shown: readonly GovernedDoc[];
@@ -473,16 +522,6 @@ export interface ShownItems {
 
 /** Read items by id. Read-only; an unknown id refuses by name and the others still come back. */
 export function showItems(ids: readonly number[], repoRoot = root): ShownItems {
-  const byId = new Map(loadItems(repoRoot).map((item) => [item.id, item] as const));
-  const shown: GovernedDoc[] = [];
-  const refusals: string[] = [];
-  for (const id of new Set(ids)) {
-    const item = byId.get(id);
-    if (item === undefined) {
-      refusals.push(`${String(id)}: no such item under ${DOC_TOOL_TREES.work} — pnpm doc overview lists them`);
-    } else {
-      shown.push(readDoc(item.path, repoRoot));
-    }
-  }
-  return { shown, refusals };
+  const { items, refusals } = pickItems(ids, repoRoot);
+  return { shown: items.map((item) => readDoc(item.path, repoRoot)), refusals };
 }

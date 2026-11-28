@@ -5,12 +5,12 @@
 import { expect, test } from "@orb/testkit/tooling";
 import type { OverviewGroup, WorkItem } from "../../../../tooling/src/doc/index.ts";
 import {
-  newItem,
-  newItemsFrom,
+  newItems,
   newPlan,
   OVERVIEW_GROUPS,
   overviewBy,
   parseDocCommand,
+  readBatch,
   STDIN_BATCH,
   searchItems,
   setItems,
@@ -19,7 +19,7 @@ import { UsageError } from "../../../../tooling/src/floor/cli/run-tool.ts";
 import { WRITTEN_CONTENT, written } from "../_written-item.ts";
 
 const TODAY = "2026-09-23";
-const ALL = { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
+const ALL = { ids: [], states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
 const BASE = { kind: "work", priority: null, area: null, plan: null, lane: null } as const;
 
 const ids = (items: readonly WorkItem[]): readonly number[] => items.map((item) => item.id);
@@ -32,10 +32,10 @@ async function board(plantedTree: (files: Readonly<Record<string, string>>) => P
   const root = await plantedTree({});
   newPlan({ slug: "alpha", title: "Alpha", rank: 2 }, root, TODAY);
   newPlan({ slug: "zeta", title: "Zeta", rank: 1 }, root, TODAY);
-  newItem(written({ ...BASE, title: "Ledger split", priority: "P1", area: "docs", plan: "alpha", challenge: "B" }), root, TODAY);
-  newItem(written({ ...BASE, title: "Pane refresh", kind: "bug", area: "ui", plan: "zeta", lane: "wt/pane" }), root, TODAY);
-  newItem(written({ ...BASE, title: "Waiting", priority: "P2", blocked: "on 1", content: { what: "Carries the Quokka word." } }), root, TODAY);
-  newItem(written({ ...BASE, title: "Second lane", kind: "bug", lane: "wt/pane", priority: "P1" }), root, TODAY);
+  newItems([written({ ...BASE, title: "Ledger split", priority: "P1", area: "docs", plan: "alpha", challenge: "B" })], root, TODAY);
+  newItems([written({ ...BASE, title: "Pane refresh", kind: "bug", area: "ui", plan: "zeta", lane: "wt/pane" })], root, TODAY);
+  newItems([written({ ...BASE, title: "Waiting", priority: "P2", blocked: "on 1", content: { what: "Carries the Quokka word." } })], root, TODAY);
+  newItems([written({ ...BASE, title: "Second lane", kind: "bug", lane: "wt/pane", priority: "P1" })], root, TODAY);
   // A mint needs a rank; clearing one on a blocked item leaves an unranked item for the tail group.
   setItems([3], { challenge: null }, root, TODAY);
   return root;
@@ -111,10 +111,24 @@ test("search and overview --by parse into the shared filter; a bad group or kind
 test("item --from - mints the batch standard input carries, and a batch that is not JSON there is misuse", async ({ plantedTree }) => {
   const root = await plantedTree({});
   const batch = [{ title: "From stdin", kind: "tooling", challenge: "C", ...WRITTEN_CONTENT }];
-  expect(parseDocCommand(["item", "--from", STDIN_BATCH, "--commit"])).toEqual({ kind: "item-batch", from: STDIN_BATCH, commit: true });
-  const minted = newItemsFrom(STDIN_BATCH, root, TODAY, () => JSON.stringify(batch));
+  expect(parseDocCommand(["item", "--from", STDIN_BATCH, "--commit"])).toEqual({
+    kind: "item-batch",
+    from: STDIN_BATCH,
+    output: { commit: true, check: false, dupCheck: true, json: false },
+  });
+  const minted = newItems(
+    readBatch(STDIN_BATCH, root, () => JSON.stringify(batch)),
+    root,
+    TODAY,
+  );
   expect(minted.refusals).toEqual([]);
   expect(minted.created).toEqual(["docs/work/0001-from-stdin.md"]);
   expect(searchItems(root, ALL)[0]).toMatchObject({ id: 1, title: "From stdin", kind: "tooling", challenge: "C", state: "open" });
-  expect(() => newItemsFrom(STDIN_BATCH, root, TODAY, () => "not json")).toThrow(UsageError);
+  expect(() =>
+    newItems(
+      readBatch(STDIN_BATCH, root, () => "not json"),
+      root,
+      TODAY,
+    ),
+  ).toThrow(UsageError);
 });

@@ -11,6 +11,17 @@ export const ITEM_STATES = ["open", "doing", "blocked", "done"] as const;
 /** The item fields `overview --by` groups the board by. */
 export const OVERVIEW_GROUPS = ["plan", "area", "priority", "challenge", "lane"] as const;
 
+/** The checks `pnpm doc drift` runs, in report order; `lib/drift.ts` holds one check per kind. */
+export const DRIFT_KINDS = ["stale-doing", "unlanded", "blocker-done", "woken", "finished-plans", "woken-plans", "template-text", "unranked"] as const;
+
+/** What `pnpm doc drift` prints: the lines, a count per kind, or the counts and then the lines. */
+export const DRIFT_MODES = ["full", "summary", "summary-full"] as const;
+
+/** The landing window `stats` reports when `--days` is absent. */
+export const STATS_DEFAULT_DAYS = 14;
+/** How many of the oldest open P1 and P2 items `stats` names per priority. */
+export const STATS_OLDEST_SHOWN = 3;
+
 /** An item's challenge rank, easiest first. `docs/law/challenge-rating.md` scores what earns each one. */
 export const CHALLENGE_RANKS = ["D", "C", "B", "A", "S", "SS", "SSS"] as const;
 /** The rubric `challenge` refusals and the help text point at. */
