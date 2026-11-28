@@ -45,6 +45,7 @@ const BUG_BUNDLE = "D360: production picks this field by name into the bug-repor
 const OUTSIDE_INPUT = "D360: an outside input fills this key, and the schema that validates it keeps it";
 const ST_RECEIVER = "D360: SillyTavern's parser reads this member of the file the SillyTavern export writes";
 const STACK_TOOLING = "D360: the stack tooling reads the health answer's harness flag by name to refuse adopting a harness stack";
+const PLUGIN_RAW_METADATA = "Tier-3b-Providers §10.12: a plugin provider's metadata is stored whole under `raw` and stays unread by key";
 
 export const DELIBERATE: readonly DeliberateEntry[] = [
   { directory: "packages/contracts/src/plugin/", reason: PUBLISHED_API },
@@ -63,6 +64,7 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "data", reason: ST_RECEIVER },
   { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "spec_version", reason: ST_RECEIVER },
   { file: "packages/contracts/src/chat/content-blocks.ts", home: "messageContentBlockSchema", member: "css", reason: OUTSIDE_INPUT },
+  { file: "packages/contracts/src/chat/messages.ts", home: "pluginProviderMetadataSchema", member: "raw", reason: PLUGIN_RAW_METADATA },
   { file: "packages/contracts/src/chat/messages.ts", home: "VariableWriteResult", member: null, reason: PUBLISHED_API },
   { file: "packages/contracts/src/diagnostics/health.ts", home: "healthResponseSchema", member: "harness", reason: STACK_TOOLING },
   { file: "packages/contracts/src/refinery/schema-forge.ts", home: "forgeDesignEnvelopeSchema", member: null, reason: OUTSIDE_INPUT },
