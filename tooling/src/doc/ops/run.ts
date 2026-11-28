@@ -6,7 +6,7 @@ import type { ExitCode } from "../../floor/cli/exit-contract.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
 import { warn } from "../../floor/cli/log.ts";
 import type { CitingLine, DocCommand } from "../contract/types.ts";
-import { drift, overview } from "./board.ts";
+import { challengeOverview, drift, overview } from "./board.ts";
 import { formatDocs, formatTargets } from "./format.ts";
 import { regenerateIndexes } from "./indexes.ts";
 import type { WriteOutcome } from "./items.ts";
@@ -195,7 +195,7 @@ export function runDocCommand(command: DocCommand, repoRoot = root): ExitCode {
     case "due":
       return runDue(command.patterns, repoRoot);
     case "overview":
-      for (const line of overview(repoRoot, command.filter)) {
+      for (const line of (command.byChallenge ? challengeOverview : overview)(repoRoot, command.filter)) {
         print(line);
       }
       return EXIT.clean;

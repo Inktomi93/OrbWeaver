@@ -192,6 +192,7 @@ function itemSource(input: NewItemInput, date: string): string {
   const fields: Record<string, string> = { kind: input.kind, status: mintedState(input), updated: date };
   for (const [key, value] of [
     ["priority", input.priority],
+    ["challenge", input.challenge ?? null],
     ["area", input.area],
     ["plan", input.plan],
     ["lane", input.lane],

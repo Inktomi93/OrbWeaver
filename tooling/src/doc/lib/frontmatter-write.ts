@@ -14,6 +14,7 @@ const KEY_ORDER: readonly string[] = [
   "supersedes",
   "superseded-by",
   "priority",
+  "challenge",
   "area",
   "lane",
   "blocked",

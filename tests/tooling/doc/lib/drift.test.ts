@@ -14,6 +14,7 @@ function item(overrides: Partial<WorkItem>): WorkItem {
     state: "open",
     updated: "2026-09-23",
     priority: null,
+    challenge: null,
     area: null,
     lane: null,
     blocked: null,

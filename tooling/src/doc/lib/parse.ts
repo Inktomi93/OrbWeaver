@@ -2,11 +2,11 @@
 // a UsageError so the cli maps it to exit 3 (misuse). Every list-taking verb reads a leading run of ids
 // or paths, so `set 12 14 17 done` is one call.
 import { UsageError } from "../../floor/cli/run-tool.ts";
-import type { DocCommand, ItemContent, ItemPatch, OverviewState, SectionContent } from "../contract/types.ts";
+import type { ChallengeRank, DocCommand, ItemContent, ItemPatch, OverviewState, SectionContent } from "../contract/types.ts";
 import { ADR_SECTION_FLAGS, ITEM_EDIT_FLAGS, ITEM_SECTION_FLAGS, PLAN_SECTION_FLAGS } from "../contract/types.ts";
-import { ITEM_STATES } from "../contract/vocab.ts";
+import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, ITEM_STATES } from "../contract/vocab.ts";
 import { parseRank } from "./indexes.ts";
-import { isItemKind, isItemState } from "./items.ts";
+import { CHALLENGE_SCALE, isChallengeRank, isItemKind, isItemState } from "./items.ts";
 import { isSlug } from "./names.ts";
 
 const ID_RE = /^\d+$/u;
@@ -21,14 +21,15 @@ const VERB_USAGE = {
   ],
   item: [
     "  item <title> --kind bug|work|decision|tooling --what <text> --why <text> --done <text>",
-    "       [--priority P0..P3] [--area a] [--plan slug] [--lane x | --blocked <reason>] [--commit]      (the title is positional, not --title)",
+    "       [--priority P0..P3] [--challenge D..SSS] [--area a] [--plan slug] [--lane x | --blocked <reason>] [--commit]",
+    `                                      (the title is positional, not --title; the challenge rubric is ${CHALLENGE_RUBRIC})`,
     "  item --from <file.json> [--commit]  a JSON array of items; title, kind, what, why and done are required keys,",
-    "                                      priority, area, plan, lane and blocked optional; written all-or-nothing",
+    "                                      priority, challenge, area, plan, lane and blocked optional; written all-or-nothing",
   ],
   status: ["  status <status> <path…> [--by <path>] [--kind <k>] [--blocked <reason> (status parked, a plan)]"],
   set: [
-    "  set <id…> [open|doing|blocked|done] [--kind k] [--title <t> (one id)] [--lane x] [--blocked <reason>] [--priority P] [--area a]",
-    "       [--plan s] [--reviewed x] [--evidence sha] [--commit]      (--<field> - or --<field> none clears a field)",
+    "  set <id…> [open|doing|blocked|done] [--kind k] [--title <t> (one id)] [--lane x] [--blocked <reason>] [--priority P] [--challenge r]",
+    "       [--area a] [--plan s] [--reviewed x] [--evidence sha] [--commit]      (--<field> - or --<field> none clears a field)",
   ],
   edit: ["  edit <id> [--what <text>] [--why <text>] [--done <text>] [--evidence <text>] [--commit]      replace those sections of one item"],
   show: ["  show <id…>                          print each item's file under a path header, in the order given"],
@@ -41,7 +42,10 @@ const VERB_USAGE = {
   index: ["  index                               regenerate the generated indexes"],
   review: ["  review <path|glob…>                 mark docs reviewed today"],
   due: ["  due [glob…]                         list docs whose cited code changed since their review"],
-  overview: ["  overview [--status open|doing|blocked[,…]]… [--area <a>]"],
+  overview: [
+    "  overview [--status open|doing|blocked[,…]]… [--challenge D..SSS[,…]]… [--area <a>] [--plan <slug>] [--by-challenge]",
+    "                                      --by-challenge groups open, doing and blocked items by challenge rank, unranked last",
+  ],
   drift: ["  drift"],
   format: ["  format <--check|--write> [file…]    write/list compact markdown across the living docs trees"],
 } as const satisfies Record<string, readonly string[]>;
@@ -171,7 +175,8 @@ const FROM_FLAG = "--from";
 /** The flag that commits a board write; it takes no value, so it is never in a value-flag list. */
 const COMMIT_FLAG = "--commit";
 const STAGE_FLAG = "--stage";
-const ITEM_FLAGS = ["--kind", "--priority", "--area", "--plan", "--lane", "--blocked", ...contentFlagNames(ITEM_CONTENT_FLAGS), FROM_FLAG];
+const CHALLENGE_FLAG = "--challenge";
+const ITEM_FLAGS = ["--kind", "--priority", CHALLENGE_FLAG, "--area", "--plan", "--lane", "--blocked", ...contentFlagNames(ITEM_CONTENT_FLAGS), FROM_FLAG];
 
 /** `item --from <file>` stands alone: every field of every item lives in the file. */
 function parseItemBatch(args: readonly string[]): DocCommand {
@@ -181,6 +186,13 @@ function parseItemBatch(args: readonly string[]): DocCommand {
     throw new UsageError(`item ${FROM_FLAG} takes no title and no other flag but ${COMMIT_FLAG} — every field lives in the file\n${USAGE}`);
   }
   return { kind: "item-batch", from, commit: args.includes(COMMIT_FLAG) };
+}
+
+function challengeValue(value: string | null): ChallengeRank | null {
+  if (value === null || isChallengeRank(value)) {
+    return value;
+  }
+  throw new UsageError(`${CHALLENGE_FLAG} takes ${CHALLENGE_SCALE}, not ${value}`);
 }
 
 /** An item is minted with its What, Why and Done when text: a missing flag refuses by name. */
@@ -215,6 +227,7 @@ function parseItem(args: readonly string[]): DocCommand {
       title,
       kind: itemKind,
       priority: flagValue(args, "--priority"),
+      challenge: challengeValue(flagValue(args, CHALLENGE_FLAG)),
       area: flagValue(args, "--area"),
       plan: flagValue(args, "--plan"),
       lane: flagValue(args, "--lane"),
@@ -246,7 +259,7 @@ function parseShow(args: readonly string[]): DocCommand {
   return { kind: "show", ids: ids(args, "show") };
 }
 
-type PatchKey = Exclude<keyof ItemPatch, "state" | "kind" | "title">;
+type PatchKey = Exclude<keyof ItemPatch, "state" | "kind" | "title" | "challenge">;
 const PATCH_FLAGS: readonly (readonly [string, PatchKey])[] = [
   ["--lane", "lane"],
   ["--blocked", "blocked"],
@@ -256,7 +269,7 @@ const PATCH_FLAGS: readonly (readonly [string, PatchKey])[] = [
   ["--reviewed", "reviewed"],
   ["--evidence", "evidence"],
 ];
-const SET_FLAGS = [...PATCH_FLAGS.map(([flag]) => flag), "--kind", "--title"];
+const SET_FLAGS = [...PATCH_FLAGS.map(([flag]) => flag), CHALLENGE_FLAG, "--kind", "--title"];
 /** The values that clear a field, so neither can name a plan, a lane or a reviewer. */
 const CLEAR_VALUES: readonly string[] = ["-", "none"];
 
@@ -270,7 +283,8 @@ function parsePatch(args: readonly string[]): ItemPatch {
       out[key] = CLEAR_VALUES.includes(value) ? null : value;
     }
   }
-  return out;
+  const challenge = flagValue(args, CHALLENGE_FLAG);
+  return challenge === null ? out : { ...out, challenge: CLEAR_VALUES.includes(challenge) ? null : challengeValue(challenge) };
 }
 
 /** `--kind` and `--title`, which change what an item is rather than where it stands. */
@@ -377,30 +391,46 @@ function parseListVerb(name: "review" | "due", args: readonly string[]): DocComm
 
 // `done` is a count-only column, so filtering to it would print a bare header.
 const OVERVIEW_STATES = ITEM_STATES.filter((state): state is OverviewState => state !== "done");
-const OVERVIEW_FLAGS = ["--status", "--area"];
+const OVERVIEW_FLAGS = ["--status", CHALLENGE_FLAG, "--area", "--plan"];
+const BY_CHALLENGE_FLAG = "--by-challenge";
 
 function isOverviewState(value: string): value is OverviewState {
   return OVERVIEW_STATES.some((state) => state === value);
 }
 
+/** Every value of a repeatable flag that also takes comma-separated lists, blanks dropped. */
+function listValues(args: readonly string[], flag: string): readonly string[] {
+  return flagValues(args, flag).flatMap((value) =>
+    value
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== ""),
+  );
+}
+
 function parseOverview(args: readonly string[]): DocCommand {
-  refuseUnknownFlags(args, OVERVIEW_FLAGS, "overview");
+  refuseUnknownFlags(args, [...OVERVIEW_FLAGS, BY_CHALLENGE_FLAG], "overview");
   const stray = positionals(args, OVERVIEW_FLAGS);
   if (stray.length > 0) {
     const hint = stray.every(isOverviewState) ? ` — a state filter is --status ${stray.join(",")}` : "";
     throw new UsageError(`overview takes only flags, not ${stray.join(" ")}${hint}\n${usageFor("overview")}`);
   }
-  const named = flagValues(args, "--status").flatMap((value) =>
-    value
-      .split(",")
-      .map((state) => state.trim())
-      .filter((state) => state !== ""),
-  );
+  const named = listValues(args, "--status");
   const unknown = named.filter((state) => !isOverviewState(state));
   if (unknown.length > 0) {
     throw new UsageError(`overview --status takes ${OVERVIEW_STATES.join("|")}, not ${unknown.join(", ")}`);
   }
-  return { kind: "overview", filter: { states: OVERVIEW_STATES.filter((state) => named.includes(state)), area: flagValue(args, "--area") } };
+  const ranks = listValues(args, CHALLENGE_FLAG).map(challengeValue);
+  return {
+    kind: "overview",
+    byChallenge: args.includes(BY_CHALLENGE_FLAG),
+    filter: {
+      states: OVERVIEW_STATES.filter((state) => named.includes(state)),
+      area: flagValue(args, "--area"),
+      plan: flagValue(args, "--plan"),
+      challenges: CHALLENGE_RANKS.filter((rank) => ranks.includes(rank)),
+    },
+  };
 }
 
 function parseBare(name: "index" | "drift", args: readonly string[]): DocCommand {

@@ -1,0 +1,171 @@
+// An item's challenge rank: the flag and the batch key write it, `set` changes and clears it, a value off the
+// scale is refused at the flag, in the batch and by the check, and the challenge overview groups the live board.
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "@orb/testkit/tooling";
+import type { DocCommand } from "../../../../tooling/src/doc/index.ts";
+import {
+  CHALLENGE_RANKS,
+  challengeOverview,
+  docLayerProblems,
+  newItem,
+  newItemsFrom,
+  newPlan,
+  overview,
+  parseDocCommand,
+  setItems,
+} from "../../../../tooling/src/doc/index.ts";
+import { UsageError } from "../../../../tooling/src/floor/cli/run-tool.ts";
+import { WRITTEN_CONTENT, written } from "../_written-item.ts";
+
+const TODAY = "2026-09-23";
+const MISSION = "---\nkind: law\nstatus: active\nupdated: 2026-07-03\n---\n\n# Mission\n\nWhy this shape.\n";
+const ITEM = "docs/work/0001-a.md";
+const TEXT_FLAGS = ["--what", WRITTEN_CONTENT.what, "--why", WRITTEN_CONTENT.why, "--done", WRITTEN_CONTENT.done];
+const SCALE = CHALLENGE_RANKS.join("|");
+
+function read(root: string, path: string): string {
+  return readFileSync(join(root, path), "utf8");
+}
+
+function itemCommand(argv: readonly string[]): Extract<DocCommand, { kind: "item" }> {
+  const command = parseDocCommand(argv);
+  if (command.kind !== "item") {
+    throw new Error(`${argv.join(" ")} parsed as ${command.kind}`);
+  }
+  return command;
+}
+
+function setCommand(argv: readonly string[]): Extract<DocCommand, { kind: "set" }> {
+  const command = parseDocCommand(argv);
+  if (command.kind !== "set") {
+    throw new Error(`${argv.join(" ")} parsed as ${command.kind}`);
+  }
+  return command;
+}
+
+test("--challenge on item writes the rank, set changes it, and --challenge - or none clears it", async ({ plantedTree }) => {
+  const root = await plantedTree({ "docs/Mission.md": MISSION });
+  const item = itemCommand(["item", "A", "--kind", "work", "--challenge", "B", ...TEXT_FLAGS]);
+  expect(item.input.challenge).toBe("B");
+  expect(newItem(item.input, root, TODAY).refusals).toEqual([]);
+  expect(read(root, ITEM)).toContain("\nchallenge: B\n");
+  const raise = setCommand(["set", "1", "--challenge", "SS"]);
+  expect(raise.patch).toEqual({ challenge: "SS" });
+  expect(setItems(raise.ids, raise.patch, root, TODAY).refusals).toEqual([]);
+  expect(read(root, ITEM)).toContain("\nchallenge: SS\n");
+  for (const clear of ["-", "none"]) {
+    const cleared = setCommand(["set", "1", "--challenge", clear]);
+    expect(cleared.patch).toEqual({ challenge: null });
+    expect(setItems(cleared.ids, cleared.patch, root, TODAY).refusals).toEqual([]);
+    expect(read(root, ITEM)).not.toContain("challenge:");
+    expect(setItems([1], { challenge: "D" }, root, TODAY).refusals).toEqual([]);
+    expect(read(root, ITEM)).toContain("\nchallenge: D\n");
+  }
+  expect(docLayerProblems(root)).toEqual([]);
+});
+
+test("the batch key challenge writes the rank, and an absent key leaves the item unranked", async ({ plantedTree }) => {
+  const root = await plantedTree({
+    "docs/Mission.md": MISSION,
+    "items.json": JSON.stringify([
+      { title: "Ranked", kind: "work", challenge: "SSS", ...WRITTEN_CONTENT },
+      { title: "Unranked", kind: "work", ...WRITTEN_CONTENT },
+    ]),
+  });
+  expect(newItemsFrom("items.json", root, TODAY).refusals).toEqual([]);
+  expect(read(root, "docs/work/0001-ranked.md")).toContain("\nchallenge: SSS\n");
+  expect(read(root, "docs/work/0002-unranked.md")).not.toContain("challenge:");
+  expect(docLayerProblems(root)).toEqual([]);
+});
+
+test("a rank off the scale is refused at the flag, in a batch and by the check, which names the item and the scale", async ({ plantedTree }) => {
+  for (const argv of [
+    ["item", "A", "--kind", "work", "--challenge", "Z", ...TEXT_FLAGS],
+    ["item", "A", "--kind", "work", "--challenge", "b", ...TEXT_FLAGS],
+    ["set", "1", "--challenge", "SSSS"],
+    ["overview", "--challenge", "B,Q"],
+  ]) {
+    expect(() => parseDocCommand(argv)).toThrow(UsageError);
+    expect(() => parseDocCommand(argv)).toThrow(SCALE);
+  }
+  const root = await plantedTree({
+    "docs/Mission.md": MISSION,
+    "bad.json": JSON.stringify([{ title: "Bad", kind: "work", challenge: "X", ...WRITTEN_CONTENT }]),
+  });
+  expect(() => newItemsFrom("bad.json", root, TODAY)).toThrow(UsageError);
+  expect(() => newItemsFrom("bad.json", root, TODAY)).toThrow(/challenge/u);
+  newItem(written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null, challenge: "S" }), root, TODAY);
+  expect(docLayerProblems(root)).toEqual([]);
+  writeFileSync(join(root, ITEM), read(root, ITEM).replace("challenge: S\n", "challenge: Z\n"));
+  const problems = docLayerProblems(root);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain(ITEM);
+  expect(problems[0]).toContain(SCALE);
+  expect(problems[0]).toContain("found Z");
+});
+
+test("the challenge overview groups open, doing and blocked items by rank with counts, unranked last, under every filter", async ({ plantedTree }) => {
+  const root = await plantedTree({ "docs/Mission.md": MISSION });
+  newPlan({ slug: "p", title: "P", rank: 1 }, root, TODAY);
+  const base = { kind: "work", priority: null, area: null, plan: null, lane: null } as const;
+  newItem(written({ ...base, title: "A", challenge: "B" }), root, TODAY);
+  newItem(written({ ...base, title: "B", challenge: "S", lane: "cb-b" }), root, TODAY);
+  newItem(written({ ...base, title: "C", challenge: "B", blocked: "on 1" }), root, TODAY);
+  newItem(written({ ...base, title: "D" }), root, TODAY);
+  newItem(written({ ...base, title: "E", challenge: "B", priority: "P1", area: "ui", plan: "p" }), root, TODAY);
+  newItem(written({ ...base, title: "F", challenge: "B", lane: "cb-f" }), root, TODAY);
+  const all = { states: [], area: null, plan: null, challenges: [] } as const;
+  // A header is `<rank> <gist> (<count>)`; the gist is copy, so a case reads only the rank and the count.
+  const groups = (lines: readonly string[]): readonly (readonly [string | undefined, string | undefined])[] =>
+    lines.filter((line) => !line.startsWith("  ")).map((line) => [line.split(" ")[0], /\((\d+)\)$/u.exec(line)?.[1]] as const);
+  const ids = (lines: readonly string[]): readonly (string | undefined)[] =>
+    lines.filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
+
+  const full = challengeOverview(root, all);
+  expect(groups(full)).toEqual([
+    ["D", "0"],
+    ["C", "0"],
+    ["B", "4"],
+    ["A", "0"],
+    ["S", "1"],
+    ["SS", "0"],
+    ["SSS", "0"],
+    ["unranked", "1"],
+  ]);
+  // Inside a rank: open before doing before blocked; triage before P1 among open, as the state overview sorts.
+  expect(ids(full)).toEqual(["0001", "0005", "0006", "0003", "0002", "0004"]);
+  expect(full).toContain("  0003 [triage] C (blocked: on 1)");
+  expect(full).toContain("  0005 [P1] E {p} (open: ui)");
+
+  const picked = challengeOverview(root, { ...all, challenges: ["S", "B"] });
+  expect(groups(picked)).toEqual([
+    ["B", "4"],
+    ["S", "1"],
+  ]);
+  expect(groups(challengeOverview(root, { ...all, states: ["doing"] }))).toEqual(
+    expect.arrayContaining([
+      ["B", "1"],
+      ["S", "1"],
+      ["unranked", "0"],
+    ]),
+  );
+  expect(ids(challengeOverview(root, { ...all, states: ["doing"] }))).toEqual(["0006", "0002"]);
+  expect(ids(challengeOverview(root, { ...all, plan: "p" }))).toEqual(["0005"]);
+  expect(ids(challengeOverview(root, { ...all, area: "ui" }))).toEqual(["0005"]);
+
+  // The state overview takes the same rank and plan filters.
+  expect(ids(overview(root, { ...all, challenges: ["S"] }))).toEqual(["0002"]);
+  expect(ids(overview(root, { ...all, plan: "p" }))).toEqual(["0005"]);
+  expect(ids(overview(root, all))).toHaveLength(6);
+});
+
+test("overview parses --by-challenge, --challenge lists and --plan into one filter", () => {
+  expect(parseDocCommand(["overview", "--by-challenge", "--challenge", "SS,B", "--challenge", "D", "--plan", "p", "--status", "open"])).toEqual({
+    kind: "overview",
+    byChallenge: true,
+    filter: { states: ["open"], area: null, plan: "p", challenges: ["D", "B", "SS"] },
+  });
+  expect(parseDocCommand(["overview"])).toEqual({ kind: "overview", byChallenge: false, filter: { states: [], area: null, plan: null, challenges: [] } });
+});
