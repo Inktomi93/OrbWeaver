@@ -126,6 +126,23 @@ test("a port with several call signatures pairs each with the overload at its pl
   expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["ImportBooks.spare", "ImportBooks.spare", "make.run.spare", "make.run.spare"]);
 });
 
+// A plain function has one call signature and fills each signature of the port, so a member read only through the
+// port's second signature is still read.
+test("a value with one call signature fills every signature of a port", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Runner {",
+      "  (args: { readonly first: string }): number;",
+      "  (args: { readonly second: string }): string;",
+      "}",
+      "export const run: Runner = (args: { readonly first?: string; readonly second?: string }) => args.second ?? args.first ?? 1;",
+      'export const used = run({ second: "b" });',
+    ]),
+  );
+  expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual([]);
+});
+
 test("a class member that implements an interface member supplies it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(
     plantedTree,

@@ -118,7 +118,7 @@ The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Hom
 
 ## Delete trial verdicts
 
-`pnpm unwired graph-trial` deletes each candidate in a snapshot and gives one verdict per candidate. The verdicts and their rules are in tooling/src/unwired/graph/trial.ts (`TRIAL_VERDICTS`). Only `confirmed` and `confirmed-literal` count as a proven delete. `blind` is unproven.
+`pnpm unwired graph-trial` deletes each candidate in a snapshot and gives one verdict per candidate. The verdicts and their rules are in tooling/src/unwired/graph/trial.ts (`TRIAL_VERDICTS`). `confirmed` is a proven delete. `named-only` is a proven delete of the member together with each listed write and binding. `confirmed-literal` is a delete only after a person judges each listed hit as not a read. `blind` is unproven. Every refuted verdict and `unresolved` keep the member.
 
 | Verdict | What it proves | What it does not prove |
 | - | - | - |
@@ -131,4 +131,4 @@ The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Hom
 | `refuted-test-only` | The delete adds errors at reads outside the product only: a test, a type test or tooling. | It does not prove a product use. A test read never keeps a member. |
 | `unresolved` | No trial ran: the delete edit did not parse, or no declaration sits at the finding's span. | It proves nothing about the member. |
 
-A failed run gives no verdict. It exits 2 (tool-broke), and its last log line starts with `NO VERDICT`. Its output holds the kept trials as `unsettled`, because they never met the literal and blind passes.
+A failed run gives no verdict. It exits 2 (tool-broke), and the last log line the trial writes starts with `NO VERDICT`. The runner then writes its crash line to stderr after it. Its output holds the kept trials as `unsettled`, because they never met the literal and blind passes.
