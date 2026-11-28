@@ -377,7 +377,6 @@ export {
 } from "./reactions.ts";
 export type {
   CharacterRegexSlice,
-  EffectiveRegexEntry,
   EffectiveRegexView,
   RegexDisplayEntry,
   RegexDisplaySource,

@@ -815,8 +815,6 @@ export interface DroppedField extends RefineryFieldRef {
 export interface ApplyFieldsResult {
   readonly applied: readonly AppliedFieldRef[];
   readonly dropped: readonly DroppedField[];
-  /** The updated character detail (the injected `character.update`'s own return) — the client's refresh. */
-  readonly character: CharacterDetail;
   /** The pre-apply snapshot's id (schema-renderer §16.2's result widening) — the immediate "view the
    *  rollback point" affordance. Null on exactly the zero-write arm, where NO snapshot was taken (the
    *  surface states that plainly rather than leaving a missing rollback point unexplained). */
@@ -859,7 +857,6 @@ const droppedFieldSchema = z.strictObject({ ...refineryFieldRefShape, reason: z.
 export const applyFieldsResultSchema = z.strictObject({
   applied: z.array(appliedFieldRefSchema).readonly(),
   dropped: z.array(droppedFieldSchema).readonly(),
-  character: characterDetailSchema,
   snapshotId: typeIdSchema(ID_PREFIX.characterSnapshot).nullable(),
 }) satisfies z.ZodType<ApplyFieldsResult>;
 

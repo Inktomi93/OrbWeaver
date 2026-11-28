@@ -1,7 +1,7 @@
 // Backends register once; an absent agent runtime can register later without replacing any other backend.
 
 import type { Wire } from "@orb/contracts/inference";
-import { WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { WIRES } from "@orb/contracts/inference";
 import { createAgentSdkBackend } from "../backends/agent-sdk/index.ts";
 import { createAnthropicBackend } from "../backends/anthropic-messages/index.ts";
 import { createGoogleBackend } from "../backends/google/index.ts";
@@ -38,14 +38,13 @@ class RefreshingBackendRegistry extends Map<Wire, ProviderBackend> {
 //  time (a server import fails `tsc` TS2307 and dependency-cruiser both). The `#*` star mapping onto each
 //  directory index lives in the `imports` map, which only this package's own files can reach.
 const BACKEND_DEFS: Record<Wire, BackendDef> = {
-  "google-generative-ai": { serves: WIRE_DEFS["google-generative-ai"].serves, needs: ALWAYS },
-  "openai-compat": { serves: WIRE_DEFS["openai-compat"].serves, needs: ALWAYS },
-  "anthropic-messages": { serves: WIRE_DEFS["anthropic-messages"].serves, needs: ALWAYS },
+  "google-generative-ai": { needs: ALWAYS },
+  "openai-compat": { needs: ALWAYS },
+  "anthropic-messages": { needs: ALWAYS },
   "agent-sdk": {
-    serves: WIRE_DEFS["agent-sdk"].serves,
     needs: (deps) => (deps.env.claudeExecutable === undefined ? "env.claudeExecutable (the bundled `claude` runtime)" : null),
   },
-  "local-light": { serves: WIRE_DEFS["local-light"].serves, needs: ALWAYS },
+  "local-light": { needs: ALWAYS },
 };
 
 /** The constructed backends: the registry the executor dispatches on, plus the per-wire handles the runtime

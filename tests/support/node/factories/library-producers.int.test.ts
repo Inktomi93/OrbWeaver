@@ -8,7 +8,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { personaDetailSchema } from "@orb/contracts/persona";
 import { parsePresetFile, presetDetailSchema, presetImportOutcomeSchema } from "@orb/contracts/preset";
 import { createRosterPresetSchema, rosterPresetViewSchema } from "@orb/contracts/roster-preset";
-import { createTagSchema, pruneUnusedResultSchema, tagViewSchema } from "@orb/contracts/tag";
+import { createTagSchema, tagViewSchema } from "@orb/contracts/tag";
 import { auditLogs, characterTags, personas, presets, tags } from "@orb/db";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import { DomainConflictError } from "@orb/kit/errors";
@@ -232,19 +232,16 @@ test("tag creation and isolated owner-wide pruning preserve pending and adopted 
     input: createTagSchema.parse({ name: "Foreign orphan" }),
   });
   const pruned = await seedTagPruneRows(root, { principal });
-  expect(pruned.result).toEqual({ removed: 2 });
+  expect(pruned.before.length - pruned.after.length).toBe(2);
   expect(pruned.before.map((row) => row.id)).toContain(orphan.row.id);
   expect(pruned.after.map((row) => row.id)).toEqual(expect.arrayContaining([pending.row.id, adopted.row.id, library.tag.id]));
   expect(pruned.after.map((row) => row.id)).not.toContain(orphan.row.id);
   expect(pruned.after.map((row) => row.id)).not.toContain(rowOnly.id);
   expect(await root.db.select().from(characterTags).where(eq(characterTags.tagId, pending.row.id)).get()).toMatchObject({ status: "pending" });
   expect(await root.db.select().from(tags).where(eq(tags.id, foreignTag.id)).get()).toEqual(foreignTag);
-  expect((await seedTagPruneRows(root, { principal })).result).toEqual({ removed: 0 });
+  const idle = await seedTagPruneRows(root, { principal });
+  expect(idle.after).toEqual(idle.before);
   expect(tagViewSchema.parse(pending.view)).toEqual(pending.view);
-  expect(pruneUnusedResultSchema.parse(pruned.result)).toEqual(pruned.result);
-  const drifted = structuredClone(pruned.result);
-  Reflect.deleteProperty(drifted, "removed");
-  expect(pruneUnusedResultSchema.safeParse(drifted).success).toBe(false);
 });
 
 test("additional library producer captures preserve prior default, converged fork and existing outward preset rows", async () => {

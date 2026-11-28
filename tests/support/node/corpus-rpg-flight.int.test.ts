@@ -121,7 +121,6 @@ test("native member and host game lifecycle preserves scoped sheets, projections
   expect(result.fullRefusal).toMatchObject({ code: RPG_OP_CODES.modeUnbuilt });
   expect(result.detachRefusal).toMatchObject({ code: RPG_OP_CODES.pointerNotDangling });
   expect(result.forkGame.id).not.toBe(recursion.game.id);
-  expect(result.forkGame.chatId).toBe(result.fork.chat.id);
   expect(result.forkRows.snapshots).toHaveLength(result.beforeFork.snapshots.length);
   expect(result.forkRows.sheets).toHaveLength(result.beforeFork.sheets.length);
   expect(result.forkRows.journal).toHaveLength(result.beforeFork.journal.length);

@@ -26,7 +26,6 @@ export async function seedCreatedTag(root: ServerProducerRoot, params: Parameter
 }
 
 export interface SeededTagPrune {
-  readonly result: Awaited<ReturnType<TagService["pruneUnusedTags"]>>;
   readonly before: readonly TagRow[];
   readonly after: readonly TagRow[];
 }

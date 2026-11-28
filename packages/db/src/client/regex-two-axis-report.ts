@@ -20,8 +20,6 @@ export interface RegexTwoAxisChangedScript {
   readonly name: string;
   readonly change: RegexTwoAxisChange;
   readonly placement: readonly string[];
-  readonly markdownOnly: boolean;
-  readonly promptOnly: boolean;
 }
 
 interface ChangedRow {
@@ -29,8 +27,6 @@ interface ChangedRow {
   readonly name: string;
   readonly change: RegexTwoAxisChange;
   readonly placement: string;
-  readonly markdownOnly: number;
-  readonly promptOnly: number;
 }
 
 /**
@@ -46,7 +42,7 @@ export async function readRegexTwoAxisChanges(db: Db): Promise<RegexTwoAxisChang
     return [];
   }
   const rows = await db.all<ChangedRow>(sql`
-    SELECT id, name, change, placement, markdownOnly, promptOnly FROM (
+    SELECT id, name, change, placement FROM (
       SELECT id, name, json_extract(behavior, '$.placement') AS placement,
         coalesce(json_extract(behavior, '$.markdownOnly'), 0) AS markdownOnly,
         coalesce(json_extract(behavior, '$.promptOnly'), 0) AS promptOnly,
@@ -68,7 +64,5 @@ export async function readRegexTwoAxisChanges(db: Db): Promise<RegexTwoAxisChang
     name: row.name,
     change: row.change,
     placement: parseStringArrayColumn(JSON.parse(row.placement)) ?? [],
-    markdownOnly: row.markdownOnly === 1,
-    promptOnly: row.promptOnly === 1,
   }));
 }

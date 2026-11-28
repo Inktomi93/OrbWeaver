@@ -69,7 +69,7 @@ export interface RegexTierRowProps {
   readonly landsRequest: boolean;
   /** The disambiguator this row's action names carry when two rows share a name + stamp (`rowQualifiers`). */
   readonly qualifier: string | undefined;
-  /** How many rows run in this room at all (`listEffectiveRegex`'s `effective.length`), the `m` of
+  /** How many rows run in this room at all (`listEffectiveRegex`'s `effectiveCount`), the `m` of
    *  the spoken `Runs <n> of <m>`. NULL for a viewer whose read carries no run order (a member), which is
    *  the same condition that makes every `runsAt` null. */
   readonly effectiveCount: number | null;

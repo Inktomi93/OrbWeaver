@@ -44,7 +44,7 @@ async function recordedScene(root: Awaited<ReturnType<typeof createCorpusHarness
     const { messages } = await caller.chat.listMessages(scope);
     for (const turn of turns) {
       const scene = turn.calls.find((entry) => entry.name === sceneTool && entry.withheld === null);
-      const message = messages.find((row) => row.role === "assistant" && row.id === turn.messageId && row.selectedVariantId === turn.variantId);
+      const message = messages.find((row) => row.role === "assistant" && row.selectedVariantId === turn.variantId);
       const text = message?.content;
       if (scene !== undefined && text !== undefined && text.length > 0) {
         return { chatId: room.id, text, args: scene.args };

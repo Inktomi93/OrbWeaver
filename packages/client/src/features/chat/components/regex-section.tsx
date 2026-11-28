@@ -100,7 +100,7 @@ function RegexKicker({ chip }: { readonly chip: string | null }): ReactNode {
 function HostRegexHeading({ chatId }: { readonly chatId: ChatId }): ReactNode {
   const trpc = useTRPC();
   const { data } = useQuery(trpc.chat.listEffectiveRegex.queryOptions({ chatId }));
-  return <RegexKicker chip={data === undefined ? null : hostChip(data.enabled, data.effective.length)} />;
+  return <RegexKicker chip={data === undefined ? null : hostChip(data.enabled, data.effectiveCount)} />;
 }
 
 /** A member's chip counts the room's display scripts the host shares with them, which is all the member's read
@@ -165,7 +165,7 @@ function HostRegexBody({ chatId }: { readonly chatId: ChatId }): ReactElement {
           chatId={chatId}
           // #1755 — the room's whole run length: the SET each row's rank is a position in. The host's read
           // is the only one that carries it, which is why the member's arm below passes null.
-          effectiveCount={view.effective.length}
+          effectiveCount={view.effectiveCount}
           isHost={true}
           key={tier.scope}
           labels={labels}

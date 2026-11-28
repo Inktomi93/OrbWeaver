@@ -7,7 +7,6 @@ import {
   createTagSchema,
   detachTagInputSchema,
   pendingTagSuggestionsInputSchema,
-  pruneUnusedResultSchema,
   tagFilterVocabularyEntrySchema,
   tagReachInputSchema,
   tagReachViewSchema,
@@ -74,7 +73,7 @@ export const tagRouter = t.router({
       }),
     ),
 
-  pruneUnusedTags: authedProcedure.output(pruneUnusedResultSchema).mutation(({ ctx }) => ctx.services.tag.pruneUnusedTags({ principal: ctx.auth })),
+  pruneUnusedTags: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.tag.pruneUnusedTags({ principal: ctx.auth })),
 
   setTagOrder: authedProcedure
     .output(z.void())

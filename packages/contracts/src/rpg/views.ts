@@ -4,18 +4,7 @@
 // swipe-consistent BY CONSTRUCTION — every tab reads the SAME resolved-current snapshot, so a swipe
 // re-resolves everything at once.
 
-import type {
-  ChatId,
-  MessageId,
-  MessageVariantId,
-  PresetId,
-  RpgCheckpointId,
-  RpgGameId,
-  RpgJournalId,
-  RpgQuestId,
-  RpgSnapshotId,
-  UserConnectionId,
-} from "@orb/kit/ids";
+import type { MessageId, MessageVariantId, PresetId, RpgCheckpointId, RpgGameId, RpgJournalId, RpgQuestId, UserConnectionId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { MAX_USER_MACROS, userMacroViewSchema } from "#preset";
@@ -71,7 +60,6 @@ export interface RpgStateRoundOverflow {
  *  `steeringNote`). */
 export interface RpgGameView {
   readonly id: RpgGameId;
-  readonly chatId: ChatId;
   readonly mode: RpgGameMode;
   readonly status: RpgGameStatus;
   /** Can the room's connection run the HOST born-state round (`populateFromCharacter`)? Capability-derived off
@@ -277,7 +265,6 @@ export const RPG_STATE_ROUND_FAILED_SUMMARY = "the model call that records game 
 
 export interface RpgTurnToolCallsView {
   readonly variantId: MessageVariantId;
-  readonly messageId: MessageId;
   readonly calls: readonly RpgToolCallDisclosure[];
   /** The round could not RUN, said out loud ({@link RPG_STATE_ROUND_FAILED_SUMMARY}) — `null` on every turn
    *  whose vehicle reached a verdict, including the quiet one. It rides beside `calls` rather than inside it
@@ -406,7 +393,6 @@ const rpgEffectiveDeliverySchema = z.strictObject({
 }) satisfies z.ZodType<RpgEffectiveDelivery>;
 export const rpgGameViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.rpgGame),
-  chatId: typeIdSchema(ID_PREFIX.chat),
   mode: rpgGameModeSchema,
   status: rpgGameStatusSchema,
   canPopulate: z.boolean(),
@@ -486,7 +472,6 @@ const rpgToolCallDisclosureSchema = rpgRecordedToolCallSchema.extend({
 }) satisfies z.ZodType<RpgToolCallDisclosure>;
 export const rpgTurnToolCallsViewSchema = z.strictObject({
   variantId: typeIdSchema(ID_PREFIX.messageVariant),
-  messageId: typeIdSchema(ID_PREFIX.message),
   calls: z.array(rpgToolCallDisclosureSchema).readonly(),
   failure: z.string().nullable(),
 }) satisfies z.ZodType<RpgTurnToolCallsView>;
@@ -537,14 +522,12 @@ export const rpgRevealViewSchema = z.strictObject({
 /** A labeled bookmark as members read it. */
 export interface RpgCheckpointView {
   readonly id: RpgCheckpointId;
-  readonly snapshotId: RpgSnapshotId;
   readonly label: string;
   readonly trigger: RpgCheckpointTrigger;
   readonly createdAt: number;
 }
 export const rpgCheckpointViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.rpgCheckpoint),
-  snapshotId: typeIdSchema(ID_PREFIX.rpgSnapshot),
   label: z.string(),
   trigger: rpgCheckpointTriggerSchema,
   createdAt: z.number(),
