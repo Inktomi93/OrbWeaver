@@ -6,7 +6,8 @@ import { ASSET_UPLOAD_REFUSAL_CODES } from "@orb/contracts/assets";
 
 const UPLOAD_REFUSAL_ADVICE: Record<AssetUploadRefusalCode, string> = {
   [ASSET_UPLOAD_REFUSAL_CODES.contentRejected]: "Save the file again as its real type, or pick another one",
-  [ASSET_UPLOAD_REFUSAL_CODES.notAnImage]: "Pick a PNG, JPEG, GIF or WebP image",
+  // The server's sentence for this code already lists the accepted formats, so the step does not.
+  [ASSET_UPLOAD_REFUSAL_CODES.notAnImage]: "Pick another file",
   [ASSET_UPLOAD_REFUSAL_CODES.wrongMedia]: "Pick a different file for this spot",
   [ASSET_UPLOAD_REFUSAL_CODES.tooLarge]: "Pick a smaller file",
 };

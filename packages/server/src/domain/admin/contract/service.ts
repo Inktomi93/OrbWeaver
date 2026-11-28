@@ -165,7 +165,8 @@ export interface AdminService {
   readonly linkSsoIdentity: (params: LinkSsoIdentityParams) => Promise<LinkSsoIdentityResult>;
   readonly listSessions: (params: ListSessionsParams) => Promise<ListSessionsResult>;
   readonly revokeSession: (params: RevokeSessionParams) => Promise<void>;
-  readonly revokeUserSessions: (params: RevokeUserSessionsParams) => Promise<void>;
+  /** Revokes every live session of the user; answers how many it ended. */
+  readonly revokeUserSessions: (params: RevokeUserSessionsParams) => Promise<{ readonly revoked: number }>;
   readonly embedCharacterCard: (params: EmbedCharacterCardParams) => Promise<void>;
   /** Owner-only: close the app and exit with the restart code. Refuses an unsupervised process and a second call. */
   readonly restart: (params: RestartParams) => Promise<void>;

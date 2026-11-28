@@ -383,7 +383,6 @@ export const OWNER_CSS_SLOTS = [
   "library-list-scroll",
   "library-row-cluster-spacer",
   "list-pane-action",
-  "list-pane-back",
   "list-pane-census",
   "list-pane-identity",
   "list-pane-title",

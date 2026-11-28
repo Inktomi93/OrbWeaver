@@ -16,6 +16,9 @@ export const SAVED_KEYS_EMPTY_DESCRIPTION = "A key is saved when you add a conne
 /** The connection editor's own name field, which renames the connection. */
 export const CONNECTION_NAME_FIELD_NAME = "Name";
 
+/** The label of the editor's field for the address of the user's own server. */
+export const CONNECTION_SERVER_URL_FIELD_NAME = "Server URL";
+
 /** The key field, in the add dialog and in the connection editor's Essential tier. */
 export const API_KEY_FIELD_NAME = "API key";
 

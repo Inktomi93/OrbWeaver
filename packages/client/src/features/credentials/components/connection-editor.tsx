@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
-import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, embedRefusalText } from "#lib";
+import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
 import { isClaudeSubscription } from "../lib/add-connection-form-model.ts";
@@ -42,7 +42,7 @@ import {
 import type { FactRow } from "../lib/connection-fact-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
-import { API_KEY_FIELD_NAME, CONNECTION_EDITOR_TIER_TITLES, CONNECTION_NAME_FIELD_NAME } from "../lib/credentials-names.ts";
+import { API_KEY_FIELD_NAME, CONNECTION_EDITOR_TIER_TITLES, CONNECTION_NAME_FIELD_NAME, CONNECTION_SERVER_URL_FIELD_NAME } from "../lib/credentials-names.ts";
 import { promptCacheChangedCount, showsPromptCache } from "../lib/prompt-cache-model.ts";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
 import { ConnectionAccount } from "./connection-account.tsx";
@@ -262,7 +262,8 @@ function AvailableConnectionEditorBody({
                 busy={busy}
                 description="Your own server. Nothing is sent anywhere else."
                 error={failure.fieldLine("baseUrl")}
-                label="Server URL"
+                clearedLine={clearedFieldLine("baseUrl")}
+                label={CONNECTION_SERVER_URL_FIELD_NAME}
                 onCommit={(next): void => patch({ baseUrl: next })}
                 resetKey={failure.refusedWrites}
                 value={connection.baseUrl}
@@ -285,6 +286,7 @@ function AvailableConnectionEditorBody({
               busy={busy}
               description="Auto-named from the provider and the model. Rename it if you keep several on one server."
               error={failure.fieldLine("label")}
+              clearedLine={clearedFieldLine("label")}
               label={CONNECTION_NAME_FIELD_NAME}
               onCommit={(next): void => patch({ label: next })}
               resetKey={failure.refusedWrites}

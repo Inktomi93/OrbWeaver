@@ -232,6 +232,11 @@ export const CHARACTER_ADDED_LABEL = "Added";
 /** The overview's row naming when the card was last edited; it shows only for a card edited after it was added. */
 export const CHARACTER_EDITED_LABEL = "Edited";
 
+/** The overview's group for what the distill pass wrote about the card, its row naming the sub-genres, and its row naming when and by which model. */
+export const CHARACTER_SUMMARY_KICKER = "Summary";
+export const CHARACTER_SUBGENRES_LABEL = "Sub-genres";
+export const CHARACTER_SUMMARIZED_LABEL = "Summarized";
+
 /** The overview's last-spoke reading when no thread exists: a time fact with no answer, not an empty slot. */
 export const CHARACTER_NEVER_SPOKE_TEXT = "Never";
 

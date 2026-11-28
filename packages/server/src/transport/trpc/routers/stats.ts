@@ -37,7 +37,9 @@ export const statsRouter = t.router({
   leaderboard: authedProcedure
     .output(leaderboardPageSchema)
     .input(statsLeaderboardInputSchema)
-    .query(({ ctx, input }) => ctx.services.stats.leaderboard(ctx.auth.userId, { sort: input?.sort, limit: input?.limit, search: input?.search })),
+    .query(({ ctx, input }) =>
+      ctx.services.stats.leaderboard(ctx.auth.userId, { sort: input?.sort, limit: input?.limit, search: input?.search, cursor: input?.cursor }),
+    ),
 
   // The window bounds are bucket-start instants, never calendar days: the viewer's day is decided on the
   // client, so the server takes no zone.

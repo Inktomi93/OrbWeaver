@@ -10,14 +10,14 @@ import { ListRow } from "@orb/ui/list-row";
 import { Text } from "@orb/ui/text";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { DestructiveAction, DismissDialog, MutedLine } from "#components";
 import { QueryInlineStates, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, timeLib } from "#lib";
 import { useRevokeSession, useRevokeUserSessions } from "../hooks/use-admin-mutations.ts";
 import type { AdminUserDialogProps } from "../lib/admin-model.ts";
 import { revokeSessionName } from "../lib/admin-model.ts";
-import { SESSION_REVOKE_VERB } from "../lib/user-admin-names.ts";
+import { SESSION_REVOKE_VERB, SESSIONS_REVOKE_ALL_VERB, sessionsEndedText } from "../lib/user-admin-names.ts";
 
 /** The sessions list + revoke affordances for one account. */
 export function AdminUserSessionsDialog(props: AdminUserDialogProps): ReactElement {
@@ -26,6 +26,7 @@ export function AdminUserSessionsDialog(props: AdminUserDialogProps): ReactEleme
   const sessions = useQuery(trpc.admin.listSessions.queryOptions({ userId: props.userId }));
   const revokeOne = useRevokeSession({ trpc, invalidation });
   const revokeAll = useRevokeUserSessions({ trpc, invalidation });
+  const [ended, setEnded] = useState<number | null>(null);
 
   const rows = sessions.data ?? [];
   const activeCount = rows.filter((s) => s.revokedAt === null).length;
@@ -49,19 +50,25 @@ export function AdminUserSessionsDialog(props: AdminUserDialogProps): ReactEleme
         </Text>
         <DestructiveAction
           confirm={{
-            confirmLabel: "Revoke all",
+            confirmLabel: SESSIONS_REVOKE_ALL_VERB,
             description: `Every live session for ${props.handle} is revoked: their next request from any device is signed out.`,
             title: "Revoke all sessions?",
           }}
           forceRender={true}
-          onConfirm={(): void => revokeAll.mutate({ userId: props.userId })}
+          onConfirm={(): void => revokeAll.mutate({ userId: props.userId }, { onSuccess: (result) => setEnded(result.revoked) })}
           trigger={
             <Button ref={revokeAllButton} tone="destructive" size="sm" disabled={activeCount === 0 || mutating}>
-              Revoke all
+              {SESSIONS_REVOKE_ALL_VERB}
             </Button>
           }
         />
       </Row>
+
+      {ended === null ? null : (
+        <Text voice="gloss" role="status">
+          {sessionsEndedText(ended)}
+        </Text>
+      )}
 
       <QueryInlineStates
         status={sessions}

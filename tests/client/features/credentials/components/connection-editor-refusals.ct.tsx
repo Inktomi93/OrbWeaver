@@ -14,7 +14,7 @@ import { ALERTS_REGION_NAME, routeTrpc, serveCorpusProcedures, trpcError } from 
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
-import { CONNECTION_NAME_FIELD_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_NAME_FIELD_NAME, CONNECTION_SERVER_URL_FIELD_NAME, MODEL_FIELD_NAME } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -30,6 +30,7 @@ const READS = [
   "connection.capabilities",
 ] as const;
 const LABEL = "Own vLLM box";
+const OWN_BOX_URL = "http://127.0.0.1:8000/v1";
 const RENAMED = "Renamed box";
 const SERVER_SENTENCE = "The server's own sentence.";
 // The refusals a connection write can meet on this surface, each by its wire code.
@@ -45,6 +46,14 @@ const WRITE_REFUSALS = [
   CONNECTION_OP_CODES.notFound,
 ] as const;
 
+// The editor's three refusal-bearing fields, by the label each wears.
+const EDITOR_FIELDS = { label: CONNECTION_NAME_FIELD_NAME, baseUrl: CONNECTION_SERVER_URL_FIELD_NAME, model: MODEL_FIELD_NAME } as const;
+
+/** The field of the open editor wearing this label: the box its own refusal line is drawn in. */
+function fieldRoot(page: Page, label: string): Locator {
+  return page.locator('[data-slot="field-root"]').filter({ has: page.getByText(label, { exact: true }) });
+}
+
 test.use({ viewport: { width: 900, height: 900 } });
 
 type MountFn = PlaywrightTestArgs["mount"];
@@ -53,7 +62,7 @@ type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
 async function seedOwnBox(root: Harness): Promise<Caller> {
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.create({ providerId: "vllm", credentialId: null, baseUrl: "http://127.0.0.1:8000/v1", model: "own-model", label: LABEL });
+  await caller.connection.create({ providerId: "vllm", credentialId: null, baseUrl: OWN_BOX_URL, model: "own-model", label: LABEL });
   return caller;
 }
 
@@ -77,21 +86,27 @@ for (const reason of WRITE_REFUSALS) {
 
     // The expected words and place come from the production reader of the same wire shape; a refused field quotes the
     // draft it dropped, and the refused rename is the only draft this case types.
-    const refusal = connectionFieldRefusalOf({ data: { code: "BAD_REQUEST", reason } });
+    // The editor's Server URL field exists only on a row holding its own server.
+    const refusal = connectionFieldRefusalOf({ data: { code: "BAD_REQUEST", reason } }, { ownServer: true });
     if (refusal === null) {
       throw new Error(`${reason} is a connection write refusal, so the editor reads it`);
     }
     const line = connectionEditorRefusalLine(refusal, refusal.target === "label" ? RENAMED : null);
+    const aboveTiers = page.locator('[data-slot="connection-editor-refusal"]');
     const holder = {
-      connection: page.locator('[data-slot="connection-editor-refusal"]'),
-      label: page.locator('[data-slot="field-root"]'),
-      baseUrl: page.locator('[data-slot="field-root"]'),
-      model: page.locator('[data-slot="field-root"]'),
-      provider: page.locator('[data-slot="connection-editor-refusal"]'),
-      api: page.locator('[data-slot="connection-editor-refusal"]'),
-      credential: page.locator('[data-slot="connection-editor-refusal"]'),
+      connection: aboveTiers,
+      label: fieldRoot(page, CONNECTION_NAME_FIELD_NAME),
+      baseUrl: fieldRoot(page, CONNECTION_SERVER_URL_FIELD_NAME),
+      model: fieldRoot(page, MODEL_FIELD_NAME),
+      provider: aboveTiers,
+      api: aboveTiers,
+      credential: aboveTiers,
     }[refusal.target];
     await expect(holder.getByText(line, { exact: true })).toBeVisible();
+    // On its own field and no other: the three fields each say it, or none does.
+    for (const [target, name] of Object.entries(EDITOR_FIELDS)) {
+      await expect(fieldRoot(page, name).getByText(line, { exact: true })).toHaveCount(target === refusal.target ? 1 : 0);
+    }
     // Said once: the toast never repeats a line the open editor shows.
     await expect(page.getByRole("region", { name: ALERTS_REGION_NAME }).getByText(line, { exact: true })).toHaveCount(0);
     // The server's own sentence is never what the person reads for a code the editor words itself.
@@ -132,3 +147,29 @@ test("a write that fails with no code is said on the editor's line, not in a toa
   await expect(holder.getByText("Couldn't save that connection.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: ALERTS_REGION_NAME }).getByRole("alert")).toHaveCount(0);
 });
+
+const CLEARED_FIELDS = [
+  { field: "name", label: CONNECTION_NAME_FIELD_NAME, saved: LABEL },
+  { field: "Server URL", label: CONNECTION_SERVER_URL_FIELD_NAME, saved: OWN_BOX_URL },
+] as const;
+
+for (const { field, label, saved } of CLEARED_FIELDS) {
+  test(`clearing the ${field} field writes nothing, restores the saved value and says it was kept`, async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+    const caller = await seedOwnBox(root);
+    const writes = await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "connection.update"]));
+    await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 900, appearance: appearanceSettingsSchema.parse({}) });
+    await page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL }).click();
+    const input = page.getByRole("textbox", { name: label, exact: true });
+    await input.fill("");
+    await input.blur();
+
+    const kept = fieldRoot(page, label).getByText(`A connection needs a ${field}. Kept the saved ${field}.`, { exact: true });
+    await expect(kept).toBeVisible();
+    await expect(input).toHaveValue(saved);
+    expect(writes.count("connection.update")).toBe(0);
+    // Typing again retires the line.
+    await input.fill(`${saved}x`);
+    await expect(kept).toHaveCount(0);
+  });
+}

@@ -86,7 +86,7 @@ portraitTest("a rule's image count, size and rendered negative reach the provide
     size: `${landscape.width}x${landscape.height}`,
     prompt: expect.stringContaining("crowds 2"),
   });
-  const pictures = await root.services.assets.listOwned({ principal, kind: "generated", limit: ASSET_LIST_LIMIT_MAX });
+  const pictures = await root.services.assets.listOwned({ principal, kinds: ["generated"], limit: ASSET_LIST_LIMIT_MAX });
   expect(pictures).toHaveLength(2);
   const post = (await readRoomCanon(root, principal, chat.id)).at(-1);
   for (const { assetId } of pictures) {

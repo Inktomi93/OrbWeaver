@@ -23,11 +23,13 @@ import {
   acceptsKey,
   CONNECTION_FORM_COPY,
   draftModelReason,
+  formHoldsRefusalTarget,
   keyStorageBlocks,
   listingKeyFor,
   listsInDialog,
   listsOnPick,
   needsBaseUrl,
+  refusalClauseOf,
   SAVED_KEY_UNAVAILABLE,
   sameFormValues,
   submitFailureSentence,
@@ -216,6 +218,20 @@ export function AddConnectionFormBody({
     return credential;
   };
 
+  // A refused Server URL says the case that applies once the provider is known: an own server needs one, a hosted provider takes none.
+  const refusalOf = (error: unknown, providerId: AddConnectionFormValues["providerId"]): ReturnType<typeof connectionFieldRefusalOf> => {
+    const refused = providerOf(providerId);
+    return connectionFieldRefusalOf(error, refused === undefined ? undefined : { ownServer: needsBaseUrl(refused) });
+  };
+
+  /** The footer's reason: a refusal the form says under its own control names only the reason, the step being there. */
+  const footerReasonOf = (error: unknown, providerId: AddConnectionFormValues["providerId"]): string => {
+    const refusal = refusalOf(error, providerId);
+    const refused = providerOf(providerId);
+    const onControl = refusal !== null && refused !== undefined && formHoldsRefusalTarget(refusal.target, refused);
+    return refusalClauseOf(refusal, onControl) ?? errorMessage(error);
+  };
+
   const save = async (values: AddConnectionFormValues): Promise<AddConnectionFormValues> => {
     const provider = providerOf(values.providerId);
     if (provider === undefined) {
@@ -240,7 +256,7 @@ export function AddConnectionFormBody({
       if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
         markUrlRefused(err);
       }
-      placeRefusal(connectionFieldRefusalOf(err));
+      placeRefusal(refusalOf(err, values.providerId));
       throw err;
     }
     // Recent holds models a connection was SAVED with, from the list; a pick alone never reorders the list.
@@ -334,7 +350,8 @@ export function AddConnectionFormBody({
                   ref={failureRef}
                   sentence={submitFailureSentence({
                     heldKeyLabel: held === null ? undefined : held.name,
-                    reason: connectionFieldRefusalOf(submitFailure.error)?.copy ?? errorMessage(submitFailure.error),
+                    // A refusal the form placed on its field is said there with its step; the footer names only what was refused.
+                    reason: footerReasonOf(submitFailure.error, submitFailure.values.providerId),
                   })}
                 />
               )

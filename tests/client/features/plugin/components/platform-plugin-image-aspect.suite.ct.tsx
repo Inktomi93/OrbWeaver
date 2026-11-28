@@ -117,7 +117,7 @@ for (const regime of REGIMES) {
         const caller = await root.internalCallerFor(root.ownerId);
         await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
         await caller.settings.updateUserSettingsSection({ section: "theme", patch: DEFAULT_USER_SETTINGS.theme });
-        const asset = (await caller.assets.listOwned({ kind: "gallery", limit: 1 }))[0];
+        const asset = (await caller.assets.listOwned({ kinds: ["gallery"], limit: 1 }))[0];
         if (asset === undefined) {
           throw new Error("The committed corpus has no owned gallery image");
         }

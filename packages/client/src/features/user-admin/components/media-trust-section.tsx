@@ -3,9 +3,8 @@
 // group; it is a self-owned settings-SECTION CONTRIBUTION at the `admin` anchor now (§10 Q2 merged the
 // system pane into admin).
 //
-// It reads `getAppSettingsWithOverrides` instead of the resolved-only `getAppSettings` the pane used, so
-// each row says whether it is an ACTIVE override or the deployment floor — the per-field honesty the pane
-// deferred to a footnote (§4: "the footnote dies"). The section's baseline is its OWN slice of the resolved
+// It reads `getAppSettingsWithOverrides`, so each row says whether it is an ACTIVE override or the
+// deployment floor. The section's baseline is its OWN slice of the resolved
 // config; its patch names only its OWN keys (S1), so a sibling admin section's save can't clobber it.
 //
 // Owned by user-admin: an APP-tier admin knob homes with the feature that owns the admin config surfaces

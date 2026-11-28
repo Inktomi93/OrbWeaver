@@ -23,7 +23,15 @@ import type { Clock } from "@orb/kit/time";
 import type { ImageAdapter } from "#infra/image";
 import type { Cas, VariantCache } from "#infra/storage";
 import type { BackfillParams, BackfillResult, FsckOptions, FsckResult, GcOptions, GcResult, RebuildOptions, RebuildResult } from "./maintenance.ts";
-import type { GalleryAddParams, GalleryListParams, GetMetadataParams, ListOwnedParams, RemoveFromGalleryParams, ResolveVariantParams } from "./params.ts";
+import type {
+  AdoptAsBackgroundParams,
+  GalleryAddParams,
+  GalleryListParams,
+  GetMetadataParams,
+  ListOwnedParams,
+  RemoveFromGalleryParams,
+  ResolveVariantParams,
+} from "./params.ts";
 import type { AssetMetadata } from "./results.ts";
 
 /** The DI bundle every assets verb closes over (wired at `service.ts`); explicit interface, not `ReturnType<>`. */
@@ -77,8 +85,11 @@ export interface AssetsService {
   readonly assetCasRefById: AssetCasRefByIdOp;
   /** Every image asset id; `ownerId` scopes to one owner, omitted/null = all owners. Un-principal sweep. */
   readonly listImageAssetIds: ListImageAssetIds;
-  /** Gallery v1: the caller's own assets, newest-first, keyset-paged; optional `kind` filter. */
+  /** Gallery v1: the caller's own assets, newest-first, keyset-paged; optional `kinds` filter. */
   readonly listOwned: (params: ListOwnedParams) => Promise<AssetListItem[]>;
+  /** Record that an owned asset is used as a background, and return the identity its library entry carries. Throws
+   *  AssetNotFoundError for a missing or foreign id, and AssetContentRejectedError for bytes no background renders. */
+  readonly adoptAsBackground: (params: AdoptAsBackgroundParams) => Promise<AssetBlobRef>;
   /** Gallery v2: curate an owned asset into the gallery (optionally as a character's subject). Idempotent
    *  on `(assetId, subjectCharacterId)`. */
   readonly addToGallery: (params: GalleryAddParams) => Promise<GalleryItemView>;

@@ -48,7 +48,7 @@ test("a torn published bundle is a not-found for the member it reaches, and the 
   const box = await openBox({ logLevel: WARN_LEVEL });
   const { root, principal } = box;
   const listPlugins = async (): Promise<readonly StoredRef[]> =>
-    await root.services.assets.listOwned({ principal, kind: "plugin", limit: ASSET_LIST_LIMIT_MAX });
+    await root.services.assets.listOwned({ principal, kinds: ["plugin"], limit: ASSET_LIST_LIMIT_MAX });
   const manifest = pluginManifestSchema.parse({
     id: "torn-witness",
     name: "Torn witness",

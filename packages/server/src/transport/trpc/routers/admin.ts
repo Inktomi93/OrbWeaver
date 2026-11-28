@@ -94,7 +94,7 @@ export const adminRouter = t.router({
     }),
 
   revokeUserSessions: adminProcedure
-    .output(z.void())
+    .output(z.strictObject({ revoked: z.number() }))
     .input(z.strictObject({ userId: brandedId("UserId") }))
     .mutation(({ ctx, input }) => ctx.services.admin.revokeUserSessions({ principal: ctx.auth, userId: input.userId })),
 

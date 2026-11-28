@@ -32,7 +32,7 @@ async function upload(root: NativeServerTestHarness, file: File): Promise<Respon
 
 async function ownedAvatars(root: NativeServerTestHarness): Promise<number> {
   const principal = await root.principalFor(root.ownerId);
-  return (await root.app.assets.listOwned({ principal, kind: AVATAR, limit: LIST_LIMIT })).length;
+  return (await root.app.assets.listOwned({ principal, kinds: [AVATAR], limit: LIST_LIMIT })).length;
 }
 
 test.for([

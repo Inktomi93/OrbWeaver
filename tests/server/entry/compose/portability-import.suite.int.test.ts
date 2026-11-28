@@ -280,7 +280,7 @@ test("a profile import stores each persona avatar under the type its bytes are, 
     }),
   );
   const personas = await app.services.persona.list({ principal: box.target });
-  const avatars = await app.services.assets.listOwned({ principal: box.target, kind: "avatar", limit: ASSET_LIST_LIMIT_MAX });
+  const avatars = await app.services.assets.listOwned({ principal: box.target, kinds: ["avatar"], limit: ASSET_LIST_LIMIT_MAX });
   const avatarType = (name: string): string | null => {
     const assetId = personas.find((persona) => persona.name === name)?.avatarAssetId;
     return avatars.find((asset) => asset.assetId === assetId)?.mime ?? null;

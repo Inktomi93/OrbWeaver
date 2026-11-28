@@ -26,7 +26,7 @@ export function createCreate(ctx: TagContext): TagService["createTag"] {
           id: ctx.newTagId(),
           ownerId,
           name,
-          source: input.source ?? null,
+          source: input.source ?? "manual",
           createdAt: ctx.now(),
         })
         .returning();

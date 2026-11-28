@@ -8,24 +8,14 @@ import { Row } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-interface HeaderStoryProps extends Pick<ListPaneHeaderView, "title" | "accent" | "count"> {
-  readonly withBack?: boolean;
+interface HeaderStoryProps extends Pick<ListPaneHeaderView, "title" | "count"> {
   readonly withAction?: boolean;
   /** Further actions after the first, each its own wide button, so a narrow band has more than it can seat inline. */
   readonly extraActions?: number;
   readonly width?: string;
 }
 
-export function ListPaneHeaderStory({
-  title,
-  accent,
-  count,
-  withBack = false,
-  withAction = false,
-  extraActions = 0,
-  width = "32rem",
-}: HeaderStoryProps): ReactElement {
-  const [backs, setBacks] = useState(0);
+export function ListPaneHeaderStory({ title, count, withAction = false, extraActions = 0, width = "32rem" }: HeaderStoryProps): ReactElement {
   const [actions, setActions] = useState(0);
   const bump = (): void => setActions((value) => value + 1);
   const action = (id: string, label: string): NonNullable<ListPaneHeaderView["actions"]>[number] => ({
@@ -35,9 +25,7 @@ export function ListPaneHeaderStory({
   });
   const view: ListPaneHeaderView = {
     title,
-    ...(accent === undefined ? {} : { accent }),
     ...(count === undefined ? {} : { count }),
-    ...(withBack ? { back: { label: "Back to all characters", onClick: (): void => setBacks((value) => value + 1) } } : {}),
     ...(withAction
       ? {
           actions: [
@@ -46,7 +34,7 @@ export function ListPaneHeaderStory({
           ],
         }
       : {}),
-    overlay: backs === 0 && actions === 0 ? null : <output>{`Back activated ${String(backs)}; action activated ${String(actions)}`}</output>,
+    overlay: actions === 0 ? null : <output>{`Action activated ${String(actions)}`}</output>,
   };
   return (
     <CtIsolation subject="ListPaneHeaderHost" isolates="The host renders the view it is given and reads no application data.">

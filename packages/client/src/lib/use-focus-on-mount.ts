@@ -32,11 +32,11 @@ const OVERLAY_FOCUS_SCOPE = '[role="dialog"], [role="alertdialog"], [role="menu"
 // A checkbox or a button is an `input` too: nothing is typed there, so arrival moves on from it.
 const TEXT_ENTRY =
   ':is(textarea, [contenteditable="true"], input:not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]))';
-// The LIST band's controls in tab order: the back chevron, then the pane's primary action. The band is a
+// The LIST band's controls in tab order: the pane's actions. The band is a
 // sibling region of the surface, so the surface finds it through the slots `ListPaneHeader` stamps.
 // An action that moved into the menu is inert, so the first VISIBLE control is the next action, or the menu trigger.
 const LIST_BAND_FIRST_CONTROL =
-  '[data-panel-side="list"] :is([data-slot="list-pane-back"], [data-slot="list-pane-action"] :is(button, a[href], input, select, textarea)):not(:disabled):not([inert] *):not([data-overflowed] *)';
+  '[data-panel-side="list"] [data-slot="list-pane-action"] :is(button, a[href], input, select, textarea):not(:disabled):not([inert] *):not([data-overflowed] *)';
 const browserDocument = (globalThis as { document?: MinimalDocument }).document;
 
 // The field the reader's last press came from: Enter in it, or a click on a hit that left focus in it. Arrival cannot see the

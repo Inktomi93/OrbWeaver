@@ -201,7 +201,7 @@ export async function storeBlob(db: Db, cas: Cas, input: StoreBlobInput): Promis
 
 interface ListOwnedInput {
   readonly ownerId: UserId;
-  readonly kind: AssetKind | undefined;
+  readonly kinds: readonly AssetKind[] | undefined;
   readonly limit: number;
   readonly galleryCandidatesFor: CharacterId | undefined;
   readonly cursor: OwnedAssetCursor | undefined;
@@ -236,7 +236,7 @@ export async function listOwnedAssetRows(db: Db, input: ListOwnedInput): Promise
       animated: assets.animated,
     })
     .from(assets)
-    .where(and(eq(assets.ownerId, input.ownerId), input.kind !== undefined ? assetUsedAs(db, [input.kind]) : undefined, galleryCandidate, keyset))
+    .where(and(eq(assets.ownerId, input.ownerId), input.kinds !== undefined ? assetUsedAs(db, input.kinds) : undefined, galleryCandidate, keyset))
     .orderBy(desc(assets.uploadedAt), desc(assets.id))
     .limit(input.limit);
   const kinds = await loadAssetKinds(
