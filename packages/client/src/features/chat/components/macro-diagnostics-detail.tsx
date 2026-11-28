@@ -10,6 +10,9 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { CHARACTER_FACET_LABELS, MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroDiagnosticLabel, macroDiagnosticLine } from "#lib";
 
+// The text a diagnostic came from is not on screen here, so a bare reason leaves "where?" unanswered; the field's own list names the line only for a multi-line text it can see.
+const SHOWS_LINE = true;
+
 /** `undefined` ⇒ the assembly flagged nothing, and the section is omitted. */
 export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: readonly AssembleMacroDiagnostic[] | undefined }): ReactElement | null {
   if (diagnostics === undefined || diagnostics.length === 0) {
@@ -35,7 +38,7 @@ export function MacroDiagnosticsDetail({ diagnostics }: { readonly diagnostics: 
                 {macroDiagnosticLabel(diagnostic)}
               </Badge>
             </Row>
-            <Text voice="gloss">{`${MACRO_SEVERITY_WORDS[diagnostic.severity]}: ${macroDiagnosticLine({ ...diagnostic, line: diagnostic.span.line }, diagnostic.span.line > 1)}`}</Text>
+            <Text voice="gloss">{`${MACRO_SEVERITY_WORDS[diagnostic.severity]}: ${macroDiagnosticLine({ ...diagnostic, line: diagnostic.span.line }, SHOWS_LINE)}`}</Text>
           </Stack>
         ))}
       </Stack>

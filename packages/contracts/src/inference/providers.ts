@@ -49,6 +49,18 @@ export const ADMIN_PROVIDER_LABEL_MARKER = "added by an admin";
  *  connections name the server) says an admin added it. A plugin or admin row labelled "Anthropic" then never reads as
  *  the built-in row of that name, which matters because a key typed under it goes to that row's server. */
 export function providerDisplayLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">): string {
+  return qualifiedLabel(provider, ADMIN_PROVIDER_LABEL_MARKER);
+}
+
+/** The provider's part of a minted connection name. It is {@link providerDisplayLabel} without the admin marker: an admin row's
+ *  connections name their own server, so "added by an admin" would travel into every connection's stored name, where it says
+ *  nothing about that connection. */
+export function providerConnectionName(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">): string {
+  return qualifiedLabel(provider, null);
+}
+
+/** `noServer` is what follows the label of an admin row with no fixed base URL; `null` follows it with nothing. */
+function qualifiedLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">, noServer: string | null): string {
   const plugin = pluginNameOfProviderId(provider.id);
   if (plugin !== undefined) {
     return `${provider.label} · plugin ${plugin}`;
@@ -57,7 +69,8 @@ export function providerDisplayLabel(provider: Pick<ProviderDef, "id" | "label" 
     return provider.label;
   }
   const host = provider.baseUrl === undefined ? undefined : URL.parse(provider.baseUrl)?.host;
-  return `${provider.label} · ${host ?? ADMIN_PROVIDER_LABEL_MARKER}`;
+  const qualifier = host ?? noServer;
+  return qualifier === null ? provider.label : `${provider.label} · ${qualifier}`;
 }
 
 /** The placeholder Server URL for a built-in endpoint row; `undefined` for any other row. */

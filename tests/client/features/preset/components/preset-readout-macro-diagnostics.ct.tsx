@@ -1,7 +1,7 @@
 // @subject packages/client/src/features/preset/components/readout/actions-readout.tsx
 // The Actions readout's Resolved section reads the same macro diagnostics as the template field beside it: a template with an
-// unknown macro and an `{{expr}}` that does not parse is never told it "resolves", each flagged chip carries its severity, and
-// the flagged lines are the field's own. A template with nothing to flag keeps its kind's sentence.
+// unknown macro and an `{{expr}}` that does not parse is never told it "resolves", and each flagged entry names its macro and
+// carries its severity word. A template with nothing to flag keeps its kind's sentence.
 
 import { TEMPLATE_DEFS } from "@orb/contracts/preset";
 import { isPresetProseSlotId, PROSE_SLOTS } from "@orb/contracts/prose";
@@ -31,7 +31,10 @@ if (proseDef === undefined || !isPresetProseSlotId(proseDef.id)) {
 }
 const SLOT = proseDef.id;
 
-test("a prose template with an unknown macro and a broken expression is not told it resolves, and says what the field says", async ({ mount, page }) => {
+test("a prose template with an unknown macro and a broken expression is not told it resolves, and lists each flag with its severity", async ({
+  mount,
+  page,
+}) => {
   await using root = await createCorpusHarness();
   const host = await root.internalCallerFor(root.ownerId);
   const preset = await host.preset.create({

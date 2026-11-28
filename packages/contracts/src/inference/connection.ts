@@ -17,7 +17,7 @@ import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { ProviderDef } from "./provider-schema.ts";
-import { providerDisplayLabel } from "./providers.ts";
+import { providerConnectionName } from "./providers.ts";
 import { routableTaskSchema } from "./tasks.ts";
 
 /** A custom endpoint's REQUEST/RESPONSE transforms — a CLOSED object (four fields), one owner, never queried
@@ -75,7 +75,7 @@ export function mintConnectionLabel(
   explicit: string | undefined,
 ): string {
   const typed = explicit?.trim() ?? "";
-  return nextFreeLabel(typed === "" ? `${providerDisplayLabel(provider)}${CONNECTION_LABEL_SEPARATOR}${model}` : typed, taken);
+  return nextFreeLabel(typed === "" ? `${providerConnectionName(provider)}${CONNECTION_LABEL_SEPARATOR}${model}` : typed, taken);
 }
 
 export const userConnectionSchema = z

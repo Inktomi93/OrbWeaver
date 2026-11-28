@@ -12,7 +12,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { CHAT_PREVIEW_DIAGNOSTICS_LABEL } from "#client/features/chat/lib/chat-surface-names.ts";
 import { CHARACTER_FACET_LABELS } from "#client/lib/character-facet-labels.ts";
-import { MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroDiagnosticLabel } from "#client/lib/macro-diagnostic-names.ts";
+import { MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroDiagnosticLabel, macroLineWords } from "#client/lib/macro-diagnostic-names.ts";
 import type { AssemblyPreviewTabStory } from "./_assembly-preview-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_assembly-preview-stories/AssemblyPreviewTabStory";
@@ -55,6 +55,8 @@ test("the diagnostics name the card and the refusal code of an expression that s
   await expect(rows.getByText(macroDiagnosticLabel({ code: "expr-error", refusal: CEL_COST_EXCEEDED }), { exact: true })).toBeVisible();
   await expect(rows).not.toContainText(CEL_COST_EXCEEDED);
   await expect(rows).toContainText(MACRO_SEVERITY_WORDS.error);
+  // The description is one line and its text is not on screen, so the row still says which line the macro is on.
+  await expect(rows).toContainText(macroLineWords(1));
   await expect(rows).toHaveAttribute("data-severity", "error");
 });
 

@@ -32,11 +32,15 @@ const ARG_COMMANDS = [
   { command: "flip", field: "swap", type: "boolean", role: "switch" },
 ] as const;
 const ENUM_VALUES = ["red", "blue"];
+// A command whose one argument is required, so submitting the form empty is refused by the form itself.
+const REQUIRED_COMMAND = "name_it";
+const REQUIRED_FIELD = "title";
 const DIALOG_COMMAND = "open_ledger";
 const DIALOG_TITLE = "Ledger";
 const DIALOG_TEXT = "The ledger balances.";
 const SOURCE = `const host = orb.host(1);
 ${ARG_COMMANDS.map(({ command, field, type }) => `host.ui.registerCommand({ name: "${command}", describe: "Run ${command}", args: [{ name: "${field}", type: "${type}", describe: "The ${field}"${type === "enum" ? `, enumValues: ${JSON.stringify(ENUM_VALUES)}` : ""} }], onRun: async () => {} });`).join("\n")}
+host.ui.registerCommand({ name: "${REQUIRED_COMMAND}", describe: "Run ${REQUIRED_COMMAND}", args: [{ name: "${REQUIRED_FIELD}", type: "string", required: true, describe: "The ${REQUIRED_FIELD}" }], onRun: async () => {} });
 host.ui.registerCommand({ name: "${DIALOG_COMMAND}", describe: "Open the ledger", onRun: async () => { await host.ui.openDialog("ledger_dialog"); } });
 host.ui.register({ id: "ledger_page", anchor: "page", title: "Ledger page", tier: "static", spec: { kind: "text", value: "The ledger page." } });
 host.ui.register({ id: "ledger_dialog", anchor: "dialog", title: "${DIALOG_TITLE}", tier: "static", spec: { kind: "text", value: "${DIALOG_TEXT}" } });`;
@@ -150,6 +154,35 @@ test("the argument form tabs from its field to Cancel and then the named run, Es
   await input.fill("Harbour");
   await input.press("Enter");
   await expect(dialog).toHaveCount(0);
+});
+
+test("submitting the argument form empty again brings its repeated failure back into view", async ({ corpus, mount, page }) => {
+  // The failure line reveals itself by scrolling into view when it mounts; a repeat that only kept the old line would scroll nothing.
+  await page.addInitScript(() => {
+    Object.assign(globalThis, { failureReveals: 0 });
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function reveal(this: Element, ...args: Parameters<Element["scrollIntoView"]>): void {
+      if (this.matches('[data-slot="dialog-failure"]')) {
+        Object.assign(globalThis, { failureReveals: Number(Reflect.get(globalThis, "failureReveals")) + 1 });
+      }
+      scrollIntoView.apply(this, args);
+    };
+  });
+  await using root = await createCorpusHarness(undefined, { pluginSpawn: spawn });
+  await seedShellState(page, { activeSection: "chats" });
+  await openRoomWithGuest(page, root, corpus, (chatId) => mount<typeof PluginRoomShellStory>(STORY, { chatId }));
+  await pickFromPalette(page, REQUIRED_COMMAND);
+  const dialog = page.getByRole("dialog", { name: PLUGIN_COMMAND_ARGS_TITLE, exact: true });
+  const submit = dialog.getByRole("button", { name: pluginCommandActionLabel(REQUIRED_COMMAND), exact: true });
+  const revealed = (): Promise<number> => page.evaluate(() => Number(Reflect.get(globalThis, "failureReveals")));
+
+  await submit.click();
+  await expect(dialog.locator('[data-slot="dialog-failure"]')).toHaveCount(1);
+  const first = await revealed();
+  expect(first).toBeGreaterThan(0);
+  await submit.click();
+  await expect.poll(revealed).toBeGreaterThan(first);
+  await expect(dialog.locator('[data-slot="dialog-failure"]')).toHaveCount(1);
 });
 
 test("a command whose run opens a plugin dialog lands focus on that dialog's body", async ({ corpus, mount, page }) => {
