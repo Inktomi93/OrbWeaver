@@ -1,7 +1,7 @@
 // The names the library import section prints. A zero-import leaf, so a spec's node side reads them without loading the
 // component graph.
 
-import type { ImportReuse, ProfileZipRefusal } from "@orb/contracts/import";
+import type { ImportFieldNote, ImportReuse, ProfileZipRefusal } from "@orb/contracts/import";
 
 /** The folder picker's visible trigger. */
 export const IMPORT_FOLDER_NAME = "Import a folder…";
@@ -93,7 +93,7 @@ export function importPreviewScriptEntry(name: string, verdict: string): string 
 }
 
 /** A preset's names-panel line for the fields the run does not keep, each with why. */
-export function importPreviewPresetLeftOutLine(preset: string, fields: readonly { readonly field: string; readonly reason: string }[]): string {
+export function importPreviewPresetLeftOutLine(preset: string, fields: readonly ImportFieldNote[]): string {
   return `${preset}, left out: ${fields.map(({ field, reason }) => `${field} (${reason})`).join("; ")}`;
 }
 
