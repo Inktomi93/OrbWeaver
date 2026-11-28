@@ -237,7 +237,8 @@ export function createActivate(
 
     const { instance } = outcome;
     // One guest call. A rejection that is not the host's own refusal is logged here, once, and rethrown. A caller
-    // that gave up on the call at its deadline already logged the overrun.
+    // that gave up on the call at its deadline already logged the overrun, and the host ends a call its caller gave up
+    // on, so its rejection says only that.
     const callGuest = async (
       ...[handler, argsJson, invocationScope, signal, phase, cascadeDepth]: [
         ...Parameters<PluginInvokeHandler>,
@@ -248,7 +249,7 @@ export function createActivate(
       try {
         return await ctx.host.invoke(instance, handler, argsJson, invocationScope, signal, phase, cascadeDepth);
       } catch (err) {
-        if (!isHostAdmissionRefusal(err) && signal.reason !== DEADLINE_ABORT_REASON) {
+        if (!(isHostAdmissionRefusal(err) || signal.aborted)) {
           ctx.host.logFailure(instance, pluginFailureLine(slug, invokeFailureKind(err), errorMessage(err)));
         }
         throw err;
@@ -265,10 +266,11 @@ export function createActivate(
           await crashPolicy.recordCleanRun(input.pluginId);
           return result;
         } catch (err) {
-          if (isHostAdmissionRefusal(err)) {
+          // A call its caller gave up on at a deadline still counts. One its caller stopped for any other reason, a
+          // stopped turn or a closed request, is not the plugin's fault, so it is no strike.
+          if (isHostAdmissionRefusal(err) || (signal.aborted && signal.reason !== DEADLINE_ABORT_REASON)) {
             throw err;
           }
-          // A call its caller gave up on at a deadline still counts.
           await crashPolicy.recordCrash({ pluginId: input.pluginId, recipientUserId: input.caller.userId, error: errorMessage(err) });
           throw err;
         }

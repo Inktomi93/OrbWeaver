@@ -111,7 +111,9 @@ export interface ProcessPluginHost extends AsyncDisposable {
   /** `phase` `display` runs a query's call: its bridge admits reads only, and it leaves an owed strike for the next
    *  write-path call to pay. `cascadeDepth` is how many cascade levels deep the call runs; only a delivery a plugin's
    *  own command caused passes one, and every other call runs at 0. `scope.automationDepth` is the rule-cascade depth
-   *  the app holds every child write the call causes to, plus one. */
+   *  the app holds every child write the call causes to, plus one. `signal` is the caller giving up: while the call
+   *  waits for a runtime it withdraws the request, and once the call is sent the runtime's Worker ends that invocation,
+   *  so a call queued behind it on the same plugin runs at once. */
   readonly invoke: (
     instance: PluginInstance,
     handler: PluginHandlerRef,

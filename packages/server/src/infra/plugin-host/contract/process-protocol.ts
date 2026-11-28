@@ -110,6 +110,8 @@ export type ParentBrokerMessage =
   | { readonly kind: "bridge-cancel"; readonly id: string }
   /** The parent's backstop for this command ran out: if the broker still holds it, it ends the runtime's Worker as stuck. */
   | { readonly kind: "end-runtime"; readonly runtimeId: string; readonly commandId: string }
+  /** The command's caller stopped waiting for it: if the broker still holds it, its Worker ends that invocation alone. */
+  | { readonly kind: "cancel-command"; readonly runtimeId: string; readonly commandId: string }
   /** The parent forgot this runtime, on its last frame: every frame charged to the runtime's share has crossed (D348). */
   | { readonly kind: "runtime-forgotten"; readonly runtimeId: string };
 
@@ -134,7 +136,8 @@ export type BrokerParentMessage =
 export type BrokerWorkerMessage =
   | { readonly kind: "command"; readonly id: string; readonly operation: PluginCommandOperation; readonly authorityId: string; readonly value?: unknown }
   | ({ readonly kind: "bridge-result"; readonly id: string } & RpcResult)
-  | { readonly kind: "bridge-cancel"; readonly id: string };
+  | { readonly kind: "bridge-cancel"; readonly id: string }
+  | { readonly kind: "cancel-command"; readonly id: string };
 
 export type WorkerBrokerMessage =
   | { readonly kind: "ready" }

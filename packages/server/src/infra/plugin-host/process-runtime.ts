@@ -214,7 +214,13 @@ interface AuthorityCommand {
   readonly cascadeDepth: BridgeAuthority["cascadeDepth"];
   readonly automationDepth: BridgeAuthority["automationDepth"];
   readonly value?: unknown;
+  /** The caller giving up on an invoke: the broker's Worker ends that invocation alone. */
+  readonly cancel: AbortSignal;
 }
+
+// Activation, a snippet and a dispose have no caller that can give up mid-command: the lifecycle lane stops an
+// activation by disposing it, a snippet's own wall bounds it, and a dispose must finish. Their cancel never fires.
+const LIFECYCLE_CANCEL = new AbortController().signal;
 
 type NewBindingInput = BindingLifetime & {
   readonly owner: UserId;
@@ -235,6 +241,7 @@ interface LeasedInvokeInput {
   readonly scope: PluginInvocationScope;
   readonly phase: PluginInvokePhase;
   readonly cascadeDepth: number;
+  readonly cancel: AbortSignal;
 }
 
 function releaseBinding(binding: Binding): void {
@@ -609,8 +616,9 @@ class BrokerClient {
     readonly value?: unknown;
     readonly onConnected?: () => void;
     readonly onRefusal?: PendingCommand["onRefusal"];
+    readonly cancel: AbortSignal;
   }): Promise<unknown> {
-    const { operation, runtimeId, authorityId, value, onConnected, onRefusal } = input;
+    const { operation, runtimeId, authorityId, value, onConnected, onRefusal, cancel } = input;
     await this.ensureConnected();
     onConnected?.();
     const generation = this.generation;
@@ -627,7 +635,7 @@ class BrokerClient {
       authorityId,
       value,
     });
-    return await new Promise((resolve, reject) => {
+    const answered = new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, runtimeId, operation, onRefusal, cancelBackstop: () => undefined });
       const outstanding = this.outstanding.get(runtimeId);
       if (outstanding === undefined) {
@@ -664,6 +672,34 @@ class BrokerClient {
         this.stopConnection(error instanceof Error ? error : unavailableError());
       }
     });
+    // The command still answers when its invocation ends, so the runtime's queue and backstop stay truthful.
+    const onCancel = (): void => this.cancelCommand(id);
+    if (cancel.aborted) {
+      onCancel();
+    } else {
+      cancel.addEventListener("abort", onCancel, { once: true });
+    }
+    try {
+      return await answered;
+    } finally {
+      cancel.removeEventListener("abort", onCancel);
+    }
+  }
+
+  // The caller stopped waiting for this command: the broker ends its invocation if its Worker still holds it.
+  private cancelCommand(id: string): void {
+    const pending = this.pending.get(id);
+    const sender = this.sender;
+    const generation = this.generation;
+    if (pending === undefined || sender === undefined || generation === undefined) {
+      return;
+    }
+    try {
+      sender.send({ kind: "frame", generation, frame: serializeMessage({ kind: "cancel-command", runtimeId: pending.runtimeId, commandId: id }) });
+      // a channel that cannot carry this frame cannot carry any: stopConnection ends it, as every other send failure does. Ends if the channel gains another failure owner.
+    } catch (error) {
+      this.stopConnection(error instanceof Error ? error : unavailableError());
+    }
   }
 
   // A runtime runs its commands one at a time, so only its oldest outstanding command is timed, from when it became the
@@ -1498,7 +1534,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
   // `seen` receives the host refusal recorded for this command's calls, for a caller whose command can end without a
   // rejection, such as a rebuild whose main.js failed.
   const commandWithAuthority = async (
-    { binding, operation, phase, chat, cascadeDepth, automationDepth, value }: AuthorityCommand,
+    { binding, operation, phase, chat, cascadeDepth, automationDepth, value, cancel }: AuthorityCommand,
     seen?: SeenRefusal,
   ): Promise<unknown> => {
     const runtimeId = binding.runtimeId;
@@ -1522,6 +1558,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
           binding.dispatched = true;
         },
         onRefusal: (refusal): void => recordHostRefusal(binding, authorityId, new PluginHostUnavailableError(refusal.message)),
+        cancel,
       });
     } catch (error) {
       // A command that fails after the host refused one of its calls fails as that refusal, whatever the guest threw, a
@@ -1552,7 +1589,15 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     }
     const done = (async (): Promise<void> => {
       try {
-        await commandWithAuthority({ binding, operation: "dispose", phase: "lifecycle", chat: null, cascadeDepth: 0, automationDepth: 0 });
+        await commandWithAuthority({
+          binding,
+          operation: "dispose",
+          phase: "lifecycle",
+          chat: null,
+          cascadeDepth: 0,
+          automationDepth: 0,
+          cancel: LIFECYCLE_CANCEL,
+        });
       } finally {
         bindings.delete(runtimeId);
         if (binding.runtimeId === runtimeId) {
@@ -1604,7 +1649,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     try {
       return parseCreateOutcome(
         await commandWithAuthority(
-          { binding, operation: "create", phase, chat: serializable.chat, cascadeDepth: 0, automationDepth: 0, value: serializable },
+          { binding, operation: "create", phase, chat: serializable.chat, cascadeDepth: 0, automationDepth: 0, value: serializable, cancel: LIFECYCLE_CANCEL },
           seen,
         ),
         binding.grants,
@@ -1722,7 +1767,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     lease.release();
   };
 
-  const invokeWithLease = async ({ binding, lease, handler, argsJson, scope, phase, cascadeDepth }: LeasedInvokeInput, generation: number): Promise<string> => {
+  const invokeWithLease = async (
+    { binding, lease, handler, argsJson, scope, phase, cascadeDepth, cancel }: LeasedInvokeInput,
+    generation: number,
+  ): Promise<string> => {
     let builderId: string | undefined;
     try {
       requireLifecycle(binding, generation);
@@ -1745,6 +1793,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
         cascadeDepth,
         automationDepth: scope.automationDepth,
         value: { handler, argsJson: boundArgs.wireArgs, chat: scope.chat, cascadeDepth, automationDepth: scope.automationDepth },
+        cancel,
       });
       if (typeof result !== "string") {
         throw new Error("plugin broker: malformed invoke response");
@@ -1851,7 +1900,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       }
       const generation = binding.lifecycleGeneration;
       const lease = await pool.acquire(binding, { signal });
-      return await invokeWithLease({ binding, lease, handler, argsJson, scope, phase, cascadeDepth }, generation);
+      return await invokeWithLease({ binding, lease, handler, argsJson, scope, phase, cascadeDepth, cancel: signal }, generation);
     },
     runSnippet: async (input): Promise<SnippetResult> => {
       const releaseAdmission = acquireSnippetAdmission();
@@ -1881,6 +1930,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
               // A snippet is a human-run one-shot, a cascade root.
               automationDepth: 0,
               value: { code: input.code, grants: input.grants, chat: input.chat },
+              cancel: LIFECYCLE_CANCEL,
             }),
           );
         } catch (error) {

@@ -61,6 +61,9 @@ type GuestProduce = () => ReturnType<QuickJSContext["evalCode"]> | { readonly re
 /** The settlement-race sentinel — a unique symbol so a guest value can never impersonate the deadline arm. */
 const ENDED = Symbol("plugin-invocation-ended");
 
+/** The cancel-race sentinel: the invocation's caller stopped waiting before the guest settled. */
+const CANCELLED = Symbol("plugin-invocation-cancelled");
+
 /** The contained outcome every call into an instance whose realm was torn down by an ENDED invocation gets. */
 function endedInstanceOutcome(): EvalOutcome {
   return {
@@ -114,11 +117,18 @@ function extractGuestLine(dumped: object): number | undefined {
 }
 
 /** The result of one guest invocation — errors-as-data, logs drained, no live handles escape. `ended` marks an
- *  invocation the host ended, at its settlement wall or at its CPU window; only host code sets it, since a guest names
- *  its own errors. */
+ *  invocation the host ended, at its settlement wall or at its CPU window, and `cancelled` one its caller stopped waiting
+ *  for; only host code sets either, since a guest names its own errors. */
 export type EvalOutcome =
   | { readonly ok: true; readonly value: string; readonly error?: never; readonly logs: readonly string[] }
-  | { readonly ok: false; readonly error: GuestError; readonly value?: never; readonly logs: readonly string[]; readonly ended?: true };
+  | {
+      readonly ok: false;
+      readonly error: GuestError;
+      readonly value?: never;
+      readonly logs: readonly string[];
+      readonly ended?: true;
+      readonly cancelled?: true;
+    };
 
 /** What a guest error or result reads as when the realm cannot serialize it (a string too large to escape) or the read
  *  refuses it (a value past the depth or node guard). */
@@ -471,15 +481,33 @@ export class Sandbox implements Disposable {
   /** Race a guest settlement against the invocation's REAL-TIME settlement deadline. The interrupt handler
    *  bounds guest BYTECODE; this bounds the INVOCATION — the two are not the same bound, and only this one can
    *  end a guest that has stopped executing (a never-settling promise, a fire-and-forget await). The timer is
-   *  `unref`'d (it must never hold the process open) and cleared on the settle arm. */
-  private raceSettlement(native: Promise<VmCallResult<QuickJSHandle>>): Promise<VmCallResult<QuickJSHandle> | typeof ENDED> {
+   *  `unref`'d (it must never hold the process open) and cleared on the settle arm. A caller's `cancel` ends the
+   *  invocation the same way, sooner. */
+  private raceSettlement(
+    native: Promise<VmCallResult<QuickJSHandle>>,
+    cancel: AbortSignal,
+  ): Promise<VmCallResult<QuickJSHandle> | typeof ENDED | typeof CANCELLED> {
     const wallMs = settlementWallMs(this.limits);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const wall = new Promise<typeof ENDED>((resolve) => {
       timer = setTimeout(() => resolve(ENDED), wallMs);
       timer.unref();
     });
-    return Promise.race([native, wall]).finally(() => clearTimeout(timer));
+    let onCancel: (() => void) | undefined;
+    const cancelled = new Promise<typeof CANCELLED>((resolve) => {
+      onCancel = (): void => resolve(CANCELLED);
+      if (cancel.aborted) {
+        onCancel();
+      } else {
+        cancel.addEventListener("abort", onCancel, { once: true });
+      }
+    });
+    return Promise.race([native, wall, cancelled]).finally(() => {
+      clearTimeout(timer);
+      if (onCancel !== undefined) {
+        cancel.removeEventListener("abort", onCancel);
+      }
+    });
   }
 
   /** End a HUNG invocation (`PluginInvocationEnded`, 03 §3): free the guest promise handle, drop the
@@ -504,17 +532,35 @@ export class Sandbox implements Disposable {
    *  CONTEXT the review measured is the snippet path's, and there the caller's `using` frees it the moment this
    *  outcome returns. The rejection also reaches `recordCrash`, so a repeat hanger auto-disables at 3 strikes. */
   private endInvocation(handle: QuickJSHandle): EvalOutcome {
-    const logs = this.log.drain();
     const wallMs = settlementWallMs(this.limits);
-    this.drop(handle);
-    this.abortHostOperations();
-    this.drainPending();
     return {
       ok: false,
       error: { name: PLUGIN_INVOCATION_ENDED, message: `plugin host: invocation ended — it did not settle within its ${wallMs}ms wall` },
-      logs,
+      logs: this.abandonInvocation(handle),
       ended: true,
     };
+  }
+
+  /** End an invocation its caller stopped waiting for, by the same three steps as {@link Sandbox.endInvocation}, so the
+   *  guest is left exactly as the wall leaves it and the next invocation on this context finds nothing of this one's
+   *  scope. It carries no ended mark: the guest did not run past a bound, and its caller judges the cancel. */
+  private cancelInvocation(handle: QuickJSHandle): EvalOutcome {
+    return {
+      ok: false,
+      error: { name: "Error", message: "plugin host: invocation cancelled by its caller" },
+      logs: this.abandonInvocation(handle),
+      cancelled: true,
+    };
+  }
+
+  // Free the guest promise handle, signal the cooperative host operations and dispose the unsettled deferreds; the
+  // invocation's own log lines are its outcome's.
+  private abandonInvocation(handle: QuickJSHandle): readonly string[] {
+    const logs = this.log.drain();
+    this.drop(handle);
+    this.abortHostOperations();
+    this.drainPending();
+    return logs;
   }
 
   /** Dispose every host-call deferred still UNSETTLED and forget them. Shared by the ended-invocation path and
@@ -589,7 +635,7 @@ export class Sandbox implements Disposable {
   /** Drive one guest computation (an eval or a resident-handler call) under the per-invocation budget: pump the
    *  promise bridge to settlement, project the result to a string, contain any throw/deadline/OOM as `ok:false`.
    *  Shared by `evalGuest` + `invokeHandler`. */
-  private async runToSettlement(produce: GuestProduce): Promise<EvalOutcome> {
+  private async runToSettlement(produce: GuestProduce, cancel: AbortSignal): Promise<EvalOutcome> {
     if (!this.ctx.alive) {
       // A prior invocation hit its settlement wall and took the realm with it (see `endInvocation`). Report the
       // same contained failure rather than touching a dead context — the caller's FIFO advances, the crash
@@ -620,7 +666,7 @@ export class Sandbox implements Disposable {
     let outcome: EvalOutcome;
     let interrupted: boolean;
     try {
-      outcome = await this.runInvocation(produce);
+      outcome = await this.runInvocation(produce, cancel);
     } finally {
       // Unguarded on purpose — this touches no runtime, only the guard's own state, so a dead context is harmless.
       interrupted = closeInvocation();
@@ -637,15 +683,18 @@ export class Sandbox implements Disposable {
 
   // One invocation inside its open CPU account: the synchronous run, the race against its settlement wall, and the read
   // of what it settled to.
-  private async runInvocation(produce: GuestProduce): Promise<EvalOutcome> {
+  private async runInvocation(produce: GuestProduce, cancel: AbortSignal): Promise<EvalOutcome> {
     const started = this.startGuest(produce);
     if ("outcome" in started) {
       return started.outcome;
     }
     const { handle, native } = started;
-    const settled = await this.raceSettlement(native);
+    const settled = await this.raceSettlement(native, cancel);
     if (settled === ENDED) {
       return this.endInvocation(handle);
+    }
+    if (settled === CANCELLED) {
+      return this.cancelInvocation(handle);
     }
     // Reading the settled value can run its getters and proxy traps: guest code, so a span on the same account.
     const closeSpan = openCpuWindow(this.ctx);
@@ -701,7 +750,9 @@ export class Sandbox implements Disposable {
   /** Run guest source under the per-invocation budget (activation `main.js` / a snippet). Deadline / OOM / throw
    *  all return `ok:false` with `error` — the host PROCESS is never fatal on guest behavior. */
   async evalGuest(code: string): Promise<EvalOutcome> {
-    return await this.runToSettlement(() => this.ctx.evalCode(code, "plugin-guest.js"));
+    // Activation and a snippet have no caller that can give up mid-run: the lifecycle lane stops an activation by
+    // disposing it, and a snippet's own wall bounds it. Only the settlement wall and the CPU window end either.
+    return await this.runToSettlement(() => this.ctx.evalCode(code, "plugin-guest.js"), new AbortController().signal);
   }
 
   /** Invoke a resident guest handler (a collected tool/transform/event callback) with JSON-encoded args, under
@@ -710,7 +761,7 @@ export class Sandbox implements Disposable {
    *  `PLUGIN_INVOKE_ARGS_MAX_BYTES` at THIS guest-inbound seam — a TF-1 event fact has no content cap, so an
    *  oversized delivery fails CONTAINED before it ever reaches the guest heap (the domain field-caps the fact
    *  content separately; this is the coarse whole-payload DoS backstop). */
-  async invokeHandler(ref: PluginHandlerRef, argsJson: string): Promise<EvalOutcome> {
+  async invokeHandler(ref: PluginHandlerRef, argsJson: string, cancel: AbortSignal): Promise<EvalOutcome> {
     if (!this.ctx.alive) {
       // Checked BEFORE the ref lookup so a torn-down instance reports WHY (an ended invocation) instead of the
       // misleading "unknown handler ref" a cleared handler map would produce.
@@ -734,7 +785,7 @@ export class Sandbox implements Disposable {
       }
       using argHandle = parsed;
       return this.ctx.callFunction(handler, this.ctx.undefined, argHandle);
-    });
+    }, cancel);
   }
 
   /** Marshal the caller's `argsJson` into a guest handle by CALLING the realm's pristine `JSON.parse` on it —
