@@ -2,6 +2,8 @@
 // loading the pane's component graph. The per-row grammars (`userActionsName`, `revokeSessionName`) stay in
 // `admin-model.ts` with the form shape they sit beside.
 
+import type { Upstream } from "@orb/kit/version-identity";
+
 /** The verb on a session row's revoke button and its confirm. */
 export const SESSION_REVOKE_VERB = "Revoke";
 
@@ -127,3 +129,13 @@ export const ADMIN_PROMPT_CACHE_DEPTH_NAME = "Prompt-cache depth floor (0–20)"
 export const ADMIN_PROMPT_TRANSFORM_DEADLINE_NAME = "Prompt-transform deadline (ms)";
 export const ADMIN_DATABANK_UPLOAD_CAP_NAME = "Databank upload cap (bytes)";
 export const ADMIN_MEMORY_MIN_MATCH_NAME = "Minimum match";
+
+/** What the upstream holds when the check could not compare it to this build (no local commit): the head it read. */
+export function upstreamHeadLabel(remote: Upstream, formatDate: (epochMs: number) => string): string {
+  if (remote.channel === "stable") {
+    const published = remote.publishedAt === null ? "" : `, published ${formatDate(Date.parse(remote.publishedAt))}`;
+    return `The latest release is v${remote.version}${published}.`;
+  }
+  const committed = remote.committedAt === null ? "" : `, committed ${formatDate(Date.parse(remote.committedAt))}`;
+  return `main is on ${remote.short}${committed}.`;
+}
