@@ -6,7 +6,7 @@ import { IMPORT_FILE_TEXT_MAX_CHARS } from "@orb/contracts/uploads";
 import { useQuery } from "@tanstack/react-query";
 import { useCollectionCount, useInvalidation, useTRPC } from "#data";
 import type { CollectionCount, CollectionInsight, CollectionMemberId } from "#lib";
-import { notify, readTextWithin, WORLD_INFO_DUPLICATE_BOOK_NOTICE } from "#lib";
+import { notify, readTextWithin, WORLD_INFO_DUPLICATE_BOOK_NOTICE, worldBookFieldsLeftOutLine } from "#lib";
 import { selectCollectionMember } from "#state";
 import { WORLD_INFO_COLLECTION_ID } from "../lib/world-info-model.ts";
 import { useCreateWorldBook, useImportWorldBookFile } from "./use-world-info-mutations.ts";
@@ -135,7 +135,12 @@ export function useImportWorldInfoMember(): (file: File) => void {
     void readTextWithin(file, IMPORT_FILE_TEXT_MAX_CHARS.worldBook)
       .then((fileText) => importBook.mutateAsync({ fileText, filename: file.name }))
       .then((outcome) => {
-        notify.success(importedBookMessage(outcome));
+        if (outcome.notes.length === 0) {
+          notify.success(importedBookMessage(outcome));
+          return;
+        }
+        // The book landed, less the fields its file spelled wrong: a success toast would hide that, so the notice stays up.
+        notify.warn({ title: importedBookMessage(outcome), description: worldBookFieldsLeftOutLine(outcome.notes), persistent: true });
       })
       .catch((error: unknown) => {
         notify.error(error instanceof Error ? error.message : "Couldn't import the book.");

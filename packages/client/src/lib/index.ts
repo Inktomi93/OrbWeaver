@@ -416,3 +416,4 @@ export { useElapsedSeconds } from "./use-elapsed-seconds.ts";
 export { holdArrivalWhilePending, landFocus, useFocusListArrival, useFocusOnMount, useFocusOnSwap } from "./use-focus-on-mount.ts";
 export { useRouterUrlReplace } from "./use-router-url-replace.ts";
 export { motionIsReduced, runAfterViewTransition, surfaceDeferredFailure } from "./view-transition.ts";
+export { worldBookFieldsLeftOutLine } from "./world-book-import-copy.ts";

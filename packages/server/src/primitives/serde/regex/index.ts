@@ -9,6 +9,7 @@
 // the ruled external-artifact repair. Round-trip drift guard:
 // buildRegexScriptFile(parseRegexScriptFile(buildRegexScriptFile(s))) deep-equals buildRegexScriptFile(s).
 
+import type { ImportFieldNote } from "@orb/contracts/import";
 import { clipImportText } from "@orb/contracts/import";
 import type { PortableParse } from "@orb/contracts/portability";
 import { REGEX_SCRIPT_SCHEMA_KIND } from "@orb/contracts/portability";
@@ -35,15 +36,9 @@ function quotedName(raw: unknown): string {
   return typeof raw === "string" ? JSON.stringify(clipImportText(raw)) : "";
 }
 
-/** One thing an import left behind, by where it sits in the file. */
-export interface StScriptNote {
-  readonly field: string;
-  readonly reason: string;
-}
-
 /** A SillyTavern script an import does not land, by its position under `field`: its name (its position when it has
  *  none) and why, in words that follow "not imported: ". */
-export interface StScriptRefusal extends StScriptNote {
+export interface StScriptRefusal extends ImportFieldNote {
   readonly name: string;
 }
 
@@ -57,7 +52,7 @@ function stScriptDropReason(candidate: unknown): string {
 }
 
 // A refusal as one note line: the script by name, then why.
-function stScriptRefusalNote({ field, name, reason }: StScriptRefusal): StScriptNote {
+function stScriptRefusalNote({ field, name, reason }: StScriptRefusal): ImportFieldNote {
   return { field, reason: `script ${JSON.stringify(name)} not imported: ${reason}` };
 }
 
@@ -69,9 +64,9 @@ function stScriptLossNotes(
   script: Pick<RegexScriptCard, "name" | "targets" | "passes">,
   field: string,
   list: StScriptList,
-): StScriptNote[] {
+): ImportFieldNote[] {
   const name = quotedName(script.name);
-  const notes: StScriptNote[] = [];
+  const notes: ImportFieldNote[] = [];
   const lost = stPlacementsWithoutTarget(candidate, list);
   const placements = `SillyTavern placement ${lost.join(", ")}`;
   if (!regexBehaviorReachesText(script)) {
@@ -98,11 +93,11 @@ export function readStScriptList(
   list: readonly unknown[],
   field: string,
   from: StScriptList,
-): { readonly scripts: RegexScriptCard[]; readonly refused: StScriptRefusal[]; readonly notes: StScriptNote[] } {
+): { readonly scripts: RegexScriptCard[]; readonly refused: StScriptRefusal[]; readonly notes: ImportFieldNote[] } {
   const schema = from === "global" ? stGlobalRegexScriptCardSchema : regexScriptCardSchema;
   const scripts: RegexScriptCard[] = [];
   const refused: StScriptRefusal[] = [];
-  const notes: StScriptNote[] = [];
+  const notes: ImportFieldNote[] = [];
   for (const [i, candidate] of list.entries()) {
     const at = `${field}[${i}]`;
     const parsed = schema.safeParse(candidate);
@@ -119,7 +114,7 @@ export function readStScriptList(
 }
 
 /** {@link readStScriptList} as one list of notes, each refusal first by name: a door that reports all of them as one. */
-export function stScriptListNotes(read: Pick<ReturnType<typeof readStScriptList>, "refused" | "notes">): StScriptNote[] {
+export function stScriptListNotes(read: Pick<ReturnType<typeof readStScriptList>, "refused" | "notes">): ImportFieldNote[] {
   return [...read.refused.map(stScriptRefusalNote), ...read.notes];
 }
 

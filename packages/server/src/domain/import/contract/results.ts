@@ -1,6 +1,6 @@
 // domain/import/contract/results — the verb result shapes.
 
-import type { CardLorebookRestoreResult, ImportKindCounts, ImportPreview } from "@orb/contracts/import";
+import type { CardLorebookRestoreResult, ImportFieldNote, ImportKindCounts, ImportPreview } from "@orb/contracts/import";
 import type { CharacterHandle, CharacterId, ChatId } from "@orb/kit/ids";
 import type { StKeptSlot } from "@orb/kit/world-info";
 import type { CollectedChat } from "./collection.ts";
@@ -196,7 +196,7 @@ export interface ImportPresetNote {
   /** The file's own name when the landed name took a collision suffix (a different same-named preset exists). */
   readonly renamedFrom: string | null;
   readonly sourceFile: string;
-  readonly fields: readonly { readonly field: string; readonly reason: string }[];
+  readonly fields: readonly ImportFieldNote[];
   /** The preset's carried regex scripts, LIFTED into the library + attached to this preset (fresh rows). */
   readonly scriptsLifted: number;
   /** Carried scripts that content-matched an existing library row and were attached rather than cloned. */
@@ -213,7 +213,7 @@ export interface ImportThemeNote {
   /** The file's own name when the landed name took a collision suffix (a different same-named theme exists). */
   readonly renamedFrom: string | null;
   readonly sourceFile: string;
-  readonly fields: readonly { readonly field: string; readonly reason: string }[];
+  readonly fields: readonly ImportFieldNote[];
 }
 
 /** One standalone world book the run landed: where it landed, and the SillyTavern activation fields its
@@ -222,6 +222,8 @@ export interface ImportWorldNote extends ImportBookNote {
   /** The file's own name when the landed name took a collision suffix (a different same-named book exists). */
   readonly renamedFrom: string | null;
   readonly created: boolean;
+  /** Each field of the file the import left out, by its path in the file; empty for a file read whole. */
+  readonly fields: readonly ImportFieldNote[];
 }
 
 /** One ST group the importer could NOT turn into a room, with the reason (no member resolved, the chat write
@@ -393,7 +395,7 @@ export interface ImportReport {
   readonly globalRegexScriptsLifted: number;
   readonly globalRegexScriptsReused: number;
   /** Each `extension_settings.regex` entry refused and each placement lost, by position. */
-  readonly globalRegexScriptNotes: readonly { readonly field: string; readonly reason: string }[];
+  readonly globalRegexScriptNotes: readonly ImportFieldNote[];
   /** Why found global scripts did not lift (unwired op / dryRun), or null when they lifted (or none exist). */
   readonly globalRegexSkippedReason: string | null;
   /** The CARD lift halves (D121-E — `data.extensions.regex_scripts`), summed across the bundle wave. */
