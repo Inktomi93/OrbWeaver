@@ -1,15 +1,17 @@
 // A user's per-kind delivery choice: toast and inbox, inbox only, or muted. Muted rows are still recorded, and the inbox's
-// two reads (`list`, `replaySince`) withhold them; the live room's frames are in the stream suite.
-// Entry: the composed root's `notifications` service for record, list, replaySince and deliveryFor, and the owner's own
-// tRPC caller for the settings write. Layer: server integration, because the rule spans the settings tier, the verbs and
-// their SQL. Red: `withholding` dropped from either query (a muted kind lists), `record` skipping a muted kind (un-muting
-// brings nothing back), or `deliveryFor` ignoring the stored choice.
+// two reads (`list`, `replaySince`) withhold them and mark-all-read leaves them unread; the live room's frames are in the
+// stream suite.
+// Entry: the composed root's `notifications` service for record, list, replaySince, markAllRead and deliveryFor, and the
+// owner's own tRPC caller for the settings write. Layer: server integration, because the rule spans the settings tier, the
+// verbs and their SQL. Red: `withholding` dropped from either read (a muted kind lists) or from the read flip (a muted row
+// is marked read and counted), `record` skipping a muted kind (un-muting brings nothing back), or `deliveryFor` ignoring
+// the stored choice.
 // @subject packages/server/src/domain/notifications/verbs/delivery.ts
 // @subject packages/server/src/domain/notifications/substrate/muted.ts
 // @subject packages/server/src/domain/notifications/persistence/queries.ts
 
 import type { InboxView, NotificationDelivery, NotificationEvent } from "@orb/contracts/notifications";
-import { NOTIFICATION_DELIVERIES } from "@orb/contracts/notifications";
+import { NOTIFICATION_DELIVERIES, NOTIFICATION_DELIVERY_DEFAULTS } from "@orb/contracts/notifications";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, freshDb } from "@orb/testkit/node/composed";
@@ -37,7 +39,9 @@ describe("a kind the user never chose", () => {
   test("follows its default, and the recorded row is shown", async ({ harness, notificationActors: actors }) => {
     const recorded = await harness.services.notifications.record({ event: actors.aliceInvite });
 
-    expect(await harness.services.notifications.deliveryFor({ recipientUserId: actors.alice.userId, type: "invite" })).toBe("inbox");
+    expect(await harness.services.notifications.deliveryFor({ recipientUserId: actors.alice.userId, type: "invite" })).toBe(
+      NOTIFICATION_DELIVERY_DEFAULTS.invite,
+    );
     expect((await harness.services.notifications.list({ principal: actors.alice })).items.map((item) => item.id)).toEqual([recorded.id]);
   });
 });
@@ -98,6 +102,25 @@ describe("a muted kind", () => {
     const page = await harness.services.notifications.replaySince({ principal: actors.alice, afterSeq: 0, limit: 2 });
 
     expect(page.map((row) => row.seq)).toEqual([rows[3]?.seq, rows[4]?.seq]);
+  });
+
+  test("is left unread by mark-all-read, which counts only the rows the reader saw, and returns unread when shown again", async ({
+    harness,
+    notificationActors: actors,
+  }) => {
+    const kicked: Kicked = { type: "kicked", recipientUserId: actors.alice.userId, chatId: actors.room.id };
+    await choose(harness, actors.alice.userId, { invite: "mute" });
+    const muted = await harness.services.notifications.record({ event: actors.aliceInvite });
+    const shown = await harness.services.notifications.record({ event: kicked });
+
+    expect(await harness.services.notifications.markAllRead({ principal: actors.alice })).toEqual({ markedCount: 1 });
+
+    await choose(harness, actors.alice.userId, { invite: null });
+    const rows = (await harness.services.notifications.list({ principal: actors.alice })).items;
+    expect(rows.map((row) => [row.id, row.readAt !== null])).toEqual([
+      [shown.id, true],
+      [muted.id, false],
+    ]);
   });
 
   test("withholds only the recipient's own choice: another recipient of the same kind still sees it", async ({ harness, notificationActors: actors }) => {

@@ -242,7 +242,7 @@ export type NotificationDelivery = (typeof NOTIFICATION_DELIVERIES)[number];
 /** The delivery of a kind its recipient never chose. A mapped Record, so a new kind fails `tsc` until it says how
  *  it reaches someone who did not ask for it. Inbox-only is the shipped behavior: a kind never pushes at a user
  *  that did not opt it in. */
-const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, NotificationDelivery>> = {
+export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, NotificationDelivery>> = {
   invite: "inbox",
   kicked: "inbox",
   "handoff-nominated": "inbox",

@@ -42,6 +42,18 @@ export function NotificationDeliveryStory(): ReactElement {
   return <CtClientProviders>{configSections.get(NOTIFICATION_DELIVERY_SECTION_ID).body("notification-delivery-anchor")}</CtClientProviders>;
 }
 
+/** The delivery section beside the registered bell, on the socket the app root wires: a delivery pick and the bell it moves. */
+export function NotificationDeliveryInboxStory(): ReactElement {
+  return (
+    <CtClientProviders>
+      <CtUserBus>
+        <RegisteredNotifications />
+        {configSections.get(NOTIFICATION_DELIVERY_SECTION_ID).body("notification-delivery-anchor")}
+      </CtUserBus>
+    </CtClientProviders>
+  );
+}
+
 /** The registered bell beside the socket the app root wires, so a frame the server sends reaches the bell's room. */
 export function NotificationToastStory(): ReactElement {
   return (

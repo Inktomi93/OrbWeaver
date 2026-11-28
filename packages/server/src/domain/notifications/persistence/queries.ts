@@ -281,12 +281,18 @@ export async function selectInboxSince(
 }
 
 /** Bulk recipient-scoped read-flip: set `readAt` on every one of the caller's unread rows in one UPDATE.
- *  Dismissed rows are included (dismissing doesn't imply read). Returns the count of rows touched. */
-export async function markAllReadScoped(db: Db, recipientUserId: NotificationEvent["recipientUserId"], now: number): Promise<number> {
+ *  Dismissed rows are included (dismissing doesn't imply read). A withheld kind's rows are left unread: the reader never
+ *  saw them, so they return unread if the kind is shown again. Returns the count of rows touched. */
+export async function markAllReadScoped(
+  db: Db,
+  recipientUserId: NotificationEvent["recipientUserId"],
+  now: number,
+  withheld: readonly NotificationType[],
+): Promise<number> {
   const updated = await db
     .update(notifications)
     .set({ readAt: now })
-    .where(and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.readAt)))
+    .where(and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.readAt), withholding(withheld)))
     .returning({ id: notifications.id });
   return updated.length;
 }

@@ -1,5 +1,5 @@
-// The one read of a recipient's muted kinds, shared by every verb that withholds them (`list`, `replaySince`) so
-// the two wires can never disagree about what the inbox holds.
+// The one read of a recipient's muted kinds, shared by every verb that withholds them (`list`, `replaySince`,
+// `markAllRead`) so the wires and the read flip can never disagree about what the inbox holds.
 
 import type { NotificationType } from "@orb/contracts/notifications";
 import { mutedNotificationTypes } from "@orb/contracts/notifications";

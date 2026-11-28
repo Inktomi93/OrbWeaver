@@ -3,7 +3,7 @@
 // answering its read and its writes. Layer: CT, because the subject is the rendered control and the one-kind patch it sends;
 // the merge and the storage are the server's, which the corpus root runs. Red: the control sending the whole `delivery` map
 // (a sibling kind is overwritten with its default), a kind row reading another kind's choice, or a pick the server never stores.
-import { NOTIFICATION_TYPES } from "@orb/contracts/notifications";
+import { NOTIFICATION_DELIVERY_DEFAULTS, NOTIFICATION_TYPES } from "@orb/contracts/notifications";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -32,13 +32,13 @@ function labelOf(value: (typeof DELIVERY_ITEMS)[number]["value"]): string {
   return item.label;
 }
 
-test("each kind has its own row, reading Inbox only until a choice is stored", async ({ mount, page }) => {
+test("each kind has its own row, reading its default until a choice is stored", async ({ mount, page }) => {
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
   await mount<typeof NotificationDeliveryStory>(STORY, {});
 
   for (const type of NOTIFICATION_TYPES) {
-    await expect(page.getByRole("combobox", { name: deliveryKindLabel(type), exact: true })).toHaveText(labelOf("inbox"));
+    await expect(page.getByRole("combobox", { name: deliveryKindLabel(type), exact: true })).toHaveText(labelOf(NOTIFICATION_DELIVERY_DEFAULTS[type]));
   }
 });
 

@@ -112,6 +112,46 @@ test("a toast kind arrives flagged, an inbox-only kind unflagged, and a muted ki
   }
 });
 
+test("a standing ask set to toast toasts once when raised, never when its count is corrected or it is retracted", async () => {
+  await using harness = await ownerRoot();
+  const owner = await harness.internalCallerFor(harness.ownerId);
+  await owner.settings.updateUserSettingsSection({ section: "notifications", patch: { delivery: { "plugins-awaiting-consent": "toast" } } });
+  const { notifications } = harness.services;
+  const { publishNotification, subscribeNotifications } = harness.app.liveBuses.notifications;
+  const standing = (pendingCount: number): NotificationEvent => ({ type: "plugins-awaiting-consent", recipientUserId: harness.ownerId, pendingCount });
+  const subscribe = subscribeNotifications;
+  const subscriptions = vi
+    .spyOn(harness.app.liveBuses.notifications, "subscribeNotifications")
+    .mockImplementation((userId, signal): ReturnType<typeof subscribe> => subscribe.call(harness.app.liveBuses.notifications, userId, signal));
+  const stop = new AbortController();
+  try {
+    const room = await attachOwnerRoom(harness, stop);
+    await expect.poll(() => subscriptions.mock.calls.length).toBe(1);
+    const raised = await notifications.record({ event: standing(3) });
+    publishNotification(raised);
+    for (const corrected of await notifications.refreshStanding({ event: standing(2) })) {
+      publishNotification(corrected, true);
+    }
+    for (const settled of await notifications.retract({ recipientUserId: harness.ownerId, type: "plugins-awaiting-consent" })) {
+      publishNotification(settled, true);
+    }
+    // A later frame on the same room orders every frame above it into the bytes read.
+    const sentinel = await notifications.record({
+      event: { type: "plugin-disabled", recipientUserId: harness.ownerId, pluginId: harness.idSource.typeId(ID_PREFIX.plugin) },
+    });
+    publishNotification(sentinel);
+    await room.readThrough(sentinel.id);
+
+    const frames = room
+      .bytes()
+      .split("\n")
+      .filter((line) => line.startsWith("data:") && line.includes(raised.id));
+    expect(frames.map((frame) => frame.includes('"toast":true'))).toEqual([true, false, false]);
+  } finally {
+    stop.abort();
+  }
+});
+
 test("a resume replays an unmuted row without a toast and withholds a muted one", async () => {
   await using harness = await ownerRoot();
   const owner = await harness.internalCallerFor(harness.ownerId);

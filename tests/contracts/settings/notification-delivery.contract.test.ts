@@ -4,13 +4,15 @@
 // every settings write for that user is refused).
 // @subject packages/contracts/src/settings/index.ts
 // @subject packages/contracts/src/notifications/index.ts
-import { mutedNotificationTypes, resolveNotificationDelivery } from "@orb/contracts/notifications";
+import { mutedNotificationTypes, NOTIFICATION_DELIVERY_DEFAULTS, NOTIFICATION_TYPES, resolveNotificationDelivery } from "@orb/contracts/notifications";
 import { DEFAULT_USER_SETTINGS, USER_SETTINGS_SCHEMA_VERSION, userSettingsConfig } from "@orb/contracts/settings";
 import { expect, test } from "@orb/testkit/node";
 
 test("an account that never chose stores nothing, and every kind reads as its default", () => {
   expect(DEFAULT_USER_SETTINGS.notifications.delivery).toEqual({});
-  expect(resolveNotificationDelivery(DEFAULT_USER_SETTINGS.notifications.delivery, "invite")).toBe("inbox");
+  for (const type of NOTIFICATION_TYPES) {
+    expect(resolveNotificationDelivery(DEFAULT_USER_SETTINGS.notifications.delivery, type)).toBe(NOTIFICATION_DELIVERY_DEFAULTS[type]);
+  }
   expect(mutedNotificationTypes(DEFAULT_USER_SETTINGS.notifications.delivery)).toEqual([]);
 });
 
