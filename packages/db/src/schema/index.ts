@@ -3,7 +3,7 @@
 // tables vanish from migrations AND from the drizzle relational query API. When a Wave-1 slice replaces
 // a stub, its tables become live automatically through these re-exports — no edit needed here.
 //
-// `client.ts` imports this as `* as schema` to type `Db = LibSQLDatabase<typeof schema>`; the test
+// `client.ts` imports this as `* as schema` to type `Db` over `NodeSqliteDatabase<typeof schema>`; the test
 // freshDb helper imports it to push the DDL. The list is ALPHABETICAL (biome's import-organize sorts it)
 // and MUST stay complete — every schema file + relations. Reserved cross-cutting: users, audit,
 // relations. Wave-1 producers: everything else (currently stubs).

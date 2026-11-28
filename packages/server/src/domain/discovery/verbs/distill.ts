@@ -96,7 +96,7 @@ const DISTILL_PAYLOAD = z
 const DISTILL_RESPONSE_FORMAT: ResponseFormat = { name: "character_distillation", schema: projectJsonSchema(DISTILL_PAYLOAD) };
 
 const MAX_CARD_CHARS = 6000;
-// Stays under the libSQL bound-variable cap (each upsert binds ~2x the column count).
+// Stays under the SQLite bound-variable cap (each upsert binds ~2x the column count).
 const DISTILL_BATCH_CHUNK = 500;
 // Caps the per-card RETRY fan-out. Validation failure is CORRELATED, not independent: a hosted summarize
 // model that ignores the json_schema constraint fails EVERY card in the batch identically, so a naive
@@ -316,7 +316,7 @@ async function commitSummaries(db: Db, stmts: readonly BatchStmt[]): Promise<voi
     if (chunk.length === 0) {
       continue;
     }
-    // bounded per-chunk batch — deliberate backpressure over the libSQL bound-variable cap (mirrors every bulk-write in the slice). Ends if the driver lifts the cap.
+    // bounded per-chunk batch — deliberate backpressure over the SQLite bound-variable cap (mirrors every bulk-write in the slice). Ends if the driver lifts the cap.
     await db.batch(batchMany(chunk));
   }
 }

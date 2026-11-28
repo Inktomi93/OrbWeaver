@@ -692,7 +692,7 @@ const SERVER_IMPORT_BLOCKS: FlatConfig.Config[] = [
 ];
 
 // A NUL is not text in this app: a free-string TEXT column is `nulFreeText` (`packages/db/src/custom-types/index.ts`),
-// which removes NUL on its way to the driver, because the libSQL client reads a TEXT value back cut at its first NUL.
+// which removes NUL on its way to the driver, because SQLite's text functions (`length()`, `LIKE`) stop at a NUL.
 // Drizzle's own `text` stays only where a value cannot carry a raw NUL: a `mode: "json"` or an `enum` column.
 const DB_SCHEMA_SOURCES = ["packages/db/src/schema/**/*.ts"];
 const NUL_FREE_TEXT_MESSAGE =

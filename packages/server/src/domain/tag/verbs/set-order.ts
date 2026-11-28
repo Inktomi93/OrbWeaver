@@ -1,4 +1,4 @@
-// verb: setTagOrder — persist the manual tag order (position i → sortOrder i), owner-scoped, in ONE libSQL
+// verb: setTagOrder — persist the manual tag order (position i → sortOrder i), owner-scoped, in ONE db
 // batch. The submitted ids must be a complete, duplicate-free permutation of the owner's current namespace;
 // an empty namespace + empty input is the sole no-op arm. An id outside that namespace collapses to the same
 // NOT_FOUND whether it belongs to another owner or does not exist; only all-owned permutation errors are 400s.

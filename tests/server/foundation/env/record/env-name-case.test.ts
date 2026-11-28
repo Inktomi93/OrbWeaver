@@ -11,7 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 
 const DATABASE = "file:/srv/orb/case.db";
 const CREDENTIAL = "planted-case-credential";
-const OTHER_DATABASE = `libsql://db.example.test?authToken=${CREDENTIAL}`;
+const OTHER_DATABASE = `file:/srv/orb/${CREDENTIAL}.db`;
 const SECRET_PATH = "/run/secrets/orb-database-url";
 const LOWER = DATABASE_URL_KEY.toLowerCase();
 

@@ -1,0 +1,144 @@
+// The node:sqlite driver under `createDb` keeps the client contract the house was built on: a batch commits whole or
+// rolls back whole and names the failed statement, a migration runs with foreign keys off and refuses a row read,
+// values bind and read as the libSQL client bound and read them, and a failure carries SQLite's result-code names.
+// @subject packages/db/src/client/driver/client.ts
+// @subject packages/db/src/client/driver/errors.ts
+// @subject packages/db/src/client/index.ts
+
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import type { DbClient, DbClientWrap } from "@orb/db";
+import { createDb, detachWal } from "@orb/db";
+import { isConstraintViolation } from "@orb/db/query";
+import { expect, test } from "@orb/testkit/node";
+import { ownDb } from "@orb/testkit/node/composed";
+import { sql } from "drizzle-orm";
+
+const PROBE = "CREATE TABLE probe(id INTEGER PRIMARY KEY, value INTEGER UNIQUE NOT NULL CHECK (value > 0))";
+
+function capture(): { readonly wrap: DbClientWrap; readonly client: () => DbClient } {
+  let opened: DbClient | undefined;
+  return {
+    wrap: (client): DbClient => {
+      opened = client;
+      return client;
+    },
+    client: (): DbClient => {
+      if (opened === undefined) {
+        throw new Error("createDb never handed over its client");
+      }
+      return opened;
+    },
+  };
+}
+
+async function failureOf(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("the statement unexpectedly succeeded");
+}
+
+test("a batch commits every statement, and a failing one rolls all of them back and names its index", async () => {
+  const captured = capture();
+  using owned = ownDb(await createDb(":memory:", captured.wrap));
+  await owned.db.run(sql.raw(PROBE));
+  const committed = await captured.client().batch(["INSERT INTO probe(value) VALUES (1)", { sql: "INSERT INTO probe(value) VALUES (?)", args: [2] }]);
+  expect(committed.map((result) => result.rowsAffected)).toEqual([1, 1]);
+  const failure = await failureOf(() =>
+    captured.client().batch(["INSERT INTO probe(value) VALUES (3)", "INSERT INTO probe(value) VALUES (1)", "INSERT INTO probe(value) VALUES (4)"]),
+  );
+  expect(failure).toMatchObject({ code: "SQLITE_CONSTRAINT", extendedCode: "SQLITE_CONSTRAINT_UNIQUE", statementIndex: 1 });
+  expect(await owned.db.all(sql`SELECT value FROM probe ORDER BY value`)).toEqual([{ value: 1 }, { value: 2 }]);
+});
+
+test("every constraint failure classifies by its SQLite name through drizzle's error", async () => {
+  using owned = ownDb(await createDb(":memory:"));
+  await owned.db.run(sql.raw(PROBE));
+  await owned.db.run(sql.raw("CREATE TABLE child(probe_id INTEGER REFERENCES probe(id))"));
+  await owned.db.run(sql`INSERT INTO probe(id, value) VALUES (1, 1)`);
+  const cases = [
+    { statement: sql`INSERT INTO probe(value) VALUES (1)`, kind: "unique", extendedCode: "SQLITE_CONSTRAINT_UNIQUE" },
+    { statement: sql`INSERT INTO probe(value) VALUES (NULL)`, kind: "not-null", extendedCode: "SQLITE_CONSTRAINT_NOTNULL" },
+    { statement: sql`INSERT INTO probe(value) VALUES (-1)`, kind: "check", extendedCode: "SQLITE_CONSTRAINT_CHECK" },
+    { statement: sql`INSERT INTO child(probe_id) VALUES (7)`, kind: "foreign-key", extendedCode: "SQLITE_CONSTRAINT_FOREIGNKEY" },
+  ] as const;
+  for (const { statement, kind, extendedCode } of cases) {
+    const failure = await failureOf(() => owned.db.run(statement));
+    expect(isConstraintViolation(failure), extendedCode).toEqual({ kind });
+    expect(failure, extendedCode).toMatchObject({ cause: { code: "SQLITE_CONSTRAINT", extendedCode } });
+  }
+  // The primary key names itself in the extended code; its message reads as a UNIQUE failure.
+  const primaryKey = await failureOf(() => owned.db.run(sql`INSERT INTO probe(id, value) VALUES (1, 9)`));
+  expect(primaryKey).toMatchObject({ cause: { code: "SQLITE_CONSTRAINT", extendedCode: "SQLITE_CONSTRAINT_PRIMARYKEY" } });
+  // Control: a write that breaks no constraint lands.
+  await owned.db.run(sql`INSERT INTO child(probe_id) VALUES (1)`);
+  expect(await owned.db.all(sql`SELECT probe_id FROM child`)).toEqual([{ ["probe_id"]: 1 }]);
+});
+
+test("values bind as the libSQL client bound them and an unsafe integer refuses to read", async () => {
+  using owned = ownDb(await createDb(":memory:"));
+  const stamp = new Date(1_700_000_000_123);
+  const bytes = new Uint8Array([0, 17, 255]);
+  expect(
+    await owned.db.get(
+      sql`SELECT ${true} AS yes, ${false} AS no, ${stamp} AS stamp, ${bytes.buffer} AS raw, typeof(${bytes}) AS kind, ${9_007_199_254_740_991n} AS big`,
+    ),
+  ).toEqual({ yes: 1, no: 0, stamp: stamp.valueOf(), raw: Buffer.from(bytes), kind: "blob", big: Number.MAX_SAFE_INTEGER });
+  for (const refused of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    await expect(owned.db.get(sql`SELECT ${refused} AS value`)).rejects.toMatchObject({ cause: expect.any(RangeError) });
+  }
+  await expect(owned.db.get(sql`SELECT ${sql.param(undefined)} AS value`)).rejects.toMatchObject({ cause: expect.any(TypeError) });
+  await expect(owned.db.get(sql`SELECT 9007199254740993 AS value`)).rejects.toMatchObject({ cause: { code: "ERR_OUT_OF_RANGE" } });
+});
+
+test("a raw read keys each row by column, the first of a repeated name winning", async () => {
+  using owned = ownDb(await createDb(":memory:"));
+  expect(await owned.db.all(sql`SELECT 1 AS a, 2 AS a, 3 AS b`)).toEqual([{ a: 1, b: 3 }]);
+  expect(await owned.db.values(sql`SELECT 1 AS a, 2 AS a`)).toEqual([[1, 2]]);
+});
+
+test("a migration runs with foreign keys off, restores them, and refuses a statement that returns rows", async () => {
+  const captured = capture();
+  using owned = ownDb(await createDb(":memory:", captured.wrap));
+  await owned.db.run(sql.raw("CREATE TABLE parent(id INTEGER PRIMARY KEY)"));
+  await owned.db.run(sql.raw("CREATE TABLE child(parent_id INTEGER REFERENCES parent(id))"));
+  await owned.db.run(sql`INSERT INTO parent VALUES (1)`);
+  await owned.db.run(sql`INSERT INTO child VALUES (1)`);
+  // A DROP of a referenced parent with enforcement on would fail; inside `migrate` it rebuilds the table.
+  await captured
+    .client()
+    .migrate([
+      "CREATE TABLE parent_next(id INTEGER PRIMARY KEY)",
+      "INSERT INTO parent_next SELECT id FROM parent",
+      "DROP TABLE parent",
+      "ALTER TABLE parent_next RENAME TO parent",
+    ]);
+  expect(await owned.db.all(sql`SELECT parent_id FROM child`)).toEqual([{ ["parent_id"]: 1 }]);
+  expect(await owned.db.get(sql`PRAGMA foreign_keys`)).toEqual({ ["foreign_keys"]: 1 });
+
+  await expect(captured.client().migrate(["CREATE TABLE rolled_back(id INTEGER)", "SELECT 1"])).rejects.toThrow(/returns rows/u);
+  expect(await owned.db.get(sql`SELECT count(*) AS n FROM sqlite_master WHERE name = 'rolled_back'`)).toEqual({ n: 0 });
+  expect(await owned.db.get(sql`PRAGMA foreign_keys`)).toEqual({ ["foreign_keys"]: 1 });
+});
+
+test("a writer blocked by another process's lock fails SQLITE_BUSY, and WAL detaches only from the sole connection", async ({ importStagingDir }) => {
+  const path = join(importStagingDir, "busy.db");
+  using owned = ownDb(await createDb(pathToFileURL(path).href));
+  await owned.db.run(sql.raw(PROBE));
+  await owned.db.run(sql`PRAGMA busy_timeout = 0`);
+  const other = new DatabaseSync(path);
+  try {
+    other.exec("BEGIN IMMEDIATE");
+    const failure = await failureOf(() => owned.db.run(sql`INSERT INTO probe(value) VALUES (1)`));
+    expect(failure).toMatchObject({ cause: { code: "SQLITE_BUSY" } });
+    expect(await detachWal(owned.db)).toEqual({ sole: false });
+  } finally {
+    other.close();
+  }
+  await owned.db.run(sql`INSERT INTO probe(value) VALUES (1)`);
+  expect(await detachWal(owned.db)).toEqual({ sole: true });
+});

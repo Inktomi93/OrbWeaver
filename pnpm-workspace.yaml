@@ -143,7 +143,6 @@ catalog:
   browser-realm-types: npm:@types/web@0.0.362
   gel: 2.2.1
   mysql2: 3.24.6
-  "@libsql/client": ^0.18.0
   # --- server ---
   hono: ^4.13.18
   "@hono/node-server": ^2.1.8
@@ -402,17 +401,11 @@ packageExtensions:
 # parent's declared range needs none: `pnpm update <name>` reaches every depth and moves it in the lockfile, where it
 # stays. Scope an override to its parent chain when the name exists on more than one major line.
 overrides:
-  # Drizzle's private SQL members require one module identity across every libsql peer resolution.
-  "@libsql/client": "catalog:"
   # tRPC's server lists `typescript` as a required peer for its type declarations (none import it) and no runtime
   # file loads it, so pnpm's peer auto-install put a compiler in the production image. `-` drops the peer.
   "@trpc/server>typescript": "-"
   # Sentry's API range admits 1.10, but its bundled SDK 2.x requires API below 1.10.
   "@sentry/node@10.76.2>@opentelemetry/api": ">=1.9.1 <1.10.0"
-  # Pin the native resource-owning driver; retain its public client ABI through the package patch.
-  "@libsql/client@0.18.0>libsql": "0.6.0-pre.43"
-  "libsql@0.6.0-pre.43>libsql-win32-x64-msvc": "npm:@libsql/win32-x64-msvc@0.6.0-pre.43"
-  "libsql@0.6.0-pre.43>libsql-linux-arm64-musl": "npm:@libsql/linux-arm64-musl@0.6.0-pre.43"
   # @huggingface/transformers@4.2.0 declares its own `sharp: ^0.34.5` dependency (matching our own
   # pre-bump floor), which resolves to a separate 0.34.5 tree alongside our catalog `sharp: ^0.35.0` —
   # duplicating the GHSA-f88m-g3jw-g9cj-vulnerable version instead of deduping onto the fixed one.
@@ -450,7 +443,6 @@ auditConfig:
 
 minimumReleaseAge: 1440
 patchedDependencies:
-  libsql@0.6.0-pre.43: patches/libsql@0.6.0-pre.43.patch
   node-av@6.1.1: patches/node-av@6.1.1.patch
   chrome-devtools-mcp@1.11.0: patches/chrome-devtools-mcp@1.11.0.patch
   # Clone packs are attacker-controlled. This exact-version patch bounds object count, declared and

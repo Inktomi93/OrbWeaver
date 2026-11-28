@@ -1,10 +1,11 @@
+import { dirname } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
 import type { LibrarySources } from "./library-source.ts";
-import { DRIZZLE_PACKAGE, librarySources, REACT_TYPES_PACKAGE, TYPES_SCOPE } from "./library-source.ts";
+import { DRIZZLE_PACKAGE, librarySources, ORB_DB_PACKAGE, packageNameOf, REACT_TYPES_PACKAGE, TYPES_SCOPE } from "./library-source.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { isElementFactoryCall } from "./syntax.ts";
 import { baseUiBindings } from "./ui-composition.ts";
@@ -68,7 +69,18 @@ export const testFactoryContractRule: OrbRule = {
 const ROW_WRITE_METHODS = new Set(["insert", "update", "delete", "run", "execute", "batch"]);
 const ROW_READ_METHODS = new Set(["select", "selectDistinct", "$count", "with", "all", "get", "values"]);
 const ROW_READ_MEMBERS = new Set(["query", "$with"]);
-const DRIZZLE_DB_OWNERS = new Set(["BaseSQLiteDatabase", "LibSQLDatabase", "SQLiteTransaction", "LibSQLTransaction"]);
+// Each class that declares a database member, by the package that declares it. Drizzle declares the query builders;
+// `@orb/db`'s driver declares `batch` on the database `Db` is built from.
+const DRIZZLE_DB_OWNERS = new Map([
+  ["BaseSQLiteDatabase", DRIZZLE_PACKAGE],
+  ["SQLiteTransaction", DRIZZLE_PACKAGE],
+  ["NodeSqliteDatabase", ORB_DB_PACKAGE],
+]);
+
+// A library's package by its manifest; a workspace file's by the workspace package it sits in.
+function declaringPackage(sources: LibrarySources, file: ts.SourceFile): string | undefined {
+  return sources.packageOf(file)?.name ?? (sources.inWorkspacePackage(file) ? (packageNameOf(dirname(file.fileName)) ?? undefined) : undefined);
+}
 
 // A member of drizzle's database or transaction class, by declaration, never by the receiver's name.
 function nativeDrizzleDbMember(sources: LibrarySources, declaration: ts.Declaration | undefined, names: ReadonlySet<string>): boolean {
@@ -80,13 +92,11 @@ function nativeDrizzleDbMember(sources: LibrarySources, declaration: ts.Declarat
     return false;
   }
   const owner = declaration.parent;
-  return (
-    names.has(declaration.name.text) &&
-    (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) &&
-    owner.name !== undefined &&
-    DRIZZLE_DB_OWNERS.has(owner.name.text) &&
-    sources.packageOf(owner.getSourceFile())?.name === DRIZZLE_PACKAGE
-  );
+  if (!(names.has(declaration.name.text) && (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) && owner.name !== undefined)) {
+    return false;
+  }
+  const ownerPackage = DRIZZLE_DB_OWNERS.get(owner.name.text);
+  return ownerPackage !== undefined && ownerPackage === declaringPackage(sources, owner.getSourceFile());
 }
 
 function nativeRowWriteDeclaration(sources: LibrarySources, declaration: ts.Declaration | undefined): boolean {
@@ -95,7 +105,7 @@ function nativeRowWriteDeclaration(sources: LibrarySources, declaration: ts.Decl
 
 // Spine-Testing §9: outside the persistence tier a test writes rows only through verbs. The resolved signature names the
 // drizzle method however the call reaches it: a transaction handle, a root's db and a held db resolve alike. The raw
-// libSQL client (`$client.execute`) is out of reach; no test calls it.
+// database client is out of reach: `Db` carries no `$client`.
 export const directRowWriteRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {

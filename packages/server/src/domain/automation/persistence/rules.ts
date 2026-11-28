@@ -167,7 +167,7 @@ export async function selectRuleCreationScope(
 
 /** ALL-OR-NOTHING: one `db.batch`, so a preset's rule set is committed whole or not at all — and the
  *  per-statement position subquery sees the rows the earlier statements wrote, so the set lands at ascending
- *  positions in the order given, off ONE snapshot and with no read. An empty set writes nothing (libsql
+ *  positions in the order given, off ONE snapshot and with no read. An empty set writes nothing (the driver
  *  resolves an empty batch, but there is no statement to build). */
 export async function insertRules(db: Db, rows: readonly PlannedRuleInsert[]): Promise<void> {
   if (rows.length === 0) {

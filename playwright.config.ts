@@ -114,7 +114,7 @@ export default defineConfig({
   ],
   outputDir: `${E2E_REPORT_PREFIX}-results`, // reports/ is gitignored
   fullyParallel: false,
-  workers: 1, // serial — avoids libSQL :memory: state collisions once the stack is wired
+  workers: 1, // serial — avoids :memory: database state collisions once the stack is wired
   // The first spec owns its cold navigation within the same native test budget.
   timeout: budget(60_000),
   ...(e2eLive ? {} : { grepInvert: /@live/u }),

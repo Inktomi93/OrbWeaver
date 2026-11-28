@@ -13,13 +13,13 @@ const SUPPORT = join(REPO, "tests/support/");
 const ROWS_DOOR = "./node/rows";
 const COMPOSED = join(SUPPORT, "node/composed.ts");
 const READ_METHODS = new Set(["select", "selectDistinct", "$count", "with", "all", "get", "values"]);
-// `run` returns a libsql ResultSet whose rows a SELECT fills; schema pushes and write faults run DDL and DML instead.
+// `run` returns the driver's result set, whose rows a SELECT fills; schema pushes and write faults run DDL and DML instead.
 const RUN_METHOD = new Set(["run"]);
 const READING_SQL = /^\s*(select|with)\b/iu;
 const READ_MEMBERS = new Set(["query", "$with"]);
-const DRIZZLE = { owners: new Set(["BaseSQLiteDatabase", "LibSQLDatabase", "SQLiteTransaction", "LibSQLTransaction"]), path: "/node_modules/drizzle-orm/" };
-// The raw client under `db.$client`: each of these returns libsql ResultSets, rows included.
-const LIBSQL = { owners: new Set(["Client", "Transaction"]), path: "/node_modules/@libsql/core/" };
+const DRIZZLE = { owners: new Set(["BaseSQLiteDatabase", "SQLiteTransaction"]), path: "/node_modules/drizzle-orm/" };
+// The raw database client a `createDb` wrap receives: each of these returns the driver's result sets, rows included.
+const DB_CLIENT = { owners: new Set(["DbClient", "NodeSqliteClient"]), path: "/packages/db/src/client/driver/" };
 const CLIENT_READS = new Set(["execute", "batch", "migrate"]);
 const RAW_CLIENT = "$client";
 // `Db` is drizzle's database class with members left off, a type with no class symbol of its own, so a receiver is
@@ -123,7 +123,12 @@ function isDrizzleDatabase(type: ts.Type): boolean {
 function isDrizzleMember(declaration: ts.Declaration | undefined, names: ReadonlySet<string>, library: typeof DRIZZLE = DRIZZLE): boolean {
   if (
     declaration === undefined ||
-    !(ts.isMethodDeclaration(declaration) || ts.isMethodSignature(declaration) || ts.isPropertyDeclaration(declaration)) ||
+    !(
+      ts.isMethodDeclaration(declaration) ||
+      ts.isMethodSignature(declaration) ||
+      ts.isPropertyDeclaration(declaration) ||
+      ts.isPropertySignature(declaration)
+    ) ||
     !ts.isIdentifier(declaration.name)
   ) {
     return false;
@@ -256,7 +261,7 @@ function callReach(walk: Walk, node: ts.CallExpression, from: ts.Node): Reach | 
   }
   const reads =
     isDrizzleMember(target, READ_METHODS) ||
-    isDrizzleMember(target, CLIENT_READS, LIBSQL) ||
+    isDrizzleMember(target, CLIENT_READS, DB_CLIENT) ||
     (isDrizzleMember(target, RUN_METHOD) && readsRows(node.arguments[0]));
   return reads ? directRead(node) : null;
 }

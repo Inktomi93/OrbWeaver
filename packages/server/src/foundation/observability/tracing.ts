@@ -1,4 +1,4 @@
-// OTel spans + the per-requestId trace rings + the libSQL driver wrap. One root span per request → a tree
+// OTel spans + the per-requestId trace rings + the database client wrap. One root span per request → a tree
 // of child spans. On request end the tree seals into the ring of the composition root that opened it, which its
 // /api/_debug/traces surface reads. The OTel provider is process-global and takes its processors only at
 // construction, so one routing processor (`RingRouter`, the OTLP-replaceable seam) hands each finished span to the
@@ -11,6 +11,7 @@ import { resourceFromAttributes } from "@opentelemetry/resources";
 import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { TracerProvider } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from "@opentelemetry/semantic-conventions";
+import type { DbClient, DbStatement } from "@orb/db/driver-contract";
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { versionIdentity } from "#foundation/version";
@@ -391,83 +392,37 @@ export function setSpanAttrs(attrs: SpanAttrs): void {
   trace.getActiveSpan()?.setAttributes(cleanAttrs(attrs));
 }
 
-// The right seam for query timing is the libSQL client itself (drizzle's logger is pre-query only). We wrap
-// execute/batch/executeMultiple/transaction via Proxy so every query opens a child span attached to the
-// active span (the procedure → verb chain). The wrap lives here but is INJECTED into `@orb/db`'s `createDb`
-// at the composition root (db cannot import server — the cake), conforming to `@orb/db`'s `LibSqlWrap`.
+// The right seam for query timing is the database client itself (drizzle's logger is pre-query only). The wrap
+// decorates execute/batch/migrate so every query opens a child span attached to the active span (the procedure →
+// verb chain). It lives here but is INJECTED into `@orb/db`'s `createDb` at the composition root (db cannot import
+// server — the cake), as `@orb/db`'s `DbClientWrap`.
 
-interface LibSqlExecuteArg {
-  sql?: string;
-}
-interface LibSqlExecuteResult {
-  rows?: readonly unknown[];
-  rowsAffected?: number;
+function statementSql(statement: DbStatement | string): string {
+  return typeof statement === "string" ? statement : statement.sql;
 }
 
-const INSTRUMENTED_METHODS = new Set(["execute", "batch", "executeMultiple", "transaction"]);
-
-/** Build the span-attrs for one instrumented libSQL call (the sql excerpt / batch length the viewer
- *  renders). Kept separate so `wrapLibSqlClient` stays under the cognitive-complexity cap. */
-function callAttrs(method: string, args: readonly unknown[]): SpanAttrs {
-  const attrs: SpanAttrs = { "db.method": method };
-  const arg = args[0];
-  if (method === "execute" || method === "executeMultiple") {
-    if (typeof arg === "string") {
-      attrs["db.sql"] = arg;
-    } else if (arg !== null && typeof arg === "object" && "sql" in arg) {
-      attrs["db.sql"] = (arg as LibSqlExecuteArg).sql ?? "";
-    }
-  } else if (method === "batch" && Array.isArray(arg)) {
-    attrs["db.batch.size"] = arg.length;
-  }
-  return attrs;
-}
-
-function enrichExecuteResult(result: unknown): void {
-  if (result === null || typeof result !== "object") {
-    return;
-  }
-  const r = result as LibSqlExecuteResult;
-  if (Array.isArray(r.rows)) {
-    setSpanAttrs({ "db.rows": r.rows.length });
-  }
-  if (typeof r.rowsAffected === "number") {
-    setSpanAttrs({ "db.rowsAffected": r.rowsAffected });
-  }
-}
-
-/** Wrap a libSQL `Client`-shaped object so every query opens a child span. Non-instrumented methods pass
- *  through but ARE BOUND TO THE TARGET — load-bearing: libSQL's Sqlite3Client uses TC39 private fields
- *  (`#checkNotClosed()`) that throw a TypeError when invoked with the Proxy as `this`. Returning
- *  `value.bind(target)` for every function keeps the brand check happy so `migrate()`/`close()`/`sync()`
- *  keep working (docs/law/Tier-2-Foundation.md esoteric #8). Generic so it stays decoupled from libSQL's exact shape
- *  while remaining assignable to `@orb/db`'s `LibSqlWrap`. Injected into `createDb` at `entry/`. */
-export function wrapLibSqlClient<T extends object>(client: T): T {
-  return new Proxy(client, {
-    get(target, prop, _receiver): unknown {
-      // Reflect against the TARGET (not the proxy) so any prototype getter touching a private field works.
-      const value = Reflect.get(target, prop, target);
-      if (typeof value !== "function" || typeof prop !== "string") {
-        return value;
-      }
-      if (!INSTRUMENTED_METHODS.has(prop)) {
-        return value.bind(target); // bind-to-target so private fields survive (see header).
-      }
-      return (...args: unknown[]): Promise<unknown> =>
-        span(
-          `db.${prop}`,
-          async () => {
-            // `.apply(target, …)` for the same private-field reason as the bind above.
-            const result = await (value as (...a: unknown[]) => unknown).apply(target, args);
-            if (prop === "execute") {
-              enrichExecuteResult(result);
-            }
-            return result;
-          },
-          callAttrs(prop, args),
-        );
+/** Decorate a database client so every query opens a child span; injected into `createDb` at `entry/`. */
+export function wrapDbClient(client: DbClient): DbClient {
+  return {
+    get closed(): boolean {
+      return client.closed;
     },
-  });
+    execute: (statement) =>
+      span(
+        "db.execute",
+        async () => {
+          const result = await client.execute(statement);
+          setSpanAttrs({ "db.rows": result.rows.length, "db.rowsAffected": result.rowsAffected });
+          return result;
+        },
+        { "db.method": "execute", "db.sql": statementSql(statement) },
+      ),
+    batch: (statements) => span("db.batch", () => client.batch(statements), { "db.method": "batch", "db.batch.size": statements.length }),
+    migrate: (statements) => span("db.migrate", () => client.migrate(statements), { "db.method": "migrate", "db.batch.size": statements.length }),
+    close: (): void => {
+      client.close();
+    },
+  };
 }
 
 function serializeSpan(readable: ReadableSpan, requestId: string): SerializedSpan {

@@ -13,8 +13,8 @@
 // re-export makes the documented path the ONLY path: `@orb/db/query` for primitives, `@orb/db` for rows +
 // tables + the client.
 
-// The client + lifecycle (Db, createDb, the migration/integrity/backup/housekeeping helpers, LibSqlWrap).
-export type { Db, LibSqlWrap, ReadOnlyDb } from "./client/index.ts";
+// The client + lifecycle (Db, createDb, the migration/integrity/backup/housekeeping helpers, the client wrap seam).
+export type { Db, DbClient, DbClientWrap, DbResultSet, DbStatement, ReadOnlyDb } from "./client/index.ts";
 export {
   assertReferentialIntegrity,
   backupBeforeMigrate,

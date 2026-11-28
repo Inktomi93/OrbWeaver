@@ -60,7 +60,6 @@ updates:
       - dependency-name: isomorphic-git
       - dependency-name: ts-morph
       - dependency-name: node-av
-      - dependency-name: libsql
       - dependency-name: cmdk
       - dependency-name: "@anthropic-ai/claude-agent-sdk"
       - dependency-name: "@vitest/eslint-plugin"
@@ -75,7 +74,6 @@ updates:
       - dependency-name: "@ai-sdk/*"
       - dependency-name: "@codemirror/*"
       - dependency-name: codemirror
-      - dependency-name: "@libsql/client"
       - dependency-name: "@stryker-mutator/*"
       - dependency-name: "@tanstack/react-query"
       - dependency-name: style-dictionary
@@ -142,7 +140,6 @@ updates:
       - dependency-name: isomorphic-git
       - dependency-name: ts-morph
       - dependency-name: node-av
-      - dependency-name: libsql
       - dependency-name: cmdk
       - dependency-name: "@anthropic-ai/claude-agent-sdk"
       - dependency-name: "@vitest/eslint-plugin"
@@ -157,7 +154,6 @@ updates:
       - dependency-name: "@ai-sdk/*"
       - dependency-name: "@codemirror/*"
       - dependency-name: codemirror
-      - dependency-name: "@libsql/client"
       - dependency-name: "@stryker-mutator/*"
       - dependency-name: "@tanstack/react-query"
       - dependency-name: style-dictionary

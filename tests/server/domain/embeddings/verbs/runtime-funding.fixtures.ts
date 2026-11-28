@@ -2,7 +2,7 @@ import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { ProviderId, Task } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, TASKS, taskDef } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClient } from "@orb/db";
 import type { InferenceDeps, InferenceRuntime, ProviderExecutor, Resolved } from "@orb/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -47,7 +47,7 @@ export interface FundingSdk {
 }
 
 export interface FundingDriver {
-  client: Parameters<LibSqlWrap>[0] | null;
+  client: DbClient | null;
 }
 
 function urlOf(input: Parameters<typeof fetch>[0]): URL {

@@ -55,7 +55,7 @@ Each row names the code that holds the control and the test that pins it.
 
 - Per-mode images: the code already dispatches on `AUTH_MODE` and fails closed, so per-mode images duplicate everything for no security gain.
 - An all-in-one GPU image with the engine fleet inside: the owner keeps one engine setup, outside the app image.
-- Alpine or distroless bases: native libSQL risk, and the healthcheck and debugging need a shell.
+- Alpine or distroless bases: the healthcheck and debugging need a shell.
 
 ## Findings
 

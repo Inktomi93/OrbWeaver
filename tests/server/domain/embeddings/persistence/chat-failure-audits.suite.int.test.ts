@@ -4,7 +4,7 @@
 // @subject packages/inference/src/roles/executor.ts
 // @subject packages/inference/src/roles/role-clients.ts
 
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClient } from "@orb/db";
 import { auditLogs, userCredentials } from "@orb/db";
 import { ProviderError } from "@orb/inference";
 import { expect } from "@orb/testkit/node";
@@ -13,22 +13,19 @@ import { and, eq } from "drizzle-orm";
 import { vi } from "vitest";
 import { fundingConnection, fundingRoom, test } from "../verbs/runtime-funding.fixtures.ts";
 
-type NativeDriver = Parameters<LibSqlWrap>[0];
-type DriverStatement = Parameters<Awaited<ReturnType<NativeDriver["transaction"]>>["execute"]>[0];
-
 const SETTLEMENT_WRITE = 'update "embedding_calls" set ';
 
-/** Rejects every real driver statement that starts with `prefix`; every other statement reaches libSQL. */
-function failStatements(client: NativeDriver, prefix: string, failure: Error): { readonly failed: readonly string[] } & Disposable {
+/** Rejects every real driver statement that starts with `prefix`; every other statement reaches SQLite. */
+function failStatements(client: DbClient, prefix: string, failure: Error): { readonly failed: readonly string[] } & Disposable {
   const execute = client.execute.bind(client);
   const failed: string[] = [];
-  const spy = vi.spyOn(client, "execute").mockImplementation((statement: DriverStatement, args?: Parameters<NativeDriver["execute"]>[1]) => {
+  const spy = vi.spyOn(client, "execute").mockImplementation((statement) => {
     const text = typeof statement === "string" ? statement : statement.sql;
     if (text.startsWith(prefix)) {
       failed.push(text);
       return Promise.reject(failure);
     }
-    return typeof statement === "string" ? execute(statement, args) : execute(statement);
+    return execute(statement);
   });
   return { failed, [Symbol.dispose]: (): void => spy.mockRestore() };
 }
@@ -112,7 +109,7 @@ test("a real credential persistence failure is reported without replacing the pr
   await app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a positive funding control" });
   const client = fundingDriver.client;
   if (client === null) {
-    throw new Error("the real libSQL constructor did not deliver its driver observation");
+    throw new Error("the real database client did not deliver its driver observation");
   }
   const [sealed] = await db
     .select({ ciphertext: userCredentials.ciphertext, iv: userCredentials.iv, tag: userCredentials.tag })

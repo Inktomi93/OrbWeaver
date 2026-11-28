@@ -5,7 +5,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { createPersonaSchema } from "@orb/contracts/persona";
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClientWrap, DbStatement } from "@orb/db";
 import { messageVariants } from "@orb/db";
 import type { MessageVariantId } from "@orb/kit/ids";
 import { parseIanaTimeZone } from "@orb/kit/time";
@@ -14,6 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions } from "@orb/testkit/node/composed";
 import { freshDb } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
+import { vi } from "vitest";
 import { textRoom } from "../scenario-physical.ts";
 
 const PRIMARY = "Selected greeting, you rolled {{roll::1d1}}";
@@ -97,19 +98,19 @@ interface PersonaRead {
   readonly values: readonly string[];
 }
 
-function stringBindings(bindings: Parameters<Parameters<LibSqlWrap>[0]["execute"]>[1]): readonly string[] {
-  return (Array.isArray(bindings) ? bindings : Object.values(bindings ?? {})).filter((value): value is string => typeof value === "string");
+function stringBindings(bindings: DbStatement["args"]): readonly string[] {
+  return (bindings ?? []).filter((value): value is string => typeof value === "string");
 }
 
-function personaReads(): { readonly wrap: LibSqlWrap; readonly watch: () => void; readonly observations: () => readonly PersonaRead[] } {
+function personaReads(): { readonly wrap: DbClientWrap; readonly watch: () => void; readonly observations: () => readonly PersonaRead[] } {
   const observations: PersonaRead[] = [];
   let watching = false;
-  const wrap: LibSqlWrap = (client) => {
+  const wrap: DbClientWrap = (client) => {
     const execute = client.execute.bind(client);
-    client.execute = async (statement: Parameters<typeof client.migrate>[0][number], args?: Parameters<typeof execute>[1]): ReturnType<typeof execute> => {
+    vi.spyOn(client, "execute").mockImplementation(async (statement) => {
       const sql = typeof statement === "string" ? statement : statement.sql;
-      const bindings = typeof statement === "string" ? args : statement.args;
-      const result = typeof statement === "string" ? await execute(statement, args) : await execute(statement);
+      const bindings = typeof statement === "string" ? undefined : statement.args;
+      const result = await execute(statement);
       if (watching && sql.includes('from "personas"') && sql.includes('"personas"."owner_id" in (')) {
         observations.push({
           sql,
@@ -117,7 +118,7 @@ function personaReads(): { readonly wrap: LibSqlWrap; readonly watch: () => void
         });
       }
       return result;
-    };
+    });
     return client;
   };
   return {

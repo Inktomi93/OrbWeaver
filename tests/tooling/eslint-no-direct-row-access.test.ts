@@ -23,12 +23,12 @@ beforeAll(async () => {
 }, 120_000);
 
 const PRELUDE = `
-import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 const rows = sqliteTable("rows", { id: text("id").primaryKey() });
-declare const db: LibSQLDatabase;
-declare const root: { readonly db: LibSQLDatabase };
+declare const db: BaseSQLiteDatabase<"async", unknown>;
+declare const root: { readonly db: BaseSQLiteDatabase<"async", unknown> };
 declare const store: {
   insert(value: string): void; update(value: string): void; delete(value: string): void; run(value: string): void;
   select(): void; get(key: string): void; all(): void; values(): void; query: string;
