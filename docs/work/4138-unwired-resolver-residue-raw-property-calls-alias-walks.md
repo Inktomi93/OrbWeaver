@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-After the one-resolver change: 28 raw getPropertyOfType calls remain outside the resolver; alias-following is done three ways; the graph does not credit a { ...base, turn } write; params relaysOwnName and writtenKey still match by name text; removed-keys classes a variable sent to both a removed and a kept shape as other; union-slots' symbol lookup (declaredSites, symbolSites, targetOf) bypasses the resolver; plugin macros build their invocation at depth 0 (plugin-macros.ts:189).
+Resolver residue the graph still reads around the Resolver: raw getPropertyOfType sites, alias-following done three ways, union-slots' symbol lookups, and the params relaysOwnName and writtenKey matchers that match by name text.
 
 ## Why
 
@@ -20,7 +20,7 @@ Each bypass is a place the tool's name-to-member answers can disagree with the r
 
 ## Done when
 
-Each site routes through the resolver or records why it cannot, with a red-first case per behavior change; plugin macros take the assembling turn's depth.
+Each site routes through the Resolver or carries the reason it cannot, a red-first case covers each moved site, and a scoped drift run lists every row that moves.
 
 ## Evidence
 
