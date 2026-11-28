@@ -42,6 +42,7 @@ Settled with the owner in the concept session (the buddy concept report under `r
 - Users control the buddy's kinds through the notifications domain's per-kind preference, never a separate buddy setting. That preference is a prerequisite: [4217](../../work/4217-users-choose-how-each-notification-kind-reaches-them.md), "Users choose how each notification kind reaches them".
 - The model picker shows the connection's own pricing and capability, and makes no claims about a vendor's terms.
 - Workspace content lives in its own SQLite file: snapshots, workspace files, the commit graph and build logs, keyed by owner and principal ids. Everything else stays in the main database (see "The buddy database").
+- The product has one QuickJS engine: the vendored quickjs-ng build the plugin guests run. The buddy's `js` command uses it, and just-bash's python, javascript and sqlite3 stay off.
 - The shipped image carries TypeScript. Plugins are built with it, and Orbweaver builds them. `@orb/workbench` brings it through `@orb/plugin-toolchain`, and just-bash also declares `typescript` and `sql.js` as dependencies.
 
 Stages, in order, each shippable alone.
@@ -55,7 +56,7 @@ How a build runs:
 
 - A build is a durable job in the workloads domain, so it survives an idle tab and resumes or fails with a named reason after a restart. Each build charges the spend ledger under a per-build cap. One active build per user, a server-wide cap on concurrent buddy loops, and a bounded share of the broker's Workers for buddy test runs under the D349 pool rule, so a build cannot starve the user's live plugins.
 - The buddy works in its workspace through three tools: `bash`, `write` and `edit`. `bash` is vercel-labs just-bash, a TypeScript bash interpreter with a pluggable filesystem, so reading, listing and searching are ordinary shell commands. `write` and `edit` stay structured tools, because the approval diff needs each change as a whole file.
-- check, build, run, logs and git are just-bash custom commands (`customCommands`). Each one re-checks the buddy principal's grants before it acts, because just-bash's security model treats host-supplied commands as trusted code.
+- check, build, run, logs, git and js are just-bash custom commands (`customCommands`). Each one re-checks the buddy principal's grants before it acts, because just-bash's security model treats host-supplied commands as trusted code.
 - check compiles strict TypeScript against the SDK through the plugin toolchain and refuses forbidden globals and imports. Compiler errors return to the buddy automatically under a capped retry count. check runs in a Worker with resourceLimits and a deadline, because a pathological recursive type can hang the checker.
 - run test-installs the plugin as an owner-scoped dev install in the broker with only its declared grants, and logs reads the bounded plugin log.
 - The build parks at awaiting approval. Nothing installs while the user is away.
@@ -64,6 +65,10 @@ The bash runtime (not yet built):
 
 - just-bash runs inside a `node:worker_threads` Worker with `resourceLimits` and a deadline, never in the app process. Its security model says it runs without VM isolation, so complete protection and a hard stop need a worker the host can terminate.
 - The Worker turns off python and javascript (`python: false`, `javascript: false`) and leaves out `sqlite3` through the `commands` allowlist. It passes no `network` and no `fetch`, so curl does not exist. Egress stays in the host.
+- `js` is a custom command that also answers to `node`. It runs a script file or stdin once in the plugin guest runtime: the vendored quickjs-ng build, under the plugin guests' memory, CPU and deadline limits.
+- A `js` run has no network and no host bridge. It receives only the workspace files the command hands it, and returns its stdout and stderr. It is a guest script, so it has no `require`, `process` or `fs`.
+- The command crosses to the host over the Worker's message port, and the host runs the script in a fresh, disposed guest in the broker. The Worker never runs JavaScript of its own.
+- A `js` result is a convenience for the buddy. Plugin behavior is judged only by `run`.
 - The Worker sets `executionLimits` under the `hardened` profile and a small `maxTotalBytes` on the /work InMemoryFs. just-bash's `maxMemoryBytes` option belongs to OverlayFs, which this design does not use.
 - The Worker never touches the DB or the host disk, the same rule the plugin workers follow.
 
@@ -170,6 +175,7 @@ Where it diverges from the rulings:
 - A live DB adapter inside the Worker. The Worker gets a snapshot and returns changed files; the host owns every DB write.
 - A virtual file system library in the buddy domain. The domain uses WorkspaceFiles over the buddy database; just-bash's filesystem exists only inside the Worker.
 - just-bash in the app process. A script that escapes the interpreter would hold the app's authority, and only a Worker can be terminated mid-run.
+- just-bash's js-exec (`javascript: true`). It depends on the separate `run` package, which bundles its own QuickJS build. That is a second engine to patch and track, with semantics that differ from the plugin runtime.
 - isomorphic-git on an adapter. It needs a node-fs-shaped `fs` (the `fs.promises` subset of readFile, writeFile, unlink, readdir, mkdir, rmdir, stat and lstat), and just-bash's filesystem is not one. It would also keep a second history as git objects beside the DB snapshot graph, and add a dependency.
 - A real git binary. The Worker runs no host binaries and no shell outside just-bash.
 - Shared sessions. A session belongs to the buddy's owner like everything else the buddy holds.
@@ -187,6 +193,7 @@ Where it diverges from the rulings:
 - D60, D147, D188, D265, D347, D348 and D349, and the cascade-depth work for automation triggers.
 - AGENTS.md "Package direction", the package list in `docs/law/Core-0-Architecture-and-Structure.md` §2 and .dependency-cruiser.ts gain the line `workbench`: `contracts`, `kit`, `plugin-toolchain`, and `server` adds `workbench`. Not yet built; it lands with the package and its ledger row.
 - packages/contracts/src/inference/tasks.ts: the buddy role row in `TASKS` and `TASK_DEFS`, requiring tools. It needs a name other than `agent`, which `RETIRED_TASKS` holds. Every exhaustive consumer of `TASKS` follows, including the connection domain's bindings (packages/server/src/domain/connection/verbs/bindings.ts), resolution in packages/inference/src/resolve/resolve-task.ts and the client's Model roles pane.
+- packages/server/src/infra/plugin-host/process-runtime.ts: `runSnippet` on the broker host, which mints a fresh, disposed guest per call under `PLUGIN_SNIPPET_RUNTIME_MAX` admission and sends the `snippet` operation to packages/server/src/infra/plugin-host/worker-runtime.ts. The `js` command reuses this path. It needs a variant with no chat, no grants and no bridge that takes the handed files and returns stdout and stderr; `runSnippet` today requires a chat and returns `SnippetResult` log lines. Its type is `ProcessPluginHost["runSnippet"]` in packages/server/src/infra/plugin-host/contract/port.ts.
 - pnpm-workspace.yaml: the `just-bash` catalog entry, pinned to an exact version. Its comment names what a bump owes, like the QuickJS pins: the bash worker escape-containment and hostile-limit tests in the Test plan.
 - The release image (Dockerfile) and .dockerignore: the image carries the TypeScript build `@orb/plugin-toolchain` depends on, plus just-bash's own `typescript` and `sql.js` dependencies.
 - packages/db/src/client/index.ts: the client opens the buddy database as a second file, and `backupBeforeMigrate` (`VACUUM INTO`) and backup retention cover it beside the main file.
@@ -203,6 +210,8 @@ Where it diverges from the rulings:
 - The bounded checker: a pathological recursive type ends at the deadline in a Worker, and the app stays responsive.
 - Bash worker escape containment: a script that tries to reach the host (process, require, import, the host disk, the DB, the network, the python, javascript and sqlite3 commands) gets nothing, in the style of `tests/server/infra/plugin-host/worker-escape-containment.int.test.ts`.
 - Bash worker limits: a hostile script hits each limit in turn (each `executionLimits` resource, the /work byte cap, the Worker heap and the deadline), and each run ends with that limit named while the app stays responsive.
+- The `js` command: a script that hits each limit (guest heap, CPU window, deadline) is stopped with that limit named; a script cannot reach the network; `node` behaves the same as `js`.
+- One engine: the bash Worker's module graph never loads the `run` package. The lockfile cannot carry this check, because just-bash declares `run` as a dependency.
 - Snapshot protocol: a finished build commits one new snapshot whose diff is exactly the changed files; a Worker killed mid-build or mid-commit commits nothing and leaves the branch head where it was; a checkout of an earlier snapshot restores it.
 - git: each subcommand through the production Worker and host; a commit is one snapshot on the session branch; log, branch and checkout read the host graph; a git call without the grant is refused.
 - Sessions: a session starts empty or from a fork; list, reopen and delete refuse an admin, a room host and a room co-member; deleting a session leaves other sessions' snapshots intact and their blobs referenced.
@@ -219,7 +228,7 @@ Where it diverges from the rulings:
 - Owner-only access: each door (the pane, the build stream, the logs, the approvals and each chat surface) refuses an admin, a room host and a room co-member, with one refused case per door for each.
 - The buddy role: binding a model without tool calls to the role is refused with a plain reason, and a model with tool calls resolves for it.
 - Settings and automation: a buddy settings change or CEL rule waits for the user's approval; an approved buddy rule shows its origin and the one control turns it off.
-- Custom commands: check, build, run and logs each refuse when the buddy principal lacks the grant, with one refused case per command.
+- Custom commands: check, build, run, logs and js each refuse when the buddy principal lacks the grant, with one refused case per command.
 - The build workload: a build survives the tab closing, a restart resumes or fails it with a named reason, the spend cap stops it, and a second active build for the same user is refused.
 - Broker share: buddy test runs never take the Workers the user's live plugins hold, under the D349 pool rule.
 - The trust model: the buddy principal cannot install, enable, widen grants, create rules or change settings, with one refused case per verb; the approval screen renders from the bundle and diff, so a buddy summary that hides an egress host still shows the host; an update that widens grants stops for approval; a provider key never reaches the buddy.
