@@ -98,7 +98,7 @@ jobs:
         run: |
           pnpm build
           pnpm bundle:pack "$RUNNER_TEMP/client-bundle"
-          rm -rf packages/client/dist packages/showcase-plugins/dist packages/client/bundle-stamp.json
+          rm -rf packages/client/dist packages/showcase-plugins/dist
           tar -xzf - < "$RUNNER_TEMP/client-bundle/$(cat scripts/launcher/client-bundle-asset.txt)"
           pnpm install --frozen-lockfile --prod
           test ! -e packages/client/node_modules/vite || { echo "::error title=Lean install::the client build tools are still installed"; exit 1; }
