@@ -452,6 +452,40 @@ test("a value bound for a rule evaluator is read at any depth; a same-named func
   expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Stray.kept"]);
 });
 
+// A local type the platform's global object is asserted to stands in for the platform's own declaration: the browser
+// supplies the value and reads what the product writes and passes into it, at any depth and through call returns. The
+// same shape asserted from a value of ours is judged by its own reads.
+test("a type the platform global is asserted to is the platform's, read at any depth; a local value's twin is judged", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Anim { readonly animationName: string }",
+      "export interface Anchor { href: string; download: string; click: () => void; readonly getAnimations: () => readonly Anim[] }",
+      'export interface Globals { readonly document?: { readonly createElement: (tag: "a") => Anchor } }',
+      "export interface Watch { readonly observe: (target: unknown, options: { readonly subtree: boolean }) => void }",
+      "export type WatchCtor = new (callback: () => void) => Watch;",
+      "export interface Twin { href: string; unread: string }",
+      "declare const local: unknown;",
+      "export const save = (href: string): void => {",
+      "  const doc = (globalThis as Globals).document;",
+      '  const a = doc?.createElement("a");',
+      '  if (a !== undefined) { a.href = href; a.download = "f.json"; a.click(); void a.getAnimations().map((anim) => anim.animationName); }',
+      '  const Ctor = Reflect.get(globalThis, "MutationObserver") as WatchCtor;',
+      "  new Ctor(() => undefined).observe(doc, { subtree: true });",
+      "  const twin = local as unknown as Twin;",
+      "  twin.href = href;",
+      "};",
+    ]),
+  );
+  expect({
+    written: labelsIn(scan, "member-write-only", FILE),
+    readOnly: labelsIn(scan, "member-read-only", FILE),
+    untouched: labelsIn(scan, "member-untouched", FILE),
+  }).toEqual({ written: ["Twin.href"], readOnly: [], untouched: ["Twin.unread"] });
+});
+
 // A typed value handed into a string-indexed type is read back by a literal key through that type in the same file:
 // the key reads the value's member of its name, at any depth. A member no key names stays sent.
 test("a literal key read through a string-indexed type reads the handed value's member of that name", { timeout: 120_000 }, async ({ plantedTree }) => {

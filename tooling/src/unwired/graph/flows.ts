@@ -50,6 +50,7 @@ import type { CallExpression, Expression, NewExpression, Node } from "@typescrip
 import {
   isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
   isBindingElement,
   isCallExpression,
   isFunctionExpression,
@@ -65,6 +66,7 @@ import {
   isSatisfiesExpression,
   isSpreadAssignment,
   isSpreadElement,
+  isTypeAssertion,
   isVariableDeclaration,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
@@ -75,7 +77,8 @@ import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderR
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
-import { LIST_WRITES, libraryNames, PLATFORM, ZOD_PACKAGE } from "./library-names.ts";
+import type { LibraryNames } from "./library-names.ts";
+import { GLOBAL_OBJECT_NAMES, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
@@ -151,7 +154,12 @@ const ZOD_OUTPUT_VALUES: ReadonlySet<string> = new Set(["default", "prefault", "
 
 const opaqueFlag = (type: Type): boolean => OPAQUE_FLAGS.some((flag) => hasFlag(type.flags, flag)) || type.isTypeParameter();
 
-const deepKey = (type: Type, throughCalls: boolean): string => `${String(type.id)}${throughCalls ? "c" : ""}`;
+/** How far a deep walk goes past a type's members: `calls` adds each call's awaited return, as a published door's reader
+ *  calls what it finds; `signatures` adds each call's and construction's parameters and returns, as the platform does
+ *  with a stand-in for its own object. */
+type DeepReach = "members" | "calls" | "signatures";
+const deepKey = (type: Type, reach: DeepReach): string => `${String(type.id)}${reach}`;
+const reachOf = (throughCalls: boolean): DeepReach => (throughCalls ? "calls" : "members");
 
 /** A slot that names none of a value's members: whatever holds it reads them all. A function slot names its
  *  parameters and its return instead, which the flow walk pairs with the value's. */
@@ -188,6 +196,31 @@ const NO_CHECK_SITES: ReadonlySet<number> = new Set();
 const NO_SITE_NODES: ReadonlyMap<number, Node> = new Map();
 const PROVIDER_SEND: Destination = { destination: "provider", receiver: null };
 const UNFOLLOWED: Chase = { to: [], dropped: false, read: false, stopped: false, crossed: [] };
+
+// Whether a value is the platform's own: its global object, or a member `Reflect.get` reads off it, through parentheses
+// and assertions.
+function platformSupplied(node: Node, names: LibraryNames): boolean {
+  let at = node;
+  while (isParenthesizedExpression(at) || isAsExpression(at) || isTypeAssertion(at)) {
+    at = at.expression;
+  }
+  if (isIdentifier(at)) {
+    return GLOBAL_OBJECT_NAMES.has(at.text) && names.declaredBy(at, PLATFORM);
+  }
+  if (!(isCallExpression(at) && isPropertyAccessExpression(at.expression))) {
+    return false;
+  }
+  const { expression: reflect, name } = at.expression;
+  const [target] = at.arguments;
+  return (
+    name.text === REFLECT_GET &&
+    isIdentifier(reflect) &&
+    reflect.text === REFLECT &&
+    names.declaredBy(reflect, PLATFORM) &&
+    target !== undefined &&
+    platformSupplied(target, names)
+  );
+}
 
 // The dev bridge: a global our own `declare global` declares, which snap and agent probes read outside the program.
 const DEV_BRIDGE_SEND: Destination = { destination: "observability", receiver: "dev bridge" };
@@ -358,7 +391,10 @@ export class Flows {
   // An assertion hands its operand to the asserted type. Of a parameter a library typed (or a returned closure's
   // `unknown` parameter), the asserted type's members go to that library (or the closure's unseen caller), which hands
   // the object in and reads it back (open-sends.ts assertedDestination). Into an opaque type the operand is handed on
-  // and escapes only where the chase names a receiver or a provider request: an unfollowed cast is no send.
+  // and escapes only where the chase names a receiver or a provider request: an unfollowed cast is no send. Of the
+  // platform's own value, the asserted type stands in for the platform's declaration: the browser supplies the object,
+  // so it writes each member the product reads and reads each member the product writes or passes in, through calls and
+  // constructions (state.ts `hostSupplied`).
   #assertions(sites: FileSites): void {
     const { state } = this;
     const { assertions } = sites;
@@ -366,6 +402,13 @@ export class Flows {
       return;
     }
     const asserted = state.world.typesAt(assertions);
+    const names = libraryNames(state.world);
+    for (const [at, assertion] of assertions.entries()) {
+      const type = asserted[at];
+      if (type !== undefined && platformSupplied(assertion.expression, names)) {
+        state.hostSupply(this.#deepMembers(type, "signatures"));
+      }
+    }
     const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
     const libraries = state.batch(assertions.map((assertion) => assertedDestination(state.world, assertion)));
     this.#opaqueOf(asserted);
@@ -459,7 +502,11 @@ export class Flows {
    * awaited return, as a published door's reader calls what it finds.
    */
   deepMembers(start: Type, throughCalls: boolean): readonly DeclKey[] {
-    const key = deepKey(start, throughCalls);
+    return this.#deepMembers(start, reachOf(throughCalls));
+  }
+
+  #deepMembers(start: Type, reach: DeepReach): readonly DeclKey[] {
+    const key = deepKey(start, reach);
     const known = this.#deep.get(key);
     if (known !== undefined) {
       return known;
@@ -469,9 +516,9 @@ export class Flows {
     let level: readonly Type[] = [start];
     while (level.length > 0) {
       const next: Type[] = [];
-      for (const type of this.#deepLevel(level, throughCalls, found).filter((candidate) => !(isPrimitive(candidate) || seen.has(candidate.id)))) {
+      for (const type of this.#deepLevel(level, reach, found).filter((candidate) => !(isPrimitive(candidate) || seen.has(candidate.id)))) {
         seen.add(type.id);
-        const cached = this.#deep.get(deepKey(type, throughCalls));
+        const cached = this.#deep.get(deepKey(type, reach));
         if (cached === undefined) {
           next.push(type);
         }
@@ -492,7 +539,7 @@ export class Flows {
 
   // One level of a deep walk: the members of ours it adds to `found`, and the types they and the level hold. A Drizzle
   // row's members declare nothing and stand for its table's columns, so a row sent whole sends each column.
-  #deepLevel(level: readonly Type[], throughCalls: boolean, found: Set<DeclKey>): readonly Type[] {
+  #deepLevel(level: readonly Type[], reach: DeepReach, found: Set<DeclKey>): readonly Type[] {
     const { state } = this;
     const held = state.batch(level.map((type) => state.membersOf(type))).flatMap((members, at) => {
       const holder = level[at];
@@ -506,13 +553,13 @@ export class Flows {
     const ours = symbols.filter((_, at) => (decls[at]?.length ?? 0) > 0);
     return [
       ...state.batch(ours.map((symbol) => state.world.checker.getTypeOfSymbol.gen(symbol))),
-      ...state.batch(level.map((type) => this.#contained(type, throughCalls))).flat(),
+      ...state.batch(level.map((type) => this.#contained(type, reach))).flat(),
     ];
   }
 
   // The types a value holds besides its members: a list's or tuple's element types, an index signature's value type,
   // and a mapped type's template (`Record<Key, { root: string }>`), whose members a library's own key type declares.
-  *#contained(type: Type, throughCalls: boolean): APIRequestGenerator<readonly Type[]> {
+  *#contained(type: Type, reach: DeepReach): APIRequestGenerator<readonly Type[]> {
     const { checker } = this.#state.world;
     const out: Type[] = [];
     for (const arm of (yield* constituents(type)).filter((candidate) => !isPrimitive(candidate))) {
@@ -523,8 +570,24 @@ export class Flows {
       if (arm.isMappedType()) {
         out.push(yield* arm.getTemplateType.gen());
       }
-      if (throughCalls) {
+      if (reach === "calls") {
         out.push(...(yield* this.#awaitedReturns(yield* arm.getCallSignatures.gen())));
+      }
+      if (reach === "signatures") {
+        out.push(...(yield* this.#signatureTypes(arm)));
+      }
+    }
+    return out;
+  }
+
+  // Each call's and construction's awaited return and parameter types.
+  *#signatureTypes(type: Type): APIRequestGenerator<readonly Type[]> {
+    const { checker } = this.#state.world;
+    const signatures = [...(yield* type.getCallSignatures.gen()), ...(yield* type.getConstructSignatures.gen())];
+    const out = [...(yield* this.#awaitedReturns(signatures))];
+    for (const signature of signatures) {
+      for (const parameter of yield* signature.getParameters.gen()) {
+        out.push(yield* checker.getTypeOfSymbol.gen(parameter));
       }
     }
     return out;

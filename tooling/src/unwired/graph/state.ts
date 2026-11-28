@@ -222,6 +222,9 @@ export interface GraphFacts {
   readonly doorReads: ReadonlyMap<DeclKey, string>;
   /** Members code we do not see calls: a platform-dispatched override, a runtime protocol member. */
   readonly unseenCalls: ReadonlySet<DeclKey>;
+  /** Members of a local stand-in for a platform object, the type the platform's own global is asserted to: the platform
+   *  reads what the product writes and writes what it reads, so any product use is a whole use. */
+  readonly hostSupplied: ReadonlySet<DeclKey>;
   /** Each local binding, parameter and import binding with the declarations whose code reads it. */
   readonly bindings: readonly BindingFact[];
   /** Message receivers no send reaches through their door (message-doors.ts). */
@@ -323,6 +326,7 @@ export class GraphState implements GraphFacts {
   readonly columnFlows = new Map<DeclKey, Set<DeclKey>>();
   readonly doorReads = new Map<DeclKey, string>();
   readonly unseenCalls = new Set<DeclKey>();
+  readonly hostSupplied = new Set<DeclKey>();
   readonly bindings: BindingFact[] = [];
   readonly unpairedReceivers: MessageReceiver[] = [];
   readonly computedLoads: ComputedLoad[] = [];
@@ -480,6 +484,13 @@ export class GraphState implements GraphFacts {
     const members = this.slotMembers(asks);
     for (const [y, { at }] of asks.entries()) {
       this.roleAll(members[y] ?? [], role, file, at);
+    }
+  }
+
+  /** Each key is a member of a platform object's stand-in. */
+  hostSupply(keys: Iterable<DeclKey>): void {
+    for (const key of keys) {
+      this.hostSupplied.add(key);
     }
   }
 
