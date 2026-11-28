@@ -39,12 +39,9 @@ export interface OrbNavCapabilities {
   readonly chatPositions: readonly string[];
 }
 
-/** A seeded game's profile is the ruleset `rpg.createGame` starts it with. */
-export type SeedProfile = RpgRuleset;
-
 export interface OrbSeedHandle {
-  readonly game: (args: { profile: SeedProfile; title?: string }) => Promise<{ readonly chatId: ChatId }>;
-  readonly richGame: (profile?: SeedProfile) => Promise<{ readonly chatId: ChatId }>;
+  readonly game: (args: { ruleset: RpgRuleset; title?: string }) => Promise<{ readonly chatId: ChatId }>;
+  readonly richGame: (ruleset?: RpgRuleset) => Promise<{ readonly chatId: ChatId }>;
 }
 
 interface OrbRpgSnapshot {

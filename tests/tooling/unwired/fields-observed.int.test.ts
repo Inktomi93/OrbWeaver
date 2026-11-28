@@ -1,7 +1,6 @@
 // A member the product never reads and sends only to an observability sink is observed, never judged: a log line the
-// checker resolves to a logging library through an in-tree port the composition root fills, or a callee or receiver
-// declared in the observability home. A member the dev bridge's declared contract names is read, so it is neither
-// observed nor a finding. The sink is each send's resolved target:
+// checker resolves to a logging library through an in-tree port the composition root fills, a callee or receiver
+// declared in the observability home, or a value published to the dev bridge. The sink is each send's resolved target:
 // a logger-named function that writes a file, a console look-alike and a send from the observability home to the
 // network stay findings.
 import { expect, test } from "@orb/testkit/tooling";
@@ -92,6 +91,7 @@ test("a member sent only to a resolved observability sink is observed, and a loo
   });
   expect(report.observed.map(line).toSorted()).toEqual([
     "BuildTrace.zqBlocks observability record",
+    "BusRecord.zqType observability dev bridge",
     "Integrity.zqOk observability c.json",
     "TurnLog.zqTokens log pino",
     "TurnLog.zqTurnId log pino",
@@ -100,7 +100,6 @@ test("a member sent only to a resolved observability sink is observed, and a loo
   for (const finding of ["Stashed.zqStashed unclassified", "Spilled.zqSpilled file", "Echoed.zqEchoed unclassified", "Beacon.zqBeacon wire"]) {
     expect(reported).toContain(finding);
   }
-  expect([...report.observed, ...report.unwired].filter(({ home }) => home === "BusRecord")).toEqual([]);
 });
 
 // The judged list outranks the observed split as the deliberate list does: an observed row an open item owns reports

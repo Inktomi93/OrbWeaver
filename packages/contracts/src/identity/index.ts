@@ -25,7 +25,7 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const userRoleSchema = z.enum(USER_ROLES) satisfies z.ZodType<UserRole>;
 
 // Principal-KIND axis. A tuple, never an `isAgent` boolean, so another flavor is a member here rather
-// than an `if`-branch at every reader.
+// than an `if`-branch at every reader; D60's agent principal is where such a member comes from.
 export const USER_KINDS = ["human"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 

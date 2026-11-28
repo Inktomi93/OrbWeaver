@@ -26,7 +26,7 @@ export async function loadUser(db: Db, userId: UserId): Promise<AdminUserData | 
   return rows[0] === undefined ? undefined : toAdminUserData(rows[0]);
 }
 
-/** `kind` filters by principal kind; absent = all. */
+/** `kind` filters by principal kind (D60); absent = all. */
 export async function listUsers(db: Db, kind?: UserKind): Promise<AdminUserData[]> {
   const base = db.select(userCols).from(users);
   const rows = await (kind === undefined ? base : base.where(eq(users.kind, kind)));

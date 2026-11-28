@@ -18,6 +18,7 @@ import type {
   ExpressionWithTypeArguments,
   FunctionDeclaration,
   GetAccessorDeclaration,
+  Identifier,
   ImportDeclaration,
   InterfaceDeclaration,
   JsxAttributes,
@@ -103,7 +104,6 @@ import {
   isMethodSignatureDeclaration,
   isModuleBlock,
   isModuleDeclaration,
-  isNamedExports,
   isNamedImports,
   isNamespaceExport,
   isNamespaceImport,
@@ -157,6 +157,7 @@ import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
   CREATE_REQUIRE,
+  GLOBAL_OBJECTS,
   HONO_PACKAGE,
   INSPECT_CUSTOM,
   PAGED_QUERY,
@@ -457,8 +458,9 @@ const isAmbientPrivateMember = (node: Node): boolean =>
 
 // `readonly [brand]: B` beside `declare const brand: unique symbol` in the same file: the key exists only in the type.
 // A `true` flag, or an optional member typed by one of its home's type parameters, under a symbol its file creates with
-// `Symbol()` and never exports brands the type too: no other module can name the key, so the member holds no data
-// (packages/db/src/client/wiring-capabilities.ts).
+// `Symbol()` and uses only as a computed key brands the type too: no other module can name the key, so the member holds
+// no data (packages/db/src/client/wiring-capabilities.ts). Any other use, an export or a value such as `{ KEY }`, can
+// hand the symbol out.
 function isPhantomKey(node: PropertySignatureDeclaration): boolean {
   const { name } = node;
   if (!(isComputedPropertyName(name) && isIdentifier(name.expression))) {
@@ -482,7 +484,7 @@ function isPhantomKey(node: PropertySignatureDeclaration): boolean {
           isCallExpression(declaration.initializer) &&
           isIdentifier(declaration.initializer.expression) &&
           declaration.initializer.expression.text === SYMBOL_CONSTRUCTOR;
-        const exported = modifiers.some(({ kind }) => kind === SyntaxKind.ExportKeyword) || exportsLocal(source, key);
+        const exported = modifiers.some(({ kind }) => kind === SyntaxKind.ExportKeyword) || handsOut(source, declaration.name);
         return created && !exported && holdsNoData(node);
       }),
   );
@@ -490,16 +492,23 @@ function isPhantomKey(node: PropertySignatureDeclaration): boolean {
 
 const SYMBOL_CONSTRUCTOR = "Symbol";
 
-// Whether an export declaration of the file forwards a local of that name: `export { key }`.
-const exportsLocal = (source: SourceFile, local: string): boolean =>
-  source.statements.some(
-    (statement) =>
-      isExportDeclaration(statement) &&
-      statement.moduleSpecifier === undefined &&
-      statement.exportClause !== undefined &&
-      isNamedExports(statement.exportClause) &&
-      statement.exportClause.elements.some((element) => (element.propertyName ?? element.name).text === local),
-  );
+// Whether the file names `local` anywhere but its own declaration and a computed key: an `export { key }` or
+// `export default key`, or a value such as `{ key }` or a call argument, any of which can carry the symbol out.
+function handsOut(source: SourceFile, local: Identifier): boolean {
+  let found = false;
+  const visit = (node: Node): void => {
+    if (found) {
+      return;
+    }
+    if (isIdentifier(node) && node.text === local.text && !sameNode(node, local) && !isComputedPropertyName(node.parent)) {
+      found = true;
+      return;
+    }
+    node.forEachChild(visit);
+  };
+  source.forEachChild(visit);
+  return found;
+}
 
 // A `true` flag, or an optional member whose type is a bare type parameter of the interface or alias that holds it.
 function holdsNoData(node: PropertySignatureDeclaration): boolean {
@@ -676,6 +685,15 @@ export interface LiteralMembers {
   readonly members: Map<string, DeclKey>;
 }
 
+/** A read of a published global spelled in script text: `window.X.a.b`, and whether a computed key follows. */
+export interface ScriptGlobalRead {
+  readonly global: string;
+  readonly chain: readonly string[];
+  readonly dynamic: boolean;
+  /** The position of the string that holds the script. */
+  readonly at: number;
+}
+
 /** Everything one file's walk collected. */
 export class FileSites {
   readonly file: string;
@@ -770,6 +788,7 @@ export class FileSites {
   readonly docNames: { readonly node: Node; readonly from: GraphKey }[] = [];
   /** A property whose value is a custom property's name, and the record entry holding it, if any. */
   readonly cssNames: { readonly holder: DeclKey; readonly entry: DeclKey | null; readonly name: string }[] = [];
+  readonly scriptGlobalReads: ScriptGlobalRead[] = [];
   /** The spans of this file's `tv(…)` calls: a write inside one is the table itself, never a use. */
   readonly tvSpans: (readonly [number, number])[] = [];
   /** Calls handed one value that is no object literal (`recipe(bag)`): a variant recipe's whole-bag selection, once the
@@ -1052,6 +1071,46 @@ function zodShapeOf(expression: Node, names: LibraryNames): ObjectLiteralExpress
   }
   return undefined;
 }
+
+// `window.X.a.b` / `globalThis.X.a` in a string: the global, the member chain, and whether a computed key follows it.
+/** The global objects a published global is read off: `window.__orb`, `globalThis.__orb`, `self.__orb`. */
+const GLOBAL_READ = new RegExp(`\\b(?:${GLOBAL_OBJECTS.join("|")})\\.([A-Za-z_$][\\w$]*)((?:\\??\\.[A-Za-z_$][\\w$]*)*)(\\??\\.\\$\\{|\\[)?`, "gu");
+// `const nav = window.__orb && window.__orb.nav;` names an alias the rest of the script reads through.
+const GLOBAL_ALIAS =
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:[^;\n]*?(?:&&|\?\?|\|\|)\s*)?(?:window|globalThis|self)\.([A-Za-z_$][\w$]*)((?:\??\.[A-Za-z_$][\w$]*)*)/gu;
+const MEMBER_STEP = /\??\./u;
+
+const chainOf = (text: string | undefined): readonly string[] => (text ?? "").split(MEMBER_STEP).filter((step) => step !== "");
+const escapeName = (name: string): string => name.replaceAll("$", "\\$");
+
+// The published globals a script's text reads by name, with each read's member chain.
+function scriptGlobalReads(text: string, at: number): readonly ScriptGlobalRead[] {
+  if (!text.includes(".")) {
+    return [];
+  }
+  const out: ScriptGlobalRead[] = [...text.matchAll(GLOBAL_READ)].map((match) => ({
+    global: match[1] ?? "",
+    chain: chainOf(match[2]),
+    dynamic: match[3] !== undefined,
+    at,
+  }));
+  for (const alias of text.matchAll(GLOBAL_ALIAS)) {
+    const name = escapeName(alias[1] ?? "");
+    const base = { global: alias[2] ?? "", chain: chainOf(alias[3]), at };
+    const via = new RegExp(`\\b${name}((?:\\??\\.[A-Za-z_$][\\w$]*)+)(\\??\\.\\$\\{|\\[)?`, "gu");
+    for (const read of text.slice(alias.index + alias[0].length).matchAll(via)) {
+      out.push({ ...base, chain: [...base.chain, ...chainOf(read[1])], dynamic: read[2] !== undefined });
+    }
+    // `nav.${method}(…)` straight after the alias: a computed member of the alias itself
+    if (new RegExp(`\\b${name}\\??\\.\\$\\{`, "u").test(text)) {
+      out.push({ ...base, dynamic: true });
+    }
+  }
+  return out;
+}
+
+// A template's literal text, each interpolation kept as a `${}` marker so a computed key after a chain is seen.
+const templateText = (node: TemplateExpression): string => node.head.text + node.templateSpans.map((span) => `\${}${span.literal.text}`).join("");
 
 const hasStatic = (node: MethodDeclaration | PropertyDeclaration | GetAccessorDeclaration | SetAccessorDeclaration): boolean =>
   hasFlag(getCombinedModifierFlags(node), ModifierFlags.Static);
@@ -1820,6 +1879,9 @@ class Walker {
     if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
       this.#specifier(node, inType);
       this.#customProperty(node);
+      this.#sites.scriptGlobalReads.push(...scriptGlobalReads(node.text, node.pos));
+    } else if (isTemplateExpression(node)) {
+      this.#sites.scriptGlobalReads.push(...scriptGlobalReads(templateText(node), node.pos));
     }
   }
 
