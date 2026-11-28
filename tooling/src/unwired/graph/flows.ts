@@ -157,7 +157,8 @@ const opaqueFlag = (type: Type): boolean => OPAQUE_FLAGS.some((flag) => hasFlag(
 /** How far a deep walk goes past a type's members: `calls` adds each call's awaited return, as a published door's reader
  *  calls what it finds; `signatures` adds each call's and construction's parameters and returns, as the platform does
  *  with a stand-in for its own object. */
-type DeepReach = "members" | "calls" | "signatures";
+const DEEP_REACHES = ["members", "calls", "signatures"] as const;
+type DeepReach = (typeof DEEP_REACHES)[number];
 const deepKey = (type: Type, reach: DeepReach): string => `${String(type.id)}${reach}`;
 const reachOf = (throughCalls: boolean): DeepReach => (throughCalls ? "calls" : "members");
 
