@@ -1,6 +1,7 @@
 // Matrix-only evidence for #953's seven literal historical appearance rows. The client contract owns
 // what must be sampled; Snap owns how one browser cell accounts for and judges those subjects.
 
+import type { AppearanceHistoricalRow } from "@orb/kit/appearance-manifest";
 import type { CssEvidenceReceipt } from "./cascade.ts";
 import type { ContrastEvidence } from "./contrast.ts";
 import type { DeadCssEvidence } from "./dead-css.ts";
@@ -43,20 +44,11 @@ export interface AppearanceCascadeExpectation {
   readonly expectedOverloadedSources: readonly string[];
 }
 
+// The row's own merge policy; a required merge adds the merge output the browser cell resolved.
+type RowMerge = AppearanceHistoricalRow["merge"];
 export type AppearanceMergeExpectation =
-  | {
-      readonly mechanism: "merge-required";
-      readonly selector: string;
-      readonly owner: string;
-      readonly conflict: { readonly axis: string; readonly loser: string; readonly winner: string };
-      readonly expectedOutput: string;
-    }
-  | {
-      readonly mechanism: "merge-not-applicable";
-      readonly reason: "direct-carrier";
-      readonly selector: string;
-      readonly owner: string;
-    };
+  | (Extract<RowMerge, { readonly mechanism: "merge-required" }> & { readonly expectedOutput: string })
+  | Extract<RowMerge, { readonly mechanism: "merge-not-applicable" }>;
 
 export interface AppearanceInvariantReceipt {
   readonly rowId: string;

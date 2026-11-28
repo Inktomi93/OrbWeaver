@@ -469,6 +469,18 @@ test("a route is called by a platform request, a URL attribute or a URL builder'
     { file: "packages/client/src/requests.tsx", line: 18, sink: "fetch" },
     { file: "packages/client/src/requests.tsx", line: 19, sink: "Location.assign" },
   ]);
+  // Every route lists the product sites that request it: a platform request, a builder's call at a router's
+  // navigation, none for an orphan, a test's call only as a count, and an outside-caller row's reason as received.
+  const calls = (key: string): Pick<ProceduresReport["routeCalls"][number], "callers" | "tests" | "received"> | undefined =>
+    report.routeCalls.filter((row) => row.key === key).map(({ callers, tests, received }) => ({ callers, tests, received }))[0];
+  expect(report.routeCalls).toHaveLength(report.routes);
+  expect(calls("route GET /api/opened")).toEqual({ callers: ["packages/client/src/requests.tsx:16"], tests: 0, received: null });
+  expect(calls("route GET /api/routed")).toEqual({ callers: ["packages/client/src/requests.tsx:23"], tests: 0, received: null });
+  expect(calls("route GET /api/orphan")).toEqual({ callers: [], tests: 0, received: null });
+  expect(calls("route GET /api/debug/probe")).toEqual({ callers: [], tests: 1, received: null });
+  for (const row of PLANTED_ROUTE_ROWS) {
+    expect(calls(`route ${row.method} ${row.path}`)).toMatchObject({ received: row.reason });
+  }
   // Every planted row is matched, and the one row left unplanted reports as stale beside the procedure rows.
   expect(report.outside.map(({ row }) => row)).toEqual(PLANTED_ROUTE_ROWS);
   expect(report.stale).toEqual(OUTSIDE_CALLERS.filter((row) => row === UNPLANTED_ROUTE_ROW || row.surface === "procedure"));

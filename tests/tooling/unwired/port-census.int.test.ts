@@ -577,3 +577,41 @@ test("rows passed into a bounded type parameter join its bound, and a look-alike
     note: expect.stringContaining(`same shape, no flow: ${ASSEMBLY}/numbered.ts:3 NumberedRow`),
   });
 });
+
+// packages/server/src/entry/compose/chat.ts hands a bus member, through a member typed by its indexed access, into a
+// parameter typed by the chat contract's op. The argument flow links the op and the member, so the pair is a linked
+// copy and not a shape-only look-alike. A look-alike member no call hands in stays review.
+const ARGUMENT_TREE = {
+  "packages/server/tsconfig.json": plantedTsconfig(),
+  [`${SERVER}/domain/chat/contract/engine-context.ts`]: [
+    "export type PublishChatChangedOp = (userId: string, chatId: string | undefined) => void;",
+    "export type NotifyOpenedOp = (chatId: string, viewer: string) => void;",
+    "export declare function createEmitChatChanged(input: { readonly at: number }, publish: PublishChatChangedOp): void;",
+  ].join("\n"),
+  [`${SERVER}/transport/trpc/contract/live-buses.ts`]: [
+    "export interface UserEventsBus {",
+    "  readonly publishChatChanged: (userId: string, chatId: string | undefined) => void;",
+    "  readonly notifyChatOpened: (chatId: string, viewer: string) => void;",
+    "}",
+    "export interface LiveBuses { readonly user: UserEventsBus }",
+  ].join("\n"),
+  [`${SERVER}/entry/compose/chat.ts`]: [
+    'import type { LiveBuses } from "../../transport/trpc/contract/live-buses.ts";',
+    'import { createEmitChatChanged } from "../../domain/chat/contract/engine-context.ts";',
+    'export interface ChatComposeInput { readonly publishChatChanged: LiveBuses["user"]["publishChatChanged"] }',
+    "export function composeChat(input: ChatComposeInput): void {",
+    "  createEmitChatChanged({ at: 0 }, input.publishChatChanged);",
+    "}",
+  ].join("\n"),
+};
+
+test("a member handed in as a call argument links the parameter's op to the member", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(ARGUMENT_TREE);
+  const { targets } = portCensus(root, () => undefined);
+  const contract = `${SERVER}/domain/chat/contract/engine-context.ts`;
+  expect(typeTarget(targets, contract, "PublishChatChangedOp")?.note).toContain(`copies: ${SERVER}/transport/trpc/contract/live-buses.ts:2 publishChatChanged`);
+  expect(typeTarget(targets, contract, "NotifyOpenedOp")).toMatchObject({
+    kind: "review",
+    note: expect.stringContaining(`same shape, no flow: ${SERVER}/transport/trpc/contract/live-buses.ts:3 notifyChatOpened`),
+  });
+});

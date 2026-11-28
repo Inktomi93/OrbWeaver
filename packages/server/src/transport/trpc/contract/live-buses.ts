@@ -3,7 +3,7 @@ import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { AdminContext } from "#domain/admin";
-import type { ChatPublicationDeps } from "#domain/chat";
+import type { ChatPublicationDeps, PublishChatChangedOp } from "#domain/chat";
 import type { InboxView, PluginNotificationDeliveryDeps } from "#domain/notifications";
 import type { RpgEventBus } from "#domain/rpg";
 import type { WorkloadProgressBus } from "#domain/workloads";
@@ -21,7 +21,7 @@ export interface ChatLiveEvent {
 
 export interface UserEventsBus extends Disposable {
   readonly publishUserEvent: AdminContext["emitUserEvent"];
-  readonly publishChatChanged: (userId: UserId, chatId: ChatId | undefined) => void;
+  readonly publishChatChanged: PublishChatChangedOp;
   readonly subscribeUserEvents: (userId: UserId, signal: AbortSignal) => AsyncIterable<UserBusEvent>;
 }
 

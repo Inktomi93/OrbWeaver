@@ -2,7 +2,8 @@
 // parameter beside its implementation's.
 //
 // - A member typed `Owner["m"]` derives its value from the owner's member, as a port derived from its owner does: a read
-//   of it reads `Owner.m`.
+//   of it reads `Owner.m`. So does a member typed by a branded list of the owner's elements,
+//   `readonly (Owner["m"][number] & Brand)[]`, written out or through a generic alias the member binds the key of.
 // - A parameter or variable typed `Owner["m"]` reads `Owner.m` only when the value it holds is the member's value: its
 //   initializer, or an argument some call passes it, is an identifier a literal also writes into `Owner.m`, as a
 //   composition root builds a verb once, puts it in the service and hands it to a sibling. The annotation alone credits
@@ -20,8 +21,10 @@ import type {
   ParameterDeclaration,
   SourceFile,
   TypeNode,
+  TypeReferenceNode,
 } from "@typescript/native/ast";
 import {
+  isArrayTypeNode,
   isArrowFunction,
   isAsExpression,
   isCallExpression,
@@ -30,6 +33,7 @@ import {
   isFunctionTypeNode,
   isIdentifier,
   isIndexedAccessTypeNode,
+  isIntersectionTypeNode,
   isLiteralTypeNode,
   isMethodDeclaration,
   isNonNullExpression,
@@ -43,12 +47,17 @@ import {
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeOperatorNode,
+  isTypeReferenceNode,
   isVariableDeclaration,
+  SyntaxKind,
 } from "@typescript/native/ast";
 import type { Type } from "@typescript/native/sync";
+import { nodeAt } from "./declared.ts";
 import type { FlowPair, Flows } from "./flows.ts";
 import type { DeclKey } from "./resolve.ts";
-import { addAll } from "./resolve.ts";
+import { addAll, declKeyParts } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
 // `Owner["m"]` through parentheses: the owner's type node and the member name.
@@ -65,8 +74,70 @@ function indexedOwner(type: TypeNode | undefined): Indexed | null {
   if (at === undefined || !isIndexedAccessTypeNode(at)) {
     return null;
   }
-  const literal = isLiteralTypeNode(at.indexType) ? at.indexType.literal : undefined;
-  return literal !== undefined && isStringLiteral(literal) ? { owner: at.objectType, name: literal.text } : null;
+  const name = keyName(at.indexType);
+  return name === null ? null : { owner: at.objectType, name };
+}
+
+function keyName(index: TypeNode | undefined): string | null {
+  const literal = index !== undefined && isLiteralTypeNode(index) ? index.literal : undefined;
+  return literal !== undefined && isStringLiteral(literal) ? literal.text : null;
+}
+
+// The `Owner[K]` a member's type holds the data of, through the wrappers that keep that data: parentheses, `readonly`,
+// a list of it, its element `[number]` and a brand intersected onto it, as `readonly (Owner["ids"][number] & Brand)[]`.
+// The key is left as written, so an alias body's type parameter can be bound by its caller.
+function heldIndex(type: TypeNode | undefined): { readonly owner: TypeNode; readonly index: TypeNode } | null {
+  if (type === undefined) {
+    return null;
+  }
+  if (isParenthesizedTypeNode(type) || (isTypeOperatorNode(type) && type.operator === SyntaxKind.ReadonlyKeyword)) {
+    return heldIndex(type.type);
+  }
+  if (isArrayTypeNode(type)) {
+    return heldIndex(type.elementType);
+  }
+  if (isIntersectionTypeNode(type)) {
+    const held = type.types.flatMap((arm) => {
+      const found = heldIndex(arm);
+      return found === null ? [] : [found];
+    });
+    return held.length === 1 ? (held[0] ?? null) : null;
+  }
+  if (!isIndexedAccessTypeNode(type)) {
+    return null;
+  }
+  return type.indexType.kind === SyntaxKind.NumberKeyword ? heldIndex(type.objectType) : { owner: type.objectType, index: type.indexType };
+}
+
+// A member typed by a generic alias whose body holds `Owner[K]` for one of its type parameters, as
+// `BrandedIds<"sections", Brand>` over `readonly (Caps[Key][number] & Brand)[]`: the reference binds `K` to a key.
+function aliasedOwner(alias: Node, reference: TypeReferenceNode): Indexed | null {
+  if (!isTypeAliasDeclaration(alias)) {
+    return null;
+  }
+  const held = heldIndex(alias.type);
+  if (held === null || !isTypeReferenceNode(held.index) || !isIdentifier(held.index.typeName)) {
+    return null;
+  }
+  const parameter = held.index.typeName.text;
+  const at = (alias.typeParameters ?? []).findIndex((declared) => declared.name.text === parameter);
+  const name = at < 0 ? null : keyName(reference.typeArguments?.[at]);
+  return name === null ? null : { owner: held.owner, name };
+}
+
+// A member typed by a reference to a generic alias, `Ids<"sections", Brand>`.
+function aliasReference(member: Node): FileFinds["aliased"][number]["reference"] | null {
+  const type = isPropertySignatureDeclaration(member) ? member.type : undefined;
+  return type !== undefined && isTypeReferenceNode(type) && type.typeArguments !== undefined && isIdentifier(type.typeName)
+    ? (type as FileFinds["aliased"][number]["reference"])
+    : null;
+}
+
+// A member's own `Owner["m"]`, through the wrappers {@link heldIndex} names.
+function memberOwner(type: TypeNode | undefined): Indexed | null {
+  const held = heldIndex(type);
+  const name = held === null ? null : keyName(held.index);
+  return held === null || name === null ? null : { owner: held.owner, name };
 }
 
 // The identifier a value is, through parentheses, assertions and `!`; null for any other expression.
@@ -203,6 +274,8 @@ function spellingsOf(sources: readonly SourceFile[]): Spellings {
 // What one file's syntax holds for the links.
 interface FileFinds {
   readonly members: (Indexed & { readonly member: Node })[];
+  /** A member typed by a generic alias reference, whose declaration says whether it holds an owner's member. */
+  readonly aliased: { readonly member: Node; readonly reference: TypeReferenceNode & { readonly typeName: Identifier } }[];
   readonly bindings: DerivedBinding[];
   readonly implementations: Signature[];
   readonly supplies: { readonly callee: Identifier; readonly index: number; readonly value: Identifier }[];
@@ -233,11 +306,15 @@ function suppliesAt(node: Node, callees: ReadonlySet<string>): FileFinds["suppli
 }
 
 function findsOf(source: SourceFile, { callees, values }: Spellings): FileFinds {
-  const finds: FileFinds = { members: [], bindings: [], implementations: [], supplies: [], writes: [] };
+  const finds: FileFinds = { members: [], aliased: [], bindings: [], implementations: [], supplies: [], writes: [] };
   walk(source, (node) => {
-    const owned = isPropertySignatureDeclaration(node) ? indexedOwner(node.type) : null;
+    const owned = isPropertySignatureDeclaration(node) ? memberOwner(node.type) : null;
     if (owned !== null) {
       finds.members.push({ member: node, ...owned });
+    }
+    const reference = owned === null ? aliasReference(node) : null;
+    if (reference !== null) {
+      finds.aliased.push({ member: node, reference });
     }
     const binding = derivedBinding(node);
     if (binding !== null) {
@@ -287,7 +364,7 @@ export class MemberLinks {
     }
     this.#spellings ??= spellingsOf(this.#state.world.files);
     const finds = findsOf(source, this.#spellings);
-    this.#members(finds.members);
+    this.#members([...finds.members, ...this.#aliasedMembers(finds.aliased)]);
     this.#bindingsOf(finds.bindings);
     this.#supplies(finds.supplies);
     this.#writes(finds.writes);
@@ -313,6 +390,21 @@ export class MemberLinks {
         state.derivations.push([key, target]);
       }
     }
+  }
+
+  // Each alias-typed member whose alias body holds an owner's member for the key its reference binds, through an import.
+  #aliasedMembers(found: FileFinds["aliased"]): FileFinds["members"] {
+    const state = this.#state;
+    const keys = state.declarations(state.world.symbolsAt(found.map(({ reference }) => reference.typeName)));
+    return found.flatMap(({ member, reference }, at) =>
+      (keys[at] ?? []).flatMap((key) => {
+        const parts = declKeyParts(key);
+        const source = state.world.source(parts.file);
+        const alias = source === undefined ? undefined : nodeAt(source, parts);
+        const owned = alias === undefined ? null : aliasedOwner(alias, reference);
+        return owned === null ? [] : [{ member, ...owned }];
+      }),
+    );
   }
 
   #bindingsOf(found: FileFinds["bindings"]): void {
