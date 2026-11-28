@@ -14,7 +14,7 @@ interface DrillSelectionState<P, S extends string> {
   /** The drilled primary entity — `null` = the section's overview/welcome home. */
   readonly primaryId: P | null;
   /** The sub-drill inside the primary (facet/section/entry) — `null` = nothing sub-drilled. Always `null`
-   *  for a primary-only store (the `secondary` option absent). */
+   *  for a primary-only store (the one-type-argument overload). */
   readonly secondaryId: S | null;
 }
 
@@ -57,8 +57,8 @@ export interface DrillSelectionStore<P, S extends string> extends PrimaryDrillSt
 }
 
 export function createDrillSelectionStore<P>(name: string): PrimaryDrillStore<P>;
-export function createDrillSelectionStore<P, S extends string>(name: string, options: { readonly secondary: true }): DrillSelectionStore<P, S>;
-export function createDrillSelectionStore<P, S extends string>(name: string, _options?: { readonly secondary: true }): DrillSelectionStore<P, S> {
+export function createDrillSelectionStore<P, S extends string>(name: string): DrillSelectionStore<P, S>;
+export function createDrillSelectionStore<P, S extends string>(name: string): DrillSelectionStore<P, S> {
   const useSelectionStore = createGatedStore<DrillSelectionState<P, S>>(name, (): DrillSelectionState<P, S> => ({ primaryId: null, secondaryId: null }));
   // Every write that changes what CONTENT shows goes through the shell's content-swap door, so each drill
   // section's item switch crossfades the way chats, characters and corpus do. The slide-over release rides

@@ -27,12 +27,10 @@ const NAME_FIELD = "name";
  *  refusal's code (`null` when the server stated none): a caller keys its words on it, never on the server's sentence. */
 export class DocumentUploadRefusedError extends Error {
   public readonly reason: string | null;
-  public readonly status: number;
   constructor(refusal: { readonly error: string; readonly reason?: string | undefined }, status: number) {
     super(`uploadDocument: ${String(status)} — ${refusal.error}`);
     this.name = this.constructor.name;
     this.reason = refusal.reason ?? null;
-    this.status = status;
   }
 }
 

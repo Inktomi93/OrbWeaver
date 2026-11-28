@@ -11,7 +11,7 @@ import type { SectionSelection } from "./section-registry.ts";
 import { revealContextPanel, setActiveSection, withContentSwap } from "./shell-store.ts";
 
 // The facet id is a card-content-local string (not a `@orb/kit/ids` entity id).
-const characterSelection = createDrillSelectionStore<CharacterId, string>("character-selection", { secondary: true });
+const characterSelection = createDrillSelectionStore<CharacterId, string>("character-selection");
 
 // The selection swaps CONTENT (the welcome state ⇄ her editor), which is a section-internal structural
 // transition: it rides the shell's ONE content-swap door (`withContentSwap`), which carries BOTH halves of

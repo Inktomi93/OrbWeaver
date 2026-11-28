@@ -490,7 +490,6 @@ export function GhostMessageRow({
       : renderRowAvatar({
           attribution,
           avatarTreatment,
-          role: "assistant",
           showInChatAvatars,
           avatarSize,
           avatarShape,

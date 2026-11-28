@@ -85,7 +85,7 @@ export interface ChatSettingsSectionState {
 }
 
 /** A "This chat" SECTION contribution (§6c): a section inside the tab's host-only band (`host-controls`). The
- *  `anchor` literal narrows `when`/`body` to their own state at every call site with zero casts. */
+ *  `anchor` literal narrows `body` to its own state at every call site with zero casts. */
 export interface ChatSettingsSectionContribution {
   readonly id: string;
   readonly anchor: Extract<ChatSettingsSectionAnchor, "host-controls">;
@@ -94,7 +94,6 @@ export interface ChatSettingsSectionContribution {
   readonly kicker: string;
   /** Referenced controls may opt into discovery; a remembered user collapse still wins. */
   readonly defaultOpen?: boolean;
-  readonly when?: (state: ChatSettingsSectionState) => boolean;
   readonly body: (state: ChatSettingsSectionState) => ReactNode;
 }
 

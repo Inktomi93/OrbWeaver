@@ -22,10 +22,6 @@ export interface NextTurnInputs {
   readonly connections: CreditConnections;
 }
 
-/** The line's states: a named connection, a read still settling, no chat connection set, or a failed read. */
-const NEXT_TURN_STATES = ["named", "checking", "unset", "failed"] as const;
-type NextTurnState = (typeof NEXT_TURN_STATES)[number];
-
 // A door after the line's sentence: `lead` is prose, `label` is the control, and `sub` + `setting` name the
 // Settings → Connections leaf it lands on.
 interface NextTurnDoor {
@@ -35,21 +31,16 @@ interface NextTurnDoor {
   readonly setting: string;
 }
 
-/** A refusal the line states: its sentence, and the Settings door when the viewer can fix it there. */
+/** A refusal the line states: no chat connection set, or a failed read; its sentence, and the Settings door when the
+ *  viewer can fix it there. */
 export interface NextTurnRefusal {
-  readonly state: Exclude<NextTurnState, "named" | "checking">;
+  readonly state: "unset" | "failed";
   readonly text: string;
   readonly door: NextTurnDoor | undefined;
 }
 
-/** The line's state, with a sentence only for a refusal: a room that can reply, or is still being checked,
- *  says nothing. */
-type NextTurnLine = NextTurnRefusal | { readonly state: Extract<NextTurnState, "named" | "checking"> };
-
-const NAMED: NextTurnLine = { state: "named" };
-const CHECKING: NextTurnLine = { state: "checking" };
-const FAILED: NextTurnLine = { state: "failed", text: "Next reply: the connection couldn't be checked.", door: undefined };
-const ROOM_READ_FAILED_LINE: NextTurnLine = {
+const FAILED: NextTurnRefusal = { state: "failed", text: "Next reply: the connection couldn't be checked.", door: undefined };
+const ROOM_READ_FAILED_LINE: NextTurnRefusal = {
   state: "failed",
   text: "Next reply: this conversation didn't load, so nothing can be sent yet.",
   door: undefined,
@@ -94,7 +85,7 @@ export function sendRefusalKey(cause: SendRefusalCause, viewerIsHost: boolean | 
 }
 
 // While the list loads there is no door: a door that swaps under the pointer is worse than a late one.
-function hostUnsetLine(connections: CreditConnections): NextTurnLine {
+function hostUnsetLine(connections: CreditConnections): NextTurnRefusal {
   if (lacksChatConnection(connections)) {
     return { state: "unset", text: "Next reply: none of your connections can chat yet.", door: ADD_CONNECTION_LINE_DOOR };
   }
@@ -117,20 +108,13 @@ export function nextTurnReadsChatRole(viewerIsHost: boolean | undefined, cause: 
   return viewerIsHost === true && verdictSettled && !nextTurnStatesRefusal(cause);
 }
 
-function hostLine(inputs: NextTurnInputs): NextTurnLine {
-  if (inputs.resolved !== undefined) {
-    return NAMED;
-  }
-  return inputs.resolveFailed ? FAILED : CHECKING;
+function hostLine(inputs: NextTurnInputs): NextTurnRefusal | null {
+  return inputs.resolved === undefined && inputs.resolveFailed ? FAILED : null;
 }
 
-/** The refusal the line states, or `undefined` for a room that can reply or is still being checked. */
-export function lineRefusal(line: NextTurnLine): NextTurnRefusal | undefined {
-  return "text" in line ? line : undefined;
-}
-
-/** The line for the room as the viewer sees it. */
-export function nextTurnLine(inputs: NextTurnInputs): NextTurnLine {
+/** The refusal the line states for the room as the viewer sees it, or `null` for a room that can reply or is
+ *  still being checked: those say nothing. */
+export function nextTurnLine(inputs: NextTurnInputs): NextTurnRefusal | null {
   if (inputs.availabilityCause === ROOM_READ_FAILED_CAUSE) {
     return ROOM_READ_FAILED_LINE;
   }
@@ -143,8 +127,5 @@ export function nextTurnLine(inputs: NextTurnInputs): NextTurnLine {
       ? { state: "unset", text: "Next reply: the host has no chat connection set.", door: undefined }
       : { state: "unset", text: "Next reply: this chat has no chat connection set.", door: undefined };
   }
-  if (inputs.viewerIsHost === undefined) {
-    return CHECKING;
-  }
-  return inputs.viewerIsHost ? hostLine(inputs) : NAMED;
+  return inputs.viewerIsHost === true ? hostLine(inputs) : null;
 }

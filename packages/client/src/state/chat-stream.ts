@@ -238,7 +238,7 @@ export const chatStream: ChatStreamApi = {
       scheduleDelta(delta.chatId, delta.kind === "text" ? delta.text : "", delta.kind === "reasoning" ? delta.text : "");
     }
   },
-  completeTurn: (chatId, turnId, messageId) => {
+  completeTurn: (chatId, turnId) => {
     if (heldByAnotherTurn(slotOf(chatId), turnId)) {
       return;
     }
@@ -246,10 +246,10 @@ export const chatStream: ChatStreamApi = {
     const slot = slotOf(chatId);
     if (slot.phase === "pending" || slot.phase === "streaming" || slot.phase === "stopping") {
       perfMeasure(turnLatencyMeasure(chatId), turnStartMark(chatId));
-      setSlot(chatId, { phase: "completed", intent: slot.intent, messageId, handover: handoverOf(slot) }, "turn/complete");
+      setSlot(chatId, { phase: "completed", handover: handoverOf(slot) }, "turn/complete");
     }
   },
-  abortTurn: (chatId, turnId, reason) => {
+  abortTurn: (chatId, turnId) => {
     if (heldByAnotherTurn(slotOf(chatId), turnId)) {
       return;
     }
@@ -257,7 +257,7 @@ export const chatStream: ChatStreamApi = {
     const slot = slotOf(chatId);
     if (slot.phase === "pending" || slot.phase === "streaming" || slot.phase === "stopping") {
       perfMeasure(turnLatencyMeasure(chatId), turnStartMark(chatId));
-      setSlot(chatId, { phase: "aborted", intent: slot.intent, reason, handover: handoverOf(slot) }, "turn/abort");
+      setSlot(chatId, { phase: "aborted", handover: handoverOf(slot) }, "turn/abort");
     }
   },
   notifyUserMessageCommitted: (chatId) => {

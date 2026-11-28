@@ -14,7 +14,7 @@ import { openConfigTo } from "#state";
 import { useCreditConnections } from "../hooks/use-credit-connections.ts";
 import type { SendGate } from "../hooks/use-send-availability.ts";
 import { Track } from "../lib/chat-track.tsx";
-import { lineRefusal, nextTurnLine, nextTurnReadsChatRole } from "../lib/next-turn-line.ts";
+import { nextTurnLine, nextTurnReadsChatRole } from "../lib/next-turn-line.ts";
 
 export interface ComposerNextTurnLineProps {
   readonly chatId: ChatId;
@@ -38,16 +38,15 @@ export function ComposerNextTurnLine({ chatId, availability, id }: ComposerNextT
   const readsChatRole = nextTurnReadsChatRole(viewerIsHost, availability.cause, availability.failed);
   const resolve = useQuery(trpc.connection.resolveChatCapability.queryOptions(readsChatRole ? undefined : skipToken));
   const connections = useCreditConnections();
-  const line = nextTurnLine({
+  // Naming the connection and model, or checking it, is attribution the chat page does not carry.
+  const refusal = nextTurnLine({
     viewerIsHost,
     availabilityCause: availability.cause,
     resolved: resolve.data ?? undefined,
     resolveFailed: resolve.isError,
     connections,
   });
-  // Naming the connection and model, or checking it, is attribution the chat page does not carry.
-  const refusal = lineRefusal(line);
-  if (refusal === undefined) {
+  if (refusal === null) {
     return null;
   }
   const { door } = refusal;
