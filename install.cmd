@@ -50,7 +50,8 @@ where pnpm >nul 2>nul || (echo %R%x%X% pnpm still isn't available. Open a new wi
 
 :clone
 echo %E%^>%X% Cloning the stable release into %ORB_DIR%
-git clone --quiet --branch release "%REPO_URL%" "%ORB_DIR%" || goto :failed
+rem The tip alone: an install needs no history, and update.cmd keeps the clone shallow.
+git clone --quiet --depth 1 --branch release "%REPO_URL%" "%ORB_DIR%" || goto :failed
 cd /d "%ORB_DIR%"
 echo %G%+%X% Cloned.
 if "%MODE%"=="docker" goto :docker

@@ -34,7 +34,7 @@ if defined DIRTY (
 for /f %%b in ('git rev-parse --abbrev-ref HEAD') do set "BRANCH=%%b"
 for /f %%h in ('git rev-parse --short HEAD') do set "BEFORE=%%h"
 call "%UI%" :step "Fetching %BRANCH%"
-git fetch --quiet origin %BRANCH% || (call "%UI%" :fail "git fetch failed. Check your connection." & goto :failed)
+call :fetchrelease || (call "%UI%" :fail "git fetch failed. Check your connection." & goto :failed)
 for /f %%h in ('git rev-parse HEAD') do set "LOCAL=%%h"
 for /f %%h in ('git rev-parse origin/%BRANCH%') do set "REMOTE=%%h"
 set "UPDATED=1"
@@ -51,7 +51,7 @@ rem Labels, not parenthesized blocks: cmd expands %VAR% in a block once, before 
 if not "%UPDATED%"=="1" goto :launch
 call :stopfirst
 call "%UI%" :step "Updating from %BEFORE%"
-git pull --ff-only --quiet || goto :pullfailed
+call :fastforward || goto :pullfailed
 call "%UI%" :step "Installing dependencies"
 call pnpm install --frozen-lockfile || goto :failed
 for /f %%h in ('git describe --tags --match v[0-9]* --always') do call "%UI%" :ok "Updated to %%h."
@@ -65,7 +65,7 @@ call "%UI%" :note "Start it with start.cmd"
 exit /b 0
 
 :docker
-if "%UPDATED%"=="1" git pull --ff-only --quiet || goto :pullfailed
+if "%UPDATED%"=="1" call :fastforward || goto :pullfailed
 rem compose sends SIGTERM and waits for the drain, stop_grace_period, before it recreates the container.
 set "LOCAL_BUILD="
 for /f %%i in ('docker compose ps --format "{{.Image}}" orbweaver 2^>nul') do if "%%i"=="orbweaver:local" set "LOCAL_BUILD=1"
@@ -98,8 +98,34 @@ if "%ORB_UP%"=="1" goto :waitstop
 call "%UI%" :ok "Stopped cleanly."
 exit /b 0
 
+rem install.cmd clones with --depth 1. A plain fetch into that shallow clone downloads every commit the release
+rem ever merged, so a shallow checkout fetches only the commits newer than its own, which still reach it and keep
+rem the fast-forward possible. Tags do not follow a shallow fetch, so the tags naming the new tip are fetched by
+rem name: the server reads its release channel from that tag.
+:fetchrelease
+set "SHALLOW="
+for /f %%s in ('git rev-parse --is-shallow-repository') do set "SHALLOW=%%s"
+if not "%SHALLOW%"=="true" (
+  git fetch --quiet origin %BRANCH%
+  exit /b
+)
+for /f %%d in ('git log -1 --format^=%%cI HEAD') do set "SINCE=%%d"
+git fetch --quiet --shallow-since=%SINCE% origin %BRANCH% || exit /b 1
+for /f %%h in ('git rev-parse origin/%BRANCH%') do set "TIP=%%h"
+for /f "tokens=1,2" %%a in ('git ls-remote --tags --refs origin "v[0-9]*"') do if "%%a"=="%TIP%" git fetch --quiet --no-tags origin "+%%b:%%b" || exit /b 1
+exit /b 0
+
+rem A plain `git pull` would fetch again without the shallow bound above. The date bound can miss a commit dated
+rem before this checkout's own; the whole history always connects.
+:fastforward
+git merge --ff-only --quiet origin/%BRANCH% && exit /b 0
+if not "%SHALLOW%"=="true" exit /b 1
+git fetch --quiet --unshallow origin %BRANCH% || exit /b 1
+git merge --ff-only --quiet origin/%BRANCH%
+exit /b
+
 :pullfailed
-call "%UI%" :fail "git pull failed. The reason is above."
+call "%UI%" :fail "The update could not fast-forward. The reason is above."
 :failed
 pause
 exit /b 1

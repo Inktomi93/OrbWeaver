@@ -67,7 +67,8 @@ main() {
   fi
 
   step "Cloning the stable release into $TARGET"
-  git clone --quiet --branch release "$REPO_URL" "$TARGET"
+  # The tip alone: an install needs no history, and update.sh keeps the clone shallow.
+  git clone --quiet --depth 1 --branch release "$REPO_URL" "$TARGET"
   cd "$TARGET"
   ok "Cloned $(git describe --tags --match 'v[0-9]*' --always)"
 
