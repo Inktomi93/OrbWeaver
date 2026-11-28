@@ -309,7 +309,24 @@ The judge pass found these graph rows wrong: each member has a reader or a recei
 
 ### model-bound: 2 rows
 
-- `ReactToolValue.reacted` (packages/contracts/src/chat/reactions.ts): the r
+- `ReactToolValue.reacted` (packages/contracts/src/chat/reactions.ts): the react tool's result value is serialized into the tool result the model reads (server entry/compose/chat-tools.ts:16)
+- `applyInventoryRemoval.quantity` (packages/server/src/domain/rpg/tools/apply.ts): the update_inventory tool argument the model writes, parsed by the tool's schema
+
+### compound-assign: 1 rows
+
+- `PinnedBox.scrollTop` (packages/ui/src/lib/use-pinned-bar-cap.ts): `box.scrollTop += covered` at ui lib/use-pinned-bar-cap.ts:73 reads the member before it writes it; the graph counts a compound assignment as a write only
+
+### literal-ack: 1 rows
+
+- `adminRouter.restart.confirm` (packages/server/src/transport/trpc/routers/admin.ts): owner review b3 "scanner: literal acknowledgement output"
+
+### restated-client-type: 1 rows
+
+- `ChatInjection.seatedAt` (packages/contracts/src/chat/assemble.ts): read at client lib/injections-label.ts:32 through a structural parameter type that restates the member (injections-label.ts:30)
+
+### cast-widening: 1 rows
+
+- `wireStartWorkloadEnvelope.params` (packages/contracts/src/workloads/params.ts): asStartWorkloadInput (contracts workloads/params.ts:189) casts the envelope and the domain door re-parses params per kind; the cast hides the read
 
 Owner ruling: a log call that spreads a scope object built only for that line counts as reading each of its fields (groupsLogFields, TornEntryRef, probeRefusal, skipCause, reapReleasedAssets), so the graph credits those reads rather than listing them. OwnerCssHook is read through the destructured-map spread into OWNER_CSS_SURFACE (owner-css-surface.ts).
 
