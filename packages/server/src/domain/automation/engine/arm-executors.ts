@@ -316,8 +316,8 @@ async function runGenerateImage(
   // authored subject inherits the TRIGGERING FACT's character when the fact has one. It is the same class of
   // read every other arm already does off the fact (`set_chat_background` takes its scene from
   // `fact.message.content`; `post_notification` takes its actor from `fact.message.authorUserId`), and it is
-  // safe on the global lane specifically because the dispatch has already proven this author OWNS that
-  // character (`runGates`' subject gate) — otherwise this line would caption a stranger's avatar.
+  // safe because, for every domain-bus rule in either scope, the dispatch has already proven this author OWNS
+  // that character (`runGates`' subject gate) — otherwise this line would caption a stranger's avatar.
   let promptArgs: GeneratePicturePrompt;
   if (prompt !== undefined) {
     promptArgs = { mode: action.mode, prompt };

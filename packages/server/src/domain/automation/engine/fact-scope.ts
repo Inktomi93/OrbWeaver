@@ -2,15 +2,15 @@
 // name?", and therefore the one home of the ownership question two independent consumers ask about it:
 //
 //   • the PLUGIN fan-out's visibility gate — may this installer SEE this fact? (`engine/plugin-subscribers`)
-//   • the OWNER-GLOBAL rule gate — may this author's chat-less rule ACT on this fact? (`engine/dispatch`)
+//   • the DOMAIN-BUS rule gate — may this author's rule ACT on this fact? (`engine/dispatch`)
 //
 // They are different questions with the same answer shape, and they MUST agree, which is why the mapping
 // from a fact to its subject lives here rather than twice. The domain bus is a single global firehose: every
 // user's character imports, persona edits and book writes flow through it, and `loadEnabledDomainRules`
-// matches enabled domain rules ACROSS every owner. So without this gate one author's owner-global rule would
-// fire on ANOTHER user's card import — spending the first author's model budget to illustrate a stranger's
-// character into the first author's own gallery. The chat lane never had this exposure (a chat rule's
-// authority is re-checked against that room's roster), so the gate arrives WITH the global lane.
+// matches enabled domain rules ACROSS every owner. So without this gate one author's domain rule would fire
+// on ANOTHER user's card import — spending the first author's model budget to illustrate a stranger's
+// character. That holds for a chat-scoped domain rule too: its host authority is decided against its own
+// room, and a library edit happens in no room, so the rule gate asks this question for every domain-bus rule.
 //
 // A CHAT-SCOPED fact returns `null` here and is NOT this module's business: its scope is a room, answered by
 // membership/host authority in `persistence/authority.ts`.
