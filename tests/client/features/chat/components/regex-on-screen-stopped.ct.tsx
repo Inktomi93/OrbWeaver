@@ -12,7 +12,6 @@ import type { Page } from "@playwright/test";
 import { REGEX_SCRIPT_ENABLED_SETTING } from "#client/features/chat/lib/regex-section-model.ts";
 import { regexBrowserStoppedReason } from "#client/features/chat/lib/regex-stop-copy.ts";
 import { displayStopWhat } from "#client/lib/display-pass-copy.ts";
-import { DISPLAY_OUTPUT_MAX_CHARS } from "#client/lib/display-pass-protocol.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { TranscriptBesideTabBusStory } from "./_chat-forks-stories.tsx";
 import { GHOST_ROOM_PROCEDURES, soloRoom } from "./ghost-room.fixtures.ts";
@@ -22,10 +21,9 @@ const UTC = "UTC";
 /** Backtracks exponentially on a run of `a` that does not end the line: at forty, for longer than any test runs. */
 const RUNAWAY = { name: "Runaway", findRegex: "(a+)+$", replaceString: "MATCHED" } as const;
 const RUNAWAY_TEXT = `${"a".repeat(40)}!`;
-/** Turns each `a` of a short row into a replacement so long the row's output passes the display pass's output cap. */
-const OVERSIZE_REPLACE_CHARS = 60_000;
-const OVERSIZE = { name: "Oversize", findRegex: "a", replaceString: "x".repeat(OVERSIZE_REPLACE_CHARS) } as const;
-const OVERSIZE_TEXT = "a".repeat(Math.ceil(DISPLAY_OUTPUT_MAX_CHARS / OVERSIZE_REPLACE_CHARS) + 1);
+/** Turns each `a` of a twenty-letter row into sixty thousand letters, so the row's output passes the display pass's output cap. */
+const OVERSIZE = { name: "Oversize", findRegex: "a", replaceString: "x".repeat(60_000) } as const;
+const OVERSIZE_TEXT = "a".repeat(20);
 /** The runaway's pattern once its author fixes it: it matches the whole row at once. */
 const FIXED_FIND = "^a+!$";
 const MEMBER_PASSWORD = "stopped-member-password";

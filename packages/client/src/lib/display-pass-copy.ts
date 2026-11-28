@@ -2,7 +2,7 @@
 // browser that cannot run display scripts at all.
 
 /** Why the display pass stopped a script. */
-export const DISPLAY_STOP_REASONS = ["slow", "oversize"] as const;
+const DISPLAY_STOP_REASONS = ["slow", "oversize"] as const;
 export type DisplayStopReason = (typeof DISPLAY_STOP_REASONS)[number];
 
 export function displayScriptsStoppedTitle(count: number): string {

@@ -31,7 +31,8 @@ const STATE_BADGE: Record<
 };
 
 // The offer's three uses: a first order, a retry of the order that failed, and a change to the address an active certificate covers.
-type OfferKind = "new" | "retry" | "change";
+const OFFER_KINDS = ["new", "retry", "change"] as const;
+type OfferKind = (typeof OFFER_KINDS)[number];
 
 const OFFER_SUBMIT_LABEL: Record<OfferKind, string> = {
   new: "Get a certificate",
