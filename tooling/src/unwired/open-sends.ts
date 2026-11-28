@@ -26,6 +26,7 @@
 import type {
   BindingElement,
   CallExpression,
+  ConstructorDeclaration,
   Expression,
   Identifier,
   InterfaceDeclaration,
@@ -104,7 +105,7 @@ import { all, TypeFlags } from "@typescript/native/sync";
 import type { SendDestination } from "./boundaries.ts";
 import { NESTED_READS, OBSERVABILITY_HOME, PROVIDER_BODIES } from "./boundaries.ts";
 import { DRIZZLE_PACKAGE, EVENT_DATA, PINO_PACKAGE } from "./graph/library-names.ts";
-import { answer } from "./graph/resolve.ts";
+import { answer, unwrap } from "./graph/resolve.ts";
 import { honoResponse } from "./graph/urls.ts";
 import type { ListResult } from "./list-methods.ts";
 import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "./list-methods.ts";
@@ -116,9 +117,12 @@ import {
   isFunctionLike,
   isPlatform,
   isPropertyName,
+  nodeKey,
   platformMember,
   propertiesNamed,
   resolvedSymbol,
+  returnsOf,
+  sameNode,
 } from "./native.ts";
 import { isProduction } from "./worlds.ts";
 
@@ -283,7 +287,8 @@ const isWrapper = (parent: Node, node: Node): boolean =>
   isTypeAssertion(parent) ||
   isAwaitExpression(parent) ||
   (isConditionalExpression(parent) && parent.condition !== node) ||
-  (isBinaryExpression(parent) && (parent.operatorToken.kind === SyntaxKind.QuestionQuestionToken || parent.operatorToken.kind === SyntaxKind.BarBarToken));
+  (isBinaryExpression(parent) && (parent.operatorToken.kind === SyntaxKind.QuestionQuestionToken || parent.operatorToken.kind === SyntaxKind.BarBarToken)) ||
+  (isBinaryExpression(parent) && parent.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken && sameNode(parent.right, node));
 
 // The step a literal's key takes: a named key, or any member for a computed one.
 const keyStep = (name: Node): Step => (isPropertyName(name) ? { kind: "key", key: name.text } : MEMBER);
@@ -376,18 +381,29 @@ function functionOf(node: Node): FunctionLike | null {
   return value !== undefined && isFunctionLike(value) ? value : null;
 }
 
-// The identifiers in a body that read the parameter of that name, outside nested functions that rebind it.
-function usesOf(body: Node, name: string): readonly Node[] {
-  const uses: Node[] = [];
+// The names in a body that mean a binding: each identifier spelled like it that the checker resolves to the binding's
+// own symbol, so a nested function's parameter of the same name and a key spelled like it are other names. A shorthand
+// `{ name }` reads the binding through its value symbol.
+function* usesOf(world: NativeWorld, body: Node, name: Identifier): APIRequestGenerator<readonly Node[]> {
+  const spelled: Identifier[] = [];
   const visit = (node: Node): void => {
-    if (isIdentifier(node) && node.text === name && !(isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
-      uses.push(node);
+    if (isIdentifier(node) && node.text === name.text && !(isPropertyAccessExpression(node.parent) && sameNode(node.parent.name, node))) {
+      spelled.push(node);
     }
     node.forEachChild(visit);
   };
   // an arrow whose expression body is the parameter itself uses it there
   visit(body);
-  return uses;
+  const { checker } = world;
+  const [own, ...meant] = yield* all(
+    checker.getSymbolAtLocation.gen(name),
+    ...spelled.map((use) =>
+      isShorthandPropertyAssignment(use.parent) && sameNode(use.parent.name, use)
+        ? checker.getShorthandAssignmentValueSymbol.gen(use.parent)
+        : checker.getSymbolAtLocation.gen(use),
+    ),
+  );
+  return own === undefined ? [] : spelled.filter((_, at) => meant[at]?.id === own.id);
 }
 
 function* resolved(handle: NodeHandle): APIRequestGenerator<Node | undefined> {
@@ -584,12 +600,11 @@ function bindingKey(element: BindingElement): string | null {
 }
 
 // Each use of a parameter's bindings in its body, with the path it holds the data at.
-const parameterUses = (taken: Taken, path: KeyPath): readonly { readonly node: Node; readonly path: KeyPath }[] =>
-  boundOn(taken.name, path).flatMap((bound) =>
-    usesOf(taken.body, bound.name.text)
-      .filter((use) => use !== bound.name)
-      .map((node) => ({ node, path: bound.path })),
-  );
+function* parameterUses(world: NativeWorld, taken: Taken, path: KeyPath): APIRequestGenerator<readonly { readonly node: Node; readonly path: KeyPath }[]> {
+  const bound = boundOn(taken.name, path);
+  const uses = yield* all(...bound.map((each) => usesOf(world, taken.body, each.name)));
+  return bound.flatMap((each, at) => (uses[at] ?? []).map((node) => ({ node, path: each.path })));
+}
 
 // Where a value given to `call` at `index` goes: the observability home when the callee or its receiver is declared
 // there, a door crossing, what its callee alone decides, a platform rebuild, a library, wherever the in-tree callee
@@ -609,7 +624,7 @@ function* callDestinations(world: NativeWorld, call: Invocation, index: number, 
   }
   const taken = inTree === undefined ? null : yield* parameterOf(inTree, index);
   if (taken !== null) {
-    return yield* bodyChase(world, parameterUses(taken, walk.path), entered(walk, { call, fn: taken.fn }));
+    return yield* bodyChase(world, yield* parameterUses(world, taken, walk.path), entered(walk, { call, fn: taken.fn }));
   }
   if (walk.depth >= CHASE_DEPTH) {
     return inTree === undefined && name !== null ? UNFOLLOWED : depthStopped(walk.run);
@@ -673,7 +688,8 @@ function consumedAt(node: Node): boolean {
   return isBinaryExpression(parent) && CONSUMING_OPERATORS.has(parent.operatorToken.kind);
 }
 
-// The operators whose operands are only compared or tested; `??` and `||` hand an operand on (isWrapper).
+// The operators whose operands are only compared or tested; `??` and `||` hand an operand on, and `&&` its right one
+// (isWrapper), so here `&&` is its left operand's test.
 const CONSUMING_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.EqualsEqualsEqualsToken,
   SyntaxKind.ExclamationEqualsEqualsToken,
@@ -685,13 +701,13 @@ const CONSUMING_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
 ]);
 
 // A chase's identity at a node: the node, the path inside it and the call it entered through.
-const visitKey = (world: NativeWorld, node: Node, walk: Walk): string => {
+const visitKey = (node: Node, walk: Walk): string => {
   const frame = walk.context.at(-1);
-  return `${nodeKey(world, node)}${pathText(walk.path)}@${frame === undefined ? "" : nodeKey(world, frame.call)}`;
+  return `${nodeKey(node)}${pathText(walk.path)}@${frame === undefined ? "" : nodeKey(frame.call)}`;
 };
 
 function* destinationsOf(world: NativeWorld, value: Node, walk: Walk): APIRequestGenerator<Chase> {
-  const key = visitKey(world, value, walk);
+  const key = visitKey(value, walk);
   const { run } = walk;
   if (run.seen.has(key)) {
     return REVISITED;
@@ -789,7 +805,8 @@ function* listMethodChase(world: NativeWorld, call: CallExpression, method: stri
   const [callback] = call.arguments;
   const fn = callback === undefined ? null : yield* callbackOf(world, callback);
   const taken = fn === null || element === null ? [] : (ELEMENT_PARAMETERS.get(method) ?? []).flatMap((at) => parameterIn(fn, at) ?? []);
-  const chases = yield* all(...taken.map((parameter) => bodyChase(world, parameterUses(parameter, element ?? []), walk)));
+  const uses = yield* all(...taken.map((parameter) => parameterUses(world, parameter, element ?? [])));
+  const chases = yield* all(...uses.map((each) => bodyChase(world, each, walk)));
   const resultPath = listCarries(RESULTS.get(method), walk.path, element);
   const carried = resultPath === null ? [] : [yield* destinationsOf(world, call, { ...walk, path: resultPath })];
   return joinChases([...chases, ...carried]);
@@ -866,7 +883,7 @@ export function* receivedChase(world: NativeWorld, listener: Listener, crossing:
     return UNSEEN_CHASE;
   }
   const path: KeyPath = listener.event ? [{ kind: "key", key: EVENT_DATA }, ...crossing.path] : crossing.path;
-  return yield* bodyChase(world, parameterUses(taken, path), { depth: crossing.depth, context: [], path, run });
+  return yield* bodyChase(world, yield* parameterUses(world, taken, path), { depth: crossing.depth, context: [], path, run });
 }
 
 // --- Returns and bindings -----------------------------------------------------------------------------------
@@ -1104,8 +1121,6 @@ function* productReferences(world: NativeWorld, name: Node): APIRequestGenerator
   return nodes.filter((node): node is Node => node !== undefined);
 }
 
-const sameNode = (a: Node, b: Node): boolean => a.pos === b.pos && a.end === b.end && a.getSourceFile().fileName === b.getSourceFile().fileName;
-
 // The functions product key-writes give a member: `key: fn`, `key: (…) => …`, a shorthand `key`, a method, and the
 // closures a factory call returns (`key: logAt("info")`). A write of any other value is unresolved.
 function* keyWrites(
@@ -1143,7 +1158,7 @@ function* writtenFunctions(world: NativeWorld, write: Node): APIRequestGenerator
   if (direct !== null) {
     return [direct];
   }
-  const initializer = isPropertyAssignment(write) ? unwrapped(write.initializer) : undefined;
+  const initializer = isPropertyAssignment(write) ? unwrap(write.initializer) : undefined;
   if (initializer !== undefined && isCallExpression(initializer)) {
     return yield* factoryClosures(world, initializer);
   }
@@ -1168,16 +1183,8 @@ function* factoryClosures(world: NativeWorld, call: CallExpression): APIRequestG
   const own = name === null ? undefined : (yield* resolvedSymbol(world, name))?.declarations.find((handle) => world.fileOf(handle) !== null);
   const declaration = own === undefined ? undefined : yield* resolved(own);
   const factory = declaration === undefined ? null : functionOf(declaration);
-  const returned = factory === null ? [] : returnsOf(factory).map(unwrapped);
+  const returned = factory === null ? [] : returnsOf(factory).map((value): Node => unwrap(value));
   return returned.length > 0 && returned.every(isFunctionLike) ? returned.filter(isFunctionLike) : null;
-}
-
-function unwrapped(node: Node): Node {
-  let at = node;
-  while (isParenthesizedExpression(at) || isAsExpression(at) || isSatisfiesExpression(at) || isNonNullExpression(at)) {
-    at = at.expression;
-  }
-  return at;
 }
 
 // Where a function a port's member holds takes the argument at `index`: a parameter it never declares drops the value.
@@ -1189,7 +1196,7 @@ function* functionChase(world: NativeWorld, frame: Frame, index: number, walk: W
     return DROPPED;
   }
   const taken = parameterIn(fn, index);
-  return taken === null ? sentChase([PORT_UNRESOLVED]) : yield* bodyChase(world, parameterUses(taken, walk.path), entered(walk, frame));
+  return taken === null ? sentChase([PORT_UNRESOLVED]) : yield* bodyChase(world, yield* parameterUses(world, taken, walk.path), entered(walk, frame));
 }
 
 /** The values that fill an in-tree interface whole, found from each production place its name types: a member's
@@ -1198,7 +1205,7 @@ function* functionChase(world: NativeWorld, frame: Frame, index: number, walk: W
  *  `keyof` names members and fills nothing. An object literal fill is the port's own keys, whose writes the chase
  *  follows. */
 function* portFills(world: NativeWorld, port: InterfaceDeclaration): APIRequestGenerator<PortFills> {
-  const key = nodeKey(world, port);
+  const key = nodeKey(port);
   const memo = portFillMemo.get(world) ?? new Map<string, PortFills>();
   portFillMemo.set(world, memo);
   const known = memo.get(key);
@@ -1299,7 +1306,7 @@ function* memberWrites(world: NativeWorld, name: Node): APIRequestGenerator<read
 }
 
 // The arguments the product's calls hand a function at `index`; null when some reference passes the function on unseen.
-function* argumentsOf(world: NativeWorld, fn: FunctionLike, index: number): APIRequestGenerator<readonly Node[] | null> {
+function* argumentsOf(world: NativeWorld, fn: FunctionLike | ConstructorDeclaration, index: number): APIRequestGenerator<readonly Node[] | null> {
   const target = (isArrowFunction(fn) || isFunctionExpression(fn)) && (isVariableDeclaration(fn.parent) || isPropertyAssignment(fn.parent)) ? fn.parent : fn;
   const found: Node[] = [];
   for (const usage of yield* world.signatureUsage(target)) {
@@ -1330,7 +1337,7 @@ function* usageArgument(world: NativeWorld, usage: SignatureUsage, target: Node,
 // What one value filling a port is: a logging library's (its package), the port handed on, or null when it is
 // anything else. An absent value fills nothing; an object literal is the port's own keys.
 function* fillOf(world: NativeWorld, port: InterfaceDeclaration, value: Node): APIRequestGenerator<string | null> {
-  const at = unwrapped(value);
+  const at = unwrap(value);
   if (isObjectLiteralExpression(at)) {
     return PORT_HANDED_ON;
   }
@@ -1507,8 +1514,8 @@ function* callTakes(world: NativeWorld, call: CallExpression, index: number, dep
     if (depth >= CHASE_DEPTH) {
       return STOPPED;
     }
-    const parameter = taken.name.text;
-    return joinedSerialized(yield* all(...usesOf(taken.body, parameter).map((use) => stringGoes(world, use, depth + 1))));
+    const uses = yield* usesOf(world, taken.body, taken.name);
+    return joinedSerialized(yield* all(...uses.map((use) => stringGoes(world, use, depth + 1))));
   }
   const [outside] = declarations;
   if (symbol === undefined || outside === undefined) {
@@ -1606,31 +1613,11 @@ function* bindingTakes(world: NativeWorld, name: Identifier, depth: number): API
 
 // --- The provider request reach -----------------------------------------------------------------------------
 
-const nodeKey = (world: NativeWorld, node: Node): string => `${world.siteOf(node).file}:${String(node.pos)}:${String(node.end)}`;
-
-// The values a function gives back: an arrow's expression body and every returned expression outside nested functions.
-function returnsOf(fn: FunctionLike): readonly Node[] {
-  if (isArrowFunction(fn) && !isBlock(fn.body)) {
-    return [fn.body];
-  }
-  const found: Node[] = [];
-  const visit = (node: Node): void => {
-    if (isReturnStatement(node) && node.expression !== undefined) {
-      found.push(node.expression);
-    }
-    if (!isFunctionLike(node)) {
-      node.forEachChild(visit);
-    }
-  };
-  fn.body?.forEachChild(visit);
-  return found;
-}
-
 // The key a function is called by: the binding or key that holds it, or its own declaration.
-function callableKey(world: NativeWorld, fn: Node): string {
+function callableKey(fn: Node): string {
   const { parent } = fn;
   const holder = (isVariableDeclaration(parent) || isPropertyAssignment(parent)) && parent.initializer === fn ? parent : fn;
-  return nodeKey(world, holder);
+  return nodeKey(holder);
 }
 
 interface Calls {
@@ -1727,7 +1714,7 @@ function backendCalls(world: NativeWorld, files: ReadonlySet<string>): Calls {
   for (const [at, call] of calls.entries()) {
     const declaration = callees[at]?.declaration;
     if (declaration !== undefined && functionOf(declaration) !== null) {
-      const key = nodeKey(world, declaration);
+      const key = nodeKey(declaration);
       callers.set(key, [...(callers.get(key) ?? []), call]);
     }
   }
@@ -1735,7 +1722,7 @@ function backendCalls(world: NativeWorld, files: ReadonlySet<string>): Calls {
   return {
     seeds: calls.flatMap((call, at) => seedsOf(call, callees[at] ?? { pkg: null, declaration: undefined, name: null, platform: null })),
     callers,
-    readers: new Set(functions.filter((_, at) => reading[at] === true).map((fn) => nodeKey(world, fn))),
+    readers: new Set(functions.filter((_, at) => reading[at] === true).map((fn) => nodeKey(fn))),
   };
 }
 
@@ -1778,7 +1765,7 @@ export interface ProviderReach {
 /** The provider request reach of a world's `home` files: empty unless some of them sit under {@link PROVIDER_BODIES}. */
 export function providerReach(world: NativeWorld, home: ReadonlySet<string>): ProviderReach {
   const reached = requestReach(world, home);
-  return { has: (node) => world.siteOf(node).file.startsWith(PROVIDER_BODIES) && reached.has(nodeKey(world, node)) };
+  return { has: (node) => world.siteOf(node).file.startsWith(PROVIDER_BODIES) && reached.has(nodeKey(node)) };
 }
 
 interface Marking {
@@ -1790,7 +1777,7 @@ interface Marking {
 }
 
 function markReached(marking: Marking, node: Node): void {
-  const key = nodeKey(marking.world, node);
+  const key = nodeKey(node);
   if (marking.reached.has(key)) {
     return;
   }
@@ -1809,8 +1796,9 @@ function markReached(marking: Marking, node: Node): void {
   });
 }
 
-// The values written into a binding's keys after it is made, `out[key] = value` or `out.key = value`, in its scope.
-function keyedWrites(declaration: Node & { readonly name: Node }): readonly Node[] {
+// The values written into a binding's keys after it is made, `out[key] = value` or `out.key = value`, in its scope:
+// each write whose holder the checker resolves to the binding, so a nested function's own `out` is another binding.
+function keyedWrites(world: NativeWorld, declaration: Node & { readonly name: Node }): readonly Node[] {
   const { name } = declaration;
   if (!isIdentifier(name)) {
     return [];
@@ -1819,27 +1807,28 @@ function keyedWrites(declaration: Node & { readonly name: Node }): readonly Node
   while (!(isBlock(scope) || scope.kind === SyntaxKind.SourceFile)) {
     scope = scope.parent;
   }
-  const found: Node[] = [];
+  const writes: { readonly holder: Node; readonly value: Node }[] = [];
   const visit = (node: Node): void => {
     const target = isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken ? node.left : undefined;
     const holder = target !== undefined && (isElementAccessExpression(target) || isPropertyAccessExpression(target)) ? target.expression : undefined;
     if (holder !== undefined && isIdentifier(holder) && holder.text === name.text && isBinaryExpression(node)) {
-      found.push(node.right);
+      writes.push({ holder, value: node.right });
     }
     node.forEachChild(visit);
   };
   scope.forEachChild(visit);
-  return found;
+  const [own, ...held] = world.symbolsAt([name, ...writes.map(({ holder }) => holder)]);
+  return own === undefined ? [] : writes.filter((_, at) => held[at]?.id === own.id).map(({ value }) => value);
 }
 
 // The expressions that give a declaration its value.
 function feeding(world: NativeWorld, declaration: Node, calls: Calls): readonly Node[] {
   const fn = functionOf(declaration);
   if (fn !== null) {
-    return calls.readers.has(nodeKey(world, fn)) ? [] : returnsOf(fn);
+    return calls.readers.has(nodeKey(fn)) ? [] : returnsOf(fn);
   }
   if (isVariableDeclaration(declaration)) {
-    return [...(declaration.initializer === undefined ? [] : [declaration.initializer]), ...keyedWrites(declaration)];
+    return [...(declaration.initializer === undefined ? [] : [declaration.initializer]), ...keyedWrites(world, declaration)];
   }
   if (isBindingElement(declaration)) {
     let holder: Node = declaration.parent;
@@ -1851,7 +1840,7 @@ function feeding(world: NativeWorld, declaration: Node, calls: Calls): readonly 
   if (isParameterDeclaration(declaration) && isFunctionLike(declaration.parent)) {
     const owner = declaration.parent;
     const index = owner.parameters.indexOf(declaration);
-    return (calls.callers.get(callableKey(world, owner)) ?? []).flatMap((call) => {
+    return (calls.callers.get(callableKey(owner)) ?? []).flatMap((call) => {
       const argument = (call.arguments ?? [])[index];
       return argument === undefined ? [] : [argument];
     });

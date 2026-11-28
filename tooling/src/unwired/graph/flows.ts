@@ -69,14 +69,14 @@ import {
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
 import { rowColumns } from "../drizzle-rows.ts";
-import { declarationKeys, hasFlag } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, propertyNamed } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
 import { LIST_WRITES, libraryNames, PLATFORM, ZOD_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import type { DeclKey } from "./resolve.ts";
-import { allOf, answer, constituentsOf, keyText, propertyNamed } from "./resolve.ts";
+import { allOf, answer, keyText } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
 import { branchesOf } from "./sites.ts";
 import type { GraphState } from "./state.ts";
@@ -156,7 +156,7 @@ export function* opaqueSlot(state: GraphState, type: Type): APIRequestGenerator<
   if (opaqueFlag(type)) {
     return true;
   }
-  for (const arm of yield* constituentsOf(type)) {
+  for (const arm of yield* constituents(type)) {
     if (opaqueFlag(arm)) {
       return true;
     }
@@ -215,7 +215,7 @@ const distinctSends = (to: readonly Destination[]): readonly Destination[] => [
 // The ids of a slot's arms that carry a string index signature.
 function* stringIndexedArms(checker: Checker, slot: Type): APIRequestGenerator<readonly number[]> {
   const out: number[] = [];
-  for (const arm of yield* constituentsOf(slot)) {
+  for (const arm of yield* constituents(slot)) {
     if (!isPrimitive(arm) && (yield* checker.getIndexInfoOfType.gen(arm, IndexKind.String)) !== undefined) {
       out.push(arm.id);
     }
@@ -226,7 +226,7 @@ function* stringIndexedArms(checker: Checker, slot: Type): APIRequestGenerator<r
 // The value types of a slot's string index signatures that hold members: an entry filling one is a value of that type.
 function* indexValueTypes(state: GraphState, slot: Type): APIRequestGenerator<readonly Type[]> {
   const out: Type[] = [];
-  for (const arm of yield* constituentsOf(slot)) {
+  for (const arm of yield* constituents(slot)) {
     const info = isPrimitive(arm) ? undefined : yield* state.world.checker.getIndexInfoOfType.gen(arm, IndexKind.String);
     if (info !== undefined && !isPrimitive(info.valueType) && (yield* state.membersOf(info.valueType)).length > 0) {
       out.push(info.valueType);
@@ -511,7 +511,7 @@ export class Flows {
   *#contained(type: Type, throughCalls: boolean): APIRequestGenerator<readonly Type[]> {
     const { checker } = this.#state.world;
     const out: Type[] = [];
-    for (const arm of (yield* constituentsOf(type)).filter((candidate) => !isPrimitive(candidate))) {
+    for (const arm of (yield* constituents(type)).filter((candidate) => !isPrimitive(candidate))) {
       if (arm.isTypeReference() && (yield* checker.isArrayLikeType.gen(arm))) {
         out.push(...(yield* checker.getTypeArguments.gen(arm)));
       }
@@ -615,7 +615,7 @@ export class Flows {
       asks.map(({ slot, value }) =>
         slot === undefined || value === undefined || !slot.isUnionType() || this.#opaque.get(slot.id) !== true || opaqueFlag(value)
           ? answer<readonly Type[]>([])
-          : constituentsOf(slot),
+          : constituents(slot),
       ),
     );
     return answers.map((arms) => {
@@ -1280,7 +1280,7 @@ export class Flows {
     }
     // a union value fills the slot arm by arm: each object arm pairs its own members with the slot's
     const unions = pairs.filter(({ value }) => value.isUnionType());
-    const arms = state.batch(unions.map(({ value }) => constituentsOf(value)));
+    const arms = state.batch(unions.map(({ value }) => constituents(value)));
     const expanded = [
       ...pairs.filter(({ value }) => !value.isUnionType()),
       ...unions.flatMap(({ slot, site, holder }, y) =>
@@ -1746,7 +1746,7 @@ function* declaredPropertyType(state: GraphState, signature: Signature, { index,
 
 // A type's arms besides `null` and `undefined` when every one is a type parameter, else null.
 function* typeParameterArms(type: Type): APIRequestGenerator<readonly Type[] | null> {
-  const arms = (yield* constituentsOf(type)).filter((arm) => !(hasFlag(arm.flags, TypeFlags.Undefined) || hasFlag(arm.flags, TypeFlags.Null)));
+  const arms = (yield* constituents(type)).filter((arm) => !(hasFlag(arm.flags, TypeFlags.Undefined) || hasFlag(arm.flags, TypeFlags.Null)));
   return arms.length > 0 && arms.every((arm) => arm.isTypeParameter()) ? arms : null;
 }
 

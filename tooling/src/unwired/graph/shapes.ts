@@ -26,7 +26,6 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { Site } from "../classify.ts";
 import type { DeliberateEntry, DeliberateMark, DeliberateSide } from "../deliberate.ts";
 import { sortDeliberate } from "../deliberate.ts";
@@ -35,7 +34,7 @@ import { DISTINCT_LOOKALIKES, isDistinctPair } from "../distinct-lookalikes.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import { sortJudged } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, hasFlag, resolvedSymbol } from "../native.ts";
+import { declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
 
@@ -186,21 +185,11 @@ interface Declared {
   readonly form: Form;
 }
 
-const lineOf = (node: Node): number => editorLineOf(node.getSourceFile(), node.getStart(node.getSourceFile()));
-
-function eachProductionNode(world: NativeWorld, visit: (node: Node) => void): void {
-  const step = (node: Node): void => {
-    visit(node);
-    node.forEachChild(step);
-  };
-  for (const file of world.files.filter((source) => isProduction(world.siteOf(source).file))) {
-    file.forEachChild(step);
-  }
-}
+const productionSources = (world: NativeWorld): readonly Node[] => world.files.filter((source) => isProduction(world.siteOf(source).file));
 
 function declared(world: NativeWorld): readonly Declared[] {
   const named: Named[] = [];
-  eachProductionNode(world, (node) => {
+  eachDescendant(productionSources(world), (node) => {
     if ((isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) && node.typeParameters === undefined) {
       named.push(node);
     }
@@ -415,7 +404,7 @@ function* hopsOf(world: NativeWorld, specifier: ExportSpecifier): APIRequestGene
 
 function reexports(world: NativeWorld): readonly UnwiredShape[] {
   const specifiers: ExportSpecifier[] = [];
-  eachProductionNode(world, (node) => {
+  eachDescendant(productionSources(world), (node) => {
     if (isExportSpecifier(node)) {
       specifiers.push(node);
     }

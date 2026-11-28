@@ -26,7 +26,6 @@ import type {
 import {
   isArrayTypeNode,
   isArrowFunction,
-  isAsExpression,
   isCallExpression,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -36,15 +35,12 @@ import {
   isIntersectionTypeNode,
   isLiteralTypeNode,
   isMethodDeclaration,
-  isNonNullExpression,
   isObjectLiteralExpression,
   isParameterDeclaration,
-  isParenthesizedExpression,
   isParenthesizedTypeNode,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertySignatureDeclaration,
-  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isStringLiteral,
   isTypeAliasDeclaration,
@@ -54,10 +50,11 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { Type } from "@typescript/native/sync";
+import { eachDescendant } from "../native.ts";
 import { nodeAt } from "./declared.ts";
 import type { FlowPair, Flows } from "./flows.ts";
 import type { DeclKey } from "./resolve.ts";
-import { addAll, declKeyParts } from "./resolve.ts";
+import { addAll, declKeyParts, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
 // `Owner["m"]` through parentheses: the owner's type node and the member name.
@@ -142,10 +139,7 @@ function memberOwner(type: TypeNode | undefined): Indexed | null {
 
 // The identifier a value is, through parentheses, assertions and `!`; null for any other expression.
 function identifierOf(node: Node | undefined): Identifier | null {
-  let value = node;
-  while (value !== undefined && (isParenthesizedExpression(value) || isAsExpression(value) || isSatisfiesExpression(value) || isNonNullExpression(value))) {
-    value = value.expression;
-  }
+  const value = unwrap(node);
   return value !== undefined && isIdentifier(value) ? value : null;
 }
 
@@ -191,14 +185,6 @@ function calledName(node: Node): { readonly call: CallExpression; readonly name:
   }
   const callee = isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
   return isIdentifier(callee) ? { call: node, name: callee } : null;
-}
-
-function walk(source: SourceFile, visit: (node: Node) => void): void {
-  const step = (node: Node): void => {
-    visit(node);
-    node.forEachChild(step);
-  };
-  source.forEachChild(step);
 }
 
 type Signature = FunctionDeclaration & { readonly name: Identifier };
@@ -247,7 +233,7 @@ function spellingsOf(sources: readonly SourceFile[]): Spellings {
   const callees = new Set<string>();
   const values = new Set<string>();
   for (const source of sources) {
-    walk(source, (node) => {
+    eachDescendant([source], (node) => {
       const binding = derivedBinding(node);
       if (binding?.callee !== null && binding?.callee !== undefined) {
         callees.add(binding.callee.name);
@@ -258,7 +244,7 @@ function spellingsOf(sources: readonly SourceFile[]): Spellings {
     });
   }
   for (const source of sources) {
-    walk(source, (node) => {
+    eachDescendant([source], (node) => {
       const called = calledName(node);
       for (const argument of called !== null && callees.has(called.name.text) ? called.call.arguments : []) {
         const value = identifierOf(argument);
@@ -307,7 +293,7 @@ function suppliesAt(node: Node, callees: ReadonlySet<string>): FileFinds["suppli
 
 function findsOf(source: SourceFile, { callees, values }: Spellings): FileFinds {
   const finds: FileFinds = { members: [], aliased: [], bindings: [], implementations: [], supplies: [], writes: [] };
-  walk(source, (node) => {
+  eachDescendant([source], (node) => {
     const owned = isPropertySignatureDeclaration(node) ? memberOwner(node.type) : null;
     if (owned !== null) {
       finds.members.push({ member: node, ...owned });

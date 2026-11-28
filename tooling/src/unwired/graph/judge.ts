@@ -19,18 +19,15 @@ import type { JsxAttribute, Node, PropertyAssignment, PropertyDeclaration, Sourc
 import {
   getTokenAtPosition,
   isArrayLiteralExpression,
-  isAsExpression,
   isCallExpression,
   isIdentifier,
   isJsxAttribute,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
   isObjectLiteralExpression,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertyDeclaration,
-  isSatisfiesExpression,
   isSourceFile,
   isStringLiteral,
   isTemplateExpression,
@@ -56,7 +53,7 @@ import type { Graph } from "./build.ts";
 import { declaredNameOf } from "./declared.ts";
 import { libraryNames, TRPC_MUTATION, TRPC_OUTPUT, TRPC_SERVER } from "./library-names.ts";
 import type { DeclKey } from "./resolve.ts";
-import { declKeyParts, Resolver } from "./resolve.ts";
+import { declKeyParts, Resolver, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { READS } from "./roles.ts";
 import type { DeclInfo } from "./sites.ts";
@@ -190,10 +187,7 @@ class Sources {
     while (!(isSourceFile(holder) || isValueHolder(holder))) {
       holder = holder.parent;
     }
-    let value = isValueHolder(holder) ? holder.initializer : undefined;
-    while (value !== undefined && (isAsExpression(value) || isSatisfiesExpression(value) || isParenthesizedExpression(value))) {
-      value = value.expression;
-    }
+    const value = unwrap(isValueHolder(holder) ? holder.initializer : undefined);
     return value !== undefined && isLiteral(value);
   }
 }

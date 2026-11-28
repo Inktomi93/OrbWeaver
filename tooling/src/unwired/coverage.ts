@@ -400,22 +400,24 @@ function uncollectedSpecs(root: string, suite: "ct" | "e2e", paths: readonly str
   return candidateSpecs(root, suite, paths).filter((spec) => BARE_RUNNER_TEST.test(readFileSync(join(root, spec), "utf8")));
 }
 
-async function suiteInput(
+// A browser suite's inputs are one map per converted chunk and server script: a file kit or contracts holds is loaded
+// by both sides, and each side's hits on it count.
+async function suiteInputs(
   root: string,
   runDir: string,
   suite: CoverageSuite,
-): Promise<{ readonly input: CoverageInput; readonly unmapped: readonly string[]; readonly lost: readonly string[] }> {
+): Promise<{ readonly inputs: readonly CoverageInput[]; readonly unmapped: readonly string[]; readonly lost: readonly string[] }> {
   if (suite === "node") {
     const raw: unknown = JSON.parse(readFileSync(join(runDir, NODE_ISTANBUL, NODE_MAP), "utf8"));
-    return { input: { suite, map: istanbulMapSchema.parse(raw) }, unmapped: [], lost: [] };
+    return { inputs: [{ suite, map: istanbulMapSchema.parse(raw) }], unmapped: [], lost: [] };
   }
   const suiteDir = join(runDir, suite);
-  const browser = existsSync(join(suiteDir, "browser")) ? await convertBrowserRun(suiteDir) : { map: {}, unmapped: [], lost: [] };
-  const server = existsSync(join(suiteDir, "node")) ? await convertNodeRun(root, suiteDir) : {};
-  const map = { ...browser.map, ...server };
+  const browser = existsSync(join(suiteDir, COVERAGE_LAYOUT.browser)) ? await convertBrowserRun(suiteDir) : { maps: [], unmapped: [], lost: [] };
+  const server = existsSync(join(suiteDir, COVERAGE_LAYOUT.node)) ? await convertNodeRun(root, suiteDir) : [];
+  const maps = [...browser.maps, ...server];
   // Kept beside the run so a reader can check what a browser or server file's hits were before projection.
-  writeFileSync(join(runDir, `${suite}-istanbul.json`), JSON.stringify(map));
-  return { input: { suite, map }, unmapped: browser.unmapped, lost: browser.lost };
+  writeFileSync(join(runDir, `${suite}-istanbul.json`), JSON.stringify(maps));
+  return { inputs: maps.map((map) => ({ suite, map })), unmapped: browser.unmapped, lost: browser.lost };
 }
 
 /** Runs the chosen suites in order, merges their coverage and writes the report. */
@@ -439,8 +441,8 @@ export async function runCoverage(argv: readonly string[], log: (line: string) =
   const unmapped: string[] = [];
   const lostPages: string[] = [];
   for (const { suite } of runs) {
-    const converted = await suiteInput(args.root, runDir, suite);
-    inputs.push(converted.input);
+    const converted = await suiteInputs(args.root, runDir, suite);
+    inputs.push(...converted.inputs);
     unmapped.push(...converted.unmapped);
     lostPages.push(...converted.lost);
   }

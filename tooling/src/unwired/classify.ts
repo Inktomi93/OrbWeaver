@@ -7,8 +7,3 @@ export interface Site {
 }
 
 export const siteKey = (site: Site): string => `${site.file}:${site.position}`;
-
-const SYNTAX_ROLES = ["read", "write", "type"] as const;
-/** `write`: an object literal, JSX attribute or plain assignment gives the property a value. `type`: a type position,
- *  a declaration or an import names it. `read`: everything else. */
-export type SyntaxRole = (typeof SYNTAX_ROLES)[number];

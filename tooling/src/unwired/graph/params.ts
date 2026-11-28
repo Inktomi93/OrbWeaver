@@ -78,18 +78,17 @@ import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
 import { sortRows } from "../deliberate.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, hasFlag } from "../native.ts";
+import { declarationKeys, hasFlag, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import { nodeAt } from "./declared.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { DeclKey, KeyRequest } from "./resolve.ts";
-import { answer, declKeyParts, keyText, Resolver } from "./resolve.ts";
+import { answer, declKeyParts, keyText, Resolver, unwrap } from "./resolve.ts";
 import type { ValueUse } from "./roles.ts";
-import { occurrenceRoles, sameNode, valueUse } from "./roles.ts";
+import { occurrenceRoles, valueUse } from "./roles.ts";
 import { declarationNameOf } from "./sites.ts";
-import { unwrapValue } from "./slots.ts";
 import type { RoleSite } from "./state.ts";
 
 const PARAM_KINDS = ["unsupplied", "same-literal", "unsupplied-prop"] as const;
@@ -266,7 +265,7 @@ function valueCallable(node: Node): Pick<Written, "home" | "declared"> | null {
   if (!(isVariableDeclaration(node) && isIdentifier(node.name))) {
     return null;
   }
-  const value = unwrapValue(node.initializer);
+  const value = unwrap(node.initializer);
   return value !== undefined && (isArrowFunction(value) || isFunctionExpression(value)) ? { home: node.name.text, declared: value.parameters } : null;
 }
 
@@ -691,10 +690,7 @@ function constantLiteral(declaration: Node | undefined): ObjectLiteralExpression
   if (!(isVariableDeclarationList(list) && hasFlag(list.flags, NodeFlags.Const))) {
     return null;
   }
-  let value: Expression = declaration.initializer;
-  while (isParenthesizedExpression(value) || isAsExpression(value) || isSatisfiesExpression(value)) {
-    value = value.expression;
-  }
+  const value = unwrap(declaration.initializer);
   return isObjectLiteralExpression(value) ? value : null;
 }
 

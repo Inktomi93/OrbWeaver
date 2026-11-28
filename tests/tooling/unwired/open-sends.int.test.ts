@@ -378,3 +378,67 @@ test("a send chase follows a record through Object.entries and Object.fromEntrie
   });
   expect(zqRows(report)).toEqual(["Kept.zqKept ask log console", "Keyed.zqKeyed dead"]);
 });
+
+// `on && row` is `row` whenever `on` holds, so the console takes the record; the left operand of `&&` is only tested.
+test("a send chase goes on through the right operand of && and stops at the left one", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await fieldsScan(plantedTree, {
+    ...NODE_TYPES,
+    [`${GRAPH_SOURCE}/gated.ts`]: [
+      '/// <reference types="node" />',
+      "interface Gated { readonly zqGated: number }",
+      "interface Tested { readonly zqTested: number }",
+      "const gated: Gated = { zqGated: 1 };",
+      "const tested: Tested = { zqTested: 1 };",
+      "const show = (row: unknown, on: boolean): void => { console.log(on && row); };",
+      "const check = (row: unknown): void => { console.log(row && 1); };",
+      "export const run = (): void => { show(gated, true); check(tested); };",
+    ].join("\n"),
+  });
+  expect(zqRows(report)).toEqual(["Gated.zqGated ask log console", "Tested.zqTested dead"]);
+});
+
+// A use of a parameter is a name that means the parameter: a nested function's own `row` and a literal's `row` key are
+// other names. A shorthand `{ row }` reads the parameter.
+test("a send chase follows a parameter's own uses, not a nested function's rebinding or a key of its name", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await fieldsScan(plantedTree, {
+    ...NODE_TYPES,
+    [`${GRAPH_SOURCE}/uses.ts`]: [
+      '/// <reference types="node" />',
+      "interface Shadowed { readonly zqShadowed: number }",
+      "interface Keyed { readonly zqKeyName: number }",
+      "interface Shorthand { readonly zqShorthand: number }",
+      "const shadowed: Shadowed = { zqShadowed: 1 };",
+      "const keyed: Keyed = { zqKeyName: 1 };",
+      "const shorthand: Shorthand = { zqShorthand: 1 };",
+      "const nested = (row: unknown): void => { const inner = (row: unknown): void => { console.log(row); }; inner(0); void row; };",
+      "const key = (row: unknown): void => { console.log({ row: 1 }); void row; };",
+      "const short = (row: unknown): void => { console.log({ row }); };",
+      "export const run = (): void => { nested(shadowed); key(keyed); short(shorthand); };",
+    ].join("\n"),
+  });
+  expect(zqRows(report)).toEqual(["Keyed.zqKeyName dead", "Shadowed.zqShadowed dead", "Shorthand.zqShorthand ask log console"]);
+});
+
+// A keyed write feeds the binding it writes into: a nested function's own `out` is another binding, so what it writes
+// never reaches the request the outer `out` is sent in, and nothing reads the value it holds.
+test("a keyed write reaches a provider request only through the binding the request sends", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await fieldsScan(plantedTree, {
+    ...LIBRARIES,
+    "packages/inference/src/backends/keyed.ts": [
+      'import type { JSONObject, Model } from "@ai-sdk/provider";',
+      "interface Outer { readonly zqOuterKeyed: number }",
+      "interface Inner { readonly zqInnerKeyed: number }",
+      "declare const outer: Outer;",
+      "declare const inner: Inner;",
+      "const optionsFor = (key: string): JSONObject => {",
+      "  const out: JSONObject = {};",
+      "  out[key] = outer as JSONObject[string];",
+      "  const fill = (out: JSONObject): void => { out[key] = inner as JSONObject[string]; };",
+      "  fill({});",
+      "  return out;",
+      "};",
+      'export const run = async (model: Model): Promise<void> => { await model.doStream({ providerOptions: { keyed: optionsFor("k") } }); };',
+    ].join("\n"),
+  });
+  expect(zqRows(report)).toEqual(["Inner.zqInnerKeyed dead", "Outer.zqOuterKeyed ask provider"]);
+});

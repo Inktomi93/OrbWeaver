@@ -37,7 +37,7 @@ import {
 import type { API, APIRequestGenerator, Checker, Diagnostic, Symbol as NativeSymbol, Program, Type } from "@typescript/native/sync";
 import { all, DiagnosticCategory, isRemoteNode, SymbolFlags, TypeFormatFlags } from "@typescript/native/sync";
 import { editorLineOf, readEditorText } from "../../floor/typescript/editor-lines.ts";
-import { hasFlag, NativeWorld, startAPI } from "../native.ts";
+import { hasFlag, lineOf, NativeWorld, startAPI } from "../native.ts";
 import { MERGED_CONFIG, mergedOptionsConfigText, mergedWorlds, WorldConfigs } from "../worlds.ts";
 import { CompilerWatch } from "./compiler-watch.ts";
 
@@ -193,7 +193,6 @@ const PACKAGE_SOURCE = /^packages\/[^/]+\/src\//u;
 const SHAPE_PAGE = 200;
 
 const isSpecifier = (node: Node): node is StringLiteral | NoSubstitutionTemplateLiteral => isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node);
-const lineOf = (source: SourceFile, node: Node): number => editorLineOf(source, node.getStart(source));
 // The checker names a private member and a unique-symbol key with a per-program id; the id is not part of the shape.
 const memberName = (name: string): string => name.replace(/@\d+$/u, "").replace(/^__#\d+@/u, "");
 // A program file by its repository path; a file outside the tree, as the compiler's own default libs can be, keeps its
@@ -295,7 +294,7 @@ function shapesOf(root: string, world: NativeWorld, files: readonly string[]): R
       }
       const visit = (node: Node): void => {
         if ((isInterfaceDeclaration(node) || isTypeAliasDeclaration(node) || isClassDeclaration(node)) && node.name !== undefined) {
-          declared.push({ key: `${file}:${String(lineOf(source, node.name))} ${node.name.text}`, name: node.name });
+          declared.push({ key: `${file}:${String(lineOf(node.name))} ${node.name.text}`, name: node.name });
         }
         node.forEachChild(visit);
       };
@@ -319,7 +318,7 @@ function resolutionsOf(root: string, world: NativeWorld): ReadonlyMap<string, Re
     const file = world.fileOfSource(source);
     const resolved = answers[at]?.resolvedFileName;
     resolutions.set(resolutionKey(file, node.text), {
-      at: `${file}:${String(lineOf(source, node))}`,
+      at: `${file}:${String(lineOf(node))}`,
       specifier: node.text,
       target: resolved === undefined ? UNRESOLVED : pathIn(root, resolved),
     });

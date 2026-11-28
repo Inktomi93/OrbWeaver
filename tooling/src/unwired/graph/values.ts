@@ -20,31 +20,21 @@ import type { CallExpression, Expression, NewExpression, Node } from "@typescrip
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBindingElement,
-  isBlock,
   isCallExpression,
-  isClassDeclaration,
-  isClassExpression,
   isConditionalExpression,
   isElementAccessExpression,
   isForOfStatement,
-  isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
-  isMethodDeclaration,
   isNewExpression,
-  isNonNullExpression,
   isNumericLiteral,
   isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isReturnStatement,
-  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
@@ -57,8 +47,8 @@ import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { IndexKind } from "@typescript/native/sync";
 import type { ListResult } from "../list-methods.ts";
 import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "../list-methods.ts";
-import { declarationKeys, hasFlag } from "../native.ts";
-import { answer, keyText } from "./resolve.ts";
+import { declarationKeys, hasFlag, isFunctionLike, nodeKey, returnsOf } from "../native.ts";
+import { answer, keyText, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
 /** A hand-off whose slot names members of ours the value's type lacks: the trace starts at `node`. */
@@ -83,50 +73,16 @@ interface Frame {
 }
 
 const pathKey = (path: Path): string => path.map((step) => (step.kind === "element" ? "[]" : `.${step.name}`)).join("");
-const nodeKey = (node: Node): string => `${node.getSourceFile().fileName}:${String(node.pos)}:${String(node.end)}`;
-const isFunctionLike = (node: Node): boolean => isArrowFunction(node) || isFunctionExpression(node) || isFunctionDeclaration(node) || isMethodDeclaration(node);
-
-// The value under parentheses, a non-null assertion, a type assertion and a `satisfies` check.
-function unwrapped(node: Expression): Expression {
-  let at = node;
-  while (isParenthesizedExpression(at) || isNonNullExpression(at) || isAsExpression(at) || isSatisfiesExpression(at)) {
-    at = at.expression;
-  }
-  return at;
-}
 
 // The values an expression can be: each branch of a conditional, each operand of `??` and `||`.
 function branches(node: Expression): readonly Expression[] {
   if (isConditionalExpression(node)) {
-    return [unwrapped(node.whenTrue), unwrapped(node.whenFalse)];
+    return [unwrap(node.whenTrue), unwrap(node.whenFalse)];
   }
   if (isBinaryExpression(node) && (node.operatorToken.kind === SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === SyntaxKind.BarBarToken)) {
-    return [unwrapped(node.left), unwrapped(node.right)];
+    return [unwrap(node.left), unwrap(node.right)];
   }
   return [];
-}
-
-// The values a function returns: an arrow's expression body, else each `return` outside nested functions and classes.
-function returnsOf(fn: Node): readonly Expression[] {
-  const body = "body" in fn ? (fn.body as Node | undefined) : undefined;
-  if (body === undefined) {
-    return [];
-  }
-  if (!isBlock(body)) {
-    return [body as Expression];
-  }
-  const out: Expression[] = [];
-  const visit = (node: Node): void => {
-    if (isFunctionLike(node) || isClassDeclaration(node) || isClassExpression(node)) {
-      return;
-    }
-    if (isReturnStatement(node) && node.expression !== undefined) {
-      out.push(node.expression);
-    }
-    node.forEachChild(visit);
-  };
-  body.forEachChild(visit);
-  return out;
 }
 
 // One request's walk: the hops it took, the steps it has seen and the origins it found. `halted` marks a walk the hop
@@ -206,7 +162,7 @@ export class ValueTracer {
   origins(requests: readonly TraceRequest[]): readonly (readonly Type[])[] {
     const { state } = this;
     const runs = requests.map((request): Run => ({ request, hops: 0, seen: new Set(), found: [], halted: false, stopped: false }));
-    let front: readonly Item[] = runs.map((run) => ({ node: unwrapped(run.request.node), path: [], stack: [], run }));
+    let front: readonly Item[] = runs.map((run) => ({ node: unwrap(run.request.node), path: [], stack: [], run }));
     while (front.length > 0) {
       state.count(TRACE_COUNTS.levels);
       front = this.#level(front.filter((item) => this.#admitted(item)));
@@ -322,7 +278,7 @@ export class ValueTracer {
     const lists = this.#listsOf(callbacks.map(({ receiver }) => receiver));
     for (const [at, { item, receiver }] of callbacks.entries()) {
       if (lists[at] === true) {
-        out.push({ ...item, node: unwrapped(receiver), path: [ELEMENT, ...item.path] });
+        out.push({ ...item, node: unwrap(receiver), path: [ELEMENT, ...item.path] });
       }
     }
     return out;
@@ -336,7 +292,7 @@ export class ValueTracer {
     const frame = item.stack[at];
     if (frame !== undefined) {
       const argument = frame.call.arguments?.[index];
-      return argument === undefined || isSpreadElement(argument) ? [] : [{ ...item, node: unwrapped(argument), stack: item.stack.slice(0, at) }];
+      return argument === undefined || isSpreadElement(argument) ? [] : [{ ...item, node: unwrap(argument), stack: item.stack.slice(0, at) }];
     }
     if (item.stack.length > 0) {
       this.#state.count(TRACE_COUNTS.unbound);
@@ -344,7 +300,7 @@ export class ValueTracer {
     }
     const handed = this.#arguments.get(key) ?? [];
     this.#state.count(TRACE_COUNTS.fanOut, handed.length);
-    return handed.map((argument) => ({ ...item, node: unwrapped(argument) }));
+    return handed.map((argument) => ({ ...item, node: unwrap(argument) }));
   }
 
   // A call steps into an array method's receiver or its callback's returns, else into the returns of the function of
@@ -379,7 +335,7 @@ export class ValueTracer {
         continue;
       }
       const stack = [...item.stack, { call: item.node, callee: fn }];
-      out.push(...returnsOf(fn).map((value) => ({ ...item, node: unwrapped(value), stack })));
+      out.push(...returnsOf(fn).map((value) => ({ ...item, node: unwrap(value), stack })));
     }
     return out;
   }
@@ -472,15 +428,15 @@ function syntaxSteps(item: Item): readonly Item[] {
     return either.map((branch) => ({ ...item, node: branch }));
   }
   if (isPropertyAccessExpression(node)) {
-    return [{ ...item, node: unwrapped(node.expression), path: [{ kind: "member", name: node.name.text }, ...path] }];
+    return [{ ...item, node: unwrap(node.expression), path: [{ kind: "member", name: node.name.text }, ...path] }];
   }
   if (isElementAccessExpression(node) && isNumericLiteral(node.argumentExpression)) {
-    return [{ ...item, node: unwrapped(node.expression), path: [ELEMENT, ...path] }];
+    return [{ ...item, node: unwrap(node.expression), path: [ELEMENT, ...path] }];
   }
   const [head, ...rest] = path;
   if (isArrayLiteralExpression(node) && head?.kind === "element") {
     return node.elements.map((element) =>
-      isSpreadElement(element) ? { ...item, node: unwrapped(element.expression) } : { ...item, node: unwrapped(element), path: rest },
+      isSpreadElement(element) ? { ...item, node: unwrap(element.expression) } : { ...item, node: unwrap(element), path: rest },
     );
   }
   if (isObjectLiteralExpression(node) && head?.kind === "member") {
@@ -494,13 +450,13 @@ function literalMemberSteps(properties: readonly Node[], name: string, item: Ite
   const rest = item.path.slice(1);
   for (const property of [...properties].reverse()) {
     if (isPropertyAssignment(property) && keyText(property.name) === name) {
-      return [{ ...item, node: unwrapped(property.initializer), path: rest }];
+      return [{ ...item, node: unwrap(property.initializer), path: rest }];
     }
     if (isShorthandPropertyAssignment(property) && isIdentifier(property.name) && property.name.text === name) {
       return [{ ...item, node: property.name, path: rest }];
     }
   }
-  return properties.flatMap((property) => (isSpreadAssignment(property) ? [{ ...item, node: unwrapped(property.expression) }] : []));
+  return properties.flatMap((property) => (isSpreadAssignment(property) ? [{ ...item, node: unwrap(property.expression) }] : []));
 }
 
 // A binding's step: a `for…of` binding to its list's elements, a `const` to its initializer, a destructured `const`
@@ -509,10 +465,10 @@ function bindingSteps(declaration: Node, item: Item): readonly Item[] {
   if (isVariableDeclaration(declaration)) {
     const list = declaration.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) {
-      return [{ ...item, node: unwrapped(list.parent.expression), path: [ELEMENT, ...item.path] }];
+      return [{ ...item, node: unwrap(list.parent.expression), path: [ELEMENT, ...item.path] }];
     }
     return declaration.initializer !== undefined && isVariableDeclarationList(list) && hasFlag(list.flags, NodeFlags.Const)
-      ? [{ ...item, node: unwrapped(declaration.initializer) }]
+      ? [{ ...item, node: unwrap(declaration.initializer) }]
       : [];
   }
   if (!isBindingElement(declaration) || declaration.dotDotDotToken !== undefined || !isObjectBindingPattern(declaration.parent)) {
@@ -525,7 +481,7 @@ function bindingSteps(declaration: Node, item: Item): readonly Item[] {
   }
   const list = holder.parent;
   return isVariableDeclarationList(list) && hasFlag(list.flags, NodeFlags.Const)
-    ? [{ ...item, node: unwrapped(holder.initializer), path: [{ kind: "member", name }, ...item.path] }]
+    ? [{ ...item, node: unwrap(holder.initializer), path: [{ kind: "member", name }, ...item.path] }]
     : [];
 }
 
@@ -569,15 +525,15 @@ function parameterPlace(
 // An array method's result: the receiver's own elements, one of them, or its callback's returns.
 function listSteps(call: CallExpression, { result, receiver }: { readonly result: ListResult; readonly receiver: Expression }, item: Item): readonly Item[] {
   if (result === "same") {
-    return [{ ...item, node: unwrapped(receiver) }];
+    return [{ ...item, node: unwrap(receiver) }];
   }
   if (result === "element") {
-    return [{ ...item, node: unwrapped(receiver), path: [ELEMENT, ...item.path] }];
+    return [{ ...item, node: unwrap(receiver), path: [ELEMENT, ...item.path] }];
   }
   const [callback] = call.arguments;
   const [head, ...rest] = item.path;
   if (callback === undefined || head?.kind !== "element" || !(isArrowFunction(callback) || isFunctionExpression(callback))) {
     return [];
   }
-  return returnsOf(callback).map((value) => ({ ...item, node: unwrapped(value), path: result === "mapped" ? rest : item.path }));
+  return returnsOf(callback).map((value) => ({ ...item, node: unwrap(value), path: result === "mapped" ? rest : item.path }));
 }

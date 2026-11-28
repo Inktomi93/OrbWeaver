@@ -99,12 +99,12 @@ test("a conditional the bundler moved onto its inlined test lands on its source 
   const code = buildChunk(repoRoot, root, FOLD);
   const browser = await browserRun(root, code, [TWIN]);
   // Control: the build inlined `continues`, so its conditional no longer starts on the source's line 3.
-  const built = Object.values(browser.map[join(root, FOLD)]?.branchMap ?? {}).find((branch) => branch.type === "cond-expr");
+  const built = Object.values(browser.maps[0]?.[join(root, FOLD)]?.branchMap ?? {}).find((branch) => branch.type === "cond-expr");
   expect(built?.loc.start.line).toBeLessThan(3);
 
   const merged = mergeCoverage(root, [
     { suite: "node", map: await universe(root, FOLD, FOLD_TEXT) },
-    { suite: "ct", map: browser.map },
+    ...browser.maps.map((map) => ({ suite: "ct" as const, map })),
   ]);
   expect(merged.unexecuted).toEqual([{ file: FOLD, functions: [], branches: [{ type: "cond-expr", line: 3, arm: 1 }] }]);
   expect(merged.projections.ct).toMatchObject({ unmatchedFunctions: 0, unmatchedArms: 0, armMatchRate: 1 });
@@ -138,7 +138,7 @@ test("the arrows the build wraps around dynamic imports are no source function, 
   const browser = await browserRun(root, code, []);
   const merged = mergeCoverage(root, [
     { suite: "node", map: await universe(root, LOAD, LOAD_TEXT) },
-    { suite: "ct", map: browser.map },
+    ...browser.maps.map((map) => ({ suite: "ct" as const, map })),
   ]);
   expect(merged.unexecuted).toEqual([]);
   expect(merged.projections.ct).toMatchObject({ unmatchedFunctions: 0, functionMatchRate: 1 });
