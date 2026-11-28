@@ -408,6 +408,33 @@ test("a redeclared interface member and the member it redeclares share their rea
   }).toEqual({ writeOnly: ["BaseCfg.spare", "Other.title"], untouched: [] });
 });
 
+// A literal intersected with a type that declares the same member, as `rpgTool`'s `ToolHandlerDefinition<A> & { name: Name
+// }` in packages/server/src/domain/rpg/tools/index.ts, restates one field: the registry's read through `Def` reads it.
+// `extra`, declared only by the literal, is written and read by nobody.
+test("an intersected literal's member and the member it restates share their reads", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Def<A = unknown> { readonly name: string; readonly run: (args: A) => void }",
+      "const tool = <A, const N extends string>(def: Def<A> & { readonly name: N; readonly extra: number }): Def & { readonly name: N } =>",
+      "  def as Def & { readonly name: N };",
+      "const byName = {",
+      '  a: tool({ name: "a", extra: 1, run: (args: number) => void args }),',
+      "};",
+      'const NAMES = ["a"] as const;',
+      "export const defs = (): readonly Def[] => NAMES.map((name) => byName[name]);",
+      "export const names = defs().map((def) => {",
+      "  def.run(1);",
+      "  return def.name;",
+      "});",
+    ]),
+  );
+  expect({
+    writeOnly: bare(labelsIn(scan, "member-write-only", FILE)),
+    untouched: bare(labelsIn(scan, "member-untouched", FILE)),
+  }).toEqual({ writeOnly: ["tool.extra"], untouched: [] });
+});
+
 // `defs satisfies Record<Task, TaskFields>` holds each row to TaskFields, so a read of a row's member reads TaskFields'
 // member. `unread` is written in every row and read by nobody, so it stays.
 test("an indexed read of a table bound under satisfies reads the checked row type's member", { timeout: 120_000 }, async ({ plantedTree }) => {
@@ -423,6 +450,34 @@ test("an indexed read of a table bound under satisfies reads the checked row typ
     ]),
   );
   expect(bare(labelsIn(scan, "member-write-only", FILE))).toEqual(["TaskFields.unread"]);
+});
+
+// `PROBES = [...] as const satisfies readonly DetectionProbe[]` in packages/inference/src/catalog/detect.ts: a loop over
+// the literal tuple reads each row's member, which the bound holds to the checked element's. `unread` is written in
+// every row and read by nobody, so it stays.
+test("a loop over a const tuple bound under satisfies reads the checked element's member", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Probe { readonly server: string; readonly path: string; readonly unread: string }",
+      "const PROBES = [",
+      '  { server: "a", path: "/a", unread: "u" },',
+      '  { server: "b", path: "/b", unread: "u" },',
+      "] as const satisfies readonly Probe[];",
+      "export function detect(answer: (path: string) => boolean): string | null {",
+      "  for (const probe of PROBES) {",
+      "    if (answer(probe.path)) {",
+      "      return probe.server;",
+      "    }",
+      "  }",
+      "  return null;",
+      "}",
+      "export interface Policy { readonly bulk: boolean; readonly spare: string }",
+      'const POLICY = { a: { bulk: true, spare: "s" }, b: { bulk: false, spare: "s" } } as const satisfies Record<"a" | "b", Policy>;',
+      'export const bulkOf = (kind: "a" | "b"): boolean => POLICY[kind].bulk;',
+    ]),
+  );
+  expect(bare(labelsIn(scan, "member-write-only", FILE))).toEqual(["Probe.unread", "Policy.spare"]);
 });
 
 // Rows spread into an array of a wider element type fill that element type: a read of `row.off` reads OffEntry's `off`,

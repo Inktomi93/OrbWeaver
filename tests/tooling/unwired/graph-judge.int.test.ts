@@ -493,6 +493,41 @@ test("a never-read one-member mutation output reports as an acknowledgement, apa
   }).toEqual({ acknowledged: ["Done.ok"], unwired: ["Kept.kept", "Pair.left", "Pair.right"] });
 });
 
+// A Drizzle statement's `.returning({ id })` answers rows its caller only counts, and a RETURNING needs a column: the one
+// key, and the declared row member it fills, acknowledge the write, as `standaloneVariableCasStatement` in
+// packages/server/src/domain/chat/persistence/runtime-variables.ts does. A two-key projection's unread members stay rows, as
+// do those of the wider `Row` a one-key answer lands in.
+test("a never-read member of a one-key returning projection reports as an acknowledgement", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      ...libraryModule(
+        [
+          "export interface Column { readonly name: string }",
+          "export interface Update { where(on: unknown): Update; returning<T>(fields: T): Promise<{ [K in keyof T]: string }[]> }",
+          "export declare const db: { update(table: unknown): Update };",
+        ],
+        "drizzle-orm",
+      ),
+      [RULES]: [
+        'import type { Column } from "drizzle-orm";',
+        'import { db } from "drizzle-orm";',
+        "declare const chats: { readonly id: Column; readonly title: Column };",
+        "export const cas = (): Promise<{ readonly id: string }[]> => db.update(chats).where(1).returning({ id: chats.id });",
+        "export const both = (): Promise<{ readonly id: string; readonly title: string }[]> =>",
+        "  db.update(chats).where(1).returning({ id: chats.id, title: chats.title });",
+        "export interface Row { readonly id: string; readonly title: string }",
+        'export const ids = (): Promise<Pick<Row, "id">[]> => db.update(chats).where(1).returning({ id: chats.id });',
+        "export const landed = async (): Promise<boolean> => (await cas()).length > 0 && (await both()).length > 0 && (await ids()).length > 0;",
+      ].join("\n"),
+    }),
+  );
+  const scan = await scanGraph(root, quiet);
+  expect({
+    acknowledged: scan.members.acknowledged.map(({ home, member }) => `${home}.${member}`),
+    unwired: scan.members.unwired.map(({ home, member }) => `${home}.${member}`),
+  }).toEqual({ acknowledged: ["cas.id"], unwired: ["both.id", "both.title", "Row.id", "Row.title"] });
+});
+
 // Inside the provider backends a value no destination takes is a provider send only where it reaches a request: through
 // a helper's return, a parameter's callers and a cast keyed into a binding here. A value a Response reader returns never does, even inside a literal
 // that reaches one, and a nested value keeps the destination of the call its literal goes to. A provider field a README names is received, never judged.

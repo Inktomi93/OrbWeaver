@@ -1154,3 +1154,27 @@ test("a type pair a spread narrows still hands every member on where the value i
   // `label` is no member of Delta, so no hand-off reads it
   expect([...bucketsIn(scan, contract), ...bucketsIn(scan)]).toEqual(["member-write-only Spend.label"]);
 });
+
+// `overrideFromCharacterThemeForm` in packages/client/src/features/character/lib/character-theme-form-model.ts assigns a
+// helper's restated bubble into the override's member, which a reader reads: the assignment fills the member as an
+// argument fills a parameter. `Bubble.spare` is written by nobody and read by nobody.
+test("a value assigned into a typed member fills the member's type", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Bubble { readonly bg?: string; readonly spare?: string }",
+      "export interface Override { userBubble?: Bubble }",
+      'const bubbleOf = (bg: string): { bg: string } | undefined => (bg === "" ? undefined : { bg });',
+      "export function build(bg: string): Override {",
+      "  const o: Override = {};",
+      "  const bubble = bubbleOf(bg);",
+      "  if (bubble !== undefined) {",
+      "    o.userBubble = bubble;",
+      "  }",
+      "  return o;",
+      "}",
+      "export const shown = (o: Override): string | undefined => o.userBubble?.bg;",
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual(["member-untouched Bubble.spare"]);
+});

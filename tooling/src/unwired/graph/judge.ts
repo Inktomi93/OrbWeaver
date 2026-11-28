@@ -25,6 +25,7 @@ import {
   isArrayLiteralExpression,
   isCallExpression,
   isIdentifier,
+  isInterfaceDeclaration,
   isJsxAttribute,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
@@ -35,6 +36,7 @@ import {
   isSourceFile,
   isStringLiteral,
   isTemplateExpression,
+  isTypeLiteralNode,
   SyntaxKind,
   skipTrivia,
 } from "@typescript/native/ast";
@@ -57,8 +59,8 @@ import { isMember, MEMBER_BUCKETS, memberHome } from "./analyse.ts";
 import type { Graph } from "./build.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
-import { declaredNameOf } from "./declared.ts";
-import { libraryNames, TRPC_MUTATION, TRPC_OUTPUT, TRPC_SERVER } from "./library-names.ts";
+import { declaredNameOf, nodeAt } from "./declared.ts";
+import { DRIZZLE_PACKAGE, DRIZZLE_RETURNING, libraryNames, TRPC_MUTATION, TRPC_OUTPUT, TRPC_SERVER } from "./library-names.ts";
 import { persistedMembers } from "./persisted.ts";
 import { Resolver, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
@@ -332,6 +334,56 @@ function acknowledgements(world: NativeWorld, facts: GraphFacts): ReadonlySet<De
   return own;
 }
 
+// The key of a Drizzle `.returning({ key: column })` call whose projection has that one key.
+function soleReturningKey(node: Node, names: ReturnType<typeof libraryNames>): PropertyAssignment | undefined {
+  if (!(isCallExpression(node) && isPropertyAccessExpression(node.expression))) {
+    return undefined;
+  }
+  const method = node.expression.name;
+  const [projection] = isIdentifier(method) && method.text === DRIZZLE_RETURNING && names.declaredBy(method, DRIZZLE_PACKAGE) ? node.arguments : [];
+  const [key, ...rest] = projection !== undefined && isObjectLiteralExpression(projection) ? projection.properties : [];
+  return key !== undefined && rest.length === 0 && isPropertyAssignment(key) ? key : undefined;
+}
+
+// The one key of each one-key `.returning({ key: column })` a Drizzle write answers with, and every member its value
+// fills on the way out: a RETURNING needs a column, and its caller counts the rows the write answered with.
+function returningAcknowledgements(world: NativeWorld, facts: GraphFacts): ReadonlySet<DeclKey> {
+  const names = libraryNames(world);
+  const resolver = new Resolver(world);
+  const own: DeclKey[] = [];
+  for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
+    const visit = (node: Node): void => {
+      const key = soleReturningKey(node, names);
+      if (key !== undefined) {
+        own.push(resolver.keyOf(key));
+      }
+      node.forEachChild(visit);
+    };
+    file.forEachChild(visit);
+  }
+  // the answer stays one key only while each type it fills declares that one member: a wider row it lands in, such as
+  // a table's row or a view, is data its own readers judge
+  const sole = (key: DeclKey): boolean => {
+    const source = world.source(declKeyParts(key).file);
+    const { parent } = (source === undefined ? undefined : nodeAt(source, declKeyParts(key))) ?? {};
+    return parent !== undefined && (isTypeLiteralNode(parent) || isInterfaceDeclaration(parent)) && parent.members.length === 1;
+  };
+  const fills = new Map<DeclKey, DeclKey[]>();
+  for (const [slot, values] of facts.flows) {
+    for (const value of sole(slot) ? values : []) {
+      fills.set(value, [...(fills.get(value) ?? []), slot]);
+    }
+  }
+  const out = new Set(own);
+  for (let at = own.pop(); at !== undefined; at = own.pop()) {
+    for (const slot of (fills.get(at) ?? []).filter((filled) => !out.has(filled))) {
+      out.add(slot);
+      own.push(slot);
+    }
+  }
+  return out;
+}
+
 // What a row's declaration's role sites give the report: the product's sites, and how many sites outside it use the data.
 function siteFacts(facts: GraphFacts, decl: DeclKey): { readonly product: readonly RoleSite[]; readonly tests: number } {
   const sites = facts.roleSites.get(decl) ?? [];
@@ -428,7 +480,7 @@ export function judgeMembers(
     const searchedRow = literals.get(row.key);
     return { ...row, verdict: searchedRow?.verdict ?? row.verdict, literal: searchedRow?.literal ?? null };
   });
-  const acknowledging = acknowledgements(world, facts);
+  const acknowledging = new Set([...acknowledgements(world, facts), ...returningAcknowledgements(world, facts)]);
   const acknowledgedKeys = new Set(judged.filter(({ decl, row }) => NEVER_READ.has(row.bucket) && acknowledging.has(decl)).map(({ row }) => row.key));
   const observedKeys = new Set(
     judged.filter(({ row, product }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(product)).map(({ row }) => row.key),
