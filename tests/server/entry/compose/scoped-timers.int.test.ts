@@ -145,7 +145,7 @@ test("the root's scoped timers drive the plugin macro, prompt-transform and disp
       h.root.timers.advance(TICK_MS);
       return display;
     }, POLL)
-    .toEqual({ text });
+    .toEqual({ text, changedBy: [] });
   await displayed;
   await h.root.settleBackground();
 });

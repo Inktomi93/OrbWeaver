@@ -37,7 +37,7 @@ test("public log and distribution outputs preserve their closed vocabularies wit
     expect(pluginLogViewSchema.parse(line)).toEqual(line);
     expect(pluginLogViewSchema.safeParse({ ...line, level: "trace" }).success).toBe(false);
   }
-  const published = { slug: "ledger", name: "Ledger", version: "1.0.0", distributedAt: clock.now(), updatedAt: clock.now() };
+  const published = { slug: "ledger", name: "Ledger", version: "1.0.0", distributedAt: clock.now(), distributedBy: "admin", updatedAt: clock.now() };
   expect(distributedPluginViewSchema.parse(published)).toEqual(published);
   expect(distributedPluginViewSchema.safeParse({ ...published, grantedCapabilities: [] }).success).toBe(false);
   for (const reason of PLUGIN_FANOUT_SKIP_REASONS) {
