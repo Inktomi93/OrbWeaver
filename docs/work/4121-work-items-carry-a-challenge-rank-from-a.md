@@ -1,9 +1,10 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-11-28
 priority: P2
 area: tooling
+lane: wt/agent-aa403f379af150cd2
 ---
 
 # Work items carry a challenge rank from a scored rubric, and the doc CLI sets, checks and filters it
