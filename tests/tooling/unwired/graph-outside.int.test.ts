@@ -145,6 +145,30 @@ test("a product dispatch into a testkit fake leaves the fake's module out of pro
   expect({ kit: labels(scan, "testkit-only"), dead: labels(scan, "dead") }).toEqual({ kit: [`${UNITS}:kitOnly`], dead: [] });
 });
 
+// A testkit module's top-level initializer runs when a test loads the module, so the unit it calls is the testkit's
+// even when nothing reads the binding. A product file's unread effect keeps its own ruling: the effect reports and the
+// unit only it calls is dead.
+test("a unit a testkit top-level initializer calls is testkit-only; a product effect's callee stays dead", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
+    "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
+    "knip.ts": KNIP,
+    [MAIN]: 'import { used } from "./units.ts";\nused();',
+    [UNITS]: [
+      "export const used = (): number => 1;",
+      "export const unit = (): number => 2;",
+      "const start = (): number => 3;",
+      "export const started = start();",
+    ].join("\n"),
+    [KIT]: 'import { unit } from "../../packages/a/src/units.ts";\nexport const x = unit();',
+  });
+  expect({ kit: labels(scan, "testkit-only"), dead: labels(scan, "dead"), effect: labels(scan, "unused-effect") }).toEqual({
+    kit: [`${UNITS}:unit`],
+    dead: [`${UNITS}:start`],
+    effect: [`${UNITS}:started`],
+  });
+});
+
 // A leading underscore pins a top-level binding unread on purpose (noUnusedLocals' convention), so what it reaches is
 // kept. Only a product file's pin is a ruling: a pin in a test keeps nothing.
 test("a product pin keeps what it reaches; a test's pin keeps nothing", { timeout: 120_000 }, async ({ plantedTree }) => {

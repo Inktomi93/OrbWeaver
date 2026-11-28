@@ -10,6 +10,9 @@
 //   under tests/ is never such a closure: the product's dispatch into a test's fake reaches the fake, yet the reach
 //   of the product and of a ruling never steps into a file under tests/, so the fake's module and what it alone calls
 //   stay the test's.
+// - A module outside production runs its top-level initializers when it loads, so the unit `export const x = unit()`
+//   calls in the testkit is the testkit's. A production module's unread effect reports as `unused-effect` with its
+//   callee dead, and a pin outside production keeps nothing.
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
 // - A doc link keeps nothing alive; a `{@link}` to a name declared outside the file's scope is legal and listed as
 //   information (.claude/rules/comments.md cite grammar), and one declared nowhere is stale.
@@ -194,6 +197,19 @@ function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[], enter
     }
   }
   return seen;
+}
+
+// From each module outside production to its top-level variables whose initializer runs on load. A pin outside
+// production keeps nothing, so what only a test's pin calls stays dead.
+function loadEdges({ decls, pins }: GraphFacts): ReadonlyEdges {
+  const pinned = new Set(pins);
+  const out = new Map<GraphKey, Set<GraphKey>>();
+  for (const [key, { top, effect, file }] of decls) {
+    if (top && effect && !isProduction(file) && !pinned.has(key)) {
+      out.getOrInsert(moduleKey(file), new Set()).add(key);
+    }
+  }
+  return out;
 }
 
 /** What a ruling keeps, each with its reason: published or trusted exports, a knip keep tag, a production compile-time
@@ -383,10 +399,12 @@ class Analyser {
 
   // The product's reach and a ruling's never step into a file under tests/: product code imports no test, so the edge in
   // is a dispatch into a test's fake, which keeps the fake's module the test's. An operator's script may import the
-  // testkit, so its reach and a consumer's go everywhere.
+  // testkit, so its reach and a consumer's go everywhere. Every reach also runs a non-production module's top-level
+  // initializers with the module (loadEdges).
   #reached(): Reached & { readonly live: ReadonlySet<GraphKey> } {
     const state = this.#state;
-    const { run, typ } = state;
+    const { typ } = state;
+    const run = [state.run, loadEdges(state)];
     const rooted = (key: GraphKey): boolean => !testSource(isDeclKey(key) ? (state.decls.get(key)?.file ?? "") : moduleFile(key));
     // D357: snap drives the real app, so what a snap file reaches the product uses
     const snap = this.#graph.files.filter((file) => productReader(file) && !isProduction(file)).map(moduleKey);
@@ -394,15 +412,15 @@ class Analyser {
     const kept = [...product, ...this.#why.keys()];
     const outside = this.#graph.files.filter((file) => !productReader(file));
     return {
-      live: reach(product, [run], rooted),
-      liveKept: reach(kept, [run], rooted),
-      liveTyped: reach(kept, [run, typ], rooted),
-      productTyped: reach(product, [run, typ], rooted),
-      operator: reach(this.#modules(["operator"]), [run, typ]),
-      consumer: reach(this.#modules(["consumer"]), [run, typ]),
-      any: reach(outside.map(moduleKey), [run, typ]),
-      testkit: reach(outside.filter((file) => TESTKIT_HOMES.some((home) => file.startsWith(home))).map(moduleKey), [run, typ]),
-      tooling: reach(outside.filter((file) => !(testSource(file) || TESTKIT_HOMES.some((home) => file.startsWith(home)))).map(moduleKey), [run, typ]),
+      live: reach(product, run, rooted),
+      liveKept: reach(kept, run, rooted),
+      liveTyped: reach(kept, [...run, typ], rooted),
+      productTyped: reach(product, [...run, typ], rooted),
+      operator: reach(this.#modules(["operator"]), [...run, typ]),
+      consumer: reach(this.#modules(["consumer"]), [...run, typ]),
+      any: reach(outside.map(moduleKey), [...run, typ]),
+      testkit: reach(outside.filter((file) => TESTKIT_HOMES.some((home) => file.startsWith(home))).map(moduleKey), [...run, typ]),
+      tooling: reach(outside.filter((file) => !(testSource(file) || TESTKIT_HOMES.some((home) => file.startsWith(home)))).map(moduleKey), [...run, typ]),
     };
   }
 
