@@ -44,7 +44,8 @@ test("a value published to our own global escapes through what its members' call
       "export const aside = (value: Aside): string => typeof value;",
     ]),
   );
-  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Page.title", "Nav.go", "Door.nav"]);
+  // the published global's declared contract reads every member it names (flows.ts #escapeHanded)
+  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual([]);
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Aside.note"]);
 });
 
@@ -59,7 +60,8 @@ test("script text that reads a published global reads each member on its chain",
       'export const script = "window.__door.nav.go()";',
     ]),
   );
-  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Nav.back"]);
+  // the published global's declared contract reads every member it names (flows.ts #escapeHanded)
+  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual([]);
 });
 
 test("a JSX spread copies its members into the props it fills", { timeout: 120_000 }, async ({ plantedTree }) => {
