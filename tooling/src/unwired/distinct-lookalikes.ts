@@ -185,11 +185,6 @@ export const DISTINCT_LOOKALIKES = [
     reason: "A provider-log drop row and the server wire-capture warning: different packages, sinks and lifetimes.",
   },
   {
-    shape: "packages/inference/src/contract/structured.ts#PlannedTool",
-    distinctFrom: ["packages/inference/src/contract/chat.ts#WireTool"],
-    reason: "PlannedTool extends WireTool and adds strict: derived, not a copy.",
-  },
-  {
     shape: "packages/server/src/domain/admin/contract/params.ts#RevokeSessionParams",
     distinctFrom: ["packages/server/src/entry/auth/seam.ts#CookieAdmission"],
     reason: "An admin verb's input and the auth seam's private cookie admission; neither feeds the other.",
