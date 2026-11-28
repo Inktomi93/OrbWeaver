@@ -1,10 +1,10 @@
 ---
 kind: tooling
 status: doing
-updated: 2026-11-27
+updated: 2026-11-28
 priority: P3
 area: tooling
-lane: main
+lane: wt/agent-ab56a50cc5441a845
 plan: unwired-code
 ---
 
