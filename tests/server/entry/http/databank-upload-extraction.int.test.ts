@@ -8,6 +8,7 @@
 // @subject packages/server/src/infra/extraction/index.ts
 
 import { documentUploadRefusalSchema, uploadResultSchema } from "@orb/contracts/databank";
+import type { DocFormat } from "@orb/contracts/extraction";
 import { EXTRACTION_OP_CODES, ExtractionFailedError, ExtractionTooLargeError } from "@orb/contracts/extraction";
 import { DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES, DATABANK_UPLOAD_ROUTE, UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import { expect, test } from "@orb/testkit/node";
@@ -120,7 +121,7 @@ function bomb(parts: Readonly<Record<string, Uint8Array>>): Uint8Array {
 
 interface OverBudgetCase {
   readonly filename: string;
-  readonly format: ExtractionTooLargeError["format"];
+  readonly format: DocFormat;
   readonly bytes: Uint8Array;
 }
 

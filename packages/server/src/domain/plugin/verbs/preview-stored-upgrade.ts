@@ -55,7 +55,6 @@ export function createPreviewStoredUpgrade(ctx: PluginContext): PluginService["p
       throw new PluginDowngradeRefusedError(manifest.version, existing.version);
     }
     return {
-      pluginId,
       fromVersion: existing.version,
       toVersion: manifest.version,
       shipsUiScript: { before: existing.manifest.uiEntry !== undefined, after: manifest.uiEntry !== undefined },

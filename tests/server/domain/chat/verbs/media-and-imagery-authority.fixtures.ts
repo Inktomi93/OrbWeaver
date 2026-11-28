@@ -19,7 +19,7 @@ export async function seatMember(
   member: Principal,
 ): Promise<void> {
   const invite = await seedChatInvite(harness, { principal: host, chatId, input: { invitedHandle: member.handle } });
-  await seedInvitedChatParticipant(harness, { principal: member, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(harness, { principal: member, inviteId: invite.inviteId });
 }
 
 export async function subjectOf(harness: ServerTestHarness, owner: Principal): Promise<Awaited<ReturnType<typeof seedCharacter>>["view"]> {

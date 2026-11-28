@@ -49,7 +49,7 @@ export function createUpdate(ctx: PersonaContext): PersonaService["update"] {
         },
         at,
       );
-      ctx.emitUserEvent(ownerId, { type: "personasChanged", personaId });
+      ctx.emitUserEvent(ownerId, { type: "personasChanged" });
       // The OTHER audience plane (entity→room bridge §3.6): a persona edit moves every co-member's view of
       // this human's seat — displayName + avatar are the active persona's — and the description feeds the
       // next turn's assembly. `emitUserEvent` reaches the editor's own devices only; this reaches the rooms.

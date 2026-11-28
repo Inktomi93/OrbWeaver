@@ -27,10 +27,12 @@ import {
   PROMPT_CACHE_DEPTH_NAME,
   PROMPT_CACHE_IMPLICIT_GLOSS,
   PROMPT_CACHE_PREFIX_REQUEST_LEAD,
+  PROMPT_CACHE_REPLAY_LEAD,
   PROMPT_CACHE_RETENTION_24H_LABEL,
   PROMPT_CACHE_RETENTION_FIELD_LABEL,
   PROMPT_CACHE_RETENTION_IN_MEMORY_LABEL,
   PROMPT_CACHE_RETENTION_INHERIT_LABEL,
+  promptCacheReplayState,
   promptCacheRetentionName,
 } from "../lib/credentials-names.ts";
 import {
@@ -354,8 +356,8 @@ function CacheFacts({ policy, warnings }: Pick<ConnectionPromptCacheProps, "poli
       </Text>
       {policy.replay.supported ? (
         <Text cap="prose" prose={true} voice="gloss">
-          Complete-response replay: {policy.replay.enabled ? "requested by connection headers" : "off by default"}. This is separate from prefix caching;
-          upstream settings can still prevent a replay hit.
+          {PROMPT_CACHE_REPLAY_LEAD} {promptCacheReplayState(policy.replay.enabled, policy.replay.provenance === "connection")}. This is separate from prefix
+          caching; upstream settings can still prevent a replay hit.
         </Text>
       ) : null}
       {warnings.map((message) => (

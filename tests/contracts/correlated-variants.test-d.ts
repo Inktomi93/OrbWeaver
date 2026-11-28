@@ -43,7 +43,7 @@ test("effective controls, recency and embedding receipts reject partial facts", 
   type Store = Pick<StoreResult, "outcome" | "model">;
   expectTypeOf<Store>().toExtend<StoreResult>();
   expectTypeOf<Store & { generationId: EmbedGenerationId }>().not.toExtend<StoreResult>();
-  expectTypeOf<Store & { generationId: EmbedGenerationId; generationEpoch: number; generationVia: "embed" }>().toExtend<StoreResult>();
+  expectTypeOf<Store & { generationId: EmbedGenerationId; generationEpoch: number }>().toExtend<StoreResult>();
 });
 
 test("chat publication, posture, window and recall retain their existing discriminants", () => {

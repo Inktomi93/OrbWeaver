@@ -8,11 +8,9 @@ import { isAborted } from "#primitives/abort";
 /** A sweep's owner moved to a new target generation while the sweep ran: what it already wrote went with the old
  *  index. Not a failure of the run: {@link runUntilSettled} runs the round again on the new target. */
 export class GenerationSupersededError extends Error {
-  readonly ownerId: UserId;
   constructor(ownerId: UserId, scope: "card" | "image" | "memory") {
     super(`embedding generation changed during ${scope} sweep for owner ${ownerId}`);
     this.name = "GenerationSupersededError";
-    this.ownerId = ownerId;
   }
 }
 

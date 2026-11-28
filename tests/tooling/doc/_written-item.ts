@@ -1,5 +1,5 @@
 // The one place a doc test gets real What, Why and Done when text, because a mint refuses an item without it.
-import type { ItemContent, NewItemInput } from "../../../tooling/src/doc/index.ts";
+import type { ChallengeRank, ItemContent, NewItemInput } from "../../../tooling/src/doc/index.ts";
 import { itemTemplate } from "../../../tooling/src/doc/index.ts";
 
 export const WRITTEN_CONTENT = {
@@ -8,14 +8,19 @@ export const WRITTEN_CONTENT = {
   done: "Each ruling has its own file and the index lists them.",
 } satisfies ItemContent;
 
-/** `input` as a mint takes it: the written default fills each section the test does not set. */
-export function written(input: Omit<NewItemInput, "content"> & { readonly content?: Partial<ItemContent> }): NewItemInput {
-  return { ...input, content: { ...WRITTEN_CONTENT, ...input.content } };
+/** A mint refuses an item with no rank, so a test that does not care which rank it gets takes this one. */
+const DEFAULT_RANK = "C" satisfies ChallengeRank;
+
+/** `input` as a mint takes it: the written default fills each section and the rank the test does not set. */
+export function written(
+  input: Omit<NewItemInput, "content" | "challenge"> & { readonly challenge?: NewItemInput["challenge"]; readonly content?: Partial<ItemContent> },
+): NewItemInput {
+  return { challenge: DEFAULT_RANK, ...input, content: { ...WRITTEN_CONTENT, ...input.content } };
 }
 
-const BARE_ITEM = { kind: "work", status: "open", updated: "2026-09-23" } as const;
+const BARE_ITEM = { kind: "work", status: "open", updated: "2026-09-23", challenge: DEFAULT_RANK } as const;
 
-/** An item file as the template leaves it: every section at its prompt. */
+/** An item file as the template leaves it: every section at its prompt, ranked so only the prompts refuse it. */
 export function bareItemSource(title: string): string {
   return itemTemplate(BARE_ITEM, title);
 }

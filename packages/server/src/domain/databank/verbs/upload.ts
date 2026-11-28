@@ -69,7 +69,7 @@ export function createUpload(ctx: DatabankContext): DatabankService["upload"] {
     // a mutation, because the upload front door is a raw multipart POST with no tRPC mutation to hang an
     // `invalidates` on (it hand-called `invalidateFilters` from the add dialog). The duplicate arm above is
     // silent; it wrote nothing.
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId: id });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
 
     const document = toDocumentView(await requireOwnedMeta(ctx.db, ownerId, id), 0);
     return { document, outcome: "created", ingest: queued.ingest, ...(extracted.meta.charCount === 0 ? { warning: "empty-extraction" as const } : {}) };

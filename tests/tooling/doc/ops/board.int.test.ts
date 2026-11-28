@@ -432,7 +432,7 @@ test("overview narrows to the named states and area; with no filter it is the fu
   const ids = (lines: readonly string[]): readonly (string | undefined)[] =>
     lines.filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
   const full = overview(root);
-  const unfiltered = { states: [], area: null, plan: null, challenges: [] } as const;
+  const unfiltered = { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
   expect(overview(root, unfiltered)).toEqual(full);
   expect(full.filter((line) => line.startsWith("  "))).toHaveLength(4);
   const open = overview(root, { ...unfiltered, states: ["open"] });

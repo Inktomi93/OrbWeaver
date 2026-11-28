@@ -13,15 +13,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { crc32 } from "node:zlib";
-import {
-  ST_EXPORT_PROFILE_DIR,
-  ST_EXPORT_REPORT_FILE,
-  ST_EXPORT_RUNNING_CODE,
-  ST_SETTINGS_FILE,
-  stExportRefusalSchema,
-  stExportReportSchema,
-  stProfileExportPath,
-} from "@orb/contracts/import";
+import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { chatDocuments, documents, worldBooks } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -155,10 +147,10 @@ function smallLibrary(root: ServerTestHarness): Files {
   );
 }
 
-async function refusal(root: ServerTestHarness, dryRun: boolean): Promise<string> {
+async function refusalStatus(root: ServerTestHarness, dryRun: boolean): Promise<number> {
   const response = await root.http.request(stProfileExportPath(dryRun));
-  expect(response.status).toBe(CONFLICT);
-  return stExportRefusalSchema.parse(await response.json()).code;
+  await response.arrayBuffer();
+  return response.status;
 }
 
 // A cancelled download hands its iterator back on a later turn, so the hold is read again for a bounded number of turns.
@@ -186,8 +178,8 @@ test("a second export or dry run while one runs is refused, and the hold comes b
   const reader = present(response.body).getReader();
   expect((await reader.read()).done).toBe(false);
 
-  expect(await refusal(root, false)).toBe(ST_EXPORT_RUNNING_CODE);
-  expect(await refusal(root, true)).toBe(ST_EXPORT_RUNNING_CODE);
+  expect(await refusalStatus(root, false)).toBe(CONFLICT);
+  expect(await refusalStatus(root, true)).toBe(CONFLICT);
 
   await reader.cancel();
   expect(await statusOnceReleased(root)).toBe(OK);

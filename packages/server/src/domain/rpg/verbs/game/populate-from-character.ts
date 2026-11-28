@@ -145,7 +145,7 @@ async function writeSheetHalf(
   if (next === null) {
     return false; // both fields were already the host's — the fill rule kept them (never a clobber)
   }
-  const row = await upsertSheet(ctx.db, args.claim, {
+  await upsertSheet(ctx.db, args.claim, {
     id: ctx.ids.sheet(),
     gameId: args.gameId,
     characterId: args.characterId,
@@ -154,7 +154,7 @@ async function writeSheetHalf(
     now: ctx.now(),
   });
   // The Status participant list + the takeover refetch (§4.9).
-  ctx.emitBus({ type: "sheetChanged", chatId: args.chatId, sheetId: row.id });
+  ctx.emitBus({ type: "sheetChanged", chatId: args.chatId });
   return true;
 }
 
@@ -186,6 +186,6 @@ async function writeStateHalf(
     return { ok: false, reason: written.reason };
   }
   // The populated snapshot is the new resolved-current head → the whole panel re-resolves (§4.9).
-  ctx.emitBus({ type: "snapshotPatched", chatId: args.chatId, snapshotId });
+  ctx.emitBus({ type: "snapshotPatched", chatId: args.chatId });
   return { ok: true, wrote: true };
 }

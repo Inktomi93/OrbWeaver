@@ -61,7 +61,7 @@ export function createDuplicateTheme(ctx: SettingsContext): Pick<SettingsService
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "themesChanged", themeId: id });
+    ctx.emitUserEvent(ownerId, { type: "themesChanged" });
     return toThemeView(row);
   }
   return { duplicateTheme };

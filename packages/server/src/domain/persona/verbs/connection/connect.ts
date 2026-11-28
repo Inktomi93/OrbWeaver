@@ -23,6 +23,6 @@ export function createConnect(ctx: PersonaContext): PersonaService["connectToCha
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "personasChanged", personaId });
+    ctx.emitUserEvent(ownerId, { type: "personasChanged" });
   };
 }

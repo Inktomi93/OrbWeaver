@@ -17,7 +17,15 @@ import { createStopRuntime } from "./activation/stop-runtime.ts";
 import { createConsentPrompt } from "./consent/consent-prompt.ts";
 import { createPluginContext } from "./context.ts";
 import type { PluginConsentPrompt, PluginInvocationWork, PluginLifecycleLanes } from "./contract/ops.ts";
-import type { OwnedPluginService, PluginContext, PluginDistributionDeps, PluginProviderLifecycle, PluginRegistry, PluginService } from "./contract/service.ts";
+import type {
+  OwnedPluginService,
+  PluginContext,
+  PluginDistributionDeps,
+  PluginFailedActivationLogs,
+  PluginProviderLifecycle,
+  PluginRegistry,
+  PluginService,
+} from "./contract/service.ts";
 import { createPluginInvocationWork } from "./substrate/invocation-work.ts";
 import { createPluginLifecycleLanes } from "./substrate/lifecycle-lanes.ts";
 import { createApplyDistributedPlugins } from "./verbs/apply-distributed-plugins.ts";
@@ -68,6 +76,7 @@ export function createPluginService(
   // The ONE resident-instance registry (ASSUMES single-replica — the automation enabled-index precedent). Built
   // here so activate/deactivate + getLog share the same live map.
   const registry: PluginRegistry = new Map();
+  const failedActivationLogs: PluginFailedActivationLogs = new Map();
   const lifetime = new AsyncDisposableStack();
   lifetime.defer(createStopRuntime(ctx, registry));
   // biome-ignore lint/nursery/useDisposables: the service joins management callers before closing their publisher.
@@ -80,7 +89,7 @@ export function createPluginService(
   // The crash policy drives the resident-tool invoke loop inside activation: a handler throw bumps the
   // counter (auto-disable + owner-notify at the threshold), a clean run resets it.
   const crashPolicy = createCrashPolicy(ctx, deactivate, lanes);
-  const activate = createActivate({ ...ctx, invocations }, registry, crashPolicy, providers);
+  const activate = createActivate({ ...ctx, invocations }, { registry, failedActivationLogs }, crashPolicy, providers);
   // The fan-out verbs drive the REAL per-user verbs (the `ActivationDeps` verb-to-verb precedent), so a
   // distributed copy is never a second install path: same trust edge, same consent posture, same owner-scoped
   // uninstall — only the CALLER differs, and it is always the recipient themselves.
@@ -129,7 +138,7 @@ export function createPluginService(
     uninstallForAllUsers: createUninstallForAllUsers(ctx, { ...distribution, uninstall }),
     listDistributedPlugins: createListDistributedPlugins(ctx, distribution),
     applyDistributedPlugins: createApplyDistributedPlugins(ctx, fanout),
-    getLog: createGetPluginLog(ctx, registry),
+    getLog: createGetPluginLog(ctx, registry, failedActivationLogs),
     runSnippet: createRunSnippet(ctx),
     // The UI-surface read side: listSurfaces + invokeUiAction drive the SAME resident
     // registry the lifecycle owns; getSurfaceState reads the shared surface-state plane off the context.

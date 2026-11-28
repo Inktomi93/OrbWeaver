@@ -159,6 +159,7 @@ export { createRegistryContext } from "./create-registry-context.tsx";
 export { IS_DEV } from "./dev-flag.ts";
 export type { DialogSubmit } from "./dialog-submit.ts";
 export { DIALOG_PENDING_VERBS, DIALOG_VERBS } from "./dialog-verbs.ts";
+export { displayStopWhat } from "./display-pass-copy.ts";
 export type { RegexPreviewEntry, RegexPreviewOutcome, RegexPreviewRequest } from "./display-pass-protocol.ts";
 export type { StoppedDisplayScript } from "./display-script-stops.ts";
 export { bindStopNoticeDoor, isStopRowShown, noteServerStoppedScript, showStopRow } from "./display-script-stops.ts";
@@ -410,6 +411,7 @@ export {
   leadStamp,
   REQUESTED_STAMP_LEAD,
   REVOKED_STAMP_LEAD,
+  savedLifeStamp,
   savedStamp,
   stampWhen,
   UPDATED_STAMP_LEAD,

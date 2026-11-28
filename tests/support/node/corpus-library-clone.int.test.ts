@@ -1,5 +1,6 @@
 // @subject tests/support/iso/corpus-library-relations.ts
 // The case runs the actors, libraries and library-view producers, then a scrubbed clone: about 4 s of real producer work with no wait, so it carries the slow tag.
+
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ import { seedCorpusLibraryViews } from "./corpus-library-views.ts";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_STRUCTURED_REPLIES, CORPUS_TEXT_MODEL, createCorpusProviderExecution } from "./corpus-provider.ts";
 import { captureCookieAuth, captureCorpusReads, seedCorpusLibraries } from "./corpus-seed.ts";
 import { ownDb, SHIPPED_MIGRATIONS } from "./db.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import { expect, test } from "./fixtures.ts";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "./server.ts";
 
@@ -159,12 +161,12 @@ test("portable preset and live-rule captures equal fresh native reads in a scrub
   await expect(foreignCaller.rosterPreset.get(reads.rosterDetail.input)).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(foreignCaller.tag.listAttachedEntities(reads.characterReach.input)).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(foreignCaller.persona.listConnectedCharacters(reads.personaCharacters.input)).rejects.toMatchObject({ code: "NOT_FOUND" });
-  const invite = await clone.services.chat.createInvite({
+  const invite = await seedChatInvite(clone, {
     principal: owner,
     chatId: relations.ids.rosterChatId,
     input: { invitedHandle: foreign.identity.viewer.handle },
   });
-  await clone.services.chat.acceptInvite({ principal: await clone.principalFor(produced.foreignId), inviteId: invite.invite.id });
+  await clone.services.chat.acceptInvite({ principal: await clone.principalFor(produced.foreignId), inviteId: invite.inviteId });
   const memberRules = new URL("/api/trpc/automation.listRules", origin);
   memberRules.searchParams.set("input", JSON.stringify(reads.rulesRepeated.input));
   const memberResponse = await fetch(memberRules, { headers: { cookie: foreign.cookie, forwarded: "", [CSRF_HEADER]: "1" } });

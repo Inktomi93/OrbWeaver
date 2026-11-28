@@ -46,7 +46,7 @@ export function createDuplicate(ctx: PersonaContext): PersonaService["duplicate"
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "personasChanged", personaId: newId });
+    ctx.emitUserEvent(ownerId, { type: "personasChanged" });
 
     const row = await loadOwnedPersonaWithAvatar(ctx.db, ownerId, newId);
     if (row === undefined) {

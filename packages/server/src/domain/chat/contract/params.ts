@@ -16,7 +16,6 @@ import type {
   RestoreMemoryInput,
   RoomOverrides,
   SaveCorrectionInput,
-  SendContentBlock,
   StrikeMemoryInput,
   ToolCallEditAction,
   ToolCallId,
@@ -119,8 +118,6 @@ export interface GetMemberCardParams extends ChatScopedParams, ViewerClockParams
 /** `previewAssembly` — the BUILD product for a hypothetical turn (host/admin trace). */
 export interface PreviewAssemblyParams extends ChatScopedParams, ViewerClockParams {
   readonly signal: AbortSignal;
-  readonly speakerCharacterId?: CharacterId | null | undefined;
-  readonly guided?: GuidedSteer | undefined;
   /** D121-G / §7.1 — assemble this room as if THIS preset were active, for the preset editor's BOUND Prompt
    *  readout (which prices a preset the chat has not adopted). Rides the SAME
    *  `ResolveForeignInputsOp.presetOverride` seam as {@link PreviewActionTemplatesParams.presetId} and
@@ -148,25 +145,21 @@ export interface GetVariantWireParams extends ChatScopedParams {
 }
 
 /** `getShapeTrace` — the content-free SHAPE trace for the next-turn shaping of the current canon (host/admin
- *  inspector). `speakerCharacterId` picks the primary speaker the peek shapes for (as `previewAssembly`). */
+ *  inspector). */
 export interface GetShapeTraceParams extends ChatScopedParams {
   readonly signal: AbortSignal;
-  readonly speakerCharacterId?: CharacterId | null | undefined;
 }
 
 /** `previewContextFit` — the present-tense fit budget for the current canon + the host's effective preset/
- *  capability (the transcript divider's live source). `speakerCharacterId` picks the primary speaker
- *  the fit shapes for (as `getShapeTrace`), so the preview matches the boundary the next real turn stamps. */
+ *  capability (the transcript divider's live source). */
 export interface PreviewContextFitParams extends ChatScopedParams {
   readonly signal: AbortSignal;
-  readonly speakerCharacterId?: CharacterId | null | undefined;
 }
 
 /** Source and stable-message resolution with bounded canon paging. */
 export interface GetMessageWindowParams extends ChatScopedParams {
   readonly target: MessageWindowTarget;
   readonly cursor?: MessageWindowCursor | null | undefined;
-  readonly limit?: number | undefined;
 }
 
 /** `listMessages` — paged canon read. */
@@ -201,19 +194,14 @@ export interface ChatEventBoundsParams extends ChatScopedParams {
 /** `send` — persist a user message then run the AI turn. */
 export interface SendParams extends ChatScopedParams, ViewerClockParams {
   readonly content: string;
-  readonly personaId?: PersonaId | null | undefined;
-  /** Structured content that replaces `content`, which must be empty. It compiles into the one stored body. */
-  readonly blocks?: readonly SendContentBlock[] | undefined;
   /** The inline images the user attached to this send; each must be owned by the actor. */
   readonly attachmentAssetIds?: readonly AssetId[] | undefined;
-  readonly guided?: GuidedSteer | undefined;
 }
 
 /** `commitMessage` — the "Simple Send" / post-without-generate lever (D56): commit a user message WITHOUT
- *  firing the AI turn. `SendParams` MINUS `guided` (no generation ⇒ no steer). */
+ *  firing the AI turn. The same fields as `SendParams`. */
 export interface CommitMessageParams extends ChatScopedParams, ViewerClockParams {
   readonly content: string;
-  readonly personaId?: PersonaId | null | undefined;
   /** The inline images the user attached; each must be owned by the actor (the send trust boundary). */
   readonly attachmentAssetIds?: readonly AssetId[] | undefined;
 }
@@ -225,10 +213,8 @@ export interface SwipeParams extends MessageScopedParams, ViewerClockParams {
 
 /** `impersonateStream` — STREAMS the user's next line (active persona's voice) into the composer as it
  *  generates, persisting NOTHING. The user reviews the drafted line in the composer and commits it with a
- *  normal send. Same steer/perspective picker as a real turn; `personaId` selects the authoring persona's
- *  voice. The verb yields text deltas (see {@link ChatService.impersonateStream}). */
+ *  normal send. Same steer/perspective picker as a real turn. The verb yields text deltas (see {@link ChatService.impersonateStream}). */
 export interface ImpersonateStreamParams extends ChatScopedParams, ViewerClockParams {
-  readonly personaId?: PersonaId | null | undefined;
   readonly guided?: GuidedSteer | undefined;
   /** The subscription's abort signal (transport-supplied) — cancels the in-flight generation when the client
    *  tears down the stream (unmount / user cancel). Absent in a non-streaming caller (a test driving it directly). */
@@ -264,7 +250,6 @@ export interface RevertContinueParams extends MessageScopedParams {}
 /** `forceCharacterTurn` — forces a specific roster character to speak next (host-only). */
 export interface ForceCharacterTurnParams extends ChatScopedParams, ViewerClockParams {
   readonly characterId: CharacterId;
-  readonly guided?: GuidedSteer | undefined;
 }
 
 /** `compact` — the manual compaction lever; produces the portable checkpoint. */
@@ -379,7 +364,6 @@ export interface DuplicateMessageParams extends MessageScopedParams {}
 /** `forkChat` — deep-copies the chat into a new membership-scoped chat, linked only by parentChatId. */
 export interface ForkChatParams extends ChatScopedParams {
   readonly throughSeq?: number | undefined;
-  readonly title?: string | null | undefined;
 }
 
 /** `setChatInjection` — upserts a persisted positional injection. The resolved actor/chat scope wraps the

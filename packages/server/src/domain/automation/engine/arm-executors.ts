@@ -442,7 +442,6 @@ async function runSetChatBackground(
   );
   const quiet = await deps.ops.summarizeQuiet({
     authorUserId: frame.authorUserId,
-    chatId,
     systemPrompt: resolveProseText("automation.autobg.system", prose),
     prompt,
     posture: "autobg",

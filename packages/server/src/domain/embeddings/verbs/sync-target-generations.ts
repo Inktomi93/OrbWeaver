@@ -2,7 +2,7 @@
 // stored target, not the previous binding, is what a re-point is measured against: re-binding the encoder the
 // target already names moves nothing, and a move queues its rebuild through the resolver's own trigger.
 
-import type { EmbeddingTask, EmbedMoveRefusal, PreviewTargetMoveOp } from "@orb/contracts/embeddings";
+import type { EmbeddingTask, PreviewTargetMoveOp } from "@orb/contracts/embeddings";
 import type { EmbedTargetRefusal, UserConnection } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
@@ -86,7 +86,7 @@ export function createPreviewTargetMove(ctx: EmbeddingsContext): PreviewTargetMo
 }
 
 export function createSyncTargetGenerations(ctx: EmbeddingsContext): EmbeddingsService["syncTargetGenerations"] {
-  return async (ownerId: UserId): Promise<EmbedMoveRefusal | null> => {
+  return async (ownerId: UserId): Promise<EmbedTargetRefusal | null> => {
     // Runs inside the owner's write queue, which must prove every target before it moves any; no request cancel may
     // stop it half-proved, and each resolve keeps its own deadline.
     const signal = new AbortController().signal;
@@ -102,7 +102,7 @@ export function createSyncTargetGenerations(ctx: EmbeddingsContext): EmbeddingsS
     for (const target of targets) {
       const proof = await prove(ctx, ownerId, target, { signal });
       if (proof.kind === "refused") {
-        return { ...proof.refusal, task: target.task };
+        return proof.refusal;
       }
       proofs.push({ target, proof });
     }

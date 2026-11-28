@@ -16,7 +16,7 @@
 // table of identical rows. A future member is handled by that split with no site to update.
 
 import type { WorkloadId } from "@orb/kit/ids";
-import type { WorkloadKind, WorkloadStatus } from "./axes.ts";
+import type { WorkloadKind } from "./axes.ts";
 import type { WorkloadProgress } from "./execution.ts";
 import type { WorkloadResultByKind } from "./result.ts";
 
@@ -25,30 +25,22 @@ export interface WorkloadError {
 }
 
 /** Every event carries the row it belongs to (`emitWorkloadEvent` throws on an empty id — the room filters on
- *  it), its kind, and `at` = the INJECTED-clock epoch-ms. The replay ring's TTL is measured in that same
+ *  it) and `at` = the INJECTED-clock epoch-ms. The replay ring's TTL is measured in that same
  *  event-time domain, never `Date.now()`. */
 interface WorkloadEventRow {
   readonly workloadId: WorkloadId;
   readonly at: number;
 }
 
-interface WorkloadEventBase extends WorkloadEventRow {
-  readonly kind: WorkloadKind;
-}
-
 /**
- * The SUCCESS arm, per kind. `kind` is the SECOND discriminant (under `type`) and `result` is that kind's
- * own terminal projection — the same `WorkloadResultByKind` correlation the contribution's `run` return, the
- * row projection (`WorkloadRowAnyKind`) and the client's renderer map already speak, now carried on the wire
- * instead of stopping at the domain door.
- *
- * SPELLED AS A MAPPED TYPE INDEXED BY ITSELF (§5.5, the `AnyWorkloadContribution` precedent), never a
- * hand-restated arm per kind: the distribution IS the totality pin, so a new `WorkloadKind` needs no edit
- * here and lands as a tsc error at `WorkloadResultByKind` — the one home that owns the pairing.
+ * The SUCCESS arm, per kind. `kind` is the second discriminant (under `type`): the bus payload policy licenses a
+ * result's `mergedKeys` list by it (`tests/support/iso/bus-payload-policy.ts`), so the arm keeps it, and `result` is
+ * that kind's own terminal projection, the same `WorkloadResultByKind` correlation the contribution's `run` return
+ * and the row projection speak. It is a mapped type indexed by itself, never a hand-restated arm per kind, so a new
+ * `WorkloadKind` lands as a tsc error at `WorkloadResultByKind`.
  *
  * `result` IS REQUIRED. An optional `unknown` property is inhabited by `undefined`, which makes tRPC's output
- * inference emit it as optional and a required declaration unsatisfiable by the client's own frame type. The
- * concrete per-kind types admit no `undefined`, so the wire says what the code does.
+ * inference emit it as optional and a required declaration unsatisfiable by the client's own frame type.
  */
 type WorkloadSucceededEvent = {
   [K in WorkloadKind]: WorkloadEventRow & {
@@ -59,9 +51,9 @@ type WorkloadSucceededEvent = {
 }[WorkloadKind];
 
 export type WorkloadEvent =
-  | (WorkloadEventBase & { readonly type: "started" })
-  | (WorkloadEventBase & { readonly type: "progress"; readonly progress: WorkloadProgress })
-  | (WorkloadEventBase & { readonly type: "status"; readonly status: WorkloadStatus })
+  | (WorkloadEventRow & { readonly type: "started" })
+  | (WorkloadEventRow & { readonly type: "progress"; readonly progress: WorkloadProgress })
+  | (WorkloadEventRow & { readonly type: "status" })
   | WorkloadSucceededEvent
-  | (WorkloadEventBase & { readonly type: "failed"; readonly error: WorkloadError })
-  | (WorkloadEventBase & { readonly type: "cancelled" });
+  | (WorkloadEventRow & { readonly type: "failed"; readonly error: WorkloadError })
+  | (WorkloadEventRow & { readonly type: "cancelled" });

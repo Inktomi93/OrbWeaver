@@ -22,6 +22,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusHarness,
   createCorpusProviderExecution,
+  seedChatInvite,
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { CHAT_MESSAGE_INPUT_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
@@ -118,12 +119,12 @@ test("a waiting room names who it waits on, says 'you' to that person, and moves
   const owner = await root.internalCallerFor(root.ownerId);
   const member = await root.internalCallerFor(memberId);
   const chatId = await ownedRoom(root, owner, true);
-  const invite = await root.services.chat.createInvite({
+  const invite = await seedChatInvite(root, {
     principal: await root.principalFor(root.ownerId),
     chatId,
     input: { invitedHandle: (await root.principalFor(memberId)).handle },
   });
-  await root.services.chat.acceptInvite({ principal: await root.principalFor(memberId), inviteId: invite.invite.id });
+  await root.services.chat.acceptInvite({ principal: await root.principalFor(memberId), inviteId: invite.inviteId });
   const held = await owner.chat.send({ chatId, content: "I open the gate.", timeZone: UTC_TIME_ZONE });
   expect(held.messages.map(({ role }) => role)).toEqual(["user"]);
   await root.settleBackground();
@@ -171,12 +172,12 @@ test("the waiting line stops naming a member the host removes, and stands down o
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { localMultiUser: true } });
   const owner = await root.internalCallerFor(root.ownerId);
   const chatId = await ownedRoom(root, owner, true);
-  const invite = await root.services.chat.createInvite({
+  const invite = await seedChatInvite(root, {
     principal: await root.principalFor(root.ownerId),
     chatId,
     input: { invitedHandle: (await root.principalFor(memberId)).handle },
   });
-  await root.services.chat.acceptInvite({ principal: await root.principalFor(memberId), inviteId: invite.invite.id });
+  await root.services.chat.acceptInvite({ principal: await root.principalFor(memberId), inviteId: invite.inviteId });
   await root.settleBackground();
   const memberName = (await owner.chat.getChat({ chatId })).participants.find(({ userId }) => userId === memberId)?.displayName;
   if (memberName === undefined) {

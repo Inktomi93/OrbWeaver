@@ -161,7 +161,7 @@ test("a fork's Chat options name the chat it was forked from beside Back to pare
   await using root = await createCorpusHarness();
   const { chatId } = await routeSharedRoomAs({ root, page, corpus }, "host");
   const host = await root.internalCallerFor(root.ownerId);
-  const fork = await host.chat.forkChat({ chatId, title: "A branch worth keeping" });
+  const fork = await host.chat.forkChat({ chatId });
   const parent = (await host.chat.getChatLineage({ chatId: fork.chat.id })).chain.find((summary) => summary.id === chatId);
   if (parent === undefined) {
     throw new Error("The fork's lineage does not name its parent");

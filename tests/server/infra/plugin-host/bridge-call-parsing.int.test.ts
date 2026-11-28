@@ -17,6 +17,7 @@ import {
   createCorpusProviderExecution,
   guestRunner,
   installGuest,
+  seedChatInvite,
 } from "@orb/testkit/node/composed";
 import { bridgeRequest, createPluginProcessEdge, frameField, hasOperation, NATIVE_TIMEOUT_MS } from "./process-runtime.fixtures.ts";
 
@@ -59,8 +60,8 @@ async function withRoom(body: (room: Room) => Promise<void>): Promise<void> {
   });
   await using h = await createChatRoot({ providerFetch: provider.execute, memoryEnabled: false, server: { pluginSpawn: edge.spawn } });
   const memberPrincipal = await h.root.principalFor((await h.root.actor()).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: memberPrincipal.handle } });
-  await h.root.services.chat.acceptInvite({ principal: memberPrincipal, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: memberPrincipal.handle } });
+  await h.root.services.chat.acceptInvite({ principal: memberPrincipal, inviteId: invitation.inviteId });
   const capabilities = ["chat.read", "chat.variables.write", "chat.quick_reply", "imagery.generate", "turn.trigger", "databank.ingest"] as const;
   const hostPlugin = await installGuest(h.root, h.owner, { slug: "parsed-host", capabilities }, GUEST_OPS);
   const memberPlugin = await installGuest(h.root, memberPrincipal, { slug: "parsed-member", capabilities }, GUEST_OPS);

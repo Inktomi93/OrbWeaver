@@ -35,7 +35,7 @@ export function createRemoveBook(ctx: WorldInfoContext): WorldInfoService["remov
       },
       ctx.now(),
     );
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     // The ROOM plane (§3.6 residual): every room whose per-turn pool read this book now assembles without it;
     // the captured-set fan repaints their fit/preview. Post-cascade, so the reach was snapshotted pre-write.
     // Live-only + past the delete's success path — it cannot fault the write that already committed.

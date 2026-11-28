@@ -13,6 +13,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   seedAutomationRule,
+  seedChatInvite,
   seedCorpusActors,
   seedInstalledPlugin,
   seedPluginGrant,
@@ -68,8 +69,8 @@ test("a rule the installer authored runs its guest tool on the installer's curre
   const installer = await root.principalFor(secondUserId);
   const room = await root.services.chat.startChat({ principal: installer, characterIds: [], opening: "none" });
   const chatId = room.chat.id;
-  const invitation = await root.services.chat.createInvite({ principal: installer, chatId, input: { invitedHandle: owner.handle } });
-  await root.services.chat.acceptInvite({ principal: owner, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: installer, chatId, input: { invitedHandle: owner.handle } });
+  await root.services.chat.acceptInvite({ principal: owner, inviteId: invitation.inviteId });
   const installed = await seedInstalledPlugin(root, {
     caller: installer,
     bundle: zipSync({ [PLUGIN_MANIFEST_ENTRY]: strToU8(JSON.stringify(MANIFEST)), [PLUGIN_MAIN_ENTRY]: strToU8(GUEST) }),

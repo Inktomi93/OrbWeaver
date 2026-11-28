@@ -15,6 +15,7 @@ import {
   createServerHarness,
   ownFileDb,
   SHIPPED_MIGRATIONS,
+  seedChatInvite,
   seedCorpusActors,
   seedRecallRoom,
 } from "@orb/testkit/node/composed";
@@ -52,8 +53,8 @@ test("room document consent is current at the native scan, not frozen before que
   const member = await root.principalFor(secondUserId);
   const caller = await root.internalCallerFor(root.ownerId);
   const chatId = await seedRecallRoom(caller);
-  const invite = await root.services.chat.createInvite({ principal: owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const hostGlobal = await root.services.databank.createFromText({
     signal: new AbortController().signal,
     principal: owner,

@@ -22,7 +22,6 @@ export * from "./modalities.ts";
 export * from "./model-schema.ts";
 export type {
   CredentialOwned,
-  GetBoundConnectionOp,
   ResolveChatCapabilityOp,
   ResolveChatCapabilityParams,
   ResolveTaskParams,

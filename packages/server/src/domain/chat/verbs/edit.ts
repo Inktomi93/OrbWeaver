@@ -297,7 +297,6 @@ async function applyRunOnEditRegex(
   const foreign = await deps.resolveForeignInputs({
     chatId,
     runAsUserId: hostUserId,
-    model: args.slot.model ?? undefined,
     anchorPersonaId: args.anchorPersonaId,
     presentHumanUserIds,
     humanSeats: humanSeatPersonasOf(args.participants, presentHumanUserIds),
@@ -470,7 +469,6 @@ async function freezeSelectedVariant(
   const foreign = await deps.resolveForeignInputs({
     chatId: args.chatId,
     runAsUserId: hostUserId,
-    model: args.variant.model ?? undefined,
     anchorPersonaId: args.anchorPersonaId,
     presentHumanUserIds: presentHumanUserIdsForBake,
     humanSeats: humanSeatPersonasOf(args.participants, presentHumanUserIdsForBake),

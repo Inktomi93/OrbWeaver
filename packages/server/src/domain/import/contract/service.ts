@@ -61,10 +61,10 @@ type FindCharacterByHandle = (args: { readonly ownerId: UserId; readonly handle:
 type FindCharacterByName = (args: { readonly ownerId: UserId; readonly name: string; readonly caseInsensitive?: boolean }) => Promise<readonly CharacterId[]>;
 
 /** CAS-stores the card/avatar PNG bytes and returns the asset id (one blob serves both roles). */
-export type StoreImportAsset = (args: { readonly ownerId: UserId; readonly bytes: Uint8Array; readonly mime: string }) => Promise<AssetId>;
+export type StoreImportAsset = (args: { readonly bytes: Uint8Array; readonly mime: string }) => Promise<AssetId>;
 
 /** Applies one author-shipped card tag by name; idempotent, race-safe. */
-type AttachImportedCardTag = (args: { readonly ownerId: UserId; readonly characterId: CharacterId; readonly tagName: string }) => Promise<boolean>;
+type AttachImportedCardTag = (args: { readonly characterId: CharacterId; readonly tagName: string }) => Promise<boolean>;
 
 /** Character-owned: give the owner's character its art when it has NONE, re-keying the row's import identity
  *  to the with-art hash in the same write. False when the row already has art: the card is then an alt-art

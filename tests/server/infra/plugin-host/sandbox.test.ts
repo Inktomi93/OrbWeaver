@@ -16,6 +16,5 @@ test("guest error fields remain plain diagnostics without host object coercion",
     ok: false,
     error: { name: '{"kind":"GuestRefusal"}', message: '{"reason":"not admitted"}' },
   });
-  expect(sandbox.pendingHandles).toBe(0);
   expect((await sandbox.evalGuest("40 + 2")).value).toBe("42");
 });

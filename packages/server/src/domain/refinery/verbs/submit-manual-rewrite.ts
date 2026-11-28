@@ -97,7 +97,7 @@ export function createSubmitManualRewrite(ctx: RefineryContext): RefineryService
         batchStmt(ctx.db.update(refinerySessions).set({ status: "active", updatedAt: at }).where(eq(refinerySessions.id, sessionId))),
       ]),
     );
-    ctx.emitUserEvent(ownerId, { type: "refineryChanged", sessionId });
+    ctx.emitUserEvent(ownerId, { type: "refineryChanged" });
     return view;
   };
 }

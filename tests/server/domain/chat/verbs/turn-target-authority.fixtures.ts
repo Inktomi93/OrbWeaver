@@ -2,6 +2,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatRoot } from "@orb/testkit/node/composed";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import { textRoom } from "../scenario-physical.ts";
 
 export async function room(replies: readonly string[] = []): Promise<
@@ -35,8 +36,8 @@ export async function room(replies: readonly string[] = []): Promise<
   }
   const member = await h.root.principalFor((await h.root.actor()).id);
   const stranger = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const lifetime = construction.move();
   return { h, aria, bryn, member, stranger, claim, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
 }
@@ -49,10 +50,4 @@ export async function muteBryn(f: Awaited<ReturnType<typeof room>>): Promise<voi
     throw new Error("the actual roster has no Bryn seat");
   }
   await f.h.root.services.chat.setSeatKnobs({ principal: f.h.owner, chatId: f.h.chatId, participantId: seat.id, patch: { disabled: true } });
-}
-
-export async function drain(stream: ReturnType<ChatRoot["root"]["services"]["chat"]["impersonateStream"]>): Promise<void> {
-  for await (const _delta of stream) {
-    /* Drain the actual public iterator so its ownership guard executes. */
-  }
 }

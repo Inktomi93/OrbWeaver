@@ -76,7 +76,17 @@ function editingRowOf(config: RefineryStageConfig["score"] | RefineryStageConfig
     return null;
   }
   const row = schemas?.find((s) => s.id === config.schemaId);
-  return row === undefined ? null : { id: row.id, name: row.name, description: row.description, schema: row.schema, version: row.version };
+  return row === undefined
+    ? null
+    : {
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        schema: row.schema,
+        version: row.version,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      };
 }
 
 /** Point a stage's config at a newly-saved custom schema. The delta names only that stage (the verb merges it), so a pick made

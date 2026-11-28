@@ -204,7 +204,9 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     backgroundSignal: deps.backgroundSignal,
     resolveOwnerPrincipal,
     requestTurn: (params) => chatCompose.requestTurn(params),
-    postNarratorMessage: (chatId, content, media, options) => chatCompose.rpgChatOps.postNarratorMessage(chatId, content, media, options),
+    postNarratorMessage: async (chatId, content, media, options) => {
+      await chatCompose.rpgChatOps.postNarratorMessage(chatId, content, media, options);
+    },
     imagery,
     emitPictureWarnings: (chatId, warnings) => emitPictureWarnings(chatCompose.emitBusEvent, chatId, warnings),
     settings,

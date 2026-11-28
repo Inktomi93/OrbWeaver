@@ -34,7 +34,6 @@ test("actual canonical bus roots and approved property types remain closed", () 
   expectTypeOf<string>().not.toExtend<TokenProvenance>();
   expectTypeOf<TokenProvenance>().not.toBeAny();
   expectTypeOf<MaintenanceResult["mergedKeys"]>().toEqualTypeOf<readonly string[] | undefined>();
-  expectTypeOf<Extract<UserBusEvent, { type: "credentialsChanged" }>["credentialId"]>().toEqualTypeOf<UserCredentialId | undefined>();
 });
 
 test("finite optional mapped tuple and conditional values remain admissible", () => {

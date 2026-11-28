@@ -126,7 +126,7 @@ export function createResyncFromStory(ctx: RpgContext): Pick<RpgService, "resync
     // no `journalChanged` either: the archive is untouched by a rebuild.
 
     // The resynced snapshot is the new resolved-current head → the whole panel re-resolves (§4.9).
-    ctx.emitBus({ type: "snapshotPatched", chatId: game.chatId, snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: game.chatId });
     return { ok: true, rebuilt: true };
   }
   return { resyncFromStory };

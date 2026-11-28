@@ -413,7 +413,7 @@ export async function seedTagLibraryViews(root: ServerTestHarness, library: Libr
   const principal = await root.principalFor(root.ownerId);
   const tag = await seedTagRows(root, {
     principal,
-    input: createTagSchema.parse({ name: "Native lifecycle label", source: "auto" }),
+    input: createTagSchema.parse({ name: "Native lifecycle label" }),
   });
   await seedCharacterTagRows(root, { principal, characterId: library.character.id, tagId: tag.id, status: "pending" });
   await seedChatTagRows(root, { principal, chatId: library.room.chat.id, tagId: tag.id });
@@ -548,8 +548,13 @@ async function documentViews(root: ServerTestHarness, library: Library, caller: 
   const chunks = await captureDocumentChunks(root.db, id);
   const repeated = await read<"databank.createFromText">(input, caller.databank.createFromText);
   const reindexInput = { scope: { kind: "document" as const, documentId: id }, mode: "chunk-embed" as const };
-  const reindexed = { input: reindexInput, output: await caller.databank.reindex(reindexInput) };
-  const jobs = await settleCorpusWorkloads(root, caller, [{ id: reindexed.output.workloadId }]);
+  const queuedBefore = new Set((await caller.workloads.list()).map((job) => job.id));
+  const reindexed = await read<"databank.reindex">(reindexInput, caller.databank.reindex);
+  const reindexJobs = (await caller.workloads.list()).filter((job) => job.kind === "databank-reindex" && !queuedBefore.has(job.id));
+  if (reindexJobs.length !== 1) {
+    throw new Error("native databank reindex left no unique admitted workload");
+  }
+  const jobs = await settleCorpusWorkloads(root, caller, reindexJobs);
   return {
     created,
     intake,

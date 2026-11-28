@@ -319,7 +319,6 @@ export interface AutomationOps {
    *  generation itself; automation no longer gates spend.) */
   readonly summarizeQuiet: (args: {
     readonly authorUserId: UserId;
-    readonly chatId: ChatId;
     readonly systemPrompt: string;
     readonly prompt: string;
     readonly posture: SideGenKind;

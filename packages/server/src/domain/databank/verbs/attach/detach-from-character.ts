@@ -29,6 +29,6 @@ export function createDetachFromCharacter(ctx: DatabankContext): DatabankService
     // resolve AFTER this delete because the key is the characterId, not the junction row we just removed
     // (see `attach-to-character`). Real detach only.
     await ctx.fanDatabankRoomsForCharacter(characterId);
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
   };
 }

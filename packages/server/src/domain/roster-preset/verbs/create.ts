@@ -59,7 +59,7 @@ export function createCreate(ctx: RosterPresetContext): RosterPresetService["cre
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "rosterPresetsChanged", rosterPresetId: presetId });
+    ctx.emitUserEvent(ownerId, { type: "rosterPresetsChanged" });
     return loadView(ctx, ownerId, presetId);
   };
 }

@@ -8,6 +8,8 @@ export const PARKED = "parked";
 export const ITEM_KINDS = ["bug", "work", "decision", "tooling"] as const;
 /** The four work-item states. Any transition is legal; the `doc` tool validates only the final shape. */
 export const ITEM_STATES = ["open", "doing", "blocked", "done"] as const;
+/** The item fields `overview --by` groups the board by. */
+export const OVERVIEW_GROUPS = ["plan", "area", "priority", "challenge", "lane"] as const;
 
 /** An item's challenge rank, easiest first. `docs/law/challenge-rating.md` scores what earns each one. */
 export const CHALLENGE_RANKS = ["D", "C", "B", "A", "S", "SS", "SSS"] as const;

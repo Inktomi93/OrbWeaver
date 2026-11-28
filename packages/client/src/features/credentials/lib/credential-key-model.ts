@@ -3,7 +3,8 @@
 // browser and so the row's two ConfirmDialogs and its Replace prompt quote ONE count phrase between them.
 
 import type { CredRevokedReason } from "@orb/contracts/credentials";
-import { REVOKED_KEY_COPY } from "#lib";
+import type { StampClock } from "#lib";
+import { createdStamp, editedStamp, REVOKED_KEY_COPY, wasEditedAfterCreate } from "#lib";
 
 /** The reuse fact as a SENTENCE — a key is shared across connections, so every consequential act on it
  *  quotes this rather than leaving the reader to count rows. */
@@ -22,11 +23,16 @@ export function reuseSentence(usedBy: number): string {
  *  The PROVIDER left this line when it moved into the row's title — it is half the row's identity, not
  *  metadata about it, and repeating it here spent the one line the count needs. */
 export function keyRowSubtitle(
-  credential: { readonly revokedAt: number | null; readonly revokedReason: CredRevokedReason | null },
+  credential: { readonly revokedAt: number | null; readonly revokedReason: CredRevokedReason | null; readonly createdAt: number; readonly updatedAt: number },
   usedBy: number,
+  time: StampClock,
 ): { readonly text: string | undefined; readonly wrap: boolean } {
   const cause = credential.revokedAt !== null && credential.revokedReason !== null ? revokedReasonCopy(credential.revokedReason) : null;
-  const parts = [`used by ${usedBy} connection${usedBy === 1 ? "" : "s"}`, cause].filter((part) => part !== null);
+  // A key is made once and then replaced, renamed or revoked: its last change is the stamp worth reading once it has one.
+  const stamp = wasEditedAfterCreate(credential.createdAt, credential.updatedAt)
+    ? editedStamp(time, credential.updatedAt)
+    : createdStamp(time, credential.createdAt);
+  const parts = [`used by ${usedBy} connection${usedBy === 1 ? "" : "s"}`, stamp, cause].filter((part) => part !== null);
   return { text: parts.length > 0 ? parts.join(" · ") : undefined, wrap: cause !== null };
 }
 

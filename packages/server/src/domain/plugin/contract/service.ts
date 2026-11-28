@@ -199,12 +199,8 @@ export interface PluginProviderLifecycle {
 export interface CrashPolicy {
   /** Record one guest-invocation crash: bump the counter + the detail; at the threshold auto-disable +
    *  deactivate + notify the installing OWNER (`recipientUserId` — the `plugin-disabled` NotificationEvent,
-   *  ids-only, deep-links the owner's plugin surface). Returns whether the plugin was disabled + the new count. */
-  readonly recordCrash: (args: {
-    readonly pluginId: PluginId;
-    readonly recipientUserId: UserId;
-    readonly error: string;
-  }) => Promise<{ readonly disabled: boolean; readonly count: number }>;
+   *  ids-only, deep-links the owner's plugin surface). */
+  readonly recordCrash: (args: { readonly pluginId: PluginId; readonly recipientUserId: UserId; readonly error: string }) => Promise<void>;
   /** A clean invocation resets the consecutive-crash counter. */
   readonly recordCleanRun: (pluginId: PluginId) => Promise<void>;
 }
@@ -226,6 +222,11 @@ interface ResidentPlugin {
 /** The in-process resident-instance registry the lifecycle owns (`ASSUMES(single-replica)` — the enabled-index
  *  precedent). Created once per service; enable adds, disable/uninstall unregisters + disposes + removes. */
 export type PluginRegistry = Map<PluginId, ResidentPlugin>;
+
+/** The host.log lines of each plugin's LAST failed activation, so an errored plugin (which has no resident ring) still tells its
+ *  owner what it logged before it stopped. Created once per service beside {@link PluginRegistry} (`ASSUMES(single-replica)`, a
+ *  restart wipes it); the next activation attempt replaces the entry and a healthy one removes it. */
+export type PluginFailedActivationLogs = Map<PluginId, readonly PluginLogView[]>;
 
 /** The in-memory UI-surface STATE plane (`host.ui.setState` writes; `plugin.getSurfaceState` reads —
  *   U1). Minted ONCE per service at compose (the resident-registry / suggestion-store
