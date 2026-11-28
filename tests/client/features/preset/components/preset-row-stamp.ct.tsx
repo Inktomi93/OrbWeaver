@@ -9,7 +9,7 @@ import type { TrpcRoutes } from "@orb/testkit/ct";
 import { routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { EDITED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
+import { editedStamp } from "#client/lib/stamp-copy.ts";
 import type { PresetActivationStory } from "./_preset-activation-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-activation-stories/PresetActivationStory";
@@ -43,5 +43,5 @@ test("a preset row says when it was edited in the shared stamp form", async ({ m
   await mount<typeof PresetActivationStory>(STORY, { width: 960, appearance: appearanceSettingsSchema.parse({}) });
 
   const row = page.locator('[data-slot="list-row-root"]').filter({ has: page.getByRole("button", { name: preset.name, exact: true }) });
-  await expect(row.locator('[data-slot="list-row-subtitle"]')).toContainText(`${EDITED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(preset.updatedAt)}`);
+  await expect(row.locator('[data-slot="list-row-subtitle"]')).toContainText(editedStamp(VIEWER_TIME, preset.updatedAt));
 });

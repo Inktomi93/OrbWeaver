@@ -1,5 +1,6 @@
-// A rule's dry run previews the rule OWNER's global variables, the plane a live dispatch reads for that rule, not the globals of
-// whichever host presses Test after a room's host seat changed hands.
+// A rule's dry run reads the TESTER's global variables. A live fire needs its owner to still hold the host seat, so only the owner's
+// plane is ever read there; a dry run by a later host that read the owner's plane would hand the former host's private globals to
+// whoever the seat moved to.
 // @subject packages/server/src/domain/automation/verbs/test-rule.ts
 
 import { createBookSchema } from "@orb/contracts/world-info";
@@ -11,7 +12,7 @@ const KEY = "mood";
 const OWNER_VALUE = "owner-calm";
 const HOST_VALUE = "host-restless";
 
-test("a dry run by a later host previews the rule owner's globals, not the host's own", async () => {
+test("a dry run by a later host previews the host's own globals and never the rule owner's", async () => {
   await using root = await createServerHarness();
   const { owner, secondUserId } = await seedCorpusActors(root);
   const later = await root.principalFor(secondUserId);
@@ -47,5 +48,6 @@ test("a dry run by a later host previews the rule owner's globals, not the host'
   await root.services.chat.acceptHostHandoff({ principal: later, chatId: chat.id });
 
   const byLaterHost = await root.services.automation.testRule({ principal: later, ruleId: rule.id });
-  expect(byLaterHost.arms).toEqual([{ type: "insert_world_info_entry", renderedPreview: `[${OWNER_VALUE}]` }]);
+  expect(JSON.stringify(byLaterHost.arms)).not.toContain(OWNER_VALUE);
+  expect(byLaterHost.arms).toEqual([{ type: "insert_world_info_entry", renderedPreview: `[${HOST_VALUE}]` }]);
 });

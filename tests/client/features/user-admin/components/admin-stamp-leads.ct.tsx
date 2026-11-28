@@ -9,7 +9,7 @@ import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { CREATED_STAMP_LEAD, UPDATED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
+import { CREATED_STAMP_LEAD, leadStamp, UPDATED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
 import type { AdminGlobalSettingsStory } from "./_admin-global-settings-stories.tsx";
 import type { AdminUsersStory } from "./_admin-users-stories.tsx";
 
@@ -29,7 +29,7 @@ test("an account row says when the account was created, led by the lower-case st
   await mount<typeof AdminUsersStory>(USERS_STORY, {});
 
   const row = page.locator('[data-slot="list-row-root"]').filter({ hasText: MEMBER });
-  await expect(row.locator('[data-slot="list-row-subtitle"]')).toHaveText(`${CREATED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(member.createdAt)}`);
+  await expect(row.locator('[data-slot="list-row-subtitle"]')).toHaveText(leadStamp(CREATED_STAMP_LEAD, VIEWER_TIME, member.createdAt));
 });
 
 test("a global setting row says when it was last updated, led by the lower-case stamp lead", async ({ mount, page }) => {
@@ -44,5 +44,5 @@ test("a global setting row says when it was last updated, led by the lower-case 
     throw new Error("The stored setting is not listed");
   }
   const section = page.getByTestId(testId("adminGlobalSettingsSection"));
-  await expect(section.getByText(`${UPDATED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(stored.updatedAt)}`, { exact: false })).toBeVisible();
+  await expect(section.getByText(leadStamp(UPDATED_STAMP_LEAD, VIEWER_TIME, stored.updatedAt), { exact: false })).toBeVisible();
 });

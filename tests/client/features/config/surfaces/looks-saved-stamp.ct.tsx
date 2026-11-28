@@ -8,7 +8,7 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { CONFIG_SHIPPED_THEME_NOTE } from "#client/features/config/lib/config-control-names.ts";
-import { SAVED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
+import { savedStamp } from "#client/lib/stamp-copy.ts";
 import type { LooksImportStory } from "./_looks-import-stories.tsx";
 
 const STORY = "tests/client/features/config/surfaces/_looks-import-stories/LooksImportStory";
@@ -34,9 +34,7 @@ test("a theme the owner made says when it was last saved, and a shipped theme's 
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
   await mount<typeof LooksImportStory>(STORY, {});
 
-  await expect(page.getByRole("radio", { name: OWN_THEME, exact: true })).toHaveAccessibleDescription(
-    `${SAVED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(saved.updatedAt)}`,
-  );
+  await expect(page.getByRole("radio", { name: OWN_THEME, exact: true })).toHaveAccessibleDescription(savedStamp(VIEWER_TIME, saved.updatedAt));
   // The positive control above proves the section rendered with stamps on; the shipped card carries no stamp by decision, not by an empty list.
   await expect(page.getByRole("radio", { name: shipped.name, exact: true })).toHaveAccessibleDescription(CONFIG_SHIPPED_THEME_NOTE);
 });

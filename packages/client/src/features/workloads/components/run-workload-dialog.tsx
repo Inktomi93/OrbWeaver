@@ -21,7 +21,7 @@ import { z } from "zod";
 import { DialogFailure, FormDialogPopup, FormDialogRoot, ModelRunConfirmDialog, useModelRunConfirm } from "#components";
 import type { Trpc } from "#data";
 import { useInvalidation, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure, timeLib } from "#lib";
+import { rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
 import { useRunWorkloadForm } from "../hooks/use-run-workload-form.ts";
 import { useStartWorkload } from "../hooks/use-workload-mutations.ts";
 import type { RunWorkloadFormValues, WorkloadRunRequestScope } from "../lib/workloads-model.ts";
@@ -92,7 +92,7 @@ function RunWorkloadFormBody({
 
   const dependencyItems: readonly SelectOption[] = dependencyCandidates.map((candidate) => ({
     value: candidate.id,
-    label: `${WORKLOAD_KIND_LABELS[candidate.kind]} · ${timeLib.formatRelative(candidate.createdAt)}`,
+    label: `${WORKLOAD_KIND_LABELS[candidate.kind]} · ${stampWhen(timeLib, candidate.createdAt)}`,
   }));
 
   const save = async (values: RunWorkloadFormValues): Promise<RunWorkloadFormValues> => {

@@ -8,7 +8,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness, seedRpgGame } from "@orb/testkit/node/composed";
 import type { Locator } from "@playwright/test";
 import { RPG_CHARACTER_BACK_NAME } from "#client/features/rpg/lib/rpg-names.ts";
-import { SAVED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
+import { savedStamp } from "#client/lib/stamp-copy.ts";
 import type { RpgContextTabStory } from "./_own-key-panels-stories.tsx";
 
 const TAB_STORY = "tests/client/features/rpg/components/_own-key-panels-stories/RpgContextTabStory";
@@ -58,7 +58,7 @@ test("a character's takeover says when its sheet was last saved, and an actor wi
     .filter({ hasText: CHARACTER_NAME })
     .getByRole("button", { name: /^Open /u })
     .click();
-  await expect(takeover.locator('[data-slot="sheet-saved"]')).toHaveText(`${SAVED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(savedAt)}`);
+  await expect(takeover.locator('[data-slot="sheet-saved"]')).toHaveText(savedStamp(VIEWER_TIME, savedAt));
   // The stamp starts where the name above it does: the identity block's lines share one inset, and the stamp once sat 7px left of it.
   const textLeft = (line: Locator): Promise<number> =>
     line.evaluate((element) => {

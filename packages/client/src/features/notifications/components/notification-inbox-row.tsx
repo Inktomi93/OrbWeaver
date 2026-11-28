@@ -16,7 +16,7 @@ import type { ReactElement, Ref } from "react";
 import { useRef, useState } from "react";
 import type { Trpc } from "#data";
 import { notifyNewRoomPersona, useInvalidation, useTRPC } from "#data";
-import { DIALOG_VERBS, rethrowUnlessTrpcFailure, timeLib } from "#lib";
+import { DIALOG_VERBS, rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
 import { useDismissNotification } from "../hooks/use-inbox.ts";
 import { useAcceptInvite, useDeclineInvite } from "../hooks/use-invite-actions.ts";
 import {
@@ -81,7 +81,7 @@ export function DismissedInboxRow({ item, ref }: { readonly item: InboxItem; rea
         {copy}
       </Text>
       <Text as="span" voice="gloss" ink="muted">
-        {`${timeLib.formatRelative(item.createdAt)} · dismissed ${timeLib.formatRelative(item.dismissedAt ?? item.createdAt)}`}
+        {`${stampWhen(timeLib, item.createdAt)} · dismissed ${stampWhen(timeLib, item.dismissedAt ?? item.createdAt)}`}
       </Text>
     </Stack>
   );
@@ -230,7 +230,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
             {rowCopy(item.payload, disabledPluginName)}
           </Text>
           <Text as="span" voice="gloss" ink="muted">
-            {timeLib.formatRelative(item.createdAt)}
+            {stampWhen(timeLib, item.createdAt)}
           </Text>
         </Stack>
       </Row>

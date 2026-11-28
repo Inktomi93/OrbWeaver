@@ -6,7 +6,7 @@ import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { EDITED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
+import { editedStamp } from "#client/lib/stamp-copy.ts";
 import type { RegexScriptPickerStory } from "./_regex-script-picker-stories.tsx";
 
 // The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
@@ -83,5 +83,5 @@ test("a picker row says when its script was edited in the shared stamp form", as
 
   // The row is the name's grandparent: the name sits in a line of its own, beside the scent in the same stack.
   const row = page.getByText(script.name, { exact: true }).locator("../..");
-  await expect(row.getByText(`${EDITED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(script.updatedAt)}`, { exact: false })).toBeVisible();
+  await expect(row.getByText(editedStamp(VIEWER_TIME, script.updatedAt), { exact: false })).toBeVisible();
 });

@@ -29,7 +29,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { DestructiveAction, MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { DIALOG_VERBS, notify, rethrowUnlessTrpcFailure, timeLib } from "#lib";
+import { DIALOG_VERBS, notify, rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
 import type { PluginBundlePreview } from "../lib/plugin-bundle.ts";
 import { PluginBundlePreviewError, readPluginBundle, toBundleBase64 } from "../lib/plugin-bundle.ts";
 import { PLUGIN_DISTRIBUTE_ACTION_NAME, pluginPublishedLine } from "../lib/plugin-copy.ts";
@@ -200,7 +200,7 @@ function PluginDistributeBody({ anchorId }: { readonly anchorId: string }): Reac
               <ListRow
                 key={row.slug}
                 title={row.name}
-                subtitle={`${row.slug} · ${row.version} · ${pluginPublishedLine(row.distributedBy, timeLib.formatRelative(row.distributedAt))}`}
+                subtitle={`${row.slug} · ${row.version} · ${pluginPublishedLine(row.distributedBy, stampWhen(timeLib, row.distributedAt))}`}
                 actions={
                   <DestructiveAction
                     confirm={{
