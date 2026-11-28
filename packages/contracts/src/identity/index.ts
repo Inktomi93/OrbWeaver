@@ -24,10 +24,10 @@ export const USER_ROLES = ["owner", "admin", "user"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 export const userRoleSchema = z.enum(USER_ROLES) satisfies z.ZodType<UserRole>;
 
-// Principal-KIND axis. A tuple, never an `isAgent` boolean, so another flavor is a member here rather
-// than an `if`-branch at every reader; D60's agent principal is where such a member comes from.
-export const USER_KINDS = ["human"] as const;
-export type UserKind = (typeof USER_KINDS)[number];
+// Principal-KIND axis (D60). A tuple, never an `isAgent` boolean, so another flavor is a member here rather
+// than an `if`-branch at every reader. An `agent` row is a buddy's principal: owned by its human, loginless, and
+// never a `Principal` (the `users_agent_shape` CHECK in `@orb/db` and the sessions sign-in reads hold that).
+export const USER_KINDS = ["human", "agent"] as const;
 
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
 export const handleSchema = brandedId("Handle");

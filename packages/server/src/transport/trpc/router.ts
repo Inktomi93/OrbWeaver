@@ -12,6 +12,7 @@ import type { Context } from "./context.ts";
 import { adminRouter } from "./routers/admin.ts";
 import { assetsRouter } from "./routers/assets.ts";
 import { automationRouter } from "./routers/automation.ts";
+import { buddyRouter } from "./routers/buddy.ts";
 import { characterRouter } from "./routers/character.ts";
 import { chatRouter } from "./routers/chat.ts";
 import { connectionRouter } from "./routers/connection.ts";
@@ -68,6 +69,7 @@ export const appRouter = t.router({
   admin: adminRouter,
   assets: assetsRouter,
   automation: automationRouter,
+  buddy: buddyRouter,
   character: characterRouter,
   chat: chatRouter,
   connection: connectionRouter,

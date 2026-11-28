@@ -73,3 +73,7 @@ export type LoadUserByIdOp = (userId: UserId) => Promise<UserPrincipalFields | n
 
 /** Is this handle an `OWNER_HANDLES` seed key or a look-alike of one? No signup or admin mint may hold it. */
 export type IsReservedSignupHandleOp = (handle: Handle) => boolean;
+
+/** Mint or find the one agent principal a human owns (D60): a loginless `kind='agent'` row whose owner is
+ *  `ownerUserId`, idempotent per owner. `null` when `ownerUserId` names no enabled human row. */
+export type ProvisionAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;

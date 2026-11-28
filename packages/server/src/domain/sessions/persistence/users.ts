@@ -45,6 +45,14 @@ const PROVISION_COLS = {
   enabled: users.enabled,
 } as const;
 
+// SECURITY (D60): a handle reaches these lookups from a login form, a proxy header or an IdP claim, and an agent
+// principal's row holds a handle too. Matching only humans keeps every handle-keyed sign-in, provisioning and
+// invite lookup from resolving to an agent, so no request path can mint a `Principal` for one. The handle-key
+// collision reads stay unfiltered on purpose: an agent's handle still blocks a human look-alike.
+function signsInByHandle(handle: Handle): SQL | undefined {
+  return and(eq(users.handle, handle), eq(users.kind, "human"));
+}
+
 /** Trusted boot convenience seeding covers every account, including disabled and nonhuman accounts. */
 export function createListSeedAccountIds(input: BootDatabaseHandle): () => Promise<readonly UserId[]> {
   const db = bootDatabaseForOwner(input);
@@ -99,7 +107,7 @@ export async function claimBootstrapPassword(db: Db, userId: UserId, passwordHas
 /** `authenticate` lookup: the local-login credential row for a handle. `passwordHash` is null for
  *  an SSO-only row (fails verification against the dummy hash — never a fast reject). */
 export async function selectAuthByHandle(db: Db, handle: Handle): Promise<{ id: UserId; passwordHash: string | null; enabled: boolean } | undefined> {
-  const rows = await db.select({ id: users.id, passwordHash: users.passwordHash, enabled: users.enabled }).from(users).where(eq(users.handle, handle)).limit(1);
+  const rows = await db.select({ id: users.id, passwordHash: users.passwordHash, enabled: users.enabled }).from(users).where(signsInByHandle(handle)).limit(1);
   return rows.at(0);
 }
 
@@ -130,7 +138,7 @@ export async function selectHandlesByIds(input: DatabaseHandle, ids: readonly Us
 
 /** `ensureUser` lookup by handle. */
 export async function selectIdByHandle(db: Db, handle: Handle): Promise<UserId | undefined> {
-  const rows = await db.select({ id: users.id }).from(users).where(eq(users.handle, handle)).limit(1);
+  const rows = await db.select({ id: users.id }).from(users).where(signsInByHandle(handle)).limit(1);
   return rows.at(0)?.id;
 }
 
@@ -150,7 +158,7 @@ export async function selectForProvisionByExternalId(db: Db, externalId: Externa
 /** `provisionIdentity` / `ensureUser` lookup by handle (single-user rows / first SSO login of an existing
  *  handle). */
 export async function selectForProvisionByHandle(db: Db, handle: Handle): Promise<ProvisionCandidate | undefined> {
-  const rows = await db.select(PROVISION_COLS).from(users).where(eq(users.handle, handle)).limit(1);
+  const rows = await db.select(PROVISION_COLS).from(users).where(signsInByHandle(handle)).limit(1);
   return rows.at(0);
 }
 
@@ -260,6 +268,35 @@ export function insertLocalUserStatement(
       updatedAt: row.at,
     })
     .returning({ id: users.id });
+}
+
+/**
+ * D60 — the agent principal mint: a loginless `kind='agent'` row owned by `ownerUserId`, written only where the
+ * owner is an enabled human and owns no agent yet. SQLite serializes writers, so of two concurrent mints the
+ * second meets the first's row in its own `NOT EXISTS` and writes nothing; the verb then reads the winner.
+ * `users_agent_shape` holds the loginless shape below this statement. There is no `onConflictDoNothing`: a
+ * handle-key collision throws instead of reading as a lost race. Positional over the declared column order,
+ * like {@link insertSignupUserStatement}.
+ */
+export async function insertAgentPrincipal(
+  db: Db,
+  row: { readonly id: UserId; readonly handle: Handle; readonly ownerUserId: UserId; readonly at: number },
+): Promise<void> {
+  await db
+    .insert(users)
+    .select(
+      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, 'user', 1, null, 'agent', ${row.ownerUserId}, ${row.at}, ${row.at} where exists (select 1 from ${users} where ${users.id} = ${row.ownerUserId} and ${users.kind} = 'human' and ${users.enabled} = 1) and not exists (select 1 from ${users} where ${users.ownerUserId} = ${row.ownerUserId} and ${users.kind} = 'agent')`,
+    );
+}
+
+/** D60 — the id of the agent principal `ownerUserId` owns, if any. */
+export async function selectAgentPrincipalId(db: Db, ownerUserId: UserId): Promise<UserId | undefined> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.ownerUserId, ownerUserId), eq(users.kind, "agent")))
+    .limit(1);
+  return rows.at(0)?.id;
 }
 
 /** The provision UPDATE — only the supplied keys change (`enabled` is never among them). A handle change

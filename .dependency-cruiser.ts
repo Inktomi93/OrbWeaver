@@ -432,6 +432,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/automation/contract/analysis.ts":
     "ANALYSIS_PROTECT_TAIL: the newest rows a durable-write analysis route stays behind, which the lore route suite sizes its smallest settled span by",
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
+  "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the refusal codes buddy and sessions suites assert",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
   "packages/server/src/domain/credentials/contract/errors.ts": "CREDENTIALS_OP_CODES: the refusal codes credentials suites assert",
@@ -796,6 +797,10 @@ const SERVER_TEST_REACHES = {
   },
   "tests/server/domain/chat/verbs/media-and-imagery-authority.int.test.ts": {
     "domain/sessions": "createResolveUserEnabled: the disabled-account read compose hands the media resolver",
+  },
+  // The agent principal mint has one door, the buddy's hatch, and its switch-off refusal carries buddy's own code.
+  "tests/server/domain/sessions/persistence/agent-principal.int.test.ts": {
+    "domain/buddy": "BUDDY_OP_CODES: the switch-off refusal the hatch case asserts",
   },
   // The claim-ordering suite covers every claiming family, and the rpg family's refusal carries rpg's own code.
   "tests/server/domain/chat/verbs/claim-after-refusal.suite.int.test.ts": {

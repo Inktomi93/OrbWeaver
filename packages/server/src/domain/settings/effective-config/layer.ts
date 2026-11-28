@@ -5,7 +5,13 @@
 import type { HtmlTrustStep } from "@orb/contracts/chat";
 import type { AuthMode } from "@orb/contracts/identity";
 import type { AppSettings, EffectiveAppConfig, RateLimits, ResolvedRateLimits } from "@orb/contracts/settings";
-import { DEFAULT_DISCREET_LOGIN, DEFAULT_LOCAL_MULTI_USER, DEFAULT_MAX_IMAGE_BYTES, PROMPT_CACHE_MIN_DEPTH_FLOOR } from "@orb/contracts/settings";
+import {
+  DEFAULT_BUDDY_ENABLED,
+  DEFAULT_DISCREET_LOGIN,
+  DEFAULT_LOCAL_MULTI_USER,
+  DEFAULT_MAX_IMAGE_BYTES,
+  PROMPT_CACHE_MIN_DEPTH_FLOOR,
+} from "@orb/contracts/settings";
 import { DATABANK_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
 import { MS_PER_DAY } from "@orb/kit/time";
 import type { SettingsEnvFloor } from "../contract/service.ts";
@@ -94,6 +100,7 @@ export function layer(overrides: AppSettings, floor: SettingsEnvFloor): Effectiv
     ...resolveBornInDbScalars(overrides),
     localMultiUser: overrides.localMultiUser ?? DEFAULT_LOCAL_MULTI_USER,
     discreetLogin: overrides.discreetLogin ?? DEFAULT_DISCREET_LOGIN,
+    buddyEnabled: overrides.buddyEnabled ?? DEFAULT_BUDDY_ENABLED,
     ipCertificate: overrides.ipCertificate ?? null,
     promptCacheMinDepth: overrides.promptCacheMinDepth ?? PROMPT_CACHE_MIN_DEPTH_FLOOR,
   };

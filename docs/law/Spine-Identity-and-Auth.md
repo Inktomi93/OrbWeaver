@@ -8,7 +8,7 @@ updated: 2026-11-14
 
 Canonical doc for spine §7.1; `Constitution.md` §5 points here. Also the one page for the permissions
 model (D121 clause B): §1–§2b are the mechanics, §2c–§2e are the model a reviewer reasons from. For
-agent-principal detail, ledger D60 is the design of record; §4 states what is on the tree.
+agent-principal detail, ledger D60 is the ruling; §4 states what is on the tree.
 
 ## 1. Resolution — one pipeline, one mint
 
@@ -349,31 +349,37 @@ The sanctioned `Principal`/credential construction and cookie sites; everything 
 - `packages/server/src/entry/compose/chat.ts` — the frozen-host bridge (`resolveHostPrincipal`/`hostPrincipal`); mints
   synthetic Principals for role-irrelevant and owner-gated host-ops when no request `Principal` exists.
 - `packages/server/src/entry/compose/services.ts` — wires `createHostPrincipalResolver`, minting synthetic Principals for
-  the same offline host-ops seam. It does not wire agent-principal provisioning; the only `agent`
-  identifiers here are agent-SDK backend config (see §4).
+  the same offline host-ops seam. It also wires the buddy's agent-principal mint into `domain/buddy`; that mint
+  writes a `users` row and constructs no `Principal` (see §4).
 
-## 4. Agents as first-class principals — a doorway, not the tree (D60)
+## 4. Agents as first-class principals (D60)
 
-Not built. This section is a doorway to the design, not a description of the tree. On the tree today:
-there is no `canAgent`, no `agent_principals` table, no `provisionAgentPrincipal`, and no containment
-suite. The only live agent surface is dormant DDL, kept so the re-land needs no second migration.
+D60 is the ruling. This section states what is on the tree.
 
-- **What is on the tree (the reserved seams):** `USER_KINDS` carries `agent` as a tuple member (never
-  an `isAgent` boolean), and the `users_agent_shape` check makes an agent row loginless, `role='user'`,
-  and owned by DDL (`packages/db/src/schema/users.ts`); `chat_participants_kind_shape` carries the
-  dormant `agent` (userId-backed) and `observer` (both-null) branches (`packages/db/src/schema/chat.ts`);
-  the deny seam is pre-named in
-  `packages/server/src/domain/admin/guard.ts` and `packages/server/src/domain/chat/guard.ts`. Every live `Principal` is human.
-- **Committed, not yet built — the capability factor re-lands with the seat wave:** the agent ceiling
-  (a `canAgent` successor over a closed action union, decided at the kernel), its containment suite, and
+- **The buddy's principal is built.** `USER_KINDS` carries `agent` as a tuple member (never an `isAgent`
+  boolean), and the `users_agent_shape` check makes an agent row loginless, `role='user'` and owned by DDL
+  (`packages/db/src/schema/users.ts`). `provisionAgentPrincipal` in `domain/sessions` is the one writer of an
+  agent row, and `buddy.hatch` (`packages/server/src/domain/buddy/verbs/hatch.ts`) is its one caller, behind
+  the `EffectiveAppConfig.buddyEnabled` switch.
+- **No agent becomes a `Principal`.** `sessions.validate` joins only human rows, and every handle-keyed
+  sign-in, provisioning and invite read in `packages/server/src/domain/sessions/persistence/users.ts` matches
+  only humans. `admin.listUsers` lists humans only, and every admin verb that loads a target answers
+  not-found for an agent row. `tests/server/domain/sessions/persistence/agent-principal.int.test.ts` and
+  `tests/server/domain/admin/persistence/agent-principal-unreachable.int.test.ts` hold both. Every live
+  `Principal` is human.
+- **Not yet built:** the agent's grant set and the seat wave.
+  `chat_participants_kind_shape` carries the dormant `agent` (userId-backed) and `observer` (both-null)
+  branches (`packages/db/src/schema/chat.ts`), and the deny seam is pre-named in
+  `packages/server/src/domain/admin/guard.ts` and `packages/server/src/domain/chat/guard.ts`.
+- **Committed, not yet built — the capability factor:** the agent ceiling (`canAgent` over the closed
+  `AGENT_ACTIONS` tuple, decided at the kernel, landing with its first buddy consumer), its containment suite, and
   `ChatMembership` widening to carry `kind` (the construction sites are the compile-forced update set:
-  `decide.ts`, `packages/server/src/domain/chat/guard.ts`, `resolve-stream-authority.ts`, the tool-use ceiling check). Until then,
-  buddy's borrowed-owner posture (D17) is the shipping posture.
+  `decide.ts`, `packages/server/src/domain/chat/guard.ts`, `resolve-stream-authority.ts`, the tool-use ceiling check).
 - **The constraint the seat wave inherits** (D121 clause A, the agents rider): chat tools execute under
   the host principal, so an agent initiator would otherwise inherit the host's full tool ceiling. It
   never does — an initiator's ceiling derives from its own capability factor at the point of initiation,
   never by inheritance through a turn's execution context.
-- Design of record: ledger D60. It describes the design, not the tree.
+- The ruling: ledger D60.
 
 Saved rosters use the live character-seat schema. Future desired-seat contracts belong to the resumed seat design.
 

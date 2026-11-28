@@ -10,7 +10,7 @@ export function createPluginDistributionRecipients(
   resolveOwnerPrincipal: (userId: UserId) => Promise<Principal>,
 ): ListPluginRecipients {
   return async (caller): Promise<readonly Principal[]> => {
-    const rows = await admin.listUsers({ principal: caller, kind: "human" });
+    const rows = await admin.listUsers({ principal: caller });
     return await Promise.all(rows.map((row) => resolveOwnerPrincipal(row.id)));
   };
 }

@@ -7,6 +7,7 @@ import type {
   ListSessionsForUserOp,
   LoadUserByIdOp,
   OwnerNeedsPassword,
+  ProvisionAgentPrincipalOp,
   RevokeAllSessionsForUserOp,
   RevokeSessionOp,
   SettleUnclaimedLink,
@@ -133,6 +134,9 @@ export interface SessionsService {
   loadUserById: LoadUserByIdOp;
   /** Exact handle→userId. A disabled/unknown handle collapses to null (leak-free; exact match only). */
   resolveHandle: ResolveHandleOp;
+  /** D60 — mint or find the one agent principal a human owns; `null` when the owner is no enabled human. The
+   *  buddy domain takes it as an injected op. @internal */
+  provisionAgentPrincipal: ProvisionAgentPrincipalOp;
   /** Local password login: resolve `(handle, password)` → the row's `UserId`, or `null` for
    *  unknown/SSO-only/wrong-password/disabled — all collapse into one leak-free null with the same KDF
    *  time burned (no user-enumeration timing oracle). @internal */
