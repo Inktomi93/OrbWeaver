@@ -60,7 +60,6 @@ export interface SafeFetchResult {
   readonly url?: string;
   readonly status: number;
   readonly headers: Headers;
-  readonly contentType: string | null;
   /** Single-use capped reader (throws on reuse; throws the moment maxBytes is exceeded). Reading fully
    *  releases the socket + closes the pinned Agent — a caller that reads never needs {@link dispose}. */
   readonly bytes: () => Promise<Uint8Array>;

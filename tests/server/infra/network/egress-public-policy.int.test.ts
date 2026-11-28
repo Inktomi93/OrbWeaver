@@ -72,7 +72,7 @@ test("public execution still reads an allowed public response through its owned 
   });
   const response = await root.app.egress.safeFetch(PUBLIC_URL, { signal: new AbortController().signal, allowedHosts: [PUBLIC_HOST], maxBytes: 1024 });
   expect(response.status).toBe(200);
-  expect(response.contentType).toBe("text/plain");
+  expect(response.headers.get("content-type")).toBe("text/plain");
   expect(new TextDecoder().decode(await response.bytes())).toBe("public bytes");
   expect(calls).toEqual([PUBLIC_URL]);
   await expect(response.bytes()).rejects.toMatchObject({ reason: "consumed" });

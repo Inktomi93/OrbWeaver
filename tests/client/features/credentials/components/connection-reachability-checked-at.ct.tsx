@@ -45,7 +45,6 @@ test("the reachability line keeps the stamp of the check that went out, and a th
     principal,
     provider: TEST_PROVIDER_ID,
     key: "sk-probed-fixture-key-0000000000000",
-    metadata: { auth: "endpoint" },
   });
   await caller.connection.create({
     providerId: TEST_PROVIDER_ID,

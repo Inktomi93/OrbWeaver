@@ -104,12 +104,7 @@ test("removing the persona a seat wears seats the owner's default there instead 
   await point(root, { currentPersonaId: seated, defaultPersonaId: fallback });
   const caller = await root.internalCallerFor(root.ownerId);
   const { chat } = await caller.chat.startChat({ characterIds: [], opening: "none" });
-  await root.services.persona.setActivePersona({
-    principal: await root.principalFor(root.ownerId),
-    chatId: chat.id,
-    targetUserId: root.ownerId,
-    personaId: seated,
-  });
+  await caller.persona.setActivePersona({ chatId: chat.id, personaId: seated });
   expect((await caller.chat.getChat({ chatId: chat.id })).viewerActivePersonaId).toBe(seated);
 
   await remove(root, seated);

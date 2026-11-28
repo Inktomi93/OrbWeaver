@@ -60,11 +60,10 @@ test("a switch onto a persona racing its delete never leaves the seat empty, at 
   // One race: `first` starts, then the other starts `turns` microtasks later. `firstSettled` says the first had
   // already finished by then, so a longer lead cannot interleave the two any further.
   const raceOnce = async (first: Outcome["lead"], turns: number, name: string): Promise<{ readonly outcome: Outcome; readonly firstSettled: boolean }> => {
-    await root.services.persona.setActivePersona({ principal, chatId: chat.id, targetUserId: root.ownerId, personaId: worn });
+    await root.services.persona.setActivePersona({ principal, chatId: chat.id, personaId: worn });
     const doomed = await mint(root, name);
     const startRemove = (): Promise<unknown> => root.services.persona.remove({ principal, personaId: doomed });
-    const startSwitch = (): Promise<unknown> =>
-      root.services.persona.setActivePersona({ principal, chatId: chat.id, targetUserId: root.ownerId, personaId: doomed });
+    const startSwitch = (): Promise<unknown> => root.services.persona.setActivePersona({ principal, chatId: chat.id, personaId: doomed });
     let firstSettled = false;
     const leading = (first === "remove" ? startRemove() : startSwitch()).finally(() => {
       firstSettled = true;

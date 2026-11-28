@@ -13,7 +13,7 @@ const INTENT = { maxContextTokens: 4096, maxOutputTokens: 64, compaction: { mode
 async function room(harness: ServerTestHarness): Promise<StartChatResult["chat"]> {
   const caller = await harness.internalCallerFor(harness.ownerId);
   const principal = await harness.principalFor(harness.ownerId);
-  const key = await caller.credentials.add({ provider: "claude-sub", key: "compaction-isolation-physical-token", metadata: { auth: "oauthToken" } });
+  const key = await caller.credentials.add({ provider: "claude-sub", key: "compaction-isolation-physical-token" });
   const connection = await caller.connection.create({
     providerId: "claude-sub",
     credentialId: key.id,

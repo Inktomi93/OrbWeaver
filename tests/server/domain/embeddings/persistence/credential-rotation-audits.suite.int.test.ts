@@ -21,7 +21,7 @@ for (const replace of [false, true]) {
   }) => {
     const firstKey = "in-flight-first-funding-key";
     const replacementKey = "in-flight-replacement-funding-key";
-    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: firstKey, metadata: { auth: "endpoint" } });
+    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: firstKey });
     const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
     const held = fundingProvider.holdAuthenticationFailure();
     const call = app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a rotation control" });
@@ -53,7 +53,7 @@ for (const replace of [false, true]) {
 }
 
 test("opaque evidence cannot cross the credential owner boundary", async ({ app, harness, db, ownerCaller, otherCaller }) => {
-  const foreignKey = await otherCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "foreign-witness-key", metadata: { auth: "endpoint" } });
+  const foreignKey = await otherCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "foreign-witness-key" });
   const foreignOwner = await otherCaller.sessions.me();
   const secret = await app.services.credentials.resolve({ ownerId: foreignOwner.userId, credentialId: foreignKey.id, providerId: foreignKey.provider });
   const evidence = credentialExecutionEvidenceOf(secret);
@@ -82,7 +82,7 @@ test("opaque evidence cannot cross the credential owner boundary", async ({ app,
 });
 
 test("a removed dispatched credential reports a miss without inventing a successful revoke", async ({ app, harness, db, ownerCaller, fundingProvider }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "removed-dispatched-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "removed-dispatched-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
   const held = fundingProvider.holdAuthenticationFailure();
   const rejected = expect(

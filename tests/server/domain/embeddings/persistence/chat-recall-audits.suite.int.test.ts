@@ -17,9 +17,9 @@ const FITTED_INTENT = { maxContextTokens: 2048, maxOutputTokens: 64 };
 
 for (const failedRole of ["embed", "chat"] as const) {
   test(`a genuine scoped turn strikes only its ${failedRole} rejection`, async ({ app, harness, db, ownerCaller, fundingProvider }) => {
-    const chatKey = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "recall-chat-key", metadata: { auth: "endpoint" } });
-    const embedKey = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "recall-embed-key", metadata: { auth: "endpoint" } });
-    const summaryKey = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "recall-summary-key", metadata: { auth: "endpoint" } });
+    const chatKey = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "recall-chat-key" });
+    const embedKey = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "recall-embed-key" });
+    const summaryKey = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "recall-summary-key" });
     const chatConnection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: chatKey.id });
     const embedConnection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: embedKey.id });
     const summaryConnection = await fundingConnection({ ownerCaller, harness, task: "summarize", credentialId: summaryKey.id });

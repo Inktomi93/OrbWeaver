@@ -22,8 +22,8 @@ import {
   createReseatPersonaSeatsStatement,
   createResolveStandingAsks,
   createResolveViewerVisibility,
+  createWiredChatGuards,
   loadPresentHostUserId,
-  requireWiredAuthorOrHost,
   setParticipantActivePersona,
 } from "#domain/chat";
 import { resolveActiveDocumentIds, resolveActiveDocumentScope } from "#domain/databank";
@@ -249,11 +249,9 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     // The DELETE residual (§3.6): `remove` snapshots the persona's rooms through this BEFORE the delete NULLs
     // its seat/anchor pointers, then fans the captured set — the post-write `emit` path above would see ∅.
     captureRoomReachForDelete: deleteReachCapture.persona,
-    requireChatAuthorOrHost: async (principal, chatId, targetUserId) => {
-      await requireWiredAuthorOrHost({ db, can }, principal, chatId, targetUserId);
-    },
-    setChatActivePersona: async (chatId, targetUserId, personaId) => {
-      await setParticipantActivePersona(db, deps.emitChatEvent, { chatId, targetUserId, personaId });
+    requireChatMember: createWiredChatGuards({ db, can }).requireParticipant,
+    setChatActivePersona: async (chatId, userId, personaId) => {
+      await setParticipantActivePersona(db, deps.emitChatEvent, { chatId, targetUserId: userId, personaId });
     },
     planSeedRepointForPersonaDelete: createPlanSeedRepointForPersonaDelete({
       db,

@@ -1,7 +1,7 @@
 // Session, OIDC and rate-limit rows a production path left, read behind the rows door for persistence-tier and corpus captures.
 
 import type { Principal } from "@orb/contracts/identity";
-import { sessionAdminViewSchema } from "@orb/contracts/session";
+import { sessionViewSchema } from "@orb/contracts/session";
 import type { Db } from "@orb/db";
 import { oidcPendingSignups, oidcTransactions, rateLimitBuckets, sessions } from "@orb/db";
 import type { ExternalId } from "@orb/kit/ids";
@@ -59,7 +59,7 @@ export async function seedAdminSessionRows(
   if (view === undefined) {
     throw new Error("production admin read omitted the minted session");
   }
-  return { ...seeded, view: sessionAdminViewSchema.parse(view) };
+  return { ...seeded, view: sessionViewSchema.parse(view) };
 }
 
 /** Run the actual kick, then retain its exact public post-state and separate owner-scoped private rows. */
@@ -71,7 +71,7 @@ export async function seedRevokedUserSessionsRows(
   const revoke = root.services.admin.revokeUserSessions;
   const list = root.services.admin.listSessions;
   await revoke(params);
-  const views = (await list(params)).map((view) => sessionAdminViewSchema.parse(view));
+  const views = (await list(params)).map((view) => sessionViewSchema.parse(view));
   const rows = await db.select().from(sessions).where(eq(sessions.userId, params.userId)).orderBy(sessions.id);
   return { views, rows };
 }

@@ -47,7 +47,7 @@ test("admin authority does not widen card ownership; foreign and synthetic refus
     input: createCharacterSchema.parse({ handle: "ordinary-card", name: "Ordinary archivist", description: "An ordinary account owns this card." }),
   });
   const caller = await root.internalCallerFor(cardOwner.id);
-  const credential = await caller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY, metadata: { auth: "endpoint" } });
+  const credential = await caller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
   const connection = await caller.connection.create({
     providerId: TEST_PROVIDER_ID,
     model: FUNDING_MODEL,

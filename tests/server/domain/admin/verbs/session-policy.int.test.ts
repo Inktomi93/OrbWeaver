@@ -48,7 +48,7 @@ test("a single-device admin kick ends every target socket, including another dev
   expect(evicted.map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1, 0]);
 });
 
-test("the admin gate runs before a revoke, and the queried target is stamped on secret-free session views", async ({ harness, app }) => {
+test("the admin gate runs before a revoke, and the queried target's session views stay secret-free", async ({ harness, app }) => {
   const actor = await harness.actor({ role: "admin" });
   const target = await harness.actor();
   const session = await app.sessions.create({ userId: target.id, oidcIdToken: "private-id-token" });
@@ -57,7 +57,7 @@ test("the admin gate runs before a revoke, and the queried target is stamped on 
   expect(await app.sessions.validate(session.token)).toMatchObject({ userId: target.id });
   const rows = await app.services.admin.listSessions({ principal: await principal(harness, actor.id), userId: target.id });
   expect(rows).toHaveLength(1);
-  expect(rows[0]).toMatchObject({ id: sessionId, userId: target.id, revokedAt: null });
+  expect(rows[0]).toMatchObject({ id: sessionId, revokedAt: null });
   expect(JSON.stringify(rows)).not.toContain("private-id-token");
   expect(JSON.stringify(rows)).not.toContain(session.token);
   expect(rows[0]).not.toHaveProperty("tokenHash");

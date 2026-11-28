@@ -53,7 +53,7 @@ for (const phase of PHASES) {
     fundingProvider,
   }) => {
     const token = "native-compaction-funding-token";
-    const key = await ownerCaller.credentials.add({ provider: "claude-sub", key: token, metadata: { auth: "oauthToken" } });
+    const key = await ownerCaller.credentials.add({ provider: "claude-sub", key: token });
     const connection = await fundingConnection({
       ownerCaller,
       harness,
@@ -119,7 +119,7 @@ test("a real native SDK stream strikes its late auth failure only after terminal
   nativeSdk,
   fundingProvider,
 }) => {
-  const key = await ownerCaller.credentials.add({ provider: "claude-sub", key: "native-stream-funding-token", metadata: { auth: "oauthToken" } });
+  const key = await ownerCaller.credentials.add({ provider: "claude-sub", key: "native-stream-funding-token" });
   const connection = await fundingConnection({
     ownerCaller,
     harness,
@@ -190,7 +190,7 @@ test("a real native SDK stream strikes its late auth failure only after terminal
 });
 
 test("a native funding turn captures only its genuine canon-seeded session lineage", async ({ app, harness, db, ownerCaller, nativeSdk }) => {
-  const key = await ownerCaller.credentials.add({ provider: "claude-sub", key: "corpus-native-sdk-token", metadata: { auth: "oauthToken" } });
+  const key = await ownerCaller.credentials.add({ provider: "claude-sub", key: "corpus-native-sdk-token" });
   const connection = await fundingConnection({
     ownerCaller,
     harness,

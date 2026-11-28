@@ -3,7 +3,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { CreatePersonaInput, IncomingPersona, UpdatePersonaInput } from "@orb/contracts/persona";
-import type { CharacterId, ChatId, PersonaId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, PersonaId } from "@orb/kit/ids";
 
 interface PersonaActorParams {
   readonly principal: Principal;
@@ -50,11 +50,10 @@ export interface ListConnectedCharactersParams extends PersonaActorParams {
   readonly personaId: PersonaId;
 }
 
+/** The seat is always the principal's own; the params name no other user. */
 export interface SetActivePersonaParams {
   readonly principal: Principal;
   readonly chatId: ChatId;
-  /** Omit to target the caller; a host setting someone else's persona passes this explicitly. */
-  readonly targetUserId?: UserId | undefined;
   readonly personaId: PersonaId | null;
 }
 

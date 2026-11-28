@@ -5,7 +5,7 @@
 
 import { userRoleSchema } from "@orb/contracts/identity";
 import { okResultSchema } from "@orb/contracts/rpc";
-import { sessionAdminViewSchema } from "@orb/contracts/session";
+import { sessionViewSchema } from "@orb/contracts/session";
 import { withinHandleLength } from "@orb/kit/handle-key";
 
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -72,7 +72,7 @@ export const adminRouter = t.router({
 
   listSessions: adminProcedure
     .input(z.strictObject({ userId: brandedId("UserId") }))
-    .output(z.array(sessionAdminViewSchema).readonly())
+    .output(z.array(sessionViewSchema).readonly())
     .query(({ ctx, input }) => ctx.services.admin.listSessions({ principal: ctx.auth, userId: input.userId })),
 
   revokeSession: adminProcedure
