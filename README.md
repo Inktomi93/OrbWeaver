@@ -2,7 +2,7 @@
 
 <h1 align="center">Orbweaver</h1>
 
-<p align="center"><strong>Roleplay with your friends in the same scene, live.</strong></p>
+<p align="center"><strong>AI roleplay on your own machine: a game that follows every swipe, chats that remember, and friends in the same scene.</strong></p>
 
 <p align="center">
   <a href="https://github.com/Inktomi93/OrbWeaver/wiki/Install">Install</a> ·
@@ -12,12 +12,12 @@
   <a href="https://github.com/Inktomi93/OrbWeaver/wiki">The whole guide</a>
 </p>
 
-![A game in progress: three characters and a player in one scene, with the game panel showing the place, the time, health, gold and the pack](.github/readme/banner.png)
+![Swiping a reply changes the character's health and inventory with it](.github/readme/rpg-swipe.gif)
 
-Orbweaver is a self-hosted AI roleplay app with real-time multiplayer: several people and several characters
-in one live scene. Invite friends in, turn any story into a game, and keep chats that remember what happened
-a hundred messages ago. Your SillyTavern library comes over in one step. It runs on your own machine, and your
-characters, chats and keys stay there.
+Orbweaver is a self-hosted AI roleplay app. Turn any story into a game whose state follows every swipe, keep chats
+that remember what happened a hundred messages ago, let the Refinery fix your cards, and bring your SillyTavern
+library over in one step. When you want company, friends join the same scene live. It runs on your own machine, and
+your characters, chats and keys stay there.
 
 One dude built this, and it's an alpha with rough edges. It has no text-completion mode, STscript, Quick Replies or
 SillyTavern extensions, and none of the advanced World Info activation fields
@@ -31,19 +31,6 @@ RossAscends, and I wanted that in every scene. ([Credits](https://github.com/Ink
 | Coming from SillyTavern | [Install](https://github.com/Inktomi93/OrbWeaver/wiki/Install) → [Coming from SillyTavern](https://github.com/Inktomi93/OrbWeaver/wiki/Coming-from-SillyTavern) |
 | Hosting for friends | [Install](https://github.com/Inktomi93/OrbWeaver/wiki/Install) → [Share with friends](https://github.com/Inktomi93/OrbWeaver/wiki/Share-with-Friends) |
 
-## Play together
-
-Invite friends into your scene and play it together. You see who's online, everyone takes their turns, and the
-characters answer all of you. React to each other's messages and let the characters react too. Hand the room to
-someone else when you're done hosting, or let the characters talk among themselves for a few rounds while you
-watch. Every device you sign in on stays live, so a scene started on your computer carries on from your phone.
-
-You don't need to know networking to get friends in: choose "me and friends" at setup, press Start sharing, and
-send them the link. ([Rooms and group chats](https://github.com/Inktomi93/OrbWeaver/wiki/Rooms-and-Group-Chats),
-[Share with friends](https://github.com/Inktomi93/OrbWeaver/wiki/Share-with-Friends))
-
-![Two people in one room with a character, with the members panel showing who is online and who hosts](.github/readme/multiplayer-online.png)
-
 ## Turn any story into a game
 
 Flip one switch and your chat becomes a light RPG. You keep writing the story the way you always do, and the
@@ -55,7 +42,7 @@ Every swipe keeps its own state. Swipe to another version of a reply and the who
 loot, quests, who's in the scene. Reroll a bad turn and the damage goes with it.
 ([RPG mode](https://github.com/Inktomi93/OrbWeaver/wiki/RPG-Mode))
 
-![Swiping a reply changes the character's health and inventory with it](.github/readme/rpg-swipe.gif)
+![A game in progress: three characters and a player in one scene, with the game panel showing the place, the time, health, gold and the pack](.github/readme/banner.png)
 
 ## Stories that remember
 
@@ -77,13 +64,29 @@ with it, and every number says whether it was measured, estimated or never recor
 
 ![The Refinery reviewing a rewrite of a character card, field by field](.github/readme/refinery.png)
 
+## Bring your SillyTavern library
+
+One import brings your characters, chats, personas, presets, lorebooks and themes. It only adds, never updates or
+deletes, and it reports anything it skipped.
+([Coming from SillyTavern](https://github.com/Inktomi93/OrbWeaver/wiki/Coming-from-SillyTavern))
+
+## Play together
+
+Invite friends into your scene and play it together. You see who's online, everyone takes their turns, and the
+characters answer all of you. React to each other's messages and let the characters react too. Hand the room to
+someone else when you're done hosting, or let the characters talk among themselves for a few rounds while you
+watch. Every device you sign in on stays live, so a scene started on your computer carries on from your phone.
+
+You don't need to know networking to get friends in: choose "me and friends" at setup, press Start sharing, and
+send them the link. ([Rooms and group chats](https://github.com/Inktomi93/OrbWeaver/wiki/Rooms-and-Group-Chats),
+[Share with friends](https://github.com/Inktomi93/OrbWeaver/wiki/Share-with-Friends))
+
+![Two people in one room with a character, with the members panel showing who is online and who hosts](.github/readme/multiplayer-online.png)
+
 ## And the rest
 
 <img src=".github/readme/mobile.png" width="230" align="right" alt="Orbweaver on a phone">
 
-- **Coming from SillyTavern.** One import brings your characters, chats, personas, presets, lorebooks and
-  themes. It only adds, and it reports anything it skipped.
-  ([Coming from SillyTavern](https://github.com/Inktomi93/OrbWeaver/wiki/Coming-from-SillyTavern))
 - **Make it look like your story.** Read a chat as bubbles, a manuscript or a visual novel with tall portraits.
   Pick a theme or build one, set a backdrop, and let a character carry their own look.
   ([Themes](https://github.com/Inktomi93/OrbWeaver/wiki/Themes))
