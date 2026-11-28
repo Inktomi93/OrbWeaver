@@ -111,6 +111,7 @@ export function fileSlotWrites(state: GraphState, variants: Variants, sites: Fil
     ownKeyWrites(state, { file: sites.file, properties }, slots);
   }
   bagSelections(state, variants, sites);
+  mergedSpreads(state, sites);
   const lists = [...new Map(sites.jsxAttributes.map(({ attributes }) => [spanKey(attributes), attributes])).values()];
   const listSlots = state.contextualTypes(lists);
   const listType = new Map(lists.map((list, at) => [spanKey(list), listSlots[at]]));
@@ -174,6 +175,33 @@ function ownKeyWrites(state: GraphState, { file, properties }: LiteralKeys, slot
     if (!(schema || code) && slots.get(spanKey(literal)) === undefined) {
       state.role(state.resolver.keyOf(property), "write", file, at);
     }
+  }
+}
+
+// A literal that spreads two values, `{ ...base, ...overrides }`: each member a later spread's type declares under a name
+// an earlier spread's type also has is merged over the earlier value, so a value that leaves it unset reads the earlier
+// one (state.ts `mergedOver`).
+function mergedSpreads(state: GraphState, sites: FileSites): void {
+  const spreads = sites.flowSites.flatMap((site) => (site.slot === "holder" && isSpreadAssignment(site.value.parent) ? [site] : []));
+  const byLiteral = [...Map.groupBy(spreads, ({ holder }) => spanKey(holder)).values()].filter((list) => list.length > 1);
+  const values = byLiteral.flat().map(({ value }) => value);
+  const types = state.slotTypes(state.world.typesAt(values));
+  const members = state.batch(types.map((type) => (type === undefined ? answer<readonly NativeSymbol[]>([]) : state.membersOf(type))));
+  const later: NativeSymbol[] = [];
+  let at = 0;
+  for (const list of byLiteral) {
+    const seen = new Set<string>();
+    for (const [index] of list.entries()) {
+      const own = members[at + index] ?? [];
+      later.push(...(index === 0 ? [] : own.filter(({ name }) => seen.has(name))));
+      for (const { name } of own) {
+        seen.add(name);
+      }
+    }
+    at += list.length;
+  }
+  for (const key of state.declarations(later).flat()) {
+    state.mergedOver.add(key);
   }
 }
 

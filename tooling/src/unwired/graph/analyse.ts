@@ -518,6 +518,7 @@ class Analyser {
     // a schema key with a `satisfies` twin, or a check where several members share it, is its type's member, judged there
     const twinned = new Set([...state.twins.flat(), ...state.checks.map(([value]) => value)]);
     const written = writtenHomes(state, roles);
+    const merged = mergedMembers(state);
     // a member filling a typed slot of ours is judged at that slot: the slot requires it, so the two delete together
     const fills = new Set([...state.flows].flatMap(([slot, values]) => (isProduction(state.decls.get(slot)?.file ?? "") ? [...values] : [])));
     // A Drizzle store's copy of a member is a use the column judges: the member is read only where its column is read
@@ -533,7 +534,7 @@ class Analyser {
         name: info.name,
         schemaKey: info.schemaKey,
         // an optional member a caller may leave unset, or one of a home no product code writes, is no default the tree chose
-        defaulted: info.optional && !state.parameterHomes.has(info.holder) && written.has(info.holder),
+        defaulted: info.optional && !state.parameterHomes.has(info.holder) && written.has(info.holder) && !merged.has(key),
         reachedOtherwise: info.kind === SyntaxKind.EnumMember || (dispatched.has(key) && !stored.has(key)) || fills.has(key),
       };
       // a member the runtime calls by its well-known name is read, even on a value the product only sends
@@ -770,6 +771,22 @@ interface MemberShape {
 
 /** Whether a declaration is a member a member bucket judges: a type, interface or class member, or a zod schema key. */
 export const isMember = (info: DeclInfo): boolean => MEMBER_KINDS.has(info.kind) || info.schemaKey;
+
+// The members merged over an earlier spread's value (state.ts `mergedOver`) and every value member that fills one through a
+// flow, at any depth: an unset one reads the earlier value, never a default.
+function mergedMembers(state: GraphFacts): ReadonlySet<DeclKey> {
+  const out = new Set<DeclKey>(state.mergedOver);
+  const queue = [...state.mergedOver];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    for (const value of state.flows.get(at) ?? []) {
+      if (!out.has(value)) {
+        out.add(value);
+        queue.push(value);
+      }
+    }
+  }
+  return out;
+}
 
 // The holders some member of which the product writes, by a write that builds a value: a key beside a spread copies one.
 function writtenHomes(state: GraphFacts, roles: ReadonlyMap<DeclKey, MemberRoles>): ReadonlySet<GraphKey> {

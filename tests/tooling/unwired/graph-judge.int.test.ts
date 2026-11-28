@@ -81,6 +81,30 @@ test("a read-only member reports only when every read sees a default the tree ch
   expect(scan.members.unwired.filter(({ bucket }) => bucket === "member-read-only").map(({ member }) => member)).toEqual(["theme"]);
 });
 
+// A row's override merged over a table entry its own key selects, `{ ...TABLE[row.from].limits, ...row.overrides }`, is
+// a field-by-field override (D301): a row that leaves `maxEnum` unset reads the table's value, which the tree wrote, so
+// the read sees no default. `note`, read straight off the override with no merge, is the control that still reports.
+test("an optional member a spread merges over an earlier spread's value is no read-only row", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      [RULES]: [
+        "export interface Limits { readonly maxDepth?: number; readonly maxEnum?: number }",
+        'const TABLE: Readonly<Record<"a" | "b", { readonly limits: Limits }>> = { a: { limits: { maxDepth: 1, maxEnum: 2 } }, b: { limits: {} } };',
+        "export interface Overrides { readonly maxDepth?: number; readonly maxEnum?: number; readonly note?: string }",
+        'export interface Row { readonly from: "a" | "b"; readonly overrides?: Overrides }',
+        'const effective = (from: "a" | "b", overrides: Limits | undefined): Limits => ({ ...TABLE[from].limits, ...overrides });',
+        'export const rows: readonly Row[] = [{ from: "a", overrides: { maxDepth: 3 } }, { from: "b" }];',
+        "export const read = (row: Row): string => {",
+        "  const limits = effective(row.from, row.overrides);",
+        '  return String((limits.maxDepth ?? 0) + (limits.maxEnum ?? 0)) + (row.overrides?.note ?? "");',
+        "};",
+      ].join("\n"),
+    }),
+  );
+  const scan = await scanGraph(root, quiet);
+  expect(labelsIn(scan, "member-read-only", RULES)).toEqual(["Overrides.note"]);
+});
+
 // A literal that spreads a value and overrides a key copies that value: the key is written, but the copy builds no
 // home, so a home whose value only arrives from outside leaves its optional members unset by nobody. A literal that
 // builds the home from scratch is the control: its unwritten optional member reports.
