@@ -452,6 +452,34 @@ test("an indexed read of a table bound under satisfies reads the checked row typ
   expect(bare(labelsIn(scan, "member-write-only", FILE))).toEqual(["TaskFields.unread"]);
 });
 
+// `PROBES = [...] as const satisfies readonly DetectionProbe[]` in packages/inference/src/catalog/detect.ts: a loop over
+// the literal tuple reads each row's member, which the bound holds to the checked element's. `unread` is written in
+// every row and read by nobody, so it stays.
+test("a loop over a const tuple bound under satisfies reads the checked element's member", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Probe { readonly server: string; readonly path: string; readonly unread: string }",
+      "const PROBES = [",
+      '  { server: "a", path: "/a", unread: "u" },',
+      '  { server: "b", path: "/b", unread: "u" },',
+      "] as const satisfies readonly Probe[];",
+      "export function detect(answer: (path: string) => boolean): string | null {",
+      "  for (const probe of PROBES) {",
+      "    if (answer(probe.path)) {",
+      "      return probe.server;",
+      "    }",
+      "  }",
+      "  return null;",
+      "}",
+      "export interface Policy { readonly bulk: boolean; readonly spare: string }",
+      'const POLICY = { a: { bulk: true, spare: "s" }, b: { bulk: false, spare: "s" } } as const satisfies Record<"a" | "b", Policy>;',
+      'export const bulkOf = (kind: "a" | "b"): boolean => POLICY[kind].bulk;',
+    ]),
+  );
+  expect(bare(labelsIn(scan, "member-write-only", FILE))).toEqual(["Probe.unread", "Policy.spare"]);
+});
+
 // Rows spread into an array of a wider element type fill that element type: a read of `row.off` reads OffEntry's `off`,
 // which flowed in. `why` flows in and nobody reads it.
 test("an array spread hands its elements to the array's element type", { timeout: 120_000 }, async ({ plantedTree }) => {

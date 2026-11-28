@@ -805,6 +805,9 @@ const CONST_ASSERTION = "const";
 
 // `x as const` narrows a literal's type; it hands the value to no other type.
 const isConstAssertion = (node: AsExpression | TypeAssertion): boolean => isTypeReferenceNode(node.type) && referenceName(node.type) === CONST_ASSERTION;
+// The literal under `as const`, as `[…] as const satisfies readonly Row[]` checks it; any other node as it is.
+const constOperand = (node: Node): Node =>
+  (isAsExpression(node) || isTypeAssertion(node)) && isConstAssertion(node) ? unwrapExpression(node.expression) : node;
 
 // An `as const` array of string literals, its members sorted; null for any other initializer.
 function constStringTuple(initializer: Expression): readonly string[] | null {
@@ -1655,7 +1658,7 @@ class Walker {
 
   // A product value handed into a slot: a typed position, a copy, or a `satisfies` check.
   #flowSite(node: Node): void {
-    if (isSatisfiesExpression(node) && isCheckedValue(unwrapExpression(node.expression))) {
+    if (isSatisfiesExpression(node) && isCheckedValue(constOperand(unwrapExpression(node.expression)))) {
       this.#sites.checkedValues.push({ value: node.expression, type: node.type });
     }
     if ((isAsExpression(node) || isTypeAssertion(node)) && !isConstAssertion(node)) {
