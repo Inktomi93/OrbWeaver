@@ -9,7 +9,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { editActionName } from "@orb/ui/lib";
 import { RULE_EDITOR_NAME, RULE_TRIGGER_FIELD_NAME } from "#client/features/automation/lib/automation-names.ts";
-import { triggerLabel } from "#client/features/automation/lib/rule-copy.ts";
+import { TRIGGER_GROUP_NAMES, triggerLabel } from "#client/features/automation/lib/rule-copy.ts";
 import type { ChatRulesStory } from "./_rule-action-groups-stories.tsx";
 
 const CHAT_STORY = "tests/client/features/automation/components/_rule-action-groups-stories/ChatRulesStory";
@@ -53,4 +53,7 @@ test("a room rule's trigger picker lists every chat-bus and domain-bus trigger",
   const offered = page.getByRole("option");
   await expect(offered).toHaveCount(CHAT_TRIGGER_TYPES.length + DOMAIN_TRIGGER_TYPES.length);
   expect((await offered.allTextContents()).toSorted()).toEqual([...CHAT_TRIGGER_TYPES, ...DOMAIN_TRIGGER_TYPES].map((type) => triggerLabel(type)).toSorted());
+  // Twenty choices are told apart by their heading: each one sits under a group, and the headings run in the picker's own order.
+  await expect(page.locator('[data-slot="select-group-label"]')).toHaveText([...TRIGGER_GROUP_NAMES]);
+  await expect(page.locator('[data-slot="select-group"]').getByRole("option")).toHaveCount(CHAT_TRIGGER_TYPES.length + DOMAIN_TRIGGER_TYPES.length);
 });

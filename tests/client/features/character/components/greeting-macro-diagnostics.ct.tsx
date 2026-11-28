@@ -1,12 +1,12 @@
 // @subject packages/client/src/features/character/components/character-greeting-preview.tsx
 // A greeting opened for editing lists what the macro engine flags in its text under the field, the same list every macro field
-// shows: the macro as typed and its place. Fixing the text removes the entry.
+// shows: the macro as typed and its severity. Fixing the text removes the entry.
 
 import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { GREETING_EDIT_NAME, greetingOrdinalLabel } from "#client/features/character/lib/greeting-copy.ts";
-import { MACRO_DIAGNOSTIC_SLOT, macroPositionWords } from "#client/lib/macro-diagnostic-names.ts";
+import { MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS } from "#client/lib/macro-diagnostic-names.ts";
 import type { CharacterExampleLifetimeStory } from "./_example-lifetime-stories.tsx";
 
 const STORY = "tests/client/features/character/components/_example-lifetime-stories/CharacterExampleLifetimeStory";
@@ -43,7 +43,7 @@ test("a greeting being edited lists its unknown macro with its place, and fixing
 
   await expect(entries).toHaveCount(1);
   await expect(entries).toContainText(UNKNOWN);
-  await expect(entries).toContainText(macroPositionWords(1, 7));
+  await expect(entries).toContainText(MACRO_SEVERITY_WORDS.warning);
 
   await field.fill("Hello {{char}}");
   await expect(entries).toHaveCount(0);

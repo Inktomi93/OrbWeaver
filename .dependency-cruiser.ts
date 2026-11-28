@@ -1332,6 +1332,10 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/preset/lib/template-addresses.test.ts": {
     "packages/client/src/features/preset/lib/template-rows.ts": "templateGroups, templateRowById and templateStoredText: the feature-private template model",
   },
+  "tests/client/features/preset/lib/template-splice-tokens.dom.test.ts": {
+    "packages/client/src/features/preset/lib/template-rows.ts":
+      "templateFieldSuggestions: the feature-private list a template's field, its flagged lines and the readout beside it all read",
+  },
   "tests/client/features/preset/components/template-drill-in-kind.ct.tsx": {
     "packages/client/src/features/preset/lib/template-rows.ts": "TEMPLATE_KIND_LABEL: the display word a template's kind chip and its list kicker print",
   },

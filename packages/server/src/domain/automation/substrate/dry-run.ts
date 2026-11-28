@@ -125,25 +125,3 @@ export function renderArmPreview(action: AutomationAction, render: ArmPreviewCon
   const rendered = renderArmTemplate({ ...render, template, ...(macroEnv !== undefined ? { macroEnv } : {}) });
   return rendered.error === undefined ? { type: action.type, renderedPreview: rendered.text } : { type: action.type, error: rendered.error };
 }
-
-/** The empty-context env for a dry run with no live chat vars/choice. `global` is the author's own
- *  plane (read via the global-var persistence); `chat` carries the id + message count. */
-export function emptyDryRunEnv(parts: {
-  /** `null` on an owner-GLOBAL rule. The `chat` projection is still BUILT (the ruled env keeps the field
-   *  required), and it is never BOUND for such a rule — see {@link toCelBindings}. */
-  chatId: ChatId | null;
-  messageCount: number;
-  global: Record<string, string>;
-  event: TriggerFact;
-  /** The tested rule's own clock ({@link ruleClock}), so a dry run reads the hours the live dispatch would. */
-  clock: AutomationCelClock;
-}): AutomationCelEnv {
-  return {
-    event: parts.event,
-    vars: {},
-    choice: {},
-    global: parts.global,
-    chat: { id: parts.chatId ?? "", messageCount: parts.messageCount },
-    ...parts.clock,
-  };
-}

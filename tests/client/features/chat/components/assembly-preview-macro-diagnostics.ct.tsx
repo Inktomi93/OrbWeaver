@@ -1,6 +1,6 @@
 // @subject packages/client/src/features/chat/components/macro-diagnostics-detail.tsx
 // A card whose `{{expr}}` spends the CEL budget renders that macro empty, and the host's Preview diagnostics say so: the
-// card, the refusal code and the call's position. The trace comes from a real previewAssembly read on a corpus root,
+// card and its field, a plain label for what was refused, and the call's reason. The trace comes from a real previewAssembly read on a corpus root,
 // and a card with nothing refused gets no section.
 
 import { createCharacterSchema } from "@orb/contracts/character";
@@ -11,7 +11,7 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { CHAT_PREVIEW_DIAGNOSTICS_LABEL } from "#client/features/chat/lib/chat-surface-names.ts";
-import { MACRO_DIAGNOSTIC_SLOT } from "#client/lib/macro-diagnostic-names.ts";
+import { MACRO_CARD_FIELD_LABELS, MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroDiagnosticLabel } from "#client/lib/macro-diagnostic-names.ts";
 import type { AssemblyPreviewTabStory } from "./_assembly-preview-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_assembly-preview-stories/AssemblyPreviewTabStory";
@@ -48,8 +48,12 @@ test("the diagnostics name the card and the refusal code of an expression that s
   await page.getByRole("button", { name: CHAT_PREVIEW_DIAGNOSTICS_LABEL, exact: true }).click();
   const rows = page.locator(`[data-slot="${MACRO_DIAGNOSTIC_SLOT}"]`);
   await expect(rows).toHaveCount(1);
-  await expect(rows.getByText(CARD_NAME, { exact: true })).toBeVisible();
-  await expect(rows.getByText(CEL_COST_EXCEEDED, { exact: true })).toBeVisible();
+  // The row names the text that carried the macro: the card and the field of it.
+  await expect(rows.getByText(`${CARD_NAME} · ${MACRO_CARD_FIELD_LABELS.description}`, { exact: true })).toBeVisible();
+  // The kind is a plain label, and the wire code (`cel_cost_exceeded`) never reaches the screen.
+  await expect(rows.getByText(macroDiagnosticLabel({ code: "expr-error", refusal: CEL_COST_EXCEEDED }), { exact: true })).toBeVisible();
+  await expect(rows).not.toContainText(CEL_COST_EXCEEDED);
+  await expect(rows).toContainText(MACRO_SEVERITY_WORDS.error);
   await expect(rows).toHaveAttribute("data-severity", "error");
 });
 

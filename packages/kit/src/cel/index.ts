@@ -660,6 +660,50 @@ export function isCelParseError(value: CelProgram | CelParseError): value is Cel
   return value.kind === "cel-parse-error";
 }
 
+const PARSE_REASON_UNFINISHED = "the expression ends before it is finished";
+const PARSE_REASON_QUOTE_OPEN = "a quoted text is never closed";
+const PARSE_REASON_STRAY_CLOSE = 'a closing ")" has no opening "("';
+const PARSE_REASON_TOO_BIG = "the expression is nested too deeply or is too long";
+const PARSE_REASON_ESCAPE = "a quoted text has a backslash sequence that is not valid";
+const PARSE_REASON_UNREADABLE = "the expression could not be read";
+// Lexer and parser codes, all from `@marcbachmann/cel-js` (its `parser.js` throws each by name).
+const QUOTE_OPEN_CODES: ReadonlySet<string> = new Set(["newline_in_string", "unterminated_string", "unterminated_triple_quoted_string"]);
+const POSITION_CODES: ReadonlySet<string> = new Set(["unexpected_character", "unexpected_token", "expected_token"]);
+
+/** What a parse failure says in words an author can act on. The lib's own summary names tokens of the wrapper this
+ *  module parses the source inside (`Unexpected token: RPAREN` for `1 +`), which the author never typed, so the reason is
+ *  built from the lib's error code and the source text its range covers. A range past the source's end is the wrapper's:
+ *  the expression stopped early. */
+function plainParseReason(error: ParseError, source: string): string {
+  const range = error.range;
+  const start = range === undefined ? undefined : range.start - ROOT_PREFIX.length;
+  const pastEnd = start === undefined || start >= source.length;
+  const written = start === undefined || range === undefined || pastEnd ? "" : source.slice(Math.max(start, 0), range.end - ROOT_PREFIX.length).trim();
+  if (QUOTE_OPEN_CODES.has(error.code)) {
+    return PARSE_REASON_QUOTE_OPEN;
+  }
+  if (error.code === "invalid_number" || error.code === "invalid_exponent") {
+    return `"${written}" is not a valid number`;
+  }
+  if (error.code === "reserved_identifier") {
+    return `"${written}" is a reserved word`;
+  }
+  if (error.code === "limit_exceeded") {
+    return PARSE_REASON_TOO_BIG;
+  }
+  if (/escape|surrogate/.test(error.code)) {
+    return PARSE_REASON_ESCAPE;
+  }
+  if (!POSITION_CODES.has(error.code)) {
+    return PARSE_REASON_UNREADABLE;
+  }
+  if (written !== "") {
+    return `unexpected "${written}"`;
+  }
+  // Only the wrapper's closing parenthesis is left over: the source closed one the author never opened.
+  return error.code === "unexpected_character" ? PARSE_REASON_STRAY_CLOSE : PARSE_REASON_UNFINISHED;
+}
+
 /** Parse + validate a CEL source string. Enforces the ≤ 2 KiB cap, then compiles. Returns a reusable
  *  {@link CelProgram} or a {@link CelParseError} — NEVER throws (parse-time errors are values here). */
 export function parseCel(source: string): CelProgram | CelParseError {
@@ -691,7 +735,7 @@ export function parseCel(source: string): CelProgram | CelParseError {
     };
   } catch (err) {
     if (err instanceof ParseError) {
-      return { kind: "cel-parse-error", message: err.summary };
+      return { kind: "cel-parse-error", message: plainParseReason(err, source) };
     }
     // A non-ParseError from parse() is unexpected; surface it as a parse error rather than throwing —
     // the caller's contract is "parseCel never throws".

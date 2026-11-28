@@ -8,7 +8,7 @@ import type { MacroSuggestion } from "@orb/ui/macro-textarea";
 import { MacroTextarea } from "@orb/ui/macro-textarea";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { macroFieldHelper } from "./macro-field-helper.tsx";
+import { macroFieldHelper, macroFieldInvalid } from "./macro-field-helper.tsx";
 import { macroTokenCountLine } from "./macro-field-names.ts";
 import type { BoundFieldShellProps } from "./use-bound-field.ts";
 import { useBoundField } from "./use-bound-field.ts";
@@ -54,6 +54,7 @@ export function MacroField(props: MacroFieldProps): ReactElement {
             </Text>
           ) : undefined,
         )}
+        invalid={macroFieldInvalid(field.state.value, props.suggestions)}
         // A GHOST IS WHAT AN EMPTY FIELD SHOWS (side-eye F-3's second half). The browser never paints a
         // placeholder over a non-empty value, but the ATTRIBUTE stays in the a11y tree — so a template
         // field whose stored value happens to equal its own factory default carried the identical
