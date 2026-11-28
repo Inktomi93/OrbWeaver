@@ -1,5 +1,5 @@
 ---
-kind: decision
+kind: work
 status: open
 updated: 2026-11-28
 priority: P3
@@ -19,7 +19,7 @@ The prefetch adds a large download to the first run of every install, while off 
 
 ## Done when
 
-The owner rules on the default; the env record, docker/orbweaver.env and the wiki Install and Troubleshooting pages state the ruled default; the doc comment names the off value.
+Owner ruling: the built-in search and rerank models download on the first search, not at first start; the first search shows a downloading status until the model is ready, with a test of the deferred fetch.
 
 ## Evidence
 

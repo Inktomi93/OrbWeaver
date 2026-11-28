@@ -1,5 +1,5 @@
 ---
-kind: decision
+kind: work
 status: open
 updated: 2026-11-28
 priority: P3
@@ -19,7 +19,7 @@ The headline feature should not take a restart and a terminal; switching the sig
 
 ## Done when
 
-The owner rules; a ruled yes becomes a build item routed to security-builder, a ruled no is recorded in the Share with Friends page.
+Owner ruling: one Start sharing button on a just-me install walks the owner through setting a password and turns on password sign-in, multiple humans and discreet login itself, with a CT and an e2e run.
 
 ## Evidence
 

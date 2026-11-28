@@ -1,5 +1,5 @@
 ---
-kind: decision
+kind: work
 status: open
 updated: 2026-11-28
 priority: P3
@@ -19,7 +19,7 @@ The default is what most first-time users take, and the source default costs the
 
 ## Done when
 
-The owner rules on the default; the installers ask with the ruled default; README.md:128 and the wiki Install page name the same default.
+Owner ruling: install.sh and install.cmd detect Docker Compose and default to the published image; the source install stays behind a flag; both paths are tested on a clean machine.
 
 ## Evidence
 

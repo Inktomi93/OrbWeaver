@@ -1,5 +1,5 @@
 ---
-kind: decision
+kind: work
 status: open
 updated: 2026-11-28
 priority: P3
@@ -19,7 +19,7 @@ The headline decides who keeps reading, and most SillyTavern roleplay is solo an
 
 ## Done when
 
-The owner rules on the lead; the README and the wiki Home page follow the ruled order.
+Owner ruling: the README leads with the solo features (swipe-aware game state, long memory, the Refinery, one-step SillyTavern import) and the RPG swipe gif, with friends joining as the second beat; the wiki Home agrees.
 
 ## Evidence
 
