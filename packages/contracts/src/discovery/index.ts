@@ -129,6 +129,8 @@ export interface AnalyticsResult {
   readonly written: number;
   /** Present ONLY on a pass that refused for want of input. Absent on a real zero-change run. */
   readonly emptyReason?: AnalyticsEmptyReason;
+  /** The distill pass only: cards it asked the summarizer about and got nothing usable for. Absent on a clean run. */
+  readonly failed?: number;
 }
 
 export type { Archetype, ArchetypeMember, ModelRoutingRow, ThemeRow, VisualArchetype } from "./artifacts.ts";
@@ -171,11 +173,13 @@ export interface DuplicateChatPair {
 }
 
 /** The `distillCharacters` pass summary. `skipped` = the card was never asked, because it carries no writing
- *  beyond its name (permanent until the user writes the card — the on-demand arm refuses it outright). */
+ *  beyond its name (permanent until the user writes the card — the on-demand arm refuses it outright). `failed` = the card
+ *  was asked and the summarizer returned nothing usable after its retry; a rerun can still land it. */
 export interface DistillStats {
   readonly scanned: number;
   readonly distilled: number;
   readonly skipped: number;
+  readonly failed: number;
 }
 
 // ── browse (the filterable distilled catalog) ──────────────────────────────────────
@@ -462,6 +466,15 @@ export interface CharacterDossier {
   readonly similar: DossierNeighbor[];
 }
 
+/** What the distill pass wrote about one card beyond its headline facets: the prose overview, the sub-genres, and the
+ *  model and moment that produced them. `overview` is null when the model omitted it. */
+export interface CharacterSummaryView {
+  readonly overview: string | null;
+  readonly subGenres: string[];
+  readonly model: string;
+  readonly computedAt: number;
+}
+
 /** One theme's detail view — the cluster row + its story-time timeline + the characters most present in it. */
 export interface ThemeDetail {
   readonly sources: readonly CorpusDigestSource[];
@@ -567,6 +580,7 @@ export const distillStatsSchema = z.strictObject({
   scanned: z.number(),
   distilled: z.number(),
   skipped: z.number(),
+  failed: z.number(),
 }) satisfies z.ZodType<DistillStats>;
 
 const browseCharacterSchema = z.strictObject({
@@ -738,6 +752,13 @@ export const characterDossierSchema = z.strictObject({
   similar: z.array(dossierNeighborSchema),
 }) satisfies z.ZodType<CharacterDossier>;
 
+export const characterSummaryViewSchema = z.strictObject({
+  overview: z.string().nullable(),
+  subGenres: z.array(z.string()),
+  model: z.string(),
+  computedAt: z.number(),
+}) satisfies z.ZodType<CharacterSummaryView>;
+
 export const themeDetailSchema = z.strictObject({
   sources: z.array(corpusDigestSourceSchema).readonly(),
   sourceLimit: z.number(),
@@ -804,8 +825,12 @@ export const imageFacetMemberSchema = z.strictObject({
 }) satisfies z.ZodType<ImageFacetMember>;
 
 export const analyticsResultSchema = z
-  .strictObject({ scanned: z.number(), written: z.number(), emptyReason: z.enum(ANALYTICS_EMPTY_REASONS).optional() })
-  .transform(({ emptyReason, ...view }) => ({ ...view, ...(emptyReason !== undefined ? { emptyReason } : {}) })) satisfies z.ZodType<AnalyticsResult>;
+  .strictObject({ scanned: z.number(), written: z.number(), emptyReason: z.enum(ANALYTICS_EMPTY_REASONS).optional(), failed: z.number().optional() })
+  .transform(({ emptyReason, failed, ...view }) => ({
+    ...view,
+    ...(emptyReason !== undefined ? { emptyReason } : {}),
+    ...(failed !== undefined ? { failed } : {}),
+  })) satisfies z.ZodType<AnalyticsResult>;
 
 /** What discovery's distill pass learned about one card: its one-line pitch and its facet tags. Absent for an
  *  undistilled card. Read by the shared "who is this" line both Smart pickers describe a character with. */

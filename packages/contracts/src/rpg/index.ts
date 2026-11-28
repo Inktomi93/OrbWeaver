@@ -182,8 +182,6 @@ export {
 } from "./profile.ts";
 export { RPG_PROSE_SLOTS } from "./prose.ts";
 export {
-  type CreateGameResult,
-  createGameResultSchema,
   type HandDoorResult,
   handDoorResultSchema,
   type PopulateResult,

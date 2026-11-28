@@ -72,6 +72,9 @@ export const INDEX_SKIPPED_LABEL = "skipped";
 /** A databank pass skips a document for exactly one reason: its owner's account is disabled. */
 export const INGEST_SKIPPED_LABEL = "skipped (account disabled)";
 
+/** The avatar backfill's count of staged cards left unlinked because their bytes no longer match the recorded hash. */
+export const AVATAR_BACKFILL_MISMATCH_LABEL = "not linked (card file changed)";
+
 /** index — an embed pass: what it wrote, and what it skipped. */
 const indexSummary: WorkloadResultRenderer<"index"> = (result) =>
   summarize([tally(result.embedded, "embedded"), tallyIfAny(result.skipped, INDEX_SKIPPED_LABEL), tallyIfAny(result.failedAssets?.length, "failed")]);
@@ -98,11 +101,18 @@ const ANALYTICS_EMPTY_COPY: Record<AnalyticsEmptyReason, string> = {
 /** The five discovery analytics passes: rows read, rows written — or the stated refusal when the pass had no
  *  input at all (which is NOT the same event as a run that changed nothing). */
 const analyticsSummary: WorkloadResultRenderer<"compute-themes"> = (result) =>
-  result.emptyReason === undefined ? summarize([count(result.scanned, "row"), tally(result.written, "written")]) : ANALYTICS_EMPTY_COPY[result.emptyReason];
+  result.emptyReason === undefined
+    ? summarize([count(result.scanned, "row"), tally(result.written, "written"), tallyIfAny(result.failed, "failed")])
+    : ANALYTICS_EMPTY_COPY[result.emptyReason];
 
 /** A maintenance sweep: what it looked at, what it touched, and whether it was allowed to touch anything. */
 const maintenanceSummary: WorkloadResultRenderer<"assets-gc"> = (result) =>
   summarize([count(result.scanned, "item"), tally(result.changed, "changed"), result.dryRun ? "dry run: nothing written" : null]);
+
+/** The avatar backfill: a maintenance sweep that also counts the staged cards it would not link because their bytes no longer
+ *  match the hash the import recorded (`failed`). */
+const avatarBackfillSummary: WorkloadResultRenderer<"assets-backfill"> = (result) =>
+  summarize([maintenanceSummary(result), tallyIfAny(result.failed, AVATAR_BACKFILL_MISMATCH_LABEL)]);
 
 /** The index rebuild: a maintenance sweep that also names the files folders it skipped because no user owns them
  *  (`failed` counts them). `import-st` keeps the plain sweep line. */
@@ -210,7 +220,7 @@ const WORKLOAD_RESULT_RENDERERS: { readonly [K in WorkloadKind]: ((result: Workl
   "compute-cooccurrence": analyticsSummary,
   "find-duplicates": analyticsSummary,
   csls: analyticsSummary,
-  "assets-backfill": maintenanceSummary,
+  "assets-backfill": avatarBackfillSummary,
   "assets-gc": maintenanceSummary,
   "assets-fsck": fsckSummary,
   "assets-rebuild-index": rebuildIndexSummary,

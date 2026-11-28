@@ -147,7 +147,7 @@ export async function createCorpusRecipe(parent: string): Promise<CorpusRecipe> 
       refuseUnsettledWrites: true,
     },
     seed: { ownerPassword: CORPUS_OWNER_PASSWORD, log: (): void => undefined },
-    privateCredential: { provider: "custom-openai", key: CORPUS_PROVIDER_KEY, metadata: { auth: "endpoint" as const } },
+    privateCredential: { provider: "custom-openai", key: CORPUS_PROVIDER_KEY },
   } satisfies Omit<CorpusCapsuleOptions, "directory">;
   return { options, key, clock, ids, swipes, lifecycleWire, rpgFlightWire };
 }

@@ -68,7 +68,13 @@ export {
   partialValueToken,
 } from "./config-search-tokens.ts";
 export type { ConnectionFieldRefusal, ConnectionRefusalTarget } from "./connection-refusal.ts";
-export { connectionBindingRefusalOf, connectionEditorRefusalLine, connectionFieldRefusalOf, editorPlacesRefusal } from "./connection-refusal.ts";
+export {
+  clearedFieldLine,
+  connectionBindingRefusalOf,
+  connectionEditorRefusalLine,
+  connectionFieldRefusalOf,
+  editorPlacesRefusal,
+} from "./connection-refusal.ts";
 export type { RoleConnectionFacts, RoleRequirementVerdict, RoleRow } from "./connection-roles.ts";
 export {
   ADD_CONNECTION_DOOR,
@@ -416,3 +422,4 @@ export { useElapsedSeconds } from "./use-elapsed-seconds.ts";
 export { holdArrivalWhilePending, landFocus, useFocusListArrival, useFocusOnMount, useFocusOnSwap } from "./use-focus-on-mount.ts";
 export { useRouterUrlReplace } from "./use-router-url-replace.ts";
 export { motionIsReduced, runAfterViewTransition, surfaceDeferredFailure } from "./view-transition.ts";
+export { worldBookFieldsLeftOutLine } from "./world-book-import-copy.ts";

@@ -21,12 +21,7 @@ import type { ScatterPoint, ScatterSeries } from "@orb/ui/scatter";
 
 /** Map any labelled-count rows into pre-ranked BarList items (array order IS the rank — callers pre-sort). */
 export function toBarItems<T>(rows: readonly T[], label: (row: T) => string, value: (row: T) => number): BarListItem[] {
-  return rows.map((row, index) => ({
-    // The label is human-facing and may repeat across rows; the index keeps the React/ECharts key unique.
-    id: `${index}-${label(row)}`,
-    label: label(row),
-    value: value(row),
-  }));
+  return rows.map((row) => ({ label: label(row), value: value(row) }));
 }
 
 /**

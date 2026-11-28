@@ -51,6 +51,9 @@ export interface EditImageParams {
   /** Inpaint region — transparent = editable. Dropped-with-warning by a wire without a mask channel (doc 03 §2.3). */
   readonly mask?: { readonly bytes: Uint8Array; readonly mime: string } | undefined;
   readonly n?: number | undefined;
+  /** Owned pictures the edit keeps the look of (the character's avatar, a gallery picture), each read through the
+   *  owner-gated `readAsset` like the source. At most `IMAGE_EDIT_REFERENCES_MAX`; the wire enforces it. */
+  readonly referenceAssetIds?: readonly AssetId[] | undefined;
   /** Omit to preserve the source dimensions (forcing a preset onto an edit crops/distorts the subject — doc 02 §4). */
   readonly size?: SizePresetName | undefined;
 }

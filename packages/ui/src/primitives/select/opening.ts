@@ -5,7 +5,6 @@ export const SELECT_OPENING_PHASES = ["captured", "accepted", "invalidated"] as 
 
 export interface SelectOpeningRequest {
   readonly trigger: Element;
-  readonly event: Event;
   /** Native timestamp in the page's performance time origin. */
   readonly startedAt: number;
 }
@@ -70,7 +69,7 @@ export function createSelectOpeningObserver(bornUncontrolled: boolean): SelectOp
         invalidate(request);
       }
     }
-    const request: SelectOpeningRequest = { trigger, event, startedAt: event.timeStamp };
+    const request: SelectOpeningRequest = { trigger, startedAt: event.timeStamp };
     requests.add(request);
     events.set(event, request);
     publish("captured", request);

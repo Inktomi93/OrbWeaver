@@ -369,7 +369,7 @@ function createRoomRegistry(): RoomRegistry {
     },
     failed: (code, message, ref): void => {
       const entry = rooms.get(roomKey(ref));
-      const notice = roomFailureNotice(code, message);
+      const notice = roomFailureNotice(code, message, ref.channel);
       for (const subscriber of entry?.subscribers ?? []) {
         subscriber.onError?.(notice);
       }

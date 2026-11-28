@@ -8,6 +8,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 
 import { versionedParseFailureSchema } from "#versioned-config";
+import type { ImportFieldNote } from "../import/field-note.ts";
 import { importTextSchema } from "../import/preview.ts";
 import type { AppearanceSettings } from "../settings/appearance.ts";
 import type { PortableSchemaKind } from "./envelope.ts";
@@ -115,7 +116,11 @@ export const portableTextFileSchema = z.strictObject({ filename: z.string(), fil
 
 /** Where one imported file landed: the name it carries now, the file's own name when a collision suffix applied, and
  *  whether a row was minted (false = an owned entity with equal content was reused). */
-export const importLandingSchema = z.strictObject({ created: z.boolean(), name: z.string(), renamedFrom: z.string().nullable() });
+const importLandingSchema = z.strictObject({ created: z.boolean(), name: z.string(), renamedFrom: z.string().nullable() });
+
+/** Where one imported world book landed, plus each field its file spelled wrong that the import left out (empty for a
+ *  file read whole). */
+export const worldImportLandingSchema = importLandingSchema.extend({ notes: z.array(z.string()).readonly() });
 
 /** The viewer's own Appearance settings a SillyTavern theme key names an equivalent of. Each is a key of the appearance
  *  settings, so a rename there fails `tsc` here; the Looks note names each by its production label. */
@@ -188,8 +193,11 @@ const PORTABLE_PARSE_FAILURES = ["not-json", "invalid-encoding", "foreign-kind",
 export type PortableParseFailure = (typeof PORTABLE_PARSE_FAILURES)[number];
 
 /** A parse outcome: the canonical value, or the reason the bytes were refused. Never throws — the delivery
- *  core's per-file isolation depends on a malformed file being a value, not an exception. */
-export type PortableParse<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: PortableParseFailure };
+ *  core's per-file isolation depends on a malformed file being a value, not an exception. `notes` name each field a
+ *  foreign file spelled wrong that the parse left out, for the door to show. */
+export type PortableParse<T> =
+  | { readonly ok: true; readonly value: T; readonly notes?: readonly ImportFieldNote[] }
+  | { readonly ok: false; readonly reason: PortableParseFailure };
 
 /** One portable file inside a bundle: its path relative to the entity's dir, plus the raw bytes. */
 export interface PortableFile {

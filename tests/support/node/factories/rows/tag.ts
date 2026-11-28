@@ -20,9 +20,9 @@ export async function seedTagPruneRows(root: ServerProducerRoot, params: Paramet
   const db = root.db;
   const prune = root.services.tag.pruneUnusedTags;
   const before = await db.select().from(tags).where(eq(tags.ownerId, params.principal.userId)).orderBy(tags.id);
-  const result = await prune(params);
+  await prune(params);
   const after = await db.select().from(tags).where(eq(tags.ownerId, params.principal.userId)).orderBy(tags.id);
-  return { result, before, after };
+  return { before, after };
 }
 
 /** The producer decides pending versus accepted; no fixture status or timestamp is substituted. */

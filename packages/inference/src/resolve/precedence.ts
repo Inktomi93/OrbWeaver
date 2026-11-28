@@ -26,16 +26,10 @@ function taskLadder(task: Task): readonly RoutableTask[] {
   return isRoutableTask(task) && task !== rides ? [task, rides] : [rides];
 }
 
-interface FoldResult {
-  readonly connectionId: UserConnectionId | null;
-  /** Which hop answered — for the pane's "resolves through" readout and the trace. */
-  readonly via: Hop | null;
-}
-
 export async function foldBindings(
   bindings: BindingStore,
   args: { readonly task: Task; readonly funder: UserId; readonly actor?: BindingActor | undefined },
-): Promise<FoldResult> {
+): Promise<UserConnectionId | null> {
   const ladder = taskLadder(args.task);
   const scopeOwner = TASK_DEFS[args.task].scope === "owner";
   const hops: readonly Hop[] = [
@@ -45,8 +39,8 @@ export async function foldBindings(
   for (const hop of hops) {
     const row = await bindings.lookup(hop);
     if (row !== null && row.connectionId !== null) {
-      return { connectionId: row.connectionId, via: hop };
+      return row.connectionId;
     }
   }
-  return { connectionId: null, via: null };
+  return null;
 }

@@ -86,9 +86,9 @@ async function foldedScene(root: ServerTestHarness): Promise<FoldedScene> {
     },
   });
   const caller = await root.internalCallerFor(root.ownerId);
-  const chatId = await seedRecallRoom(caller);
+  const chatId = await seedRecallRoom(caller, INTENT);
   const game = await seedRpgGameRows(root, { principal: actors.owner, chatId, mode: "lite" });
-  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Enter the observatory.", intent: INTENT });
+  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Enter the observatory." });
   expect(turn.aborted).toBe(false);
   const assistant = turn.messages.find((message) => message.role === "assistant");
   if (assistant === undefined) {
@@ -142,7 +142,7 @@ test("a checkpoint freezes a real folded draft across host edits and continuatio
   });
   expect(bookmarked.id).not.toBe(scene.snapshot.id);
 
-  const continued = await root.services.chat.continueTurn({ ...params, messageId: scene.assistant.id, intent: INTENT });
+  const continued = await root.services.chat.continueTurn({ ...params, messageId: scene.assistant.id });
   expect(continued.aborted).toBe(false);
   await root.settleBackground();
   const original = await root.db.select().from(rpgSnapshots).where(eq(rpgSnapshots.variantId, scene.assistant.selectedVariantId));
@@ -193,7 +193,7 @@ test("a real user-committed turn saves a bookmark copy off the ladder and preser
   await using root = await createServerHarness({ providerFetch: wire.execute });
   const scene = await foldedScene(root);
   const params = { principal: scene.owner, chatId: scene.chatId };
-  const next = await root.services.chat.send({ ...params, content: "Preserve the observed turn without changing state.", intent: INTENT });
+  const next = await root.services.chat.send({ ...params, content: "Preserve the observed turn without changing state." });
   expect(next.aborted).toBe(false);
   const tail = next.messages.find((message) => message.role === "assistant");
   if (tail === undefined) {
@@ -322,8 +322,7 @@ test("a held checkpoint commit serializes a competing hand edit through its new 
     gate.release();
     const checkpointId = await checkpointWrite;
     expect(await edit).toEqual({ ok: true });
-    const [checkpoint] = await root.services.rpg.listCheckpoints(params);
-    expect(checkpoint?.id).toBe(checkpointId);
+    const checkpoint = await root.db.select().from(rpgCheckpoints).where(eq(rpgCheckpoints.id, checkpointId)).get();
     if (checkpoint === undefined) {
       throw new Error("the actual held checkpoint did not commit");
     }
@@ -352,7 +351,7 @@ test("a real continuation during a held bookmark writes after it without replaci
     await checkpointGate.reached;
     checkpointGate.disarm();
     // The continuation's turn write shares the bookmark's per-game section, so it queues behind the held bookmark.
-    const continuation = root.services.chat.continueTurn({ ...params, messageId: scene.assistant.id, intent: INTENT });
+    const continuation = root.services.chat.continueTurn({ ...params, messageId: scene.assistant.id });
     pending.push(continuation.then(() => undefined));
     expect((await continuation).aborted).toBe(false);
     // Queued, not lost and not early: while the bookmark holds the section the continuation's flush has not
@@ -366,8 +365,7 @@ test("a real continuation during a held bookmark writes after it without replaci
     const checkpointId = await checkpointWrite;
     await root.settleBackground();
     expect(settled()).toBe(settledBefore + 1);
-    const [checkpoint] = await root.services.rpg.listCheckpoints(params);
-    expect(checkpoint?.id).toBe(checkpointId);
+    const checkpoint = await root.db.select().from(rpgCheckpoints).where(eq(rpgCheckpoints.id, checkpointId)).get();
     if (checkpoint === undefined) {
       throw new Error("the actual held checkpoint did not commit");
     }
@@ -488,10 +486,10 @@ async function tailSwipeStates(checkpoint: boolean): Promise<{ readonly head: Am
   if (checkpoint) {
     await seedRpgCheckpointRows(root, { ...params, label: "Tail bookmark" });
   }
-  expect((await root.services.chat.swipe({ ...params, messageId: scene.assistant.id, intent: INTENT })).aborted).toBe(false);
+  expect((await root.services.chat.swipe({ ...params, messageId: scene.assistant.id })).aborted).toBe(false);
   await root.settleBackground();
   const swiped = await ambient();
-  expect((await root.services.chat.send({ ...params, content: "Wait for the weather.", intent: INTENT })).aborted).toBe(false);
+  expect((await root.services.chat.send({ ...params, content: "Wait for the weather." })).aborted).toBe(false);
   await root.settleBackground();
   return { head, swiped, next: await ambient() };
 }

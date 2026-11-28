@@ -128,7 +128,7 @@ export async function resolveTurnNarrative(args: {
     );
     // The FIRST pass, deliberately: the caller's guard then reports the reasons of the completion that
     // actually discharged into tool calls, which is the diagnosable one. Pass 2 is the symptom, pass 1 is why.
-    return { ...first, economics: recoveredEconomics(first, recovery, first) };
+    return { ...first, economics: recoveredEconomics(first, recovery, first), ...bothPassesNotices(first, recovery) };
   }
 
   log.info(
@@ -143,10 +143,22 @@ export async function resolveTurnNarrative(args: {
 
   return {
     ...recovery,
+    ...bothPassesNotices(first, recovery),
     economics: recoveredEconomics(first, recovery, recovery),
     terminalToolCalls: first.terminalToolCalls,
     terminalToolsCollided: first.terminalToolsCollided,
   };
+}
+
+/** The runner's verdicts across both passes: a refusal or a denied tool in pass 1 is the turn's notice even though
+ *  pass 2's prose is what shows. Events keep each report in order, as the pipeline records them; warnings dedupe on
+ *  the whole warning, because a request-level degrade re-fires on every pass and is one notice. */
+function bothPassesNotices(first: TurnPipelineResult, recovery: TurnPipelineResult): Pick<TurnPipelineResult, "runnerEvents" | "runnerWarnings"> {
+  const warnings = new Map<string, TurnPipelineResult["runnerWarnings"][number]>();
+  for (const warning of [...first.runnerWarnings, ...recovery.runnerWarnings]) {
+    warnings.set(JSON.stringify(warning), warning);
+  }
+  return { runnerEvents: [...first.runnerEvents, ...recovery.runnerEvents], runnerWarnings: [...warnings.values()] };
 }
 
 function recoveredEconomics(first: TurnPipelineResult, recovery: TurnPipelineResult, displayed: TurnPipelineResult): TurnPipelineResult["economics"] {

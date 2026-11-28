@@ -8,7 +8,7 @@ import { providerDefSchema } from "@orb/contracts/inference";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -65,6 +65,7 @@ test("a prompt-pass script on REASONING leaves a signed thought byte-identical, 
     images: [],
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { carryReasoning: "conversation" } }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY },
     providerFetch: async (input, init) => {
@@ -117,12 +118,11 @@ test("a prompt-pass script on REASONING leaves a signed thought byte-identical, 
   });
   await h.root.services.regex.attachGlobal({ principal: h.owner, scriptId: script.id });
 
-  const intent = { carryReasoning: "conversation" } as const;
   for (const content of ["First.", "Second."]) {
-    await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content, intent });
+    await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content });
   }
   const mark = h.requests.length;
-  await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Third.", intent });
+  await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Third." });
   await h.root.settleBackground();
 
   const [third, ...extra] = await Promise.all(

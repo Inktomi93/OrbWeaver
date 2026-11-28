@@ -67,7 +67,7 @@ test("a preset's Max context tokens over a guessed window fits the history to th
   if ("unbound" in fit) {
     throw new Error("The room lost its chat binding");
   }
-  expect(fit).toMatchObject({ limit: { kind: "window", tokens: PRESET_ASKS.maxContextTokens }, ceilingEstimated: false, droppedCount: 0 });
+  expect(fit).toMatchObject({ limit: { kind: "window", tokens: PRESET_ASKS.maxContextTokens }, ceilingEstimated: false, boundaryMessageId: null });
 
   const sent = await sentHistory(h);
   expect(sent).toContain(line(1));
@@ -94,8 +94,7 @@ for (const { window, held } of HELD_REPLIES) {
       throw new Error("The room lost its chat binding");
     }
     expect(fit).toMatchObject({ reserveOutputTokens: held, limit: { kind: "window", tokens: window } });
-    expect(fit.droppedCount).toBeGreaterThan(0);
-    expect(fit.droppedCount).toBeLessThan(HISTORY_LINES - 1);
+    expect(fit.boundaryMessageId).not.toBeNull();
 
     const { newest } = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on." }));
     expect(maxTokensOf(newest)).toBe(held);
@@ -115,8 +114,7 @@ test("a window the user states still bounds the same preset, so the history is t
     throw new Error("The room lost its chat binding");
   }
   expect(fit).toMatchObject({ limit: { kind: "window", tokens: STATED_WINDOW }, ceilingEstimated: false });
-  expect(fit.droppedCount).toBeGreaterThan(0);
-  expect(fit.droppedCount).toBeLessThan(HISTORY_LINES);
+  expect(fit.boundaryMessageId).not.toBeNull();
 
   const sent = await sentHistory(h);
   expect(sent).toContain(line(HISTORY_LINES));

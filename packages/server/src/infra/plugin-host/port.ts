@@ -192,8 +192,9 @@ function centralLogMirror(label: string | undefined, mirrorLog: PluginHostSeamDe
   };
 }
 
-/** The `Sandbox.create` options for a RESIDENT instance: the membrane wiring, the optional budget override, and
- *  the central-log mirror iff the domain supplied a `label` (absent ⇒ no mirror, never an invented tag). */
+/** The `Sandbox.create` options for a RESIDENT instance: the membrane wiring and the central-log mirror iff the
+ *  domain supplied a `label` (absent ⇒ no mirror, never an invented tag). No `limits`: a resident always runs under
+ *  `PLUGIN_RESIDENT_LIMITS`, which no activation input can widen. */
 function residentSandboxOptions(
   input: CreateInstanceInputIn,
   grants: ReadonlySet<PluginCapability>,
@@ -203,7 +204,6 @@ function residentSandboxOptions(
   const { mirrorLog, netEgress, spanReport, currentCascadeDepth } = seams;
   return {
     membrane: { grants, bridge: input.bridge, netEgress, log, currentCascadeDepth },
-    ...(input.budgets !== undefined ? { limits: input.budgets } : {}),
     ...(input.label !== undefined || mirrorLog !== undefined ? { logMirror: centralLogMirror(input.label, mirrorLog, log) } : {}),
     ...(spanReport === undefined ? {} : { spanReport }),
   };

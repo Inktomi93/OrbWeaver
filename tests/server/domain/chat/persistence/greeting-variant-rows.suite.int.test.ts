@@ -8,7 +8,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { isSeededGreetingRow } from "@orb/contracts/chat";
 import { messages, messageVariants, ownerStats } from "@orb/db";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
-import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
+import { finiteReplies, makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -158,9 +158,9 @@ for (const operation of ["duplicate", "repair", "reselect"] as const) {
     await seedCorpusActors(root);
     const { principal, chatId, greeting } = await room(root);
     const caller = await root.internalCallerFor(root.ownerId);
-    const preset = await caller.preset.create({ name: "Greeting provenance", kind: "custom" });
+    const preset = await caller.preset.create({ name: "Greeting provenance", kind: "custom", config: makePromptConfig({ params: INTENT }) });
     await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
-    const turn = await root.services.chat.swipe({ principal, chatId, messageId: greeting.id, intent: INTENT });
+    const turn = await root.services.chat.swipe({ principal, chatId, messageId: greeting.id });
     expect(turn.aborted).toBe(false);
     const generated = turn.messages.find((view) => view.role === "assistant");
     if (generated === undefined) {

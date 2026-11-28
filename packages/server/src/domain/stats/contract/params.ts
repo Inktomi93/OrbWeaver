@@ -11,6 +11,8 @@ export interface LeaderboardOpts {
    *  named character below the cut is otherwise unreachable). `undefined`/empty ⇒ the whole population.
    *  Case-insensitive; `total` narrows to the match count so the band's census stays honest. */
   search?: string | undefined;
+  /** How many ranked rows to skip: the count the pages before this one returned. */
+  cursor?: number | undefined;
 }
 
 /** An inclusive window over the timeline's bucket starts, epoch-ms. Absent bounds are open. */

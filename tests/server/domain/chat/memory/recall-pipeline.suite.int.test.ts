@@ -32,7 +32,6 @@ import {
   RECALL_STREAM_PASSWORD,
   recallTurn,
   STRADDLE_SCAN_WINDOWS,
-  TURN_INTENT,
   verdicts,
   WHOLE_HISTORY_INTENT,
   world,
@@ -227,7 +226,7 @@ test("a scoped speaker recalls the shared era and its own era, never another spe
   /** The digest buckets each recall of one turn read, by the bucket the recall was scoped to. */
   const bucketsRead = async (characterId: typeof keeper.id): Promise<ReadonlyMap<string, ReadonlySet<string>>> => {
     const before = h.root.app.recallRecorder.recent({ chatId: h.chatId }).at(-1)?.seq ?? 0;
-    const turn = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId, intent: TURN_INTENT });
+    const turn = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId });
     expect(turn.aborted).toBe(false);
     const read = new Map<string, Set<string>>();
     for (const record of h.root.app.recallRecorder.recent({ chatId: h.chatId }).filter((candidate) => candidate.seq > before)) {

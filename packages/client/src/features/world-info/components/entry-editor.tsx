@@ -48,6 +48,7 @@ import {
   WORLD_INFO_ENTRY_NOTE_NAME,
   WORLD_INFO_ENTRY_PLACEMENT_NAME,
   WORLD_INFO_ENTRY_ROLE_NAME,
+  WORLD_INFO_ENTRY_SOURCE_NAME,
   WORLD_INFO_ENTRY_TITLE_NAME,
   WORLD_INFO_FIRE_MODE_NAME,
   WORLD_INFO_KEYWORD_TRIGGERS_NAME,
@@ -55,6 +56,7 @@ import {
   WORLD_INFO_POSITION_LABELS,
   WORLD_INFO_PRIORITY_NAME,
   worldInfoEntryDeleteName,
+  worldInfoEntrySpanText,
 } from "../lib/world-info-names.ts";
 
 // The contract cap on `keys` (contracts/world-info KEYS_MAX) — the chip picker enforces it too.
@@ -243,7 +245,22 @@ function EntryEditorBody({ entry, session, onDeleted }: EntryEditorBodyProps): R
       </form.Subscribe>
 
       <InertActivationList metadata={entry.metadata} />
+      <SourceSpanNote metadata={entry.metadata} />
     </EditorPage>
+  );
+}
+
+/** Where a rule-written entry came from: the chat message range its writer recorded. Renders nothing for an entry no rule wrote from a chat. */
+function SourceSpanNote({ metadata }: { readonly metadata: WorldEntry["metadata"] }): ReactElement | null {
+  const span = metadata?.provenance?.span;
+  if (span === undefined) {
+    return null;
+  }
+  return (
+    <Stack aria-label={WORLD_INFO_ENTRY_SOURCE_NAME} data-slot="entry-source" gap="tight" role="group">
+      <Text voice="label">{WORLD_INFO_ENTRY_SOURCE_NAME}</Text>
+      <Text voice="gloss">{worldInfoEntrySpanText(span.fromSeq, span.throughSeq)}</Text>
+    </Stack>
   );
 }
 

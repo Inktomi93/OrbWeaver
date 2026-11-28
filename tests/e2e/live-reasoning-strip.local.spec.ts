@@ -28,7 +28,7 @@ import { messageViewSchema } from "@orb/contracts/chat";
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { present } from "@orb/testkit/iso";
+import { makePromptConfig, present } from "@orb/testkit/iso";
 import { pageObject, pageString } from "@orb/tooling/floor/browser/page-validate";
 import { addMemberToChat, configureCustomProvider, loginLocal, ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -135,7 +135,13 @@ test("P3 reasoning host-only: a deception turn's reasoning channel is withheld f
       openChatRoomCollection({ baseUrl: origin, headers: member.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS }),
       openChatRoomCollection({ baseUrl: origin, headers: host.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS }),
     ]);
-    await host.trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: "What happened to the well?", intent: { maxOutputTokens: 64 } });
+    const turnPreset = await host.trpc.preset.create.mutate({
+      name: "e2e turn params",
+      kind: "chat",
+      config: makePromptConfig({ params: { maxOutputTokens: 64 } }),
+    });
+    await host.trpc.settings.updateUserSettingsSection.mutate({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
+    await host.trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: "What happened to the well?" });
 
     // Both collections must have SEEN the reply commit: the member's arm below is all absence assertions, which a
     // timed-out empty stream would pass without delivering a byte.

@@ -12,7 +12,7 @@ import { printVerdict } from "../../floor/verdict/evidence.ts";
 import type { RoomRun } from "../contract/plan.ts";
 import type { CacheCase, CacheRoute, CaseOutcome, RouteRefusal, RouteSpec } from "../contract/types.ts";
 import { parseCacheCheckArgs } from "../lib/argv.ts";
-import { roomRuns } from "../lib/fixture.ts";
+import { REPLY_MAX_TOKENS, roomRuns } from "../lib/fixture.ts";
 import { missingCredential, ROUTE_SPECS } from "../lib/routes.ts";
 import { CACHE_READ_FLOOR, formatOutcome, formatSpend, judgeCase, runVerdict } from "../lib/verdict.ts";
 import { PROBE_PREFIX, ProbeRows, runRoom } from "./drive.ts";
@@ -72,6 +72,13 @@ async function prepareRoute(api: OrbApi, spec: RouteSpec, key: string | null, ro
   const previous = (await api.connection.listBindings.query()).find((b) => b.task === CHAT_TASK)?.binding?.connectionId ?? null;
   await api.connection.setBinding.mutate({ task: CHAT_TASK, connectionId: connection.id });
   rows.add(() => api.connection.setBinding.mutate({ task: CHAT_TASK, connectionId: previous }));
+  // A reply's output ceiling is a preset knob: the probe's own preset carries it for the run, and the prior default comes back after.
+  const priorDefaultPresetId = (await api.settings.getUserSettings.query()).config.seeds.defaultPresetId;
+  const preset = await api.preset.create.mutate({ name: `${PROBE_PREFIX} ${spec.providerId}`, kind: "chat" });
+  rows.add(() => api.preset.remove.mutate({ id: preset.id }));
+  await api.preset.update.mutate({ id: preset.id, config: { ...preset.config, params: { ...preset.config.params, maxOutputTokens: REPLY_MAX_TOKENS } } });
+  await api.settings.updateUserSettingsSection.mutate({ section: "seeds", patch: { defaultPresetId: preset.id } });
+  rows.add(() => api.settings.updateUserSettingsSection.mutate({ section: "seeds", patch: { defaultPresetId: priorDefaultPresetId } }));
   return { kind: "ready", cacheMinTokens: cacheMinTokensOf(capability.generation) };
 }
 

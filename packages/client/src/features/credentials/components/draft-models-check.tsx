@@ -30,6 +30,7 @@ import { useDraftCatalogModels } from "../hooks/use-connections-mutations.ts";
 import { draftKeyOf, URL_REFUSAL_CODES } from "../lib/add-connection-form-model.ts";
 import { LIST_MODELS_NAME } from "../lib/credentials-names.ts";
 import { failedCatalogSource, modelListSource } from "../lib/model-picker-model.ts";
+import { parseHeaders } from "../lib/pasted-fields.ts";
 import type { ModelPickerProps } from "./model-picker.tsx";
 
 /** One draft's model-list answer, and the draft (`draftKeyOf`) it is an answer about. */
@@ -44,6 +45,8 @@ export interface DraftModelsCheckProps {
   readonly providerId: ProviderDef["id"];
   /** The endpoint's typed server URL; `null` for a hosted provider, which fixes its own. */
   readonly baseUrl: string | null;
+  /** The endpoint's extra request headers as `Name: value` lines: a server that wants one answers a list without it with a refusal. */
+  readonly headers: string;
   /** The key to read under: an endpoint's typed bearer, or the hosted key the user committed (`""` while one is being typed). */
   readonly keyValue: string;
   readonly credentialUnavailable?: boolean;
@@ -73,6 +76,7 @@ export function DraftModelsCheck({
   invalidation,
   providerId,
   baseUrl,
+  headers,
   keyValue,
   credentialUnavailable = false,
   heldCredentialId,
@@ -85,7 +89,8 @@ export function DraftModelsCheck({
   // An endpoint needs its URL (its key is optional); a hosted list needs the key it is read under.
   const ready = !credentialUnavailable && (baseUrl === null ? Object.keys(auth).length > 0 : baseUrl.trim() !== "");
 
-  const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", key: keyValue, credentialId: heldCredentialId });
+  const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId });
+  const named = parseHeaders(headers);
 
   /** Reads the list for the draft `draft` names (`draftKeyOf`): the answer is filed under it. */
   const runCheck = (draft: string): void => {
@@ -95,7 +100,12 @@ export function DraftModelsCheck({
     const retry = (): void => runCheck(draft);
     onListing({ forDraft: draft, source: { status: "loading" } });
     void list
-      .mutateAsync({ providerId, ...(baseUrl === null ? {} : { baseUrl: baseUrl.trim() }), ...auth })
+      .mutateAsync({
+        providerId,
+        ...(baseUrl === null ? {} : { baseUrl: baseUrl.trim() }),
+        ...(Object.keys(named).length === 0 ? {} : { headers: named }),
+        ...auth,
+      })
       .then((result): void => onListing({ forDraft: draft, source: modelListSource(result, retry) }))
       .catch((err: unknown): void => {
         onListing({ forDraft: draft, source: failedCatalogSource(err, retry) });

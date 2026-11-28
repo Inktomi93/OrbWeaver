@@ -37,6 +37,7 @@ import { assistantRows, messageRow, openContextTab, openNewestChat, witnessTurn 
 import { expect, test } from "./support/corpus-test.ts";
 import { CASE_LIVE_LOOP_MS, CASE_LIVE_TURN_MS, CASE_STREAM_MS, WAIT_ROUND_TRIP_MS, WAIT_SHORT_MS, WAIT_SURFACE_MS } from "./support/timeouts.ts";
 import {
+  activateTurnPreset,
   createLiteGame,
   deleteChat,
   editMessage,
@@ -425,7 +426,12 @@ test("P5 wand: a Plot-submenu game steer fires a real turn and resolves LIVE off
     // array (NOT the previewAssembly prefix) — the wire capture is the honest instrument. The prompt must carry
     // BOTH the steer's template markers (the twist prose) AND the seeded location (proof `{{rpgSceneState}}`
     // resolved against THIS game's live snapshot, not an empty string). The model's answer is irrelevant here.
-    await sendGameSteerTurn(chatId, "twist");
+    const restoreTurnPreset = await activateTurnPreset("e2e-steer-turn", { maxOutputTokens: 24 });
+    try {
+      await sendGameSteerTurn(chatId, "twist");
+    } finally {
+      await restoreTurnPreset();
+    }
 
     const [turnCapture] = await requireWireCaptures(chatId, "vllm");
     const promptText = wireMessagesText(turnCapture);

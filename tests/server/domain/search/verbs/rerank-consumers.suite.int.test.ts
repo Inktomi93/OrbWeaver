@@ -5,7 +5,7 @@
 import { CHARACTER_LIST_MAX_LIMIT, createCharacterSchema } from "@orb/contracts/character";
 import { modelIdSchema, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
-import { nonEmpty, present } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -163,6 +163,7 @@ async function rerankWorld(shape: Shape): Promise<RerankWorld> {
   await using construction = new AsyncDisposableStack();
   const h = construction.use(
     await createChatRoot({
+      promptConfig: makePromptConfig({ params: TURN_INTENT }),
       providerFetch: async (input, init) => {
         const request = new Request(input, init);
         return new URL(request.url).pathname === "/v1/rerank" ? rerankReply(await request.text(), rerankCalls, replyMode) : await physical.execute(request);
@@ -232,7 +233,7 @@ async function rerankWorld(shape: Shape): Promise<RerankWorld> {
     input: createCharacterSchema.parse({ handle: "persona-foreign", name: "Stranger", description: `persona-foreign. They buried ${NEEDLE}.` }),
   });
   // The warm-up turn builds the room's digests through the live memory pass.
-  const built = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: keeper.id, intent: TURN_INTENT });
+  const built = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: keeper.id });
   if (built.aborted) {
     throw new Error("the memory warm-up turn aborted");
   }
@@ -290,7 +291,7 @@ async function recallTurn(world: RerankWorld): Promise<{ readonly admitted: read
   const before = h.root.app.recallRecorder.recent({ chatId: h.chatId }).at(-1)?.seq ?? 0;
   const callsBefore = world.rerankCalls.length;
   const prompt = await newestPrompt(h, async () => {
-    const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: QUERY, intent: TURN_INTENT });
+    const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: QUERY });
     expect(outcome.aborted).toBe(false);
   });
   const recalls = h.root.app.recallRecorder.recent({ chatId: h.chatId }).filter((record) => record.seq > before);
@@ -327,7 +328,7 @@ test.for(SHAPES)("the databank gather keeps the reranked chunk inside its k cut,
   for (const rerank of [true, false]) {
     await h.caller.settings.updateUserSettingsSection({ section: "databank", patch: { retrieval: { k: 1, minScore: 0, rerank } } });
     const prompt = await newestPrompt(h, async () => {
-      const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: QUERY, intent: TURN_INTENT });
+      const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: QUERY });
       expect(outcome.aborted).toBe(false);
     });
     const kept = ARCS.filter((arc) => prompt.includes(tagOf("doc", arc)));
@@ -346,7 +347,7 @@ test("a failed rerank call degrades the databank gather to vector order and warn
   const callsBefore = world.rerankCalls.length;
   const eventsBefore = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).length;
   const prompt = await newestPrompt(h, async () => {
-    const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: QUERY, intent: TURN_INTENT });
+    const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: QUERY });
     expect(outcome.aborted).toBe(false);
   });
   expect(world.rerankCalls.length).toBeGreaterThan(callsBefore);
@@ -418,7 +419,7 @@ test("Smart gives the turn to the character whose persona leads with the fact", 
   const room = await h.caller.chat.startChat({ characterIds: cast, opening: "none" });
   await h.caller.chat.setGroupConfig({ chatId: room.chat.id, config: { output: "per-speaker", policy: "smart", allowSelfResponses: true } });
   const callsBefore = world.rerankCalls.length;
-  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: room.chat.id, content: QUERY, intent: TURN_INTENT });
+  const outcome = await h.root.services.chat.send({ principal: h.owner, chatId: room.chat.id, content: QUERY });
   expect(outcome.aborted).toBe(false);
   expect(outcome.messages.filter((message) => message.role === "assistant").map((message) => message.characterId)).toEqual([world.personas[WANTED]]);
   expect(world.rerankCalls.slice(callsBefore).some((call) => call.documents.some((document) => document.includes(NEEDLE)))).toBe(true);

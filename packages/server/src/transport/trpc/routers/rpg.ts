@@ -22,7 +22,6 @@
 // socket per tab that class no longer exists.
 
 import {
-  createGameResultSchema,
   handDoorResultSchema,
   populateResultSchema,
   promoteActorResultSchema,
@@ -65,7 +64,7 @@ import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 export const rpgRouter = t.router({
   // ── writes (host-gated shared planes + member own-row writes; authz INSIDE each verb) ──────────────────
   createGame: authedProcedure
-    .output(createGameResultSchema)
+    .output(z.void())
     .input(rpgCreateGameInputSchema)
     .mutation(({ ctx, input }) => ctx.services.rpg.createGame({ principal: ctx.auth, ...input })),
   updateConfig: authedProcedure

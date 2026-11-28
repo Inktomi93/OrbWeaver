@@ -54,7 +54,7 @@ test("the detached post-turn marker opens its own successful request trace", asy
   expect(present(currentTrace).requestId).not.toBe(outer);
 });
 
-test("the active preset's mode, threshold and cap drive compaction with an empty per-send intent", async () => {
+test("the active preset's mode, threshold and cap drive compaction", async () => {
   await using fixture = await sdkEngineRoom({
     history: 16,
     promptConfig: makePromptConfig({ params: { ...PRESET_PARAMS, maxContextTokens: 400, compaction: { mode: "managed", thresholdPct: 0.5 } } }),

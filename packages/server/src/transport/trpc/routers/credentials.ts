@@ -1,8 +1,8 @@
 // transport/trpc/routers/credentials — the per-user credential surface (docs/law/Tier-4-Transport.md). authed;
 // owner-scoped (rows by `principal.userId`). Thin: validate → `ctx.services.credentials.<verb>` → map
 // errors. The turn-time `resolve`/`maybeRevokeOnAuthFailed` and the
-// boot/connection mints are internal — NOT exposed. `provider`/`metadata` derive from
-// `@orb/contracts/credentials`.
+// boot/connection mints are internal — NOT exposed. A key carries no kind of its own: what it is comes from the
+// provider row's `auth`, so `add` takes no metadata.
 //
 // A credential is a SEALED SECRET WITH A LABEL (§5.3): which key RESOLVES is the CONNECTION's decision, so there
 // is no `setActive` here; health, endpoint model listing and inspection live on the connection router (a
@@ -15,7 +15,7 @@
 // the parse issues: paths, key names and fixed messages, never a value (zod omits input from its issues, and
 // `typeIdSchema` emits a fixed message rather than the id library's echo of the rejected value).
 
-import { credentialStorageStatusSchema, credentialViewSchema, providerMetadataSchema } from "@orb/contracts/credentials";
+import { credentialStorageStatusSchema, credentialViewSchema } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
 import type { LookupText } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -39,7 +39,6 @@ export const credentialsRouter = t.router({
         provider: providerLookupSchema,
         label: z.string().optional(),
         key: z.string().trim().min(1),
-        metadata: providerMetadataSchema.optional(),
       }),
     )
     .output(credentialViewSchema)
@@ -49,7 +48,6 @@ export const credentialsRouter = t.router({
         provider: input.provider,
         key: input.key,
         ...(input.label !== undefined ? { label: input.label } : {}),
-        ...(input.metadata !== undefined ? { metadata: input.metadata } : {}),
       }),
     ),
 

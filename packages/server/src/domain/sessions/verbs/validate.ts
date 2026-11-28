@@ -29,7 +29,6 @@ export function createValidate(ctx: SessionsContext): Pick<SessionsService, "val
       userId: session.userId,
       role: captureUserRole(session.role),
       handle: session.handle,
-      externalId: session.externalId,
     };
   }
   return { validate };

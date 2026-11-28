@@ -31,6 +31,8 @@ import { AssetContentRejectedError } from "#domain/assets";
 import type { ImportCharacterPort } from "#domain/character";
 import type { DatabankService } from "#domain/databank";
 import type { ExportCurrentCard, ImportFile } from "#domain/import";
+import type { Logger } from "#foundation/observability";
+import { getLog } from "#foundation/observability";
 import { hasCsrfHeader } from "#infra/auth";
 import { classifyDomainError, domainReason } from "#transport/trpc";
 import { runCardLorebookRestore, runProfileImport } from "../import/index.ts";
@@ -46,6 +48,7 @@ const PAYLOAD_TOO_LARGE = 413;
 const UNSUPPORTED_MEDIA_TYPE = 415;
 const FALLBACK_MIME = "application/octet-stream";
 const ASSET_UPLOAD_ROUTE = "/api/assets/upload";
+const CARD_IMPORT_REFUSED_EVENT = "import.card.refused";
 const KIND_FIELD = "kind";
 const NAME_FIELD = "name";
 
@@ -69,6 +72,8 @@ const destinationFormSchema = z.string().transform((value, ctx) => {
 const IMAGE_MIME_PREFIX = "image/";
 
 export interface UploadDeps {
+  /** Where a refused card's filename, reason and server sentence are logged. */
+  readonly logger: Logger;
   /** Serves the asset-upload `store` and the import avatar-store (`ImportAssetPort`). */
   readonly assets: UploadAssetsPort & ImportAssetPort;
   readonly character: ImportCharacterPort;
@@ -293,6 +298,10 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
       importCardScripts: deps.importCardScripts,
       files,
     });
+    // The wire's `error` is the server's own sentence, for this log: the client keys on `reason` and never shows it.
+    for (const { filename, reason, error } of result.failed) {
+      getLog(deps.logger).warn({ event: CARD_IMPORT_REFUSED_EVENT, filename, reason, error }, "import: a card was refused");
+    }
     return c.json(result);
   });
 }

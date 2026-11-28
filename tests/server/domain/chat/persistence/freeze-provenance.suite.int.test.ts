@@ -5,6 +5,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { messageVariants } from "@orb/db";
 import type { MessageVariantId } from "@orb/kit/ids";
+import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -135,7 +136,10 @@ test("composed continuation and undo/redo never retain the old frozen body's pro
   await root.services.chat.selectVariant({ principal, chatId, messageId: greeting.id, variantId: greeting.selectedVariantId });
   const before = await body(root, greeting.selectedVariantId);
   expect(before.rawContent).toBe(RAW_A);
-  const continued = await root.services.chat.continueTurn({ principal, chatId, messageId: greeting.id, intent: INTENT });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const preset = await caller.preset.create({ name: "Freeze provenance", kind: "custom", config: makePromptConfig({ params: INTENT }) });
+  await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+  const continued = await root.services.chat.continueTurn({ principal, chatId, messageId: greeting.id });
   expect(continued.aborted).toBe(false);
   const after = await body(root, greeting.selectedVariantId);
   expect(after.content).not.toBe(before.content);

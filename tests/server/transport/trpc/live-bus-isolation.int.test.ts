@@ -117,11 +117,13 @@ test("same-ID RPG producers stay on their graph and disposal joins its subscribe
   });
   const secondNext = secondStream.next();
   try {
-    const secondGame = await second.services.rpg.createGame({ principal: secondPrincipal, chatId: secondChat.id, mode: "lite" });
+    await second.services.rpg.createGame({ principal: secondPrincipal, chatId: secondChat.id, mode: "lite" });
     expect((await secondNext).value).toEqual({ type: "gameChanged", chatId: secondChat.id });
     expect(firstDelivered).toBe(false);
-    const firstGame = await first.services.rpg.createGame({ principal: firstPrincipal, chatId: firstChat.id, mode: "lite" });
-    expect(firstGame.gameId).toBe(secondGame.gameId);
+    await first.services.rpg.createGame({ principal: firstPrincipal, chatId: firstChat.id, mode: "lite" });
+    expect((await first.services.rpg.getGame({ principal: firstPrincipal, chatId: firstChat.id })).id).toBe(
+      (await second.services.rpg.getGame({ principal: secondPrincipal, chatId: secondChat.id })).id,
+    );
     expect((await firstNext).value).toEqual({ type: "gameChanged", chatId: firstChat.id });
     await Promise.all([expect(firstStream.next()).rejects.toMatchObject({ name: "AbortError" }), first[Symbol.asyncDispose]()]);
     const stillLive = secondStream.next();

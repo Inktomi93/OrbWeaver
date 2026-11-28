@@ -5,7 +5,7 @@
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, PersonaId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -22,7 +22,7 @@ test("switching the seat's persona reaches the room's live channel as personaSwi
   const live = root.app.liveBuses.chat.subscribeChatEvents(chat.id, stop.signal)[Symbol.asyncIterator]();
   const next = live.next();
   try {
-    await root.services.persona.setActivePersona({ principal, chatId: chat.id, targetUserId: root.ownerId, personaId: persona.id });
+    await caller.persona.setActivePersona({ chatId: chat.id, personaId: persona.id });
     const heard = await next;
     expect(heard.done).toBe(false);
     const delivered = z.object({ event: z.unknown(), seq: z.number() }).parse(heard.value);
@@ -52,6 +52,40 @@ test("the wire seat flip refuses a target user and seats only the caller", async
   expect((await caller.chat.getChat({ chatId: chat.id })).viewerActivePersonaId).toBe(persona.id);
 });
 
+test("the wire seat flip seats only a present member's own persona: a stranger, a member and the host cannot wear another's", async () => {
+  await using root = await createServerHarness({ env: { [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" } });
+  const host = await root.principalFor(root.ownerId);
+  const member = await root.principalFor((await root.actor()).id);
+  const stranger = await root.principalFor((await root.actor()).id);
+  const hostCaller = await root.internalCallerFor(host.userId);
+  const memberCaller = await root.internalCallerFor(member.userId);
+  const strangerCaller = await root.internalCallerFor(stranger.userId);
+  const personaOf = async (owner: typeof host, name: string): Promise<PersonaId> =>
+    (await root.services.persona.create({ principal: owner, input: createPersonaSchema.parse({ name, description: `${name} description.` }) })).id;
+  const [hostPersona, memberPersona, strangerPersona] = await Promise.all([
+    personaOf(host, "Host"),
+    personaOf(member, "Member"),
+    personaOf(stranger, "Stranger"),
+  ]);
+  const { chat } = await hostCaller.chat.startChat({ characterIds: [], opening: "none" });
+  const invite = await hostCaller.invites.createInvite({ chatId: chat.id, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+  const seats = async (): Promise<Readonly<Record<string, unknown>>> =>
+    Object.fromEntries(
+      (await hostCaller.chat.getChat({ chatId: chat.id })).participants.flatMap((seat) => (seat.userId === null ? [] : [[seat.userId, seat.activePersonaId]])),
+    );
+  const before = await seats();
+  expect(before).toEqual({ [host.userId]: null, [member.userId]: null });
+
+  await expect(strangerCaller.persona.setActivePersona({ chatId: chat.id, personaId: strangerPersona })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(memberCaller.persona.setActivePersona({ chatId: chat.id, personaId: hostPersona })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(hostCaller.persona.setActivePersona({ chatId: chat.id, personaId: memberPersona })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(await seats()).toEqual(before);
+
+  await memberCaller.persona.setActivePersona({ chatId: chat.id, personaId: memberPersona });
+  expect(await seats()).toEqual({ [host.userId]: null, [member.userId]: memberPersona });
+});
+
 test("a member who left a room is no longer a seat there, and removing their persona re-seats the room they are still in", async () => {
   await using root = await createServerHarness({ env: { [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" } });
   const host = await root.principalFor(root.ownerId);
@@ -73,7 +107,7 @@ test("a member who left a room is no longer a seat there, and removing their per
     const chatId = (await hostCaller.chat.startChat({ characterIds: [], opening: "none" })).chat.id;
     const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
     await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
-    await root.services.persona.setActivePersona({ principal: member, chatId, targetUserId: member.userId, personaId: seated });
+    await memberCaller.persona.setActivePersona({ chatId, personaId: seated });
     return chatId;
   };
   const present = await roomOf();

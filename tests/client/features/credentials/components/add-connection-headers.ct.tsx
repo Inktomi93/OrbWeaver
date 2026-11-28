@@ -1,0 +1,119 @@
+// @subject packages/client/src/features/credentials/components/add-connection-provider-fields.tsx
+// An own server that wants a header on every request (a gateway token, an API version) is added through the dialog:
+// the dialog's model list sends the typed headers, so a server that refuses a headerless read lists, and the saved
+// connection keeps them as its transport headers. A headerless draft is refused by that same server, so the list a
+// person sees is the proof the header rode the read.
+import { providerDisplayLabel } from "@orb/contracts/inference";
+import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
+import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
+import { LIST_MODELS_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
+
+const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
+const READS = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "connection.list",
+  "connection.listBindings",
+  "connection.setBinding",
+  "credentials.list",
+  "credentials.add",
+  "credentials.storageStatus",
+  "connection.providersAvailable",
+  "connection.draftCatalogModels",
+  "connection.catalogModels",
+  "connection.create",
+  "connection.capabilities",
+  "connection.update",
+  "connection.get",
+  "connection.embedSpaceChangePreview",
+  "search.spaceStatus",
+] as const;
+const GATEWAY_HOST = "gateway.example.com";
+const GATEWAY_URL = `https://${GATEWAY_HOST}/v1`;
+const GATEWAY_PROVIDER = "custom-openai";
+const GATEWAY_MODEL = "vendor/gated-model";
+const TOKEN_HEADER = "X-Gateway-Token";
+const TOKEN = "synthetic-gateway-token";
+const PUBLIC_ADDRESS = "93.184.215.14";
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_NOT_FOUND = 404;
+const EXTRA_HEADERS_NAME = "Extra headers";
+
+/** The gateway: it lists its model only for a request that carries its token, and records which requests did. */
+function gatewayServers(seen: { readonly listed: boolean[] }): typeof fetch {
+  return (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.hostname === GATEWAY_HOST && url.pathname === "/v1/models") {
+      const carried = request.headers.get(TOKEN_HEADER) === TOKEN;
+      seen.listed.push(carried);
+      return Promise.resolve(
+        carried ? Response.json({ object: "list", data: [{ id: GATEWAY_MODEL, object: "model" }] }) : new Response("{}", { status: HTTP_UNAUTHORIZED }),
+      );
+    }
+    return Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND }));
+  };
+}
+
+type Root = Awaited<ReturnType<typeof createServerHarness>>;
+
+function gatewayRootOptions(servers: typeof fetch): Parameters<typeof createServerHarness>[0] {
+  return {
+    startJobs: false,
+    providerFetch: servers,
+    networkExecution: {
+      fetch: servers,
+      resolver: (hostname: string): Promise<string[]> =>
+        hostname === GATEWAY_HOST ? Promise.resolve([PUBLIC_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+    },
+    secretBoxKey: Buffer.alloc(32, 23),
+  };
+}
+
+/** Mounts the Connections section over `root` and opens Add connection on the gateway's own-server row, URL typed. */
+async function openGatewayDialog(root: Root, page: Page, mount: PlaywrightTestArgs["mount"]): Promise<Locator> {
+  const caller = await root.internalCallerFor(root.ownerId);
+  const provider = (await caller.connection.providersAvailable()).find((entry) => entry.provider.id === GATEWAY_PROVIDER)?.provider;
+  if (provider === undefined) {
+    throw new Error(`The root offers no ${GATEWAY_PROVIDER} provider`);
+  }
+  await routeTrpc(page, serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]));
+  await mount<typeof ConnectionsListStory>(STORY, {});
+  await page.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: CONNECTION_PROVIDER_FIELD_NAME, exact: true }).click();
+  await page
+    .getByRole("option", { name: providerDisplayLabel(provider) })
+    .first()
+    .click();
+  await dialog.getByLabel("Server URL", { exact: true }).fill(GATEWAY_URL);
+  return dialog;
+}
+
+test("a gateway that wants a header lists its models and is saved with that header", async ({ mount, page }) => {
+  const seen: { listed: boolean[] } = { listed: [] };
+  await using root = await createServerHarness(gatewayRootOptions(gatewayServers(seen)));
+  const dialog = await openGatewayDialog(root, page, mount);
+  const listModels = dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true });
+
+  // Control: with no header the gateway refuses the read, so no model is offered.
+  await listModels.click();
+  await expect.poll(() => seen.listed).toEqual([false]);
+  await expect(dialog.getByRole("option", { name: new RegExp(GATEWAY_MODEL, "u") })).toHaveCount(0);
+
+  await dialog.getByLabel(EXTRA_HEADERS_NAME, { exact: true }).fill(`${TOKEN_HEADER}: ${TOKEN}`);
+  await listModels.click();
+  await expect(dialog.getByRole("option", { name: new RegExp(GATEWAY_MODEL, "u") })).toBeVisible();
+  expect(seen.listed.at(-1)).toBe(true);
+
+  await dialog.getByRole("option", { name: new RegExp(GATEWAY_MODEL, "u") }).click();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await expect
+    .poll(async () => (await caller.connection.list()).find((row) => row.providerId === GATEWAY_PROVIDER)?.transport)
+    .toEqual({ headers: { [TOKEN_HEADER]: TOKEN } });
+});

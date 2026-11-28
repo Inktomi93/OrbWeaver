@@ -289,7 +289,7 @@ function MomentumColumn({
   valueMax,
 }: {
   readonly label: string;
-  readonly rows: readonly { readonly id: string; readonly label: string; readonly value: number }[];
+  readonly rows: readonly { readonly label: string; readonly value: number }[];
   readonly sign: number;
   /** The maximum SHARED with the twin column — the whole reason these two charts are comparable. */
   readonly valueMax: number | undefined;

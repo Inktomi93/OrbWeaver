@@ -618,6 +618,20 @@ export const characterBookFields = z
   })
   .strip();
 
+/** The `data.extensions` keys this app owns a typed column for: the Character's Note, the favourite flag and the
+ *  regex scripts. Every other key is a vendor's, kept whole beside them. A card spells `depth` and `role` more ways
+ *  than the column stores (a numeric string, a SillyTavern role number), so the import maps them onto
+ *  {@link cardDepthPromptSchema}; the export writes that shape itself. The scripts are read one by one, so each
+ *  refused script is named. */
+export const characterCardExtensionFields = z
+  .object({
+    depth_prompt: z.looseObject({ prompt: z.string().optional(), depth: z.unknown().optional(), role: z.unknown().optional() }),
+    fav: z.boolean(),
+    regex_scripts: z.array(z.unknown()),
+  })
+  .strip()
+  .partial();
+
 /** The card's `data` block fields. */
 export const characterCardDataFields = z
   .object({
@@ -634,7 +648,9 @@ export const characterCardDataFields = z
     character_version: z.string(),
     alternate_greetings: z.array(z.string()),
     tags: z.array(z.string()),
-    extensions: z.record(z.string(), z.unknown()),
+    extensions: characterCardExtensionFields.loose(),
+    // The V2 spelling of the script list, at the data block's root instead of under `extensions`.
+    regex_scripts: z.array(z.unknown()).optional(),
     character_book: characterBookFields.loose().optional(),
     // ── V3-additive `data.*` fields (a V2 card omits them ⇒ all optional). Each carries `.catch` so a
     // malformed real-world value is dropped rather than throwing the strict OUT `.parse` (these ride in via

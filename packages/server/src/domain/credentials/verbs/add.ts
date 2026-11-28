@@ -57,12 +57,11 @@ export function createAdd(ctx: CredentialContext): CredentialsService["add"] {
     const provider = registeredProvider.id;
     const trimmedLabel = params.label?.trim();
     const wanted = trimmedLabel !== undefined && trimmedLabel !== "" ? trimmedLabel : DEFAULT_LABEL;
-    const metadata = params.metadata ?? null;
     const sealed = ctx.box.encrypt(params.key.trim(), aadFor(ownerId, provider));
     const now = ctx.now();
 
     const id = ctx.newCredentialId();
-    const label = await insertInFreeSlot(ctx.db, { id, ownerId, provider, sealed, metadata, now }, wanted);
+    const label = await insertInFreeSlot(ctx.db, { id, ownerId, provider, sealed, now }, wanted);
     await ctx.audit({ actorUserId: ownerId, action: "credential.add", entityType: "credential", entityId: id, metadata: { provider, label } }, now);
     ctx.emitUserEvent(ownerId, { type: "credentialsChanged", credentialId: id });
     return reloadView(ctx, ownerId, id);

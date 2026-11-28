@@ -10,6 +10,7 @@ import { neutralizeMacros } from "@orb/kit/macro";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { pluginMacroName } from "../../../packages/server/src/domain/plugin/substrate/plugin-macros.ts";
 import { appendedBy } from "../iso/non-empty.ts";
+import { makePromptConfig } from "../iso/preset-config.ts";
 import { seedCorpusActors } from "./corpus-actors.ts";
 import { captureCorpusPluginHost } from "./corpus-plugin-host.ts";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_STRUCTURED_REPLIES, CORPUS_TEXT_MODEL, createCorpusProviderExecution } from "./corpus-provider.ts";
@@ -103,6 +104,8 @@ test("native plugin values render once in authored injections without re-expandi
   templates.push(
     await caller.chat.setChatInjection({ chatId, position: "in_chat", role: "user", depth: 0, order: 5, content: "ordered-first: {{incvar::injectionRuns}}" }),
   );
+  const turnPreset = await caller.preset.create({ name: "Injection turns", kind: "custom", config: makePromptConfig({ params: { maxOutputTokens: 64 } }) });
+  await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
   const send = (principal: typeof actors.owner, personaId: typeof library.persona.id): ReturnType<typeof root.services.chat.send> =>
     root.services.chat.send({
       principal,
@@ -110,7 +113,6 @@ test("native plugin values render once in authored injections without re-expandi
       personaId,
       content: "Consume authored native injections.",
       timeZone: UTC_TIME_ZONE,
-      intent: { maxOutputTokens: 64 },
       guided: { action: "response", input: "Prepared steer {{incvar::steerEscape}}" },
     });
   const owned = await appendedBy(bodies, () => send(actors.owner, library.persona.id));
@@ -190,13 +192,14 @@ test("native plugin values render once in authored injections without re-expandi
     opening: "none",
   });
   await other.chat.setChatInjection({ chatId: memberRoom.chat.id, position: "in_chat", role: "system", depth: 0, content: `member-owned: ${MACRO}` });
+  const memberPreset = await other.preset.create({ name: "Member turns", kind: "custom", config: makePromptConfig({ params: { maxOutputTokens: 64 } }) });
+  await other.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: memberPreset.id } });
   const memberOwned = await appendedBy(bodies, () =>
     root.services.chat.send({
       principal: member,
       chatId: memberRoom.chat.id,
       content: "Own funding scope.",
       timeZone: UTC_TIME_ZONE,
-      intent: { maxOutputTokens: 64 },
     }),
   );
   expect(memberOwned.outcome.aborted).toBe(false);

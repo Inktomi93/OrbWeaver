@@ -31,6 +31,7 @@ export function SavedTextField({
   error = null,
   onCommit,
   resetKey = 0,
+  clearedLine,
 }: {
   readonly label: string;
   readonly description: string;
@@ -41,17 +42,26 @@ export function SavedTextField({
   readonly onCommit: (next: string) => void;
   /** Changed when the server refused a write, so the field drops the refused draft and shows the saved value. */
   readonly resetKey?: number | undefined;
+  /** What the field says when it was emptied: the saved value stands, so an empty draft is dropped, not written. */
+  readonly clearedLine: string;
 }): ReactElement {
+  // Counts the drafts dropped for being empty, so the field remounts onto the saved value and says why.
+  const [dropped, setDropped] = useState(0);
+  const [clearedShown, setClearedShown] = useState(false);
   return (
-    <Field description={description} error={error} label={label}>
+    <Field description={description} error={error ?? (clearedShown ? clearedLine : null)} label={label}>
       <Input
         autoComplete="off"
         defaultValue={value}
         disabled={busy}
-        key={`${String(resetKey)}:${value}`}
+        key={`${String(resetKey)}:${String(dropped)}:${value}`}
+        onChange={(): void => setClearedShown(false)}
         onBlur={(event): void => {
           const next = event.target.value.trim();
-          if (next !== "" && next !== value) {
+          if (next === "") {
+            setDropped((count) => count + 1);
+            setClearedShown(true);
+          } else if (next !== value) {
             onCommit(next);
           }
         }}

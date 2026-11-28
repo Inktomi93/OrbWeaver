@@ -1,8 +1,10 @@
 // Provider-backed captures use admitted owner connections; only raw external replies are scripted.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { makePromptConfig } from "../iso/preset-config.ts";
 import { CORPUS_RPG_CARD_NAME, CORPUS_RPG_FOLDED_INPUT, CORPUS_RPG_REBUILT_BEAT } from "./corpus-rpg-wire.ts";
 import { captureRpgRows, captureRpgTurnToolCalls } from "./factories/rows/rpg.ts";
 import { captureRpgSnapshot, seedRpgCheckpointRows, seedRpgGameRows } from "./factories/rows.ts";
@@ -42,7 +44,11 @@ interface SeededCorpusRpgProvider {
 export async function seedCorpusRpgProvider(root: ServerTestHarness, connectionId: UserConnectionId): Promise<SeededCorpusRpgProvider> {
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const preset = await caller.preset.create({ name: "Provider RPG corpus", kind: "custom" });
+  const preset = await caller.preset.create({
+    name: "Provider RPG corpus",
+    kind: "custom",
+    config: makePromptConfig({ params: { maxContextTokens: 32_000, maxOutputTokens: 128 } }),
+  });
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   await caller.connection.setBinding({ task: "chat", connectionId });
   const connection = await root.services.connection.get({ principal, connectionId });
@@ -95,7 +101,6 @@ export async function seedCorpusRpgProvider(root: ServerTestHarness, connectionI
     principal,
     chatId,
     content: CORPUS_RPG_FOLDED_INPUT,
-    intent: { maxContextTokens: 32_000, maxOutputTokens: 128 },
   });
   if (turn.aborted || turn.messages.length === 0) {
     throw new Error("native folded corpus turn produced no completed assistant variant");

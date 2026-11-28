@@ -23,6 +23,7 @@ import {
   characterComparisonSchema,
   characterDossierSchema,
   characterFacetsSchema,
+  characterSummaryViewSchema,
   corpusPointSchema,
   DISCOVERY_GRAPH_MAX_NODES,
   DISCOVERY_LIST_MAX_LIMIT,
@@ -255,6 +256,12 @@ export const discoveryRouter = t.router({
     .output(themeDetailSchema.nullable())
     .input(z.strictObject({ clusterIdx: z.int().nonnegative(), level: z.enum(THEME_LEVELS) }))
     .query(({ ctx, input }) => ctx.services.discovery.themeDetail(ctx.auth.userId, input.clusterIdx, input.level)),
+
+  // characterSummary: the distilled overview, sub-genres, model and time of one owned card (null: foreign or undistilled).
+  characterSummary: authedProcedure
+    .output(characterSummaryViewSchema.nullable())
+    .input(z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character) }))
+    .query(({ ctx, input }) => ctx.services.discovery.characterSummary(ctx.auth.userId, input.characterId)),
 
   // characterDossier: one character's composed dossier (facets + portrait alignment + injected `similar`
   // neighbours). Owner-belted (a foreign/undistilled character → null). Owner = the resolved principal.

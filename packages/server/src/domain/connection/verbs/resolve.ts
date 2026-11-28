@@ -94,6 +94,7 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
     return {
       cache: cache.plan,
       cacheWarnings: cache.warnings,
+      warnings: read.warnings,
       capability: read.capability,
       baseline: read.baseline,
       tasks: read.tasks,

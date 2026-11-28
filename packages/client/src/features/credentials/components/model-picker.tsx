@@ -345,7 +345,7 @@ function usePickerView(args: {
   return { groups: grouped.groups, overflow: grouped.overflow, recentEntries, offeredChips: offered };
 }
 
-/** The status line under the list: what is picked, in words, or the field's error when nothing is. */
+/** The status line under the list: the field's error when the server refused the pick, else what is picked, in words. */
 function PickedLine({
   value,
   models,

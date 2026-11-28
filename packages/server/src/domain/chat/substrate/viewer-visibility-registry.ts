@@ -12,7 +12,7 @@ const resolved = new WeakSet<object>();
  *  `resolveViewerVisibility` calls this: `no-restricted-imports` refuses the import elsewhere through the
  *  `SERVER_IMPORT_HOMES` table in `tooling/src/eslint/security-policy.ts`, and policy `viewer-visibility-registry-importers`
  *  names every importer of this module. */
-export function mintViewerVisibility(answer: Pick<ViewerVisibility, "chatId" | "role" | "historyFloorSeq" | "readsHidden">): ViewerVisibility {
+export function mintViewerVisibility(answer: Pick<ViewerVisibility, "chatId" | "historyFloorSeq" | "readsHidden">): ViewerVisibility {
   const minted = Object.freeze({ ...answer }) as ViewerVisibility;
   resolved.add(minted);
   return minted;

@@ -3,6 +3,7 @@ import type { StartChatResult } from "@orb/contracts/chat";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { AgentSdkSpawn } from "@orb/inference";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { makePromptConfig } from "../iso/preset-config.ts";
 import { expect, test } from "./fixtures.ts";
 import { createSdkProcessSpawner } from "./sdk-process.ts";
 import type { ServerTestHarness } from "./server.ts";
@@ -13,7 +14,7 @@ const INTENT = { maxContextTokens: 4096, maxOutputTokens: 64, compaction: { mode
 async function room(harness: ServerTestHarness): Promise<StartChatResult["chat"]> {
   const caller = await harness.internalCallerFor(harness.ownerId);
   const principal = await harness.principalFor(harness.ownerId);
-  const key = await caller.credentials.add({ provider: "claude-sub", key: "compaction-isolation-physical-token", metadata: { auth: "oauthToken" } });
+  const key = await caller.credentials.add({ provider: "claude-sub", key: "compaction-isolation-physical-token" });
   const connection = await caller.connection.create({
     providerId: "claude-sub",
     credentialId: key.id,
@@ -24,7 +25,7 @@ async function room(harness: ServerTestHarness): Promise<StartChatResult["chat"]
   });
   await harness.app.runtime.resolve({ signal: new AbortController().signal, task: "chat", connectionId: connection.id, principal, cachedFacts: true });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const preset = await caller.preset.create({ name: "Compaction isolation", kind: "custom" });
+  const preset = await caller.preset.create({ name: "Compaction isolation", kind: "custom", config: makePromptConfig({ params: INTENT }) });
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const character = await caller.character.create({
     input: createCharacterSchema.parse({ handle: "compaction-isolation", name: "Compaction isolation", description: "A real isolated compaction speaker." }),
@@ -70,14 +71,13 @@ test("same-ID real roots own their compaction single-flight and join the held ac
   try {
     const firstPrincipal = await first.principalFor(first.ownerId);
     const secondPrincipal = await second.principalFor(second.ownerId);
-    const firstReply = await first.services.chat.send({ principal: firstPrincipal, chatId: firstRoom.id, content: "First isolated reply.", intent: INTENT });
+    const firstReply = await first.services.chat.send({ principal: firstPrincipal, chatId: firstRoom.id, content: "First isolated reply." });
     expect(firstReply.aborted).toBe(false);
     await expect.poll(() => held[0]?.size).toBe(1);
     const ownSecondReply = await first.services.chat.send({
       principal: firstPrincipal,
       chatId: firstRoom.id,
       content: "A second reply while its own marker is held.",
-      intent: INTENT,
     });
     expect(ownSecondReply.aborted).toBe(false);
     expect(held[0]?.size).toBe(1);
@@ -85,7 +85,6 @@ test("same-ID real roots own their compaction single-flight and join the held ac
       principal: secondPrincipal,
       chatId: secondRoom.id,
       content: "Independent sibling reply.",
-      intent: INTENT,
     });
     expect(siblingReply.aborted).toBe(false);
     await expect.poll(() => held[1]?.size).toBe(1);

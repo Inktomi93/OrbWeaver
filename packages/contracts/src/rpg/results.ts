@@ -1,15 +1,8 @@
 // @orb/contracts/rpg/results — service-built outcomes exposed by the RPG transport.
 
-import type { RpgGameId } from "@orb/kit/ids";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { RpgPopulatePart } from "./extraction.ts";
 import { RPG_POPULATE_PARTS } from "./extraction.ts";
-
-/** `createGame`'s result — the birth summary: the new game's id. The read-only verdict is the tracker view's. */
-export interface CreateGameResult {
-  readonly gameId: RpgGameId;
-}
 
 /** THE HAND-DOOR VERDICT — the ERRORS-AS-DATA channel the input contract promises ("a bad path is
  *  errors-as-data, never a wire reject", `contracts/rpg/inputs.ts`). ONE shape for the three hand doors that
@@ -71,9 +64,6 @@ export interface RollDiceResult {
 }
 
 const handDoorRefusalSchema = z.strictObject({ ok: z.literal(false), reason: z.string() });
-export const createGameResultSchema = z.strictObject({
-  gameId: typeIdSchema(ID_PREFIX.rpgGame),
-}) satisfies z.ZodType<CreateGameResult>;
 export const handDoorResultSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true) }),
   handDoorRefusalSchema,

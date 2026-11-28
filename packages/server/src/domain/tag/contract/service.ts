@@ -36,7 +36,6 @@ import type {
   SetTagOrderParams,
   UpdateTagParams,
 } from "./params.ts";
-import type { PruneUnusedResult } from "./results.ts";
 
 /** The DI bundle the tag verbs close over; row births use the injected product clock. */
 export interface TagContext {
@@ -73,7 +72,7 @@ export interface TagService {
    *  queue. `characterId` narrows to one editor's suggestions; absent = the whole pending inbox. Read-only:
    *  Accept = `attachTag(status:'accepted')`, Reject = `detachTag`. */
   readonly listPendingSuggestions: (params: ListPendingSuggestionsParams) => Promise<TagSuggestionView[]>;
-  readonly pruneUnusedTags: (params: PruneUnusedTagsParams) => Promise<PruneUnusedResult>;
+  readonly pruneUnusedTags: (params: PruneUnusedTagsParams) => Promise<void>;
   readonly setTagOrder: (params: SetTagOrderParams) => Promise<void>;
   readonly attachTag: (params: AttachTagParams) => Promise<void>;
   readonly detachTag: (params: DetachTagParams) => Promise<void>;

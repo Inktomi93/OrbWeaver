@@ -1639,7 +1639,6 @@ function resolveContextFitPreview(env: {
     ceilingEstimated: env.ceilingEstimated,
     reserveOutputTokens: env.budget.reserveOutputTokens,
     limit: contextLimitOf(env.budget),
-    droppedCount: fitted.droppedCount,
   };
   if (!hasSummary) {
     return { ...common, boundaryMessageId: fitted.earliestKeptMessageId, compactSummary: null };

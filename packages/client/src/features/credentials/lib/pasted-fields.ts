@@ -4,6 +4,18 @@
 
 import { parseJsonText } from "@orb/kit/json";
 
+/** `Name: value` lines read as the headers they name; a line with no colon, or no name, says nothing. */
+export function parseHeaders(raw: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of raw.split(LINE_BREAK)) {
+    const at = line.indexOf(":");
+    if (at > 0) {
+      out[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+    }
+  }
+  return out;
+}
+
 /** A parse of pasted text: the value it reads as, or why it reads as nothing. */
 // the reader's own result, read only beside it in this feature's lib.
 export type PastedParse<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };

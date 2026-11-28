@@ -1,0 +1,67 @@
+// @subject packages/server/src/domain/imagery/verbs/edit-image.ts
+// @subject packages/server/src/transport/trpc/routers/imagery.ts
+// An image edit carries the owned pictures it is told to keep the look of: each reference is read through the owner
+// gate and reaches the model's edit route beside the source, a picture another account owns refuses the edit before
+// any request leaves, and the wire refuses more references than the edit wires send.
+import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { expect, test } from "@orb/testkit/node";
+import { CORPUS_PROVIDER_ENDPOINT, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
+
+const EDIT_MODEL = "edit-turbo";
+const PNG = "image/png";
+
+/** A service that answers every edit with `answer` and records one entry per file the edit POST carried. */
+function editService(posts: number[][], answer: Uint8Array): typeof fetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "GET") {
+      return Response.json({ object: "list", data: [{ id: EDIT_MODEL, object: "model" }] });
+    }
+    // A file part names its filename in its header; the byte counts are not under test here.
+    posts.push([...(await request.text()).matchAll(/; filename="[^"]*"/gu)].map(() => 1));
+    return Response.json({ created: 1, data: [{ ["b64_json"]: Buffer.from(answer).toString("base64") }] });
+  };
+}
+
+test("an edit sends each owned reference beside its source, a reference another account owns refuses it before a request leaves, and the wire caps the count", async ({
+  ids,
+}) => {
+  const posts: number[][] = [];
+  await using root = await createServerHarness({ providerFetch: editService(posts, makeAssetBytes(ids.typeId(ID_PREFIX.asset))) });
+  const principal = await root.principalFor(root.ownerId);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: EDIT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: { imageEdit: true, context: { window: 32_000 }, output: { modalities: ["image"] } },
+      features: { images: "images-api", detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: "generateImage", connectionId: connection.id });
+  const store = async (owner: typeof principal): Promise<{ readonly assetId: Awaited<ReturnType<typeof root.services.assets.store>>["assetId"] }> =>
+    await root.services.assets.store({ principal: owner, bytes: makeAssetBytes(ids.typeId(ID_PREFIX.asset)), kind: "gallery", mime: PNG });
+  const source = await store(principal);
+  const reference = await store(principal);
+  const stranger = await root.principalFor((await root.actor()).id);
+  const foreign = await store(stranger);
+  const instruction = "Keep her look, in the rain.";
+
+  expect((await caller.imagery.editImage({ sourceAssetId: source.assetId, instruction })).images).toHaveLength(1);
+  expect((await caller.imagery.editImage({ sourceAssetId: source.assetId, instruction, referenceAssetIds: [reference.assetId] })).images).toHaveLength(1);
+  expect(posts.map((files) => files.length)).toEqual([1, 2]);
+
+  await expect(caller.imagery.editImage({ sourceAssetId: source.assetId, instruction, referenceAssetIds: [foreign.assetId] })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  const tooMany = Array.from({ length: IMAGE_EDIT_REFERENCES_MAX + 1 }, () => reference.assetId);
+  await expect(caller.imagery.editImage({ sourceAssetId: source.assetId, instruction, referenceAssetIds: tooMany })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+  });
+  expect(posts).toHaveLength(2);
+});

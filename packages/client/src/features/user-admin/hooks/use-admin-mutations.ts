@@ -59,7 +59,7 @@ export const useRevokeSession = createEntityMutation<inferInput<Trpc["admin"]["r
 });
 
 /** Revoke EVERY live session for a user (the kick-all sweep). */
-export const useRevokeUserSessions = createEntityMutation<inferInput<Trpc["admin"]["revokeUserSessions"]>, unknown>({
+export const useRevokeUserSessions = createEntityMutation<inferInput<Trpc["admin"]["revokeUserSessions"]>, inferOutput<Trpc["admin"]["revokeUserSessions"]>>({
   options: (trpc) => trpc.admin.revokeUserSessions.mutationOptions(),
   invalidates: (trpc) => [trpc.admin.listSessions.pathFilter()],
   errorToast: "Couldn't revoke the sessions.",

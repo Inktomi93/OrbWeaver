@@ -24,7 +24,12 @@ export function providerLogger(log: InferenceLog, wire: string, providerId: Prov
     emit,
     cache: (entry) => emit("info", PROVIDER_CACHE_EVENT, { ...entry }),
     sampling: (entry) =>
-      emit("debug", PROVIDER_SAMPLING_EVENT, { turnId: entry.turnId, requested: entry.requested, applied: entry.applied, dropped: [...entry.dropped] }),
+      emit("debug", PROVIDER_SAMPLING_EVENT, {
+        turnId: entry.turnId,
+        requested: entry.requested,
+        applied: entry.applied,
+        dropped: entry.dropped.map(({ knob, reason }) => ({ knob, reason })),
+      }),
     capability: (entry) =>
       emit("debug", PROVIDER_CAPABILITY_EVENT, {
         turnId: entry.turnId,
@@ -33,7 +38,7 @@ export function providerLogger(log: InferenceLog, wire: string, providerId: Prov
         requestedModel: entry.requestedModel,
         ...(entry.servedModel !== undefined ? { servedModel: entry.servedModel } : {}),
         turns: entry.turns,
-        droppedWarnings: [...entry.droppedWarnings],
+        droppedWarnings: entry.droppedWarnings.map(({ code, message }) => ({ code, message })),
       }),
     summarizeItem: (entry) =>
       // The event name carries the task so a grep filters cleanly: `provider.summarize-item` vs `provider.structured-item`.

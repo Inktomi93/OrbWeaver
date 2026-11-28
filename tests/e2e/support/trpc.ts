@@ -9,11 +9,11 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
 import type {
   ActorRefInput,
-  CompactionIntent,
   DistributiveOmit,
   GroupConfigInput,
   GuidedSteerInput,
   NewConnection,
+  PresetParams,
   ProcedureAt,
   RpgConfigPatch,
   TrpcInput,
@@ -61,7 +61,7 @@ const DEBUG_TOKEN = DEV_TARGET_ALLOWED ? (process.env[DEBUG_TOKEN_ENV] ?? E2E_DE
 
 const debugHeaders = (): Record<string, string> => ({ "x-debug-token": DEBUG_TOKEN });
 
-export type { ActorRefInput, CompactionIntent, GroupConfigInput, GuidedSteerInput, NewConnection, TrackerDefInput, TrpcInput } from "@orb/testkit/browser/spec";
+export type { ActorRefInput, GroupConfigInput, GuidedSteerInput, NewConnection, PresetParams, TrackerDefInput, TrpcInput } from "@orb/testkit/browser/spec";
 
 /** The first batch entry's `result.data`, or `undefined` when that entry carries an error or no result. tRPC
  *  publishes no schema for the envelope, so it stays raw and only the envelope's own fields are read. */
@@ -149,20 +149,11 @@ export async function startChat(characterIds: readonly CharacterId[]): Promise<C
   return started.chat.id;
 }
 
-/** Drive one real turn on a chat via the API. `maxContextTokens` (optional) rides the per-send `intent`,
- *  which OVERRIDES the preset's params in the fold (chat/engine/pipeline.ts foldGenerationParams) — so a
- *  small ceiling forces the history-budget fit-pass to drop older turns WITHOUT mutating any shared preset
- *  (nothing to restore). `compaction` (optional) rides the same per-send intent (the managed-compaction spec's
- *  `mode:"managed"` + a low threshold). Resolves after the turn commits (the mutation awaits the generated reply). */
-export async function sendTurn(chatId: ChatId, content: string, maxContextTokens?: number, compaction?: CompactionIntent): Promise<void> {
-  const intent: Record<string, unknown> = {};
-  if (maxContextTokens !== undefined) {
-    intent["maxContextTokens"] = maxContextTokens;
-  }
-  if (compaction !== undefined) {
-    intent["compaction"] = compaction;
-  }
-  await trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content, ...(Object.keys(intent).length === 0 ? {} : { intent }) });
+/** Drive one real turn on a chat via the API, under the user's active preset. A spec that needs a turn's
+ *  knobs (a small context ceiling, a compaction mode) sets them with {@link activateTurnPreset} around the
+ *  call. Resolves after the turn commits (the mutation awaits the generated reply). */
+export async function sendTurn(chatId: ChatId, content: string): Promise<void> {
+  await trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content });
 }
 
 /** The character catalog (globalSetup guarantees ≥1). */
@@ -367,11 +358,25 @@ export function removePreset(id: TrpcInput<"preset.remove">["id"]): Promise<unkn
   return trpc.preset.remove.mutate({ id });
 }
 
-/** Set a preset's `params.maxContextTokens`. `preset.update` takes the FULL config (a `patch` key is silently
- *  stripped), so this reads the config, merges the one knob and writes the whole thing back. */
-export async function setPresetMaxContextTokens(id: TrpcInput<"preset.get">["id"], maxContextTokens: number): Promise<void> {
+/** Merge `params` into a preset's `params`. `preset.update` takes the FULL config (a `patch` key is silently
+ *  stripped), so this reads the config, merges the knobs and writes the whole thing back. */
+export async function setPresetParams(id: TrpcInput<"preset.get">["id"], params: PresetParams): Promise<void> {
   const preset = await trpc.preset.get.query({ id });
-  await updatePresetConfig(id, { ...preset.config, params: { ...preset.config.params, maxContextTokens } });
+  await updatePresetConfig(id, { ...preset.config, params: { ...preset.config.params, ...params } });
+}
+
+/** Make a throwaway preset carrying `params` the user's default, so every turn sent meanwhile runs under those
+ *  knobs. The returned restore re-points the prior default (null = the system default) and removes the preset;
+ *  call it in a finally. */
+export async function activateTurnPreset(name: string, params: PresetParams): Promise<() => Promise<void>> {
+  const priorDefaultPresetId = (await getUserSettings()).config.seeds.defaultPresetId;
+  const preset = await createPreset(name);
+  await setPresetParams(preset.id, params);
+  await updateSettingsSection("seeds", { defaultPresetId: preset.id });
+  return async () => {
+    await updateSettingsSection("seeds", { defaultPresetId: priorDefaultPresetId ?? null });
+    await removePreset(preset.id);
+  };
 }
 
 // ── GROUP-CHAT support (group-chat.spec.ts · live-group-modes.spec.ts · multi-tab-room-sync.spec.ts).
@@ -434,28 +439,26 @@ export function deleteChat(chatId: ChatId): Promise<unknown> {
   return trpc.chat.delete.mutate({ chatId });
 }
 
-/** The per-send output ceiling every `@live` group turn rides. Small on purpose: the group specs assert WHO
- *  speaks and HOW MANY messages land, never prose — so each turn buys the cheapest tokens that still
- *  produce a committed row. */
-const GROUP_TURN_MAX_OUTPUT_TOKENS = 32;
+/** The output ceiling every `@live` group turn runs under (the spec activates a preset carrying it). Small on
+ *  purpose: the group specs assert WHO speaks and HOW MANY messages land, never prose — so each turn buys the
+ *  cheapest tokens that still produce a committed row. */
+export const GROUP_TURN_MAX_OUTPUT_TOKENS = 32;
 
-/** Drive one real turn with a small `maxOutputTokens` ceiling riding the per-send `intent` (which overrides
- *  the preset's params in the fold). Distinct from `sendTurn` (the context-ceiling harness) so neither
- *  spec's knob leaks into the other. Resolves after the WHOLE round commits — including every extra speaker
+/** Drive one real turn of a group room. Resolves after the WHOLE round commits — including every extra speaker
  *  a multi-speaker round drove and any auto-mode chain. */
 export function sendGroupTurn(chatId: ChatId, content: string): Promise<unknown> {
-  return trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content, intent: { maxOutputTokens: GROUP_TURN_MAX_OUTPUT_TOKENS } });
+  return trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content });
 }
 
 /** Host-summon one present character to speak next (`chat.forceCharacterTurn`) — the hard override that
  *  bypasses the policy entirely (and still reaches a MUTED seat: mute is passive arbitration exclusion). */
 export function forceCharacterTurn(chatId: ChatId, characterId: CharacterId): Promise<unknown> {
-  return trpc.chat.forceCharacterTurn.mutate({ chatId, timeZone: UTC_TIME_ZONE, characterId, intent: { maxOutputTokens: GROUP_TURN_MAX_OUTPUT_TOKENS } });
+  return trpc.chat.forceCharacterTurn.mutate({ chatId, timeZone: UTC_TIME_ZONE, characterId });
 }
 
 /** Regenerate ONE message slot (`chat.swipe`) — the per-speaker "individually swipeable" prover. */
 export function swipeMessage(chatId: ChatId, messageId: MessageId): Promise<unknown> {
-  return trpc.chat.swipe.mutate({ chatId, timeZone: UTC_TIME_ZONE, messageId, intent: { maxOutputTokens: GROUP_TURN_MAX_OUTPUT_TOKENS } });
+  return trpc.chat.swipe.mutate({ chatId, timeZone: UTC_TIME_ZONE, messageId });
 }
 
 /** How many variants one message slot carries (`chat.listMessageVariants`) — a swiped slot grows, its
@@ -540,9 +543,8 @@ export async function tailAssistant(chatId: ChatId): Promise<CanonMessage | unde
 /** Birth a LITE freeform rpg game on an existing chat (`rpg.createGame`, host-gated — single-user is the host).
  *  Writes the `chats.metadata.rpg` pointer that flips the client's CP-4 takeover on. Freeform ⇒ the snapshot
  *  starts empty (no born row) and the first state-changing turn writes the first snapshot. */
-export async function createLiteGame(chatId: ChatId): Promise<string> {
-  const created = await trpc.rpg.createGame.mutate({ chatId, mode: "lite" });
-  return created.gameId;
+export async function createLiteGame(chatId: ChatId): Promise<void> {
+  await trpc.rpg.createGame.mutate({ chatId, mode: "lite" });
 }
 
 /** Read a game's persisted tracker view (`rpg.getTrackerView`, member-gated — single-user is a member/host).
@@ -701,7 +703,6 @@ export function sendGameSteerTurn(chatId: ChatId, kind: NonNullable<NonNullable<
     chatId,
     timeZone: UTC_TIME_ZONE,
     content: "Continue.",
-    intent: { maxOutputTokens: 24 },
     guided: { action: "response", gameSteer: kind },
   });
 }

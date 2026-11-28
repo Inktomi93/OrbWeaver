@@ -14,7 +14,7 @@ const PUBLISHED_AT = "published_at";
 const RELEASE_BODY = JSON.stringify({ [TAG_NAME]: "v1.2.3", [PUBLISHED_AT]: null });
 
 function response(body: string, status = 200): FetchResult {
-  return { status, contentType: "application/json", headers: new Headers(), bytes: async () => new TextEncoder().encode(body), dispose: vi.fn() };
+  return { status, headers: new Headers(), bytes: async () => new TextEncoder().encode(body), dispose: vi.fn() };
 }
 
 test("manual requests pin each channel URL, exact redirect-safe host, GET, content type, deadline and byte cap", async () => {

@@ -53,8 +53,9 @@ async function createGameSubject(root: ServerTestHarness): Promise<{
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const { chat } = await caller.chat.startChat({ characterIds: [], opening: "none" });
-  const game = await seedRpgGame(root, { principal, chatId: chat.id, mode: "lite" });
-  return { principal, chatId: chat.id, gameId: game.gameId };
+  await seedRpgGame(root, { principal, chatId: chat.id, mode: "lite" });
+  const game = await root.services.rpg.getGame({ principal, chatId: chat.id });
+  return { principal, chatId: chat.id, gameId: game.id };
 }
 
 test("one plugin service serializes consent across installed rows and publishes the final committed count", async () => {

@@ -161,9 +161,8 @@ interface RunTurnPipelineArgs {
   readonly assembleContext: AssembleContext;
   readonly canon: readonly MessageView[];
   readonly connection: Resolved<"chat">;
-  readonly intent: UserIntent;
   /** The host's `UserSettings.chat.customStoppingStrings`, folded into the request's stop set
-   *  (Set-deduped after the intent's own stops). Absent/empty ⇒ the request `intent` is untouched. */
+   *  (Set-deduped after the preset's own stops). Absent/empty ⇒ the preset's params are untouched. */
   readonly extraStopSequences?: readonly string[] | undefined;
   readonly kind: TurnKind;
   readonly chatId: ChatId;
@@ -671,36 +670,15 @@ function receiveStopped(loop: RecurseLoopTotals, args: RunTurnPipelineArgs, ctx:
   return holdsReplyProse(loop.content) ? applyReceiveTransforms(streamed, args, ctx) : streamed;
 }
 
-/** Field-wise merge of the two `advanced` escape-hatch blocks — the per-turn override wins per sub-field;
- *  undefined when neither side sets it (so an untouched intent stays byte-identical). */
-function foldAdvanced(base: UserIntent["advanced"], override: UserIntent["advanced"]): UserIntent["advanced"] {
-  if (base === undefined) {
-    return override;
-  }
-  if (override === undefined) {
+/** Folds the EFFECTIVE generation params at the ONE seam — the value `resolveSampling` and the
+ *  fit-budget read: the preset's `params`, with the host's custom stops joined onto its stop set, Set-deduped.
+ *  With no custom stops the preset's params are returned BY REFERENCE. */
+function foldGenerationParams(base: UserIntent, extras: readonly string[] | undefined): UserIntent {
+  const extraStops = extras ?? [];
+  if (extraStops.length === 0) {
     return base;
   }
-  return { ...base, ...override };
-}
-
-/** Folds the EFFECTIVE generation params at the ONE seam — the value `resolveSampling` and the
- *  fit-budget read: the preset's `params` is the BASE, the per-turn `UserIntent` OVERRIDES field-wise, and
- *  the stop set is the UNION of preset stop + per-turn stop + the host's custom stops, Set-deduped.
- *  When the preset carries no params AND there are no custom stops, the per-turn intent is returned BY
- *  REFERENCE — byte-identical to a chat on the DEFAULT preset (whose `params` is `{}`). */
-function foldGenerationParams(base: UserIntent, override: UserIntent, extras: readonly string[] | undefined): UserIntent {
-  const extraStops = extras ?? [];
-  if (Object.keys(base).length === 0 && extraStops.length === 0) {
-    return override;
-  }
-  const stops = [...(base.stop ?? []), ...(override.stop ?? []), ...extraStops];
-  const advanced = foldAdvanced(base.advanced, override.advanced);
-  return {
-    ...base,
-    ...override,
-    ...(advanced !== undefined ? { advanced } : {}),
-    ...(stops.length > 0 ? { stop: [...new Set(stops)] } : {}),
-  };
+  return { ...base, stop: [...new Set([...(base.stop ?? []), ...extraStops])] };
 }
 
 /** The DRY sequence breakers as the literal strings the server compares, rendered against the speaking turn's macro
@@ -823,10 +801,9 @@ function speakerContexts(args: RunTurnPipelineArgs): {
 export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnPipelineResult> {
   const { layout, voice: ctx, cue } = speakerContexts(input);
 
-  // FOLD — the effective generation params: the preset's `params` is the BASE, the per-turn
-  // `UserIntent` overrides field-wise, and the host's custom stops join the merged stop set. This is
-  // the ONE value SHAPE (roleHandling), FIT (budget), and REQUEST (wire intent) read — never `ctx.promptConfig.params`
-  // or `args.intent` directly, so a preset's sampling/stop settings actually reach the wire.
+  // FOLD — the effective generation params: the preset's `params`, and the host's custom stops joined onto its
+  // stop set. This is the ONE value SHAPE (roleHandling), FIT (budget), and REQUEST (wire intent) read — never
+  // `ctx.promptConfig.params` directly, so a preset's sampling/stop settings actually reach the wire.
   // MATERIALIZE the effective output length ONCE (the single source of truth): both FIT (fitBudget's
   // reserve) and the runner's wire `max_tokens` read `effectiveIntent.maxOutputTokens` from here — pinning
   // the reserve to exactly what the runner generates. Unset ⇒ the shared response-length default (NOT the
@@ -834,11 +811,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // STATED: a value whose control this model does not take is removed here, before any reader (D68), so the seed,
   // the request and the reply row's recorded params never carry it.
   const effectiveIntent = materializeMaxOutput(
-    withLiteralBreakers(
-      statedIntent(foldGenerationParams(ctx.promptConfig.params, input.intent, input.extraStopSequences), generationOf(input.connection)),
-      ctx,
-      input,
-    ),
+    withLiteralBreakers(statedIntent(foldGenerationParams(ctx.promptConfig.params, input.extraStopSequences), generationOf(input.connection)), ctx, input),
   );
   // The window this turn sends and fits, ONE value: on a route whose request sets it (Ollama's native `num_ctx`), the
   // effective Max context; every read of `args.connection` below, the request included, sees it.
@@ -957,7 +930,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
         multiHuman: ctx.multiHuman === true,
         groupNudge: cue,
         cueReplay,
-        // roleHandling is the preset's user-intent knob (per-turn override wins via the fold); SHAPE clamps it
+        // roleHandling is the preset's user-intent knob; SHAPE clamps it
         // against the floor `turnsLevelFor` hands back, which is the model's own only where a tier STATED it.
         assistantPrefill: prefillHonored,
         // The two system-row facts SHAPE's delivery rule reads (`assembly/shape` deliverSystemRows): a run that ends

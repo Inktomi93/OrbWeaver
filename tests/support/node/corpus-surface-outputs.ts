@@ -150,17 +150,17 @@ export async function seedCorpusSurfaceOutputs(root: ServerTestHarness, wire: Re
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     mime: "image/png",
   });
-  const firstPage = await caller.assets.listOwned({ kind: "background", limit: 1 });
+  const firstPage = await caller.assets.listOwned({ kinds: ["background"], limit: 1 });
   const tail = firstPage[0];
   if (tail === undefined) {
     throw new Error("native background capture has no owned asset page");
   }
-  const secondPage = await caller.assets.listOwned({ kind: "background", limit: 1, cursor: { uploadedAt: tail.uploadedAt, assetId: tail.assetId } });
+  const secondPage = await caller.assets.listOwned({ kinds: ["background"], limit: 1, cursor: { uploadedAt: tail.uploadedAt, assetId: tail.assetId } });
   const last = secondPage[0];
   if (last === undefined) {
     throw new Error("native background capture lost the materialized image");
   }
-  const exhaustedPage = await caller.assets.listOwned({ kind: "background", limit: 1, cursor: { uploadedAt: last.uploadedAt, assetId: last.assetId } });
+  const exhaustedPage = await caller.assets.listOwned({ kinds: ["background"], limit: 1, cursor: { uploadedAt: last.uploadedAt, assetId: last.assetId } });
   const firstGallery = await caller.assets.addToGallery({ assetId: background.assetId, subjectCharacterId: first.id });
   root.clock.advance(1);
   const secondGallery = await caller.assets.addToGallery({ assetId: stored.assetId, subjectCharacterId: first.id });
@@ -207,8 +207,8 @@ export async function seedCorpusSurfaceOutputs(root: ServerTestHarness, wire: Re
       continued,
       exhausted,
       repeated: repeatedGallery,
-      candidates: await caller.assets.listOwned({ kind: "background", limit: 10, galleryCandidatesFor: first.id }),
-      foreignOwned: await other.assets.listOwned({ kind: "background", limit: 10 }),
+      candidates: await caller.assets.listOwned({ kinds: ["background"], limit: 10, galleryCandidatesFor: first.id }),
+      foreignOwned: await other.assets.listOwned({ kinds: ["background"], limit: 10 }),
       foreignGallery: await other.assets.listGallery(galleryInput),
     },
   };

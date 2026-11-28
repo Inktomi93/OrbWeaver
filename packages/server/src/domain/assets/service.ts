@@ -8,6 +8,7 @@ import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AssetsContext, AssetsService } from "./contract/service.ts";
 import { createAddToGallery } from "./verbs/add-to-gallery.ts";
+import { createAdoptAsBackground } from "./verbs/adopt-as-background.ts";
 import { createAssetCasRefById } from "./verbs/asset-cas-ref-by-id.ts";
 import { createBackfillAvatars } from "./verbs/backfill-avatars.ts";
 import { createCollectGarbage } from "./verbs/collect-garbage.ts";
@@ -38,6 +39,7 @@ export function createAssetsService(input: DbAssemblyInput<AssetsContext>): Asse
     assetCasRefById: createAssetCasRefById(ctx),
     listImageAssetIds: createListImageAssetIds(ctx),
     listOwned: createListOwned(ctx),
+    adoptAsBackground: createAdoptAsBackground(ctx),
     addToGallery: createAddToGallery(ctx),
     removeFromGallery: createRemoveFromGallery(ctx),
     listGallery: createListGallery(ctx),

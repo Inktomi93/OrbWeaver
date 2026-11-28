@@ -6,6 +6,7 @@
 
 import type { CharacterCardV3 } from "@orb/contracts/character";
 import { CHARACTER_HANDLE_WIRE_KEY, characterCardV3Schema } from "@orb/contracts/character";
+import { importNoteLine } from "@orb/contracts/import";
 import { exportCharacterPath } from "@orb/contracts/portability";
 import type { CharacterId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
@@ -37,6 +38,11 @@ function cardFile(malformed: boolean): string {
 
 const MALFORMED_FIELDS = ["data.personality", "data.alternate_greetings", "data.character_book.entries[0].insertion_order"];
 
+/** Whether a note line leads with `field`, in the format the import writes every note in. */
+function namesField(note: string, field: string): boolean {
+  return note.startsWith(importNoteLine({ field, reason: "" }));
+}
+
 test("a card's malformed fields drop to their defaults and are named, and the rest of the card lands", async () => {
   await using root = await harness();
   const caller = await root.internalCallerFor(root.ownerId);
@@ -54,7 +60,7 @@ test("a card's malformed fields drop to their defaults and are named, and the re
   const entries = await caller.worldInfo.listEntries({ bookId: present(book).id });
   expect(entries.map(({ content, priority }) => ({ content, priority }))).toEqual([{ content: "The lantern burns blue.", priority: 0 }]);
   const notes = imported.notes ?? [];
-  expect(MALFORMED_FIELDS.filter((field) => !notes.some((note) => note.includes(`\`${field}\``)))).toEqual([]);
+  expect(MALFORMED_FIELDS.filter((field) => !notes.some((note) => namesField(note, field)))).toEqual([]);
 
   // The control: the same card well formed carries no note, so the names above are verdicts on the malformed fields.
   const clean = await importThroughDialog(root, "lantern-clean.json", cardFile(false));
@@ -112,4 +118,44 @@ test("a card carrying the handle of a character whose book entry spelled its nam
   // A different card under the same carried handle: the lookup exports the held character to compare, so it must export.
   const second = present((await importThroughDialog(root, "lantern-b.json", entryCard({}, "Trims the wick."))).imported[0]);
   expect({ created: second.created, distinct: second.characterId !== first.characterId }).toEqual({ created: true, distinct: true });
+});
+
+// A V2 card keeps its tags at its root as well as in its data block. `dataTags` is what the block spells, `rootTags` the root.
+function taggedCard(dataTags: unknown, rootTags: unknown): string {
+  return JSON.stringify({
+    spec: "chara_card_v2",
+    ["spec_version"]: "2.0",
+    tags: rootTags,
+    data: { name: "Lantern Keeper", description: "Keeps the harbor light.", ["first_mes"]: "The lamp is lit.", tags: dataTags },
+  });
+}
+
+const TAGS_FIELD = "data.tags";
+
+interface TagsCase {
+  readonly label: string;
+  readonly dataTags: unknown;
+  readonly rootTags: unknown;
+  readonly landed: string[];
+  /** How many notes name the data block's tags: one for each thing the read did to them. */
+  readonly notes: number;
+}
+
+// The two fallbacks name the data block's tags once or twice: a block that holds none says the root's stood in, and a
+// block that spelled them wrong is named too. The two controls read the block's own tags, or none, and say nothing.
+const TAGS_CASES: readonly TagsCase[] = [
+  { label: "a data block with no tags takes the root's and says so", dataTags: [], rootTags: ["harbor", "keeper"], landed: ["harbor", "keeper"], notes: 1 },
+  { label: "a data block whose tags are spelled wrong takes the root's, naming both", dataTags: "harbor", rootTags: ["keeper"], landed: ["keeper"], notes: 2 },
+  { label: "a data block with tags keeps them and the root's stay unread", dataTags: ["harbor"], rootTags: ["keeper"], landed: ["harbor"], notes: 0 },
+  { label: "a data block with no tags and a root with none lands none", dataTags: [], rootTags: [], landed: [], notes: 0 },
+];
+
+test.for(TAGS_CASES)("$label", async ({ dataTags, rootTags, landed, notes }) => {
+  await using root = await harness();
+  const caller = await root.internalCallerFor(root.ownerId);
+
+  const imported = present((await importThroughDialog(root, "lantern.json", taggedCard(dataTags, rootTags))).imported[0]);
+
+  expect((await caller.character.get({ characterId: imported.characterId })).tags.map(({ name }) => name).toSorted()).toEqual(landed);
+  expect((imported.notes ?? []).filter((note) => namesField(note, TAGS_FIELD))).toHaveLength(notes);
 });

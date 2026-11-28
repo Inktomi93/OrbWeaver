@@ -5,7 +5,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import { CLAUDE_CONFIG_DIR_ENV } from "@orb/contracts/preset";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
-import { createSeededIds } from "@orb/testkit/iso";
+import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ChatRoot, ChatRootOptions, CompactionMarker, TranscriptLine } from "@orb/testkit/node/composed";
 import {
@@ -154,6 +154,8 @@ export async function sdkEngineRoom(
       }
     }
   };
+  // The room preset's own params, read once before a turn writes its knobs over them.
+  let presetParams: UserIntent | undefined;
   construction.defer(release);
   const lifetime = construction.move();
   return {
@@ -165,7 +167,15 @@ export async function sdkEngineRoom(
       policy = policySchema.parse({ ...policy, ...patch });
     },
     release,
-    turn: async (intent = {}) => await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent }),
+    turn: async (params): ReturnType<ChatRoot["root"]["services"]["chat"]["generate"]> => {
+      if (params !== undefined) {
+        const id = present((await h.caller.settings.getUserSettings()).config.seeds.defaultPresetId);
+        const preset = await h.caller.preset.get({ id });
+        presetParams ??= preset.config.params;
+        await h.caller.preset.update({ id, config: { ...preset.config, params: { ...presetParams, ...params } } });
+      }
+      return await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
+    },
     marker: async (host = h.owner) => await readCompactionMarker(h.root, host, h.chatId),
     seqOfRow: async (row) => (await readRoomCanon(h.root, h.owner, h.chatId))[row - 1]?.seq,
     warnings: async () =>

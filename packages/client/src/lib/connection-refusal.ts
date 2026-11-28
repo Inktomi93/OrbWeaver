@@ -22,8 +22,15 @@ function fieldRefusal(target: ConnectionRefusalTarget, reason: string, step?: st
   return { target, reason, copy: step === undefined ? `${reason}.` : `${reason}. ${step}` };
 }
 
-/** A refused connection create or update, or `null` for any other failure. */
-export function connectionFieldRefusalOf(error: unknown): ConnectionFieldRefusal | null {
+/** What a surface knows about the connection it wrote that the refusal code does not say. */
+interface ConnectionRefusalContext {
+  /** Whether the provider is the user's own server, which needs a Server URL, rather than a hosted one, which takes none. */
+  readonly ownServer: boolean;
+}
+
+/** A refused connection create or update, or `null` for any other failure. With the provider's kind known, a refused
+ *  Server URL names the one case that applies. */
+export function connectionFieldRefusalOf(error: unknown, context?: ConnectionRefusalContext): ConnectionFieldRefusal | null {
   const reason = trpcErrorReason(error);
   if (reason === CONNECTION_OP_CODES.notFound) {
     return fieldRefusal("connection", "That connection is gone", "Pick another one from Connections");
@@ -38,7 +45,12 @@ export function connectionFieldRefusalOf(error: unknown): ConnectionFieldRefusal
     return fieldRefusal("api", "This provider doesn't speak that protocol", "Pick one from its list, or leave it on Auto");
   }
   if (reason === CONNECTION_OP_CODES.baseUrlShape) {
-    return fieldRefusal("baseUrl", "The Server URL doesn't fit this provider. A hosted provider takes none, and your own server needs one");
+    if (context === undefined) {
+      return fieldRefusal("baseUrl", "The Server URL doesn't fit this provider. A hosted provider takes none, and your own server needs one");
+    }
+    return context.ownServer
+      ? fieldRefusal("baseUrl", "Your own server needs a Server URL", "Type the address it listens on")
+      : fieldRefusal("baseUrl", "A hosted provider takes no Server URL", "Leave it empty");
   }
   if (reason === CONNECTION_OP_CODES.modelNotInCatalog) {
     return fieldRefusal("model", "This provider doesn't run that model", "Pick one from its list");
@@ -57,6 +69,11 @@ export function connectionFieldRefusalOf(error: unknown): ConnectionFieldRefusal
 
 /** What the editor calls each field it restores, in the sentence that says the saved value was kept. */
 const RESTORED_FIELD_NAMES = { label: "name", baseUrl: "Server URL", model: "model" } as const satisfies Partial<Record<ConnectionRefusalTarget, string>>;
+
+/** What the editor says when a required field was emptied: nothing was written, and the saved value stands. */
+export function clearedFieldLine(target: Extract<ConnectionRefusalTarget, keyof typeof RESTORED_FIELD_NAMES>): string {
+  return `A connection needs a ${RESTORED_FIELD_NAMES[target]}. Kept the saved ${RESTORED_FIELD_NAMES[target]}.`;
+}
 
 const EDITOR_PLACED_TARGETS = ["label", "baseUrl", "model"] as const satisfies readonly ConnectionRefusalTarget[];
 

@@ -1,10 +1,12 @@
 // Native paid, signed/tool generations precede actual game-policy and membership changes.
+
 import type { TurnOutcome } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { messageVariants } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import { freshHeldDb } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 import { imageRoom, nativeText, nativeTool } from "../engine/inline-image-physical.ts";
@@ -15,7 +17,7 @@ export const VISIBLE_BODY = "Before.After.Done.";
 export const PRIVATE_REASONING = "reason-private.";
 export const ADDITION = "A.A-end.";
 export const ADDITION_REASONING = "RA.";
-const INTENT: UserIntent = { replyMedia: "text+image", carryReasoning: "conversation", effort: "low", thinkingBudgetTokens: 1024 };
+const PARAMS: UserIntent = { replyMedia: "text+image", carryReasoning: "conversation", effort: "low", thinkingBudgetTokens: 1024 };
 
 // Exchanges in pairs (tool call, then its closing text): the paid base turn, its continuation, and the next continuation.
 const PRIVATE_SCRIPT = [
@@ -80,6 +82,9 @@ export async function privateRoom(): Promise<PrivateRoom> {
     }),
   );
   const { h } = image;
+  const presetId = present((await h.caller.settings.getUserSettings()).config.seeds.defaultPresetId);
+  const preset = await h.caller.preset.get({ id: presetId });
+  await h.caller.preset.update({ id: presetId, config: { ...preset.config, params: { ...preset.config.params, ...PARAMS } } });
   const chatBinding = (await h.root.services.connection.listBindings({ signal: new AbortController().signal, principal: h.owner })).find(
     ({ task }) => task === "chat",
   )?.binding;
@@ -108,7 +113,7 @@ export async function privateRoom(): Promise<PrivateRoom> {
       await h.root.services.chat.acceptInvite({ principal: actor, inviteId: invite.invite.id });
       return actor;
     };
-    const generated = await h.root.services.chat.generate({ principal: h.owner, chatId, intent: INTENT });
+    const generated = await h.root.services.chat.generate({ principal: h.owner, chatId });
     const slot = generated.messages[0];
     if (slot === undefined) {
       throw new Error("the paid native generation produced no real assistant slot");
@@ -118,7 +123,6 @@ export async function privateRoom(): Promise<PrivateRoom> {
         principal: h.owner,
         chatId,
         messageId: slot.id,
-        intent: INTENT,
       });
     const nextContinuation = async (): Promise<TurnOutcome> => {
       image.script(PRIVATE_NEXT_SCRIPT);

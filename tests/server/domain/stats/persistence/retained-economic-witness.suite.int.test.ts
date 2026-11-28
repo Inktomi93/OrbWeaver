@@ -9,7 +9,7 @@ import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { characterStats, dailyStats, messages, messageVariants, modelStats, ownerStats, statsCanonVersions } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -76,7 +76,11 @@ for (const [operation, unselected] of [
     );
     const actors = await seedCorpusActors(root);
     const caller = await root.internalCallerFor(root.ownerId);
-    const preset = await caller.preset.create({ name: "Retained economic round", kind: "custom" });
+    const preset = await caller.preset.create({
+      name: "Retained economic round",
+      kind: "custom",
+      config: makePromptConfig({ params: { maxContextTokens: 32_000, maxOutputTokens: 128 } }),
+    });
     await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
     const connection = await root.services.connection.create({
       principal: actors.owner,
@@ -108,7 +112,6 @@ for (const [operation, unselected] of [
         principal: actors.owner,
         chatId,
         content: "Record a paid cheap round.",
-        intent: { maxContextTokens: 32_000, maxOutputTokens: 128 },
       });
       expect(turn.aborted).toBe(false);
       await roundEntered.promise;

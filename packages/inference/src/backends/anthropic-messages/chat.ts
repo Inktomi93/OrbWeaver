@@ -62,23 +62,15 @@ function sdkEffortOf(effort: string | undefined, warnings: ResolvedWarning[]): S
   return found;
 }
 
-/** `wireMeta` → the per-row anthropic provider options: a cache breakpoint (under the turn's plan — none when
- *  the connection turned caching off), and on a mid-history system row the `clearAt` (only when the curated row
- *  says the model honours it). */
-function rowOptionsFor(
-  generation: GenerationCapability,
-  cachePlan: ExplicitCachePlan | null,
-  warnings: ResolvedWarning[],
-): (row: ChatHistoryMessage) => SharedV4ProviderOptions | undefined {
+/** `wireMeta` → the per-row anthropic provider options: on a mid-history system row the `clearAt` (only when
+ *  the curated row says the model honours it). */
+function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarning[]): (row: ChatHistoryMessage) => SharedV4ProviderOptions | undefined {
   return (row) => {
     const meta = row.wireMeta;
     if (meta === undefined) {
       return;
     }
     const options: JSONObject = {};
-    if (meta.cacheBreakpoint === true && cachePlan !== null) {
-      options["cacheControl"] = { ...cachePlan.directive };
-    }
     if (row.role === "system" && meta.clearAt !== undefined) {
       if (acceptsTurnScopedSystem(generation)) {
         options["clearAt"] = meta.clearAt;
@@ -337,7 +329,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
     history: req.history,
-    rowOptions: rowOptionsFor(generation, cachePlan, warnings),
+    rowOptions: rowOptionsFor(generation, warnings),
     splitSystem: true,
   });
   refusePrefill(plan, generation, label);

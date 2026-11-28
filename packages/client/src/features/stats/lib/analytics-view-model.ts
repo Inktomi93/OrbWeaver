@@ -206,20 +206,12 @@ export function seriesTokenProvenance(points: readonly { readonly tokensOutProve
 
 /** Rising / falling momentum rows → ranked bars (magnitude of the swing; the label carries the sign). */
 export function momentumBarItems(rows: readonly { readonly characterId: CharacterId; readonly name: string; readonly delta: number }[]): BarListItem[] {
-  return rows.map((row) => ({
-    id: row.characterId,
-    label: row.name,
-    value: Math.abs(row.delta),
-  }));
+  return rows.map((row) => ({ label: row.name, value: Math.abs(row.delta) }));
 }
 
 /** The 7-slot weekday activity vector → labelled bars, Sun..Sat in calendar order. */
 export function weekdayBarItems(dayOfWeek: readonly number[]): BarListItem[] {
-  return WEEKDAY_LABELS.map((label, index) => ({
-    id: label,
-    label,
-    value: dayOfWeek[index] ?? 0,
-  }));
+  return WEEKDAY_LABELS.map((label, index) => ({ label, value: dayOfWeek[index] ?? 0 }));
 }
 
 /** The server's 7×24 activity matrix → a `<Heatmap>` matrix: weekday rows (Sun..Sat), hour columns
@@ -323,7 +315,7 @@ export function byModelBarItems(rows: readonly { readonly model: string; readonl
   }
   return rows.map((row) => {
     const reading = modelDisplayName(row.model);
-    return { id: row.model, label: row.model, ...((readings[reading] ?? 0) > 1 ? {} : { shortLabel: reading }), value: row.generations };
+    return { label: row.model, ...((readings[reading] ?? 0) > 1 ? {} : { shortLabel: reading }), value: row.generations };
   });
 }
 
@@ -335,7 +327,7 @@ export function personaBarItems(
     readonly messageCount: number;
   }[],
 ): BarListItem[] {
-  return rows.map((row) => ({ id: row.personaId, label: row.name, value: row.messageCount }));
+  return rows.map((row) => ({ label: row.name, value: row.messageCount }));
 }
 
 /** The heatmap peak cell as a `Tue 21:00` label, or `null` when there's no activity. */
