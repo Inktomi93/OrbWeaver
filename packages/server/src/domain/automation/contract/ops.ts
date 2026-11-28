@@ -373,8 +373,8 @@ export interface EnabledRuleIndex {
 
 /** One arm-template render request (the shared render seam `substrate/macro-render` consumes). The CEL
  *  activation, the injected clock/PRNG (determinism), the template, and an optional `macroEnv` seeding the
- *  `{{name}}` catch-all — the `transform_draft` arm passes `{ draft }` so `{{draft}}` renders the current
- *  target text; every other arm omits it (the empty default). */
+ *  `{{name}}` catch-all over the chat's variables — the `transform_draft` arm passes `{ draft }` so `{{draft}}` renders the
+ *  current target text; every other arm omits it. */
 export interface ArmTemplateRender {
   readonly env: AutomationCelEnv;
   /** C5 — whether this render's frame HAS a room. REQUIRED rather than defaulted, deliberately: it decides

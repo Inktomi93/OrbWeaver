@@ -32,7 +32,8 @@
 //   ([[empty-states-are-load-bearing]]) — per kind, because "every macro here resolves in chat" was only
 //   ever true of the guided family.
 
-import type { PromptSection } from "@orb/contracts/preset";
+import type { PromptSection, UserMacroSpec } from "@orb/contracts/preset";
+import { isPresetProseSlotId } from "@orb/contracts/prose";
 import type { ChatId, PresetId } from "@orb/kit/ids";
 import type { MacroRun } from "@orb/kit/macro";
 import { scanMacroRuns } from "@orb/kit/macro";
@@ -42,16 +43,23 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { QueryBoundary } from "#components";
-import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { OS_PREFERENCE_LABELS, testId, trpcErrorCode, viewerTimeZone } from "#lib";
-import { PRESET_ACTIONS_PREVIEW_READ_LABEL, PRESET_READOUT_NOT_HOST_INSPECTED, presetActionReadoutName } from "#src/features/preset/lib/preset-names.ts";
+import { QueryErrorState, SkeletonRows, usePluginMacroPlanes, useSuspenseQuery, useTRPC } from "#data";
+import { macroFieldHelper } from "#forms/editor";
+import { macroCatalog, macroTextDiagnostics, OS_PREFERENCE_LABELS, testId, trpcErrorCode, viewerTimeZone } from "#lib";
+import {
+  PRESET_ACTIONS_PREVIEW_READ_LABEL,
+  PRESET_READOUT_NOT_HOST_INSPECTED,
+  presetActionReadoutName,
+  TEMPLATE_KIND_UNBOUND_GLOSS,
+} from "#src/features/preset/lib/preset-names.ts";
 import { openSectionInPrompt } from "#src/features/preset/lib/preset-nav.ts";
 import type { TemplateRow } from "#src/features/preset/lib/template-rows.ts";
 import {
   inspectedTemplateRow,
+  proseSlotMacroSuggestions,
   TEMPLATE_KIND_DELIVERY,
   TEMPLATE_KIND_FIRE_TIME,
-  TEMPLATE_KIND_UNBOUND_GLOSS,
+  templateFieldSuggestions,
   templatePreview,
 } from "#src/features/preset/lib/template-rows.ts";
 import { useSelectedPresetTemplateId } from "#state";
@@ -70,14 +78,43 @@ export interface ActionsReadoutProps {
   /** The template whose delivery this preset stores — read off the form's saved config so the preview shows
    *  the same bytes the row does when nothing is bound. */
   readonly templateText: (id: string) => string;
+  /** The preset's own macros, so a template that calls one is not reported unknown here when its field does not report it. */
+  readonly userMacros: readonly UserMacroSpec[];
 }
 
-export function ActionsReadout({ sections, presetId, boundChatId, templateText }: ActionsReadoutProps): ReactElement {
+/** What the template field lists for this row's text, read once here so the readout beside the field says the same: the
+ *  flagged chips by severity, and the field's own list of them. */
+interface TemplateDiagnostics {
+  readonly flagged: ReadonlyMap<string, "error" | "warning">;
+  readonly list: ReactElement | undefined;
+}
+
+function useTemplateDiagnostics(row: TemplateRow, text: string, presetId: PresetId, userMacros: readonly UserMacroSpec[]): TemplateDiagnostics {
+  const pluginPlanes = usePluginMacroPlanes();
+  const defId = row.def.id;
+  const catalog = isPresetProseSlotId(defId)
+    ? proseSlotMacroSuggestions(defId)
+    : macroCatalog({ source: { kind: "preset", id: presetId }, current: true, defs: userMacros }, pluginPlanes).suggestions;
+  const suggestions = templateFieldSuggestions(row.def, catalog);
+  const flagged = new Map<string, "error" | "warning">();
+  for (const entry of macroTextDiagnostics(text, suggestions)) {
+    // A run's value is the call without its braces and inner whitespace; an error outranks a warning on the same run.
+    const run = entry.macro.slice(2, -2).trim();
+    if (flagged.get(run) !== "error") {
+      flagged.set(run, entry.severity);
+    }
+  }
+  return { flagged, list: macroFieldHelper(text, suggestions) };
+}
+
+export function ActionsReadout({ sections, presetId, boundChatId, templateText, userMacros }: ActionsReadoutProps): ReactElement {
   // The SHARED fallback (`inspectedTemplateRow`) — the same one the list highlights with, so the panel and
   // the pane beside it always name the same row. `TEMPLATE_DEFS` is a non-empty tuple, so there is no
   // empty-registry arm and no `null` return.
   const row = inspectedTemplateRow(useSelectedPresetTemplateId());
   const delivery = TEMPLATE_KIND_DELIVERY[row.def.kind];
+  const authored = templatePreview(templateText(row.def.id), row.factoryDefault);
+  const diagnostics = useTemplateDiagnostics(row, authored, presetId, userMacros);
   return (
     // THE PANEL SAYS WHAT IT IS ABOUT (side-eye 2026-08-08 P2). It rendered a delivery path and a resolved
     // preview as authoritative CONTEXT with the row's name buried in the SECOND section's kicker — and, with
@@ -110,7 +147,11 @@ export function ActionsReadout({ sections, presetId, boundChatId, templateText }
       {/* The row's name moved UP to the panel header (it is a fact about the whole readout, not about this
           one section), so the kicker says what the section is again. */}
       <Section kicker="Resolved">
-        {boundChatId === null ? <UnboundPreview row={row} templateText={templateText} /> : <BoundPreview chatId={boundChatId} presetId={presetId} row={row} />}
+        {boundChatId === null ? (
+          <UnboundPreview diagnostics={diagnostics} row={row} text={authored} />
+        ) : (
+          <BoundPreview chatId={boundChatId} diagnostics={diagnostics} presetId={presetId} row={row} />
+        )}
       </Section>
     </Stack>
   );
@@ -171,19 +212,38 @@ function MarkerDeliveryPath({ sections }: { readonly sections: readonly PromptSe
  *  resolution for rows whose tokens are extraction-seam DATA). Reads the preset's own saved bytes (falling
  *  back to the factory default the row ghosts), so the preview and the Actions row can never show two
  *  different templates. */
-function UnboundPreview({ row, templateText }: { readonly row: TemplateRow; readonly templateText: (id: string) => string }): ReactElement {
-  const text = templatePreview(templateText(row.def.id), row.factoryDefault);
+function UnboundPreview({
+  row,
+  text,
+  diagnostics,
+}: {
+  readonly row: TemplateRow;
+  readonly text: string;
+  readonly diagnostics: TemplateDiagnostics;
+}): ReactElement {
   return (
     <Stack gap="tight">
-      <MacroText tokens={scanMacroRuns(text)} />
-      <Text voice="gloss">{TEMPLATE_KIND_UNBOUND_GLOSS[row.def.kind]}</Text>
+      <MacroText flagged={diagnostics.flagged} tokens={scanMacroRuns(text)} />
+      {/* The kind's gloss claims what the readout checked (for the guided kinds, that every macro resolves in chat), which
+          is false of a template the field itself flags; the field's own list replaces it, line for line. */}
+      {diagnostics.list ?? <Text voice="gloss">{TEMPLATE_KIND_UNBOUND_GLOSS[row.def.kind]}</Text>}
     </Stack>
   );
 }
 
 /** The BOUND arm — the ONE `previewActionTemplates` read, projected. The read answers for the WHOLE registry
  *  in one round trip, so switching the selected row re-projects a cached answer instead of refetching. */
-function BoundPreview({ chatId, presetId, row }: { readonly chatId: ChatId; readonly presetId: PresetId; readonly row: TemplateRow }): ReactElement {
+function BoundPreview({
+  chatId,
+  presetId,
+  row,
+  diagnostics,
+}: {
+  readonly chatId: ChatId;
+  readonly presetId: PresetId;
+  readonly row: TemplateRow;
+  readonly diagnostics: TemplateDiagnostics;
+}): ReactElement {
   // `previewActionTemplates` is host-gated: a member inspecting a room they do not host gets a typed FORBIDDEN,
   // said as the refusal it is; any other failure gets the shared Retry.
   return (
@@ -198,14 +258,24 @@ function BoundPreview({ chatId, presetId, row }: { readonly chatId: ChatId; read
         )
       }
     >
-      <ResolvedPreview chatId={chatId} presetId={presetId} row={row} />
+      <ResolvedPreview chatId={chatId} diagnostics={diagnostics} presetId={presetId} row={row} />
     </QueryBoundary>
   );
 }
 
 const RESOLVING_SKELETON_ROWS = 2;
 
-function ResolvedPreview({ chatId, presetId, row }: { readonly chatId: ChatId; readonly presetId: PresetId; readonly row: TemplateRow }): ReactElement | null {
+function ResolvedPreview({
+  chatId,
+  presetId,
+  row,
+  diagnostics,
+}: {
+  readonly chatId: ChatId;
+  readonly presetId: PresetId;
+  readonly row: TemplateRow;
+  readonly diagnostics: TemplateDiagnostics;
+}): ReactElement | null {
   const trpc = useTRPC();
   const { data: preview } = useSuspenseQuery(trpc.chat.previewActionTemplates.queryOptions({ chatId, presetId, timeZone: viewerTimeZone() }));
   const resolved = preview.templates.find((template) => template.id === row.def.id)?.resolved;
@@ -216,9 +286,10 @@ function ResolvedPreview({ chatId, presetId, row }: { readonly chatId: ChatId; r
   return (
     <Stack gap="tight">
       <Stack data-testid={testId("presetResolvedPreview")} gap="tight">
-        <MacroText tokens={runs} />
+        <MacroText flagged={diagnostics.flagged} tokens={runs} />
       </Stack>
-      <Text voice="gloss">{boundGloss(runs, preview.identity.user, TEMPLATE_KIND_FIRE_TIME[row.def.kind])}</Text>
+      <Text voice="gloss">{boundGloss(runs, diagnostics.flagged, preview.identity.user, TEMPLATE_KIND_FIRE_TIME[row.def.kind])}</Text>
+      {diagnostics.list}
     </Stack>
   );
 }
@@ -231,8 +302,9 @@ function ResolvedPreview({ chatId, presetId, row }: { readonly chatId: ChatId; r
  *  TEMPLATE (a nudge carries no `{{input}}`, and claiming otherwise on its own panel would be a small lie on
  *  the surface whose entire job is not telling them). WHEN they fill is the per-kind `fireTime` phrase: "when
  *  you fire the action" is a click-family fact; an extract row's tokens splice at the state round. */
-function boundGloss(runs: readonly MacroRun[], user: string | undefined, fireTime: string): string {
-  const names: readonly string[] = runs.filter((run) => run.kind === "macro").map((run) => `{{${run.value}}}`);
+function boundGloss(runs: readonly MacroRun[], flagged: ReadonlyMap<string, unknown>, user: string | undefined, fireTime: string): string {
+  // A flagged macro is not waiting for a later fill: the list beside the gloss says what is wrong with it.
+  const names: readonly string[] = runs.filter((run) => run.kind === "macro" && !flagged.has(run.value)).map((run) => `{{${run.value}}}`);
   const remaining: readonly string[] = [...new Set(names)];
   const bound = user === undefined ? "bound to this chat" : `bound: {{user}} resolves through the chat ("${user}")`;
   const deferred = remaining.length === 0 ? "" : ` · ${remaining.join(" ")} stay deferred: ${fireTime}`;

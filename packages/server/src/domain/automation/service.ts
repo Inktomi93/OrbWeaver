@@ -7,6 +7,7 @@ import { createSerialLanes } from "@orb/kit/serial-lanes";
 import type { AutomationContext, AutomationService, AutomationServiceDeps } from "./contract/service.ts";
 import { runAnalysisConfirm } from "./engine/analysis-confirm.ts";
 import { createArmExecutors } from "./engine/arm-executors.ts";
+import { buildCelEnv } from "./engine/cel-env.ts";
 import { createHandleEvent } from "./engine/handle-event.ts";
 import { createConfirmSuggestion } from "./verbs/confirm-suggestion.ts";
 import { createCreateRule, createPlanRule } from "./verbs/create-rule.ts";
@@ -49,6 +50,7 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
       logger: deps.logger,
     }),
     runAnalysisConfirm,
+    buildCelPlanes: (args) => buildCelEnv({ ops: deps.ops, db: deps.db, ...args }),
   };
   // Built ONCE and injected into BOTH mints: a preset's rule set is validated and shaped by the SAME planner
   // a hand-authored rule goes through (one validation, one row shape), and the dependency stays visible at

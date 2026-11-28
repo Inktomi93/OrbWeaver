@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import { SettingSwitchRow } from "#components";
 import type { AutosaveSession } from "#forms/editor";
 import { touchedFieldError } from "#forms/editor";
-import { RULE_MACRO_SUGGESTIONS } from "#lib";
+import { ruleMacroSuggestions } from "#lib";
 import {
   RULE_GUIDANCE_OUTPUT_NAME,
   RULE_OUTPUTS_NAME,
@@ -42,7 +42,7 @@ export function RuleAnalysisFields({
   return (
     <Stack gap="block">
       <form.AppField name={`actions[${index}].brief`}>
-        {(field): ReactElement => <field.MacroField label="Analysis brief" suggestions={RULE_MACRO_SUGGESTIONS} />}
+        {(field): ReactElement => <field.MacroField label="Analysis brief" suggestions={ruleMacroSuggestions(chatId !== null)} />}
       </form.AppField>
       <form.AppField name={`actions[${index}].steer`}>
         {(field): ReactElement => (
@@ -52,7 +52,7 @@ export function RuleAnalysisFields({
             onRemove={(): void => field.handleChange(undefined)}
             value={field.state.value}
           >
-            <field.MacroField label="Standing direction" suggestions={RULE_MACRO_SUGGESTIONS} />
+            <field.MacroField label="Standing direction" suggestions={ruleMacroSuggestions(chatId !== null)} />
           </RuleOptionalField>
         )}
       </form.AppField>

@@ -258,7 +258,13 @@ export { BAND_NEW_LABEL } from "./list-band-names.ts";
 export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header-view.ts";
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
 export {} from "./log-clock.ts";
-export { MACRO_DIAGNOSTIC_SLOT, macroDiagnosticLine } from "./macro-diagnostic-names.ts";
+export {
+  MACRO_CARD_FIELD_LABELS,
+  MACRO_DIAGNOSTIC_SLOT,
+  MACRO_SEVERITY_WORDS,
+  macroDiagnosticLabel,
+  macroDiagnosticLine,
+} from "./macro-diagnostic-names.ts";
 export type { DisplayRowCall, MessageRenderContext } from "./message-render.ts";
 export { MESSAGE_ROLE_ITEMS, MESSAGE_ROLE_LABELS } from "./message-role-labels.ts";
 export type { NonEmptyLabel } from "./non-empty-label.ts";
@@ -290,8 +296,16 @@ export {
   macroTextDiagnostics,
   pluginMacroPlanes,
   presetNamesPlane,
-  RULE_MACRO_SUGGESTIONS,
+  ruleMacroSuggestions,
 } from "./prompt-macros.ts";
+export {
+  CHAT_API_LABELS,
+  PROVIDER_AUTH_LABELS,
+  PROVIDER_CATALOG_LABELS,
+  PROVIDER_DIALECT_LABELS,
+  PROVIDER_TASK_LABELS,
+  PROVIDER_WIRE_LABELS,
+} from "./provider-labels.ts";
 export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {
   REGEX_PASS_GLYPHS,

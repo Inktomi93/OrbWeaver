@@ -23,6 +23,14 @@ function celBindingsForRender(env: AutomationCelEnv, chatScoped: boolean): CelBi
   return chatScoped ? { ...base, vars: env.vars, choice: env.choice, chat: env.chat } : base;
 }
 
+/** The variable bag `{{getvar}}`, `{{hasvar}}` and a bare `{{name}}` read. A render with a room reads the chat's variables, the
+ *  same map `{{expr::vars.…}}` reads, so a rule template behaves like every other macro surface. It is a copy per render: a
+ *  `{{setvar}}` inside the template lands here and never in the map the dispatch's arms and later rules share. A render
+ *  with no room has no variables to read. The render's own `macroEnv` (a rewrite's `draft`) wins on a shared name. */
+function armMacroEnv(input: ArmTemplateRender): Record<string, unknown> {
+  return input.chatScoped ? { ...input.env.vars, ...input.macroEnv } : { ...input.macroEnv };
+}
+
 /** The macro-render options for an arm template: empty char/user/persona context (a rule template addresses
  *  room state via CEL/globals, not the per-turn MacroContext), the injected clock/PRNG (determinism), the
  *  author's globals for `{{getglobalvar}}`, the CEL activation for `{{expr::…}}`, and `strictArgs`. */
@@ -32,7 +40,7 @@ function armMacroOptions(input: ArmTemplateRender, diagnostics: MacroDiagnostic[
     user: "",
     persona: "",
     scenario: "",
-    env: input.macroEnv ?? {},
+    env: armMacroEnv(input),
     nowMs: input.nowMs,
     // `{{time}}`/`{{date}}` read the same clock as the rule's `now.hour`.
     timezone: input.env.timeZone,

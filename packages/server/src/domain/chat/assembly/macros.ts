@@ -177,6 +177,7 @@ function recordMacroDiagnostics(sink: AssembleMacroDiagnostic[], source: string,
         entry.source === source &&
         entry.code === diagnostic.code &&
         entry.refusal === diagnostic.refusal &&
+        entry.field === diagnostic.field &&
         entry.message === diagnostic.message &&
         entry.span.offset === diagnostic.span.offset,
     );

@@ -1,5 +1,5 @@
 import { presetsSection } from "@orb/client/features/preset";
-import { selectChatFromList, selectPresetFromList, setPresetEditorView } from "@orb/client/state";
+import { selectChatFromList, selectPresetFromList, selectPresetTemplate, setPresetEditorView } from "@orb/client/state";
 import type { ChatId, PresetId } from "@orb/kit/ids";
 import { CtClientProviders } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
@@ -13,9 +13,11 @@ interface PresetReadoutStoryProps {
   readonly view: string;
   /** The open room the readout binds to, or `null` for the chat-free floor. */
   readonly chatId: ChatId | null;
+  /** The Actions template the readout inspects; omitted leaves the list's own first row. */
+  readonly templateId?: string;
 }
 
-function ReadoutSelection({ presetId, view, chatId }: PresetReadoutStoryProps): ReactElement {
+function ReadoutSelection({ presetId, view, chatId, templateId }: PresetReadoutStoryProps): ReactElement {
   useLayoutEffect(() => {
     if (presetId !== null) {
       selectPresetFromList(presetId);
@@ -24,7 +26,10 @@ function ReadoutSelection({ presetId, view, chatId }: PresetReadoutStoryProps): 
     if (chatId !== null) {
       selectChatFromList(chatId);
     }
-  }, [presetId, view, chatId]);
+    if (templateId !== undefined) {
+      selectPresetTemplate(templateId);
+    }
+  }, [presetId, view, chatId, templateId]);
   const { context } = presetsSection;
   if (context.kind !== "single") {
     throw new Error("The Presets section must provide a single readout pane");

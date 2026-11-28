@@ -1,25 +1,26 @@
 // The provider dialog (Settings → Admin → Providers): adds an admin provider row, or edits one. A COMPONENT so the Dialog
 // root is legal. Button-gated over `useAdminProviderForm`; the save parses the form with the provider schema, then sends
-// the whole row to create or the changed fields to edit. A refusal keeps the dialog open and says why inline.
+// the whole row to create or the changed fields to edit. A refusal keeps the dialog open and says why: on the field it is
+// about, marked invalid and described, or in an alert under the fields when it is about the whole row.
 // In edit mode the endpoint fields (id, wire, dialect, sign-in, base URL) render disabled: the server refuses to move
 // them, because users' keys are sent to that server.
 
 import type { AdminProviderView, ProviderDef } from "@orb/contracts/inference";
 import { Text } from "@orb/ui/text";
-import type { ReactElement } from "react";
-import { useState } from "react";
+import type { ReactElement, RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { DialogFailure, FormDialogPopup, FormDialogRoot } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useCreateAdminProvider, useUpdateAdminProvider } from "../hooks/use-admin-mutations.ts";
 import { useAdminProviderForm } from "../hooks/use-admin-provider-form.ts";
-import type { AdminProviderFormValues } from "../lib/admin-provider-model.ts";
+import type { AdminProviderField, AdminProviderFormValues, AdminProviderProblem } from "../lib/admin-provider-model.ts";
 import {
   AUTH_ITEMS,
   adminProviderDraft,
   adminProviderFormValuesOf,
   adminProviderPatch,
-  adminProviderRefusalText,
+  adminProviderRefusal,
   CATALOG_ITEMS,
   DIALECT_ITEMS,
   providerTakesBaseUrl,
@@ -32,6 +33,7 @@ import {
   ADMIN_EDIT_PROVIDER_NAME,
   ADMIN_PROVIDER_APIS_NAME,
   ADMIN_PROVIDER_AUTH_NAME,
+  ADMIN_PROVIDER_AUTH_NOTE,
   ADMIN_PROVIDER_BASE_URL_NAME,
   ADMIN_PROVIDER_CATALOG_NAME,
   ADMIN_PROVIDER_DIALECT_NAME,
@@ -61,27 +63,62 @@ export function AdminProviderDialog({ open, onOpenChange, editing }: AdminProvid
   );
 }
 
+/** What the last save said, and which attempt said it: a repeat of the same refusal mounts afresh, so it is brought into view again. */
+interface Refusals {
+  readonly list: readonly AdminProviderProblem[];
+  readonly attempt: number;
+}
+
 function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef | undefined; readonly onDone: () => void }): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
-  const failureShownInline = "the provider dialog's alert line";
+  const failureShownInline = "the provider dialog's field and alert lines";
   const create = useCreateAdminProvider({ trpc, invalidation, failureShownInline });
   const update = useUpdateAdminProvider({ trpc, invalidation, failureShownInline });
-  const [problems, setProblems] = useState<readonly string[]>([]);
+  const [refusals, setRefusals] = useState<Refusals>({ list: [], attempt: 0 });
   const mode = editing === undefined ? "create" : "edit";
   const pending = create.isPending || update.isPending;
-  const failure = create.error ?? update.error;
+  const controls: Record<AdminProviderField, RefObject<HTMLInputElement | null>> = {
+    id: useRef<HTMLInputElement>(null),
+    baseUrl: useRef<HTMLInputElement>(null),
+    docsUrl: useRef<HTMLInputElement>(null),
+  };
+  const lineIds: Record<AdminProviderField, string> = { id: useId(), baseUrl: useId(), docsUrl: useId() };
+  const problemOn = (field: AdminProviderField): AdminProviderProblem | undefined => refusals.list.find((problem) => problem.field === field);
+  const firstMarked = refusals.list.find((problem) => problem.field !== null)?.field;
+  // A refusal says its piece on the field it is about and goes when that field is edited, so the line never accuses a value already changed.
+  const clear = (field: AdminProviderField): void => {
+    setRefusals((prev) =>
+      prev.list.some((problem) => problem.field === field) ? { ...prev, list: prev.list.filter((problem) => problem.field !== field) } : prev,
+    );
+  };
+  const marked = (field: AdminProviderField): { readonly invalid?: boolean; readonly describedBy?: string } =>
+    problemOn(field) === undefined ? {} : { invalid: true, describedBy: lineIds[field] };
+  const lineOn = (field: AdminProviderField): ReactElement | null => {
+    const problem = problemOn(field);
+    return problem === undefined ? null : (
+      <FieldRefusal key={refusals.attempt} control={controls[field]} focus={firstMarked === field} id={lineIds[field]} text={problem.text} />
+    );
+  };
 
   const save = async (values: AdminProviderFormValues): Promise<AdminProviderFormValues> => {
     const draft = adminProviderDraft(values);
-    setProblems(draft.ok ? [] : draft.problems);
     if (!draft.ok) {
+      setRefusals((prev) => ({ list: draft.problems, attempt: prev.attempt + 1 }));
       return values;
     }
-    if (editing === undefined) {
-      await create.mutateAsync({ provider: draft.row });
-    } else {
-      await update.mutateAsync({ providerId: editing.id, patch: adminProviderPatch(editing, draft.row) });
+    setRefusals((prev) => ({ list: [], attempt: prev.attempt + 1 }));
+    try {
+      if (editing === undefined) {
+        await create.mutateAsync({ provider: draft.row });
+      } else {
+        await update.mutateAsync({ providerId: editing.id, patch: adminProviderPatch(editing, draft.row) });
+      }
+    } catch (error) {
+      // A refusal from the server is said in the dialog; anything else is a fault and goes on up.
+      rethrowUnlessTrpcFailure(error);
+      setRefusals((prev) => ({ list: [adminProviderRefusal(error)], attempt: prev.attempt + 1 }));
+      return values;
     }
     onDone();
     return values;
@@ -101,7 +138,6 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
         label: adminProviderSubmitLabel(mode, pending),
         disabled: pending,
         onSubmit: (): void => {
-          // The save's failure is already said inline; the rethrow carries nothing new.
           form.handleSubmit().catch(rethrowUnlessTrpcFailure);
         },
       }}
@@ -112,7 +148,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
           {ADMIN_PROVIDER_ENDPOINT_FIXED_NOTE}
         </Text>
       ) : null}
-      <form.AppField name="id">
+      <form.AppField name="id" listeners={{ onChange: (): void => clear("id") }}>
         {(field): ReactElement => (
           <field.TextField
             label={ADMIN_PROVIDER_ID_NAME}
@@ -120,9 +156,12 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
             placeholder="e.g. acme-cloud"
             autoComplete="off"
             disabled={fixed}
+            inputRef={controls.id}
+            {...marked("id")}
           />
         )}
       </form.AppField>
+      {lineOn("id")}
       <form.AppField name="label">
         {(field): ReactElement => <field.TextField label={ADMIN_PROVIDER_LABEL_NAME} placeholder="e.g. Acme Cloud" autoComplete="off" />}
       </form.AppField>
@@ -139,22 +178,27 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
             ) : null}
             <form.AppField name="auth">
               {(field): ReactElement => (
-                <field.SelectField
-                  label={ADMIN_PROVIDER_AUTH_NAME}
-                  description="endpoint: each connection names its own server. apiKey or oauthToken: this row names the server."
-                  items={AUTH_ITEMS}
-                  disabled={fixed}
-                />
+                <field.SelectField label={ADMIN_PROVIDER_AUTH_NAME} description={ADMIN_PROVIDER_AUTH_NOTE} items={AUTH_ITEMS} disabled={fixed} />
               )}
             </form.AppField>
             <form.Subscribe selector={(state): AdminProviderFormValues["auth"] => state.values.auth}>
               {(auth): ReactElement | null =>
                 providerTakesBaseUrl(wire, auth) ? (
-                  <form.AppField name="baseUrl">
-                    {(field): ReactElement => (
-                      <field.TextField label={ADMIN_PROVIDER_BASE_URL_NAME} placeholder="https://api.example.com/v1" autoComplete="off" disabled={fixed} />
-                    )}
-                  </form.AppField>
+                  <>
+                    <form.AppField name="baseUrl" listeners={{ onChange: (): void => clear("baseUrl") }}>
+                      {(field): ReactElement => (
+                        <field.TextField
+                          label={ADMIN_PROVIDER_BASE_URL_NAME}
+                          placeholder="https://api.example.com/v1"
+                          autoComplete="off"
+                          disabled={fixed}
+                          inputRef={controls.baseUrl}
+                          {...marked("baseUrl")}
+                        />
+                      )}
+                    </form.AppField>
+                    {lineOn("baseUrl")}
+                  </>
                 ) : null
               }
             </form.Subscribe>
@@ -177,11 +221,45 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
       <form.AppField name="metered">
         {(field): ReactElement => <field.SwitchField label={ADMIN_PROVIDER_METERED_NAME} description="Calls cost money, so users see spend for it." />}
       </form.AppField>
-      <form.AppField name="docsUrl">
-        {(field): ReactElement => <field.TextField label={ADMIN_PROVIDER_DOCS_URL_NAME} placeholder="https://docs.example.com" autoComplete="off" />}
+      <form.AppField name="docsUrl" listeners={{ onChange: (): void => clear("docsUrl") }}>
+        {(field): ReactElement => (
+          <field.TextField
+            label={ADMIN_PROVIDER_DOCS_URL_NAME}
+            placeholder="https://docs.example.com"
+            autoComplete="off"
+            inputRef={controls.docsUrl}
+            {...marked("docsUrl")}
+          />
+        )}
       </form.AppField>
-      {problems.length === 0 ? null : <DialogFailure>{problems.join(" ")}</DialogFailure>}
-      {failure === null ? null : <DialogFailure>{adminProviderRefusalText(failure)}</DialogFailure>}
+      {lineOn("docsUrl")}
+      {refusals.list
+        .filter((problem) => problem.field === null)
+        .map((problem) => (
+          <DialogFailure key={`${String(refusals.attempt)}-${problem.text}`}>{problem.text}</DialogFailure>
+        ))}
     </FormDialogPopup>
   );
+}
+
+/** A refusal said under the field it is about, which it names as its error; it mounts per refusal, so the first one takes focus to its field. */
+function FieldRefusal({
+  id,
+  text,
+  control,
+  focus,
+}: {
+  readonly id: string;
+  readonly text: string;
+  readonly control: RefObject<HTMLInputElement | null>;
+  readonly focus: boolean;
+}): ReactElement {
+  // Read once: an edit that clears a neighbour's line must not hand focus to this field while the admin types elsewhere.
+  const [takesFocus] = useState(focus);
+  useEffect(() => {
+    if (takesFocus) {
+      control.current?.focus({ preventScroll: true });
+    }
+  }, [control, takesFocus]);
+  return <DialogFailure id={id}>{text}</DialogFailure>;
 }

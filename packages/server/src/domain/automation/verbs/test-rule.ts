@@ -1,17 +1,15 @@
 // verb: testRule — the dry-run (host-only, 04 §2). Builds a TriggerFact synthesized from the rule's trigger, evaluates the predicate, and MACRO-RENDERS every arm's
 // template — executing NOTHING (no injected op, no budget debit). Logs an `outcome:"test_run"` fire row for
-// provenance. The dry-run env has the author's own globals (automation owns the plane) + a chat message
-// count; live chat vars/choice are empty in A4 (the dispatch threads them in A5).
+// provenance. The dry-run env is the planes a live dispatch reads (`engine/cel-env.ts`, through `ctx.buildCelPlanes`): the host's globals, the chat's
+// variables and picks, and its message count.
 
 import type { TestRunResult } from "@orb/contracts/automation";
 import type { TestRuleParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { requireRuleAuthority } from "../guard.ts";
-import { countChatMessages } from "../persistence/canon-reads.ts";
 import { insertFire } from "../persistence/fires.ts";
-import { listGlobalVariables } from "../persistence/queries.ts";
 import { toRuleView } from "../persistence/rules.ts";
-import { emptyDryRunEnv, evaluatePredicate, renderArmPreview, ruleClock, synthFact } from "../substrate/dry-run.ts";
+import { evaluatePredicate, renderArmPreview, ruleClock, synthFact } from "../substrate/dry-run.ts";
 
 export function createTestRule(ctx: AutomationContext): AutomationService["testRule"] {
   return async ({ principal, ruleId }: TestRuleParams): Promise<TestRunResult> => {
@@ -24,13 +22,11 @@ export function createTestRule(ctx: AutomationContext): AutomationService["testR
     // UNBOUND for the whole preview, so a template that reads one previews as the error it would really be at
     // fire time (`substrate/macro-render.ts` states the rule).
     const chatScoped = chatId !== null;
-    const [messageCount, globalViews] = await Promise.all([
-      chatId === null ? Promise.resolve(0) : countChatMessages(ctx.db, chatId),
-      listGlobalVariables(ctx.db, principal.userId),
-    ]);
-    const global = Object.fromEntries(globalViews.map((v) => [v.key, v.value]));
-    const event = synthFact(view.trigger, chatId);
-    const env = emptyDryRunEnv({ chatId, messageCount, global, event, clock: ruleClock(nowMs, rule.timeZone) });
+    // The SAME planes a live dispatch reads (the chat's variables and picks, the globals, the message count), so a
+    // preview of `{{getvar}}` or `{{expr::vars.x}}` shows the value the live render will. Read-only: nothing here is
+    // written back, and a `{{setvar}}` in a preview lands in a copy.
+    const planes = await ctx.buildCelPlanes({ authorUserId: principal.userId, chatId, fact: synthFact(view.trigger, chatId) });
+    const env = { ...planes, ...ruleClock(nowMs, rule.timeZone) };
 
     const predicate = evaluatePredicate(view.predicateCel, env, chatScoped);
     const arms = view.actions.map((action) => renderArmPreview(action, { env, chatScoped, nowMs, prng: ctx.prng }));

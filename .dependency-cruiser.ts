@@ -748,6 +748,10 @@ const TEST_CONSTANT_HOMES = {
     "regexScriptEverywhereSwitchName and regexTierAllowedSwitchName: the regex script and tier switch names",
   "packages/client/src/features/user-admin/lib/admin-model.ts":
     "userEnabledFieldName and adminSaveName: the per-account enabled switch and the admin override row Save names",
+  "packages/client/src/features/user-admin/lib/admin-provider-model.ts":
+    "ADMIN_PROVIDER_DEFAULTS and adminProviderDraft: the provider form's seed and its refusals, which the draft suite drives field by field",
+  "packages/client/src/lib/provider-labels.ts":
+    "PROVIDER_AUTH_LABELS and its siblings: the plain names of a provider row's sign-in, wire, dialect, model list, chat APIs and tasks, which the Admin provider dialog and Connections picker print",
   "packages/client/src/features/user-admin/lib/system-tuning-nav.ts": "SYSTEM_TUNING_SUBCATEGORY: the System tuning section label its admin Save names",
   "packages/client/src/features/user-admin/lib/rate-limits-nav.ts": "RATE_LIMITS_SUBCATEGORY: the Rate limits section label its admin Reset names",
   "packages/client/src/features/user-admin/lib/memory-tuning-nav.ts": "MEMORY_TUNING_SUBCATEGORY: the Memory tuning section label its admin Reset names",
@@ -1331,6 +1335,10 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/preset/lib/template-addresses.test.ts": {
     "packages/client/src/features/preset/lib/template-rows.ts": "templateGroups, templateRowById and templateStoredText: the feature-private template model",
+  },
+  "tests/client/features/preset/lib/template-splice-tokens.dom.test.ts": {
+    "packages/client/src/features/preset/lib/template-rows.ts":
+      "templateFieldSuggestions: the feature-private list a template's field, its flagged lines and the readout beside it all read",
   },
   "tests/client/features/preset/components/template-drill-in-kind.ct.tsx": {
     "packages/client/src/features/preset/lib/template-rows.ts": "TEMPLATE_KIND_LABEL: the display word a template's kind chip and its list kicker print",

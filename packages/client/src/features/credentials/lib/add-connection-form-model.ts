@@ -193,7 +193,7 @@ export function validateAddConnection(value: AddConnectionFormValues): { fields:
  *  fields and the same switch the same way. */
 export const CONNECTION_FORM_COPY = {
   labelHint: "Optional. Defaults to “provider · model”.",
-  headersHint: "Optional. One per line, as `Name: value`. Sent when we list your server's models and on every request this connection makes.",
+  headersHint: "Optional. One per line, as Name: value. Sent when we list your server's models and on every request this connection makes.",
   backgroundLabel: ALLOW_BACKGROUND_SETTING,
   backgroundDescription: "Let summaries, captions and memory digests run on this connection unattended.",
   submit: ADD_CONNECTION_PATH.leaf,

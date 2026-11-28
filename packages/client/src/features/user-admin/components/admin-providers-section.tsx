@@ -62,7 +62,7 @@ function AdminProvidersBody({ anchorId }: { readonly anchorId: string }): ReactE
     <Section container={true} divider={true} heading={ADMIN_PROVIDERS_SUBCATEGORY.label} id={anchorId}>
       <Stack gap="row">
         <Row align="center" justify="between" gap="field" wrap={true}>
-          <Text cap="prose" voice="gloss">
+          <Text cap="prose" voice="label" ink="muted">
             {ADMIN_PROVIDERS_NOTE}
           </Text>
           <Button size="sm" variant="outline" onClick={(): void => openDialog(undefined)}>

@@ -16,7 +16,18 @@ import { BUILTIN_MACRO_METADATA } from "./builtin-metadata.ts";
 import { neutralizeMacros } from "./content.ts";
 import { isIfTruthy } from "./metadata.ts";
 import { unitDraw } from "./prng.ts";
-import type { MacroAST, MacroContext, MacroHandler, MacroMetadata, MacroMetadataInput, MacroRegisterOptions, MacroRegistry, VarOp } from "./types.ts";
+import type {
+  MacroAST,
+  MacroCardField,
+  MacroContext,
+  MacroDiagnostic,
+  MacroHandler,
+  MacroMetadata,
+  MacroMetadataInput,
+  MacroRegisterOptions,
+  MacroRegistry,
+  VarOp,
+} from "./types.ts";
 import { applyVarOp, macroValueText } from "./variables.ts";
 
 const RANDOM_DEFAULT_CEIL = 101; // bare {{random}} rolls 0..100 inclusive
@@ -385,7 +396,8 @@ const exprHandler: MacroHandler = (args, ctx) => {
   const source = args.join("::");
   const parsed = parseCel(source);
   if (isCelParseError(parsed)) {
-    pushExprError(ctx, parsed.message);
+    // Names the macro itself, so a line that carries only this message still says which call it is about.
+    pushExprError(ctx, `{{expr}}: ${parsed.message}`);
     return "";
   }
   // documented — macros never throw into assembly;
@@ -540,15 +552,35 @@ function unmutedCharacterNamesOf(ctx: MacroContext): readonly string[] {
   return ctx.unmutedCharacterNames && ctx.unmutedCharacterNames.length > 0 ? ctx.unmutedCharacterNames : characterNamesOf(ctx);
 }
 
-// Runs `ctx.evaluateString` on the raw field so nested macros embedded by the card author resolve.
-function charField(read: (ctx: MacroContext) => string | undefined): MacroHandler {
+// Runs `ctx.evaluateString` on the raw field so nested macros embedded by the card author resolve. A diagnostic the
+// nested render raises points into the field's text, not the text this call sat in, so a card field names itself on
+// each one that no inner field named first.
+function charField(read: (ctx: MacroContext) => string | undefined, field?: MacroCardField): MacroHandler {
   return (_args: string[], ctx: MacroContext): string => {
     const raw = read(ctx);
     if (raw === undefined || raw === "") {
       return "";
     }
-    return raw.includes("{{") ? ctx.evaluateString(raw) : raw;
+    if (!raw.includes("{{")) {
+      return raw;
+    }
+    const first = ctx.diagnostics?.length ?? 0;
+    const rendered = ctx.evaluateString(raw);
+    if (field !== undefined) {
+      nameFieldOnDiagnostics(ctx.diagnostics, first, field);
+    }
+    return rendered;
   };
+}
+
+// Stamps `field` on every diagnostic the sink gained since `first` that no inner card field has named.
+function nameFieldOnDiagnostics(sink: MacroDiagnostic[] | undefined, first: number, field: MacroCardField): void {
+  for (let at = first; at < (sink?.length ?? 0); at += 1) {
+    const diagnostic = sink?.[at];
+    if (sink !== undefined && diagnostic !== undefined && diagnostic.field === undefined) {
+      sink[at] = { ...diagnostic, field };
+    }
+  }
 }
 
 // SECURITY (D353): a stored summary or game-state value is a record of the story, not a template. The model wrote
@@ -669,7 +701,7 @@ export function createDefaultRegistry(): MacroRegistry {
   // they are leaf names, never macro-bearing prose.
   registry.register(
     "scenario",
-    charField((ctx) => ctx.scenario),
+    charField((ctx) => ctx.scenario, "scenario"),
     recursiveChar,
   );
   registry.register("model", (_args, ctx) => ctx.model ?? "", { requires: "chat" });
@@ -692,57 +724,57 @@ export function createDefaultRegistry(): MacroRegistry {
 
   registry.register(
     "description",
-    charField((ctx) => ctx.description),
+    charField((ctx) => ctx.description, "description"),
     recursiveChar,
   );
   registry.register(
     "chardescription",
-    charField((ctx) => ctx.description),
+    charField((ctx) => ctx.description, "description"),
     recursiveChar,
   );
   registry.register(
     "personality",
-    charField((ctx) => ctx.personality),
+    charField((ctx) => ctx.personality, "personality"),
     recursiveChar,
   );
   registry.register(
     "charpersonality",
-    charField((ctx) => ctx.personality),
+    charField((ctx) => ctx.personality, "personality"),
     recursiveChar,
   );
   registry.register(
     "charscenario",
-    charField((ctx) => ctx.scenario),
+    charField((ctx) => ctx.scenario, "scenario"),
     recursiveChar,
   );
   registry.register(
     "appearance",
-    charField((ctx) => ctx.appearance),
+    charField((ctx) => ctx.appearance, "appearance"),
     recursiveChar,
   );
   registry.register(
     "backstory",
-    charField((ctx) => ctx.backstory),
+    charField((ctx) => ctx.backstory, "backstory"),
     recursiveChar,
   );
   registry.register(
     "example",
-    charField((ctx) => ctx.exampleMessages),
+    charField((ctx) => ctx.exampleMessages, "example"),
     recursiveChar,
   );
   registry.register(
     "mesexamples",
-    charField((ctx) => ctx.exampleMessages),
+    charField((ctx) => ctx.exampleMessages, "example"),
     recursiveChar,
   );
   registry.register(
     "charsysinfo",
-    charField((ctx) => ctx.charSysInfo),
+    charField((ctx) => ctx.charSysInfo, "systemPrompt"),
     recursiveChar,
   );
   registry.register(
     "charposthistory",
-    charField((ctx) => ctx.charPostHistory),
+    charField((ctx) => ctx.charPostHistory, "postHistory"),
     recursiveChar,
   );
   // {{original}} — the preset-level Main Prompt / Jailbreak the character marker wraps.
@@ -753,7 +785,7 @@ export function createDefaultRegistry(): MacroRegistry {
   );
   registry.register(
     "charfirstmessage",
-    charField((ctx) => ctx.firstMessage),
+    charField((ctx) => ctx.firstMessage, "firstMessage"),
     recursiveChar,
   );
 
