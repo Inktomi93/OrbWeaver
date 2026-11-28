@@ -5,6 +5,7 @@
 // @subject packages/kit/src/macro/registry.ts
 // @subject packages/kit/src/macro/engine.ts
 
+import type { CelMeter } from "@orb/kit/cel";
 import { createCelMeter } from "@orb/kit/cel";
 import type { MacroDiagnostic, ProcessMacroOptions } from "@orb/kit/macro";
 import { processMacros } from "@orb/kit/macro";
@@ -17,8 +18,18 @@ const TRIPLE = `{{expr::cel.bind(l, ${CARD_LIST}, l.map(a, l.map(b, l.map(c, a+b
 const DOUBLE = `{{expr::cel.bind(l, "${"a".repeat(350)}".split(""), l.map(a, l.map(b, a+b)).size())}}`;
 const BACKTRACKING = '{{expr::"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".matches("^(a+)+$")}}';
 
-function options(description: string, diagnostics: MacroDiagnostic[]): ProcessMacroOptions {
+// A meter whose clock never advances, so the 250 ms deadline cannot refuse before the cost limit does on a loaded box.
+function frozenMeter(): CelMeter {
+  return createCelMeter(() => 0);
+}
+
+// The render options with no meter: the engine gives the render its own, on the host clock.
+function withoutMeter(description: string, diagnostics: MacroDiagnostic[]): ProcessMacroOptions {
   return { char: "Aria", user: "Bob", persona: "", scenario: "", env: {}, description, diagnostics };
+}
+
+function options(description: string, diagnostics: MacroDiagnostic[]): ProcessMacroOptions {
+  return { ...withoutMeter(description, diagnostics), celMeter: frozenMeter() };
 }
 
 test("a card description's runaway expression renders as a refused macro beside the text around it", () => {
@@ -44,7 +55,7 @@ test("an expression returning a list shared 22 levels deep is refused before the
   const depth = 22;
   const shared = `{{expr::cel.bind(x, [1], ${"cel.bind(x, [x, x], ".repeat(depth)}x${")".repeat(depth)})}}`;
   const diagnostics: MacroDiagnostic[] = [];
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   expect(processMacros("{{description}}", { ...options(`<${shared}>`, diagnostics), celMeter: meter })).toBe("<>");
   expect(diagnostics).toMatchObject([{ severity: "error", code: "expr-error", message: expect.stringMatching(/exceeded its cost limit/) }]);
   expect(meter.spent).toBeGreaterThan(meter.limit);
@@ -52,9 +63,9 @@ test("an expression returning a list shared 22 levels deep is refused before the
 });
 
 test("renders a caller gives one meter share it, and a render without one gets its own", () => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const shared = { ...options(DOUBLE, []), celMeter: meter };
   expect(processMacros("{{description}}", shared)).toBe("350");
   expect(processMacros("{{description}}", shared)).toBe("");
-  expect(processMacros("{{description}}", options(DOUBLE, []))).toBe("350");
+  expect(processMacros("{{description}}", withoutMeter(DOUBLE, []))).toBe("350");
 });

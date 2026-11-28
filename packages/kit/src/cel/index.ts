@@ -69,7 +69,9 @@ const CEL_EVAL_DEADLINE_MS = 250;
 const CLOCK_READ_UNITS = 1024;
 
 // What a thrown error costs, once per error object. The lib builds each with a source excerpt and a stack trace,
-// about 7 microseconds, and `exists`, `all`, `||` and `&&` absorb it and run on.
+// about 7 microseconds, and `exists`, `all`, `||` and `&&` absorb it and run on. The charge is the cap on that
+// absorption: an `exists` or `all` whose elements each throw is refused after about CEL_EVAL_COST_LIMIT / ERROR_COST
+// (16,666) errors, so a list-valued binding of that many throwing elements is refused, not walked.
 const ERROR_COST = 60;
 
 // The timestamp methods whose one-argument overload converts to a named time zone. The lib builds an `Intl` formatter
