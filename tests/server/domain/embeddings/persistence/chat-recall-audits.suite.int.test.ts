@@ -13,8 +13,6 @@ import { seedRecallCorpusRows } from "@orb/testkit/node/rows";
 import { and, eq } from "drizzle-orm";
 import { fundingConnection, test } from "../verbs/runtime-funding.fixtures.ts";
 
-const FITTED_INTENT = { maxContextTokens: 2048, maxOutputTokens: 64 };
-
 for (const failedRole of ["embed", "chat"] as const) {
   test(`a genuine scoped turn strikes only its ${failedRole} rejection`, async ({ app, harness, db, ownerCaller, fundingProvider }) => {
     const chatKey = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "recall-chat-key" });
@@ -73,7 +71,7 @@ for (const failedRole of ["embed", "chat"] as const) {
     const errorsBefore = fundingProvider.errors.length;
     let failure: Error | undefined;
     try {
-      await app.services.chat.send({ principal, chatId, content: "Recall the ledger again.", intent: FITTED_INTENT });
+      await app.services.chat.send({ principal, chatId, content: "Recall the ledger again." });
     } catch (error) {
       if (!(error instanceof Error)) {
         throw error;

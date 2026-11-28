@@ -4,7 +4,7 @@
 // returns, a reply with ordinary reasoning does not, and the opaque payload never reaches the view.
 
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBEDDING_VECTOR,
@@ -41,6 +41,7 @@ test("a redacted thinking block marks the stored reply redacted on every read, a
     ],
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { effort: "low" } }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
     providerFetch: provider.execute,
@@ -55,9 +56,9 @@ test("a redacted thinking block marks the stored reply redacted on every read, a
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
 
-  const redacted = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const redacted = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   redactNext = false;
-  const ordinary = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  const ordinary = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   const [first, second] = redacted.messages.concat(ordinary.messages);
   // The committed views the two turns return, then the same rows as a fresh room read hands them back.
   expect(first).toMatchObject({ reasoningRedacted: true });

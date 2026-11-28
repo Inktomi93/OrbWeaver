@@ -1075,6 +1075,10 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/credentials/lib/connection-editor-model.ts":
       "parseIncludeBody and INCLUDE_BODY_SHAPE_REASON: the feature-private overrides reader and the refusal it shows",
   },
+  "tests/client/features/credentials/lib/connection-account-model.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-account-model.ts":
+      "signInVerdict: the feature-private verdict the Claude sign-in check shows; the case feeds it each backend and key source the SDK can report, which no door forwards",
+  },
   "tests/client/features/credentials/lib/connection-fact-bounds.test.ts": {
     "packages/client/src/features/credentials/lib/connection-fact-model.ts":
       "boundRefusal, quirkFactRows, parseFactValue and withDeclaredOverride: the feature-private fact grammar whose refusals the case compares with the contract's declared schema",

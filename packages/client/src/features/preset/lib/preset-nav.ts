@@ -12,8 +12,8 @@
 // DESCRIPTOR-driven sampling/reasoning/verbosity vocab is NOT here (it lives in capability-panel-model.ts,
 // iterated from `ModelCapabilityView` — the panel GATE).
 
-import type { CompactionMode, ContinuePostfix, NamesBehavior, PromptSectionId, ThinkingDisplay } from "@orb/contracts/preset";
-import { COMPACTION_MODES, CONTINUE_POSTFIX_TYPES, NAMES_BEHAVIOR, THINKING_DISPLAYS } from "@orb/contracts/preset";
+import type { CarryReasoning, CompactionMode, ContinuePostfix, NamesBehavior, PromptSectionId, ThinkingDisplay } from "@orb/contracts/preset";
+import { CARRY_REASONING_MODES, COMPACTION_MODES, CONTINUE_POSTFIX_TYPES, NAMES_BEHAVIOR, THINKING_DISPLAYS } from "@orb/contracts/preset";
 import type { SelectItems } from "@orb/ui/select/items";
 import { selectPresetSection, setPresetEditorView } from "#state";
 import { PRESET_EDITOR_VIEW_LABELS } from "./preset-names.ts";
@@ -67,6 +67,16 @@ export function thinkingDisplayItems(offered: readonly ThinkingDisplay[]): Selec
  *  read (the model's own resolved display mode), so a reading this build does not know prints ITSELF rather
  *  than a fabricated label — the read stays the authority on its own vocabulary. */
 export const thinkingDisplayLabel = (value: string): string => (value in THINKING_DISPLAY_LABELS ? THINKING_DISPLAY_LABELS[value as ThinkingDisplay] : value);
+
+const CARRY_REASONING_LABELS: Record<CarryReasoning, string> = {
+  off: "Off",
+  "tool-chain": "Tool chain",
+  conversation: "Conversation",
+};
+/** The Reasoning-carry items: every rung, in the order the contract states them. */
+export const CARRY_REASONING_ITEMS: SelectItems = CARRY_REASONING_MODES.map((value) => ({ value, label: CARRY_REASONING_LABELS[value] }));
+/** The label an UNSET Reasoning-carry select GHOSTS: the rung an absent setting reads as. */
+export const carryReasoningLabel = (value: CarryReasoning): string => CARRY_REASONING_LABELS[value];
 
 // THE MODE NAME IS THE LABEL (owner ruling O-4, applied here by side-eye 2026-08-22 P2-5). These carried
 // the same "<Mode> — <what it does>" shape O-4 already killed on the compaction select below, and it broke

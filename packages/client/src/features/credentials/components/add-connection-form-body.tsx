@@ -39,6 +39,7 @@ import { endpointAuthorityOf } from "../lib/connection-editor-model.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
 import { KEY_REFUSED_SAVE_REASON } from "../lib/credentials-names.ts";
 import { failedCatalogSource, modelCheckOf, modelListSource } from "../lib/model-picker-model.ts";
+import { parseHeaders } from "../lib/pasted-fields.ts";
 import { AddConnectionFailure } from "./add-connection-failure.tsx";
 import type { HeldKey } from "./add-connection-provider-fields.tsx";
 import { ProviderFields } from "./add-connection-provider-fields.tsx";
@@ -86,10 +87,12 @@ function connectionInput(args: {
 }): CreateConnectionInput {
   const { provider, values } = args;
   const label = values.label.trim();
+  const headers = parseHeaders(values.headers);
   return {
     providerId: provider.id,
     credentialId: args.credentialId,
     baseUrl: needsBaseUrl(provider) ? values.baseUrl.trim() : null,
+    ...(needsBaseUrl(provider) && Object.keys(headers).length > 0 ? { transport: { headers } } : {}),
     model: values.model.trim(),
     ...(label !== "" ? { label } : {}),
     ...(values.api === "auto" ? {} : { api: values.api as ProviderDef["apis"][number] }),
@@ -131,7 +134,7 @@ export function AddConnectionFormBody({
 
   /** The model picker's source for the current draft: the list read FOR this draft, otherwise the typed arm
    *  with the provider's reason. */
-  const modelSourceFor = (provider: ProviderDef, values: Pick<AddConnectionFormValues, "baseUrl" | "key" | "credentialId">): ModelCatalogSource => {
+  const modelSourceFor = (provider: ProviderDef, values: Pick<AddConnectionFormValues, "baseUrl" | "headers" | "key" | "credentialId">): ModelCatalogSource => {
     if (
       values.credentialId !== null &&
       held === null &&
@@ -148,7 +151,7 @@ export function AddConnectionFormBody({
   /** A provider whose list needs nothing from the user (`listsOnPick`), read the moment it is picked. A late answer
    *  never replaces the listing of a draft picked after it. */
   const listOnPick = (provider: ProviderDef): void => {
-    const forDraft = listingKeyFor(provider, { baseUrl: "", key: "", credentialId: null });
+    const forDraft = listingKeyFor(provider, { baseUrl: "", headers: "", key: "", credentialId: null });
     const answer = (source: ModelCatalogSource): void =>
       setListing((current) => (current === null || current.forDraft === forDraft ? { forDraft, source } : current));
     const retry = (): void => listOnPick(provider);
@@ -208,7 +211,7 @@ export function AddConnectionFormBody({
     const mintedDraft = listingKeyFor(provider, values);
     setListing((current) =>
       current !== null && current.forDraft === mintedDraft
-        ? { ...current, forDraft: listingKeyFor(provider, { baseUrl: values.baseUrl, key: "", credentialId: credential.id }) }
+        ? { ...current, forDraft: listingKeyFor(provider, { baseUrl: values.baseUrl, headers: values.headers, key: "", credentialId: credential.id }) }
         : current,
     );
     form.setFieldValue("key", "");
@@ -296,6 +299,7 @@ export function AddConnectionFormBody({
                 // sent to, a vendor it was not meant for.
                 form.resetField("key");
                 form.resetField("baseUrl");
+                form.resetField("headers");
                 form.resetField("credentialId");
                 form.resetField("model");
                 form.resetField("api");

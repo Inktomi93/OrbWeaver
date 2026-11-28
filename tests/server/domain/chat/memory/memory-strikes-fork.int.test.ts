@@ -28,7 +28,7 @@ import {
   recallTurn,
   sceneLine,
   sceneOf,
-  TURN_INTENT,
+  setTurnParams,
   verdicts,
   world,
 } from "./recall-world.ts";
@@ -51,7 +51,7 @@ test("a scene struck in the room stays out of its fork's prompts while an unstru
   const fork = await forkRoom(w.h);
   // The fork copies canon, not summaries: its memory builds from that canon, then recall reads it.
   const keeper = present(fork.characters[0]);
-  const built = await fork.root.services.chat.forceCharacterTurn({ principal: fork.owner, chatId: fork.chatId, characterId: keeper.id, intent: TURN_INTENT });
+  const built = await fork.root.services.chat.forceCharacterTurn({ principal: fork.owner, chatId: fork.chatId, characterId: keeper.id });
   expect(built.aborted).toBe(false);
   await fork.root.settleBackground();
   await w.sweep({ kind: "memory-backfill", params: {} });
@@ -254,7 +254,8 @@ test("a floored fork whose blocks cut a struck scene in two keeps the scene out 
   const fork: ChatRoot = { ...w.h, owner: member, chatId: forked.chat.id };
   // The fork seats none of the owner's cards.
   const rider = await seatMemberCards(fork, member);
-  const built = await w.h.root.services.chat.forceCharacterTurn({ principal: member, chatId: fork.chatId, characterId: rider, intent: TURN_INTENT });
+  await setTurnParams(w.h, member);
+  const built = await w.h.root.services.chat.forceCharacterTurn({ principal: member, chatId: fork.chatId, characterId: rider });
   expect(built.aborted).toBe(false);
   await w.h.root.settleBackground();
   await w.activate(member);

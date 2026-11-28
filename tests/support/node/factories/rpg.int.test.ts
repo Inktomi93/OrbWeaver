@@ -43,14 +43,13 @@ test("a genuine folded RPG turn retains its actual quiet tool call on the return
     },
   });
   const caller = await root.internalCallerFor(root.ownerId);
-  const chatId = await seedRecallRoom(caller);
+  const chatId = await seedRecallRoom(caller, { maxContextTokens: 32_000, maxOutputTokens: 64 });
   const game = await seedRpgGameRows(root, { principal: owner, chatId, mode: "lite" });
   expect((await root.services.rpg.getGame({ principal: owner, chatId })).effectiveDelivery.path).toBe("folded");
   const outcome = await root.services.chat.send({
     principal: owner,
     chatId,
     content: "Wait beside the loom without changing the scene.",
-    intent: { maxContextTokens: 32_000, maxOutputTokens: 64 },
   });
   expect(outcome.aborted).toBe(false);
   const assistant = outcome.messages.find((message) => message.role === "assistant");

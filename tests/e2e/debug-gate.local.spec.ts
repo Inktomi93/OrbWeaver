@@ -1,10 +1,12 @@
 // E2E (LOCAL): the /api/_debug token states, and D17 over real password-login cookies: an owner session opens the
 // door, a plain user or a delegated admin does not, and the wire ring holding another account's prompt bytes stays shut.
+
 import { randomBytes } from "node:crypto";
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { makePromptConfig } from "@orb/testkit/iso";
 import type { ActorClient } from "./support/actors.ts";
 import { configureCustomProvider, loginLocal, ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -66,7 +68,13 @@ test.describe("D17: a DELEGATED admin is not the box operator — the wire ring 
     try {
       restoreProvider = await configureCustomProvider(owner, fixture.baseUrl, "fixture-model");
       const { chat } = await owner.trpc.chat.startChat.mutate({ characterIds: [character.id] });
-      await owner.trpc.chat.send.mutate({ chatId: chat.id, timeZone: UTC_TIME_ZONE, content: promptMarker, intent: { maxOutputTokens: 64 } });
+      const turnPreset = await owner.trpc.preset.create.mutate({
+        name: "e2e turn params",
+        kind: "chat",
+        config: makePromptConfig({ params: { maxOutputTokens: 64 } }),
+      });
+      await owner.trpc.settings.updateUserSettingsSection.mutate({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
+      await owner.trpc.chat.send.mutate({ chatId: chat.id, timeZone: UTC_TIME_ZONE, content: promptMarker });
       const read = async (headers: Readonly<Record<string, string>>): Promise<{ readonly status: number; readonly text: string }> => {
         const response = await fetch(`${origin}${WIRE_CAPTURES}?chatId=${chat.id}`, { headers: { ...RELAYED, ...headers } });
         return { status: response.status, text: await response.text() };

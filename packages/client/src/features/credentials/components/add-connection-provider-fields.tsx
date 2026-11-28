@@ -143,6 +143,13 @@ export function ProviderFields({
           }
         </form.Subscribe>
       ) : null}
+      {needsBaseUrl(provider) ? (
+        <form.AppField name="headers">
+          {(field): ReactElement => (
+            <field.TextareaField label="Extra headers" hint={CONNECTION_FORM_COPY.headersHint} placeholder="X-Api-Version: 2" rows={2} />
+          )}
+        </form.AppField>
+      ) : null}
       {needsBaseUrl(provider) && refusedAuthority !== null ? (
         <AdmitPrivateHost authority={refusedAuthority} invalidation={invalidation} onAdmitted={onAdmitted} trpc={trpc} />
       ) : null}
@@ -159,8 +166,11 @@ export function ProviderFields({
       />
       {listsUnderDraft(provider) ? (
         <form.Subscribe
-          selector={(state): { readonly baseUrl: string; readonly key: string; readonly credentialId: CredentialView["id"] | null } => ({
+          selector={(
+            state,
+          ): { readonly baseUrl: string; readonly headers: string; readonly key: string; readonly credentialId: CredentialView["id"] | null } => ({
             baseUrl: state.values.baseUrl,
+            headers: state.values.headers,
             key: state.values.key,
             credentialId: state.values.credentialId,
           })}
@@ -169,6 +179,7 @@ export function ProviderFields({
             <DraftModelsCheck
               providerId={provider.id}
               baseUrl={needsBaseUrl(provider) ? draft.baseUrl : null}
+              headers={draft.headers}
               credentialUnavailable={
                 draft.credentialId !== null &&
                 held === null &&

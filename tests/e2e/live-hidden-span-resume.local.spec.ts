@@ -30,6 +30,7 @@
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { makePromptConfig } from "@orb/testkit/iso";
 import { pageObject, pageString } from "@orb/tooling/floor/browser/page-validate";
 import { addMemberToChat, configureCustomProvider, loginLocal, ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -102,7 +103,13 @@ test("P3 mid-slot resume: a MEMBER resuming INSIDE an open <lie> tag never recei
     // durable seq of the opener chunk (the cursor the member will resume from). The host fires the turn
     // themselves, so no host-presence defer applies.
     const hostLive = await openChatRoomCollection({ baseUrl: origin, headers: host.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS });
-    await host.trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: "What happened to the well?", intent: { maxOutputTokens: 64 } });
+    const turnPreset = await host.trpc.preset.create.mutate({
+      name: "e2e turn params",
+      kind: "chat",
+      config: makePromptConfig({ params: { maxOutputTokens: 64 } }),
+    });
+    await host.trpc.settings.updateUserSettingsSection.mutate({ section: "seeds", patch: { defaultPresetId: turnPreset.id } });
+    await host.trpc.chat.send.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: "What happened to the well?" });
     const hostValues = requireSatisfied(await hostLive.collection, "host live");
 
     const cursor = openerSeq(hostValues);

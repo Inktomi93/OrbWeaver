@@ -8,7 +8,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { FiniteReplies } from "@orb/testkit/iso";
-import { createSeededIds, finiteReplies } from "@orb/testkit/iso";
+import { createSeededIds, finiteReplies, makePromptConfig } from "@orb/testkit/iso";
 import type { ChatRoot, ServerHarnessOptions } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
@@ -135,6 +135,7 @@ export async function imageRoom(
   });
   const h = construction.use(
     await createChatRoot({
+      promptConfig: makePromptConfig({ params: { replyMedia: "text+image", carryReasoning: "conversation" } }),
       memoryEnabled: false,
       group: IMAGE_ROOM_GROUP,
       server: { secretBoxKey: SECRET_BOX_TEST_KEY, pluginSpawn: spawn, ...(physicalOptions.db === undefined ? {} : { db: physicalOptions.db }) },
@@ -222,7 +223,7 @@ host.tools.register({name:"draw",description:"Draw the moon.",replayHistory:true
   const generateIn =
     (chatId: ChatRoot["chatId"]): Generate =>
     async (): ReturnType<Generate> =>
-      await h.root.services.chat.generate({ principal: h.owner, chatId, intent: { replyMedia: "text+image", carryReasoning: "conversation" } });
+      await h.root.services.chat.generate({ principal: h.owner, chatId });
   const script = (nextScript: ImageScript): void => {
     nextExchange = scriptPlan(nextScript, scripted);
     scripted += nextScript.length;

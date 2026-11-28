@@ -261,6 +261,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
     api: args.api,
     providerId: args.providerId,
     requestedModel: args.requestedModel,
+    ...(usage.servedModel === null ? {} : { servedModel: usage.servedModel }),
     turns: { ...generation.turns },
     droppedWarnings: warnings.map((warning) => ({ code: warning.code, message: warning.message })),
   });

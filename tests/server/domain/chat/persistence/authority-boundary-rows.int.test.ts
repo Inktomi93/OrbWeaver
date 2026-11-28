@@ -8,7 +8,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { chatDigests, chatSegments, messages, messageVariants } from "@orb/db";
-import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -93,6 +93,8 @@ async function memoryActors(root: ServerTestHarness): Promise<MemoryActors> {
   const member = await root.principalFor(actors.secondUserId);
   await markFundingConnections(root, actors.owner, member);
   const caller = await root.internalCallerFor(actors.owner.userId);
+  const preset = await caller.preset.create({ name: "Memory turns", kind: "custom", config: makePromptConfig({ params: MEMORY_INTENT }) });
+  await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });
   await caller.settings.updateAppSettings({ partial: { memoryDefaults: { mode: "mixA", blockSize: 1, verbatimWindow: 0, maxTier: 0 } } });
   return { ...actors, member, caller };
@@ -123,7 +125,7 @@ test("a member's actual turn uses the frozen host connection while keeping the m
   const hostOnline = new AbortController();
   await connectDevice(root, owner.userId, hostOnline.signal);
   try {
-    const outcome = await root.services.chat.send({ principal: member, chatId: room.chat.id, content: "Witness the orbital marker.", intent: {} });
+    const outcome = await root.services.chat.send({ principal: member, chatId: room.chat.id, content: "Witness the orbital marker." });
     await root.settleBackground();
     const assistant = outcome.messages.find((message) => message.role === "assistant");
     if (assistant === undefined) {
@@ -166,7 +168,7 @@ test("bound memory ports retain shared buckets and enforce real join, leave and 
   const hostOnline = new AbortController();
   await connectDevice(root, owner.userId, hostOnline.signal);
   const send = async (content: string): Promise<void> => {
-    const outcome = await root.services.chat.send({ principal: member, chatId, content, intent: MEMORY_INTENT });
+    const outcome = await root.services.chat.send({ principal: member, chatId, content });
     expect(outcome.aborted).toBe(false);
     await root.settleBackground();
   };
@@ -204,7 +206,7 @@ test("bound memory ports retain shared buckets and enforce real join, leave and 
     const priorRecall = root.app.recallRecorder.recent({ chatId }).at(-1)?.seq ?? 0;
     const priorRequests = provider.requests.length;
     for (const characterId of [first.id, second.id]) {
-      const outcome = await root.services.chat.forceCharacterTurn({ principal: owner, chatId, characterId, intent: MEMORY_INTENT });
+      const outcome = await root.services.chat.forceCharacterTurn({ principal: owner, chatId, characterId });
       expect(outcome.aborted).toBe(false);
       expect(outcome.messages.map((message) => message.characterId)).toEqual([characterId]);
       await root.settleBackground();
@@ -303,7 +305,7 @@ test("post-turn memory detaches from the reply and physically unwinds with its p
       await root.app.egress.configuredEndpointFetch("https://memory-lifetime.test/held");
     });
     await barrierEntered.promise;
-    const sending = root.services.chat.send({ principal: owner, chatId: room.chat.id, content: cue, intent: MEMORY_INTENT });
+    const sending = root.services.chat.send({ principal: owner, chatId: room.chat.id, content: cue });
     const signal = await entered.promise;
     const outcome = await sending;
     expect(outcome.aborted).toBe(false);

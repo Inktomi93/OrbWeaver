@@ -6,7 +6,7 @@ import { messageVariants } from "@orb/db";
 import { ProviderError } from "@orb/inference";
 import type { JsonValue } from "@orb/kit/json";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { createControlledTimers, createFrozenClock, createSeededIds } from "@orb/testkit/iso";
+import { createControlledTimers, createFrozenClock, createSeededIds, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -70,6 +70,7 @@ async function withHttpRoom(refuse: boolean, prove: (h: ChatRoot, routed: () => 
     images: [],
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { effort: "high" } }),
     memoryEnabled: false,
     group: { output: "per-speaker", policy: "list" },
     server: {
@@ -114,12 +115,10 @@ async function withHttpRoom(refuse: boolean, prove: (h: ChatRoot, routed: () => 
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const routed = async (): Promise<TurnOutcome> => {
-    const completed = h.caller.chat
-      .send({ chatId: h.chatId, content: "Report the actual provider outcome.", timeZone: UTC_TIME_ZONE, intent: { effort: "high" } })
-      .then(
-        (value) => ({ status: "success" as const, value }),
-        (error: Error) => ({ status: "error" as const, error }),
-      );
+    const completed = h.caller.chat.send({ chatId: h.chatId, content: "Report the actual provider outcome.", timeZone: UTC_TIME_ZONE }).then(
+      (value) => ({ status: "success" as const, value }),
+      (error: Error) => ({ status: "error" as const, error }),
+    );
     for (;;) {
       const event = await Promise.race([completed, nextTimer.promise.then((ms) => ({ status: "timer" as const, ms }))]);
       if (event.status === "error") {

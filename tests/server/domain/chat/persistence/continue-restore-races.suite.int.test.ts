@@ -25,7 +25,6 @@ test("a newer signed tool continuation fences a stale undo without changing its 
       principal: h.owner,
       chatId: f.chatId,
       messageId: f.slot.id,
-      intent: { replyMedia: "text+image", carryReasoning: "conversation" },
     });
     await h.root.settleBackground();
     const variants = await h.root.db.select().from(messageVariants).orderBy(messageVariants.idx);

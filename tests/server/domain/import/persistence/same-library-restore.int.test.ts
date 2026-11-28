@@ -35,7 +35,7 @@ import {
 } from "@orb/db";
 import type { CharacterHandle, CharacterId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
-import { createSeededIds, finiteReplies } from "@orb/testkit/iso";
+import { createSeededIds, finiteReplies, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -184,13 +184,16 @@ async function livedInLibrary(root: ServerTestHarness, pictures: Uint8Array[]): 
   await generatePicture(root, owner, pictures);
   const { chat } = await root.services.chat.startChat({ principal: owner, characterIds: [warden.id], anchorPersonaId: persona.id, opening: "none" });
   const params = { principal: owner, chatId: chat.id };
-  await root.services.chat.send({ ...params, content: "Is the bridge safe?", intent: INTENT });
-  const turn = await root.services.chat.send({ ...params, content: "Will it hold?", intent: INTENT });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const preset = await caller.preset.create({ name: "Bridge turns", kind: "custom", config: makePromptConfig({ params: INTENT }) });
+  await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+  await root.services.chat.send({ ...params, content: "Is the bridge safe?" });
+  const turn = await root.services.chat.send({ ...params, content: "Will it hold?" });
   const assistant = turn.messages.find((message) => message.role === "assistant");
   if (assistant === undefined) {
     throw new Error("the turn produced no assistant slot");
   }
-  expect((await root.services.chat.swipe({ ...params, messageId: assistant.id, intent: INTENT })).aborted).toBe(false);
+  expect((await root.services.chat.swipe({ ...params, messageId: assistant.id })).aborted).toBe(false);
   await root.settleBackground();
   return warden.id;
 }

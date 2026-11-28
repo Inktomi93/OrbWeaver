@@ -153,7 +153,11 @@ test("a game beat the state round wrote reaches the next turn's scene macro as l
     images: [],
     completion: () => ({ text: "The traveller waits.", toolCalls: plan.take() }),
   });
-  await using h = await createChatRoot({ providerFetch: execution.execute, memoryEnabled: false, promptConfig: controlPreset("SCENE[{{rpgSceneState}}]") });
+  await using h = await createChatRoot({
+    providerFetch: execution.execute,
+    memoryEnabled: false,
+    promptConfig: { ...controlPreset("SCENE[{{rpgSceneState}}]"), params: INTENT },
+  });
   // The state round offers its tools only to a connection that declares tool calls.
   const text = present((await h.root.services.connection.list({ principal: h.owner })).find((connection) => connection.declared?.generation !== undefined));
   await h.root.services.connection.update({
@@ -167,10 +171,10 @@ test("a game beat the state round wrote reaches the next turn's scene macro as l
     },
   });
   await h.caller.rpg.createGame({ chatId: h.chatId, mode: "lite" });
-  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Enter the gate.", intent: INTENT })).aborted).toBe(false);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Enter the gate." })).aborted).toBe(false);
   await h.root.settleBackground();
 
-  const { newest } = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Look around.", intent: INTENT }));
+  const { newest } = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Look around." }));
   await h.root.settleBackground();
 
   // The scene macro's own block, not the narrator's game notes, which carry the same beat.

@@ -1,22 +1,33 @@
 // @subject packages/server/src/domain/chat/engine/recover-narrative.ts
 // @subject packages/server/src/domain/rpg/chat-ops/flush.ts
+import { WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { jsonValueSchema } from "@orb/kit/json";
-import { nonEmpty, present } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, readRoomCanon } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
+import { SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import type { CoreWireReply } from "./core-physical.ts";
 import { coreFrame, coreHttpRoom, coreSse } from "./core-physical.ts";
 
 const SCENE_TOOL = "update_scene" satisfies (typeof RPG_TOOL_ROUND_TOOL_NAMES)[number];
 
-async function foldedRoom(replies: readonly CoreWireReply[]): Promise<ChatRoot> {
+/** A model that accepts a tail prefill, so a turn that carries tools has one to stand down. */
+const PREFILL_TURNS = { assistantPrefill: true, midConversationSystem: true, historySystemRows: true } as const;
+
+async function foldedRoom(replies: readonly CoreWireReply[], options: { readonly prefill?: boolean; readonly params?: UserIntent } = {}): Promise<ChatRoot> {
   await using construction = new AsyncDisposableStack();
-  const h = construction.use(await coreHttpRoom(replies, { server: { logLevel: "warn" } }));
+  const h = construction.use(
+    await coreHttpRoom(replies, {
+      server: { logLevel: "warn" },
+      ...(options.params === undefined ? {} : { promptConfig: makePromptConfig({ params: options.params }) }),
+    }),
+  );
   const connection = await h.root.services.connection.create({
     principal: h.owner,
     providerId: "custom-openai",
@@ -25,8 +36,13 @@ async function foldedRoom(replies: readonly CoreWireReply[]): Promise<ChatRoot> 
     model: CORPUS_TEXT_MODEL,
     declared: {
       kind: "generation",
-      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
-      features: { detectServer: false },
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        tools: { parallel: true, silencesProse: false },
+        ...(options.prefill === true ? { turns: PREFILL_TURNS } : {}),
+      },
+      features: options.prefill === true ? { detectServer: false, prefill: "prefix-flag" } : { detectServer: false },
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -87,6 +103,60 @@ test("a real folded game recovers its prose once, keeps the first pass's state a
   expect(nonEmpty(logs).some((line) => line.includes('"event":"chat.generation.empty"'))).toBe(false);
 });
 
+// The first pass carried the tools, so it stood the tail prefill down and said so; the tool-less recovery pass
+// honors the prefill and raises nothing. The notice belongs to the turn, so the recovered turn must still carry it.
+test("a recovered turn keeps the first pass's notice that its tail prefill was stood down", async () => {
+  await using h = await foldedRoom(
+    [
+      (): Response =>
+        coreSse([
+          coreFrame({
+            choices: [
+              {
+                delta: {
+                  ["tool_calls"]: [
+                    { index: 0, id: "scene-1", type: "function", function: { name: SCENE_TOOL, arguments: JSON.stringify({ location: "The observatory" }) } },
+                  ],
+                },
+              },
+            ],
+          }),
+          terminalSseLine({ finishReason: "tool_calls", usage: { promptTokens: 10, completionTokens: 4 } }),
+        ]),
+      (): Response =>
+        coreSse([
+          coreFrame({ choices: [{ delta: { content: "The keeper reaches the observatory." } }] }),
+          terminalSseLine({ usage: { promptTokens: 12, completionTokens: 8 } }),
+        ]),
+    ],
+    { prefill: true },
+  );
+  await h.root.services.chat.setChatInjection({
+    principal: h.owner,
+    chatId: h.chatId,
+    position: "in_chat",
+    depth: 0,
+    role: "assistant",
+    content: "The keeper's hand stops halfway to the bell.",
+  });
+  const adjustments: string[] = [];
+  const unsubscribe = h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+    if (event.type === "warning" && event.chatId === h.chatId && event.code === SETTINGS_ADJUSTED_CODE) {
+      adjustments.push(event.adjustment);
+    }
+  });
+  try {
+    const outcome = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
+    expect(outcome.messages).toMatchObject([{ role: "assistant", content: "The keeper reaches the observatory." }]);
+    await h.root.settleBackground();
+  } finally {
+    unsubscribe();
+  }
+  expect(adjustments).toContain(WARNING_CODE.prefillSuppressedByTools);
+  // A degrade both passes raised is one notice, not two.
+  expect(new Set(adjustments).size).toBe(adjustments.length);
+});
+
 const EMPTY_RPG_ROWS = [
   { label: "a second empty pass", calls: true, finishReason: "tool_calls", expectedCalls: 2, detail: "tool calls and no story text" },
   { label: "no terminal calls", calls: false, finishReason: "stop", expectedCalls: 1, detail: "returned no text" },
@@ -121,11 +191,11 @@ test.for(EMPTY_RPG_ROWS)("a real folded game refuses $label without a recovery l
       terminalSseLine({ finishReason: "tool_calls", usage: { promptTokens: 10, completionTokens: 4 } }),
     ]);
   };
-  await using h = await foldedRoom(row.calls ? [first, empty] : [empty]);
+  await using h = await foldedRoom(row.calls ? [first, empty] : [empty], { params: { maxOutputTokens: 4096 } });
   const outer = `controlled-core-rpg-abort:${h.chatId}`;
   const beforeTraces = new Set(h.root.observability.traces(100).map((trace) => trace.requestId));
   const generating = h.root.observability.inRequestSpan(outer, "controlled public folded generation", () =>
-    h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { maxOutputTokens: 4096 } }),
+    h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId }),
   );
   await expect(generating).rejects.toMatchObject({ code: CHAT_OP_CODES.emptyGeneration });
   await expect(generating).rejects.toThrow(row.detail);

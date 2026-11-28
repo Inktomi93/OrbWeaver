@@ -410,10 +410,9 @@ export interface TurnPrep {
   readonly initiator?: TurnInitiator | undefined;
   readonly automationDepth?: number | undefined;
   readonly kind: TurnKind;
-  readonly intent: UserIntent;
   /** The host's `UserSettings.chat.customStoppingStrings`, merged into the generation request's
-   *  stop set at the pipeline REQUEST seam (never mutating `intent`). Absent/empty ⇒ the request stop is
-   *  exactly `intent.stop` — byte-identical to a host who never set custom stops. */
+   *  stop set at the pipeline REQUEST seam (never mutating the preset's params). Absent/empty ⇒ the request stop is
+   *  exactly the preset's `stop` — byte-identical to a host who never set custom stops. */
   readonly extraStopSequences?: readonly string[] | undefined;
   /** The resolved host memory config — the same resolution recall reads. Threaded so a host who disabled
    *  memory doesn't pay the summarizer/embed every turn. Absent falls back to the build's baked defaults;

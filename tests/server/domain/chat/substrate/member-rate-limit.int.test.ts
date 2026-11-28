@@ -4,7 +4,7 @@
 // turn outcome, a member reads none of it on the page, in the durable replay or in a copy of the room they fork.
 import type { MessageView } from "@orb/contracts/chat";
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBEDDING_VECTOR,
@@ -37,6 +37,7 @@ test("a member reads no rate-limit state on the page, in the replay or in a fork
     anthropicMessages: () => anthropicTextReply(MODEL, "The lamp is lit."),
   });
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { effort: "low" } }),
     memoryEnabled: false,
     server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
     providerFetch: async (input, init) => {
@@ -62,7 +63,7 @@ test("a member reads no rate-limit state on the page, in the replay or in a fork
   await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
   await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: "A line to answer." });
 
-  await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { effort: "low" } });
+  await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
 
   const stated = { status: "allowed_warning", resetsAt: Date.parse(RESET_AT) };
   // Control: the host's page carries the stamp, so a member's null is the projection and not an absent stamp.

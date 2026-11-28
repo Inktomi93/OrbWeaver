@@ -59,11 +59,11 @@ export { toggleStripLayout } from "./toggle-strip.ts";
 export { hitExtent, pressableWhole, touchFloorPx, touchTargetFindings } from "./touch-floor.ts";
 export type {
   ActorRefInput,
-  CompactionIntent,
   DistributiveOmit,
   GroupConfigInput,
   GuidedSteerInput,
   NewConnection,
+  PresetParams,
   ProcedureAt,
   RpgConfigPatch,
   TrackerDefInput,

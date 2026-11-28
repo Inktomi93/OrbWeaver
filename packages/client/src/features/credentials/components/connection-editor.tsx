@@ -308,7 +308,9 @@ function AvailableConnectionEditorBody({
               <CapabilityRail roles={servableRoles(capabilityView.capability, capabilityView.tasks)} />
               <Text voice="gloss">This connection is greyed out in Model roles for a role it can't serve, with the reason.</Text>
             </Stack>
-            <PurposeNotes notes={purposeNotes(capabilityView.capability, provider.auth === "endpoint")} />
+            <PurposeNotes
+              notes={[...purposeNotes(capabilityView.capability, provider.auth === "endpoint"), ...capabilityView.warnings.map((warning) => warning.message)]}
+            />
             {imageSwitch === undefined ? null : (
               <ConnectionImageSwitch
                 answer={imageSwitch}

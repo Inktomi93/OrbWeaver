@@ -3,7 +3,7 @@
 import { builtinProvider, declaredCapabilitySchema, modelIdSchema, providerDefSchema } from "@orb/contracts/inference";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ChatId } from "@orb/kit/ids";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -118,6 +118,12 @@ test("only a direct Anthropic cheap round sends the state tool examples and requ
   };
   await caller.rpg.updateConfig(configuration);
   expect(await caller.rpg.getConfigView({ chatId: sample.chatId })).toMatchObject({ extractionMode: "cheap", stateCaptureVehicle: "tools" });
+  const preset = await caller.preset.create({
+    name: "Tool example turns",
+    kind: "custom",
+    config: makePromptConfig({ params: { maxContextTokens: 32_000, maxOutputTokens: 256 } }),
+  });
+  await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const cue = resolveProseText("rpg.extract.toolRoundUserLine", {});
   for (const provider of [direct, relay]) {
     if (provider.baseUrl === undefined) {
@@ -143,7 +149,6 @@ test("only a direct Anthropic cheap round sends the state tool examples and requ
       principal,
       chatId: sample.chatId,
       content: sample.text,
-      intent: { maxContextTokens: 32_000, maxOutputTokens: 256 },
     });
     expect(result.aborted).toBe(false);
     await root.settleBackground();

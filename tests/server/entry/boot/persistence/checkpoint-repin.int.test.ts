@@ -54,10 +54,10 @@ async function legacyRoom(ownership: AsyncDisposableStack): Promise<LegacyRoom> 
   });
   const root = ownership.use(await createServerHarness({ db, providerFetch: wire.execute }));
   const actors = await seedCorpusActors(root);
-  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId), INTENT);
   const params = { principal: actors.owner, chatId };
   const send = async (content: string): Promise<AssistantSlot> => {
-    const turn = await root.services.chat.send({ ...params, content, intent: INTENT });
+    const turn = await root.services.chat.send({ ...params, content });
     const assistant = turn.messages.find((message) => message.role === "assistant");
     if (assistant === undefined) {
       throw new Error("the turn produced no assistant slot");
@@ -122,7 +122,7 @@ interface SwipedTurn {
 /** One assistant turn swiped to a second variant, then a game born on the room: the pre-0006 production steps. */
 async function swipedTurn(room: LegacyRoom): Promise<SwipedTurn> {
   const turn = await room.send("Enter the observatory.");
-  expect((await room.root.services.chat.swipe({ ...room.params, messageId: turn.id, intent: INTENT })).aborted).toBe(false);
+  expect((await room.root.services.chat.swipe({ ...room.params, messageId: turn.id })).aborted).toBe(false);
   await room.root.settleBackground();
   const swiped = (await room.root.services.chat.listMessages(room.params)).messages.find((message) => message.id === turn.id);
   if (swiped === undefined || swiped.selectedVariantId === turn.selectedVariantId) {

@@ -406,6 +406,8 @@ test("the turn's capability and sampling receipts reach the root log with the fu
   const capability = lastReceipt(spoken.receipts, PROVIDER_CAPABILITY_EVENT);
   expect(capability["api"]).toBe("responses");
   expect(capability["requestedModel"]).toBe("deepseek-v4-pro");
+  // The scripted endpoint answers as model "m": the line names what the endpoint served, not what was asked.
+  expect(capability["servedModel"]).toBe("m");
   expect(capability["droppedWarnings"]).toContainEqual(expect.objectContaining({ code: WARNING_CODE.prefillReasoningDropped }));
   const sampling = lastReceipt(spoken.receipts, PROVIDER_SAMPLING_EVENT);
   expect(sampling["applied"]).toMatchObject({ verbosity: "low", temperature: 0.5 });
