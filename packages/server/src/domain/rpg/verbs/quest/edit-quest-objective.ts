@@ -45,7 +45,7 @@ export function createEditQuestObjective(ctx: RpgContext): Pick<RpgService, "edi
       }
       throw new DomainOperationError(RPG_OP_CODES.snapshotStateInvalid, written.reason);
     }
-    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId, snapshotId: written.snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId });
     ctx.emitBus({ type: "questChanged", chatId: params.chatId });
   }
   return { editQuestObjective };

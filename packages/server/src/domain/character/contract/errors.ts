@@ -9,10 +9,8 @@ import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import type { AssetId, CharacterId } from "@orb/kit/ids";
 
 export class CharacterNotFoundError extends DomainNotFoundError {
-  public readonly characterId: CharacterId;
   constructor(characterId: CharacterId) {
     super({ kind: "character", id: characterId });
-    this.characterId = characterId;
     this.name = this.constructor.name;
   }
 }
@@ -20,10 +18,8 @@ export class CharacterNotFoundError extends DomainNotFoundError {
 /** Thrown by create/update when a supplied avatarAssetId is missing or not the caller's — the FK alone
  *  proves existence, never ownership. */
 export class AssetNotFoundError extends DomainNotFoundError {
-  public readonly assetId: AssetId;
   constructor(assetId: AssetId) {
     super({ kind: "asset", id: assetId });
-    this.assetId = assetId;
     this.name = this.constructor.name;
   }
 }

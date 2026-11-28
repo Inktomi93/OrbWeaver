@@ -5,6 +5,7 @@
 // @subject packages/client/src/features/user-admin/components/admin-providers-section.tsx
 
 import { CATALOG_STRATEGIES, DIALECTS, PROVIDER_AUTHS, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makeProviderRow } from "@orb/testkit/iso";
@@ -36,6 +37,7 @@ import {
   PROVIDER_TASK_LABELS,
   PROVIDER_WIRE_LABELS,
 } from "#client/lib/provider-labels.ts";
+import { CREATED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
 import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
 import { addSubmit, chooseSignIn, fillProviderIdAndName, openAddProviderDialog } from "./admin-provider-dialog-driver.ts";
 
@@ -47,6 +49,8 @@ const PROCEDURES = [
   "connection.updateAdminProvider",
   "connection.removeAdminProvider",
 ] as const;
+// The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
+const VIEWER_TIME = createTimeLib({ timeZone: UTC_TIME_ZONE });
 const SEEDED = makeProviderRow("acme-box", { label: "Acme box" });
 
 type Harness = Awaited<ReturnType<typeof createServerHarness>>;
@@ -86,6 +90,12 @@ test("an empty list says so, and an added row names the admin who added it", asy
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByText(SEEDED.label, { exact: true })).toBeVisible();
   await expect(page.getByText(adminProviderOriginText(owner.handle), { exact: false })).toBeVisible();
+  // The row says when it was added, in the one stamp form.
+  const [added] = await (await root.internalCallerFor(root.ownerId)).connection.adminProviders();
+  if (added === undefined) {
+    throw new Error("the added provider is listed");
+  }
+  await expect(page.getByText(`${CREATED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(added.createdAt)}`, { exact: false })).toBeVisible();
   await expect(page.getByText(ADMIN_PROVIDERS_EMPTY, { exact: true })).toBeHidden();
 });
 

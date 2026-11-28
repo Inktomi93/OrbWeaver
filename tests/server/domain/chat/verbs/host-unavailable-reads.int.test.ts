@@ -76,7 +76,7 @@ async function disabledHostRoom(): Promise<DisabledHostRoom> {
   await root.services.connection.setBinding({ principal: hostPrincipal, task: "chat", connectionId: row.id });
   const room = (await seedChat(root, { principal: hostPrincipal, characterIds: [] })).view.chat.id;
   const invite = await seedChatInvite(root, { principal: hostPrincipal, chatId: room, input: { invitedHandle: player.handle } });
-  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.inviteId });
   const asPlayer = await signIn(root, player);
   const lifetime = construction.move();
   return {

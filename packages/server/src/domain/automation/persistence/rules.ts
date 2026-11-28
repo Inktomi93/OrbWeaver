@@ -51,7 +51,6 @@ export function toRuleView(row: RuleRow): RuleView {
     actionsCorrupt: !parsed.success,
     autoDisabled: !row.enabled && row.consecutiveErrors >= AUTOMATION_CONSECUTIVE_ERROR_CEILING,
     id: row.id,
-    chatId: row.chatId,
     name: row.name,
     description: row.description,
     enabled: row.enabled,

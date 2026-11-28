@@ -5,7 +5,6 @@
 
 // Strip mode: these schemas also read upstream responses, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";
-import { responseCacheSchema } from "../inference/usage.ts";
 
 /** One embedding vector. Single binary type across all families (the OR runner converts `number[]` →
  *  `Float32Array` at its boundary). */
@@ -14,7 +13,6 @@ const embedVectorSchema = z.instanceof(Float32Array);
 /** Token usage of one embed batch observation. `null` when the family doesn't report — in-process
  *  embedders don't meter. */
 export const embedUsageSchema = z.strictObject({
-  responseCache: responseCacheSchema.optional(),
   /** Tokens billed. `null` when the family doesn't report. */
   promptTokens: z.number().nullable(),
   totalTokens: z.number().nullable(),

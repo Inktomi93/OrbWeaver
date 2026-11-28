@@ -122,7 +122,7 @@ export function createDuplicate(ctx: CharacterContext): CharacterService["duplic
     );
     // A duplicate is a fresh card with copied content → embed it (contentChanged always true for duplicate).
     ctx.emit({ type: "character.updated", characterId: newId, contentChanged: true, automationDepth: 0 });
-    ctx.emitUserEvent(ownerId, { type: "charactersChanged", characterId: newId });
+    ctx.emitUserEvent(ownerId, { type: "charactersChanged" });
 
     const row = await loadOwnedCharacterWithAvatar(ctx.db, ownerId, newId);
     if (row === undefined) {

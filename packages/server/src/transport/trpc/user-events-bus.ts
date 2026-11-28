@@ -12,7 +12,6 @@
 // room's live-only entity fan), so a home inside either bus would be a lie about its reach.
 
 import type { UserBusEvent } from "@orb/contracts/user-bus";
-import { COARSE_USER_BUS_EVENT } from "@orb/contracts/user-bus";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { defineBusChannel } from "./bus-channel.ts";
 import type { UserEventsBus } from "./contract/live-buses.ts";
@@ -30,10 +29,10 @@ export function createUserEventsBus(silenceEvent: QuietFanout["silenceUserEvent"
    *  coalesces to 1 + 1 events per `(userId, type)` pair (`quiet-fanout.ts` carries the whole rationale);
    *  outside one — the overwhelming default — it publishes verbatim.
    *
-   *  The TERMINAL form is decided here, at the plane that owns it: `COARSE_USER_BUS_EVENT[type]` is the
-   *  hint-less variant, because a coalesced run cannot honestly claim any single entity id. */
+   *  The TERMINAL form is decided here, at the plane that owns it: the bare `{ type }`, because a coalesced run
+   *  cannot honestly claim any single chat. */
   function publish(userId: UserId, event: UserBusEvent): void {
-    if (silenceEvent(userId, event.type, () => bus.publish(userId, COARSE_USER_BUS_EVENT[event.type]))) {
+    if (silenceEvent(userId, event.type, () => bus.publish(userId, { type: event.type }))) {
       return;
     }
     bus.publish(userId, event);

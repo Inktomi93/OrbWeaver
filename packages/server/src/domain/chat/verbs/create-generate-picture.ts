@@ -22,7 +22,7 @@ export function createGeneratePictureOp(generatePicture: GeneratePicture<AbortSi
     });
     return {
       images: picture.images.map((img) => ({ assetId: img.assetId })),
-      warnings: picture.warnings.map((w) => ({ code: w.code, detail: w.detail })),
+      warnings: picture.warnings.map((w) => ({ code: w.code })),
     };
   };
 }

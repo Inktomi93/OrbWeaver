@@ -75,17 +75,17 @@ test("a live-only room that outruns its reader folds repeated events into the ne
     const caller = await room.root.internalCallerFor(room.hostSeat.id);
     await caller.stream.attach({ socketId: device.socketId, ref: { channel: "user" } });
     await flush();
-    const tagIds = Array.from({ length: FLOOD }, () => room.root.ids.typeId(ID_PREFIX.tag));
-    for (const tagId of tagIds) {
-      room.root.app.liveBuses.user.publishUserEvent(room.hostSeat.id, { type: "tagsChanged", tagId });
+    const chatIds = Array.from({ length: FLOOD }, () => room.root.ids.typeId(ID_PREFIX.chat));
+    for (const chatId of chatIds) {
+      room.root.app.liveBuses.user.publishUserEvent(room.hostSeat.id, { type: "chatsChanged", chatId });
     }
     await flush();
-    const newest = tagIds.at(-1);
+    const newest = chatIds.at(-1);
 
-    await device.waitFor(() => device.userEvents.at(-1)?.tagId === newest);
+    await device.waitFor(() => device.userEvents.at(-1)?.chatId === newest);
 
     expect(device.userEvents.length).toBeLessThan(FLOOD);
-    expect(device.userEvents.at(-1)).toEqual({ type: "tagsChanged", tagId: newest });
+    expect(device.userEvents.at(-1)).toEqual({ type: "chatsChanged", chatId: newest });
     expect(device.lags).toEqual([]);
   } finally {
     await device.close();

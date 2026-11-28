@@ -23,7 +23,7 @@ export function createAttachImportedArt(ctx: CharacterContext): CharacterService
       { actorUserId: ownerId, action: ATTACH_IMPORTED_ART, entityType: CHARACTER_ENTITY, entityId: characterId, metadata: { avatarAssetId } },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "charactersChanged", characterId });
+    ctx.emitUserEvent(ownerId, { type: "charactersChanged" });
     return true;
   };
 }

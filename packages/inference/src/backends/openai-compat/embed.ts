@@ -154,7 +154,6 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
   const usage = {
     promptTokens: parsed.success ? (parsed.data.usage?.prompt_tokens ?? null) : null,
     totalTokens: parsed.success ? (parsed.data.usage?.total_tokens ?? null) : null,
-    ...(responseCache === undefined ? {} : { responseCache }),
   };
   const measured = measuredCostOf(result.providerMetadata, parsed.success ? (parsed.data.usage ?? undefined) : undefined);
   const price = measured ?? (responseCache?.status === "hit" ? { costUsd: 0, costDetails: { totalUsd: 0 } } : null);

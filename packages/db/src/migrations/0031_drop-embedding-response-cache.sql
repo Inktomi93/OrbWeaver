@@ -1,0 +1,1 @@
+ALTER TABLE `embedding_calls` DROP COLUMN `response_cache`;

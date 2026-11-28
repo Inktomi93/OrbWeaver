@@ -71,17 +71,19 @@ test("a deleted room is told to the host's other sessions and a seated member, a
   await sockets.removed.attach();
   await sockets.removed.attachUser();
 
-  // Each socket's own barrier on its user channel: a tag made by that account, whose event follows everything queued for it before.
-  const barrier = async (device: Device, userId: UserId): Promise<void> => {
+  // One barrier per account on its user channel: a tag made by that account, whose event follows everything queued for it before.
+  // Every socket of the account is snapshotted before the tag exists, so the host's second socket cannot count the first socket's tag as its own.
+  const barrier = async (userId: UserId, attached: readonly Device[]): Promise<void> => {
     const caller = await room.root.internalCallerFor(userId);
-    const tag = await caller.tag.createTag({ input: { name: `fanout-barrier-${room.root.ids.uuid()}` } });
-    await device.waitForUser((events) => events.some((event) => event.tagId === tag.id));
+    const tagEvents = (events: readonly { readonly type: string }[]): number => events.filter((event) => event.type === "tagsChanged").length;
+    const before = attached.map((device) => tagEvents(device.userEvents));
+    await caller.tag.createTag({ input: { name: `fanout-barrier-${room.root.ids.uuid()}` } });
+    await Promise.all(attached.map((device, index) => device.waitForUser((events) => tagEvents(events) > (before[index] ?? 0))));
   };
   const settle = async (): Promise<void> => {
-    await barrier(sockets.hostInRoom, host);
-    await barrier(sockets.hostOnList, host);
-    await barrier(sockets.member, member.id);
-    await barrier(sockets.removed, removed.id);
+    await barrier(host, [sockets.hostInRoom, sockets.hostOnList]);
+    await barrier(member.id, [sockets.member]);
+    await barrier(removed.id, [sockets.removed]);
   };
 
   // Removed before the delete: the kick fans its own list change, so only what follows the settled state is read as the delete's fan.

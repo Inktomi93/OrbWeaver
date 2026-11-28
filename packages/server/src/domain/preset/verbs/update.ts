@@ -113,7 +113,7 @@ async function mintFork(
     },
     now,
   );
-  ctx.emitUserEvent(params.userId, { type: "presetsChanged", presetId: forkId });
+  ctx.emitUserEvent(params.userId, { type: "presetsChanged" });
   return toPresetDetail(persisted);
 }
 
@@ -171,7 +171,7 @@ async function cowFork(ctx: PresetContext, params: UpdatePresetParams, now: numb
         },
         now,
       );
-      ctx.emitUserEvent(params.userId, { type: "presetsChanged", presetId: converged.id });
+      ctx.emitUserEvent(params.userId, { type: "presetsChanged" });
       return toPresetDetail(converged);
     }
     default: {
@@ -205,7 +205,7 @@ export function createUpdate(ctx: PresetContext): Pick<PresetService, "update"> 
       },
       now,
     );
-    ctx.emitUserEvent(params.userId, { type: "presetsChanged", presetId: params.id });
+    ctx.emitUserEvent(params.userId, { type: "presetsChanged" });
     return toPresetDetail(row);
   }
   return { update };

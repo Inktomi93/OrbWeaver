@@ -24,7 +24,6 @@ function snapshotWorkloadReplay(
   started: Parameters<typeof settleCorpusWorkloads>[2],
 ): readonly {
   readonly observation: "unobserved" | "graph-replay";
-  readonly kind: WorkloadEvent["kind"] | null;
   readonly lastType: WorkloadEvent["type"] | null;
   readonly startedPresent: boolean;
   readonly progressCount: number;
@@ -35,7 +34,6 @@ function snapshotWorkloadReplay(
     const last = events.at(-1);
     return {
       observation: events.length === 0 ? "unobserved" : "graph-replay",
-      kind: last?.kind ?? null,
       lastType: last?.type ?? null,
       startedPresent: events.some((event) => event.type === "started"),
       progressCount: events.reduce((count, event) => (event.type === "progress" ? count + 1 : count), 0),

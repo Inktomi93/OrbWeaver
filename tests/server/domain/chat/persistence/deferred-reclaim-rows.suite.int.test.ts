@@ -10,6 +10,7 @@ import type { ChatId } from "@orb/kit/ids";
 import { parseIanaTimeZone, UTC_TIME_ZONE } from "@orb/kit/time";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import { and, eq, isNull } from "drizzle-orm";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { B_CHAT_MODEL, B_HOST_KEY, saveSpeakerConnection, speakerInputs, speakerRoom } from "../verbs/speaker-funding-physical.ts";
@@ -235,8 +236,8 @@ test("concurrent boot and host drains claim four real queued chats exactly once 
     const started = await h.root.services.chat.startChat({ principal: h.owner, characterIds: h.characters.map((c) => c.id), opening: "none" });
     const chatId = started.chat.id;
     await h.root.services.chat.setGroupConfig({ principal: h.owner, chatId, config: LIST });
-    const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId, input: { invitedHandle: member.handle } });
-    await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+    const invite = await seedChatInvite(h.root, { principal: h.owner, chatId, input: { invitedHandle: member.handle } });
+    await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
     chatIds.push(chatId);
   }
   for (const chatId of chatIds) {

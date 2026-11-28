@@ -1,11 +1,11 @@
 import type { Principal } from "@orb/contracts/identity";
-import type { InboxView, NotificationEvent } from "@orb/contracts/notifications";
+import type { InboxState, InboxView, ListInboxResult, NotificationEvent } from "@orb/contracts/notifications";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { test as base } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { makePluginBundle, seedChat, seedInstalledPlugin, seedPluginGrant } from "@orb/testkit/node/composed";
+import { makePluginBundle, seedChat, seedChatInvite, seedInstalledPlugin, seedPluginGrant } from "@orb/testkit/node/composed";
 
 interface NotificationActors {
   readonly host: Principal;
@@ -20,9 +20,9 @@ interface NotificationActors {
 
 // Capture the real targeted-invite producer, then clear its delivery without settling the invite.
 async function recipientInvite(harness: ServerTestHarness, host: Principal, room: NotificationActors["room"], principal: Principal): Promise<InboxView> {
-  const made = await harness.services.chat.createInvite({ principal: host, chatId: room.id, input: { invitedHandle: principal.handle } });
+  const made = await seedChatInvite(harness, { principal: host, chatId: room.id, input: { invitedHandle: principal.handle } });
   const page = await harness.services.notifications.list({ principal });
-  const raised = page.items.find((item) => item.payload.type === "invite" && item.payload.inviteId === made.invite.id);
+  const raised = page.items.find((item) => item.payload.type === "invite" && item.payload.inviteId === made.inviteId);
   if (raised === undefined || raised.payload.type !== "invite") {
     throw new Error("the production targeted invite did not deliver its notification");
   }
@@ -68,6 +68,32 @@ async function clearInbox(harness: ServerTestHarness, principal: Principal): Pro
   for (const view of page.items) {
     await harness.services.notifications.dismiss({ principal, notificationId: view.id });
   }
+}
+
+/** Every page of one inbox state, newest first, each reached through the cursor the page before it returned. Production
+ *  sets the page size, so a test learns where a page ends from the cursor, never from a limit it passes. */
+export async function listEveryPage(harness: ServerTestHarness, principal: Principal, state?: InboxState): Promise<readonly ListInboxResult[]> {
+  const pages: ListInboxResult[] = [];
+  let cursor: number | undefined;
+  do {
+    const page = await harness.services.notifications.list({
+      principal,
+      ...(state === undefined ? {} : { state }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    pages.push(page);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor !== undefined);
+  return pages;
+}
+
+/** Record `event` for `principal` until the active inbox no longer fits one page; returns the rows, oldest first. */
+export async function recordPastOnePage(harness: ServerTestHarness, principal: Principal, event: NotificationEvent): Promise<readonly InboxView[]> {
+  const recorded: InboxView[] = [];
+  do {
+    recorded.push(await harness.services.notifications.record({ event }));
+  } while ((await harness.services.notifications.list({ principal })).nextCursor === null);
+  return recorded;
 }
 
 export const NOTIFICATION_GUEST_SOURCE = "const host = orb.host(1);";
@@ -142,15 +168,15 @@ export const test = base.extend<{
     const { host, room } = await hostedRoom(harness);
     const { host: kickHost, room: kickRoom } = await hostedRoom(harness);
     for (const principal of [actors.alice, actors.bob]) {
-      const made = await harness.services.chat.createInvite({ principal: host, chatId: room.id, input: { invitedHandle: principal.handle } });
-      await harness.services.chat.acceptInvite({ principal, inviteId: made.invite.id });
+      const made = await seedChatInvite(harness, { principal: host, chatId: room.id, input: { invitedHandle: principal.handle } });
+      await harness.services.chat.acceptInvite({ principal, inviteId: made.inviteId });
     }
     await harness.services.chat.nominateHostHandoff({ principal: host, chatId: room.id, userId: actors.alice.userId });
     const [nomination] = (await harness.services.notifications.list({ principal: actors.alice })).items.filter(
       (item) => item.payload.type === "handoff-nominated" && item.payload.chatId === room.id,
     );
-    const made = await harness.services.chat.createInvite({ principal: kickHost, chatId: kickRoom.id, input: { invitedHandle: actors.alice.handle } });
-    await harness.services.chat.acceptInvite({ principal: actors.alice, inviteId: made.invite.id });
+    const made = await seedChatInvite(harness, { principal: kickHost, chatId: kickRoom.id, input: { invitedHandle: actors.alice.handle } });
+    await harness.services.chat.acceptInvite({ principal: actors.alice, inviteId: made.inviteId });
     await harness.services.chat.kick({ principal: kickHost, chatId: kickRoom.id, userId: actors.alice.userId });
     const [kicked] = (await harness.services.notifications.list({ principal: actors.alice })).items.filter(
       (item) => item.payload.type === "kicked" && item.payload.chatId === kickRoom.id,

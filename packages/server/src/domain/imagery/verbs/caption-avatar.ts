@@ -20,12 +20,12 @@ export function createCaptionAvatar(ctx: ImageryContext): CaptionAvatar {
     if (card.avatarAssetId === null) {
       return null;
     }
-    const { bytes, mime } = await ctx.readAsset(args.runAs, card.avatarAssetId);
+    const { bytes } = await ctx.readAsset(args.runAs, card.avatarAssetId);
     // The card, avatar, instruction and spend are all the run-as principal's (D298): the host owns a room's
     // characters, and `character.get` is owner-only, so a member's own principal would never find them.
     // The instruction is its per-mode override ⊕ the shipped catalog default (⑫).
     const instruction = await ctx.resolveCaptionInstruction(args.runAs, args.mode);
-    const { text, costUsd } = await ctx.captionImage({ runAs: args.runAs, bytes, mime, instruction, signal: args.signal });
+    const { text, costUsd } = await ctx.captionImage({ runAs: args.runAs, bytes, instruction, signal: args.signal });
     await recordPromptSpend(ctx, { kind: "image-caption", ownerId: args.runAs.userId, costUsd });
     const prompt = processReply(text);
     if (prompt.length === 0) {

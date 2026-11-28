@@ -19,7 +19,10 @@ test("Delete schedule asks first: Cancel keeps the schedule, Delete removes it o
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
   await caller.settings.updateUserSettingsSection({ section: "theme", patch: { selectedThemeId: null } });
-  await caller.workloads.createSchedule({ input: { kind: ADDED.kind, params: {} }, mode: "singular", cadence: ADDED.cadence, enabled: false });
+  await caller.workloads.setScheduleEnabled({
+    id: (await caller.workloads.createSchedule({ input: { kind: ADDED.kind, params: {} }, mode: "singular", cadence: ADDED.cadence })).id,
+    enabled: false,
+  });
   await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "workloads.deleteSchedule"]));
   await mount<typeof ScheduleDialogDismissalStory>(STORY, { width: 900 });
 

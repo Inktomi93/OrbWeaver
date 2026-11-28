@@ -22,7 +22,6 @@ export function makeRuleView(overrides: Partial<RuleViewWire> = {}): RuleViewWir
     ...ruleViewSchema.parse({
       ...authored,
       id: ids.next(ID_PREFIX.automationRule),
-      chatId: null,
       description: null,
       enabled: false,
       position: 0,

@@ -1,5 +1,6 @@
 // @subject tests/support/iso/corpus-search.ts
 // @subject tests/support/node/corpus-search-wire.ts
+
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,6 +45,7 @@ import { createCorpusSearchWire, replayCorpusSearchWire } from "./corpus-search-
 import { captureCookieAuth, captureCorpusReads, seedCorpusLibraries } from "./corpus-seed.ts";
 import { settleActiveWorkloads, settleDocumentIntake } from "./corpus-workloads.ts";
 import { ownDb, ownFileDb, SHIPPED_MIGRATIONS } from "./db.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { seedRecallCorpusRows } from "./factories/rows/recall.ts";
@@ -193,12 +195,12 @@ test("settled search publication survives native authenticated clone reads and r
     const memberRooms: CorpusSearchLibrary["rooms"][number][] = [];
     const member = await root.principalFor(actors.secondUserId);
     for (const room of before.rooms) {
-      const invite = await root.services.chat.createInvite({
+      const invite = await seedChatInvite(root, {
         principal: actors.owner,
         chatId: typeIdSchema(ID_PREFIX.chat).parse(room.input.chatId),
         input: { invitedHandle: member.handle },
       });
-      await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+      await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
       const output = await foreign.chat.getChat(room.input);
       expect(output.viewerIsHost).toBe(false);
       memberRooms.push({ input: room.input, output });
@@ -261,7 +263,7 @@ test("settled search publication survives native authenticated clone reads and r
     const expectedNeighbours = restored.reads.similarRaw.output.map((hit) => hit.characterId).toSorted();
     expect(expectedNeighbours).toEqual(expect.arrayContaining(tiedCards.map((card) => card.id)));
     expect(restored.reads.similarRaw.output.map((hit) => hit.characterId)).toEqual(expectedNeighbours);
-    expect(nonEmpty(restored.reads.similarRaw.output).every((hit) => hit.score === 0 && hit.relevance === 1)).toBe(true);
+    expect(nonEmpty(restored.reads.similarRaw.output).every((hit) => hit.relevance === 1)).toBe(true);
     // Graceful source shutdown refreshes planner statistics before the real DB/CAS clone is read.
     await optimizeDb(sourceDb);
     const analyzed = await captureCorpusSearchPublication(root, source);
@@ -274,7 +276,7 @@ test("settled search publication survives native authenticated clone reads and r
     }
     for (const read of [restored.reads.imagesRaw, restored.reads.imagesCaptioned]) {
       assert(read.output.over === "images");
-      expect(nonEmpty(read.output.hits).every((hit) => hit.score === 0 && hit.relevance === 1)).toBe(true);
+      expect(nonEmpty(read.output.hits).every((hit) => hit.relevance === 1)).toBe(true);
       const assetIds = read.output.hits.map((hit) => hit.assetId);
       expect(assetIds).toEqual(assetIds.toSorted());
       expect((await caller.search.search({ ...read.input, topN: 1 })).hits).toEqual(read.output.hits.slice(0, 1));

@@ -45,6 +45,7 @@ import {
   IMPORT_RESULT_NAME,
   importPreviewCollidedHandleLine,
   importPreviewPairedFoldersLine,
+  importPreviewPresetAddedSectionsLine,
   importPreviewPresetLeftOutLine,
   importPreviewPresetScriptsLine,
   importPreviewProfileLabel,
@@ -769,6 +770,9 @@ test("the names panel lists each preset's regex scripts with what the run does w
     [{ name: "Whistle", reuse: "upload" }],
   ]);
   const leftOut = nonEmpty([...(amber?.leftOut ?? [])]);
+  // Each landing preset gains sections for orbweaver's own slots; the wire carries them for the names panel to list.
+  const amberAdded = nonEmpty([...(amber?.addedSections ?? [])]);
+  const birchAdded = nonEmpty([...(birch?.addedSections ?? [])]);
   await report.getByRole("button", { name: IMPORT_PREVIEW_SHOW_NAMES }).click();
 
   await expect(
@@ -787,6 +791,8 @@ test("the names panel lists each preset's regex scripts with what the run does w
       exact: true,
     }),
   ).toBeVisible();
+  await expect(report.getByText(importPreviewPresetAddedSectionsLine("Amber (OpenAI)", amberAdded), { exact: true })).toBeVisible();
+  await expect(report.getByText(importPreviewPresetAddedSectionsLine("Birch (OpenAI)", birchAdded), { exact: true })).toBeVisible();
   await expect(report.getByText(importPreviewPresetLeftOutLine("Amber (OpenAI)", leftOut), { exact: true })).toBeVisible();
   await expect(report.getByText(importPreviewPresetLeftOutLine("Birch (OpenAI)", leftOut), { exact: true })).toHaveCount(0);
 });

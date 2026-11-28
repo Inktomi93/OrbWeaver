@@ -78,7 +78,6 @@ interface ConnectionDiagnostics {
   readonly tokens: Awaited<ReturnType<Caller["connection"]["tokenizeWords"]>>;
   readonly repeatedTokens: Awaited<ReturnType<Caller["connection"]["tokenizeWords"]>>;
   readonly malformedTokens: Awaited<ReturnType<Caller["connection"]["tokenizeWords"]>>;
-  readonly unsupportedTokens: Awaited<ReturnType<Caller["connection"]["tokenizeWords"]>>;
   readonly requestsBeforeRepeatedTokens: number;
   readonly requestsAfterRepeatedTokens: number;
 }
@@ -260,14 +259,12 @@ async function diagnosticReads(parties: ConnectionParties, wire: Wire): Promise<
   wire.models(CORPUS_CONNECTION_FOREIGN_KEY, '{"error":{"message":"physical foreign endpoint unavailable"}}', 502);
   const unreachable = await other.connection.probe({ connectionId: foreign.row.id });
   wire.token("ledger");
-  const target = { kind: "connection", connectionId: own.row.id } as const;
-  const tokens = await caller.connection.tokenizeWords({ target, words: ["ledger"] });
+  const tokens = await caller.connection.tokenizeWords({ words: ["ledger"] });
   const requestsBeforeRepeatedTokens = wire.requests.length;
-  const repeatedTokens = await caller.connection.tokenizeWords({ target, words: ["ledger"] });
+  const repeatedTokens = await caller.connection.tokenizeWords({ words: ["ledger"] });
   const requestsAfterRepeatedTokens = wire.requests.length;
   wire.token("malformed", true);
-  const malformedTokens = await caller.connection.tokenizeWords({ target, words: ["malformed"] });
-  const unsupportedTokens = await caller.connection.tokenizeWords({ target: { kind: "role", task: "embed" }, words: ["ledger"] });
+  const malformedTokens = await caller.connection.tokenizeWords({ words: ["malformed"] });
   return {
     ok,
     failed,
@@ -278,7 +275,6 @@ async function diagnosticReads(parties: ConnectionParties, wire: Wire): Promise<
     tokens,
     repeatedTokens,
     malformedTokens,
-    unsupportedTokens,
     requestsBeforeRepeatedTokens,
     requestsAfterRepeatedTokens,
   };

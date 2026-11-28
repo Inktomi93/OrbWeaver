@@ -31,7 +31,7 @@ export function createDetachFromCharacter(ctx: WorldInfoContext): WorldInfoServi
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     fanReach();
   };
 }

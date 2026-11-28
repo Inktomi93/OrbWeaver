@@ -23,6 +23,7 @@ import {
   createCorpusProviderExecution,
   freshHeldDb,
   makePluginBundle,
+  seedChatInvite,
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 
@@ -82,8 +83,8 @@ async function listenerRoom(guestSource: string, db?: Db): Promise<ListenerRoom>
   const { root, owner, chatId } = h;
   const member = await root.principalFor((await root.actor()).id);
   await seedCorpusConnections(root, member);
-  const invitation = await root.services.chat.createInvite({ principal: owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const manifest = pluginManifestSchema.parse({
     id: "line-listener",
     name: "Line listener",

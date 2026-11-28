@@ -52,13 +52,13 @@ function dispatchAndRun(
   return contribution.run(args.ctx, args.row.params, args.report, args.signal);
 }
 
-/** Build the per-dispatch run context — identity + clock ONLY. Anything else a job needs is a dep of its
+/** Build the per-dispatch run context — identity ONLY. Anything else a job needs is a dep of its
  *  owning domain's contribution factory, closed over at compose (never a shared per-dispatch bundle). */
-function buildRunContext(deps: WorkloadRunnerDeps, row: WorkloadClaim): WorkloadRunContext {
+function buildRunContext(row: WorkloadClaim): WorkloadRunContext {
   const userId: UserId = row.ownerId ?? SYSTEM_OWNER_ID;
   return row.ownerId === null
-    ? { userId, funderUserId: row.funderUserId, ownerId: null, everyOwnerRun: Object.freeze({}) as EveryOwnerRun, now: deps.now }
-    : { userId, funderUserId: row.funderUserId, ownerId: row.ownerId, everyOwnerRun: null, now: deps.now };
+    ? { userId, funderUserId: row.funderUserId, ownerId: null, everyOwnerRun: Object.freeze({}) as EveryOwnerRun }
+    : { userId, funderUserId: row.funderUserId, ownerId: row.ownerId, everyOwnerRun: null };
 }
 
 /**
@@ -183,7 +183,7 @@ function startLeaseTimers(deps: WorkloadRunnerDeps, row: WorkloadRunnableRow, co
 async function finishCancelled(deps: WorkloadRunnerDeps, row: WorkloadRunnableRow, at: number): Promise<boolean> {
   const moved = await markTerminal(deps.db, { id: row.id, status: "cancelled", now: at });
   if (moved) {
-    deps.emitEvent({ type: "cancelled", workloadId: row.id, kind: row.kind, at });
+    deps.emitEvent({ type: "cancelled", workloadId: row.id, at });
   }
   return moved;
 }
@@ -253,7 +253,6 @@ async function finalizeFailure(deps: WorkloadRunnerDeps, row: WorkloadRunnableRo
     deps.emitEvent({
       type: "failed",
       workloadId: row.id,
-      kind: row.kind,
       at: deps.now(),
       error,
     });
@@ -282,9 +281,9 @@ export async function runWorkload(deps: WorkloadRunnerDeps, row: WorkloadRunnabl
   if (claim === null) {
     return;
   }
-  deps.emitEvent({ type: "started", workloadId: row.id, kind: row.kind, at: deps.now() });
+  deps.emitEvent({ type: "started", workloadId: row.id, at: deps.now() });
 
-  const ctx = buildRunContext(deps, claim);
+  const ctx = buildRunContext(claim);
 
   // NOT `AbortSignal.any([signal, …])` (Node-26 program §4.12, deliberate KEEP): `signal` is the WORKER's
   // long-lived shutdown signal and this function runs once per dispatched ROW, so the link's lifetime is the
@@ -308,7 +307,6 @@ export async function runWorkload(deps: WorkloadRunnerDeps, row: WorkloadRunnabl
     deps.emitEvent({
       type: "progress",
       workloadId: row.id,
-      kind: row.kind,
       at,
       progress,
     });

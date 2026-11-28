@@ -141,9 +141,9 @@ export async function loadNewestSelectedSlot(
   db: Db,
   chatId: ChatId,
   floorSeq: HistoryFloorSeq,
-): Promise<{ readonly messageId: MessageId; readonly variantId: MessageVariantId; readonly kind: MessageKind; readonly content: string } | undefined> {
+): Promise<{ readonly messageId: MessageId; readonly variantId: MessageVariantId; readonly content: string } | undefined> {
   const rows = await db
-    .select({ messageId: messages.id, variantId: messageVariants.id, kind: messages.kind, content: messageVariants.content })
+    .select({ messageId: messages.id, variantId: messageVariants.id, content: messageVariants.content })
     .from(messages)
     .innerJoin(messageVariants, eq(messageVariants.id, messages.selectedVariantId))
     .where(and(eq(messages.chatId, chatId), gte(messages.seq, floorSeq)))
@@ -249,18 +249,14 @@ export function listAttributionReactions(
 ): Promise<
   readonly {
     readonly messageId: MessageId;
-    readonly messageSeq: number;
     readonly messageKind: MessageKind;
-    readonly variantId: MessageVariantId;
     readonly content: string;
     readonly emoji: string;
     readonly segmentIndex: number | null;
     readonly segmentSpeaker: string | null;
     readonly segmentSnippet: string | null;
-    readonly createdAt: number;
     readonly reactorCharacterName: string | null;
     readonly reactorPersonaName: string | null;
-    readonly createdAtId: MessageReactionId;
   }[]
 > {
   const recentSlots = db
@@ -276,18 +272,14 @@ export function listAttributionReactions(
     db
       .select({
         messageId: messages.id,
-        messageSeq: messages.seq,
         messageKind: messages.kind,
-        variantId: messageReactions.variantId,
         content: messageVariants.content,
         emoji: messageReactions.emoji,
         segmentIndex: messageReactions.segmentIndex,
         segmentSpeaker: messageReactions.segmentSpeaker,
         segmentSnippet: messageReactions.segmentSnippet,
-        createdAt: messageReactions.createdAt,
         reactorCharacterName: characters.name,
         reactorPersonaName: personas.name,
-        createdAtId: messageReactions.id,
       })
       .from(messageReactions)
       .innerJoin(messageVariants, eq(messageVariants.id, messageReactions.variantId))

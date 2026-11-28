@@ -152,7 +152,6 @@ export const workloadsRouter = t.router({
           input: wireStartWorkloadEnvelope,
           cadence: scheduleCadenceSchema,
           mode: workloadModeSchema.default("singular"),
-          enabled: z.boolean().optional(),
         }),
       ),
     )
@@ -166,7 +165,6 @@ export const workloadsRouter = t.router({
         cadence: input.cadence,
         mode: input.mode,
         ownerId: ctx.auth.userId,
-        ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
       });
     }),
 

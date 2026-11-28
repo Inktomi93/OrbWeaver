@@ -1,5 +1,5 @@
 import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
-import type { GetBoundConnectionOp, ResolveTaskParams, TaskAvailabilityOp } from "@orb/contracts/inference";
+import type { ResolveTaskParams, TaskAvailabilityOp } from "@orb/contracts/inference";
 import type { ResolveOutcome, RoleClientsWithSignal } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ChatContext, ChatServiceDeps } from "./context.ts";
@@ -11,7 +11,6 @@ import type { BeginGenerationObservation } from "./generation-observation.ts";
 export interface ChatConnectionOps {
   readonly resolve: (params: ResolveTaskParams & { readonly signal: AbortSignal }) => Promise<ResolveOutcome>;
   readonly availability: TaskAvailabilityOp<AbortSignal>;
-  readonly getBoundConnection: GetBoundConnectionOp;
 }
 
 export interface ChatInferenceDeps {

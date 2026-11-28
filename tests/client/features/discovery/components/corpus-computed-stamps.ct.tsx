@@ -101,8 +101,7 @@ test("the duplicate-character list says when it was computed and in which embedd
 test("the keyword list, the story-theme list and a picked keyword's cooccurrence list each say when they were computed", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
-  // The corpus's keyword counts sit under the default floor, so the list is read at the floor they do clear.
-  const top = await caller.discovery.topKeywords({ minCount: 1 });
+  const top = await caller.discovery.topKeywords();
   const drift = await caller.discovery.themeDrift({ level: "scene" });
   let picked: string | undefined;
   let cooccurring: Awaited<ReturnType<typeof caller.discovery.cooccurringKeywords>> = [];

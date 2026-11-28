@@ -89,7 +89,6 @@ async function readSelectedCostSamples(db: Db, ownerId: UserId): Promise<Selecte
  *  zero, regardless of the coalesced total, so the mapper can safely `?? 0` the sum before calling it. Cost has
  *  its own sample count: compatible available prices form a partial subtotal, and missing prices are omitted. */
 export async function readCharacterEconomics(db: Db, ownerId: UserId): Promise<CharacterEconomics[]> {
-  const costSamples = (await readSelectedCostSamples(db, ownerId)).characters;
   const rows = await db.all<EconomicsRow>(sql`
     SELECT m.character_id AS characterId,
            SUM(v.tokens_out) AS tokensOut,
@@ -106,7 +105,6 @@ export async function readCharacterEconomics(db: Db, ownerId: UserId): Promise<C
     // The sample counters, not this sum, decide recorded-vs-null (see recordedTokens) — coalescing here is safe.
     tokensOut: recordedTokens(r.tokensOut ?? 0, r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
     tokensOutProvenance: aggregateTokenProvenance(r.tokensOutMeasuredSamples, r.tokensOutEstimatedSamples),
-    costUsd: costOfSamples(costSamples.get(r.characterId)),
   }));
 }
 

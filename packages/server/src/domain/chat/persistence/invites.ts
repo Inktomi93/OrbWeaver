@@ -82,7 +82,7 @@ export async function insertInvite(db: Db, claim: RoomClaim, row: Omit<typeof ch
 /** The atomic redeem — the one human participant-insert chokepoint. A single conditional UPDATE …
  *  RETURNING closes the maxUses/expiry/targeting TOCTOU; a contended/expired/exhausted/non-target claim
  *  matches nothing. The caller-not-already-present predicate makes a re-redeem by a present member
- *  idempotent (no burned use, no status flip). Returns the joined chat id + participant row, or `undefined`. */
+ *  idempotent (no burned use, no status flip). Returns the joined chat id, or `undefined`. */
 export async function redeemInviteAtomic(
   db: Db,
   params: {
@@ -94,7 +94,7 @@ export async function redeemInviteAtomic(
     readonly activePersonaId: PersonaId | null;
     readonly now: number;
   },
-): Promise<{ inviteId: ChatInviteId; chatId: ChatId; participant: typeof chatParticipants.$inferSelect } | undefined> {
+): Promise<{ chatId: ChatId } | undefined> {
   const candidate = await findInviteByTokenHash(db, params.tokenHash);
   if (candidate === undefined) {
     return;
@@ -129,11 +129,10 @@ export async function redeemInviteAtomic(
   const shared = markChatSharedAfterSeatStatement(db, { inviteId: candidate.id, userId: params.userId });
   const [claimed, seated] = await db.batch([claimedStatement, seatedStatement, shared]);
   const invite = claimed.at(0);
-  const participant = seated.at(0);
-  if (invite === undefined || participant === undefined) {
+  if (invite === undefined || seated.at(0) === undefined) {
     return;
   }
-  return { inviteId: invite.id, chatId: invite.chatId, participant };
+  return { chatId: invite.chatId };
 }
 
 /** The atomic accept-by-id — the token-free notification→accept sibling of {@link redeemInviteAtomic}. Same
@@ -150,7 +149,7 @@ export async function acceptInviteByIdAtomic(
     readonly activePersonaId: PersonaId | null;
     readonly now: number;
   },
-): Promise<{ inviteId: ChatInviteId; chatId: ChatId; participant: typeof chatParticipants.$inferSelect } | undefined> {
+): Promise<{ chatId: ChatId } | undefined> {
   const candidate = await findInviteById(db, params.inviteId);
   if (candidate === undefined) {
     return;
@@ -185,11 +184,10 @@ export async function acceptInviteByIdAtomic(
   const shared = markChatSharedAfterSeatStatement(db, { inviteId: candidate.id, userId: params.userId });
   const [claimed, seated] = await db.batch([claimedStatement, seatedStatement, shared]);
   const invite = claimed.at(0);
-  const participant = seated.at(0);
-  if (invite === undefined || participant === undefined) {
+  if (invite === undefined || seated.at(0) === undefined) {
     return;
   }
-  return { inviteId: invite.id, chatId: invite.chatId, participant };
+  return { chatId: invite.chatId };
 }
 
 /** The keys a signup admission is evaluated at: the peppered token hash, the server clock and the live mode. */

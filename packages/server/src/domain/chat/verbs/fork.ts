@@ -693,7 +693,7 @@ function assertForkAllowed(args: {
 }
 
 function createForkChat(ctx: ChatContext, deps: ForkDeps): ChatService["forkChat"] {
-  return async ({ principal, chatId, throughSeq, title }: ForkChatParams): Promise<ForkData> => {
+  return async ({ principal, chatId, throughSeq }: ForkChatParams): Promise<ForkData> => {
     // `requireParticipant` first — a non-member gets a leak-free `ChatNotFoundError` (never reveal existence);
     // then `assertForkAllowed` enforces the host-or-sole-human fork gate. The
     // member→host strips downstream are DEFENSE-IN-DEPTH: this gate closes the multi-human laundering case at
@@ -797,7 +797,7 @@ function createForkChat(ctx: ChatContext, deps: ForkDeps): ChatService["forkChat
       batchStmt(
         ctx.db.insert(chats).values({
           id: guardedChatId(ctx.db, newChatId, forkMetadata),
-          title: title ?? source.title,
+          title: source.title,
           parentChatId: chatId,
           forkedAt: now,
           // The copy carries the parent's injections and books, and the parent link can later be cleared.

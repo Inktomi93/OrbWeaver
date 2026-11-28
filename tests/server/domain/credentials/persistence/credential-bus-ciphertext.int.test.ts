@@ -25,7 +25,7 @@ test("canonical credential writes publish only the actual owned branded identity
     if (original === undefined) {
       throw new Error("the canonical credential writer omitted its sealed row");
     }
-    expect(first).toEqual({ done: false, value: { type: "credentialsChanged", credentialId: created.id } });
+    expect(first).toEqual({ done: false, value: { type: "credentialsChanged" } });
     expect(original.ownerId).toBe(root.ownerId);
     root.clock.advance(1);
     const replaced = await owner.credentials.replace({ credentialId: created.id, key: NEXT_SECRET });
@@ -35,11 +35,11 @@ test("canonical credential writes publish only the actual owned branded identity
       throw new Error("the canonical replacement omitted its sealed row");
     }
     expect(replaced.id).toBe(created.id);
-    expect(second).toEqual({ done: false, value: { type: "credentialsChanged", credentialId: created.id } });
+    expect(second).toEqual({ done: false, value: { type: "credentialsChanged" } });
     expect(rotated.ciphertext).not.toBe(original.ciphertext);
     const foreignView = await other.credentials.add({ provider: "custom-openai", key: FOREIGN_SECRET });
     const third = await foreignEvents.next();
-    expect(third).toEqual({ done: false, value: { type: "credentialsChanged", credentialId: foreignView.id } });
+    expect(third).toEqual({ done: false, value: { type: "credentialsChanged" } });
     expect(await other.credentials.list()).toEqual([foreignView]);
     expect(await owner.credentials.list()).toEqual([replaced]);
     const publicBytes = JSON.stringify({ first, second, third, created, replaced, foreignView });

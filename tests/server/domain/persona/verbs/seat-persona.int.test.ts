@@ -7,7 +7,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { ChatId, PersonaId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, seedCallerInvite, seedChatInvite } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
 test("switching the seat's persona reaches the room's live channel as personaSwitched with a durable seq, and flips the seat", async () => {
@@ -68,8 +68,8 @@ test("the wire seat flip seats only a present member's own persona: a stranger, 
     personaOf(stranger, "Stranger"),
   ]);
   const { chat } = await hostCaller.chat.startChat({ characterIds: [], opening: "none" });
-  const invite = await hostCaller.invites.createInvite({ chatId: chat.id, input: { invitedHandle: member.handle } });
-  await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+  const invite = await seedCallerInvite(hostCaller, { chatId: chat.id, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
   const seats = async (): Promise<Readonly<Record<string, unknown>>> =>
     Object.fromEntries(
       (await hostCaller.chat.getChat({ chatId: chat.id })).participants.flatMap((seat) => (seat.userId === null ? [] : [[seat.userId, seat.activePersonaId]])),
@@ -105,8 +105,8 @@ test("a member who left a room is no longer a seat there, and removing their per
 
   const roomOf = async (): Promise<ChatId> => {
     const chatId = (await hostCaller.chat.startChat({ characterIds: [], opening: "none" })).chat.id;
-    const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-    await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+    const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+    await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
     await memberCaller.persona.setActivePersona({ chatId, personaId: seated });
     return chatId;
   };

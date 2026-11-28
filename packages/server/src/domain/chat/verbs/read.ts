@@ -36,7 +36,6 @@ import type {
   DurableChatBusEvent,
   EffectiveRegexView,
   GroupConfig,
-  GuidedSteer,
   HistoryPage,
   JoinHistoryVisibility,
   MemberCardView,
@@ -471,7 +470,7 @@ async function requireConsentingHost(ctx: ChatContext, chatId: ChatId): Promise<
 
 /** Resolve the {@link PreviewInputs} for a chat: the present roster → host + seated characters + personas, then the
  *  connection (`model`) + the cross-domain assemble inputs. A hostless room is unusable (leak-free
- *  NOT_FOUND). The seated characters are reordered to put `speakerCharacterId` primary when supplied.
+ *  NOT_FOUND).
  *
  *  A preview has no TRIGGERING human (no turn is running), so `{{user}}` for the prompt-config sections binds
  *  to the HOST's own active persona (the `human` trigger) — the preview already resolves everything else under
@@ -491,8 +490,8 @@ async function resolvePreviewInputs(
   opts: PreviewInputsOpts & { readonly signal: AbortSignal },
 ): Promise<PreviewInputs> {
   const hostUserId = await requireConsentingHost(ctx, chatId);
-  const connection = await deps.resolveConnection({ funderUserId: hostUserId, chatId, signal: opts.signal });
-  const room = await resolveRoomInputs(ctx, deps, chatId, { ...opts, model: connection.model });
+  const connection = await deps.resolveConnection({ funderUserId: hostUserId, signal: opts.signal });
+  const room = await resolveRoomInputs(ctx, deps, chatId, opts);
   return {
     ...room,
     hostUserId,
@@ -507,7 +506,6 @@ async function resolvePreviewInputs(
 
 interface PreviewInputsOpts {
   readonly anchorPersonaId: PersonaId | null;
-  readonly speakerCharacterId?: CharacterId | null | undefined;
   /** D8 / §7.1 — assemble as if THIS preset were the chat's active one (the preset editor's bound readout
    *  inspects a preset the room has not adopted). Rides the LANDED `ResolveForeignInputsOp.presetOverride`
    *  seam (minted for the rpg GM-voice redirect): compose resolves it owned-or-system under the HOST and
@@ -520,15 +518,9 @@ interface PreviewInputsOpts {
   readonly presetOverride?: PresetId | undefined;
 }
 
-/** The room half of the preview inputs. `model` is the resolved connection's, or absent for a read that needs no
- *  model (the foreign-inputs op ignores it either way). */
-async function resolveRoomInputs(
-  ctx: ChatContext,
-  deps: ReadDeps,
-  chatId: ChatId,
-  opts: PreviewInputsOpts & { readonly model?: ModelId | undefined },
-): Promise<RoomInputs> {
-  const { anchorPersonaId, speakerCharacterId, model } = opts;
+/** The room half of the preview inputs. */
+async function resolveRoomInputs(ctx: ChatContext, deps: ReadDeps, chatId: ChatId, opts: PreviewInputsOpts): Promise<RoomInputs> {
+  const { anchorPersonaId } = opts;
   const participants = await loadParticipants(ctx.db, chatId);
   const hostUserId = hostUserIdOf(participants);
   if (hostUserId === null) {
@@ -538,14 +530,10 @@ async function resolveRoomInputs(
   // so the SHAPE peek renders the shape the next turn will send, not a pinned `per-speaker` guess.
   const chatRow = await loadChatRow(ctx.db, chatId);
   const group = chatRow?.metadata.group ?? DEFAULT_GROUP_CONFIG;
-  const participantCharacterIds = participants.flatMap((r) => {
+  const characterIds = participants.flatMap((r) => {
     const actor = classifyParticipant(r);
     return actor?.kind === "character" ? [actor.characterId] : [];
   });
-  const characterIds =
-    speakerCharacterId !== null && speakerCharacterId !== undefined && participantCharacterIds.includes(speakerCharacterId)
-      ? [speakerCharacterId, ...participantCharacterIds.filter((id) => id !== speakerCharacterId)]
-      : participantCharacterIds;
   const hostPersonaId =
     participants.find((r) => {
       const actor = classifyParticipant(r);
@@ -572,7 +560,6 @@ async function resolveRoomInputs(
   const foreign = await deps.resolveForeignInputs({
     chatId,
     runAsUserId: hostUserId,
-    ...(model !== undefined ? { model } : {}),
     anchorPersonaId,
     presentHumanUserIds: previewPresentHumanUserIds,
     humanSeats,
@@ -695,7 +682,7 @@ async function previewGatherFields(
 }
 
 /** Build the assemble ctx for a preview from the resolved {@link PreviewInputs}. No persist, no turn. An
- *  optional `guided` steer mirrors a real turn's steered assembly. Threads the preview user-macro registry
+ *  Threads the preview user-macro registry
  *  (WAVE MU) so a previewed prompt resolves user macros exactly as a real turn would (stable-prng posture) AND
  *  the game turn's rpg gather (see {@link previewGatherFields}) so a game chat previews its real state block.
  *
@@ -716,7 +703,6 @@ async function buildPreviewContext(
   opts: {
     readonly deps: ReadDeps;
     readonly macros: TurnUserMacros | null;
-    readonly guided?: GuidedSteer | undefined;
     /** The viewer's zone, for a preview that hands rendered text back (it must read the clock the turn will). */
     readonly timeZone?: IanaTimeZone | undefined;
     readonly signal: AbortSignal;
@@ -756,7 +742,6 @@ async function buildPreviewContext(
       triggerUserId: inputs.hostUserId,
       multiHuman: inputs.multiHuman,
       ...gather.fields,
-      ...(opts.guided !== undefined ? { guided: opts.guided } : {}),
       timeZone: opts.timeZone,
       // Every build-stage render draws from the stable preview PRNG, and ChoiceBlock picks stay unresolved.
       prng: PREVIEW_RANDOM,
@@ -900,7 +885,7 @@ function createCheckSendAvailability(ctx: ChatContext, deps: ReadDeps): ChatServ
     if (consent.kind === "withheld") {
       return HOST_UNAVAILABLE;
     }
-    const verdict = await deps.checkSendAvailability({ funderUserId: consent.hostUserId, chatId, signal });
+    const verdict = await deps.checkSendAvailability({ funderUserId: consent.hostUserId, signal });
     if (verdict.available || principal.userId === consent.hostUserId) {
       return verdict;
     }
@@ -952,7 +937,7 @@ function cardRenderContext(
   return {
     character,
     characters: [character],
-    speaker: { kind: "single", character },
+    speaker: { kind: "single" },
     pinnedPersona: anchor,
     activePersona: anchor,
     // Required on the ctx type, but the macro option mapper never reads it (card fields render off
@@ -1486,8 +1471,7 @@ function historyBudgetRow(fitted: ReturnType<typeof fitHistory>): HistoryBudgetI
 /** `previewAssembly` — the BUILD product + the debug trace + the per-source CONTEXT BUDGET for a hypothetical
  *  turn. HOST/ADMIN (`requireHost`, matrix `previewAssembly: "host"`): the assembled prompt merges every roster
  *  member's card at FULL fidelity — exposing it to a plain member would bypass the D22 `memberCardVisibility`
- *  clamp (a member reading another member's private card fields). A `guided` steer is routed through the same
- *  gather→build a real turn uses.
+ *  clamp (a member reading another member's private card fields).
  *
  *  The BUDGET is the Preview tab's stacked bar (D-4): the BUILD walk's slices grouped by `AssemblySource`, plus
  *  the `history` row from the SAME shape→fit the next real turn runs — so the panel's numbers and the wire's
@@ -1500,17 +1484,16 @@ function historyBudgetRow(fitted: ReturnType<typeof fitHistory>): HistoryBudgetI
  *  `previewActionTemplates` rides, with the same safety (compose resolves it owned-or-system UNDER THE HOST and
  *  degrades to the host's own default on a stale/unowned id). Absent ⇒ byte-identical to every prior preview. */
 function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["previewAssembly"] {
-  return async ({ principal, chatId, speakerCharacterId, guided, presetOverride, timeZone, signal }: PreviewAssemblyParams): Promise<AssemblyPreview> => {
+  return async ({ principal, chatId, presetOverride, timeZone, signal }: PreviewAssemblyParams): Promise<AssemblyPreview> => {
     const membership = await requireHost(ctx, principal, chatId);
     const inputs = await resolvePreviewInputs(ctx, deps, chatId, {
       anchorPersonaId: membership.chat.anchorPersonaId,
       signal,
-      speakerCharacterId,
       ...(presetOverride === undefined ? {} : { presetOverride }),
     });
     const macros = buildPreviewMacros(ctx, inputs);
     const registry = macros?.registry ?? null;
-    const { assembleContext, cardKeepLastX } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, guided, timeZone, signal });
+    const { assembleContext, cardKeepLastX } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, timeZone, signal });
     const { prompt, slices } = buildPromptWithSlices(inputs.foreign.promptConfig, assembleContext, previewRender(registry));
     const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled: prompt, historyMemo: null });
     const { fitted, budget: fitBudget } = await fitShapedHistory({
@@ -1549,12 +1532,11 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
  *  squashed run overruns the window traces the survivors the turn shapes, then projects the stage snapshots + the
  *  resolved breakpoint offset onto the content-free `ShapeTrace` — no content bytes by construction, nothing persists (the `previewAssembly` dry-run frame). */
 function createGetShapeTrace(ctx: ChatContext, deps: ReadDeps): ChatService["getShapeTrace"] {
-  return async ({ principal, chatId, speakerCharacterId, signal }: GetShapeTraceParams): Promise<ShapeTrace> => {
+  return async ({ principal, chatId, signal }: GetShapeTraceParams): Promise<ShapeTrace> => {
     const membership = await requireHost(ctx, principal, chatId);
     const inputs = await resolvePreviewInputs(ctx, deps, chatId, {
       anchorPersonaId: membership.chat.anchorPersonaId,
       signal,
-      speakerCharacterId,
     });
     const macros = buildPreviewMacros(ctx, inputs);
     const registry = macros?.registry ?? null;
@@ -1659,7 +1641,7 @@ type RoomFit =
   | ContextFitUnbound
   | { readonly preview: Omit<Parameters<typeof resolveContextFitPreview>[0], "compactSummary" | "coveragePoint">; readonly chatRow: ChatRowView | undefined };
 
-// THE FIT IS SHARED (one run per room and speaker). Every member's client asks for the fit after each turn, and each run
+// THE FIT IS SHARED (one run per room). Every member's client asks for the fit after each turn, and each run
 // passes the whole history through the host's prompt regex: concurrent reads of one room join one run, and a repeated
 // read of an unchanged room reuses the room's last prompt-history output. Each caller still passes its own participant
 // gate before it joins, and applies its own checkpoint clamp to the shared numbers.
@@ -1667,20 +1649,15 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
   const flights = createSingleFlight<RoomFit>();
   const historyMemos = createPromptHistoryMemos();
 
-  const fitRoom = async (
-    chatId: ChatId,
-    anchorPersonaId: PersonaId | null,
-    speakerCharacterId: CharacterId | null | undefined,
-    signal: AbortSignal,
-  ): Promise<RoomFit> => {
+  const fitRoom = async (chatId: ChatId, anchorPersonaId: PersonaId | null, signal: AbortSignal): Promise<RoomFit> => {
     // Consent first: a disabled host's connection is neither probed nor reflected back as "unbound".
     const hostUserId = await requireConsentingHost(ctx, chatId);
     // The same verdict the composer's send gate reads, so the fit and the send button agree on "unbound".
-    const availability = await deps.checkSendAvailability({ funderUserId: hostUserId, chatId, signal });
+    const availability = await deps.checkSendAvailability({ funderUserId: hostUserId, signal });
     if (!availability.available && availability.cause === NO_CONNECTION) {
       return CONTEXT_FIT_UNBOUND;
     }
-    const inputs = await resolvePreviewInputs(ctx, deps, chatId, { anchorPersonaId, signal, speakerCharacterId });
+    const inputs = await resolvePreviewInputs(ctx, deps, chatId, { anchorPersonaId, signal });
     const macros = buildPreviewMacros(ctx, inputs);
     const registry = macros?.registry ?? null;
     const { assembleContext, cardKeepLastX } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, signal });
@@ -1703,11 +1680,9 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
     };
   };
 
-  return async ({ principal, chatId, speakerCharacterId, signal }: PreviewContextFitParams): Promise<ContextFitAnswer> => {
+  return async ({ principal, chatId, signal }: PreviewContextFitParams): Promise<ContextFitAnswer> => {
     const membership = await requireParticipant(ctx, principal, chatId);
-    const room = await flights.run(`${chatId}\u0000${speakerCharacterId ?? ""}`, signal, (shared) =>
-      fitRoom(chatId, membership.chat.anchorPersonaId, speakerCharacterId, shared),
-    );
+    const room = await flights.run(chatId, signal, (shared) => fitRoom(chatId, membership.chat.anchorPersonaId, shared));
     if ("unbound" in room) {
       return room;
     }

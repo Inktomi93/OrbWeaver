@@ -45,7 +45,7 @@ async function refreshPlannerAfterImport(
   logger: Logger,
 ): Promise<void> {
   try {
-    await refresh({ ownerId });
+    await refresh();
   } catch (err) {
     getLog(logger).error({ err, ownerId }, "post-import planner refresh failed; daily planner maintenance owns retry");
     report({ message: "Import committed; planner refresh deferred to daily maintenance retry." });

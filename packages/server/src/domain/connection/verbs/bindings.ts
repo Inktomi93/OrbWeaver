@@ -9,7 +9,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BindingActorKey, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, canFund, providerDisplayLabel, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, canFund, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError, EmbedUnreachableError } from "../contract/errors.ts";
@@ -73,26 +73,6 @@ function createListBindings(ctx: ConnectionContext): ConnectionService["listBind
       views.push(await bindingReadout(ctx, params, task, byTask.get(task) ?? null));
     }
     return views;
-  };
-}
-
-function createGetBoundConnection(ctx: ConnectionContext): ConnectionService["getBoundConnection"] {
-  return async ({ principal, task }) => {
-    const binding = await lookupBinding(ctx.db, { actorKind: "user", actorId: principal.userId }, task);
-    if (binding?.connectionId === null || binding?.connectionId === undefined) {
-      return null;
-    }
-    const row = await fetchOwnedConnection(ctx.db, principal.userId, binding.connectionId);
-    if (row === null) {
-      return null;
-    }
-    const provider = ctx.runtime.providers.registry.get(row.providerId, row.ownerId);
-    return {
-      label: row.label,
-      providerId: row.providerId,
-      providerLabel: provider === undefined ? row.providerId : providerDisplayLabel(provider),
-      model: row.model,
-    };
   };
 }
 
@@ -262,13 +242,12 @@ async function bindEverywhere(ctx: ConnectionContext, principal: Principal, row:
 }
 
 /** The binding slice of `ConnectionService` this grouped file owns. */
-type BindingVerbs = Pick<ConnectionService, "listBindings" | "getBoundConnection" | "setBinding" | "useForEverything">;
+type BindingVerbs = Pick<ConnectionService, "listBindings" | "setBinding" | "useForEverything">;
 
 /** The `connection_bindings` verb bundle (one factory named for the file). */
 export function createBindings(ctx: ConnectionContext, ownerWrites: OwnerWriteQueue): BindingVerbs {
   return {
     listBindings: createListBindings(ctx),
-    getBoundConnection: createGetBoundConnection(ctx),
     setBinding: createSetBinding(ctx, ownerWrites),
     useForEverything: createUseForEverything(ctx, ownerWrites),
   };

@@ -26,7 +26,7 @@ export function createAddJournalEntry(ctx: RpgContext): Pick<RpgService, "addJou
       createdAt: ctx.now(),
     });
     // The paged Journal refetches (§4.9). `journalId` is the new entry's id (a targeting hint).
-    ctx.emitBus({ type: "journalChanged", chatId: params.chatId, journalId: id });
+    ctx.emitBus({ type: "journalChanged", chatId: params.chatId });
     return id;
   }
   return { addJournalEntry };

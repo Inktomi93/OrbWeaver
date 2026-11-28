@@ -6,7 +6,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { UserId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed";
 
 // A publish after the write marks the end of what the write delivered, so a missing event cannot hang the read.
 const END: UserBusEvent = { type: "charactersChanged" };
@@ -19,8 +19,8 @@ test("a host title change reaches the co-member's live channel and no outsider's
   const hostCaller = await root.internalCallerFor(host.userId);
   const memberCaller = await root.internalCallerFor(member.userId);
   const chatId = (await hostCaller.chat.startChat({ characterIds: [], opening: "none" })).chat.id;
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
   await root.settleBackground();
 
   const stop = new AbortController();

@@ -28,6 +28,7 @@ import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import { surfaceDeferredFailure, testId, timeLib } from "#lib";
 import { ABOUT_SUBCATEGORY, ABOUT_UPDATES_SUBCATEGORY } from "../lib/about-nav.ts";
+import { upstreamHeadLabel } from "../lib/user-admin-names.ts";
 
 /** The version section's own suspense/error boundary — it reads for itself, so it recovers for itself. */
 export function AboutSection({ anchorId }: { readonly anchorId: string }): ReactElement {
@@ -157,6 +158,7 @@ function UpdateVerdict({ check }: { readonly check: UpdateCheck }): ReactElement
     <Row align="center" cap="fit" gap="row" wrap={true} data-testid={testId("aboutUpdateVerdict")}>
       <Badge>Couldn't check</Badge>
       <Text voice="gloss">{check.reason ?? "The upstream head could not be read."}</Text>
+      {check.remote === null ? null : <Text voice="gloss">{upstreamHeadLabel(check.remote, timeLib.formatDate)}</Text>}
     </Row>
   );
 }

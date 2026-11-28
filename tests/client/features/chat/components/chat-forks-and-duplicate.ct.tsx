@@ -143,7 +143,8 @@ test("the message menu's Duplicate is disabled with its reason while a turn is g
 test("the This-chat tab lists the forks of the room under Forks", async ({ mount, page, corpusMedia }) => {
   await using root = await createCorpusHarness();
   const { chatId, host } = await hostRoom(root);
-  const fork = await host.chat.forkChat({ chatId, title: FORK_TITLE });
+  const fork = await host.chat.forkChat({ chatId });
+  await host.chat.updateTitle({ chatId: fork.chat.id, title: FORK_TITLE });
   expect((await host.chat.listForks({ chatId })).map((summary) => summary.id)).toEqual([fork.chat.id]);
   await serveAs(root, page, host, TAB_PROCEDURES);
   await corpusMedia();
@@ -156,7 +157,8 @@ test("the This-chat tab lists the forks of the room under Forks", async ({ mount
 test("opening a fork from the details sheet enters the fork and closes the sheet", async ({ mount, page, corpusMedia }) => {
   await using root = await createCorpusHarness();
   const { chatId, host } = await hostRoom(root);
-  const fork = await host.chat.forkChat({ chatId, title: FORK_TITLE });
+  const fork = await host.chat.forkChat({ chatId });
+  await host.chat.updateTitle({ chatId: fork.chat.id, title: FORK_TITLE });
   await serveAs(root, page, host, TAB_PROCEDURES);
   await corpusMedia();
   await mount<typeof ChatContextTabStory>(TAB_STORY, { chatId });

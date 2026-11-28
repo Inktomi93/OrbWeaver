@@ -104,16 +104,13 @@ export const connectionRouter = t.router({
 
   // The logit-bias editor's live display: what each word tokenizes to on the targeted connection's server.
   tokenizeWords: authedProcedure
-    .input(
-      z.strictObject({ target: capabilityTargetSchema.optional(), words: z.array(z.string().min(1).max(TOKENIZE_WORD_CHARS_MAX)).max(TOKENIZE_WORDS_MAX) }),
-    )
+    .input(z.strictObject({ words: z.array(z.string().min(1).max(TOKENIZE_WORD_CHARS_MAX)).max(TOKENIZE_WORDS_MAX) }))
     .output(strictTwin(tokenizeResultSchema))
     .query(({ ctx, input, signal }) =>
       ctx.services.connection.tokenizeWords({
         principal: ctx.auth,
         signal: procedureSignal(signal),
         words: input.words,
-        ...(input.target !== undefined ? { target: input.target } : {}),
       }),
     ),
 

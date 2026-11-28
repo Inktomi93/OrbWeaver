@@ -127,7 +127,7 @@ export function createPluginSurfaceStateStore(logger: Logger): PluginSurfaceStat
 export function createSurfaceStatePublisher(store: PluginSurfaceStateStore, emit: EmitUserEvent): PluginHostOps["ui"]["setState"] {
   return ({ pluginId, installerUserId, surfaceId, chatId, state }): Promise<void> => {
     store.set(pluginId, surfaceId, chatId, state);
-    emit(installerUserId, { type: "pluginSurfaceStateChanged", pluginId });
+    emit(installerUserId, { type: "pluginSurfaceStateChanged" });
     return Promise.resolve();
   };
 }

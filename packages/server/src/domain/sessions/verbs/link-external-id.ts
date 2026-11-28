@@ -42,7 +42,7 @@ export function createLinkExternalId(ctx: SessionsContext): Pick<SessionsService
     // Idempotent: the row already carries exactly this subject — a re-link bound nothing and is a no-op
     // success (which is also why it writes no audit row: the audit is a biconditional with the WRITE).
     if (target.externalId === externalId) {
-      return { outcome: "already-linked", userId };
+      return { outcome: "already-linked" };
     }
     // BIND-ONCE on the TARGET (the shared `isSubjectMismatch` predicate): a row already bound to a DIFFERENT
     // stable subject is never rebound — that would move `external_id` off the real identity, exactly the

@@ -148,8 +148,8 @@ export interface ResolvedSnapshotHead {
 }
 
 /** What the flush's post-write reconciliation did (`commitTurnWrite`). EVERY arm carries `headId` —
- *  the snapshot that is head once the fold has run — because the `snapshotPatched` event must name the row the
- *  panel will actually resolve, and on three of these four arms that is NOT the row the flush just wrote.
+ *  the snapshot that is head once the fold has run, and on three of these four arms that is NOT the row the flush
+ *  just wrote.
  *
  *  The arms are TOTAL by construction, which is the point: the previous shape returned `null` for "not folded"
  *  and so could not tell "nothing was shadowing us" apart from "something erased us and we said nothing" — a
@@ -388,8 +388,8 @@ type RpgPromoteToCharacterResult = { readonly ok: true; readonly characterId: Ch
 export type RpgPostNarratorMessage = (
   chatId: ChatId,
   content: string,
-  buildSnapshotStatement: (ids: { readonly messageId: MessageId; readonly variantId: MessageVariantId }) => StatementToken,
-) => Promise<{ readonly messageId: MessageId; readonly variantId: MessageVariantId }>;
+  buildSnapshotStatement: (ids: { readonly messageId: MessageId }) => StatementToken,
+) => Promise<void>;
 
 /** The chat's ACTIVE-preset user macros (WAVE MU) — the injected CHAT op behind the GM console's shadow gloss.
  *  A game macro sharing a name with a preset macro SHADOWS it at turn time (`shadowPresetUserMacros`, chat's

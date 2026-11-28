@@ -125,10 +125,10 @@ test("native selected latency and economics separate model populations, retained
   expect(unpricedSelected).toMatchObject({ costUsd: null, costProvenance: "unrecorded", tokensIn: 9, tokensOut: 3 });
   expect(capture.economics.find((row) => row.characterId === priced.id)).toMatchObject({
     tokensOut: 30,
-    costUsd: pricedSelected.costUsd,
+    tokensOutProvenance: "measured",
   });
   expect(pricedSelected.tokensIn).toBe(80);
-  expect(capture.economics.find((row) => row.characterId === unpriced.id)).toMatchObject({ costUsd: null });
+  expect(capture.economics.find((row) => row.characterId === unpriced.id)).toMatchObject({ tokensOut: 3, tokensOutProvenance: "measured" });
   expect(capture.modelEconomics.find((row) => row.characterId === priced.id)).toMatchObject({
     model: PRICED_MODEL,
     generations: 1,

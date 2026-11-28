@@ -78,12 +78,12 @@ test("the real narrator illustration writer in the same room cannot launder its 
     mime: "image/png",
     enforceMagic: true,
   });
-  const post = await fixture.h.root.app.chatRpgOps.postNarratorMessage(fixture.h.chatId, "", [stored.row.id]);
-  expect((await inlineImageRows(fixture.h).links()).map(({ messageId, assetId, origin }) => ({ messageId, assetId, origin }))).toEqual([
-    { messageId: post.messageId, assetId: stored.row.id, origin: "illustration" },
-  ]);
+  await fixture.h.root.app.chatRpgOps.postNarratorMessage(fixture.h.chatId, "", [stored.row.id]);
   const canon = await fixture.canon();
   expect(canon.messages).toMatchObject([{ role: "assistant", content: `![illustration](asset:${stored.row.id})` }]);
+  expect((await inlineImageRows(fixture.h).links()).map(({ messageId, assetId, origin }) => ({ messageId, assetId, origin }))).toEqual([
+    { messageId: canon.messages[0]?.id, assetId: stored.row.id, origin: "illustration" },
+  ]);
   expect((await fixture.turn()).aborted).toBe(false);
   const input = (await fixture.inputs())[0] ?? [];
   expect(JSON.stringify(input)).not.toContain("inlineData");

@@ -42,7 +42,7 @@ import type { ReactElement, RefObject } from "react";
 import { useRef, useState } from "react";
 import { ConfirmDialog, FormDialog } from "#components";
 import { useInvalidation, useTRPC } from "#data";
-import { DIALOG_VERBS, testId } from "#lib";
+import { DIALOG_VERBS, savedLifeStamp, testId, timeLib } from "#lib";
 import { useCreateRefinerySchema, useGenerateRefinerySchema, useRefineRefinerySchema, useUpdateRefinerySchema } from "../hooks/use-refinery-schemas.ts";
 import {
   REFINERY_FORGE_ARM_NAME,
@@ -64,7 +64,7 @@ export interface SchemaEditorDialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly stage: RefinerySchemaStage;
   /** Editing an existing row, or null = authoring a new one. */
-  readonly editing: Pick<RefinerySchemaSummary, "id" | "name" | "description" | "schema" | "version"> | null;
+  readonly editing: Pick<RefinerySchemaSummary, "id" | "name" | "description" | "schema" | "version" | "createdAt" | "updatedAt"> | null;
   /** Fired with the saved row's id so the caller can point the session at it. */
   readonly onSaved: (schemaId: RefinerySchemaId) => void;
 }
@@ -81,9 +81,14 @@ const FORGE_ARM_LABELS: Record<RefineryForgeArm, string> = {
 };
 const FORGE_ARM_ITEMS: SelectItems = REFINERY_FORGE_ARMS.map((value) => ({ value, label: FORGE_ARM_LABELS[value] }));
 
-/** The saved row's version, over the panes that change it; a new schema has none yet. */
+/** The saved row's version and when it was saved, over the panes that change it; a new schema has neither yet. */
 function SchemaVersionLine({ editing }: { readonly editing: SchemaEditorDialogProps["editing"] }): ReactElement | null {
-  return editing === null ? null : <Text voice="label">{schemaVersionText(editing.version)}</Text>;
+  return editing === null ? null : (
+    <>
+      <Text voice="label">{schemaVersionText(editing.version)}</Text>
+      <Text voice="gloss">{savedLifeStamp(timeLib, editing.createdAt, editing.updatedAt)}</Text>
+    </>
+  );
 }
 
 function dialogTitleOf(editing: SchemaEditorDialogProps["editing"], stage: RefinerySchemaStage): string {

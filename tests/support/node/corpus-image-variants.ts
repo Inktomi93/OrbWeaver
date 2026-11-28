@@ -1,4 +1,5 @@
 // Real admission, funded imagery and native cookie routes author this private output family; capture never writes canon.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import { CSRF_HEADER, viewerViewSchema } from "@orb/contracts/identity";
 import { extractedPromptSchema, generatedPictureSchema, generationProvenanceSchema } from "@orb/contracts/imagery";
@@ -17,6 +18,7 @@ import { CORPUS_VARIANT_EDIT_MODEL, CORPUS_VARIANT_IMAGE_MODEL, CORPUS_VARIANT_K
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_PROVIDER_ENDPOINT } from "./corpus-provider.ts";
 import type { TrpcCapture } from "./corpus-read.ts";
 import { makeAssetBytes } from "./factories/asset.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { seedIndexedAssetRows } from "./factories/rows/embedding-generation.ts";
@@ -206,8 +208,8 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
   });
   const room = await caller.chat.startChat({ characterIds: [character.id], opening: "none" });
   await caller.chat.commitMessage({ chatId: room.chat.id, content: "The traveller witnesses the orbital loom.", timeZone: UTC_TIME_ZONE });
-  const invite = await root.services.chat.createInvite({ principal, chatId: room.chat.id, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: memberPrincipal, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal, chatId: room.chat.id, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: memberPrincipal, inviteId: invite.inviteId });
   const effects = async (): Promise<Effects> => ({
     assets: await root.db.select().from(assets).orderBy(assets.id),
     generations: await root.db.select().from(imageryGenerations).orderBy(imageryGenerations.id),
@@ -295,7 +297,6 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     const editInput = {
       sourceAssetId: source.assetId,
       instruction: CORPUS_VARIANT_EDIT_INSTRUCTION,
-      n: 1,
       chatId: room.chat.id,
     } satisfies TrpcInput<"imagery.editImage">;
     await root.settleBackground();

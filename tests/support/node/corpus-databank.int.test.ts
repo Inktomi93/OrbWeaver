@@ -33,8 +33,9 @@ test("native databank output suppliers retain envelope, canon, consent and workl
   expect(duplicate.row).toEqual(created.row);
   expect(duplicate.result).toMatchObject({ outcome: "duplicate", ingest: "skipped", document: created.result.document });
   expect(result.renamed).toEqual({ ...created.result.document, name: "Renamed consented ledger" });
-  expect(result.admitted).toMatchObject([{ id: result.reindex.workloadId, kind: "databank-reindex", ownerId: result.viewerUserId }]);
-  expect(result.jobs).toMatchObject([{ id: result.reindex.workloadId, status: "succeeded", result: { documents: 1, failed: [] } }]);
+  expect(result.admitted).toMatchObject([{ kind: "databank-reindex", ownerId: result.viewerUserId }]);
+  expect(result.jobs).toMatchObject([{ status: "succeeded", result: { documents: 1, failed: [] } }]);
+  expect(result.jobs.map((job) => job.id)).toEqual(result.admitted.map((job) => job.id));
   expect(views.metadata).not.toHaveProperty("extractedText");
   expect(views.source).toEqual({ ...views.metadata, extractedText: created.row.extractedText });
   expect(views.metadata.charCount).toBe(created.result.document.charCount);

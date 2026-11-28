@@ -153,6 +153,7 @@
   "enabledPlugins": {
     "ts7-lsp@orb-local": true,
     "typescript-lsp@claude-plugins-official": false,
-    "orb-session@orb-local": true
+    "orb-session@orb-local": true,
+    "orb-board@orb-local": true
   }
 }

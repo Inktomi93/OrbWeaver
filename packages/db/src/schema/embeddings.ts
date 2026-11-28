@@ -53,7 +53,7 @@ import {
   IMAGE_SKIP_REASONS,
   VECTOR_SCOPES,
 } from "@orb/contracts/embeddings";
-import type { CostDetails, Modality, ProviderId, ResponseCache, TokenDetails, Wire } from "@orb/contracts/inference";
+import type { CostDetails, Modality, ProviderId, TokenDetails, Wire } from "@orb/contracts/inference";
 import type {
   AssetId,
   CharacterEmbeddingId,
@@ -117,7 +117,6 @@ export const embeddingCalls = sqliteTable(
     promptTokens: integer("prompt_tokens"),
     totalTokens: integer("total_tokens"),
     tokenDetails: text("token_details", { mode: "json" }).$type<TokenDetails>(),
-    responseCache: text("response_cache", { mode: "json" }).$type<ResponseCache>(),
     costUsd: real("cost_usd"),
     costProvenance: text("cost_provenance", { enum: TOKEN_PROVENANCES }).notNull(),
     costDetails: text("cost_details", { mode: "json" }).$type<CostDetails>(),

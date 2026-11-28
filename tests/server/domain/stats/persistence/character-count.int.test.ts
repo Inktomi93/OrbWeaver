@@ -14,7 +14,7 @@ import { DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, freshHeldDb } from "@orb/testkit/node/composed";
+import { createServerHarness, freshHeldDb, seedChatInvite } from "@orb/testkit/node/composed";
 
 async function card(root: ServerTestHarness, principal: Principal, handle: string): ReturnType<ServerTestHarness["services"]["character"]["create"]> {
   return await root.services.character.create({ principal, input: createCharacterSchema.parse({ name: handle, handle, description: `The ${handle} card` }) });
@@ -31,8 +31,8 @@ async function startedRoom(
 }
 
 async function invite(root: ServerTestHarness, host: Principal, member: Principal, chatId: ChatId): Promise<void> {
-  const invitation = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
 }
 
 async function liveCount(root: ServerTestHarness, ownerId: UserId): Promise<number> {
@@ -171,7 +171,11 @@ test("an accept that aborts after minting its copy leaves the copy uncounted unt
   const nominee = await root.principalFor((await root.actor()).id);
   const source = await card(root, host, "minted-voice");
   const chatId = await startedRoom(root, host, [source.id]);
-  const witness = await root.app.chatRpgOps.postNarratorMessage(chatId, "The canon witness.");
+  await root.app.chatRpgOps.postNarratorMessage(chatId, "The canon witness.");
+  const witness = (await root.services.chat.listMessages({ principal: host, chatId })).messages.find(({ content }) => content === "The canon witness.");
+  if (witness === undefined) {
+    throw new Error("the narrator post did not land in canon");
+  }
   await invite(root, host, nominee, chatId);
   await root.services.chat.nominateHostHandoff({ principal: host, chatId, userId: nominee.userId, offer: { copyCharacters: true, copyGmPreset: false } });
 
@@ -182,7 +186,7 @@ test("an accept that aborts after minting its copy leaves the copy uncounted unt
     pending = accept.catch(() => undefined);
     await gate.reached;
     gate.disarm();
-    await root.services.chat.editMessage({ principal: host, chatId, messageId: witness.messageId, content: "The canon moved under the accept." });
+    await root.services.chat.editMessage({ principal: host, chatId, messageId: witness.id, content: "The canon moved under the accept." });
     gate.release();
     await expect(accept).rejects.toMatchObject({ code: TURN_ABORTED_OP_CODE });
   } finally {

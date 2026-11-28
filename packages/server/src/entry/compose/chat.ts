@@ -173,7 +173,7 @@ export interface ChatComposeInput {
    *  spends the TRIGGER's rows; the vector writes and reads use the room HOST's (vector tasks are owner-scoped). */
   readonly roleClientsFor: ChatInferenceDeps["roleClientsFor"];
   readonly speakerRerankerDownloading: ChatInferenceDeps["speakerRerankerDownloading"];
-  readonly connection: Pick<ConnectionService, "resolve" | "availability" | "getBoundConnection">;
+  readonly connection: Pick<ConnectionService, "resolve" | "availability">;
   readonly character: CharacterService;
   readonly persona: PersonaService;
   /** The persona domain's PRINCIPAL-LESS participants op (`domain/persona/contract/ops.ts`) — the ONE room-plane
@@ -506,7 +506,6 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     // A hash is not a secret; the owner-gate lives on the blob route's byte read, not here.
     resolveAssetHash: assetOps.resolveAssetHash,
     filterOwnedAssetIds: assetOps.filterOwnedAssetIds,
-    filterOwnedImageAssetIds: assetOps.filterOwnedImageAssetIds,
     materializeBackground: input.materializeBackground,
     storeInlineReplyImage: input.storeInlineReplyImage,
     applyStatsDelta: stats.applyStatsDelta,

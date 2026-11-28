@@ -482,7 +482,6 @@ function runModelPass(
       deps.ops
         .summarizeQuiet({
           authorUserId: frame.authorUserId,
-          chatId: frame.chatId,
           systemPrompt: args.systemPrompt,
           prompt:
             correction === undefined
