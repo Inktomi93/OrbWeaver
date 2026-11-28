@@ -66,13 +66,8 @@ function completion(text: string): Response {
   return new Response(`${frames.join("\n\n")}\n\n`, { headers: { "content-type": "text/event-stream" } });
 }
 
-interface Room extends AsyncDisposable {
-  readonly h: ChatRoot;
-  /** The request bodies of every provider generation the room made. */
-  readonly generations: readonly string[];
-}
-
-async function gatedRoom(): Promise<Room> {
+/** A room whose provider records the request body of every chat completion into `generations`. */
+function gatedRoom(generations: string[]): Promise<ChatRoot> {
   const corpus = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -80,8 +75,7 @@ async function gatedRoom(): Promise<Room> {
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
   });
-  const generations: string[] = [];
-  const h = await createChatRoot({
+  return createChatRoot({
     server: { pluginSpawn: spawn },
     memoryEnabled: false,
     providerFetch: async (input, init) => {
@@ -93,7 +87,6 @@ async function gatedRoom(): Promise<Room> {
       return completion(REPLY);
     },
   });
-  return { h, generations, [Symbol.asyncDispose]: () => h[Symbol.asyncDispose]() };
 }
 
 /** Install and enable the gatekeeper for `caller`, through their own consent verbs. */
@@ -112,8 +105,8 @@ async function userLines(h: ChatRoot): Promise<readonly string[]> {
 }
 
 test("a plugin transform's abort ends the send before any provider call, and a sibling that rewrites still sends", { tags: ["slow"] }, async () => {
-  await using room = await gatedRoom();
-  const { h, generations } = room;
+  const generations: string[] = [];
+  await using h = await gatedRoom(generations);
   await installGatekeeper(h, h.owner);
 
   await expect(send(h, h.owner, `${HALT_WORD} everything`)).rejects.toMatchObject({
@@ -141,8 +134,8 @@ test("a plugin transform's abort ends the send before any provider call, and a s
 });
 
 test("a draft whose text reads as an abort document is a draft, not a refusal", { tags: ["slow"] }, async () => {
-  await using room = await gatedRoom();
-  const { h, generations } = room;
+  const generations: string[] = [];
+  await using h = await gatedRoom(generations);
   await installGatekeeper(h, h.owner);
 
   await send(h, h.owner, LOOKALIKE);
@@ -152,8 +145,8 @@ test("a draft whose text reads as an abort document is a draft, not a refusal", 
 });
 
 test("a plugin transform's abort at the assembled prompt ends the turn before any provider call", { tags: ["slow"] }, async () => {
-  await using room = await gatedRoom();
-  const { h, generations } = room;
+  const generations: string[] = [];
+  await using h = await gatedRoom(generations);
   await installGatekeeper(h, h.owner);
   const character = h.characters[0];
   if (character === undefined) {
@@ -171,8 +164,8 @@ test("a plugin transform's abort at the assembled prompt ends the turn before an
 });
 
 test("a member's plugin never runs in a room they do not host, so it cannot end the host's turn", { tags: ["slow"] }, async () => {
-  await using room = await gatedRoom();
-  const { h, generations } = room;
+  const generations: string[] = [];
+  await using h = await gatedRoom(generations);
   const { root, owner, chatId } = h;
   const member = await root.principalFor((await root.actor()).id);
   const invitation = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
