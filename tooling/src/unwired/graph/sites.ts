@@ -18,6 +18,7 @@ import type {
   ExpressionWithTypeArguments,
   FunctionDeclaration,
   GetAccessorDeclaration,
+  Identifier,
   ImportDeclaration,
   InterfaceDeclaration,
   JsxAttributes,
@@ -102,7 +103,6 @@ import {
   isMethodSignatureDeclaration,
   isModuleBlock,
   isModuleDeclaration,
-  isNamedExports,
   isNamedImports,
   isNamespaceExport,
   isNamespaceImport,
@@ -457,8 +457,9 @@ const isAmbientPrivateMember = (node: Node): boolean =>
 
 // `readonly [brand]: B` beside `declare const brand: unique symbol` in the same file: the key exists only in the type.
 // A `true` flag, or an optional member typed by one of its home's type parameters, under a symbol its file creates with
-// `Symbol()` and never exports brands the type too: no other module can name the key, so the member holds no data
-// (packages/db/src/client/wiring-capabilities.ts).
+// `Symbol()` and uses only as a computed key brands the type too: no other module can name the key, so the member holds
+// no data (packages/db/src/client/wiring-capabilities.ts). Any other use, an export or a value such as `{ KEY }`, can
+// hand the symbol out.
 function isPhantomKey(node: PropertySignatureDeclaration): boolean {
   const { name } = node;
   if (!(isComputedPropertyName(name) && isIdentifier(name.expression))) {
@@ -482,7 +483,7 @@ function isPhantomKey(node: PropertySignatureDeclaration): boolean {
           isCallExpression(declaration.initializer) &&
           isIdentifier(declaration.initializer.expression) &&
           declaration.initializer.expression.text === SYMBOL_CONSTRUCTOR;
-        const exported = modifiers.some(({ kind }) => kind === SyntaxKind.ExportKeyword) || exportsLocal(source, key);
+        const exported = modifiers.some(({ kind }) => kind === SyntaxKind.ExportKeyword) || handsOut(source, declaration.name);
         return created && !exported && holdsNoData(node);
       }),
   );
@@ -490,16 +491,23 @@ function isPhantomKey(node: PropertySignatureDeclaration): boolean {
 
 const SYMBOL_CONSTRUCTOR = "Symbol";
 
-// Whether an export declaration of the file forwards a local of that name: `export { key }`.
-const exportsLocal = (source: SourceFile, local: string): boolean =>
-  source.statements.some(
-    (statement) =>
-      isExportDeclaration(statement) &&
-      statement.moduleSpecifier === undefined &&
-      statement.exportClause !== undefined &&
-      isNamedExports(statement.exportClause) &&
-      statement.exportClause.elements.some((element) => (element.propertyName ?? element.name).text === local),
-  );
+// Whether the file names `local` anywhere but its own declaration and a computed key: an `export { key }` or
+// `export default key`, or a value such as `{ key }` or a call argument, any of which can carry the symbol out.
+function handsOut(source: SourceFile, local: Identifier): boolean {
+  let found = false;
+  const visit = (node: Node): void => {
+    if (found) {
+      return;
+    }
+    if (isIdentifier(node) && node.text === local.text && !sameNode(node, local) && !isComputedPropertyName(node.parent)) {
+      found = true;
+      return;
+    }
+    node.forEachChild(visit);
+  };
+  source.forEachChild(visit);
+  return found;
+}
 
 // A `true` flag, or an optional member whose type is a bare type parameter of the interface or alias that holds it.
 function holdsNoData(node: PropertySignatureDeclaration): boolean {
