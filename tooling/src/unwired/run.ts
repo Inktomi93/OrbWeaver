@@ -62,6 +62,7 @@ import { VERDICTS } from "./graph/verify.ts";
 import type { WorldsCheck } from "./graph/worlds-check.ts";
 import { checkWorldsWatched } from "./graph/worlds-check.ts";
 import type { JudgedEntry, StaleJudged } from "./judged.ts";
+import { holdsJudged } from "./judged.ts";
 import { JUDGED_FIELDS } from "./judged-fields.ts";
 import type { LiteralStage } from "./literal-hits.ts";
 import { HITS_USAGE, runHits } from "./literal-hits.ts";
@@ -295,10 +296,10 @@ function writeStaleJudged(stale: readonly StaleJudged[]): void {
   }
 }
 
-// A scan fails while its judged list holds a stale entry, or the deliberate list does in the tree that holds it: in any
-// other root every deliberate row is gone, which says nothing about the list.
+// A scan fails while its judged or its deliberate list holds a stale entry, in the tree that holds that list: in any other
+// root every row is gone, which says nothing about the list.
 const ruledExit = (root: string, judged: readonly StaleJudged[], deliberate: number): number =>
-  judged.length > 0 || (deliberate > 0 && describesTree(root)) ? EXIT.violations : EXIT.clean;
+  (judged.length > 0 && holdsJudged(root)) || (deliberate > 0 && describesTree(root)) ? EXIT.violations : EXIT.clean;
 
 const deliberateRunSchema = z.object({ deliberateRun: z.object({ root: z.string(), head: z.string(), applied: z.array(z.string()) }).optional() });
 
