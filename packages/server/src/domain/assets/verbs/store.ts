@@ -31,7 +31,7 @@ export function createStore(ctx: AssetsContext): AssetsService["store"] {
     // Emit on a new asset, and on bytes already held that this call first stored under an embeddable kind: the indexer
     // skipped them while they held no such kind. Any other dedup hit is already indexed, and re-emitting would re-embed.
     if (stored.created || (stored.kindAdded && EMBEDDABLE_KINDS.includes(kind))) {
-      ctx.emit({ type: "asset.created", assetId: stored.assetId, automationDepth: automationDepth ?? 0 });
+      ctx.emit({ type: "asset.created", assetId: stored.assetId, automationDepth });
     }
     return { assetId: stored.assetId, hash: stored.hash, created: stored.created };
   };

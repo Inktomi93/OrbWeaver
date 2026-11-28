@@ -222,7 +222,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     const sliver = await sharp(Buffer.from(square)).resize({ width: 8, height: 64, fit: "fill" }).png().toBuffer();
     const skips: CorpusImageVariants["skips"][number][] = [];
     for (const bytes of [square, sliver]) {
-      const stored = await root.app.assets.store({ principal, bytes, mime: "image/png", kind: "avatar", enforceMagic: true });
+      const stored = await root.app.assets.store({ automationDepth: 0, principal, bytes, mime: "image/png", kind: "avatar", enforceMagic: true });
       await root.settleBackground();
       const first = await seedIndexedAssetRows(root, [stored.assetId, { signal: new AbortController().signal, force: true }]);
       const repeated = await seedIndexedAssetRows(root, [stored.assetId, { signal: new AbortController().signal, force: false }]);
@@ -262,6 +262,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
       output: await output(await request(memberAuth, "imagery.extractPrompt", captionInput, true), extractedPromptSchema),
     };
     const free = await seedImageryGenerationsRows(root, {
+      automationDepth: 0,
       signal: new AbortController().signal,
       caller: principal,
       mode: "free",
@@ -269,6 +270,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
       n: 1,
     });
     const captioned = await seedImageryGenerationsRows(root, {
+      automationDepth: 0,
       signal: new AbortController().signal,
       caller: principal,
       mode: "character_multimodal",
@@ -277,6 +279,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
       n: 1,
     });
     const warning = await seedImageryGenerationsRows(root, {
+      automationDepth: 0,
       signal: new AbortController().signal,
       caller: principal,
       mode: "character",

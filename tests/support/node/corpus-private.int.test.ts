@@ -97,7 +97,7 @@ test("private intake retains the existing singleton owner and nonempty content i
     });
     cardId = card.id;
     assetBytes = makeAssetBytes(source.typeId(ID_PREFIX.asset));
-    const asset = await root.app.assets.store({ principal, bytes: assetBytes, mime: "image/png", kind: "gallery" });
+    const asset = await root.app.assets.store({ automationDepth: 0, principal, bytes: assetBytes, mime: "image/png", kind: "gallery" });
     assetHash = asset.hash;
   }
   const database = localPath(layout.databaseUrl);

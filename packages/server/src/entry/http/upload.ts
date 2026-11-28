@@ -193,6 +193,7 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
         mime,
         enforceMagic: true,
         maxBytes,
+        automationDepth: 0,
       });
       return c.json(stored);
     } catch (err) {

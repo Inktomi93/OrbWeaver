@@ -132,7 +132,7 @@ export async function store(
   kind: "attachment" | "avatar" | "background" | "gallery" | "generated",
   bytes: Uint8Array = makeAssetBytes(box.root.idSource.typeId(ID_PREFIX.asset)),
 ): Promise<StoredRef> {
-  const stored = await box.root.services.assets.store({ principal: box.principal, bytes, kind, mime: PNG });
+  const stored = await box.root.services.assets.store({ automationDepth: 0, principal: box.principal, bytes, kind, mime: PNG });
   return { assetId: stored.assetId, hash: stored.hash };
 }
 

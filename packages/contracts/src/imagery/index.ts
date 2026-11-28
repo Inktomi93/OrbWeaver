@@ -406,9 +406,9 @@ interface GeneratePictureFields {
   /** The initiating viewer's zone for an extraction template's time macros. Absent ⇒ UTC: automation, a
    *  plugin and a model tool call have no viewer. */
   readonly timeZone?: IanaTimeZone | undefined;
-  /** The cascade depth of the caller's write, carried on the `asset.created` of every new picture. Absent = a human
-   *  write (0); an automation arm or a model turn states its own. */
-  readonly automationDepth?: number | undefined;
+  /** The cascade depth of the caller's write, carried on the `asset.created` of every new picture: 0 for a human
+   *  write, the child depth for an automation arm or a model turn. Required so a caller that forgets it fails `tsc`. */
+  readonly automationDepth: number;
 }
 export type GeneratePicturePrompt =
   | { readonly mode: "free"; readonly prompt: string }

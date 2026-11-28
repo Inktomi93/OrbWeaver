@@ -2,5 +2,12 @@
 import type { BackgroundStoreDeps, StoreBackground } from "../contract/background-store.ts";
 
 export function createBackgroundStore(deps: BackgroundStoreDeps): StoreBackground {
-  return (params) => deps.store({ ...params, kind: "background", enforceMagic: true, ...(deps.maxBytes === undefined ? {} : { maxBytes: deps.maxBytes() }) });
+  return (params) =>
+    deps.store({
+      ...params,
+      kind: "background",
+      enforceMagic: true,
+      automationDepth: 0,
+      ...(deps.maxBytes === undefined ? {} : { maxBytes: deps.maxBytes() }),
+    });
 }

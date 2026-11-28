@@ -49,6 +49,7 @@ test("character-derived personas retain native one-pass macro inversion, provena
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
   const avatar = await seedAssetRows(root, {
+    automationDepth: 0,
     principal,
     kind: "avatar",
     mime: "image/png",

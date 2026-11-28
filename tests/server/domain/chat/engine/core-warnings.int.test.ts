@@ -72,6 +72,7 @@ test("a saved text-only model drops the actual owned input image exactly once an
   await using h = await coreHttpRoom([response]);
   await bindTextOnly(h);
   const asset = await h.root.app.assets.store({
+    automationDepth: 0,
     principal: h.owner,
     kind: "attachment",
     mime: "image/png",

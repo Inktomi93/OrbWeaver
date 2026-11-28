@@ -18,6 +18,7 @@ export function createChatAssetOps(deps: ChatAssetOpsDeps): ChatAssetOps {
         bytes,
         kind,
         mime: ref.mime,
+        automationDepth: 0,
       });
       return stored.assetId;
     },

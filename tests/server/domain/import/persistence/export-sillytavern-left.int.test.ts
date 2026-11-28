@@ -67,6 +67,7 @@ test("a Data Bank file nothing lists and a picture no character holds are named 
   const signal = new AbortController().signal;
   await root.services.databank.upload({ principal, signal, bytes: new TextEncoder().encode("Loose notes."), mime: DOCUMENT_MIME, name: "Loose notes" });
   const picture = await root.services.assets.store({
+    automationDepth: 0,
     principal,
     bytes: new Uint8Array(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))),
     kind: "gallery",
@@ -134,6 +135,7 @@ test("two personas that share a name each carry their own avatar", async () => {
     [0, 1].map(
       async () =>
         await root.services.assets.store({
+          automationDepth: 0,
           principal,
           bytes: new Uint8Array(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))),
           kind: "avatar",

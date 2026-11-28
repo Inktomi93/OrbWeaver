@@ -11,7 +11,7 @@ test("the existing asset read adapter maps absent rows only and propagates actua
   const absent = typeIdSchema(ID_PREFIX.asset).parse(ids.next(ID_PREFIX.asset));
   expect(await reads.loadAssetBytes(absent)).toBeUndefined();
   const bytes = magicBytes("png");
-  const image = await services.assets.store({ principal: await principal(harness, owner.id), bytes, kind: "gallery", mime: "image/png" });
+  const image = await services.assets.store({ automationDepth: 0, principal: await principal(harness, owner.id), bytes, kind: "gallery", mime: "image/png" });
   expect([...((await reads.loadAssetBytes(image.assetId)) ?? [])]).toEqual([...bytes]);
   const integrity = new Error("stored CAS read failed");
   const load = vi.spyOn(services.assets, "loadAssetBytes").mockRejectedValueOnce(integrity);

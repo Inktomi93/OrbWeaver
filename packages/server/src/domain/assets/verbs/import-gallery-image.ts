@@ -16,7 +16,7 @@ export function createImportGalleryImage(
 ): ImportGalleryImage {
   const db = databaseForOwner(input.db);
   return async ({ principal, bytes, mime, characterIds }) => {
-    const stored = await input.store({ principal, bytes, kind: "gallery", mime, enforceMagic: true, maxBytes: ASSET_UPLOAD_MAX_BYTES });
+    const stored = await input.store({ principal, bytes, kind: "gallery", mime, enforceMagic: true, maxBytes: ASSET_UPLOAD_MAX_BYTES, automationDepth: 0 });
     let created = 0;
     for (const subjectCharacterId of characterIds) {
       const row = await importGalleryItem(db, { id: input.newGalleryItemId(), assetId: stored.assetId, subjectCharacterId, createdAt: input.now() });

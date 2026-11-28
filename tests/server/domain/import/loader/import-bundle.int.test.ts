@@ -442,6 +442,7 @@ test("user settings restore onto the background art the fresh box already seeded
   }
   // Positive control: art the target never seeded restores under its exported id.
   const upload = await source.services.assets.store({
+    automationDepth: 0,
     principal: owner,
     kind: "background",
     mime: PNG,
@@ -633,6 +634,7 @@ async function generateOnePicture(root: ServerTestHarness): Promise<AssetId> {
   });
   await root.services.connection.setBinding({ principal: owner, task: "generateImage", connectionId: connection.id });
   const picture = await root.services.imagery.generatePicture({
+    automationDepth: 0,
     signal: new AbortController().signal,
     caller: owner,
     mode: "free",
@@ -711,16 +713,16 @@ test("databank documents and imagery history restore onto bytes the owner holds 
   // The member holds the same bytes, so a hash lookup that crossed accounts would find them for the owner.
   const member = await target.actor();
   const memberPrincipal = await target.principalFor(member.id);
-  await target.services.assets.store({ principal: memberPrincipal, kind: "document", mime: TEXT_MIME, bytes: documentBytes });
-  await target.services.assets.store({ principal: memberPrincipal, kind: "generated", mime: PNG, bytes: imageBytes });
+  await target.services.assets.store({ automationDepth: 0, principal: memberPrincipal, kind: "document", mime: TEXT_MIME, bytes: documentBytes });
+  await target.services.assets.store({ automationDepth: 0, principal: memberPrincipal, kind: "generated", mime: PNG, bytes: imageBytes });
   const unheld = await restoreReferrersOnly(target, target.ownerId, bundle);
   const unheldReferrers = await referrerHashes(target, target.ownerId);
 
   // Positive control: an owner who already holds the bytes under its own ids gets the full restore re-linked onto them.
   await using held = await signedInBox();
   const heldOwner = await held.principalFor(held.ownerId);
-  const heldDocument = await held.services.assets.store({ principal: heldOwner, kind: "document", mime: TEXT_MIME, bytes: documentBytes });
-  const heldImage = await held.services.assets.store({ principal: heldOwner, kind: "generated", mime: PNG, bytes: imageBytes });
+  const heldDocument = await held.services.assets.store({ automationDepth: 0, principal: heldOwner, kind: "document", mime: TEXT_MIME, bytes: documentBytes });
+  const heldImage = await held.services.assets.store({ automationDepth: 0, principal: heldOwner, kind: "generated", mime: PNG, bytes: imageBytes });
   const outcome = await restoreBundle(held, bundle);
 
   expect({
@@ -793,12 +795,18 @@ test("restoring bytes the owner holds under another id repairs that asset when i
   const owner = await source.principalFor(source.ownerId);
   const bytes = makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset));
   // A backup carries only the assets the library refers to.
-  const upload = await source.services.assets.store({ principal: owner, kind: "background", mime: PNG, bytes });
+  const upload = await source.services.assets.store({ automationDepth: 0, principal: owner, kind: "background", mime: PNG, bytes });
   await source.services.assets.addToGallery({ principal: owner, assetId: upload.assetId });
   const bundle = await exportLibrary(source, ["assets"]);
 
   await using target = await signedInBox();
-  const held = await target.services.assets.store({ principal: await target.principalFor(target.ownerId), kind: "background", mime: PNG, bytes });
+  const held = await target.services.assets.store({
+    automationDepth: 0,
+    principal: await target.principalFor(target.ownerId),
+    kind: "background",
+    mime: PNG,
+    bytes,
+  });
   await casOf(target).remove(target.ownerId, held.hash);
   const outcome = await restoreBundle(target, bundle);
   const stored = await casOf(target).exists(target.ownerId, held.hash);

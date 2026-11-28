@@ -36,7 +36,7 @@ test("the real image indexer produces caption analysis and its exact captioned v
   if (avatar === null) {
     throw new Error("production bundled avatar bytes are missing");
   }
-  const stored = await root.app.assets.store({ principal, ...avatar, kind: "avatar" });
+  const stored = await root.app.assets.store({ automationDepth: 0, principal, ...avatar, kind: "avatar" });
   await root.settleBackground();
   const capture = await seedIndexedAssetRows(root, [stored.assetId, { force: true, signal: new AbortController().signal }]);
   expect(capture.result?.outcome).toBe("written");
@@ -62,7 +62,7 @@ test("real eight-pixel input records the producer's skip and spends no caption o
   await seedCorpusConnections(root, principal);
   const before = wire.requests.filter((request) => request.startsWith("POST "));
   const bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const stored = await root.app.assets.store({ principal, bytes, mime: "image/png", kind: "avatar" });
+  const stored = await root.app.assets.store({ automationDepth: 0, principal, bytes, mime: "image/png", kind: "avatar" });
   await root.settleBackground();
   const capture = await seedIndexedAssetRows(root, [stored.assetId, { signal: new AbortController().signal, force: true }]);
   expect(capture.result).toBeNull();

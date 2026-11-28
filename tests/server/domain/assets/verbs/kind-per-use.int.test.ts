@@ -20,8 +20,8 @@ test.for(ORDERS)("a picture stored as %s and then as %s is one asset each kind's
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
   const bytes = magicBytes("png");
-  const stored = await root.services.assets.store({ principal, bytes, kind: first, mime: MIME, enforceMagic: true });
-  const again = await root.services.assets.store({ principal, bytes, kind: second, mime: MIME, enforceMagic: true });
+  const stored = await root.services.assets.store({ automationDepth: 0, principal, bytes, kind: first, mime: MIME, enforceMagic: true });
+  const again = await root.services.assets.store({ automationDepth: 0, principal, bytes, kind: second, mime: MIME, enforceMagic: true });
 
   expect(again).toEqual({ assetId: stored.assetId, hash: stored.hash, created: false });
   for (const kind of [first, second]) {
@@ -40,8 +40,8 @@ test.for([
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const bytes = magicBytes("png");
-  const stored = await root.services.assets.store({ principal, bytes, kind: first, mime: MIME, enforceMagic: true });
-  await root.services.assets.store({ principal, bytes, kind: second, mime: MIME, enforceMagic: true });
+  const stored = await root.services.assets.store({ automationDepth: 0, principal, bytes, kind: first, mime: MIME, enforceMagic: true });
+  await root.services.assets.store({ automationDepth: 0, principal, bytes, kind: second, mime: MIME, enforceMagic: true });
 
   await caller.settings.updateUserSettingsSection({ section: "appearance", patch: { backgroundImageKind: "asset", backgroundAssetId: stored.assetId } });
   expect((await caller.settings.getUserSettings()).config.appearance.backgroundAssetId).toBe(stored.assetId);
@@ -51,7 +51,14 @@ test("a picture never stored as a background is refused as the background pin", 
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const stored = await root.services.assets.store({ principal, bytes: magicBytes("png"), kind: "attachment", mime: MIME, enforceMagic: true });
+  const stored = await root.services.assets.store({
+    automationDepth: 0,
+    principal,
+    bytes: magicBytes("png"),
+    kind: "attachment",
+    mime: MIME,
+    enforceMagic: true,
+  });
 
   await expect(
     caller.settings.updateUserSettingsSection({ section: "appearance", patch: { backgroundImageKind: "asset", backgroundAssetId: stored.assetId } }),
@@ -66,9 +73,9 @@ test.for([
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
   const bytes = magicBytes("png");
-  const stored = await root.services.assets.store({ principal, bytes, kind: first, mime: MIME, enforceMagic: true });
+  const stored = await root.services.assets.store({ automationDepth: 0, principal, bytes, kind: first, mime: MIME, enforceMagic: true });
   expect(await root.services.assets.listImageAssetIds(root.ownerId)).toHaveLength(sweptAfterFirst.length);
-  await root.services.assets.store({ principal, bytes, kind: second, mime: MIME, enforceMagic: true });
+  await root.services.assets.store({ automationDepth: 0, principal, bytes, kind: second, mime: MIME, enforceMagic: true });
 
   expect(await root.services.assets.listImageAssetIds(root.ownerId)).toEqual([stored.assetId]);
 });

@@ -171,6 +171,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
   await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: imageConnection.id });
   box.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   const picture = await root.services.imagery.generatePicture({
+    automationDepth: 0,
     signal: new AbortController().signal,
     caller: principal,
     mode: "free",

@@ -217,7 +217,13 @@ async function openPictureRoom(page: Page, root: Root, show: (chatId: ChatId) =>
     input: createCharacterSchema.parse({ handle: castId<CharacterHandle>("landing-witness"), name: "Landing witness", description: "Keeps the ledger." }),
   });
   const room = await caller.chat.startChat({ characterIds: [character.id], opening: "none" });
-  const { stored } = await seedAsset(root, { principal, kind: "attachment", mime: "image/png", bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) });
+  const { stored } = await seedAsset(root, {
+    automationDepth: 0,
+    principal,
+    kind: "attachment",
+    mime: "image/png",
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+  });
   await caller.chat.commitMessage({ chatId: room.chat.id, content: "The ledger, pictured.", attachmentAssetIds: [stored.assetId], timeZone: "UTC" });
   const auth = await captureCookieAuth(root, principal, "landing-witness-password");
   await page.route(`**${blobUrl(stored.hash)}*`, async (route) => {

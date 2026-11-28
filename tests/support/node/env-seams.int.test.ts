@@ -84,7 +84,13 @@ test("a composed row follows its source: an asset the product stores lands in th
     await using root = await createServerHarness({ temporaryParentDir: parent });
     expect(relative(parent, root.env.DATA_DIR).startsWith("..")).toBe(false);
     const principal = await root.principalFor(root.ownerId);
-    const stored = await root.services.assets.store({ principal, bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), kind: "attachment", mime: PNG });
+    const stored = await root.services.assets.store({
+      automationDepth: 0,
+      principal,
+      bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+      kind: "attachment",
+      mime: PNG,
+    });
     expect(await createCas(root.env.ASSETS_DIR, createTestLogger()).exists(root.ownerId, stored.hash)).toBe(true);
   } finally {
     await rm(parent, { recursive: true, force: true });

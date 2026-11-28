@@ -80,6 +80,7 @@ test("a new upload that names a retired task is refused, and an installed bundle
     throw new Error("the install stored no bundle asset");
   }
   const stored = await root.services.assets.store({
+    automationDepth: 0,
     principal: caller,
     bytes: makePluginBundle(retired, GUEST_SOURCE, root.clock.now()),
     kind: "plugin",
@@ -115,6 +116,7 @@ test("a published bundle this build refuses is skipped and reported, and the pub
       throw new Error(`the publish of ${slug} stored no bundle asset`);
     }
     const stored = await root.services.assets.store({
+      automationDepth: 0,
       principal: admin,
       bytes: makePluginBundle(manifest, GUEST_SOURCE, root.clock.now()),
       kind: "plugin",

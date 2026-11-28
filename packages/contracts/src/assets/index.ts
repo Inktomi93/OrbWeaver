@@ -397,9 +397,9 @@ export interface StoreParams {
    *  (the store's own belt, over and above the HTTP route's body cap). Omitted = no store-level cap (trusted
    *  callers whose input is already bounded). The asset-bearing upload/import paths pass it. */
   readonly maxBytes?: number;
-  /** The cascade depth of the write's author, carried on the `asset.created` the store raises. Absent = a human or
-   *  system write (0); a rule-driven writer states its own so a rule on `asset.created` cannot re-fire on its output. */
-  readonly automationDepth?: number;
+  /** The cascade depth of the write's author, carried on the `asset.created` the store raises: 0 for a human or
+   *  system write, the child depth for a rule-driven one. Required so a writer that forgets it fails `tsc`. */
+  readonly automationDepth: number;
 }
 export type StoreAsset = (params: StoreParams) => Promise<StoredAsset>;
 /** The avatar-only store the profile importers call: the assets domain implements it, narrowed to the answer they read. */

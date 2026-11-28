@@ -38,7 +38,13 @@ async function drawingRule(portrait: PortraitFixture, matchAutomationEvents: boo
 async function humanUploadsAPicture(portrait: PortraitFixture): Promise<void> {
   const { root } = portrait;
   const principal = await root.principalFor(root.ownerId);
-  await root.services.assets.store({ principal, kind: "card", mime: "image/png", bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) });
+  await root.services.assets.store({
+    automationDepth: 0,
+    principal,
+    kind: "card",
+    mime: "image/png",
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+  });
   await root.settleBackground();
 }
 

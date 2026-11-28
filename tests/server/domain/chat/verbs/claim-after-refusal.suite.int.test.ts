@@ -91,6 +91,7 @@ test("host config: a background on a foreign asset is refused before the claim, 
   const watch = watchClaims(h, h.chatId, stack);
   const stranger = await strangerOf(h);
   const foreign = await h.root.services.assets.store({
+    automationDepth: 0,
     principal: stranger,
     bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)),
     kind: "attachment",

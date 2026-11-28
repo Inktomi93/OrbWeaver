@@ -305,7 +305,7 @@ test("a delayed owned image reserves its frame and preserves the real room's rea
     .resize(IMAGE_SIZE)
     .png()
     .toBuffer();
-  const asset = await root.app.assets.store({ principal, bytes, kind: "attachment", mime: "image/png", enforceMagic: true });
+  const asset = await root.app.assets.store({ automationDepth: 0, principal, bytes, kind: "attachment", mime: "image/png", enforceMagic: true });
   const message = await seedMessage(root, {
     principal,
     chatId: room.id,

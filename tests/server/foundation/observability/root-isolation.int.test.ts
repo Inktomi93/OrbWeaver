@@ -174,7 +174,7 @@ async function analyzeAvatarOn(root: ServerTestHarness, provider: ReturnType<typ
   if (avatar === null) {
     throw new Error("the shipped seed pack has no character avatar");
   }
-  const stored = await root.app.assets.store({ principal, ...avatar, kind: "avatar" });
+  const stored = await root.app.assets.store({ automationDepth: 0, principal, ...avatar, kind: "avatar" });
   await root.settleBackground();
   await root.app.embeddings.indexAsset(stored.assetId, { signal: new AbortController().signal, force: true });
   return provider.analysisCalls();

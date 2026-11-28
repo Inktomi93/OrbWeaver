@@ -135,6 +135,7 @@ export async function seedCorpusLibraries(root: ServerHarness): Promise<SeededCo
     personaId: persona.id,
   });
   const storedAsset = await seedAssetRows(root, {
+    automationDepth: 0,
     principal,
     kind: "gallery",
     mime: "image/png",
@@ -307,7 +308,13 @@ export async function seedCorpusAutomation(root: ServerHarness, chatId: ChatId):
   const dry = await seedAutomationTestFiresRows(root, params);
   await automation.setRuleEnabled({ ...params, enabled: true });
   const watchedAsset = async (): Promise<Awaited<ReturnType<typeof captureAutomationCounter>>> => {
-    await root.app.assets.store({ principal, kind: "gallery", mime: "image/png", bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) });
+    await root.app.assets.store({
+      automationDepth: 0,
+      principal,
+      kind: "gallery",
+      mime: "image/png",
+      bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+    });
     await root.settleBackground();
     return captureAutomationCounter(root, globalRule.id);
   };

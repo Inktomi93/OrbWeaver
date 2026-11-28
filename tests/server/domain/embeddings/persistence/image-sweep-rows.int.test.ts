@@ -66,7 +66,7 @@ async function unindexedAvatars(count: number, lifetime: AsyncDisposableStack): 
   const owner = await root.principalFor(root.ownerId);
   const assetIds: AssetId[] = [];
   for (const avatar of await shippedAvatars(count)) {
-    assetIds.push((await root.app.assets.store({ principal: owner, ...avatar, kind: "avatar" })).assetId);
+    assetIds.push((await root.app.assets.store({ automationDepth: 0, principal: owner, ...avatar, kind: "avatar" })).assetId);
   }
   await root.settleBackground();
   await seedCorpusConnections(root, owner);
@@ -152,7 +152,7 @@ test("an avatar already indexed by its own event still promotes its generation i
   if (avatar === undefined) {
     throw new Error("the shipped content carries no avatar");
   }
-  const stored = await root.app.assets.store({ principal: owner, ...avatar, kind: "avatar" });
+  const stored = await root.app.assets.store({ automationDepth: 0, principal: owner, ...avatar, kind: "avatar" });
   // The write-time indexer is the event path the catch-up must not repeat.
   await root.app.embeddings.indexAsset(stored.assetId, { signal: new AbortController().signal });
   const indexed = (await root.db.select().from(imageEmbeddings)).length;
@@ -210,7 +210,7 @@ test("an avatar whose stored bytes are not a decodable image fails alone like a 
   const stored = await storeThenDamageBlob(
     root,
     bytes,
-    () => root.app.assets.store({ principal: owner, bytes, mime: "image/png", kind: "avatar" }),
+    () => root.app.assets.store({ automationDepth: 0, principal: owner, bytes, mime: "image/png", kind: "avatar" }),
     bytes.subarray(0, CUT_SIGNATURE_BYTES),
   );
   const corrupt = stored.assetId;
@@ -237,7 +237,7 @@ test.for(SIGNED_PREFIX_BYTES)("an avatar cut to its first %i bytes keeps its sig
   const stored = await storeThenDamageBlob(
     root,
     whole.bytes,
-    () => root.app.assets.store({ principal: owner, ...whole, kind: "avatar" }),
+    () => root.app.assets.store({ automationDepth: 0, principal: owner, ...whole, kind: "avatar" }),
     whole.bytes.subarray(0, prefix),
   );
 

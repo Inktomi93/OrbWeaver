@@ -12,6 +12,7 @@ import { createServerHarness, makeAssetBytes, seedCorpusActors } from "@orb/test
 async function characterWithAvatar(root: ServerTestHarness, ownerId: ServerTestHarness["ownerId"], handle: string, name: string): Promise<AssetId> {
   const principal = await root.principalFor(ownerId);
   const avatar = await root.services.assets.store({
+    automationDepth: 0,
     principal,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     kind: "avatar",

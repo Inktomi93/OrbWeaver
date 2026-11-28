@@ -82,7 +82,7 @@ async function owners(providerFetch?: typeof fetch, jobs: Pick<ServerHarnessOpti
 
 async function ownAsset(root: ServerTestHarness, who: Principal): Promise<{ readonly assetId: AssetId; readonly bytes: Uint8Array }> {
   const bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const { stored } = await seedAsset(root, { principal: who, kind: "attachment", mime: "image/png", bytes });
+  const { stored } = await seedAsset(root, { automationDepth: 0, principal: who, kind: "attachment", mime: "image/png", bytes });
   return { assetId: stored.assetId, bytes };
 }
 

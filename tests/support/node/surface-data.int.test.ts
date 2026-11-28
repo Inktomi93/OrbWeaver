@@ -188,7 +188,7 @@ async function sourceDataset(parent: string, withEmbeddings = false): Promise<So
   });
   await root.services.plugin.setEnabled({ caller: owner, pluginId: installed.id, enabled: true });
   const bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const asset = await root.app.assets.store({ principal: owner, bytes, mime: "image/png", kind: "gallery" });
+  const asset = await root.app.assets.store({ automationDepth: 0, principal: owner, bytes, mime: "image/png", kind: "gallery" });
   // This source owner has removed the managed examples; a normal build must respect that decision.
   await root.services.settings.updateUserSettingsSection({ principal: owner, input: { section: "onboarding", patch: { examplePluginsSeeded: true } } });
   const cookie = await signInWithPassword(root, SOURCE_HANDLE, SOURCE_PASSWORD);

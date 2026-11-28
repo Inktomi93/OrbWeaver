@@ -11,7 +11,7 @@ import { magicBytes } from "@orb/testkit/node/helpers";
 type Principal = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
 
 async function personaFile(harness: ServerTestHarness, owner: Principal): Promise<{ readonly bytes: Uint8Array; readonly avatarHash: string | null }> {
-  const picture = await harness.app.assets.store({ principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
+  const picture = await harness.app.assets.store({ automationDepth: 0, principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
   const persona = await harness.services.persona.create({
     principal: owner,
     input: createPersonaSchema.parse({ name: "Wanderer", description: "Walks the long road.", avatarAssetId: picture.assetId }),

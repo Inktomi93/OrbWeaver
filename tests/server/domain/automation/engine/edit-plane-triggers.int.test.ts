@@ -209,6 +209,7 @@ test("a background rule on chatUpdated does not re-fire on the background it set
   const principal = await root.principalFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   const plate = await root.services.assets.store({
+    automationDepth: 0,
     principal,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     kind: "background",

@@ -24,7 +24,7 @@ test("only PRESENT owner assets reach byte processing, the turn's host included;
   const { row: room } = await seedChatRows(root, { principal: host, characterIds: [] });
   await seatMember(root, host, room.id, member);
   const bytes = magicBytes("webm");
-  const asset = await services.assets.store({ principal: member, bytes, kind: "attachment", mime: "video/webm" });
+  const asset = await services.assets.store({ automationDepth: 0, principal: member, bytes, kind: "attachment", mime: "video/webm" });
   // The member's own attachment link places the clip in the room; this case pins presence and deferral.
   const attachedIn = await seedMessageRows(root, {
     principal: member,
