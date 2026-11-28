@@ -1,7 +1,7 @@
 ---
 kind: adr
 status: active
-updated: 2026-09-25
+updated: 2026-11-28
 ---
 
 # Network and auth modes: refuse only an off-box owner surface, warn on the rest
@@ -21,13 +21,14 @@ Boot refuses only an exposure that hands an unauthenticated or owner-equivalent 
 - A cookie minted over plain http for a public client is a warning, never a refusal: one `security:true` line per client address per hour, and `/api/auth/config` reports `transport` and `clientScope` so the login screen shows the notice.
 - Boot logs one disclaimer block before the listener binds (`packages/server/src/entry/boot/disclaimer.ts`). It has no acknowledge or silence switch; a warning ends when its cause is fixed.
 - The Host allowlist refuses a request for an unknown name in every mode (`docs/law/Tier-3-Infra.md`, "The Host allowlist refuses; it never admits").
-- The auth mode stays an env var, and `AUTH_FALLBACK` stays. The admin sharing panel is read-only and shows the `.env` line to change.
+- The auth mode stays an env var, and `AUTH_FALLBACK` stays. Each process runs the mode it booted with. The sharing panel is read-only and shows the `.env` line to change.
+- One in-app switch turns sign-in on: the owner's Start sharing on a `single-user` bare-metal install under the `pnpm start` supervisor. In order, it stores the owner password and proves it signs the owner in, turns on multi-human seating and discreet login, writes `AUTH_MODE=local` into `.env` and drops a `BIND_HOST` pin in one atomic replace, then restarts through the supervisor. It refuses in a container and when no supervisor would start the server again. A failed step leaves the install `single-user` (`packages/server/src/domain/share/verbs/enable-sign-in.ts`).
 
-The checks: `tests/tooling/container-security-config.int.test.ts`, and the bind, forwarded, transport, key, disclaimer and session-cookie-parity cases, each a [restoration register](../plans/restoration-register/design.md) entry.
+The checks: `tests/tooling/container-security-config.int.test.ts`, `tests/server/domain/share/verbs/enable-sign-in.int.test.ts`, and the bind, forwarded, transport, key, disclaimer and session-cookie-parity cases, each a [restoration register](../plans/restoration-register/design.md) entry.
 
 ## Consequences
 
-To let another device sign in, the operator sets `AUTH_MODE=local` (`pnpm start --setup` writes it). A proxy in front of a cookie mode must send `X-Forwarded-Proto`; without it the box mints a non-Secure cookie over https, and the login notice that says plain http is the tell. A proxy that sends no forwarding header at all is invisible to the relay rule, so the disclaimer tells `single-user` never to sit behind a proxy or tunnel. A runtime auth-mode switch needs a second reason and a new decision, because the frozen env is the one boot invariant every rule here keys on.
+To let another device sign in, the owner presses Start sharing, or the operator sets `AUTH_MODE=local` (`pnpm start --setup` writes it). A proxy in front of a cookie mode must send `X-Forwarded-Proto`; without it the box mints a non-Secure cookie over https, and the login notice that says plain http is the tell. A proxy that sends no forwarding header at all is invisible to the relay rule, so the disclaimer tells `single-user` never to sit behind a proxy or tunnel. The in-app switch exists because sharing should not take a terminal and a manual restart. It changes the mode only across a restart, because the frozen env is the one boot invariant every rule here keys on.
 
 ## Alternatives rejected
 
@@ -37,7 +38,9 @@ To let another device sign in, the operator sets `AUTH_MODE=local` (`pnpm start 
 - Reading one cookie name on both transports: an insecure-name cookie planted by a plain-http sibling origin would authenticate an https session.
 - A knob that trusts every private-network peer without a login: `AUTH_FALLBACK_TRUSTED_PEERS` with a LAN range is that knob, already launch-only and warned.
 - Refusing boot on the tunnel case: boot cannot see a tunnel; the request can, so the refusal lives there.
-- A runtime auth-mode switch in the admin UI: a cross-tier change to the frozen env for a switch the operator flips once.
+- A switch that changes the mode inside the running process: every auth rule keys on the env frozen at boot.
+- The in-app switch in a container: the mode lives in the host's `docker/orbweaver.local.env`, which the app cannot write.
+- An installer prompt for the same choice: a second way in to one decision that the setup wizard and Start sharing already own.
 - Generating the session secret in `foundation/env`: that tier owns no I/O.
 - Moving the container's secret generation into the app only: an existing container would rotate its pepper and lose every local password.
 - Refusing a cookie mint over plain http from a public client: the operator owns the network choice; the warning and the login notice name the risk.

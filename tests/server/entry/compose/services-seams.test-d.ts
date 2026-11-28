@@ -23,6 +23,7 @@ const env = createTestEnv();
 const hostEnvAllowlist = (): Readonly<Record<string, string>> => ({});
 const childProcessEnv = (): Readonly<Record<string, string>> => ({});
 const authModeSource: ServicesDeps["authModeSource"] = "default";
+const envFilePath: ServicesDeps["envFilePath"] = "/no-checkout/.env";
 declare const logger: ServicesDeps["logger"];
 declare const rings: ServicesDeps["rings"];
 const serverInstanceId: ServicesDeps["serverInstanceId"] = "instance";
@@ -45,6 +46,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -63,6 +65,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -80,6 +83,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -97,6 +101,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -114,6 +119,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -131,6 +137,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -148,6 +155,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -165,6 +173,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -182,6 +191,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -199,6 +209,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -216,6 +227,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     env,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -233,6 +245,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     env,
     hostEnvAllowlist,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -250,6 +263,25 @@ test("the composition root requires every process seam, so a forgotten one canno
     env,
     hostEnvAllowlist,
     childProcessEnv,
+    envFilePath,
+    serverInstanceId,
+    rings,
+  };
+  // @ts-expect-error a root without `envFilePath` must not compile
+  const withoutEnvFilePath: Pick<ServicesDeps, ProcessSeam> = {
+    logger,
+    timers,
+    random,
+    randomInt,
+    idSource,
+    newOpaqueId,
+    buildConnector,
+    networkExecution,
+    monotonicNow,
+    env,
+    hostEnvAllowlist,
+    childProcessEnv,
+    authModeSource,
     serverInstanceId,
     rings,
   };
@@ -267,6 +299,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
     rings,
   };
@@ -285,6 +318,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     rings,
   };
   // @ts-expect-error a root without `rings` must not compile
@@ -302,6 +336,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource,
+    envFilePath,
     serverInstanceId,
   };
   expectTypeOf([
@@ -317,6 +352,7 @@ test("the composition root requires every process seam, so a forgotten one canno
     withoutHostEnvAllowlist,
     withoutChildProcessEnv,
     withoutAuthModeSource,
+    withoutEnvFilePath,
     withoutLogger,
     withoutServerInstanceId,
     withoutRings,

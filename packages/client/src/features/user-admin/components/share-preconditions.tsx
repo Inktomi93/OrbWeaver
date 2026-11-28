@@ -1,6 +1,8 @@
 // The Share card's rows before a share starts: each precondition with its verdict and its fix, then the
 // Start button, held with a visible reason while any row blocks it. The server re-checks every row on start.
 // The seating confirm stays mounted above its row: its write unmounts the row, so a confirm hands focus to Start.
+// On a just-me bare-metal install Start is never held: it opens the sign-in switch (D255), which turns password sign-in
+// on and restarts; the server refuses it on any other install.
 
 import type { AuthMode } from "@orb/contracts/identity";
 import {
@@ -25,7 +27,9 @@ import { ConfirmDialog, StatusChip } from "#components";
 import { SkeletonRows } from "#data";
 import type { PreconditionRow, ShareStartFailure } from "../lib/share-model.ts";
 import { canStartSharing, MODE_NAME, refusalRow, sharePreconditions } from "../lib/share-model.ts";
+import { signInSwitchedSentence } from "../lib/user-admin-names.ts";
 import { ShareCode, ShareProse } from "./share-prose.tsx";
+import { ShareSignInSwitch } from "./share-sign-in-switch.tsx";
 
 /** The lines that switch a container to the one mode a relayed visitor can sign in under. */
 const CONTAINER_LOCAL_LINES = envFileText(signInModeEnvLines("local"));
@@ -88,6 +92,8 @@ export interface SharePreconditionsProps extends SeatingFacts {
   readonly starting: boolean;
   /** The Start button, which the card and the seating confirm send focus to. */
   readonly startRef: RefObject<HTMLButtonElement | null>;
+  /** Set on a just-me bare-metal install, where Start opens the sign-in switch: the owner's handle, which it names. */
+  readonly signInSwitch: { readonly handle: string } | null;
 }
 
 /** The rows and the Start button; the rows wait for the sign-in mode. */
@@ -107,8 +113,13 @@ function PreconditionList({
   localMultiUser,
   discreetLogin,
   onEnableSeating,
+  signInSwitch,
 }: SharePreconditionsProps & { readonly mode: AuthMode }): ReactElement {
   const blockedId = useId();
+  const [switchOpen, setSwitchOpen] = useState(false);
+  // Once the server accepted the switch it is restarting, so Start holds and the line below says what happens next.
+  const [switched, setSwitched] = useState(false);
+  const canSwitch = signInSwitch !== null && !switched;
   // Where the seating confirm returns focus: Start once the write landed and unmounted the row's button; left empty,
   // Base UI's own return goes back to that button on Cancel.
   const seatingReturn = useRef<HTMLElement | null>(null);
@@ -126,6 +137,7 @@ function PreconditionList({
             key={row.id}
             row={row}
             mode={mode}
+            switchable={signInSwitch !== null}
             failure={failure !== null && refusalRow(failure.code) === row.id ? failure : null}
             seatingOff={off}
             onFixSeating={(): void => {
@@ -141,17 +153,34 @@ function PreconditionList({
             ref={startRef}
             type="button"
             size="sm"
-            disabled={!ready}
+            disabled={!(ready || canSwitch)}
             focusableWhenDisabled={true}
-            aria-describedby={ready ? undefined : blockedId}
+            aria-describedby={ready || canSwitch ? undefined : blockedId}
             loading={starting}
-            onClick={onStart}
+            onClick={canSwitch ? (): void => setSwitchOpen(true) : onStart}
           >
             Start sharing
           </Button>
         </Row>
-        {ready ? null : <ShareProse id={blockedId}>{HELD_REASON}</ShareProse>}
+        {switched && signInSwitch !== null ? (
+          <ShareProse id={blockedId} role="status">
+            {signInSwitchedSentence(signInSwitch.handle)}
+          </ShareProse>
+        ) : null}
+        {ready || canSwitch || switched ? null : <ShareProse id={blockedId}>{HELD_REASON}</ShareProse>}
       </Stack>
+      {signInSwitch === null ? null : (
+        <ShareSignInSwitch
+          open={switchOpen}
+          onOpenChange={setSwitchOpen}
+          handle={signInSwitch.handle}
+          finalFocus={startRef}
+          onSwitched={(): void => {
+            setSwitched(true);
+            setSwitchOpen(false);
+          }}
+        />
+      )}
       <ConfirmDialog
         open={seatingAsk.open}
         onOpenChange={(open): void => setSeatingAsk({ open, settings: seatingAsk.settings })}
@@ -190,12 +219,14 @@ function seatingActionLabel(off: readonly SeatingSetting[]): string {
 interface PreconditionItemProps {
   readonly row: PreconditionRow;
   readonly mode: AuthMode;
+  /** Start opens the sign-in switch here, so the mode row says that instead of the launcher command. */
+  readonly switchable: boolean;
   readonly failure: ShareStartFailure | null;
   readonly seatingOff: readonly SeatingSetting[];
   readonly onFixSeating: () => void;
 }
 
-function PreconditionItem({ row, mode, failure, seatingOff, onFixSeating }: PreconditionItemProps): ReactElement {
+function PreconditionItem({ row, mode, switchable, failure, seatingOff, onFixSeating }: PreconditionItemProps): ReactElement {
   return (
     <Stack gap="tight" role="listitem" data-precondition={row.id} data-verdict={row.verdict}>
       <Row gap="field" align="center" wrap={true}>
@@ -205,7 +236,7 @@ function PreconditionItem({ row, mode, failure, seatingOff, onFixSeating }: Prec
       {/* The server's refusal names its own fix, so it replaces the row's standing detail; `alert` because it lands
           after the press while the status line above still reads Not sharing. */}
       {failure === null ? (
-        <PreconditionDetail row={row} mode={mode} seatingOff={seatingOff} onFixSeating={onFixSeating} />
+        <PreconditionDetail row={row} mode={mode} switchable={switchable} seatingOff={seatingOff} onFixSeating={onFixSeating} />
       ) : (
         <ShareProse role="alert">{`Sharing was refused. ${failure.message}`}</ShareProse>
       )}
@@ -213,13 +244,13 @@ function PreconditionItem({ row, mode, failure, seatingOff, onFixSeating }: Prec
   );
 }
 
-function PreconditionDetail({ row, mode, seatingOff, onFixSeating }: Omit<PreconditionItemProps, "failure">): ReactNode {
+function PreconditionDetail({ row, mode, switchable, seatingOff, onFixSeating }: Omit<PreconditionItemProps, "failure">): ReactNode {
   const id: PreconditionRow["id"] = row.id;
   switch (id) {
     case "mode":
-      return row.verdict === "met" ? <ShareProse>Visitors sign in through {MODE_NAME[mode]}.</ShareProse> : <ModeFix mode={mode} />;
+      return row.verdict === "met" ? <ShareProse>Visitors sign in through {MODE_NAME[mode]}.</ShareProse> : <ModeFix mode={mode} switchable={switchable} />;
     case "owner":
-      return <ShareProse>{ownerSentence(row.verdict)}</ShareProse>;
+      return <ShareProse>{ownerSentence(row.verdict, switchable)}</ShareProse>;
     case "seating":
       return row.verdict === "met" ? (
         <ShareProse>Friends can be seated in rooms, and the sign-in page names no account.</ShareProse>
@@ -235,22 +266,31 @@ function PreconditionDetail({ row, mode, seatingOff, onFixSeating }: Omit<Precon
   }
 }
 
-function ownerSentence(verdict: PreconditionRow["verdict"]): string {
-  return verdict === "waiting"
-    ? "After the switch to the local mode, this browser opens the setup screen, where you set the owner password before anything is shared."
-    : "You signed in with it, so no stranger can claim this server through the link.";
+function ownerSentence(verdict: PreconditionRow["verdict"], switchable: boolean): string {
+  if (verdict !== "waiting") {
+    return "You signed in with it, so no stranger can claim this server through the link.";
+  }
+  return switchable
+    ? "Start sharing asks for it first and stores it before the restart, so the server never runs without one."
+    : "After the switch to the local mode, this browser opens the setup screen, where you set the owner password before anything is shared.";
 }
 
 // The one action first: the launcher command that shares this box. The permanent switch and the container's
 // lines are for the operator who runs the box another way, so they fold behind a disclosure.
-function ModeFix({ mode }: { readonly mode: AuthMode }): ReactElement {
+function ModeFix({ mode, switchable }: { readonly mode: AuthMode; readonly switchable: boolean }): ReactElement {
   return (
     <Stack gap="tight">
       <ShareProse>{MODE_UNMET[mode]}</ShareProse>
-      <ShareProse>To share, stop the server and start it again with the command below, which also starts the relay.</ShareProse>
-      <CopyButton text={SHARE_COMMAND} what={`the command ${SHARE_COMMAND}`}>
-        <Kbd size="command">{SHARE_COMMAND}</Kbd>
-      </CopyButton>
+      {switchable ? (
+        <ShareProse>Start sharing turns on sign-in for good: you set the owner password, and the server restarts in the local sign-in mode.</ShareProse>
+      ) : (
+        <>
+          <ShareProse>To share, stop the server and start it again with the command below, which also starts the relay.</ShareProse>
+          <CopyButton text={SHARE_COMMAND} what={`the command ${SHARE_COMMAND}`}>
+            <Kbd size="command">{SHARE_COMMAND}</Kbd>
+          </CopyButton>
+        </>
+      )}
       <Collapsible data-share-detail="mode">
         <CollapsibleTrigger>Other ways: a permanent switch, or Docker</CollapsibleTrigger>
         <CollapsiblePanel>

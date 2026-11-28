@@ -1,6 +1,7 @@
 // The READ-ONLY "Who can sign in" panel in the Multi-user section: the boot-fixed sign-in mode, where it came from, and
 // for each other mode the lines that switch this install to it, the file they go in and the restart. Nothing here
-// writes: a runtime switch would make the one boot invariant every auth rule keys on mutable.
+// writes. The one in-app switch is the Share card's Start sharing on a just-me install (D255), and it changes the mode
+// only across a restart, because every auth rule keys on the mode a process booted with.
 
 import type { AuthMode, AuthModeSource, InstallKind, ShareRefusalNotice, SignInTargetMode } from "@orb/contracts/identity";
 import {
@@ -145,7 +146,11 @@ export function SharingPosturePanel(): ReactElement {
             </ShareProse>
             {offerSetup ? (
               <>
-                <ShareProse>{`To let other devices sign in, stop the server, run this command and choose "${SETUP_FRIENDS_ANSWER}".`}</ShareProse>
+                <ShareProse>
+                  To let other devices sign in, press Start sharing on the Share card: it sets the owner password and restarts the server in the local sign-in
+                  mode.
+                </ShareProse>
+                <ShareProse>{`Or stop the server, run this command and choose "${SETUP_FRIENDS_ANSWER}".`}</ShareProse>
                 <CopyButton text={SETUP_COMMAND} what={`the command ${SETUP_COMMAND}`}>
                   <Kbd size="command" data-testid={testId("adminSharingLine")}>
                     {SETUP_COMMAND}

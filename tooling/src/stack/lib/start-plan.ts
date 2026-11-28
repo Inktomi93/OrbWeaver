@@ -5,7 +5,7 @@
 // nobody here has those boxes. Every platform-sensitive answer is a value computed from `{ platform,
 // ambient env }` rather than read from the ambient process, so the win32 answer is unit-provable on Linux.
 
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, SETUP_COMMAND, SHARE_MODE_REFUSAL } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, BIND_HOST_KEY, SETUP_COMMAND, SHARE_MODE_REFUSAL } from "@orb/contracts/identity";
 import { ENV_FROM_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
 import { START_SUPERVISOR, SUPERVISOR_ENV_KEY } from "@orb/kit/supervisor";
 import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
@@ -24,7 +24,7 @@ import type {
   StartLaunch,
   StartParse,
 } from "../contract/types.ts";
-import { BIND_HOST_KEY, currentAudience, currentAuthMode, effectiveAuthMode, PASSWORD_MODE, parsePortAnswer, SINGLE_USER_MODE } from "./setup-plan.ts";
+import { currentAudience, currentAuthMode, effectiveAuthMode, PASSWORD_MODE, parsePortAnswer, SINGLE_USER_MODE } from "./setup-plan.ts";
 import { buildProdSpawnPlan, CLIENT_DIST_INDEX_REL } from "./spawn-plan.ts";
 import { PORT_ENV } from "./stack-plan.ts";
 

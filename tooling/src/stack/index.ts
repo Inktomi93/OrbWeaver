@@ -80,7 +80,6 @@ export {
 } from "./lib/leader-record.ts";
 export { decideSpawnLock, lockHolderText, mayRemovePidfile, parseLockHolder, parseProdRecord, serializeProdRecord } from "./lib/prod-record.ts";
 export {
-  BIND_HOST_KEY,
   decideSetup,
   effectiveAuthMode,
   openUrls,

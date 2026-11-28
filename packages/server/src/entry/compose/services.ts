@@ -41,6 +41,7 @@
 // before chat composes; the real const into automation after).
 
 import { resolve } from "node:path";
+import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, Principal } from "@orb/contracts/identity";
@@ -61,7 +62,6 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest } from "@orb/showcase-plugins";
-import type { ServerRestartPort } from "#domain/admin";
 import { can, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
@@ -158,7 +158,7 @@ import { createImageAdapter } from "#infra/image";
 import { createVideoPreparer } from "#infra/media";
 import type { ScopedEgress, ScopedEgressOptions } from "#infra/network";
 import { createScopedEgress } from "#infra/network";
-import { createCas, createUserRuntimeDirs, createVariantCache, RUNTIME_TOOL_OF_WIRE } from "#infra/storage";
+import { createCas, createEnvFileEditor, createUserRuntimeDirs, createVariantCache, RUNTIME_TOOL_OF_WIRE } from "#infra/storage";
 import type { BackgroundWork } from "#infra/tasks";
 import { createBackgroundWork } from "#infra/tasks";
 import { createScopedTimers } from "#infra/timers";
@@ -237,6 +237,8 @@ export interface ServicesDeps {
   readonly childProcessEnv: InferenceDeps["env"]["childProcessEnv"];
   /** Where this process's `AUTH_MODE` came from (`createProcessSeams`); the share panel names it. */
   readonly authModeSource: AuthModeSource;
+  /** The `.env` file the owner's in-app sign-in switch rewrites (`createProcessSeams`: the one this process loaded). */
+  readonly envFilePath: string;
   readonly pluginExecution?: AutomationPluginComposeDeps["pluginExecution"];
   /** Reads a shipped showcase bundle's bytes for the example-plugin seeder; absent ⇒ the `@orb/showcase-plugins` pack.
    *  A test root withholds a bundle here to reach the seeder's missing-bundle retry. */
@@ -1501,6 +1503,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       liveSocketCount: (userId) => sockets.liveSocketCount(userId),
       audit,
       now,
+      serverRestart: deps.serverRestart,
+      setOwnerPassword: (principal, password) => admin.resetPassword({ principal, userId: principal.userId, password }),
+      ownerPasswordSignsIn: async (principal, password) => (await sessions.authenticate(principal.handle, password)) === principal.userId,
+      editEnvFile: createEnvFileEditor(deps.envFilePath),
     }),
   );
 

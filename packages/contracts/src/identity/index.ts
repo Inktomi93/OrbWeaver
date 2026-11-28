@@ -119,6 +119,9 @@ export type EnvLine = readonly [key: string, value: string];
 /** The env key that selects the sign-in mode. */
 export const AUTH_MODE_KEY = "AUTH_MODE";
 
+/** The listen address key. A switch to a login mode deletes it, so the server listens where other devices reach it. */
+export const BIND_HOST_KEY = "BIND_HOST";
+
 /** The env keys the sign-in modes read, each spelled once: the env files, the boot parse's refusals and the suites
  *  that set them name the key through these. */
 export const AUTH_FALLBACK_KEY = "AUTH_FALLBACK";
