@@ -48,7 +48,7 @@ export function ImageEditReferences(props: ImageEditReferencesProps): ReactEleme
 function ReferencePicker({ chatId, sourceAssetId, chosen, onToggle }: ImageEditReferencesProps): ReactElement {
   const trpc = useTRPC();
   const [room, gallery] = useSuspenseQueries({
-    queries: [trpc.chat.getChat.queryOptions({ chatId }), trpc.assets.listOwned.queryOptions({ kind: "gallery", limit: GALLERY_OFFER_LIMIT })],
+    queries: [trpc.chat.getChat.queryOptions({ chatId }), trpc.assets.listOwned.queryOptions({ kinds: ["gallery"], limit: GALLERY_OFFER_LIMIT })],
   });
 
   const avatars: Offered[] = room.data.participants.flatMap((participant) =>
