@@ -363,6 +363,28 @@ test("a member of a type that only names a type error is judged by nothing; a da
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-untouched Shown.count"]);
 });
 
+// A conditional that selects props by a flag holds data on its branch, though its other branch is `unknown`: only a
+// conditional that tests a fault (`[X] extends [never]`, a wide `number extends T["length"]`) is a requirement gate. The
+// conditional member reports as its plain twin does.
+test("a member of a flag-selected conditional props type is judged as its plain twin", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      [RULES]: [
+        "export interface Plain { readonly label: string; readonly spare: string }",
+        "export type Gated<On extends boolean> = { readonly on: On } & (On extends true ? { readonly label: string; readonly spare: string } : unknown);",
+        "export const showPlain = (props: Plain): string => props.label;",
+        "export const showGated = (props: Gated<true>): string => String(props.on) + props.label;",
+        'export const shown = [showPlain({ label: "a", spare: "b" }), showGated({ on: true, label: "a", spare: "b" })];',
+      ].join("\n"),
+    }),
+  );
+  const scan = await scanGraph(root, quiet);
+  expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual([
+    "member-write-only Plain.spare",
+    "member-write-only Gated.spare",
+  ]);
+});
+
 // A tRPC mutation whose output schema has one key answers with that key alone: its unread member acknowledges the call
 // and reports apart from the dead, through the key's `satisfies` twin too. A two-key output's unread members stay rows.
 test("a never-read one-member mutation output reports as an acknowledgement, apart from the judged rows", { timeout: 120_000 }, async ({ plantedTree }) => {
