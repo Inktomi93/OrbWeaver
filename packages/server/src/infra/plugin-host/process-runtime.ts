@@ -1982,6 +1982,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       }
       writeServerLog(binding, failureLineChars(line), write);
     },
+    isInvocationEnded,
     dispose: (instance): void => {
       const binding = instances.get(instance);
       if (binding === undefined) {

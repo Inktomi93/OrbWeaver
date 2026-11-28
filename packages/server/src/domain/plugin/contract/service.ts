@@ -153,6 +153,8 @@ export interface PluginHostPort {
   /** Log a failure the instance's guest caused, per call, on that instance's server-log window: a guest picks how often
    *  it fails, so a line it can repeat goes here and never straight to the logger. */
   readonly logFailure: ProcessPluginHost["logFailure"];
+  /** Whether a rejection is the host ending the invocation, which a caller's cancel never excuses (D347). */
+  readonly isInvocationEnded: ProcessPluginHost["isInvocationEnded"];
   /** Tear down the instance (disposes the guest context + all realm handles). Idempotent-safe. */
   readonly dispose: ProcessPluginHost["dispose"];
 }

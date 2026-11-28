@@ -105,7 +105,7 @@ export function pluginMacroLegacyName(slug: string, guestName: string): string |
  *  has no value this turn. The caller turns `null` into an empty body rather than dropping the macro, so a
  *  reference to it still renders (as "") instead of re-emitting raw `{{…}}` bytes into the prompt. */
 async function resolveOne(macro: RegisteredMacro, chat: InvocationChat | null, deadline: Promise<null>, logger: Logger): Promise<string | null> {
-  // Aborted on the deadline: the host ends the invocation, whose rejection is no strike and logs no second line.
+  // Aborted on the deadline: the host ends the invocation, whose rejection is no strike unless its CPU window ended it first.
   const orphan = new AbortController();
   try {
     const answer = await Promise.race([macro.resolve(chat, orphan.signal), deadline]);

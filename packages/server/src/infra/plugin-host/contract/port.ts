@@ -134,6 +134,10 @@ export interface ProcessPluginHost extends AsyncDisposable {
   readonly readLog: (instance: PluginInstance) => readonly PluginLogView[];
   /** Write a line the instance's own failure caused to the server log, on the window its guest log lines draw on. */
   readonly logFailure: (instance: PluginInstance, line: PluginFailureLine) => void;
+  /** Whether an invocation's rejection is the host ending it: at its settlement wall, its CPU window, its Worker's end
+   *  or the parent's backstop. A cancel never makes this true, so the crash policy strikes it even when its caller
+   *  had already given up (D347). */
+  readonly isInvocationEnded: (error: unknown) => boolean;
   readonly dispose: (instance: PluginInstance) => void;
 }
 

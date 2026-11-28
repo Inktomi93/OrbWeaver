@@ -235,9 +235,13 @@ export function createActivate(
     }
 
     const { instance } = outcome;
+    // A call its caller gave up on is excused, running or still queued, unless the host ended it first. A Worker inside
+    // guest bytecode reads no cancel, so a spinning guest runs to its CPU window: the window, not the cancel, capped
+    // its cost, and that end strikes (D347).
+    const excusedCancel = (err: unknown, signal: AbortSignal): boolean => signal.aborted && !ctx.host.isInvocationEnded(err);
     // One guest call. A rejection that is not the host's own refusal is logged here, once, and rethrown. A caller
-    // that gave up on the call at its deadline already logged the overrun, and the host ends a call its caller gave up
-    // on, so its rejection says only that.
+    // that gave up on the call at its deadline already logged the overrun, and a cancel the host answered says only
+    // that.
     const callGuest = async (
       ...[handler, argsJson, invocationScope, signal, phase, cascadeDepth]: [
         ...Parameters<PluginInvokeHandler>,
@@ -248,7 +252,7 @@ export function createActivate(
       try {
         return await ctx.host.invoke(instance, handler, argsJson, invocationScope, signal, phase, cascadeDepth);
       } catch (err) {
-        if (!(isHostAdmissionRefusal(err) || signal.aborted)) {
+        if (!(isHostAdmissionRefusal(err) || excusedCancel(err, signal))) {
           ctx.host.logFailure(instance, pluginFailureLine(slug, invokeFailureKind(err), errorMessage(err)));
         }
         throw err;
@@ -265,9 +269,8 @@ export function createActivate(
           await crashPolicy.recordCleanRun(input.pluginId);
           return result;
         } catch (err) {
-          // A call its caller gave up on is no strike, at a deadline or otherwise, running or still queued: the host
-          // ends it at the cancel, which already caps what it costs (D347). A hang no caller cancels meets its wall.
-          if (isHostAdmissionRefusal(err) || signal.aborted) {
+          // A cancel the host answered caps the call's cost, so it is no strike. A hang no caller cancels meets its wall.
+          if (isHostAdmissionRefusal(err) || excusedCancel(err, signal)) {
             throw err;
           }
           await crashPolicy.recordCrash({ pluginId: input.pluginId, recipientUserId: input.caller.userId, error: errorMessage(err) });
