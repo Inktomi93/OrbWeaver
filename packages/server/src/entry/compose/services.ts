@@ -166,6 +166,7 @@ import type { ServiceJobs } from "#transport/jobs";
 import type { ContextForRequest, LiveBuses, Services, SocketRegistry } from "#transport/trpc";
 import { createContext, createLiveBuses, createPresenceRegistry, createSocketRegistry } from "#transport/trpc";
 import { createBoxOwnerRead, createHostPrincipalResolver, createMultiHumanCapability } from "../auth/index.ts";
+import { createSearchModelReadiness } from "../boot/local-light-prefetch.ts";
 import { createExamplePluginSeeder } from "../boot/seed-example-plugins.ts";
 import { createLocalLightUserSeed } from "../boot/seed-local-light.ts";
 import { createUserContentSeeder } from "../boot/seed-user-content.ts";
@@ -888,6 +889,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     audit,
     roleClientsFor,
     resolveEmbeddingConnection,
+    searchModelReadiness: createSearchModelReadiness({
+      logger: deps.logger,
+      resolve: runtime.resolve,
+      readiness: runtime.localLight.readiness,
+      principalOf: resolveFunderPrincipal,
+    }),
     withStableEmbeddingBinding: connection.withStableEmbeddingBinding,
     eventBus,
     attachCardTagByName: tag.attachCardTagByName,

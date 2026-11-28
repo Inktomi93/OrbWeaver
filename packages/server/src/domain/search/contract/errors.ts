@@ -2,7 +2,7 @@
 // extending kit's DomainOperationError. Deliberately NOT a SearchError: the rerank role's not-supported
 // throw — search does not catch-and-rewrap it and does not silently fall back to CSLS order.
 
-import { SEARCH_SPACE_REINDEXING as SPACE_REINDEXING } from "@orb/contracts/search";
+import { SEARCH_MODEL_DOWNLOADING as MODEL_DOWNLOADING, SEARCH_SPACE_REINDEXING as SPACE_REINDEXING } from "@orb/contracts/search";
 import { DomainOperationError } from "@orb/kit/errors";
 
 export const SEARCH_EMPTY_QUERY = "empty_query";
@@ -13,6 +13,10 @@ export const SEARCH_NO_SPACE = "search_no_space";
 // result: scanning the last-complete space with the live model would return meaningless rankings, so the refusal is
 // the only honest answer. Spelled in contracts, because the client branches on it.
 export const SEARCH_SPACE_REINDEXING: typeof SPACE_REINDEXING = SPACE_REINDEXING;
+
+// A built-in model the search needs is downloading on its first use. The search answers at once instead of holding the
+// request for the whole download; the client shows the download and asks again. Spelled in contracts for the client.
+export const SEARCH_MODEL_DOWNLOADING: typeof MODEL_DOWNLOADING = MODEL_DOWNLOADING;
 
 /** The unified search() dispatch was handed a scope the chosen target can't honor (e.g. a `chat` scope on
  *  the owner-wide card surface). Flag-don't-fake — we never silently widen or narrow the requested scope. */

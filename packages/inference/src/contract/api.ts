@@ -115,8 +115,8 @@ export interface InferenceRuntime {
     readonly dropPlugin: ProviderRegistry["dropPlugin"];
   };
   /** The in-process tier's handles for the composition root: the boot prefetch (`start` with the slots that
-   *  ACTUALLY resolved, §8.3), the active embed-space tag, and the
+   *  actually resolved), the readiness a search asks before it embeds, the active embed-space tag, and the
    *  bounded close of its inference worker that shutdown runs. */
-  readonly localLight: Pick<LocalLightBackend, "prefetch" | "embedSpace" | "close" | "settle">;
+  readonly localLight: Pick<LocalLightBackend, "prefetch" | "readiness" | "embedSpace" | "close" | "settle">;
   readonly agentSdk: import("./agent-sdk-execution.ts").AgentSdkLifetime;
 }

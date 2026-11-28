@@ -1,7 +1,10 @@
 // @subject packages/client/src/features/discovery/surfaces/corpus-list-surface.tsx
-// The Corpus omnibox sends the rerank ask the owner makes, and offers it only when a Rerank model can serve it.
+// The Corpus omnibox sends the rerank ask the owner makes, and offers it only when a Rerank model can serve it. A search
+// answered while its model downloads shows that and asks again by itself.
+// @subject packages/client/src/features/discovery/components/corpus-search-results.tsx
 
 import { modelIdSchema } from "@orb/contracts/inference";
+import { SEARCH_MODEL_DOWNLOADING } from "@orb/contracts/search";
 import { createShellAmbientReads, holdCorpusProcedure, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -21,6 +24,8 @@ import {
   CORPUS_SEARCH_DISCLOSURE_NAME,
   CORPUS_SEARCH_NAME,
 } from "#client/features/discovery/lib/corpus-control-names.ts";
+import { CORPUS_MODEL_DOWNLOAD_RETRY_MS } from "#client/features/discovery/lib/corpus-search-targets.ts";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { CorpusSearchControlsStory } from "./_search-controls-stories.tsx";
 
 const STORY = "tests/client/features/discovery/surfaces/_search-controls-stories/CorpusSearchControlsStory";
@@ -226,4 +231,30 @@ test("a stored rerank ask waits for the Rerank model read instead of searching t
   held.release();
   await expect(component.getByText(CORPUS_SEARCH_DISCLOSURE_NAME)).toBeVisible();
   expect(sent).toEqual([{ query: "orbital ledger", rerank: true }]);
+});
+
+test("a search answered while its model downloads says so, then asks again on its own and shows the results", async ({ mount, page, corpus }) => {
+  await using root = await seededHarness(false);
+  const caller = await root.internalCallerFor(root.ownerId);
+  let asked = 0;
+  await page.clock.install();
+  await routeTrpc(page, {
+    ...createShellAmbientReads(corpus, root.ownerId),
+    ...serveCorpusProcedures(caller, SERVED),
+    ...serveCorpusProcedures(caller, ["search.search"], () => {
+      asked += 1;
+      return asked === 1 ? trpcError({ code: "BAD_REQUEST", reason: SEARCH_MODEL_DOWNLOADING }) : undefined;
+    }),
+  });
+  const component = await mount<typeof CorpusSearchControlsStory>(STORY, { query: "orbital ledger", targetId: "characters" });
+  const downloading = component.locator('[data-slot="search-model-downloading"]');
+  await expect(downloading).toHaveRole("status");
+  await expect(downloading).toBeVisible();
+  // No Retry to press: the person waits, and the search asks again by itself.
+  await expect(component.getByRole("button", { name: DIALOG_VERBS.retry, exact: true })).toHaveCount(0);
+  expect(asked).toBe(1);
+  await page.clock.fastForward(CORPUS_MODEL_DOWNLOAD_RETRY_MS);
+  await expect(component.getByText(CORPUS_SEARCH_DISCLOSURE_NAME)).toBeVisible();
+  await expect(downloading).toHaveCount(0);
+  expect(asked).toBe(2);
 });

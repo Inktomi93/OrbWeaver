@@ -256,10 +256,10 @@ Serve sends no JWT, so `FORWARD_AUTH_VERIFY_JWT=false` turns the signed path off
   layout on the first boot, in place, and the log says what moved; a boot that cannot move an entry (a
   mount at its new place) refuses and names the entry and its way out, such as `DATA_LAYOUT_SKIP`.
 - The built-in CPU model tier keeps its weights in `cache/models/transformers/` in the same volume: ~3.5 GB
-  embedder, ~37 MB reranker (ettin-reranker-32m, quantized), ~176 MB background-removal. They download in the background shortly after the
-  server starts answering, smallest first, and only for the jobs this box actually serves on the CPU tier;
-  `LOCAL_LIGHT_PREFETCH=off` leaves them to download on first use instead, and `LOCAL_LIGHT_CACHE_DIR`
-  moves the directory elsewhere. It must stay writable — the rest of the image is read-only, which is why
+  embedder, ~37 MB reranker (ettin-reranker-32m, quantized), ~176 MB background-removal. Each downloads the first
+  time a job this box serves on the CPU tier needs it; the first search shows that its model is downloading.
+  `LOCAL_LIGHT_PREFETCH=on` downloads them in the background right after the server starts instead, and
+  `LOCAL_LIGHT_CACHE_DIR` moves the directory elsewhere. It must stay writable — the rest of the image is read-only, which is why
   the weights cannot live beside the code.
 - To keep it in a directory instead: replace the volume line with `./data:/app/data`. The container starts
   as root only to make that directory owned by `PUID`/`PGID` (default 1000), then drops to that user before

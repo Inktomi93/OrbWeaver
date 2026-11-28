@@ -316,12 +316,11 @@ const envObjectSchema = z
     LOCAL_LIGHT_CACHE_DIR: z.string().min(1).optional(),
     // This budgets native threads only; tokenization and other auxiliary work have no CPU-time quota.
     LOCAL_LIGHT_CPU_PERCENT: z.coerce.number().optional().pipe(localLightCpuPercentSchema),
-    // Warm the local-light weights in the BACKGROUND just after the listener binds, instead of paying the
-    // whole download on the first search/import/avatar. ON by default: the stranger who clones this repo and
-    // runs it is exactly the person who would otherwise meet a several-minute stall with no explanation. Set
-    // `off` on a metered/air-gapped box, or when the operator wants nothing fetched until something needs it
-    // — the lazy path is unchanged either way, so `off` costs nothing but the first-use wait.
-    LOCAL_LIGHT_PREFETCH: z.enum(["on", "off"]).default("on"),
+    // `on` warms the local-light weights in the background just after the listener binds. Owner ruling: OFF by
+    // default, so a first start downloads nothing it does not need; the built-in search and rerank models download on
+    // the first search, which shows a downloading status meanwhile (`createSearchModelReadiness`,
+    // packages/server/src/entry/boot/local-light-prefetch.ts).
+    LOCAL_LIGHT_PREFETCH: z.enum(["on", "off"]).default("off"),
     // The ONNX weight quantization the local-light EMBED/imageEmbed encoder loads (jinaai/jina-clip-v2).
     // Owner ruling: the default is `q8`, not fp32. The published artifact sizes the
     // prefetch lane measured:

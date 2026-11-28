@@ -2,10 +2,13 @@
 // its own worker thread). Serves ONLY embed / imageEmbed / rerank (the other methods are ABSENT — the
 // dispatcher's typed refusal). The prefetch handle rides beside the backend for the composition root.
 
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { ModelId } from "@orb/kit/ids";
 import type { LocalLightBackend, LocalLightBackendDeps, LocalLightModelCache } from "#src/contract/local-light.ts";
 import { localLightEmbedSpaceTag, resolveEmbedDtype } from "./model-cache.ts";
 import { createLocalLightPrefetch } from "./prefetch.ts";
+import { createLocalLightReadiness } from "./readiness.ts";
 import { createScheduledCache } from "./scheduled-cache.ts";
 import { createLocalLightEmbed, createLocalLightImageEmbed, createLocalLightRerank } from "./tasks.ts";
 import { createWorkerModelCache } from "./worker-cache.ts";
@@ -35,6 +38,14 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   }
   cache = createScheduledCache(cache);
   const prefetch = createLocalLightPrefetch({ cache: () => cache, log: deps.log, detach });
+  // The lib keeps a model's files under `<cacheDir>/<model id>/`. With no cache directory configured the files' place is
+  // the lib's own, so a load is treated as on disk and awaited, the way every request waited before readiness existed.
+  const cacheDir = config.cacheDir === undefined ? undefined : resolve(config.cacheDir);
+  const readiness = createLocalLightReadiness({
+    cache: () => cache,
+    onDisk: (modelId) => cacheDir === undefined || existsSync(join(cacheDir, modelId)),
+    log: deps.log,
+  });
   const embedSpace = (modelId: ModelId): string => localLightEmbedSpaceTag(modelId, resolveEmbedDtype(config.embedDtype));
   return {
     backend: {
@@ -44,6 +55,7 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
       imageEmbed: createLocalLightImageEmbed(cache, embedSpace),
     },
     prefetch,
+    readiness,
     embedSpace,
     loadFailed: (modelId): boolean => cache.loadFailed(modelId),
     close,
