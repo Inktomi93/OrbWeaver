@@ -34,7 +34,7 @@ export function createStartSession(ctx: RefineryContext): RefineryService["start
     };
     await ctx.db.insert(refinerySessions).values(row);
     // After the durable write (the user-bus posture): the roster gained a row on every device.
-    ctx.emitUserEvent(ownerId, { type: "refineryChanged", sessionId: row.id });
+    ctx.emitUserEvent(ownerId, { type: "refineryChanged" });
     return {
       id: row.id,
       characterId: row.characterId,

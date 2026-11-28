@@ -215,7 +215,6 @@ for (const field of ["progress", "params", "result"] as const) {
       {
         type: "failed",
         workloadId: poisoned.id,
-        kind: "assets-backfill",
         at: harness.clock.now(),
         error: { message: "unrecognized or malformed workload data: assets-backfill" },
       },

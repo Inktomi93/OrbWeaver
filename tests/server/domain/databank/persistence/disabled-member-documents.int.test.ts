@@ -11,6 +11,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  seedChatInvite,
   seedCorpusActors,
   seedRecallRoom,
 } from "@orb/testkit/node/composed";
@@ -32,8 +33,8 @@ test("a disabled member's global document leaves the room's panel and retrieval,
   const hostCaller = await root.internalCallerFor(host.userId);
   const memberCaller = await root.internalCallerFor(member.userId);
   const chatId = await seedRecallRoom(hostCaller);
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const hostAttached = await root.services.databank.createFromText({
     signal: new AbortController().signal,
     principal: host,

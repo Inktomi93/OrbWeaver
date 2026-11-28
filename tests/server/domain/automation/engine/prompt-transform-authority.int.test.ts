@@ -17,6 +17,7 @@ import {
   createChatRoot,
   createCorpusProviderExecution,
   freshHeldDb,
+  seedChatInvite,
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 
@@ -52,8 +53,8 @@ async function signedRoom(db?: Db): Promise<SignedRoom> {
   const { root, owner, chatId } = h;
   const member = await root.principalFor((await root.actor()).id);
   await seedCorpusConnections(root, member);
-  const invitation = await root.services.chat.createInvite({ principal: owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const lifetime = construction.move();
   return {
     h,

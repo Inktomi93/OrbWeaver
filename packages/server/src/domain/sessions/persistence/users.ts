@@ -292,13 +292,13 @@ export function claimExternalIdIfUnbound(db: Db, id: UserId, externalId: Externa
 /** B4 first-run: the owner row's password state — whether the singleton `role='owner'` row already carries
  *  a local password. `undefined` when there is no owner row (pre-seed). Drives the `localFirstRun` config
  *  flag: `hasPassword === false` ⇒ a fresh local box awaiting its in-app owner-password setup. */
-export async function selectOwnerPasswordState(db: Db): Promise<{ id: UserId; hasPassword: boolean } | undefined> {
-  const rows = await db.select({ id: users.id, passwordHash: users.passwordHash }).from(users).where(eq(users.role, "owner")).limit(1);
+export async function selectOwnerPasswordState(db: Db): Promise<{ hasPassword: boolean } | undefined> {
+  const rows = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.role, "owner")).limit(1);
   const row = rows.at(0);
   if (row === undefined) {
     return;
   }
-  return { id: row.id, hasPassword: row.passwordHash !== null };
+  return { hasPassword: row.passwordHash !== null };
 }
 
 /** B4 first-run: ONE-SHOT owner-password claim. Atomically writes the hash onto the owner row ONLY when its

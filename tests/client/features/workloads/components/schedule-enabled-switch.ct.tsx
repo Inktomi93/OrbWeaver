@@ -37,12 +37,12 @@ test("two schedules in opposite states are found by their stable names, and a fl
   if (corpusSchedule === undefined) {
     throw new Error("The corpus must contain a schedule");
   }
-  await caller.workloads.createSchedule({
+  const added = await caller.workloads.createSchedule({
     input: { kind: ADDED_KIND, params: {} },
     mode: "singular",
     cadence: "daily",
-    enabled: false,
   });
+  await caller.workloads.setScheduleEnabled({ id: added.id, enabled: false });
   await caller.workloads.setScheduleEnabled({ id: corpusSchedule.id, enabled: true });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ScheduleDialogDismissalStory>(STORY, { width: 900 });
@@ -62,8 +62,11 @@ test("two schedules in opposite states are found by their stable names, and a fl
 test("a daily and a weekly schedule of one kind each have their own title, switch, Edit and Delete", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily", enabled: false });
-  await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "weekly", enabled: true });
+  await caller.workloads.setScheduleEnabled({
+    id: (await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily" })).id,
+    enabled: false,
+  });
+  await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "weekly" });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ScheduleDialogDismissalStory>(STORY, { width: 900 });
 
@@ -91,8 +94,11 @@ test("a daily and a weekly schedule of one kind each have their own title, switc
 test("a singular and a bulk schedule of one kind, cadence and owner each have their own switch, Edit and Delete name", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily", enabled: false });
-  await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "bulk", cadence: "daily", enabled: true });
+  await caller.workloads.setScheduleEnabled({
+    id: (await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily" })).id,
+    enabled: false,
+  });
+  await caller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "bulk", cadence: "daily" });
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ScheduleDialogDismissalStory>(STORY, { width: 900 });
 
@@ -118,8 +124,11 @@ test("another user's schedule of the same kind and cadence is told apart by its 
   const member = await root.actor();
   const ownerCaller = await root.internalCallerFor(root.ownerId);
   const memberCaller = await root.internalCallerFor(member.id);
-  await ownerCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily", enabled: true });
-  await memberCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily", enabled: false });
+  await ownerCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily" });
+  await memberCaller.workloads.setScheduleEnabled({
+    id: (await memberCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily" })).id,
+    enabled: false,
+  });
   await routeTrpc(page, serveCorpusProcedures(ownerCaller, READS));
   await mount<typeof ScheduleDialogDismissalStory>(STORY, { width: 900 });
 
@@ -136,8 +145,11 @@ test("another user's schedule is never named as the viewer's own while the owner
   const member = await root.actor();
   const ownerCaller = await root.internalCallerFor(root.ownerId);
   const memberCaller = await root.internalCallerFor(member.id);
-  await ownerCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily", enabled: true });
-  await memberCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily", enabled: false });
+  await ownerCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily" });
+  await memberCaller.workloads.setScheduleEnabled({
+    id: (await memberCaller.workloads.createSchedule({ input: { kind: ADDED_KIND, params: {} }, mode: "singular", cadence: "daily" })).id,
+    enabled: false,
+  });
   const users = trpcHold<"admin.listUsers">();
   await routeTrpc(page, {
     ...serveCorpusProcedures(

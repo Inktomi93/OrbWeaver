@@ -1,7 +1,6 @@
 // Card write data crosses the admin→embeddings consumer boundary; cancellation stays in the server owner.
 
 import type { CharacterId, EmbedGenerationId, UserId } from "@orb/kit/ids";
-import type { EmbeddingTask } from "./accounting.ts";
 
 /** Embed a character card's text. Unique key: `(characterId, model)`; `ownerId` funds its vector space. */
 export interface CardTextStoreInput {
@@ -23,7 +22,7 @@ interface StoreResultFields {
 
 /** Immutable encoder generation satisfying either write or noop; unresolved paths carry no receipt. */
 export type StoreGenerationReceipt =
-  | { readonly generationId: EmbedGenerationId; readonly generationEpoch: number; readonly generationVia: EmbeddingTask }
-  | { readonly generationId?: never; readonly generationEpoch?: never; readonly generationVia?: never };
+  | { readonly generationId: EmbedGenerationId; readonly generationEpoch: number }
+  | { readonly generationId?: never; readonly generationEpoch?: never };
 
 export type StoreResult = StoreResultFields & StoreGenerationReceipt;

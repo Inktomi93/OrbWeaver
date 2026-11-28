@@ -37,11 +37,10 @@ export function createUpsertQuest(ctx: RpgContext): Pick<RpgService, "upsertQues
       // is a base snapshot that is already contract-invalid — surface it (no-swallow), never a silent no-op.
       throw new DomainOperationError(RPG_OP_CODES.snapshotStateInvalid, written.reason);
     }
-    const snapshotId = written.snapshotId;
 
     // The quest plane rides the snapshot, so a hand quest write is a snapshot write: the whole panel re-resolves
     // (`snapshotPatched`) AND the quests-only surface scopes (`questChanged`) — the two distinct signals (§4.9).
-    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId, snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId });
     ctx.emitBus({ type: "questChanged", chatId: params.chatId });
     return questId;
   }

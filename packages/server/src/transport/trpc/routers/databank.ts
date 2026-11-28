@@ -22,7 +22,6 @@ import {
   listDocumentsInputSchema,
   listDocumentsResultSchema,
   reindexModeSchema,
-  reindexResultSchema,
   reindexScopeSchema,
   uploadResultSchema,
 } from "@orb/contracts/databank";
@@ -123,7 +122,7 @@ export const databankRouter = t.router({
     .mutation(({ ctx, input }) => ctx.services.databank.remove({ principal: ctx.auth, id: input.id })),
 
   reindex: authedProcedure
-    .output(reindexResultSchema)
+    .output(z.void())
     .input(strictTwin(z.strictObject({ scope: reindexScopeSchema, mode: reindexModeSchema.optional() })))
     .mutation(({ ctx, input }) =>
       ctx.services.databank.reindex({ principal: ctx.auth, scope: input.scope, ...(input.mode !== undefined ? { mode: input.mode } : {}) }),

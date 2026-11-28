@@ -10,7 +10,7 @@ import { messages, messageVariants, notifications, pendingTurns } from "@orb/db"
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, ChatRootOptions } from "@orb/testkit/node/composed";
-import { connectDevice, freshHeldDb, readRoomCanon } from "@orb/testkit/node/composed";
+import { connectDevice, freshHeldDb, readRoomCanon, seedChatInvite } from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
 import type { CoreWireReply } from "../engine/core-physical.ts";
 import { coreFrame, coreHeldReply, coreHttpRoom, corePartialReply, coreProse } from "../engine/core-physical.ts";
@@ -25,8 +25,8 @@ const DROPPED_NOTICE = "deferred-turn-dropped" satisfies NotificationType;
 test("a member's host-offline send queues the frozen identity and the host reconnecting consumes it once", async () => {
   await using h = await textRoom(["The owed reply."], { group: { policy: "list", output: "per-speaker" } });
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const outcome = await h.root.services.chat.send({ principal: member, chatId: h.chatId, content: "An owed reply.", timeZone: UTC_TIME_ZONE });
   expect(outcome.messages).toHaveLength(1);
   expect(outcome.messages[0]).toMatchObject({ role: "user", authorUserId: member.userId, content: "An owed reply." });
@@ -63,8 +63,8 @@ async function owedRoom(replies: readonly CoreWireReply[], options: Omit<ChatRoo
   await using construction = new AsyncDisposableStack();
   const h = construction.use(await coreHttpRoom(replies, options));
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   await h.root.services.chat.send({ principal: member, chatId: h.chatId, content: "An owed reply.", timeZone: UTC_TIME_ZONE });
   expect(await queuedRows(h)).toBe(1);
   const lifetime = construction.move();

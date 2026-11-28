@@ -60,20 +60,7 @@ import type {
   TurnKind,
   UserMacroDraws,
 } from "@orb/contracts/chat";
-import {
-  AUTOMATION_DEPTH_HARD_CAP,
-  buildIdentityNameContext,
-  composeSendBody,
-  DEFAULT_GROUP_CONFIG,
-  fillSendPictures,
-  humansYetToWrite,
-  isAiDriven,
-  picturesPlaceExactlyOnce,
-  placeSendPictures,
-  sendBlockDraft,
-  sendBlockText,
-  speakerKey,
-} from "@orb/contracts/chat";
+import { AUTOMATION_DEPTH_HARD_CAP, buildIdentityNameContext, DEFAULT_GROUP_CONFIG, humansYetToWrite, isAiDriven, speakerKey } from "@orb/contracts/chat";
 import type { ParticipantRoleState, Principal } from "@orb/contracts/identity";
 import type { NotificationEvent } from "@orb/contracts/notifications";
 import type { GenerationType, GuidedImpersonatePerson, UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
@@ -151,7 +138,7 @@ import {
 import { commitRetainedCanonStats } from "../persistence/retained-canon.ts";
 import { prepareContinueRestoreForRoleData } from "../persistence/role-encoding.ts";
 import { abortSettlesOwedReply, registryAbortReason } from "../substrate/abort-cause.ts";
-import { buildTurnUserMacros, freezeVolatileMacros, renderHistoryMacros, resolveNudgeText } from "../substrate/assembly-access.ts";
+import { buildTurnUserMacros, freezeVolatileMacros, resolveNudgeText } from "../substrate/assembly-access.ts";
 import { isBelowHistoryFloor } from "../substrate/auth/index.ts";
 import { stampGameState, swapGameState } from "../substrate/game-state-injections.ts";
 import { refuseClosedAdmission } from "../substrate/handoff-barrier.ts";
@@ -433,9 +420,9 @@ async function transcriptLines(ctx: ChatContext, rows: readonly MessageView[]): 
   }));
 }
 
-/** The ban-last speaker ref for the last assistant row: its characterId or its authorUserId; null when there
- *  is no prior assistant turn. */
-function lastSpeakerRef(row: { readonly characterId: CharacterId | null; readonly authorUserId: UserId | null } | undefined): SpeakerRef | null {
+/** The ban-last speaker ref for the last assistant row: its characterId; null when there is no prior assistant
+ *  turn or the row carries no character. */
+function lastSpeakerRef(row: { readonly characterId: CharacterId | null } | undefined): SpeakerRef | null {
   if (row === undefined) {
     return null;
   }
@@ -757,13 +744,11 @@ async function buildTurnContext(
   } & (
     | {
         readonly pendingUserText?: string | undefined;
-        readonly sendDraft?: string | undefined;
         readonly regenSlotMessageId?: never;
         readonly frozenUserMacroDraws?: never;
       }
     | {
         readonly pendingUserText?: never;
-        readonly sendDraft?: never;
         /** The assistant slot this turn REGENERATES (a swipe/reroll's `append-variant` target — the slot the canon
          *  context also stops BEFORE). Threaded to the rpg gather so a reroll's tracked state reads as of before
          *  the slot instead of the still-selected abandoned variant's snapshot (VER-1b). Absent for a fresh turn
@@ -784,7 +769,6 @@ async function buildTurnContext(
   const foreign = await deps.resolveForeignInputs({
     chatId: args.chatId,
     runAsUserId: args.runAsUserId,
-    model: args.model,
     anchorPersonaId: args.anchorPersonaId,
     presentHumanUserIds: args.presentHumanUserIds,
     humanSeats: args.humanSeats,
@@ -879,7 +863,6 @@ async function buildTurnContext(
       timeZone: args.timeZone,
       regexNotices,
       ...(args.pendingUserText !== undefined ? { pendingUserText: args.pendingUserText } : {}),
-      ...(args.sendDraft !== undefined ? { sendDraft: args.sendDraft } : {}),
       ...(args.guided !== undefined ? { guided: args.guided } : {}),
       // The rpg gather-args: macro feed + the game turn's `{{expr::…}}` CEL activation (parity-plus §12), each
       // omitted when absent so a non-game turn / a lite gather that stages none stays byte-identical (⇒
@@ -1529,37 +1512,6 @@ async function freezeGreetingVolatiles(
   }
 }
 
-/** A macro that spanned a picture froze the placeholder; the record stores the ref, so it replays the stored body. */
-function placedFreezes(blocks: NonNullable<SendParams["blocks"]>, freezes: MacroFreezeRecord): MacroFreezeRecord {
-  return freezes.map(({ args, value, ...freeze }) => ({
-    ...freeze,
-    ...(args === undefined ? {} : { args: fillSendPictures(blocks, args) }),
-    value: fillSendPictures(blocks, value),
-  }));
-}
-
-/** The last step of a structured send: replace the transformed draft's placeholders with picture refs, then run
- *  the wire's macro pass and tokenizer over the result. A picture that would not reach the model exactly as
- *  authored refuses here, before the row commits. */
-async function placeBlockPictures(
-  ctx: ChatContext,
-  args: {
-    readonly chatId: ChatId;
-    readonly blocks: NonNullable<SendParams["blocks"]>;
-    readonly text: string;
-    readonly personaId: PersonaId | null;
-    readonly assembleContext: AssembleContext;
-  },
-): Promise<string> {
-  const { chatId, blocks, text, personaId, assembleContext } = args;
-  const body = placeSendPictures(blocks, text);
-  const producer = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: [] }));
-  if (body === null || !picturesPlaceExactlyOnce(blocks, renderHistoryMacros(body, { characterId: null, personaId }, assembleContext, { producer }))) {
-    throw new ChatOperationError(CHAT_OP_CODES.blockPictureLost, `chat ${chatId}: a block picture would not place exactly once`);
-  }
-  return body;
-}
-
 /** A user body may show at most {@link ASSET_LIST_LIMIT_MAX} pictures, however each one was written: attached,
  *  sent as a block or typed as a ref into the text. It counts every occurrence in the final body, because each
  *  one is a part on the model wire, and it runs before the ownership read so that read stays bounded too. */
@@ -1585,22 +1537,6 @@ async function assertAttachmentsOwned(
   const foreign = attachments.find((id) => !owned.has(id));
   if (foreign !== undefined) {
     throw new ChatOperationError(CHAT_OP_CODES.attachmentNotOwned, `chat ${chatId}: attachment ${foreign} is not owned by the sender`);
-  }
-}
-
-/** Trust boundary for a caller-supplied authoring persona (send/impersonate): an EXPLICIT personaId stamped
- *  onto a role:"user" row must be owned by the acting caller, else the message-stamped persona name/avatar
- *  producers would leak a foreign persona's chrome into this chat (cross-tenant identity read). Undefined ⇒
- *  the caller's own active persona is used (server-derived, trusted) — no-op. An explicit null clears the
- *  slot — no persona to own, no-op. Mirrors reattributePersona's ownership belt (`verifyPersonaOwned`), and
- *  returns the same `not_persona_owner` code as the re-stamp path. */
-async function assertPersonaOwnedIfExplicit(ctx: ChatContext, principalUserId: UserId, chatId: ChatId, personaId: PersonaId | null | undefined): Promise<void> {
-  if (personaId === undefined || personaId === null) {
-    return;
-  }
-  const owned = await ctx.verifyPersonaOwned({ ownerId: principalUserId, personaId });
-  if (!owned) {
-    throw new ChatOperationError(CHAT_OP_CODES.notPersonaOwner, `chat ${chatId}: the authoring persona must be owned by the caller`);
   }
 }
 
@@ -1813,31 +1749,24 @@ interface CommittedUserTurn {
 }
 
 /** Steps 1-6 of a user-message commit (the front half of `send`; the WHOLE of `commitMessage`): the
- *  membership gate, the attachment + explicit-persona trust boundaries, the room/identity/connection resolve,
+ *  membership gate, the attachment trust boundary, the room/identity/connection resolve,
  *  the one assemble ctx (`kind:"send"` — a commit runs a send's GATHER even when no round follows, so a
  *  `commitMessage` first-user-turn freeze is byte-identical to `send`'s), the persist, the first-user-turn
  *  greeting-volatile freeze, and the rpg user-commit. Returns the bundle the round path reads next. */
 async function commitUserTurn(
   ctx: ChatContext,
   deps: TurnDeps,
-  args: Readonly<Pick<SendParams, "principal" | "chatId" | "content" | "personaId" | "blocks" | "attachmentAssetIds" | "guided">> & {
+  args: Readonly<Pick<SendParams, "principal" | "chatId" | "content" | "attachmentAssetIds">> & {
     readonly timeZone: SendParams["timeZone"];
   },
 ): Promise<CommittedUserTurn> {
-  const { principal, chatId, content, personaId, blocks, guided } = args;
+  const { principal, chatId, content } = args;
   const membership = await requireParticipant(ctx, principal, chatId);
   const attachments = args.attachmentAssetIds ?? [];
   await assertAttachmentsOwned(ctx.filterOwnedAssetIds, principal.userId, chatId, attachments);
-  // Unlike a picture typed into text, a block names its asset as a claim, so a foreign, gone or non-image one refuses.
-  const blockAssetIds = blocks?.flatMap((block) => (block.kind === "media" ? [block.src.assetId] : [])) ?? [];
-  await assertAttachmentsOwned(ctx.filterOwnedImageAssetIds, principal.userId, chatId, blockAssetIds);
-  // Same trust boundary as impersonate: an EXPLICIT personaId stamped onto the committed user row must be
-  // owned by the caller, else the message-stamped persona name/avatar producers leak a foreign persona's
-  // chrome. Omitted ⇒ the caller's own active persona (trusted). See assertPersonaOwnedIfExplicit.
-  await assertPersonaOwnedIfExplicit(ctx, principal.userId, chatId, personaId);
   // RECORDED TWIN: `resolveTurnBase` opens with the same three resolves, and the difference is where the
   // claim sits — that path claims right after the room load (D166: a generated turn claims the room), before
-  // the identity and connection resolves; this one claims only after the block-picture refusal, just before the
+  // the identity and connection resolves; this one claims only after the attachment refusal, just before the
   // user row. Folding the trio would put the claim decision behind a helper whose name cannot carry it, which is
   // the ordering bug this file has paid for before.
   const room = await loadRoom(ctx, chatId, membership.chat.anchorPersonaId);
@@ -1845,7 +1774,7 @@ async function commitUserTurn(
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const group = membership.chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
 
   // Built with the pending user text in the WI haystack before the user row commits; the engine reloads
@@ -1867,13 +1796,11 @@ async function commitUserTurn(
       presentHumanUserIds: room.presentHumanUserIds,
       humanSeats: room.humanSeats,
       anchorPersonaId: membership.chat.anchorPersonaId,
-      trigger: humanTrigger(principal.userId, personaId !== undefined ? personaId : membership.activePersonaId),
+      trigger: humanTrigger(principal.userId, membership.activePersonaId),
       pendingUserText: content,
-      ...(blocks === undefined ? {} : { sendDraft: sendBlockDraft(blocks) }),
       // A send's AI response directly responds to the just-committed user message (D58): the
       // player's queued d20 feeds its first skill check. Always true for a send.
       respondsToLatestUserTurn: true,
-      guided,
       // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
       candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
       chatMetadata: membership.chat.metadata,
@@ -1890,13 +1817,7 @@ async function commitUserTurn(
   // the first-user-turn greeting-freeze probe, reached by BOTH `send` and the D56 post-without-generate `commitMessage`, which shares `send`'s COMMIT half (`commitUserTurn`). Its product is a BOOLEAN (`isFirstUserTurn`) + a server-side greeting-volatile freeze — NO canon bytes flow to the caller (it returns only the just-committed user row, §3.6-projected); the prompt is the ROOM's.
   const priorCanon = isFirstUserTurn ? await loadCanonHistory(ctx.db, chatId) : [];
 
-  const stampedPersonaId = personaId !== undefined ? personaId : membership.activePersonaId;
-  const transformed = sendOut.sendUserText ?? content;
-  const composed =
-    blocks === undefined
-      ? transformed
-      : await placeBlockPictures(ctx, { chatId, blocks, text: transformed, personaId: stampedPersonaId, assembleContext: built.assembleContext });
-  const body = composeBodyWithAttachments(composed, attachments);
+  const body = composeBodyWithAttachments(sendOut.sendUserText ?? content, attachments);
   assertPictureCountWithinLimit(chatId, body);
   // A picture typed into the text rather than attached is placed only when the sender owns it, like an edit.
   const typed = await ownedCitedAssetIds(ctx, principal.userId, body, attachments);
@@ -1910,11 +1831,11 @@ async function commitUserTurn(
     // D129-F provenance: `content` above is the draft after the freeze, the `user_input` transform, the
     // USER_INPUT regex and the attachment compose; `rawContent` is what the human actually typed. The writer
     // collapses it to NULL whenever none of those legs changed a byte.
-    rawContent: blocks === undefined ? content : composeSendBody(blocks),
-    macroFreezes: blocks === undefined ? (sendOut.sendMacroFreezes ?? []) : placedFreezes(blocks, sendOut.sendMacroFreezes ?? []),
+    rawContent: content,
+    macroFreezes: sendOut.sendMacroFreezes ?? [],
     authorUserId: principal.userId,
-    // An omitted personaId stamps the acting participant's active persona; an explicit id (or null) wins.
-    personaId: stampedPersonaId,
+    // The acting participant's active persona is the author.
+    personaId: membership.activePersonaId,
     hostUserId: room.hostUserId,
     attachmentAssetIds: [...attachments, ...typed],
   });
@@ -1939,17 +1860,12 @@ async function holdsForOthers(ctx: ChatContext, chatId: ChatId, presentHumanUser
  *  the round, then (if autoMode) chain AI→AI, then run the host's post-round auto-behaviors.
  *  Member-gated; AI turns run as the host. A wait-for-everyone room may hold the round (see the file header). */
 function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): ChatService["send"] {
-  return async ({ principal, chatId, content: plainContent, personaId, blocks, attachmentAssetIds, guided, timeZone }: SendParams): Promise<TurnOutcome> => {
-    // Block text only, as an attachment send's text reads: the mention resolvers below never see an alt.
-    const content = blocks === undefined ? plainContent : sendBlockText(blocks);
+  return async ({ principal, chatId, content, attachmentAssetIds, timeZone }: SendParams): Promise<TurnOutcome> => {
     const { membership, room, identity, connection, group, userView, built } = await commitUserTurn(ctx, deps, {
       principal,
       chatId,
       content,
-      personaId,
-      blocks,
       attachmentAssetIds,
-      guided,
       timeZone,
     });
     // Only what this body still reads on its own — the shared prep block comes off `built` itself now.
@@ -2024,12 +1940,11 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
  *  committed user row through the §3.6 return projection (a member's own row carries no hidden/reasoning bytes,
  *  but strip uniformly). A real user beat: the rpg user-commit locks in the prior assistant's snapshot. */
 function createCommitMessage(ctx: ChatContext, deps: TurnDeps): ChatService["commitMessage"] {
-  return async ({ principal, chatId, content, personaId, attachmentAssetIds, timeZone }: CommitMessageParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, content, attachmentAssetIds, timeZone }: CommitMessageParams): Promise<TurnOutcome> => {
     const { membership, userView } = await commitUserTurn(ctx, deps, {
       principal,
       chatId,
       content,
-      personaId,
       attachmentAssetIds,
       timeZone,
     });
@@ -2051,7 +1966,7 @@ function createCommitMessage(ctx: ChatContext, deps: TurnDeps): ChatService["com
  *  the engine's pre-start refusals close the slot too — including the `locked` one `driveRound` SWALLOWS, which
  *  on this path is the only closer there is (the verb returns a normal empty round). */
 function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService["forceCharacterTurn"] {
-  return async ({ principal, chatId, characterId, guided, timeZone }: ForceCharacterTurnParams): Promise<TurnOutcome> => {
+  return async ({ principal, chatId, characterId, timeZone }: ForceCharacterTurnParams): Promise<TurnOutcome> => {
     const membership = await requireHost(ctx, principal, chatId);
     const room = await loadRoom(ctx, chatId, membership.chat.anchorPersonaId);
     const identity = resolveTurnIdentityVia({
@@ -2075,7 +1990,7 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
       deps,
       { chatId, turnId, kind: "force", speakerCharacterId: characterId, targetMessageId: null },
       async () => {
-        const resolved = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId });
+        const resolved = await deps.resolveConnection({ funderUserId: identity.funderUserId });
         return {
           connection: resolved,
           built: await buildTurnContext(ctx, deps, {
@@ -2092,7 +2007,6 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
             humanSeats: room.humanSeats,
             anchorPersonaId: membership.chat.anchorPersonaId,
             trigger: humanTrigger(principal.userId, membership.activePersonaId),
-            guided,
             // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
             candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
             chatMetadata: membership.chat.metadata,
@@ -2240,7 +2154,7 @@ async function resolveTurnBase(
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const {
     assembleContext,
     memoryConfig,
@@ -2646,13 +2560,8 @@ function createDeltaBridge(): DeltaBridge {
  *  `infra/providers/backends/http/abort-flatten.ts`; `domain/rpg/flush-barrier.ts` folds the same way for the
  *  same reason (providers is sealed to domain, so the fold is spelled, not imported). */
 function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService["impersonateStream"] {
-  return async function* ({ principal, chatId, personaId, guided, signal, timeZone }: ImpersonateStreamParams): AsyncGenerator<ImpersonateStreamDelta> {
+  return async function* ({ principal, chatId, guided, signal, timeZone }: ImpersonateStreamParams): AsyncGenerator<ImpersonateStreamDelta> {
     const membership = await requireParticipant(ctx, principal, chatId);
-    // An EXPLICIT personaId must be owned by the acting caller — even for a non-persisting draft, the persona
-    // binds the assembled prompt's `{{user}}`/name, so a foreign id would read another user's private persona
-    // name into the generation = a cross-tenant identity read. Mirrors the send/impersonate ownership belt; an
-    // omitted id falls back to the caller's OWN active persona (server-derived, trusted — no check).
-    await assertPersonaOwnedIfExplicit(ctx, principal.userId, chatId, personaId);
     const {
       room,
       identity,
@@ -2672,7 +2581,7 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
       kind: "impersonate",
       anchorPersonaId: membership.chat.anchorPersonaId,
       chatMetadata: membership.chat.metadata,
-      trigger: humanTrigger(principal.userId, personaId !== undefined ? personaId : membership.activePersonaId),
+      trigger: humanTrigger(principal.userId, membership.activePersonaId),
       guided,
       timeZone,
     });
@@ -3033,7 +2942,7 @@ async function runDeferredRound(
   const room = await loadRoom(ctx, row.chatId, chat.anchorPersonaId, row.runAsUserId); // hostless/gone → chat-gone drop; frozen host disabled or left → consent drop
   // The consent read proved the row's frozen host, so the triple funds that same id with its proof attached.
   const identity = { triggeredBy: row.triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId: row.chatId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const group = chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
   const built = await buildTurnContext(ctx, deps, {
     chatId: row.chatId,
@@ -3347,7 +3256,6 @@ async function resolveRequestTurn(ctx: ChatContext, deps: TurnDeps, params: Requ
   const identity = { triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
   const connection = await deps.resolveConnection({
     funderUserId: identity.funderUserId,
-    chatId,
     ...(params.actor !== undefined ? { actor: params.actor } : {}),
   });
   return { chat, room, connection, identity };

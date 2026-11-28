@@ -57,7 +57,6 @@ import { expect, test } from "./support/corpus-test.ts";
 import { startTapeProvider } from "./support/tape-provider.ts";
 import { WAIT_UI_MS } from "./support/timeouts.ts";
 import {
-  assembledPromptText,
   canonMessage,
   characterSeats,
   deleteChat,
@@ -66,13 +65,13 @@ import {
   mintFreshCharacter,
   pinChatToLocalEngine,
   pinChatToTape,
-  previewAssembly,
   probeLocalChatBackend,
   removeCharacter,
   restoreChatBinding,
   selectVariant,
   startGroupChat,
   tailAssistant,
+  trpc,
 } from "./support/trpc.ts";
 
 /** A greeting long enough that a CONTINUE's appended content is a legible delta. */
@@ -153,12 +152,9 @@ async function pollAssistantCount(chatId: ChatId, n: number): Promise<void> {
 
 test.describe("guided generations on recorded provider turns", () => {
   // ── LEG 1 — STEER SHAPES THE TURN ────────────────────────────────────────────────────────────────
-  // The honest pre-turn instrument: previewAssembly routes the steer through the SAME gather→build a real
-  // turn gets, so the steer INSTRUCTION is assertable in the assembled prompt BEFORE any generation (and a
-  // plain preview must NOT carry it — the isolation proof). Then fire the same steer via the composer's
-  // guided Response icon and assert a NEW assistant row commits. App fidelity (steer reached assembly + a row landed),
-  // never model obedience (we do not read the reply's prose).
-  test("steer shapes the turn: the instruction reaches the assembly and a guided response commits", async ({ page }) => {
+  // Fire a steer via the composer's guided Response icon and assert a NEW assistant row commits. App fidelity
+  // (the steered turn ran end to end), never model obedience (we do not read the reply's prose).
+  test("a guided response with a typed steer commits an assistant row", async ({ page }) => {
     test.setTimeout(LIVE_TIMEOUT_MS);
     await using tape = await startTapeProvider("guided-generations/steer", ["guided-response"]);
     await using binding = new AsyncDisposableStack();
@@ -167,23 +163,21 @@ test.describe("guided generations on recorded provider turns", () => {
     const title = "e2e-guided-steer";
     const chat = await startGroupChat({ characterIds: [charId], title });
     try {
-      // PRE-TURN, SERVER TRUTH: the steer text lands in the assembled prompt AND the trace flags it; a
-      // plain preview carries neither (the steer is the only difference between the two builds).
-      const steered = await previewAssembly(chat.id, { action: "response", input: STEER_RESPONSE });
-      expect(steered.trace.guidedInstructionIncluded).toBe(true);
-      expect(assembledPromptText(steered)).toContain(STEER_RESPONSE);
-      const plain = await previewAssembly(chat.id);
-      expect(plain.trace.guidedInstructionIncluded).toBe(false);
-      expect(assembledPromptText(plain)).not.toContain(STEER_RESPONSE);
-
       // FIRE from the composer: opening:"none" ⇒ empty canon, so the guided response commits the FIRST
       // assistant. Solo room ⇒ the ▶ icon is a plain button and the typed steer is what makes it guided.
       await openChatByTitle(page, title);
       await typeSteer(page, STEER_RESPONSE);
       await (await armedIcon(page, GUIDED_RESPONSE)).click();
 
-      // SERVER TRUTH: an assistant row committed — the guided turn ran end-to-end.
+      // SERVER TRUTH: an assistant row committed, and the prompt stamped on it — the bytes that went to the model —
+      // carries the typed steer.
       await pollAssistantCount(chat.id, 1);
+      const reply = await tailAssistant(chat.id);
+      if (reply === undefined) {
+        throw new Error("the guided response committed no tail assistant row");
+      }
+      const variantId = await firstVariantId(chat.id, reply.id);
+      expect(JSON.stringify(await trpc.chat.getVariantWire.query({ chatId: chat.id, variantId }))).toContain(STEER_RESPONSE);
     } finally {
       await deleteChat(chat.id).catch(() => null);
       await removeCharacter(charId).catch(() => null);

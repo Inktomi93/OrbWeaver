@@ -43,6 +43,7 @@ export type StampLead = (typeof STAMP_LEADS)[number];
 /** What a stamp reads when its instant is under a minute old, or ahead of the clock. */
 export const FRESH_STAMP_WORD = "just now";
 
+/** What a stamp reads the time through: the display seam's clock and relative formatter. */
 export type StampClock = Pick<TimeLib, "now" | "formatRelative">;
 
 /** The one time form every stamp shares. */
@@ -73,4 +74,10 @@ export function wasEditedAfterCreate(createdAt: number, updatedAt: number): bool
 
 export function createdStamp(time: StampClock, epochMs: number): string {
   return leadStamp(CREATED_STAMP_LEAD, time, epochMs);
+}
+
+/** A saved entity's whole history in one line: when it was last saved, with when it began in front once it was edited since. */
+export function savedLifeStamp(time: StampClock, createdAt: number, updatedAt: number): string {
+  const saved = savedStamp(time, updatedAt);
+  return wasEditedAfterCreate(createdAt, updatedAt) ? `${createdStamp(time, createdAt)} · ${saved}` : saved;
 }

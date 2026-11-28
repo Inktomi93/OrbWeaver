@@ -1,7 +1,7 @@
 import { CHARACTER_LIST_MAX_LIMIT, characterListInputSchema } from "@orb/contracts/character";
 import { CHAT_MESSAGE_LIST_MAX_LIMIT, chatListInputSchema, listMessagesInputSchema } from "@orb/contracts/chat";
 import { listDocumentsInputSchema } from "@orb/contracts/databank";
-import { listInboxInputSchema, NOTIFICATIONS_LIST_MAX_LIMIT } from "@orb/contracts/notifications";
+import { listInboxInputSchema } from "@orb/contracts/notifications";
 import { personaIdInputSchema } from "@orb/contracts/persona";
 import { PLUGIN_LOG_LIST_MAX_LIMIT, pluginLogInputSchema, pluginSurfaceStateInputSchema } from "@orb/contracts/plugin";
 import { presetIdInputSchema } from "@orb/contracts/preset";
@@ -47,7 +47,6 @@ test("cursor and time windows retain their distinct null and numeric admissions"
 test("paged requests reject fractional and over-ceiling asks without clamping", () => {
   for (const [schema, limit] of [
     [characterListInputSchema, CHARACTER_LIST_MAX_LIMIT],
-    [listInboxInputSchema, NOTIFICATIONS_LIST_MAX_LIMIT],
     [statsLeaderboardInputSchema, STATS_LIST_MAX_LIMIT],
     [statsByModelInputSchema, STATS_LIST_MAX_LIMIT],
   ] as const) {

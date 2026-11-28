@@ -6,7 +6,7 @@ import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { GetUserSettingsOp } from "@orb/contracts/settings";
 import type { IsToolDrivableByOp, ListDrivableToolNamesOp, ResolveToolsOp } from "@orb/contracts/tool-use";
 import type { ChatToolDefinition, RoleClientsWithSignal, ToolCallInput } from "@orb/inference";
-import type { AssetId, ChatId, MessageId, MessageVariantId, UserId } from "@orb/kit/ids";
+import type { AssetId, ChatId, UserId } from "@orb/kit/ids";
 import type { AutomationOps, ListRuleTools } from "./ops.ts";
 
 export interface AutomationRuntimeDeps<TSet> {
@@ -20,7 +20,7 @@ export interface AutomationRuntimeDeps<TSet> {
     content: string,
     media?: readonly AssetId[],
     options?: { readonly initiator: TurnInitiator; readonly automationDepth: number } | undefined,
-  ) => Promise<{ readonly messageId: MessageId; readonly variantId: MessageVariantId }>;
+  ) => Promise<void>;
   readonly imagery: { readonly generatePicture: GeneratePicture<AbortSignal> };
   /** Raise a picture's dropped-knob warnings in its room, the notices the explicit generate verb raises. */
   readonly emitPictureWarnings: (chatId: ChatId, warnings: readonly { readonly code: string }[]) => Promise<void>;

@@ -18,7 +18,7 @@ const RESTORE_MESSAGE = "— scene restored —";
 export function createRestoreCheckpoint(ctx: RpgContext): Pick<RpgService, "restoreCheckpoint"> {
   async function restoreCheckpoint(params: RestoreCheckpointParams): Promise<void> {
     const { game, admission } = await resolveHost(ctx, params.principal, params.chatId);
-    const snapshotId = await ctx.handWrites.run(game.id, async () => {
+    await ctx.handWrites.run(game.id, async () => {
       const checkpoint = await findCheckpoint(ctx.db, params.checkpointId);
       if (checkpoint === undefined || checkpoint.gameId !== game.id) {
         throw new DomainNotFoundError({ kind: "rpg_checkpoint", id: params.checkpointId });
@@ -34,10 +34,9 @@ export function createRestoreCheckpoint(ctx: RpgContext): Pick<RpgService, "rest
       await ctx.postNarratorMessage(game.chatId, RESTORE_MESSAGE, ({ messageId }) =>
         statementToken(buildRestoredSnapshotStatement(ctx.db, base, { id: restoredId, gameId: game.id, now: ctx.now() }, messageId)),
       );
-      return restoredId;
     });
     // The restored snapshot is the new resolved-current head → the whole panel re-resolves (§4.9).
-    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId, snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId });
   }
   return { restoreCheckpoint };
 }

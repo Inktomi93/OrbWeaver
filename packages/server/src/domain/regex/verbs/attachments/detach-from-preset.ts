@@ -21,7 +21,7 @@ export function createDetachFromPreset(ctx: RegexContext): RegexService["detachF
       .where(and(eq(presetRegexScripts.presetId, presetId), eq(presetRegexScripts.regexScriptId, scriptId)));
     if (result.rowsAffected > 0) {
       await ctx.audit({ actorUserId: ownerId, action: "regex.detachFromPreset", entityType: "regex_script", entityId: scriptId, metadata: { presetId } }, at);
-      ctx.emitUserEvent(ownerId, { type: "regexChanged", scriptId });
+      ctx.emitUserEvent(ownerId, { type: "regexChanged" });
       announce([scriptId]);
     }
   };

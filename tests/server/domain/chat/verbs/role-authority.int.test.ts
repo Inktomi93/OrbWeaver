@@ -9,7 +9,7 @@ import { createResolveViewerVisibility } from "@orb/server/domain/chat";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { can } from "@orb/testkit/node/auth";
-import { createServerHarness, seedCorpusActors, seedMessage } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite, seedCorpusActors, seedMessage } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import { loadPresentRole } from "#server/domain/chat/persistence/participants-read.ts";
 
@@ -24,8 +24,8 @@ test("real membership, roster and wire owners keep role data separate from globa
   const room = await ownerCaller.chat.startChat({ characterIds: [], opening: "none" });
   const chatId = room.chat.id;
   expect(room.chat.participants.map(({ role }) => role)).toEqual(["host"]);
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  const joined = await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  const joined = await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
   expect(present(joined.chat.participants.find((seat) => seat.userId === joined.chat.viewerUserId)).role).toBe("member");
   const data = (await root.services.chat.getChat({ principal: host, chatId })).participants;
   for (const row of data) {
@@ -75,6 +75,20 @@ test("real membership, roster and wire owners keep role data separate from globa
   expect((await memberCaller.chat.getChat({ chatId })).participants.map(({ role }) => role).toSorted((a, b) => a.localeCompare(b))).toEqual(["host", "member"]);
 });
 
+test("a seated member is refused the host's outstanding-invites list through the router, and the host reads it", async () => {
+  await using root = await createServerHarness({ env: { [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" } });
+  const host = await root.principalFor(root.ownerId);
+  const member = await root.principalFor((await root.actor()).id);
+  const ownerCaller = await root.internalCallerFor(host.userId);
+  const memberCaller = await root.internalCallerFor(member.userId);
+  const { chat } = await ownerCaller.chat.startChat({ characterIds: [], opening: "none" });
+  const invite = await seedChatInvite(root, { principal: host, chatId: chat.id, input: { invitedHandle: member.handle } });
+  await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
+
+  expect((await ownerCaller.invites.listInvites({ chatId: chat.id })).map(({ id }) => id)).toContain(invite.inviteId);
+  await expect(memberCaller.invites.listInvites({ chatId: chat.id })).rejects.toMatchObject({ cause: { code: CHAT_OP_CODES.notHost } });
+});
+
 test("real member reads, author checks and a sole-human fork preserve the hidden-content and history-floor boundary", async () => {
   await using root = await createServerHarness();
   // Every committed line is funded through the host's chat binding.
@@ -84,8 +98,8 @@ test("real member reads, author checks and a sole-human fork preserve the hidden
   const chatId = room.chat.id;
   await seedMessage(root, { principal: host, chatId, content: "pre-join-secret" });
   const boundary = await seedMessage(root, { principal: host, chatId, content: "join boundary" });
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   await root.services.chat.setMemberHistoryVisibility({ principal: host, chatId, userId: member.userId, visibility: "from-join" });
   const body = 'Visible <lie character="Witness" truth="hidden-role-secret"/>';
   const authored = await seedMessage(root, { principal: member, chatId, content: body });

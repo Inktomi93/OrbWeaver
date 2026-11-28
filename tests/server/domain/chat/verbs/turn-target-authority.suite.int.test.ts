@@ -2,11 +2,11 @@
 // A refused send leaves an unstarted room unclaimed; only a committed line claims it.
 // @subject packages/server/src/domain/chat/verbs/turn.ts
 
+import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import { createPersonaSchema } from "@orb/contracts/persona";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
-import type { AssetId, PersonaId } from "@orb/kit/ids";
+import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -90,16 +90,10 @@ type SendInput = Parameters<ChatRoot["caller"]["chat"]["send"]>[0];
 interface SendRefusal {
   readonly name: string;
   readonly code: (typeof CHAT_OP_CODES)[keyof typeof CHAT_OP_CODES];
-  readonly request: (ids: { readonly foreignAsset: AssetId; readonly foreignPersona: PersonaId; readonly ownAsset: AssetId }) => Omit<SendInput, "chatId">;
+  readonly request: (ids: { readonly foreignAsset: AssetId; readonly ownAsset: AssetId }) => Omit<SendInput, "chatId">;
 }
 
 const PNG = "image/png";
-const imageBlock = (assetId: AssetId): NonNullable<SendInput["blocks"]>[number] => ({
-  kind: "media",
-  media: "image",
-  src: { kind: "asset", assetId },
-  alt: "x",
-});
 
 // One room per case: a refusal that claimed would hide whether the next refusal claims too.
 const SEND_REFUSALS: readonly SendRefusal[] = [
@@ -109,17 +103,11 @@ const SEND_REFUSALS: readonly SendRefusal[] = [
     request: ({ foreignAsset }) => ({ content: "hi", attachmentAssetIds: [foreignAsset], timeZone: UTC_TIME_ZONE }),
   },
   {
-    name: "a persona the sender does not own",
-    code: CHAT_OP_CODES.notPersonaOwner,
-    request: ({ foreignPersona }) => ({ content: "hi", personaId: foreignPersona, timeZone: UTC_TIME_ZONE }),
-  },
-  {
     // The last refusal before the row: it runs after the context build, so the claim must follow it too.
-    name: "a block picture the wire would lose",
-    code: CHAT_OP_CODES.blockPictureLost,
+    name: "more pictures than one message may carry",
+    code: CHAT_OP_CODES.tooManyPictures,
     request: ({ ownAsset }) => ({
-      content: "",
-      blocks: [{ kind: "markdown", md: "{{//" }, imageBlock(ownAsset), { kind: "markdown", md: "}}" }],
+      content: Array.from({ length: ASSET_LIST_LIMIT_MAX + 1 }, () => `![x](asset:${ownAsset})`).join(" "),
       timeZone: UTC_TIME_ZONE,
     }),
   },
@@ -143,12 +131,6 @@ test.for(SEND_REFUSALS)("a send refused for $name leaves the unstarted room uncl
   const ids = {
     foreignAsset: await store(stranger),
     ownAsset: await store(h.owner),
-    foreignPersona: (
-      await h.root.services.persona.create({
-        principal: stranger,
-        input: createPersonaSchema.parse({ name: "Private stranger", description: "A stranger-owned private persona." }),
-      })
-    ).id,
   };
   const listed = async (): Promise<boolean> => (await h.root.services.chat.listChats({ principal: h.owner })).items.some(({ id }) => id === h.chatId);
 

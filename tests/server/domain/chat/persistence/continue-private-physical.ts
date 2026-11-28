@@ -7,7 +7,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import { messageVariants } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
-import { freshHeldDb } from "@orb/testkit/node/composed";
+import { freshHeldDb, seedChatInvite } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 import { imageRoom, nativeText, nativeTool } from "../engine/inline-image-physical.ts";
 
@@ -109,8 +109,8 @@ export async function privateRoom(): Promise<PrivateRoom> {
     const chatId = chat.chatId;
     const join = async (): Promise<Principal> => {
       const actor = await h.root.principalFor((await h.root.actor()).id);
-      const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId, input: { invitedHandle: actor.handle } });
-      await h.root.services.chat.acceptInvite({ principal: actor, inviteId: invite.invite.id });
+      const invite = await seedChatInvite(h.root, { principal: h.owner, chatId, input: { invitedHandle: actor.handle } });
+      await h.root.services.chat.acceptInvite({ principal: actor, inviteId: invite.inviteId });
       return actor;
     };
     const generated = await h.root.services.chat.generate({ principal: h.owner, chatId });

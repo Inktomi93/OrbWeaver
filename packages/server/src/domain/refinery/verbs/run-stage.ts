@@ -82,7 +82,7 @@ export function createRunStage(ctx: RefineryContext, deps: StageEngineDeps): Ref
       // exactly the parity the client had before the bus (`createEntityMutation.onSettled` fires on error
       // too). The emit is NOT inside the shared engine: `iterate` runs it twice per round, and three ticks
       // for one round is the double-invalidate storm (an invalidate CANCELS and restarts an in-flight fetch).
-      ctx.emitUserEvent(principal.userId, { type: "refineryChanged", sessionId });
+      ctx.emitUserEvent(principal.userId, { type: "refineryChanged" });
     }
   };
 }

@@ -53,7 +53,7 @@ export function createDuplicateBook(ctx: WorldInfoContext): WorldInfoService["du
       at,
     );
 
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId: newBookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     return { id: newBookId, name: newName, description: source.description };
   };
 }

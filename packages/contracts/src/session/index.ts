@@ -35,7 +35,7 @@ export const sessionViewSchema = z
  *  subject already lives on another row. There is no `linked` arm: a bind that landed is reported by the claim
  *  statement's own non-empty `RETURNING`, never by a settlement read. */
 export type UnclaimedLinkOutcome =
-  | { readonly outcome: "already-linked"; readonly userId: UserId }
+  | { readonly outcome: "already-linked" }
   | { readonly outcome: "not-found" }
   | { readonly outcome: "target-bound" }
   | { readonly outcome: "subject-taken" };

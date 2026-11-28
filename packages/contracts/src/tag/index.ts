@@ -53,7 +53,6 @@ export function isInternalSeedTagName(name: string): boolean {
 
 export const createTagSchema = z.strictObject({
   name: z.string().min(NAME_MIN_LENGTH).max(NAME_MAX_LENGTH),
-  source: tagSourceSchema.optional(),
 });
 export type CreateTagInput = z.infer<typeof createTagSchema>;
 

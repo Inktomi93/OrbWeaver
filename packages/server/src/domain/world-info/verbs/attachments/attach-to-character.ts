@@ -56,7 +56,7 @@ export function createAttachToCharacter(ctx: WorldInfoContext): WorldInfoService
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     ctx.emit({ type: "world-info.updated", bookId, automationDepth: 0 });
   };
 }

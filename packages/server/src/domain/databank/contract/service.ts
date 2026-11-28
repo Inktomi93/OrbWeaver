@@ -25,7 +25,6 @@ import type {
   ImportAttachedDocument,
   IngestRunResult,
   ReindexMode,
-  ReindexResult,
   ReindexScope,
 } from "@orb/contracts/databank";
 import type {
@@ -46,7 +45,7 @@ import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { TargetSnapshotOp } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { CharacterId, ChatId, DocumentId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
@@ -82,10 +81,10 @@ type AssetsStoreOp = (args: {
 }) => Promise<StoredAsset>;
 
 /** Enqueue the post-upload `databank-ingest` workload for one freshly written document. */
-type EnqueueIngestOp = (args: { documentId: DocumentId; ownerId: UserId }) => Promise<{ readonly workloadId: WorkloadId }>;
+type EnqueueIngestOp = (args: { documentId: DocumentId; ownerId: UserId }) => Promise<void>;
 
 /** Enqueue a `databank-reindex` workload (the panel/verb-driven derived-layer maintenance). */
-type EnqueueReindexOp = (args: { ownerId: UserId; scope: ReindexScope; mode: ReindexMode }) => Promise<{ readonly workloadId: WorkloadId }>;
+type EnqueueReindexOp = (args: { ownerId: UserId; scope: ReindexScope; mode: ReindexMode }) => Promise<void>;
 
 /** The active embed space tag the chunk-store arm tags rows with — PER OWNER (the owner's `embed` binding
  *  defines it and its width, inference program §7.5/§10), read per call. `null` = no binding: nothing to embed
@@ -246,7 +245,7 @@ export interface DatabankService {
   readonly remove: (params: RemoveDocumentParams) => Promise<void>;
 
   /** Enqueue a `databank-reindex` workload (param/model/extractor change). */
-  readonly reindex: (params: ReindexParams) => Promise<ReindexResult>;
+  readonly reindex: (params: ReindexParams) => Promise<void>;
 
   readonly attachGlobal: (params: GlobalAttachParams) => Promise<void>;
   readonly detachGlobal: (params: GlobalAttachParams) => Promise<void>;

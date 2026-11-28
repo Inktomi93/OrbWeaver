@@ -79,7 +79,7 @@ export function createIterate(ctx: RefineryContext, deps: StageEngineDeps): Refi
       // ONE tick per ROUND (never per stage), and TOTAL over the mid-round failure arm named in this file's
       // header: when the analyze half throws, the rewrite run ALREADY LANDED, so the ledger moved and every
       // device — including the acting one, which is now bus-driven — has to hear about it.
-      ctx.emitUserEvent(ownerId, { type: "refineryChanged", sessionId });
+      ctx.emitUserEvent(ownerId, { type: "refineryChanged" });
     }
   };
 }

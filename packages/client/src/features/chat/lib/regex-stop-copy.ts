@@ -79,11 +79,12 @@ export function regexStopNextStep(control: RegexStopControl): string {
 /** What a toast offers: it points at no row, its action opens the script's row. */
 const REGEX_STOP_NOTICE_NEXT_STEP = "Fix its find pattern in your regex library.";
 
-/** The roster's mark on a script this browser stopped, and its reason under the row. The browser tries it again
- *  after a reload, so the reason says that a reload alone does not fix it. */
+/** The roster's mark on a script this browser stopped, and its reason under the row. `did` is what the script did, in the
+ *  words the stop notice uses (`displayStopWhat`). The browser tries it again after a reload, so the reason says that a
+ *  reload alone does not fix it. */
 export const REGEX_BROWSER_STOPPED_MARK = "Stopped";
-export function regexBrowserStoppedReason(control: RegexStopControl): string {
-  return `It ran too long on this device, so it is off here until you reload, and then it is tried again. ${regexStopNextStep(control)}`;
+export function regexBrowserStoppedReason(did: string, control: RegexStopControl): string {
+  return `It ${did}, so it is off on this device until you reload, and then it is tried again. ${regexStopNextStep(control)}`;
 }
 
 /** The roster's mark on a script a server pass did not apply, and its reason under the row. */

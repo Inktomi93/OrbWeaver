@@ -22,6 +22,7 @@ import {
   guestRunner,
   installGuest,
   readRoomCanon,
+  seedChatInvite,
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 
@@ -87,8 +88,8 @@ async function room(): Promise<Room> {
   const member = await h.root.principalFor((await h.root.actor()).id);
   // The member can fund a turn of their own, so a turn that ran past the host gate would be visible in canon.
   await seedCorpusConnections(h.root, member);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: OPENING_LINE });
   const book = (await h.caller.worldInfo.createBook({ input: { name: "Room lore" } })).id;
   await h.caller.worldInfo.attachToChat({ chatId: h.chatId, bookId: book });

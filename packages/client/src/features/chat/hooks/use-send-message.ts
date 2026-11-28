@@ -1,4 +1,5 @@
-// The composer's Send: fires `chat.send` against the room's real chat row. Stop/streaming state reads from
+// The composer's Send: fires `chat.send` against the room's real chat row, and its Simple send (`chat.commitMessage`, the post
+// that asks for no reply). Both upload the staged attachments first and name the one the server refused. Stop/streaming state reads from
 // useTurnPhase, never from isPending here — the send mutation's promise stays open for the whole turn, not
 // just the user row's commit.
 //
@@ -39,6 +40,12 @@ const useSendMutation = createEntityMutation<inferInput<Trpc["chat"]["send"]>, u
   failureShownInline: "the composer's reply-failure line, or the send's own notice",
 });
 
+const useCommitMutation = createEntityMutation<inferInput<Trpc["chat"]["commitMessage"]>, unknown>({
+  options: (trpc) => trpc.chat.commitMessage.mutationOptions(),
+  busDriven: true,
+  errorToast: (error) => turnMutationToast(error, "Couldn't post your message."),
+});
+
 // A failure after the message landed is the reply's: the composer's line states it, never a "couldn't send" toast over a
 // message the room shows. A stale abort stays silent there too, since the bus owns that notice. A send the room never
 // took keeps the turn toast, with the provider's reason beneath it when the provider failed, in the words the viewer may
@@ -65,6 +72,8 @@ export interface UseSendMessageOptions {
 
 export interface UseSendMessageResult {
   readonly send: (content: string, attachments?: readonly File[]) => void;
+  /** Post the draft and its attachments WITHOUT asking for a reply (Simple send). `onDraftCommitted` fires on success. */
+  readonly commit: (content: string, attachments: readonly File[]) => void;
   readonly isPending: boolean;
   /** The attachment the server refused on the last send, until the next send: the strip marks its tile. */
   readonly refusedAttachment: File | null;
@@ -103,20 +112,15 @@ export function useSendMessage(opts: UseSendMessageOptions): UseSendMessageResul
   const queryClient = useQueryClient();
   const upload = useUploadAsset();
   const sendMutation = useSendMutation({ trpc, invalidation });
+  const commitMutation = useCommitMutation({ trpc, invalidation });
   const [isPending, setIsPending] = useState(false);
   const [refusedAttachment, setRefusedAttachment] = useState<File | null>(null);
 
-  // We subscribe synchronously right before firing the mutation that produces the user's row — JS is
-  // single-threaded and bus delivery needs a real network round-trip, so the subscribe always lands
-  // before the event can arrive. A send that fails before commit never fires the user-role
-  // messageCommitted, so onDraftCommitted never runs and the draft survives for retry untouched.
-  const runSend = async (trimmed: string, attachments: readonly File[]): Promise<void> => {
-    // Held from the upload until the send settles: leaving a new room mid-send must not reap it under the send.
-    using _hold = holdRoomForSend(opts.chatId);
-    // The upload is a raw POST outside the send mutation, so its `errorToast` never sees a refusal: say it here, naming the
-    // file the server refused and marking its tile, and rethrow so the draft and strip stay put.
+  // The upload is a raw POST outside the mutation, so its `errorToast` never sees a refusal: say it here, naming the
+  // file the server refused and marking its tile, and rethrow so the draft and strip stay put.
+  const uploadStaged = async (attachments: readonly File[]): Promise<AssetId[]> => {
     let refused: RefusedAttachment | undefined;
-    const attachmentAssetIds = await uploadAttachments(upload, attachments, (first) => {
+    return await uploadAttachments(upload, attachments, (first) => {
       refused ??= first;
     }).catch((err: unknown) => {
       if (refused !== undefined && refused.error === err) {
@@ -127,6 +131,16 @@ export function useSendMessage(opts: UseSendMessageOptions): UseSendMessageResul
       }
       throw err;
     });
+  };
+
+  // We subscribe synchronously right before firing the mutation that produces the user's row — JS is
+  // single-threaded and bus delivery needs a real network round-trip, so the subscribe always lands
+  // before the event can arrive. A send that fails before commit never fires the user-role
+  // messageCommitted, so onDraftCommitted never runs and the draft survives for retry untouched.
+  const runSend = async (trimmed: string, attachments: readonly File[]): Promise<void> => {
+    // Held from the upload until the send settles: leaving a new room mid-send must not reap it under the send.
+    using _hold = holdRoomForSend(opts.chatId);
+    const attachmentAssetIds = await uploadStaged(attachments);
     // Whether this send's own message landed: after that, a failure is the reply's, and the message is in the room.
     let landed = false;
     const unsubscribe = subscribeUserMessageCommitted(opts.chatId, () => {
@@ -181,8 +195,38 @@ export function useSendMessage(opts: UseSendMessageOptions): UseSendMessageResul
       .finally(() => setIsPending(false));
   };
 
+  const runCommit = async (trimmed: string, attachments: readonly File[]): Promise<void> => {
+    using _hold = holdRoomForSend(opts.chatId);
+    const attachmentAssetIds = await uploadStaged(attachments);
+    await commitMutation.mutateAsync({
+      chatId: opts.chatId,
+      content: trimmed,
+      timeZone: viewerTimeZone(),
+      ...(attachmentAssetIds.length > 0 ? { attachmentAssetIds } : {}),
+    });
+    opts.onDraftCommitted?.();
+  };
+
+  const commit = (content: string, attachments: readonly File[]): void => {
+    const trimmed = content.trim();
+    if (trimmed.length === 0 && attachments.length === 0) {
+      return;
+    }
+    setIsPending(true);
+    setRefusedAttachment(null);
+    // The upload's notice and the mutation's own `errorToast` have stated a failure; any other fault rejects.
+    runCommit(trimmed, attachments)
+      .catch((error: unknown) => {
+        if (!isUploadFailure(error)) {
+          rethrowUnlessTrpcFailure(error);
+        }
+      })
+      .finally(() => setIsPending(false));
+  };
+
   return {
     send,
+    commit,
     isPending,
     refusedAttachment,
   };

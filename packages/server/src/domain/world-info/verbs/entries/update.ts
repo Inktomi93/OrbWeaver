@@ -96,7 +96,7 @@ export function createUpdateEntry(ctx: WorldInfoContext): WorldInfoService["upda
       }
     }
 
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId: updated.worldBookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
     // The ROOM plane (entity→room bridge §3.6) — UNCONDITIONAL, unlike the scope fan above: a
     // content/priority/ignoreBudget edit moves what the next turn assembles even when nothing about the
     // entry's SCOPE moved, and that is precisely the case the scope fan deliberately stays silent for.

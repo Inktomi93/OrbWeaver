@@ -27,7 +27,7 @@ export function createDetachFromChat(ctx: RegexContext): RegexService["detachFro
     const result = await ctx.db.delete(chatRegexScripts).where(and(eq(chatRegexScripts.chatId, chatId), eq(chatRegexScripts.regexScriptId, scriptId)));
     if (result.rowsAffected > 0) {
       await ctx.audit({ actorUserId, action: "regex.detachFromChat", entityType: "regex_script", entityId: scriptId, metadata: { chatId } }, at);
-      ctx.emitUserEvent(actorUserId, { type: "regexChanged", scriptId });
+      ctx.emitUserEvent(actorUserId, { type: "regexChanged" });
       // The room plane (see attach-to-chat). Inside the removed-row guard: a no-op detach moved
       // nothing, so it announces nothing. It is also the ONLY plane that reaches a detached PRIOR host's
       // script: `regexChanged` is per-USER and fires to the actor, who may not be the row's owner.

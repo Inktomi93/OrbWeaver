@@ -30,6 +30,6 @@ export function createMarkRevokedByUser(ctx: CredentialContext): CredentialsServ
       now,
     );
     securityEvent("credential_revoked", { credentialId, reason: REVOKE_REASON_TEXT, path: "user" }, "credentials: marked revoked (user)", ctx.logger);
-    ctx.emitUserEvent(ownerId, { type: "credentialsChanged", credentialId });
+    ctx.emitUserEvent(ownerId, { type: "credentialsChanged" });
   };
 }

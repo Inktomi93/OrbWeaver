@@ -249,12 +249,12 @@ for (const regime of REGIMES) {
       await using root = await createServerHarness(ROOT_OPTIONS);
       const caller = await root.internalCallerFor(root.ownerId);
       for (const mode of ["singular", "bulk"] as const) {
-        await caller.workloads.createSchedule({
+        const { id } = await caller.workloads.createSchedule({
           input: { kind: SINGULAR_AND_BULK_SCHEDULE.kind, params: {} },
           mode,
           cadence: SINGULAR_AND_BULK_SCHEDULE.cadence,
-          enabled: false,
         });
+        await caller.workloads.setScheduleEnabled({ id, enabled: false });
       }
       const before = await caller.workloads.listSchedules({});
       await routeTrpc(
@@ -364,7 +364,10 @@ test.describe("narrow phone at enlarged text", () => {
     const caller = await root.internalCallerFor(root.ownerId);
     const cadences = ["daily", "weekly"] as const;
     for (const cadence of cadences) {
-      await caller.workloads.createSchedule({ input: { kind: SINGULAR_AND_BULK_SCHEDULE.kind, params: {} }, mode: "singular", cadence, enabled: false });
+      await caller.workloads.setScheduleEnabled({
+        id: (await caller.workloads.createSchedule({ input: { kind: SINGULAR_AND_BULK_SCHEDULE.kind, params: {} }, mode: "singular", cadence })).id,
+        enabled: false,
+      });
     }
     await routeTrpc(
       page,

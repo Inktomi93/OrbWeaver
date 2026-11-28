@@ -25,10 +25,8 @@ const handleSchema = brandedId("Handle");
 const automationRuleIdSchema = typeIdSchema(ID_PREFIX.automationRule);
 const pluginIdSchema = typeIdSchema(ID_PREFIX.plugin);
 
-/** The `notifications.list` inbox page CEILING, enforced at the transport trust boundary (the
- *  `CHARACTER_LIST_MAX_LIMIT` precedent) — an over-bound ask is a BAD_REQUEST, never an unbounded inbox
- *  fetch. The same 100 the domain DoS backstop (`verbs/list.ts` `Math.min`, for the stream replay's internal
- *  calls) references, homed HERE so the wire ceiling and the backstop never drift. */
+/** The page ceiling of the durable notification replay the socket's `notifications` room reads (`replaySince`
+ *  clamps to it, and the stream source pages by it), so an internal caller can never pull an unbounded inbox. */
 export const NOTIFICATIONS_LIST_MAX_LIMIT = 100;
 
 /** The `automation-notice` rendered-message cap. A capped string is the argued,
@@ -384,7 +382,6 @@ export type EmitNotification = (event: NotificationEvent) => Promise<void>;
 export const listInboxInputSchema = z
   .strictObject({
     cursor: z.number().optional(),
-    limit: z.int().min(1).max(NOTIFICATIONS_LIST_MAX_LIMIT).optional(),
     state: z.enum(INBOX_STATES).optional(),
     ...pageDirectionShape,
   })

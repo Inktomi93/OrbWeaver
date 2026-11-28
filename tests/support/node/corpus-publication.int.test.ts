@@ -1,6 +1,7 @@
 // @subject tests/support/iso/corpus.ts
 // @subject tests/support/node/corpus-seed.ts
 // Real plugin-host children (plugin stages) and several actors' first-login seeding (notifications) are intrinsic wall time: both carry the slow tag.
+
 import { spawn } from "node:child_process";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { healthResponseSchema } from "@orb/contracts/diagnostics";
@@ -27,6 +28,7 @@ import {
 } from "./corpus-provider.ts";
 import { captureCookieAuth, captureCorpusReads, seedCorpusLibraries } from "./corpus-seed.ts";
 import { freshHeldDb } from "./db.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { expect, test } from "./fixtures.ts";
 import type { ServerTestHarness } from "./server.ts";
@@ -387,8 +389,8 @@ test("native member publication capture excludes host-only content and below-flo
   const belowFloor = await caller.chat.commitMessage({ chatId, content: beforeJoin, timeZone: UTC_TIME_ZONE });
   // D106 is join-inclusive: the row at the captured joinSeq remains visible.
   const boundary = await caller.chat.commitMessage({ chatId, content: atJoin, timeZone: UTC_TIME_ZONE });
-  const invite = await root.services.chat.createInvite({ principal, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: await root.principalFor(member.id), inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: await root.principalFor(member.id), inviteId: invite.inviteId });
   await root.services.chat.setMemberHistoryVisibility({ principal, chatId, userId: member.id, visibility: "from-join" });
   const visible = await caller.chat.commitMessage({ chatId, content: `A public member scene. <lie truth="${hidden}"/>`, timeZone: UTC_TIME_ZONE });
   const host = await caller.chat.listMessages({ chatId });

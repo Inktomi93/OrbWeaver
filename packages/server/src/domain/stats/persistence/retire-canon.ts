@@ -58,7 +58,7 @@ interface OwnerRetirement {
   readonly kept: readonly RetiredSpend[];
   readonly rooms: readonly { readonly id: ChatId; readonly createdAt: number; readonly forked: boolean }[];
   // Each owned character's seats in the leaving rooms, and whether each room is a fork.
-  readonly seats: ReadonlyMap<CharacterId, readonly { readonly chatId: ChatId; readonly forked: boolean }[]>;
+  readonly seats: ReadonlyMap<CharacterId, readonly { readonly forked: boolean }[]>;
   // Owned characters with canon or a seat in the leaving rooms: their character rows lose that contribution.
   readonly characters: readonly CharacterId[];
 }
@@ -97,7 +97,7 @@ async function foldOwnerRetirement(db: Db, ownerId: UserId, rooms: readonly Chat
     FROM chat_participants cp JOIN chats ch ON ch.id = cp.chat_id JOIN characters c ON c.id = cp.character_id
     WHERE cp.chat_id IN (${list}) AND ${retainedCharacterSeatPredicate(sql`${ownerId}`)} ORDER BY cp.character_id, cp.chat_id`);
   const seats = Map.groupBy(
-    seatRows.map((row) => ({ ...row, forked: row.forked === 1 })),
+    seatRows.map((row) => ({ cid: row.cid, forked: row.forked === 1 })),
     (row) => row.cid,
   );
   const authored = [...accums.charMap.keys()].map((id) => CHARACTER_ID.parse(id));

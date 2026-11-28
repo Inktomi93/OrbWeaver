@@ -3,7 +3,7 @@
 import { rpgJournal } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness, seedCorpusActors } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite, seedCorpusActors } from "@orb/testkit/node/composed";
 import { seedMessageRows } from "@orb/testkit/node/rows";
 import { eq } from "drizzle-orm";
 
@@ -18,8 +18,8 @@ test("journal readers retain inclusive member floors, unfiltered host reads and 
   await root.services.rpg.createGame({ principal: host, chatId, mode: "lite" });
   const preJoin = await seedMessageRows(root, { principal: host, chatId, content: "Before the member arrives." });
   const boundary = await seedMessageRows(root, { principal: host, chatId, content: "The member is invited." });
-  const invitation = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const postJoin = await seedMessageRows(root, { principal: host, chatId, content: "The member has arrived." });
 
   for (const [message, content] of [

@@ -147,7 +147,7 @@ export async function policyRoom(
   });
   const { chat } = await root.services.chat.startChat({ principal: host, characterIds: [character.id], opening: "none" });
   const invite = await seedChatInvite(root, { principal: host, chatId: chat.id, input: { invitedHandle: member.handle } });
-  await seedInvitedChatParticipant(root, { principal: member, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(root, { principal: member, inviteId: invite.inviteId });
   await root.services.chat.commitMessage({ principal: host, chatId: chat.id, content: "The traveller stands beside the loom." });
   await root.services.settings.updateUserSettingsSection({
     principal: member,

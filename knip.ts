@@ -60,7 +60,10 @@ export const config = {
       // `@rolldown/plugin-babel`'s and `babel-plugin-react-compiler`'s types import `@babel/core`, the latter's also
       // import `@babel/traverse`, and the patched `@electric-sql/pglite` types import `emscripten/modular.js`
       // (patches/@electric-sql__pglite@0.2.12.patch).
+      // `claude-code` is the module Claude Code provides to a mod and its `claude plugin test` files at load, never an
+      // npm package (.claude/marketplace/plugins/orb-board/tests/board.test.ts).
       ignoreDependencies: [
+        "claude-code",
         "pino-pretty",
         "@anthropic-ai/sdk",
         "typeid-js",

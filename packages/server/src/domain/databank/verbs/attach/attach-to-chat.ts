@@ -32,6 +32,6 @@ export function createAttachToChat(ctx: DatabankContext): DatabankService["attac
     // room fan — widening the per-person member to the room is the exact leak `membership-fan-guard` bans,
     // and it was never the fix. This verb holds the `chatId`, so its reach is that one room; no lookup.
     ctx.emitRoomDatabankChanged(chatId);
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
   };
 }
