@@ -60,7 +60,14 @@ import { createBackgroundWork } from "#infra/tasks";
 import { createScopedTimers } from "#infra/timers";
 import { createAdmission } from "./admission.ts";
 import type { BridgeAuthority } from "./bridge-rpc.ts";
-import { authorizeBridgeCall, authorizeSyncCall, dispatchBridgeCall, dispatchSyncCall, MalformedBridgeArgumentsError } from "./bridge-rpc.ts";
+import {
+  authorizeBridgeCall,
+  authorizeSyncCall,
+  dispatchBridgeCall,
+  dispatchSyncCall,
+  MalformedBridgeArgumentsError,
+  StaleBridgeDepthError,
+} from "./bridge-rpc.ts";
 import {
   PLUGIN_AUTHORITY_TAIL_CALLS_MAX,
   PLUGIN_AUTHORITY_TAIL_MS,
@@ -87,7 +94,7 @@ import type {
   PluginInvokePhase,
   ProcessPluginHost,
 } from "./contract/port.ts";
-import type { BrokerParentMessage, ParentBrokerMessage, RpcError, RpcResult } from "./contract/process-protocol.ts";
+import type { BrokerParentMessage, ParentBrokerMessage, PluginBridgeOperation, RpcError, RpcResult } from "./contract/process-protocol.ts";
 import { createPluginNetEgress } from "./net-egress.ts";
 import { PluginIpcSender, PluginIpcShares, parsePluginIpcMessage } from "./process-channel.ts";
 import { pluginWatchdogExecArgv } from "./process-permission.ts";
@@ -113,6 +120,7 @@ import { WarmRuntimePool } from "./warm-runtime-pool.ts";
 const CONNECT_TIMEOUT_MS = 10_000;
 // How a halt record names a runtime that ran a snippet, which has no plugin slug.
 const SNIPPET_RUNNER = "a snippet";
+const PLUGIN_FORGED_DEPTH_LINE = "plugin host: a bridge call carried a forged cascade depth";
 
 /** One broker loss inside the window (D347): when, on the host's monotonic clock, and each owner's plugins whose runtimes
  *  the lost broker held. */
@@ -392,6 +400,13 @@ function writeServerLog(binding: Binding, chars: number, write: (log: Logger) =>
     window.chars += chars;
   }
   write(getLog(binding.seams.log));
+}
+
+// A guest can provoke every other authorization refusal itself, so only a forged depth, which needs a forged frame,
+// reaches the operator. The line names the host's own slug and the closed operation, never a value the frame carried,
+// and draws on the plugin's fault share, so a Worker forging in a loop cannot flood the log.
+function reportForgedDepth(binding: Binding, operation: PluginBridgeOperation): void {
+  writeServerLog(binding, 0, (log) => log.warn({ plugin: binding.label ?? SNIPPET_RUNNER, operation }, PLUGIN_FORGED_DEPTH_LINE), "fault");
 }
 
 function closeServerLogWindow(binding: Binding, window: ServerLogWindow): void {
@@ -1161,6 +1176,9 @@ class BrokerClient {
       try {
         authorizeBridgeCall(authority, message.operation, message.args);
       } catch (error) {
+        if (error instanceof StaleBridgeDepthError) {
+          reportForgedDepth(binding, message.operation);
+        }
         this.sendBridgeResult(message.runtimeId, message.id, { ok: false, error: rpcError(error) });
         return;
       }

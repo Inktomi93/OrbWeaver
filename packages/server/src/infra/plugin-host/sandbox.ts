@@ -543,7 +543,7 @@ export class Sandbox implements Disposable {
 
   /** End an invocation its caller stopped waiting for, by the same three steps as {@link Sandbox.endInvocation}, so the
    *  guest is left exactly as the wall leaves it and the next invocation on this context finds nothing of this one's
-   *  scope. It carries no ended mark: the guest did not run past a bound, and its caller judges the cancel. */
+   *  scope. It carries no ended mark: the guest did not run past a bound, so it is no strike (D347). */
   private cancelInvocation(handle: QuickJSHandle): EvalOutcome {
     return {
       ok: false,

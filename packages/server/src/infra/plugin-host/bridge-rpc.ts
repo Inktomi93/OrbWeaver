@@ -305,6 +305,10 @@ export function createRemoteNetEgress(call: AsyncCall): PluginNetEgress {
 /** The bridge's refusal of arguments the membrane would never build. A guest reads it under the name `TypeError`. */
 export class MalformedBridgeArgumentsError extends TypeError {}
 
+/** A depth the membrane stamps that does not match the command's authority. No guest can choose a depth, so only a
+ *  forged frame carries one, and the app writes a server line for it; the guest still reads it as `TypeError`. */
+export class StaleBridgeDepthError extends MalformedBridgeArgumentsError {}
+
 function invalid(operation: string): never {
   throw new MalformedBridgeArgumentsError(`plugin broker: malformed arguments for ${operation}`);
 }
@@ -426,7 +430,7 @@ function carriesChildDepth(operation: PluginBridgeOperation): operation is Child
 function authorizeChildDepth(authority: BridgeAuthority, operation: ChildDepthOperation, args: readonly unknown[]): void {
   exact(args, CHILD_DEPTH_ARITY[operation], operation);
   if (numberAt(args, ARG_SECOND, operation) !== authority.automationDepth + 1) {
-    throw new MalformedBridgeArgumentsError(`plugin broker: ${operation} carried a stale automation depth`);
+    throw new StaleBridgeDepthError(`plugin broker: ${operation} carried a stale automation depth`);
   }
 }
 
@@ -434,10 +438,10 @@ function authorizeChildDepth(authority: BridgeAuthority, operation: ChildDepthOp
 function authorizeEmit(authority: BridgeAuthority, operation: PluginBridgeOperation, args: readonly unknown[]): void {
   exact(args, EMIT_ARGUMENTS, operation);
   if (numberAt(args, ARG_THIRD, operation) !== authority.cascadeDepth + 1) {
-    throw new Error("plugin broker: pubsub.emit carried a stale delivery depth");
+    throw new StaleBridgeDepthError("plugin broker: pubsub.emit carried a stale delivery depth");
   }
   if (numberAt(args, EMIT_AUTOMATION_DEPTH, operation) !== authority.automationDepth) {
-    throw new MalformedBridgeArgumentsError("plugin broker: pubsub.emit carried a stale automation depth");
+    throw new StaleBridgeDepthError("plugin broker: pubsub.emit carried a stale automation depth");
   }
 }
 
@@ -450,7 +454,7 @@ function authorizeSuggestion(authority: BridgeAuthority, chat: InvocationChat | 
   }
   // Every act kind carries its frozen child depth; the schema refuses an act without one.
   if (parsedAt(suggestedActSchema, args, ARG_SECOND, "suggest").automationDepth !== authority.automationDepth + 1) {
-    throw new MalformedBridgeArgumentsError("plugin broker: suggestion carried a stale automation depth");
+    throw new StaleBridgeDepthError("plugin broker: suggestion carried a stale automation depth");
   }
 }
 

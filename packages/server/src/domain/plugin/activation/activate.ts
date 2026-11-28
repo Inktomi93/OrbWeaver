@@ -11,7 +11,6 @@
 // a view of it; publishing the view first meant a rejected write left a live instance with live registrations
 // behind a row that said `disabled`, and the owner's retry then built a SECOND instance next to it.
 
-import { DEADLINE_ABORT_REASON } from "@orb/contracts/chat";
 import type { ProviderDef } from "@orb/contracts/inference";
 import type { PluginInstance } from "@orb/contracts/plugin";
 import { errorMessage } from "@orb/kit/error-message";
@@ -266,9 +265,9 @@ export function createActivate(
           await crashPolicy.recordCleanRun(input.pluginId);
           return result;
         } catch (err) {
-          // A call its caller gave up on at a deadline still counts. One its caller stopped for any other reason, a
-          // stopped turn or a closed request, is not the plugin's fault, so it is no strike.
-          if (isHostAdmissionRefusal(err) || (signal.aborted && signal.reason !== DEADLINE_ABORT_REASON)) {
+          // A call its caller gave up on is no strike, at a deadline or otherwise, running or still queued: the host
+          // ends it at the cancel, which already caps what it costs (D347). A hang no caller cancels meets its wall.
+          if (isHostAdmissionRefusal(err) || signal.aborted) {
             throw err;
           }
           await crashPolicy.recordCrash({ pluginId: input.pluginId, recipientUserId: input.caller.userId, error: errorMessage(err) });

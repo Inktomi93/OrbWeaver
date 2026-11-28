@@ -1,11 +1,14 @@
 // The app parses a broker's bridge arguments with their owning schemas, because a shape the membrane or a forged
 // frame lets through would otherwise reach a domain write. A malformed variable op is the sharp case: the stored
 // delta log degrades to empty on read, so one bad op would erase the room's earlier variables at the next write. A child
-// write's depth is one such argument: a frame that rewrites it to the cascade root is refused like a malformed one.
+// write's depth is one such argument: a frame that rewrites it is refused like a malformed one, and because no guest
+// can choose a depth, the app also writes one budgeted operator line naming the plugin and the operation.
 // @subject packages/server/src/infra/plugin-host/bridge-rpc.ts
+// @subject packages/server/src/infra/plugin-host/process-runtime.ts
 
 import { QUICK_REPLY_LABEL_MAX, QUICK_REPLY_MAX_CHOICES, QUICK_REPLY_SEND_MAX } from "@orb/contracts/automation";
 import { PluginSuggestedError } from "@orb/contracts/plugin";
+import type { LogLevel } from "@orb/contracts/settings";
 import type { JsonValue } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, GuestRun } from "@orb/testkit/node/composed";
@@ -19,6 +22,7 @@ import {
   guestRunner,
   installGuest,
 } from "@orb/testkit/node/composed";
+import { PLUGIN_SERVER_LOG_FAULT_LINES } from "#server/infra/plugin-host/budgets.ts";
 import { bridgeRequest, createPluginProcessEdge, frameField, hasOperation, NATIVE_TIMEOUT_MS } from "./process-runtime.fixtures.ts";
 
 const GUEST_OPS = {
@@ -31,6 +35,9 @@ const GUEST_OPS = {
   ingest: "(h, room, a) => h.databank.ingest(a.doc)",
   // A V2 card's field names are its spec's snake_case, so the guest writes the card.
   card: "(h, room, a) => h.character.ingest({ spec: 'chara_card_v2', spec_version: '2.0', data: { name: a.name, description: 'Knows the shoals.', personality: '', scenario: '', first_mes: '', mes_example: '' } })",
+  asset: "(h, room, a) => h.character.ingestAsset(a.assetId)",
+  fetched: "(h, room, a) => h.net.fetchAsset(a.url)",
+  emit: "(h, room, a) => h.pubsub.emit(a.name, {})",
   // The value is built inside the guest so the realm, not the test's command args, holds the large string.
   repeatedValue: "(h, room, a) => h.chat.applyVariableOps(room, [{ op: 'set', key: a.key, value: 'x'.repeat(a.size) }])",
 } as const;
@@ -43,6 +50,17 @@ const VALID_DOCUMENT = { name: "Harbor ledger", text: "The harbor ledger lists e
 // A guest call from a command a person ran sits at the cascade root, so each child write it causes carries depth 1;
 // a frame that claims the root instead would let the write's own events re-fire a rule at full budget.
 const ROOT_DEPTH = 0;
+// An emit carries its command's own depth, the root here, so a forged emit claims one deeper.
+const DEEPER_DEPTH = 1;
+const SLUG = { host: "parsed-host", member: "parsed-member" } as const;
+// The forged-depth line is written at warn, which the root keeps only at that level or below.
+const FORGERY_LOG_LEVEL = "warn" satisfies LogLevel;
+// Forgeries past the plugin's fault share, every one of which must be refused without a line.
+const FLOOD_PAST_SHARE = 4;
+const ERR_FIELD = `"err":`;
+// The manifest's one host, which the asset fetch's URL is not, so the unforged fetch is blocked before any request.
+const DECLARED_HOST = "assets.example.org";
+const UNDECLARED_ASSET_URL = "https://example.com/lantern.png";
 const MEBIBYTE = 1_048_576;
 // Past a third of the realm's memory limit, so the realm cannot serialize the argument for the host.
 const UNSERIALIZABLE_VALUE_CHARS = 11 * MEBIBYTE;
@@ -63,7 +81,11 @@ async function withRoom(body: (room: Room) => Promise<void>): Promise<void> {
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
   });
-  await using h = await createChatRoot({ providerFetch: provider.execute, memoryEnabled: false, server: { pluginSpawn: edge.spawn } });
+  await using h = await createChatRoot({
+    providerFetch: provider.execute,
+    memoryEnabled: false,
+    server: { pluginSpawn: edge.spawn, logLevel: FORGERY_LOG_LEVEL },
+  });
   const memberPrincipal = await h.root.principalFor((await h.root.actor()).id);
   const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: memberPrincipal.handle } });
   await h.root.services.chat.acceptInvite({ principal: memberPrincipal, inviteId: invitation.invite.id });
@@ -75,9 +97,11 @@ async function withRoom(body: (room: Room) => Promise<void>): Promise<void> {
     "turn.trigger",
     "databank.ingest",
     "character.ingest",
+    "net.fetch_asset",
+    "plugin_events",
   ] as const;
-  const hostPlugin = await installGuest(h.root, h.owner, { slug: "parsed-host", capabilities }, GUEST_OPS);
-  const memberPlugin = await installGuest(h.root, memberPrincipal, { slug: "parsed-member", capabilities }, GUEST_OPS);
+  const hostPlugin = await installGuest(h.root, h.owner, { slug: SLUG.host, capabilities, netHosts: [DECLARED_HOST] }, GUEST_OPS);
+  const memberPlugin = await installGuest(h.root, memberPrincipal, { slug: SLUG.member, capabilities, netHosts: [DECLARED_HOST] }, GUEST_OPS);
   await body({
     h,
     edge,
@@ -95,6 +119,8 @@ interface ForgedCall {
   readonly position: number;
   readonly forged: JsonValue;
   readonly admitted: (outcome: Awaited<ReturnType<GuestRun>>) => void;
+  /** The forged value is a depth only the membrane stamps, so the app also writes the forgery's server line. */
+  readonly forgesDepth?: true;
 }
 
 const FORGED_CALLS: readonly ForgedCall[] = [
@@ -147,6 +173,7 @@ const FORGED_CALLS: readonly ForgedCall[] = [
     position: 1,
     forged: ROOT_DEPTH,
     admitted: (outcome) => expect(outcome).toEqual({ ok: true, value: null }),
+    forgesDepth: true,
   },
   {
     name: "a databank document whose name is not text",
@@ -177,6 +204,7 @@ const FORGED_CALLS: readonly ForgedCall[] = [
     position: 1,
     forged: ROOT_DEPTH,
     admitted: (outcome) => expect(outcome).not.toEqual(REFUSED),
+    forgesDepth: true,
   },
   {
     name: "a picture ask whose frozen child depth claims the cascade root",
@@ -187,6 +215,7 @@ const FORGED_CALLS: readonly ForgedCall[] = [
     position: 1,
     forged: { kind: "generatePicture", automationDepth: ROOT_DEPTH, args: VALID_PICTURE },
     admitted: (outcome) => expect(outcome).toEqual(ASKED),
+    forgesDepth: true,
   },
   {
     name: "a card ingest whose child depth claims the cascade root",
@@ -197,6 +226,42 @@ const FORGED_CALLS: readonly ForgedCall[] = [
     position: 1,
     forged: ROOT_DEPTH,
     admitted: (outcome) => expect(outcome).toMatchObject({ ok: true }),
+    forgesDepth: true,
+  },
+  {
+    // The installer owns no such asset, so the unforged call is the domain's own named refusal.
+    name: "an asset ingest whose child depth claims the cascade root",
+    guest: "host",
+    operation: "character.ingestAsset",
+    guestOp: "asset",
+    args: { assetId: "no-such-asset" },
+    position: 1,
+    forged: ROOT_DEPTH,
+    admitted: (outcome) => expect(outcome).not.toEqual(REFUSED),
+    forgesDepth: true,
+  },
+  {
+    // The URL's host is not the manifest's, so the unforged fetch is the egress block's own named refusal.
+    name: "an asset fetch whose child depth claims the cascade root",
+    guest: "host",
+    operation: "net.fetchAsset",
+    guestOp: "fetched",
+    args: { url: UNDECLARED_ASSET_URL },
+    position: 1,
+    forged: ROOT_DEPTH,
+    admitted: (outcome) => expect(outcome).not.toEqual(REFUSED),
+    forgesDepth: true,
+  },
+  {
+    name: "an emit whose automation depth is not its command's own",
+    guest: "host",
+    operation: "pubsub.emit",
+    guestOp: "emit",
+    args: { name: "omen" },
+    position: 3,
+    forged: DEEPER_DEPTH,
+    admitted: (outcome) => expect(outcome).toMatchObject({ ok: true }),
+    forgesDepth: true,
   },
   {
     name: "a picture ask outside the action schema",
@@ -226,17 +291,55 @@ test.for(FORGED_CALLS)("the app refuses a broker frame carrying $name", { tags: 
     // The unforged call proves the same guest and frame reach the boundary and pass it.
     call.admitted(await run(call.guestOp, call.args));
 
-    using delivery = room.edge.holdNext((value) => hasOperation(value, call.operation));
-    const running = run(call.guestOp, call.args);
-    const captured = await delivery.reached;
-    const args = frameField(captured, "args");
-    if (!Array.isArray(args)) {
-      throw new Error("the captured bridge frame carries no argument list");
+    expect(await forge(room, call)).toEqual(REFUSED);
+    // Only a depth, which no guest chooses, is worth an operator's line. It names the plugin and the operation, never a
+    // value the frame carried.
+    await expect.poll(() => forgeryLines(room.h, SLUG[call.guest], call.operation)).toHaveLength(call.forgesDepth === true ? 1 : 0);
+    for (const line of forgeryLines(room.h, SLUG[call.guest], call.operation)) {
+      expect(JSON.parse(line)).not.toHaveProperty("args");
+      for (const value of Object.values(call.args).filter((arg) => typeof arg === "string")) {
+        expect(line).not.toContain(value);
+      }
     }
-    delivery.release(bridgeRequest(captured, call.operation, args.with(call.position, call.forged)));
-    expect(await running).toEqual(REFUSED);
   });
 });
+
+test("a broker forging depths in a loop writes its forgery lines only up to its plugin's fault share", {
+  tags: ["slow"],
+  timeout: NATIVE_TIMEOUT_MS,
+}, async () => {
+  const [ingest] = FORGED_CALLS.filter((call) => call.operation === "character.ingest" && call.forgesDepth === true);
+  if (ingest === undefined) {
+    throw new Error("the case table holds no forged ingest depth");
+  }
+  await withRoom(async (room) => {
+    for (let forged = 0; forged < PLUGIN_SERVER_LOG_FAULT_LINES + FLOOD_PAST_SHARE; forged += 1) {
+      expect(await forge(room, ingest)).toEqual(REFUSED);
+    }
+    await expect.poll(() => forgeryLines(room.h, SLUG.host, ingest.operation)).toHaveLength(PLUGIN_SERVER_LOG_FAULT_LINES);
+  });
+});
+
+// Run the call with its captured frame's argument at `position` replaced by the forged value.
+async function forge(room: Room, call: ForgedCall): Promise<Awaited<ReturnType<GuestRun>>> {
+  using delivery = room.edge.holdNext((value) => hasOperation(value, call.operation));
+  const running = room[call.guest](call.guestOp, call.args);
+  const captured = await delivery.reached;
+  const args = frameField(captured, "args");
+  if (!Array.isArray(args)) {
+    throw new Error("the captured bridge frame carries no argument list");
+  }
+  delivery.release(bridgeRequest(captured, call.operation, args.with(call.position, call.forged)));
+  return await running;
+}
+
+// The server lines that name this plugin and this bridge operation and carry no error: a failed dispatch's line always
+// carries its error, and a refused frame is never dispatched, so what is left is the forgery's own line.
+function forgeryLines(h: ChatRoot, slug: string, operation: string): readonly string[] {
+  return h.root.observability
+    .logLines()
+    .filter((line) => line.includes(`"plugin":"${slug}"`) && line.includes(`"operation":"${operation}"`) && !line.includes(ERR_FIELD));
+}
 
 test("a guest's malformed variable op is refused and the room keeps its earlier variables", { tags: ["slow"], timeout: NATIVE_TIMEOUT_MS }, async () => {
   await withRoom(async ({ host }) => {

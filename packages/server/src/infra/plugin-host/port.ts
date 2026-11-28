@@ -66,7 +66,7 @@ function invocationEnded(message: string): Error {
 }
 
 // The failure an invocation its caller gave up on throws, whether the sandbox ended it or it never reached the guest.
-// It carries no ended mark: the guest did not run away, and the domain judges a cancel by its caller's reason.
+// It carries no ended mark: the guest did not run past a bound, so the crash policy never strikes it (D347).
 function invocationCancelled(): Error {
   return new Error("plugin host: invocation cancelled — its caller stopped waiting");
 }

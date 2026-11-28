@@ -65,7 +65,7 @@ const LIBRARY_EDITS: Record<DomainTriggerType, LibraryEdit> = {
   },
 };
 
-test.for(DOMAIN_TRIGGER_TYPES)("a chat-scoped %s rule acts only on its author's own edits, before and after a handoff", async (type) => {
+test.for(DOMAIN_TRIGGER_TYPES)("a chat-scoped %s rule acts only on its author's own edits, before and after a handoff", { tags: ["slow"] }, async (type) => {
   await using root = await createAuthModeRoot("local");
   await root.services.settings.updateAppSettings({ principal: await root.principalFor(root.ownerId), partial: { localMultiUser: true } });
   const author = (await signIn(root, await mintMember(root))).principal;
