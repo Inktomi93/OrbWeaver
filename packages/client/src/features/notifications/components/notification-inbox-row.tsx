@@ -19,6 +19,7 @@ import { notifyNewRoomPersona, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, rethrowUnlessTrpcFailure, timeLib } from "#lib";
 import { useDismissNotification } from "../hooks/use-inbox.ts";
 import { useAcceptInvite, useDeclineInvite } from "../hooks/use-invite-actions.ts";
+import { noticeRoomOf } from "../lib/notice-room.ts";
 import {
   ACCEPT_HANDOFF_NAME,
   acceptInvitationName,
@@ -27,6 +28,7 @@ import {
   declineInvitationName,
   dismissRowName,
   KICKED_ROW_COPY,
+  openChatName,
   openPluginsName,
   REVIEW_PLUGIN_CONSENT_NAME,
 } from "../lib/notifications-copy.ts";
@@ -84,6 +86,28 @@ export function DismissedInboxRow({ item, ref }: { readonly item: InboxItem; rea
         {`${timeLib.formatRelative(item.createdAt)} · dismissed ${timeLib.formatRelative(item.dismissedAt ?? item.createdAt)}`}
       </Text>
     </Stack>
+  );
+}
+
+/** The door to the room a notice is about; nothing when the notice has no room to open. */
+function OpenChatButton({
+  room,
+  copy,
+  disabled,
+  onOpen,
+}: {
+  readonly room: ChatId | null;
+  readonly copy: string;
+  readonly disabled: boolean;
+  readonly onOpen: (chatId: ChatId) => void;
+}): ReactElement | null {
+  if (room === null) {
+    return null;
+  }
+  return (
+    <Button aria-label={openChatName(copy)} type="button" disabled={disabled} variant="outline" size="sm" onClick={(): void => onOpen(room)}>
+      Open chat
+    </Button>
   );
 }
 
@@ -262,6 +286,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
             Review
           </Button>
         ) : null}
+        <OpenChatButton copy={rowCopy(item.payload, disabledPluginName)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
         {disabledPluginName === undefined ? null : (
           <Button
             aria-label={openPluginsName(disabledPluginName)}

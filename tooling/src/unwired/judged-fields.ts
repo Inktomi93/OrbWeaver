@@ -54,6 +54,9 @@ export const JUDGED_FIELDS: readonly JudgedEntry[] = [
   { key: "packages/contracts/src/debug/index.ts:inspectedParticipantSchema.kind", item: 3744, tie: "home" },
   { key: "packages/contracts/src/debug/index.ts:inspectedParticipantSchema.role", item: 3744, tie: "home" },
   { key: "packages/contracts/src/debug/index.ts:inspectedParticipantSchema.userId", item: 3744, tie: "home" },
+  { key: "packages/contracts/src/inference/cache-policy.ts:prefixCacheSchemas.format", item: 4180, tie: "home" },
+  { key: "packages/contracts/src/inference/cache-policy.ts:prefixCacheSchemas.format#2", item: 4180, tie: "home" },
+  { key: "packages/contracts/src/inference/cache-policy.ts:prefixCacheSchemas.format#3", item: 4180, tie: "home" },
   { key: "packages/contracts/src/inference/capability/generation.ts:generationCapabilitySchema.output.structuredLimits.maxDepth", item: 3756, tie: "home" },
   {
     key: "packages/contracts/src/inference/capability/generation.ts:generationCapabilitySchema.output.structuredLimits.maxEnumValues",
@@ -76,6 +79,7 @@ export const JUDGED_FIELDS: readonly JudgedEntry[] = [
     item: 3756,
     tie: "home",
   },
+  { key: "packages/contracts/src/inference/capability/generation.ts:generationCapabilitySchema.tools.parallel", item: 4180, tie: "member" },
   { key: "packages/contracts/src/inference/capability/override.ts:capabilityEvidenceSchema.cite", item: 3775, tie: "member" },
   { key: "packages/contracts/src/inference/capability/override.ts:capabilityEvidenceSchema.tier", item: 3775, tie: "member" },
   { key: "packages/contracts/src/inference/catalog.ts:modelCatalogEntrySchema.cacheReadPrice", item: 3772, tie: "member" },
