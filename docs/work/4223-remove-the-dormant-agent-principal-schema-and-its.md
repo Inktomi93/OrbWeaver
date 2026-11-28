@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: blocked
 updated: 2026-11-28
 priority: P2
 challenge: A
 area: identity
+blocked: owner
 plan: unwired-code
 ---
 
