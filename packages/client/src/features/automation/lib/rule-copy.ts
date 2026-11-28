@@ -157,9 +157,6 @@ export function triggerGroups(
   );
 }
 
-/** The trigger group labels the picker shows over the events a rule can use, in display order. */
-export const TRIGGER_GROUP_NAMES: readonly string[] = TRIGGER_GROUPS.map((group) => TRIGGER_GROUP_LABELS[group]);
-
 /** The group that holds a stored event this rule can no longer use, so it never sits among the usable ones. */
 export const TRIGGER_UNAVAILABLE_GROUP = "Not available here";
 
