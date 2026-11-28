@@ -1,10 +1,13 @@
 // D298: a room preview's subject is a seat of that room. The wire's `subjectCharacterId` reaches the host's card and
-// Utility spend only for a present member naming a seated character; anyone else reads not-found before any spend.
+// Utility spend only for a present member naming a seated character; anyone else reads not-found before any spend. A
+// caption mode reads the subject's avatar before any extraction, so there the room check is the only gate before the card.
 // @subject packages/server/src/transport/trpc/routers/imagery.ts
 // @subject packages/server/src/domain/chat/verbs/imagery-room-access.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { MULTIMODAL_MODES } from "@orb/contracts/imagery";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -14,6 +17,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  makeAssetBytes,
   seedCorpusActors,
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -46,9 +50,17 @@ test("a preview subject funds the host's extraction only for a present member na
   const hostCaller = await root.internalCallerFor(host.userId);
   const memberCaller = await root.internalCallerFor(member.userId);
   const outsiderCaller = await root.internalCallerFor(outsider.userId);
-  const character = (caller: typeof hostCaller, handle: string): ReturnType<typeof hostCaller.character.create> =>
-    caller.character.create({ input: createCharacterSchema.parse({ handle, name: handle, description: `${handle} description.` }) });
-  const seated = await character(hostCaller, "seated-subject");
+  const character = (caller: typeof hostCaller, handle: string, avatarAssetId?: string): ReturnType<typeof hostCaller.character.create> =>
+    caller.character.create({ input: createCharacterSchema.parse({ handle, name: handle, description: `${handle} description.`, avatarAssetId }) });
+  // An avatar keeps a caption mode on its caption path; without one it falls back to extraction and its later gate.
+  const avatar = await root.services.assets.store({
+    principal: host,
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+    kind: "avatar",
+    mime: "image/png",
+    enforceMagic: true,
+  });
+  const seated = await character(hostCaller, "seated-subject", avatar.assetId);
   const unseated = await character(hostCaller, "unseated-subject");
   const memberOwned = await character(memberCaller, "member-owned-subject");
   const { chat } = await hostCaller.chat.startChat({ characterIds: [seated.id], opening: "none" });
@@ -57,17 +69,36 @@ test("a preview subject funds the host's extraction only for a present member na
   await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
   await root.settleBackground();
 
+  // The extraction path reads the subject through `getCard`; the caption path reads it through `get`, then its avatar bytes.
   const getCard = vi.spyOn(root.services.character, "getCard");
-  const preview = (caller: typeof hostCaller, subjectCharacterId: typeof seated.id): ReturnType<typeof hostCaller.imagery.extractPrompt> =>
-    caller.imagery.extractPrompt({ chatId: chat.id, mode: "character", subjectCharacterId, timeZone: UTC_TIME_ZONE });
+  const getCharacter = vi.spyOn(root.services.character, "get");
+  const readAvatar = vi.spyOn(root.services.assets, "readOwnedAssetBytes");
+  type PreviewMode = Parameters<typeof hostCaller.imagery.extractPrompt>[0]["mode"];
+  const preview = (
+    caller: typeof hostCaller,
+    subjectCharacterId: typeof seated.id,
+    mode: PreviewMode = "character",
+  ): ReturnType<typeof hostCaller.imagery.extractPrompt> =>
+    caller.imagery.extractPrompt({ chatId: chat.id, mode, subjectCharacterId, timeZone: UTC_TIME_ZONE });
 
   await expect(preview(outsiderCaller, seated.id)).rejects.toMatchObject(NOT_FOUND);
+  for (const mode of MULTIMODAL_MODES) {
+    await expect(preview(outsiderCaller, seated.id, mode)).rejects.toMatchObject(NOT_FOUND);
+  }
   await expect(preview(memberCaller, unseated.id)).rejects.toMatchObject(NOT_FOUND);
   await expect(preview(memberCaller, memberOwned.id)).rejects.toMatchObject(NOT_FOUND);
   expect(getCard).not.toHaveBeenCalled();
+  expect(getCharacter).not.toHaveBeenCalled();
+  expect(readAvatar).not.toHaveBeenCalled();
   expect(completions).toEqual([]);
 
   expect(await preview(memberCaller, seated.id)).toMatchObject({ prompt: EXTRACTED, source: "extracted" });
   expect(getCard).toHaveBeenCalledExactlyOnceWith({ principal: host, characterId: seated.id });
   expect(completions).toHaveLength(1);
+
+  // The same seated subject on a caption mode reads the host's card and captions its avatar for an admitted member.
+  expect(await preview(memberCaller, seated.id, "character_multimodal")).toMatchObject({ prompt: EXTRACTED, source: "captioned" });
+  expect(getCharacter).toHaveBeenCalledExactlyOnceWith({ principal: host, characterId: seated.id });
+  expect(readAvatar).toHaveBeenCalledExactlyOnceWith(host, avatar.assetId);
+  expect(completions).toHaveLength(2);
 });
