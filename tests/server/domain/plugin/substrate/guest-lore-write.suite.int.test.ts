@@ -18,6 +18,7 @@ import {
   createCorpusProviderExecution,
   guestRunner,
   installGuest,
+  seedChatInvite,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { bridgeRequest, createPluginProcessEdge, hasOperation } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
@@ -178,8 +179,8 @@ const SUGGESTED = new PluginSuggestedError("worldInfoUpsert").name;
 /** A member's guest, whose lore writes become asks, and the room's stream of raised asks. */
 async function memberAsks(h: ChatRoot, cancellation: AbortController): Promise<{ readonly run: GuestRun; readonly nextAsk: () => Promise<string> }> {
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const pluginId = await installGuest(h.root, member, { slug: "lore-asker", capabilities: ["chat.read", "worldinfo.write"] }, LORE_OPS);
   const events = h.root.app.liveBuses.automation.subscribeAutomation(h.chatId, AbortSignal.any([cancellation.signal, AbortSignal.timeout(ASK_WAIT_MS)]));
   const stream = events[Symbol.asyncIterator]();

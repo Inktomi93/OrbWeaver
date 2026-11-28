@@ -68,9 +68,9 @@ export function createDiscoveryService(input: DbAssemblyInput<DiscoveryContext>)
   };
   return {
     computeDuplicatePairs: (opts) => runComputeDuplicatePairs(ctx.db, dupDeps, opts),
-    duplicateCharacters: (userId, opts) => readDuplicateCharacters(ctx.db, userId, opts),
+    duplicateCharacters: (userId) => readDuplicateCharacters(ctx.db, userId),
     computeChatDuplicatePairs: (opts) => runComputeChatDuplicatePairs(ctx.db, chatDupDeps, opts),
-    duplicateChats: (userId, opts) => readDuplicateChats(ctx.db, userId, opts),
+    duplicateChats: (userId) => readDuplicateChats(ctx.db, userId),
     distillCharacters: createDistill(ctx),
     ...createCountDistillCalls(ctx),
     ...createBrowse(ctx),
@@ -91,7 +91,7 @@ export function createDiscoveryService(input: DbAssemblyInput<DiscoveryContext>)
     ...createInsights(ctx),
     ...createEconomicsInsights(ctx),
     computeCooccurrence: (opts) => runComputeCooccurrence(ctx.db, coocDeps, opts),
-    topKeywords: (userId, opts) => topKeywords(ctx.db, userId, opts),
+    topKeywords: (userId) => topKeywords(ctx.db, userId),
     cooccurringKeywords: (userId, keyword) => cooccurringKeywords(ctx.db, userId, keyword),
     characterKeywords: (userId, characterId, limit) => characterKeywords(ctx.db, userId, characterId, limit),
     ...createComputeHubScores(ctx),

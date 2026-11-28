@@ -43,7 +43,7 @@ export function createRemove(ctx: CharacterContext): CharacterService["remove"] 
         at,
       );
     } finally {
-      ctx.emitUserEvent(ownerId, { type: "charactersChanged", characterId });
+      ctx.emitUserEvent(ownerId, { type: "charactersChanged" });
     }
   };
 }

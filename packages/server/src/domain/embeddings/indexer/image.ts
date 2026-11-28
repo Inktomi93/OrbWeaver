@@ -55,7 +55,6 @@ function imageNoOp(generation: PinnedGeneration): StoreResult {
     model: generation.space,
     generationId: generation.id,
     generationEpoch: generation.epoch,
-    generationVia: generation.via,
   };
 }
 

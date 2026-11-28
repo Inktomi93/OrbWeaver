@@ -1,5 +1,6 @@
 // Chat seeds run the production verbs and return their outcomes; rows-tier twins in `rows/chat.ts` read the rows.
 
+import type { CreateInviteInput, CreateInviteResult, InviteView } from "@orb/contracts/chat";
 import type { PortableEntity, PortableFile } from "@orb/contracts/portability";
 import type {
   chatEvents,
@@ -16,7 +17,7 @@ import type {
   pendingTurns,
   spendLedger,
 } from "@orb/db";
-import type { ChatId, UserId } from "@orb/kit/ids";
+import type { ChatId, ChatInviteId, UserId } from "@orb/kit/ids";
 import type { ChatService } from "@orb/server/domain/chat";
 import type { PortableChat, PortableChatMessage, PortableChatVariant } from "@orb/server/primitives/serde/chat-bundle";
 import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "@orb/server/primitives/serde/chat-bundle";
@@ -159,12 +160,43 @@ export function transcriptMessage(line: TranscriptLine): PortableChatMessage {
   };
 }
 
-/** The real host-gated mint owns CSPRNG token hashing, target resolution, bounds and notification delivery. */
+/** The invite a mint added to the host's list: the mint returns only the link token, so the new row's id is the one the
+ *  host's own `listInvites` gained, read through the production list door. */
+function mintedInviteId(before: readonly InviteView[], after: readonly InviteView[]): ChatInviteId {
+  const known = new Set(before.map(({ id }) => id));
+  const [made, ...extra] = after.filter(({ id }) => !known.has(id));
+  if (made === undefined || extra.length > 0) {
+    throw new Error("a production invite mint must add exactly one invite to the host's list");
+  }
+  return made.id;
+}
+
+/** The real host-gated mint owns CSPRNG token hashing, target resolution, bounds and notification delivery. `inviteId`
+ *  is the new row's id, read back through the host's invite list. */
 export async function seedChatInvite(
   root: ServerProducerRoot,
   params: Parameters<ChatService["createInvite"]>[0],
-): Promise<Awaited<ReturnType<ChatService["createInvite"]>>> {
-  return await root.services.chat.createInvite(params);
+): Promise<Awaited<ReturnType<ChatService["createInvite"]>> & { readonly inviteId: ChatInviteId }> {
+  const { chat } = root.services;
+  const listed = (): Promise<readonly InviteView[]> => chat.listInvites({ principal: params.principal, chatId: params.chatId });
+  const before = await listed();
+  const created = await chat.createInvite(params);
+  return { ...created, inviteId: mintedInviteId(before, await listed()) };
+}
+
+/** The same mint through a tRPC caller, which is how a client reaches it. */
+export async function seedCallerInvite(
+  caller: {
+    readonly invites: {
+      readonly createInvite: (request: { chatId: ChatId; input: CreateInviteInput }) => Promise<CreateInviteResult>;
+      readonly listInvites: (request: { chatId: ChatId }) => Promise<readonly InviteView[]>;
+    };
+  },
+  request: { chatId: ChatId; input: CreateInviteInput },
+): Promise<CreateInviteResult & { readonly inviteId: ChatInviteId }> {
+  const before = await caller.invites.listInvites({ chatId: request.chatId });
+  const created = await caller.invites.createInvite(request);
+  return { ...created, inviteId: mintedInviteId(before, await caller.invites.listInvites({ chatId: request.chatId })) };
 }
 
 /** A real targeted join or recovery: the atomic claim, persona resolution and history-floor write stay production's. */

@@ -160,7 +160,7 @@ export interface ChatRpgGameBirthPlan<Statement> {
 export type PlanGameBirthOp<Statement> = (chatId: ChatId, params: RpgGameTemplate) => ChatRpgGameBirthPlan<Statement>;
 
 /** The GM seat holder's FK-derived kind. Chat branches only on the `agent` arm. */
-type GmSeatHolderKind = { readonly kind: "human" } | { readonly kind: "agent"; readonly enabled: boolean };
+type GmSeatHolderKind = { readonly kind: "human" } | { readonly kind: "agent" };
 
 /** The GM seat holder's kind for the game rooted at this chat, or `null` for a non-game, an AI-narrator seat or a
  *  vanished holder. */

@@ -13,7 +13,7 @@ import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, connectDevice } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, connectDevice, seedChatInvite } from "@orb/testkit/node/composed";
 import { SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
 import { REACTION_ANONYMOUS_REACTOR, REACTION_WHOLE_MESSAGE_TARGET, reactionNote } from "#server/domain/chat/substrate/reaction-note.ts";
 import { coreProse } from "../engine/core-physical.ts";
@@ -194,8 +194,8 @@ const QUEUE_STEP_MS = 1000;
 test("two sends queued while the host is away drain into replies that each answer their own send's stamp", async () => {
   await using h = await turnRpgRoom(replies(4));
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const queue = async (content: string): Promise<void> => {
     h.root.clock.advance(QUEUE_STEP_MS);
     const outcome = await h.root.services.chat.send({ principal: member, chatId: h.chatId, content });
@@ -219,8 +219,8 @@ test("two sends queued while the host is away drain into replies that each answe
 test("a queued send hidden before the drain is told about no roll, not a later send's", async () => {
   await using h = await turnRpgRoom(replies(2));
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   for (const content of ["I walk on.", `I leap. ${STAMP}`]) {
     h.root.clock.advance(QUEUE_STEP_MS);
     await h.root.services.chat.send({ principal: member, chatId: h.chatId, content });

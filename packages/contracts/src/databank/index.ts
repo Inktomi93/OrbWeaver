@@ -10,7 +10,7 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { ChunkParams } from "@orb/kit/chunk";
-import type { CharacterId, ChatId, DocumentId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { Principal } from "#identity";
@@ -398,11 +398,6 @@ export interface ListDocumentsResult {
    *  surfaces print the census. */
   readonly totalCount: number;
 }
-
-export interface ReindexResult {
-  readonly workloadId: WorkloadId;
-}
-export const reindexResultSchema = z.strictObject({ workloadId: typeIdSchema(ID_PREFIX.workload) }) satisfies z.ZodType<ReindexResult>;
 
 export const bankHealthViewSchema = z.strictObject({
   total: z.number(),

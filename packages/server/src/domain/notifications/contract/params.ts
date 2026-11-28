@@ -48,7 +48,6 @@ export interface DismissParams extends NotificationActorParams {
 export interface ListInboxParams extends NotificationActorParams {
   /** Newest-first cursor: fetch notifications with seq strictly below this; omit for the first page. */
   readonly cursor?: number;
-  readonly limit?: number;
   /** @defaultValue "active" */
   readonly state?: InboxState;
 }

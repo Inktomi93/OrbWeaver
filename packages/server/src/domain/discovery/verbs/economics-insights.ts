@@ -18,12 +18,12 @@ import { readForgottenGemCandidates } from "../persistence/message-reads.ts";
 import { readOwnedCardFacets } from "../persistence/summary-reads.ts";
 
 // Default cap on the revisit-candidate list (the long tail below the top gems is noise).
-const DEFAULT_FORGOTTEN_GEMS_LIMIT = 20;
+const FORGOTTEN_GEMS_LIMIT = 20;
 
 /** Bind the economics-composed insights over the DI bundle (the injected stats ops arrive on `ctx`). */
 export function createEconomicsInsights(ctx: DiscoveryContext): Pick<DiscoveryService, "forgottenGems" | "modelRouting"> {
   return {
-    forgottenGems: (userId, limit) => forgottenGems(ctx, userId, limit),
+    forgottenGems: (userId) => forgottenGems(ctx, userId),
     modelRouting: (userId) => modelRouting(ctx, userId),
   };
 }
@@ -59,7 +59,7 @@ function gemRank(messageCount: number, lastActiveAt: number, newestActiveAt: num
  * A character with no economics row keeps its semantic rank and reports `tokensOut: null` — "we have no
  * accounting for this one", which is most of an imported library and is NOT the zero it used to report.
  */
-async function forgottenGems(ctx: DiscoveryContext, ownerId: UserId, limit = DEFAULT_FORGOTTEN_GEMS_LIMIT): Promise<ForgottenGem[]> {
+async function forgottenGems(ctx: DiscoveryContext, ownerId: UserId): Promise<ForgottenGem[]> {
   const [candidates, economics] = await Promise.all([readForgottenGemCandidates(ctx.db, ownerId), ctx.characterEconomics(ownerId)]);
   const econByCharacter = new Map(economics.map((e) => [e.characterId, e]));
   const gems = candidates.map((c): ForgottenGem => {
@@ -83,7 +83,7 @@ async function forgottenGems(ctx: DiscoveryContext, ownerId: UserId, limit = DEF
       b.messageCount - a.messageCount ||
       (a.characterId < b.characterId ? -1 : 1),
   );
-  return gems.slice(0, limit);
+  return gems.slice(0, FORGOTTEN_GEMS_LIMIT);
 }
 
 // One (genre, model) accumulator — discovery folds the per-(character, model) economics into it by the

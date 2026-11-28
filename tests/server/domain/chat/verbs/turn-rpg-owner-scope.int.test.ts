@@ -1,6 +1,8 @@
 // @subject packages/server/src/domain/chat/verbs/turn.ts
 // @subject packages/server/src/domain/rpg/flush-barrier.ts
+
 import { expect, test } from "@orb/testkit/node";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import { coreFrame, coreHeldReply, coreSse } from "../engine/core-physical.ts";
@@ -24,8 +26,8 @@ test("a caller cancels only its own post-generation state round while another ow
     "cheap",
   );
   const member = await h.root.principalFor((await h.root.actor({ role: "user" })).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const pending: Promise<void>[] = [];
   try {
     // Both gathers enter before a flush exists; starting the foreign turn later would wait at the barrier.

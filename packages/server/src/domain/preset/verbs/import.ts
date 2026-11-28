@@ -151,7 +151,7 @@ export function createImportPresets(input: DbAssemblyInput<PresetContext>): Impo
     });
     const metadata = { name: row.name, renamedFrom: row.name === parsed.name ? null : parsed.name };
     await ctx.audit({ actorUserId: ownerId, action: PRESET_IMPORT, entityType: PRESET_ENTITY, entityId: row.id, metadata }, at);
-    ctx.emitUserEvent(ownerId, { type: "presetsChanged", presetId: row.id });
+    ctx.emitUserEvent(ownerId, { type: "presetsChanged" });
     log.info({ userId: ownerId, presetId: row.id }, "preset: imported (created)");
   }
 

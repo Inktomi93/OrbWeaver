@@ -102,7 +102,7 @@ test(
           index: 0,
           admitted: started,
           lastObserved: undefined,
-          replay: [{ observation: "unobserved", kind: null, lastType: null, startedPresent: false, progressCount: 0, eventCount: 0 }],
+          replay: [{ observation: "unobserved", lastType: null, startedPresent: false, progressCount: 0, eventCount: 0 }],
         },
       });
       settlement = root.settleBackground().then(() => {
@@ -159,7 +159,6 @@ test(
           replay: [
             {
               observation: "graph-replay",
-              kind: "compute-cooccurrence",
               lastType: "succeeded",
               startedPresent: true,
               progressCount: events.filter((event) => event.type === "progress").length,

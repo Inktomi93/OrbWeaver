@@ -28,6 +28,6 @@ export function createRelabel(ctx: CredentialContext): CredentialsService["relab
       },
       now,
     );
-    ctx.emitUserEvent(ownerId, { type: "credentialsChanged", credentialId });
+    ctx.emitUserEvent(ownerId, { type: "credentialsChanged" });
   };
 }

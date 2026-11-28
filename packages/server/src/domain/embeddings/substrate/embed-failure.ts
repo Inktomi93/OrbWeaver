@@ -9,5 +9,5 @@ import type { EmbeddingsContext } from "../contract/service.ts";
 /** Log an input that could not be embedded (the encoder returned no vector for it) and return the error to throw. */
 export function embedFailure(ctx: Pick<EmbeddingsContext, "logger">, lens: string, model: string): EmbedFailedError {
   getLog(ctx.logger).warn({ lens, model }, "embeddings: an input could not be embedded; nothing is stored");
-  return new EmbedFailedError(lens, model);
+  return new EmbedFailedError();
 }

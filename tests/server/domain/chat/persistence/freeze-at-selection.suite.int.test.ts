@@ -12,7 +12,7 @@ import { parseIanaTimeZone } from "@orb/kit/time";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions } from "@orb/testkit/node/composed";
-import { freshDb } from "@orb/testkit/node/composed";
+import { freshDb, seedChatInvite } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 import { textRoom } from "../scenario-physical.ts";
 
@@ -153,8 +153,8 @@ async function consentRoom(
     principal: member,
     input: createPersonaSchema.parse({ name: "Member witness", description: "The member persona participates only while enabled." }),
   });
-  const invite = await f.h.root.services.chat.createInvite({ principal: f.h.owner, chatId: f.chatId, input: { invitedHandle: member.handle } });
-  await f.h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(f.h.root, { principal: f.h.owner, chatId: f.chatId, input: { invitedHandle: member.handle } });
+  await f.h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   await f.h.root.services.persona.setActivePersona({ principal: member, chatId: f.chatId, personaId: memberPersona.id });
   await f.h.root.services.admin.setEnabled({ principal: f.h.owner, userId: member.userId, enabled });
   const lifetime = construction.move();

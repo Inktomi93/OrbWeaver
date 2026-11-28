@@ -5,7 +5,7 @@ import type { ChatId, MessageId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, seedCorpusActors, seedMessage } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite, seedCorpusActors, seedMessage } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 
 type Principal = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
@@ -23,8 +23,8 @@ async function memberRow(root: ServerTestHarness, body: string): Promise<MemberR
   const { owner: host } = await seedCorpusActors(root);
   const member = await root.principalFor((await root.actor()).id);
   const chatId = (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" })).chat.id;
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const row = await seedMessage(root, { principal: member, chatId, content: body });
   const hostReads = async (): ReturnType<MemberRow["hostReads"]> =>
     (await root.services.chat.listMessages({ principal: host, chatId })).messages.at(-1)?.content;

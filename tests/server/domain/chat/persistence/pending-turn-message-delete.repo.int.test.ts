@@ -7,7 +7,7 @@
 import { PROSE_SLOTS } from "@orb/contracts/prose";
 import { createDb, pendingTurns, runMigrations } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
-import { ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
+import { ownDb, SHIPPED_MIGRATIONS, seedChatInvite } from "@orb/testkit/node/composed";
 import { asc, eq } from "drizzle-orm";
 import { wireOf, wireText } from "../scenario-physical.ts";
 import { turnRpgReply, turnRpgRoom } from "../verbs/turn-rpg-physical.ts";
@@ -24,8 +24,8 @@ test("deleting a queued send keeps its owed turn, which drains told about no rol
     { server: { db: migrated.db } },
   );
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const queue = async (content: string): Promise<void> => {
     h.root.clock.advance(QUEUE_STEP_MS);
     await h.root.services.chat.send({ principal: member, chatId: h.chatId, content });

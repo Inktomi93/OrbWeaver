@@ -10,6 +10,7 @@
 import type { DocumentId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES, ChatNotFoundError } from "#server/domain/chat/contract/errors.ts";
 import type { SentTurn } from "../handoff-attachments-physical.ts";
 import {
@@ -170,7 +171,7 @@ test("a host who leaves after nominating takes their room book, script and docum
 
   // A library names a room only while its reader sits in it, so the former host rejoins to read the junction:
   // the accept detached the document even though its owner had already left.
-  const invitation = await h.root.services.chat.createInvite({ principal: newHost, chatId: h.chatId, input: { invitedHandle: formerHost.handle } });
-  await h.root.services.chat.acceptInvite({ principal: formerHost, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: newHost, chatId: h.chatId, input: { invitedHandle: formerHost.handle } });
+  await h.root.services.chat.acceptInvite({ principal: formerHost, inviteId: invitation.inviteId });
   expect(await attachedRooms(h, formerHost, leftDocument)).toEqual([]);
 });

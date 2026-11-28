@@ -39,7 +39,7 @@ export function createSnapshot(ctx: CharacterContext): CharacterService["snapsho
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "charactersChanged", characterId });
+    ctx.emitUserEvent(ownerId, { type: "charactersChanged" });
 
     return { id };
   };

@@ -52,7 +52,6 @@ export interface GatherAssembleArgs {
   /** The turn's per-user global plane; absent ⇒ none (a preview). */
   readonly globalVariables?: TurnGlobalVariables | undefined;
   readonly pendingUserText?: string | undefined;
-  readonly sendDraft?: string | undefined;
   /** The one-turn typed steer — threaded to the BUILD, which resolves the action template once and
    *  delivers it via its placement. */
   readonly guided?: GuidedSteer | undefined;

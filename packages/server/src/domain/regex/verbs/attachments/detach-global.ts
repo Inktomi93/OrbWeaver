@@ -17,7 +17,7 @@ export function createDetachGlobal(ctx: RegexContext): RegexService["detachGloba
     const result = await ctx.db.delete(globalRegexScripts).where(eq(globalRegexScripts.regexScriptId, scriptId));
     if (result.rowsAffected > 0) {
       await ctx.audit({ actorUserId: ownerId, action: "regex.detachGlobal", entityType: "regex_script", entityId: scriptId }, at);
-      ctx.emitUserEvent(ownerId, { type: "regexChanged", scriptId });
+      ctx.emitUserEvent(ownerId, { type: "regexChanged" });
       announce([scriptId]);
     }
   };

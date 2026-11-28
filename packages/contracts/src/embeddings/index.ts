@@ -230,7 +230,6 @@ export type {
   CountDocumentChunksOp,
   DocumentVectorSweepReceipt,
   EmbeddingsPruneBlocksOp,
-  EmbedMoveRefusal,
   GenerationReceipt,
   ListCharacterIds,
   ListImageAssetIds,

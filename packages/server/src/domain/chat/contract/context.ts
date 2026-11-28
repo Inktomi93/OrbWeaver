@@ -72,7 +72,6 @@ import type {
   Handle,
   MessageId,
   MessageReactionId,
-  MessageVariantId,
   PendingTurnId,
   PersonaId,
   UserId,
@@ -282,14 +281,14 @@ export interface QuietGenerateDeps {
  *  the marker and snapshot back together. */
 type PostNarratorMessageOptions =
   | { readonly initiator: TurnInitiator; readonly automationDepth: number }
-  | { readonly rpgRestoreStatement: (ids: { readonly messageId: MessageId; readonly variantId: MessageVariantId }) => StatementToken };
+  | { readonly rpgRestoreStatement: (ids: { readonly messageId: MessageId }) => StatementToken };
 
 export type PostNarratorMessage = (
   chatId: ChatId,
   content: string,
   media?: readonly AssetId[],
   options?: PostNarratorMessageOptions | undefined,
-) => Promise<{ readonly messageId: MessageId; readonly variantId: MessageVariantId }>;
+) => Promise<void>;
 
 /** The chat-bus emit the narrator-post op needs (durable-first) — chat's own collaborator, wired at the root
  *  (the `PostNarratorMessageDeps` shape; not on `ChatContext`). */
@@ -722,7 +721,6 @@ export interface ChatContext extends EngineContext, ChatAccountingContext, ChatC
   readonly loadUserHandles: LoadUserHandlesOp;
   readonly resolveAssetHash: ResolveAssetHashOp;
   readonly filterOwnedAssetIds: FilterOwnedAssetIdsOp;
-  readonly filterOwnedImageAssetIds: FilterOwnedAssetIdsOp;
   /** Materialize a user-pasted external background URL into an owned CAS asset — the
    *  `setChatBackground` verb runs it for a `kind:"external"` source so a persisted carried background is
    *  always same-origin-paintable (an external URL is CSP-blocked). Compose-built from infra + assets.store. */
@@ -840,21 +838,16 @@ export interface ChatServiceDeps {
   readonly prng: RandomSource;
   /** The inter-turn delay for the auto-mode chain. */
   readonly delay: DelayOp;
-  /** The frozen room HOST's chat connection for a turn. The room binds nothing (F20), so `chatId` is provenance
-   *  only; `actor` (a rule's requested turn) folds that actor's own binding first. */
+  /** The frozen room HOST's chat connection for a turn. The room binds nothing (F20); `actor` (a rule's requested
+   *  turn) folds that actor's own binding first. */
   readonly resolveConnection: (args: {
     readonly funderUserId: ConsentingHostId;
-    readonly chatId: ChatId;
     readonly actor?: BindingActor | undefined;
     readonly signal: AbortSignal;
   }) => Promise<Resolved<"chat">>;
   /** The deterministic pre-send serveability verdict for the room HOST's chat connection — the
    *  honest-refusal gate the composer disables SEND on. Fires no turn or API call. Wired at the composition root. */
-  readonly checkSendAvailability: (args: {
-    readonly funderUserId: ConsentingHostId;
-    readonly chatId: ChatId;
-    readonly signal: AbortSignal;
-  }) => Promise<SendAvailability>;
+  readonly checkSendAvailability: (args: { readonly funderUserId: ConsentingHostId; readonly signal: AbortSignal }) => Promise<SendAvailability>;
   readonly resolveForeignInputs: ResolveForeignInputsOp;
   /** The lock holder tag (this replica/turn id) for stale-takeover + holder-scoped release. */
   readonly holder: string;

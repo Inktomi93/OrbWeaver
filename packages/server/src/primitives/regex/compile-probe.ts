@@ -32,11 +32,11 @@ export interface FindCompileProbe {
 }
 
 /** A refused pattern's reason, in words a summary can print after the script's name. */
-export type FindCompileVerdict = { readonly ok: true; readonly cpuMs: number } | { readonly ok: false; readonly reason: string };
+export type FindCompileVerdict = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 function verdictOf(cpuMs: number): FindCompileVerdict {
   return cpuMs <= FIND_COMPILE_LIMIT_MS
-    ? { ok: true, cpuMs }
+    ? { ok: true }
     : { ok: false, reason: `its find pattern costs ${Math.round(cpuMs)} ms to compile and first run, over the ${FIND_COMPILE_LIMIT_MS} ms limit` };
 }
 

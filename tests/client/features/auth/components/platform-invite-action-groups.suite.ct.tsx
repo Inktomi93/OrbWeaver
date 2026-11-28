@@ -5,7 +5,7 @@ import { actionGroupGeometry } from "@orb/testkit/browser/spec";
 import { routeAuthConfig } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
-import { createServerHarness, readAccounts } from "@orb/testkit/node/composed";
+import { createServerHarness, readAccounts, seedCallerInvite } from "@orb/testkit/node/composed";
 import {
   JOIN_CREATE_ACCOUNT_NAME,
   JOIN_HAVE_ACCOUNT_NAME,
@@ -106,7 +106,7 @@ for (const regime of REGIMES) {
         await setup.settings.updateAppSettings({ partial: { localMultiUser: true } });
         const caller = await root.internalCallerFor(root.ownerId);
         const room = (await caller.chat.startChat({ characterIds: [], title: PENDING_ROOM.roomName, opening: "none" })).chat;
-        const invite = await caller.invites.createInvite({
+        const invite = await seedCallerInvite(caller, {
           chatId: room.id,
           input: { allowSignup: true, maxUses: 1, expiresAt: root.clock.now() + SIGNUP_MAX_TTL_MS },
         });
@@ -141,7 +141,7 @@ for (const regime of REGIMES) {
         await expect(page.getByRole("heading", { name: destination === "dismiss" ? SIGN_IN_NAME : SIGN_IN_TO_JOIN_NAME, exact: true })).toBeVisible();
         expect(writes).toBe(0);
         expect(await readAccounts(root)).toEqual(accounts);
-        expect((await caller.invites.listInvites({ chatId: room.id })).find((row) => row.id === invite.invite.id)?.remainingUses).toBe(1);
+        expect((await caller.invites.listInvites({ chatId: room.id })).find((row) => row.id === invite.inviteId)?.remainingUses).toBe(1);
       });
     }
   });

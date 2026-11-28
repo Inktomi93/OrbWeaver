@@ -173,7 +173,7 @@ interface BuildEnv {
  * Returned BY REFERENCE unless the arm is `multi-voice`, so every solo and per-speaker turn is byte-identical.
  */
 function cardOwnerCtx(ctx: AssembleContext): AssembleContext {
-  return ctx.speaker === undefined || ctx.speaker.kind === "single" ? ctx : { ...ctx, speaker: { kind: "single", character: ctx.character } };
+  return ctx.speaker === undefined || ctx.speaker.kind === "single" ? ctx : { ...ctx, speaker: { kind: "single" } };
 }
 
 /** A room/card override "counts" only with non-whitespace content — blank means "inherit." */
@@ -209,7 +209,7 @@ function renderMemberField(field: MemberField, member: AssembleCharacter, ctx: A
   const sub: AssembleContext = {
     ...rest,
     character: member,
-    speaker: { kind: "single", character: member },
+    speaker: { kind: "single" },
   };
   const rendered = renderMacros(raw, sub, ctx.pinnedPersona, render);
   if (rendered.trim().length === 0) {

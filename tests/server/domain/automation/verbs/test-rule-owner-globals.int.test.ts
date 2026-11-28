@@ -5,7 +5,7 @@
 
 import { createBookSchema } from "@orb/contracts/world-info";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness, seedCorpusActors } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite, seedCorpusActors } from "@orb/testkit/node/composed";
 import { enabledRule } from "../runtime.fixtures.ts";
 
 const KEY = "mood";
@@ -42,8 +42,8 @@ test("a dry run by a later host previews the host's own globals and never the ru
   const byOwner = await root.services.automation.testRule({ principal: owner, ruleId: rule.id });
   expect(byOwner.arms).toEqual([{ type: "insert_world_info_entry", renderedPreview: `[${OWNER_VALUE}]` }]);
 
-  const invitation = await root.services.chat.createInvite({ principal: owner, chatId: chat.id, input: { invitedHandle: later.handle } });
-  await root.services.chat.acceptInvite({ principal: later, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: owner, chatId: chat.id, input: { invitedHandle: later.handle } });
+  await root.services.chat.acceptInvite({ principal: later, inviteId: invitation.inviteId });
   await root.services.chat.nominateHostHandoff({ principal: owner, chatId: chat.id, userId: later.userId });
   await root.services.chat.acceptHostHandoff({ principal: later, chatId: chat.id });
 

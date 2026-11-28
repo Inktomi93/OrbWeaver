@@ -58,7 +58,7 @@ async function fromJoinRoom(
   await seedMessage(root, { principal: host, chatId: room.id, content: "Pre-join marker" });
   await seedMessage(root, { principal: host, chatId: room.id, content: 'Visible <lie character="A" truth="Host-only marker"/>' });
   const invite = await seedChatInvite(root, { principal: host, chatId: room.id, input: { invitedHandle: guest.handle } });
-  await seedInvitedChatParticipant(root, { principal: guest, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(root, { principal: guest, inviteId: invite.inviteId });
   await root.services.chat.setMemberHistoryVisibility({ principal: host, chatId: room.id, userId: guest.userId, visibility: "from-join" });
   await seedMessage(root, { principal: host, chatId: room.id, content: "Newest" });
   const visibility = createResolveViewerVisibility({ db: databaseHandle(root.db) });

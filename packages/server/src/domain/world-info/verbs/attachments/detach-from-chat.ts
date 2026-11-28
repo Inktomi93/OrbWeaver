@@ -32,6 +32,6 @@ export function createDetachFromChat(ctx: WorldInfoContext): WorldInfoService["d
       },
       at,
     );
-    ctx.emitUserEvent(principal.userId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(principal.userId, { type: "worldInfoChanged" });
   };
 }
