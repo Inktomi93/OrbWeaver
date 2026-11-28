@@ -29,7 +29,7 @@ import { announceOwnerClaim, handOffBootOwnerSweeps, prepareBootOwner, removeOwn
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
 import { OWNER_CLAIM_URL_FILE_NAME } from "@orb/server/foundation/data-layout";
 import type { Env } from "@orb/server/foundation/env/record";
-import { bindPostureInput, childEnvFrom, resolveBindPosture } from "@orb/server/foundation/env/record";
+import { bindPostureInput, childEnvFrom, exportsOwnerFallback, resolveBindPosture } from "@orb/server/foundation/env/record";
 import { createAuditWiring, createLogger, createObservabilityRings, getLog } from "@orb/server/foundation/observability";
 import { systemConnector, systemFetch } from "@orb/server/infra/network";
 import { createScopedTimers } from "@orb/server/infra/timers";
@@ -771,6 +771,8 @@ export async function createServerHarness(
     hostEnvAllowlist: () => ({ ...noHostEnv(), ...options.hostEnv }),
     childProcessEnv: harnessChildEnv,
     authModeSource: authModeSourceOf(options),
+    // The root's record is its whole environment and no launcher fills it, so an owner fallback there is an export.
+    ownerFallbackExported: exportsOwnerFallback(options.env ?? {}),
     ...processSlotsOf(options, rootDir, UNSUPERVISED_RESTART),
     authConfig,
     rolePolicy,

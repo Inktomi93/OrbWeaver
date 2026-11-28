@@ -6,7 +6,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import type { AuthModeSource } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, DEFAULT_USER_HANDLE_KEY, OWNER_GROUP_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_FILL_KEY, AUTH_FALLBACK_KEY, AUTH_MODE_KEY, DEFAULT_USER_HANDLE_KEY, OWNER_FALLBACK, OWNER_GROUP_KEY } from "@orb/contracts/identity";
 import { ENV_NO_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
 import { AUTH_MODE_DEFAULT_FALLBACK } from "@orb/server/foundation/env";
 import { expect, test } from "@orb/testkit/node";
@@ -21,7 +21,10 @@ interface Resolved {
   readonly ownerGroup: unknown;
 }
 
-const outcomeSchema = z.union([z.object({ env: z.record(z.string(), z.unknown()), authModeSource: z.string() }), z.object({ error: z.string() })]);
+const outcomeSchema = z.union([
+  z.object({ env: z.record(z.string(), z.unknown()), authModeSource: z.string(), ownerFallbackExported: z.boolean() }),
+  z.object({ error: z.string() }),
+]);
 
 /** A fresh working directory holding no `.env` unless `dotenv` writes one. */
 function launchDir(parent: string, name: string, dotenv: string | undefined): string {
@@ -112,6 +115,27 @@ test.for(["AUTH_FALLBACK=owner", "AUTH_FALLBACK_TRUSTED_PEERS=172.16.0.0/12"])(
     expect(boot(importStagingDir, "launched", "AUTH_MODE=single-user\n", { [key]: value })).toMatchObject({ env: { [key]: expect.anything() } });
   },
 );
+
+// Only a shell's owner fallback outlives the in-app switch to password sign-in, so the server must tell it from the
+// launcher's single-user fill, which names the value it filled. A marker in .env would pass any export off as that fill.
+test("an owner fallback from the launch environment reads as exported unless the launcher's fill marker names it, and .env cannot hold the marker", ({
+  importStagingDir,
+}) => {
+  const exported = (processEnv: Readonly<Record<string, string>>): unknown => {
+    const outcome = boot(importStagingDir, "fallback", undefined, processEnv);
+    return "error" in outcome ? outcome.error : outcome.ownerFallbackExported;
+  };
+  expect(exported({ [AUTH_FALLBACK_KEY]: OWNER_FALLBACK })).toBe(true);
+  expect(exported({ [AUTH_FALLBACK_KEY.toLowerCase()]: OWNER_FALLBACK })).toBe(true);
+  // Controls: the launcher's marked fill, an unset key and a deny are not an exported owner fallback.
+  expect(exported({ [AUTH_FALLBACK_KEY]: OWNER_FALLBACK, [AUTH_FALLBACK_FILL_KEY]: OWNER_FALLBACK })).toBe(false);
+  expect(exported({})).toBe(false);
+  expect(exported({ [AUTH_FALLBACK_KEY]: "deny", [AUTH_MODE_KEY]: "local" })).toBe(false);
+
+  expect(boot(importStagingDir, "marked", `${AUTH_FALLBACK_FILL_KEY}=${OWNER_FALLBACK}\n`, { [AUTH_FALLBACK_KEY]: OWNER_FALLBACK })).toEqual({
+    error: expect.stringContaining(`${AUTH_FALLBACK_FILL_KEY} must not be set in .env`),
+  });
+});
 
 // Windows reads `auth_mode` as AUTH_MODE, so the loader and the parse do on every platform, and the share panel still
 // names where the value came from. Only the loader's own name matching needs a process; the parse's refusals have their

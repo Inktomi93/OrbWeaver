@@ -53,7 +53,7 @@
 // upward import is physics-illegal (§2).
 
 import type { SignInTargetMode } from "@orb/contracts/identity";
-import { signInModeEnvLines } from "@orb/contracts/identity";
+import { LOOPBACK_BIND_HOST, signInModeEnvLines } from "@orb/contracts/identity";
 import { settingInstruction } from "./container.ts";
 import type { BindPosture, BindPostureInput } from "./contract.ts";
 
@@ -61,7 +61,7 @@ import type { BindPosture, BindPostureInput } from "./contract.ts";
 const PASSWORD_MODE: SignInTargetMode = "local";
 
 /** Non-production default: the loopback interface, and nothing else. */
-const LOOPBACK_HOST = "127.0.0.1";
+const LOOPBACK_HOST = LOOPBACK_BIND_HOST;
 
 /** Loopback spellings that are not the IPv4 /8 (matched exactly, lower-cased). */
 const LOOPBACK_ALIASES: ReadonlySet<string> = new Set(["localhost", "::1", "[::1]", "::ffff:127.0.0.1"]);

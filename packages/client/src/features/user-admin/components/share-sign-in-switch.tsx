@@ -90,10 +90,7 @@ function SwitchBody({ handle, onSwitched, finalFocus }: Pick<ShareSignInSwitchPr
       <ShareProse>
         You sign in as <ShareCode>{handle}</ShareCode> with the password below. The sign-in page will not show your handle, so a stranger has to guess both.
       </ShareProse>
-      <ShareProse>
-        Allow multiple humans and Discreet login turn on. The server restarts, which stops active requests. Over plain http a sign-in from another device
-        travels in clear, so put HTTPS in front before you share beyond your own network.
-      </ShareProse>
+      <ShareProse>Allow multiple humans and Discreet login turn on. The server restarts, which stops active requests.</ShareProse>
       <Field label="Owner password" description={`At least ${MIN_PASSWORD_LENGTH} characters.`}>
         <Input autoComplete="new-password" type="password" value={password} onValueChange={edit(setPassword)} />
       </Field>

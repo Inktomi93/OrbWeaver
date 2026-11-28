@@ -11,7 +11,15 @@ import { join } from "node:path";
 import { parseEnv } from "node:util";
 import type { ServerRestartPort } from "@orb/contracts/admin";
 import { authConfigSchema } from "@orb/contracts/auth-config";
-import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE, CSRF_HEADER, MIN_PASSWORD_LENGTH } from "@orb/contracts/identity";
+import {
+  AUTH_FALLBACK_KEY,
+  AUTH_MODE_KEY,
+  BARE_METAL_ENV_FILE,
+  BIND_HOST_KEY,
+  LOOPBACK_BIND_HOST,
+  MIN_PASSWORD_LENGTH,
+  OWNER_FALLBACK,
+} from "@orb/contracts/identity";
 import { settings } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { SIGN_IN_SWITCH_CODES } from "@orb/server/domain/share";
@@ -24,9 +32,10 @@ const OWNER_PASSWORD = "enable-sign-in-password";
 const LOOPBACK_PEER = "127.0.0.1";
 const SWITCH_ROUTE = "/api/trpc/share.enableSignIn";
 const AUTH_CONFIG_ROUTE = "/api/auth/config";
-// An operator's `.env` from a just-me box: a comment, a port and a loopback pin, each a line the switch must keep or drop.
-const JUST_ME_ENV = "# my notes\nPORT=8788\nBIND_HOST=127.0.0.1\n";
-const SWITCHED_ENV = `# my notes\nPORT=8788\n${AUTH_MODE_KEY}=local\n`;
+// An operator's `.env` from a just-me box: a comment and a port, each a line the switch must keep, and no bind pin, the
+// single-user default that binds loopback without one.
+const JUST_ME_ENV = "# my notes\nPORT=8788\n";
+const SWITCHED_ENV = `${JUST_ME_ENV}${AUTH_MODE_KEY}=local\n${BIND_HOST_KEY}=${LOOPBACK_BIND_HOST}\n`;
 const SEATING_OFF = { localMultiUser: false, discreetLogin: false };
 const SEATING_ON = { localMultiUser: true, discreetLogin: true };
 // The owner, group and other permission bits; Windows reports none of the group or other bits.
@@ -85,7 +94,7 @@ function expectJustMe({ root, envFile, restarts }: SwitchRoot): void {
   expect(restarts).toEqual([]);
 }
 
-test("the owner's switch writes local into .env, turns on the seating and restarts, and the restarted server signs the owner in", async () => {
+test("the owner's switch writes local and a loopback pin into .env, seats friends and restarts, and the restarted server binds loopback and signs the owner in", async () => {
   await using owner = new AsyncDisposableStack();
   const just = await justMeRoot(owner);
   const { root, envFile, restarts } = just;
@@ -94,23 +103,30 @@ test("the owner's switch writes local into .env, turns on the seating and restar
 
   const ownerCaller = await root.internalCallerFor(root.ownerId);
   await expect(ownerCaller.share.enableSignIn({ password: OWNER_PASSWORD })).resolves.toEqual({ restarting: true });
-  // One restart, asked for once `.env` held the new mode; the loopback pin is gone and every other line kept.
+  // One restart, asked for once `.env` held the new mode and the loopback pin, with every other line kept.
   expect(restarts).toEqual([SWITCHED_ENV]);
   expect(seating(root)).toEqual(SEATING_ON);
   expect(await ownerSignsIn(root, OWNER_PASSWORD)).toBe(true);
   // The running process keeps its boot mode until the supervisor replaces it.
   expect((await ownerCaller.share.signInMode()).mode).toBe("single-user");
 
-  // The supervisor's next spawn: the same database under the env the file now holds.
+  // The supervisor's next spawn: the same database in production under the env the file now holds. Production `local`
+  // with no pin listens on every interface, which this root refuses to do, so the bind below is the pin's doing.
   const fileEnv = parseEnv(readFileSync(envFile, "utf8"));
+  const clientDistDir = await envDir(owner);
+  await writeFile(join(clientDistDir, "index.html"), "<!doctype html><title>restarted</title>");
+  const bindHost = fileEnv[BIND_HOST_KEY];
   await using restarted = await createServerHarness({
     db: root.db,
     ownerId: root.ownerId,
     clock: root.clock,
     ids: root.ids,
     physicalPeer: () => LOOPBACK_PEER,
-    env: { [AUTH_MODE_KEY]: fileEnv[AUTH_MODE_KEY] ?? "" },
+    clientDistDir,
+    env: { [AUTH_MODE_KEY]: fileEnv[AUTH_MODE_KEY] ?? "", ["NODE_ENV"]: "production" },
+    ...(bindHost === undefined ? {} : { bindHost }),
   });
+  expect((await restarted.listen()).address).toBe(LOOPBACK_BIND_HOST);
   const config = authConfigSchema.parse(await (await restarted.http.request(AUTH_CONFIG_ROUTE)).json());
   expect({ mode: config.mode, discreetLogin: config.discreetLogin, localFirstRun: config.localFirstRun, multiHumanCapable: config.multiHumanCapable }).toEqual({
     mode: "local",
@@ -122,14 +138,14 @@ test("the owner's switch writes local into .env, turns on the seating and restar
   await expect(signInWithPassword(restarted, ownerPrincipal.handle, OWNER_PASSWORD)).resolves.toEqual(expect.any(String));
 });
 
-test("a switch on an install with no .env creates one that holds only the new mode", async () => {
+test("a switch on an install with no .env creates one that holds only the new mode and the loopback pin", async () => {
   await using owner = new AsyncDisposableStack();
   const envFile = join(await envDir(owner), BARE_METAL_ENV_FILE);
   const restart = recordingRestart(envFile);
   await using root = await createServerHarness({ envFilePath: envFile, serverRestart: restart.port });
   await (await root.internalCallerFor(root.ownerId)).share.enableSignIn({ password: OWNER_PASSWORD });
   const [written] = restart.seen;
-  expect(parseEnv(written ?? "")).toEqual({ [AUTH_MODE_KEY]: "local" });
+  expect(parseEnv(written ?? "")).toEqual({ [AUTH_MODE_KEY]: "local", [BIND_HOST_KEY]: LOOPBACK_BIND_HOST });
 });
 
 test.skipIf(!POSIX_MODES)("a created .env is readable by its owner alone, and a rewritten one keeps its permission bits", async () => {
@@ -180,6 +196,12 @@ test.for([
   { posture: "a container", options: { containerMarker: true }, code: SIGN_IN_SWITCH_CODES.container },
   { posture: "an unsupervised server", options: { supervised: false }, code: SIGN_IN_SWITCH_CODES.unsupervised },
   { posture: "a server already in a login mode", options: { env: { [AUTH_MODE_KEY]: "local" } }, code: SIGN_IN_SWITCH_CODES.notSingleUser },
+  // The restarted local server would refuse to boot beside the shell's owner fallback while the owner's browser waits.
+  {
+    posture: "a shell that exports the owner fallback",
+    options: { env: { [AUTH_FALLBACK_KEY]: OWNER_FALLBACK } },
+    code: SIGN_IN_SWITCH_CODES.ownerFallbackExported,
+  },
 ] as const)("$posture refuses the switch and keeps its password, .env and seating", async ({ options, code }) => {
   await using owner = new AsyncDisposableStack();
   const just = await justMeRoot(owner, options);
@@ -244,24 +266,51 @@ test("a second switch while one is under way is refused, and only one restart is
   expect(just.restarts).toEqual([SWITCHED_ENV]);
 });
 
-test("a cross-site form post on the loopback owner fallback is refused like every mutation, and the proven request switches", async () => {
+// A page on another site can send these bodies with no preflight, and the owner fallback admits a loopback request with
+// no cookie, so the content-type guard, the Host allowlist and the relay tell are the whole defence on this path.
+const FORGED_BODIES = [
+  { kind: "text/plain", init: { body: JSON.stringify({ password: OWNER_PASSWORD }) } },
+  { kind: "form-urlencoded", init: { body: new URLSearchParams({ password: OWNER_PASSWORD }) } },
+  { kind: "multipart", init: { body: formOf({ password: OWNER_PASSWORD }) } },
+  { kind: "octet-stream", init: { headers: { "content-type": "application/octet-stream" }, body: JSON.stringify({ password: OWNER_PASSWORD }) } },
+] as const;
+const UNSUPPORTED_MEDIA = 415;
+const MISDIRECTED = 421;
+const UNAUTHORIZED = 401;
+const SWITCHED = 200;
+const JSON_BODY = { "content-type": "application/json" };
+
+function formOf(fields: Readonly<Record<string, string>>): FormData {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) {
+    form.append(name, value);
+  }
+  return form;
+}
+
+async function statusOf(root: ServerTestHarness, init: RequestInit): Promise<number> {
+  const response = await root.http.request(SWITCH_ROUTE, { method: "POST", ...init });
+  await response.arrayBuffer();
+  return response.status;
+}
+
+test("a cross-site post on the loopback owner fallback is refused by content type, Host and relay tell, and header-less JSON from loopback switches", async () => {
   await using owner = new AsyncDisposableStack();
   const just = await justMeRoot(owner);
   const body = JSON.stringify({ password: OWNER_PASSWORD });
-  for (const forged of [body, new URLSearchParams({ password: OWNER_PASSWORD })]) {
-    const response = await just.root.http.request(SWITCH_ROUTE, { method: "POST", body: forged });
-    await response.arrayBuffer();
-    expect([403, 415]).toContain(response.status);
+  const refused = [
+    ...FORGED_BODIES.map(({ kind, init }) => ({ kind, init: init satisfies RequestInit, status: UNSUPPORTED_MEDIA })),
+    { kind: "foreign Host", init: { headers: { ...JSON_BODY, host: "attacker.example" }, body }, status: MISDIRECTED },
+    { kind: "x-forwarded-for", init: { headers: { ...JSON_BODY, "x-forwarded-for": "203.0.113.9" }, body }, status: UNAUTHORIZED },
+    { kind: "forwarded", init: { headers: { ...JSON_BODY, forwarded: "for=203.0.113.9" }, body }, status: UNAUTHORIZED },
+  ];
+  for (const { kind, init, status } of refused) {
+    expect(await statusOf(just.root, init), kind).toBe(status);
   }
   expectJustMe(just);
   expect(await ownerSignsIn(just.root, OWNER_PASSWORD)).toBe(false);
 
-  const proven = await just.root.http.request(SWITCH_ROUTE, {
-    method: "POST",
-    headers: { "content-type": "application/json", [CSRF_HEADER]: "1" },
-    body,
-  });
-  await proven.arrayBuffer();
-  expect(proven.status).toBe(200);
+  // Control: the same body as JSON, with no CSRF header and no cookie, reaches the verb through the owner fallback.
+  expect(await statusOf(just.root, { headers: JSON_BODY, body })).toBe(SWITCHED);
   expect(just.restarts).toEqual([SWITCHED_ENV]);
 });

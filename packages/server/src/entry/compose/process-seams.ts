@@ -4,7 +4,7 @@
 
 import { randomInt, randomUUID } from "node:crypto";
 import { createIdSource } from "@orb/kit/ids";
-import { authModeSource, childProcessEnv, env, envFilePath, hostEnvAllowlist } from "#foundation/env";
+import { authModeSource, childProcessEnv, env, envFilePath, hostEnvAllowlist, ownerFallbackExported } from "#foundation/env";
 import { createLogger, createObservabilityRings } from "#foundation/observability";
 import { systemConnector, systemFetch, systemResolver } from "#infra/network";
 import { systemTimers } from "#infra/timers";
@@ -26,6 +26,7 @@ export type ProcessSeams = Pick<
   | "hostEnvAllowlist"
   | "childProcessEnv"
   | "authModeSource"
+  | "ownerFallbackExported"
   | "envFilePath"
   | "logger"
   | "rings"
@@ -49,6 +50,7 @@ export function createProcessSeams(): ProcessSeams {
     hostEnvAllowlist,
     childProcessEnv,
     authModeSource: authModeSource(),
+    ownerFallbackExported: ownerFallbackExported(),
     envFilePath: envFilePath(),
     logger: createLogger(env.LOG_LEVEL, rings.logs),
     rings,

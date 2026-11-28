@@ -148,6 +148,9 @@ export interface ShareServiceDeps extends ShareFacts, CertificateFacts {
   readonly requireAdmin: RequireAdmin;
   /** Where the running sign-in mode came from (`authModeSource` in `foundation/env`). */
   readonly authModeSource: AuthModeSource;
+  /** Whether the shell that started this process set `AUTH_FALLBACK=owner` (`ownerFallbackExported` in `foundation/env`):
+   *  it would outlive the sign-in switch's restart, which refuses to boot beside it. */
+  readonly ownerFallbackExported: boolean;
   readonly install: InstallKind;
   /** The live stream sockets on the box, or one user's alone when `userId` is given. */
   readonly liveSocketCount: SocketInspector["liveSocketCount"];
@@ -204,6 +207,7 @@ export const SIGN_IN_SWITCH_CODES = {
   notSingleUser: "sign_in_not_single_user",
   container: "sign_in_container",
   unsupervised: "sign_in_unsupervised",
+  ownerFallbackExported: "sign_in_owner_fallback_exported",
   passwordUnconfirmed: "sign_in_password_unconfirmed",
   envWriteFailed: "sign_in_env_write_failed",
 } as const;

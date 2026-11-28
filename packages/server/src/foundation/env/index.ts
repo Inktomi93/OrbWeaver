@@ -14,7 +14,7 @@ import { isSupervised } from "@orb/kit/supervisor";
 import { errnoCode } from "#primitives/errno";
 import { CONTAINER_MARKER_FILES } from "./container.ts";
 import type { Env } from "./record/index.ts";
-import { childEnvFrom, childRefusedEnvNames, parseEnv } from "./record/index.ts";
+import { childEnvFrom, childRefusedEnvNames, exportsOwnerFallback, parseEnv } from "./record/index.ts";
 
 export { resolveAllowedHosts } from "./allowed-hosts.ts";
 export { diagnosticsPostureWarnings, resolveDiagnosticsPosture } from "./diagnostics.ts";
@@ -131,6 +131,7 @@ function sourceAfterLoad(key: string): AuthModeSource {
 
 // Read once, before anything can scrub or rewrite `process.env`.
 const AUTH_MODE_SOURCE = sourceAfterLoad(AUTH_MODE_KEY);
+const OWNER_FALLBACK_EXPORTED = exportsOwnerFallback(process.env);
 
 /** This process's parsed env, read once at load. Only the composition root reads it (`createProcessSeams` hands it to
  *  every root; `entry/lifecycle.ts` reads it at boot); every other site takes the record as a dependency. */
@@ -175,6 +176,11 @@ export function envFilePath(): string {
 /** Where this process's `AUTH_MODE` came from, fixed at load. Only the source travels; the value is the record's. */
 export function authModeSource(): AuthModeSource {
   return AUTH_MODE_SOURCE;
+}
+
+/** Whether this process's environment sets `AUTH_FALLBACK=owner` beyond the launcher's single-user fill, fixed at load. */
+export function ownerFallbackExported(): boolean {
+  return OWNER_FALLBACK_EXPORTED;
 }
 
 /** Was this process started by the launcher that respawns it on the restart exit code (`@orb/kit/supervisor`)? The

@@ -5,7 +5,16 @@
 // nobody here has those boxes. Every platform-sensitive answer is a value computed from `{ platform,
 // ambient env }` rather than read from the ambient process, so the win32 answer is unit-provable on Linux.
 
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, BIND_HOST_KEY, SETUP_COMMAND, SHARE_MODE_REFUSAL } from "@orb/contracts/identity";
+import {
+  AUTH_FALLBACK_FILL_KEY,
+  AUTH_FALLBACK_KEY,
+  AUTH_MODE_KEY,
+  BIND_HOST_KEY,
+  LOOPBACK_BIND_HOST,
+  OWNER_FALLBACK,
+  SETUP_COMMAND,
+  SHARE_MODE_REFUSAL,
+} from "@orb/contracts/identity";
 import { ENV_FROM_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
 import { START_SUPERVISOR, SUPERVISOR_ENV_KEY } from "@orb/kit/supervisor";
 import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
@@ -37,9 +46,6 @@ export const START_USAGE = `usage: pnpm start [--build | --no-build] [${SETUP_FL
 /** The server's switch that starts the zero-account relay at boot; the server owns the relay and its host. */
 const SHARE_RELAY_KEY = "SHARE_RELAY" satisfies EnvKey;
 const SHARE_RELAY_QUICK = "quick";
-/** A just-me box shared in `local` binds loopback: production `local` otherwise listens on every interface, which
- *  would open the LAN over plain http beside the relay. */
-const LOOPBACK_BIND = "127.0.0.1";
 
 /** The launcher's own `.env` switch: `off` stops an interactive start opening the app in the browser. The server never
  *  reads it. The file wins over the shell, the precedence the server applies to its own keys. */
@@ -154,7 +160,11 @@ function lacksBundle(facts: PrebuiltBundleFacts, mode: StartBuildMode): string {
  *
  *  IT GOES ON THE CHILD ENV, NEVER IN `.env` (#301): AUTH_FALLBACK is a LAUNCH-ONLY key, and `.env`'s
  *  `override:true` would carry it into every launch from this directory including dev. An explicit value
- *  from either source is left exactly as the operator set it — including `deny`. */
+ *  from either source is left exactly as the operator set it — including `deny`.
+ *
+ *  THE FILL CARRIES ITS MARKER ({@link AUTH_FALLBACK_FILL_KEY}). The server cannot otherwise tell this fill from a
+ *  shell export, and only the export survives the in-app switch to password sign-in, so the switch refuses an
+ *  unmarked `owner` before it writes anything. */
 export function singleUserFallbackEnv(
   fileEnv: Readonly<Record<string, string | undefined>>,
   ambient: Readonly<Record<string, string | undefined>>,
@@ -165,7 +175,12 @@ export function singleUserFallbackEnv(
   const declared = fileEnv[AUTH_FALLBACK_KEY] ?? ambient[AUTH_FALLBACK_KEY];
   // AUTH_FALLBACK is an ENV NAME (the platform's SCREAMING_SNAKE vocabulary), so it is set by key rather
   // than as an object-literal property — the same idiom NODE_ENV takes in ./spawn-plan.ts.
-  return declared === undefined || declared === "" ? Object.fromEntries([[AUTH_FALLBACK_KEY, "owner"]]) : {};
+  return declared === undefined || declared === ""
+    ? Object.fromEntries([
+        [AUTH_FALLBACK_KEY, OWNER_FALLBACK],
+        [AUTH_FALLBACK_FILL_KEY, OWNER_FALLBACK],
+      ])
+    : {};
 }
 
 /** The child env for a launch that overrides `.env` values (`--port <n>`, `--share`) without writing the file.
@@ -218,7 +233,9 @@ function shareOverrides(
 ): readonly (readonly [string, string])[] {
   // A relayed visitor is never the owner, so single-user would answer 401 to every friend: a share signs in.
   const justMe = currentAudience(fileEnv, ambient) === "just-me";
-  const signIn = justMe ? [[AUTH_MODE_KEY, PASSWORD_MODE] as const, [BIND_HOST_KEY, LOOPBACK_BIND] as const] : [];
+  // A just-me box shared in `local` binds loopback: production `local` otherwise listens on every interface, which would
+  // open the LAN over plain http beside the relay.
+  const signIn = justMe ? [[AUTH_MODE_KEY, PASSWORD_MODE] as const, [BIND_HOST_KEY, LOOPBACK_BIND_HOST] as const] : [];
   return [[SHARE_RELAY_KEY, SHARE_RELAY_QUICK], ...signIn];
 }
 

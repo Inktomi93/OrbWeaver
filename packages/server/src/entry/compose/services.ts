@@ -237,6 +237,9 @@ export interface ServicesDeps {
   readonly childProcessEnv: InferenceDeps["env"]["childProcessEnv"];
   /** Where this process's `AUTH_MODE` came from (`createProcessSeams`); the share panel names it. */
   readonly authModeSource: AuthModeSource;
+  /** Whether this process's environment sets `AUTH_FALLBACK=owner` beyond the launcher's fill (`createProcessSeams`); the
+   *  sign-in switch refuses it. */
+  readonly ownerFallbackExported: boolean;
   /** The `.env` file the owner's in-app sign-in switch rewrites (`createProcessSeams`: the one this process loaded). */
   readonly envFilePath: string;
   readonly pluginExecution?: AutomationPluginComposeDeps["pluginExecution"];
@@ -1496,6 +1499,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       requireAdmin,
       authMode,
       authModeSource: deps.authModeSource,
+      ownerFallbackExported: deps.ownerFallbackExported,
       install: installKind(deps.env),
       ownerNeedsPassword: () => sessions.ownerNeedsPassword(),
       localSetupUrl: deps.share.localSetupUrl,

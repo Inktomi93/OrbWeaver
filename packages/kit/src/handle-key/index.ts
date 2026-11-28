@@ -1,5 +1,8 @@
 // The handle comparison key (D257): two handles with one key look alike, so they are one handle. Every
 // `users.handle` writer compares on it and `users.handle_key` stores it; the handle a user sees is never folded.
+//
+// The separator lookalike predicate (`showsLookalikeOf`): whether a label shows a code point that reads as a given
+// mark, so an admin provider label cannot draw the picker's ` · ` separator and pass a host off as the server.
 
 import type { HandleKey } from "#ids";
 import { castId } from "#ids";

@@ -8,11 +8,21 @@
 // is therefore a value computed from `{platform, env}`. A macOS/Windows boot remains unverified by construction.
 import { parseEnv } from "node:util";
 import type { AuthMode } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, AUTH_MODES, BIND_HOST_KEY, SETUP_COMMAND, SIGN_IN_TARGET_MODES } from "@orb/contracts/identity";
+import {
+  AUTH_FALLBACK_FILL_KEY,
+  AUTH_FALLBACK_KEY,
+  AUTH_MODE_KEY,
+  AUTH_MODES,
+  BIND_HOST_KEY,
+  LOOPBACK_BIND_HOST,
+  OWNER_FALLBACK,
+  SETUP_COMMAND,
+  SIGN_IN_TARGET_MODES,
+} from "@orb/contracts/identity";
 import { ALLOWED_HOSTS_KEY } from "@orb/kit/allowed-hosts";
 import { ENV_FROM_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
 import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
-import { OPENROUTER_API_KEY_ENV } from "@orb/server/foundation/env/record";
+import { exportsOwnerFallback, OPENROUTER_API_KEY_ENV } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/tooling";
 import { SERVER_ENTRY_REL, SERVER_NODE_FLAGS } from "@orb/tooling/floor/process/server-entry";
 import type { StartLaunch } from "../../../../tooling/src/stack/index.ts";
@@ -130,8 +140,17 @@ test("single-user with no AUTH_FALLBACK gets `owner` on the CHILD env — the va
   // AUTH_MODE unset ⇒ the schema default is single-user, so the bare-metal default is filled too. Since
   // #2406 this RESTATES what the env schema resolves for the mode rather than rescuing a boot fatal; the
   // launcher keeps it so `startPostureLine` can name the posture from a value it can actually see.
-  expect(singleUserFallbackEnv({}, {})).toEqual(env([AUTH_FALLBACK_KEY, "owner"]));
-  expect(singleUserFallbackEnv(env([AUTH_MODE_KEY, "single-user"]), {})).toEqual(env([AUTH_FALLBACK_KEY, "owner"]));
+  const fill = env([AUTH_FALLBACK_KEY, OWNER_FALLBACK], [AUTH_FALLBACK_FILL_KEY, OWNER_FALLBACK]);
+  expect(singleUserFallbackEnv({}, {})).toEqual(fill);
+  expect(singleUserFallbackEnv(env([AUTH_MODE_KEY, "single-user"]), {})).toEqual(fill);
+});
+
+// The in-app switch to password sign-in refuses a shell's owner fallback, which would outlive its restart, and must
+// never refuse the launcher's own fill, which the next spawn drops.
+test("the server reads the launcher's single-user fill as no export, and a shell's owner fallback as one", () => {
+  const justMe = env(["PATH", "/bin"]);
+  expect(exportsOwnerFallback(plannedFrom("", false, justMe).plan.env)).toBe(false);
+  expect(exportsOwnerFallback(plannedFrom("", false, env(...Object.entries(justMe), [AUTH_FALLBACK_KEY, OWNER_FALLBACK])).plan.env)).toBe(true);
 });
 
 test("an EXPLICIT fallback is never overwritten — including `deny`, from either .env or the shell", () => {
@@ -247,7 +266,7 @@ test("--share on a just-me file restates .env, switches to local with a quick re
   expect(launch.plan.env[OPENROUTER_API_KEY_ENV]).toBe("sk-or-abc");
   expect(launch.plan.env[AUTH_MODE_KEY]).toBe("local");
   expect(launch.plan.env["SHARE_RELAY"]).toBe("quick");
-  expect(launch.plan.env[BIND_HOST_KEY]).toBe("127.0.0.1");
+  expect(launch.plan.env[BIND_HOST_KEY]).toBe(LOOPBACK_BIND_HOST);
   // `local` refuses the single-user fill at boot, and a relay host never goes into ALLOWED_HOSTS.
   expect(launch.plan.env[AUTH_FALLBACK_KEY]).toBeUndefined();
   expect(launch.plan.env[ALLOWED_HOSTS_KEY]).toBeUndefined();
@@ -255,7 +274,7 @@ test("--share on a just-me file restates .env, switches to local with a quick re
   expect(launch.fallbackFilled).toBe(false);
   // An empty file under a bare shell is just-me too: the schema default mode is single-user. A shell export of a login
   // mode is the box's mode when the file names none, so that box is a network box and keeps its bind.
-  expect(plannedFrom("", true, env(["PATH", "/bin"])).plan.env[BIND_HOST_KEY]).toBe("127.0.0.1");
+  expect(plannedFrom("", true, env(["PATH", "/bin"])).plan.env[BIND_HOST_KEY]).toBe(LOOPBACK_BIND_HOST);
   expect(plannedFrom("", true, env(["PATH", "/bin"], [AUTH_MODE_KEY, "local"])).plan.env[BIND_HOST_KEY]).toBeUndefined();
 });
 

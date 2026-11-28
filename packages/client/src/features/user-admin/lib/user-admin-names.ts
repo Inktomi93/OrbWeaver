@@ -15,7 +15,8 @@ export const SHARE_OLD_LINK_LEAD = "The link that no longer works:";
 
 /** The just-me Start sharing confirmation's title, and the sentence that says who can reach the server afterward. */
 export const SIGN_IN_SWITCH_TITLE = "Turn on sign-in and restart?";
-export const SIGN_IN_SWITCH_REACH = "After the restart, other devices on your network can reach this server, and each one sees a sign-in page.";
+export const SIGN_IN_SWITCH_REACH =
+  "After the restart, friends join through the share link and each one sees a sign-in page. This machine's port stays private: nothing else on your network reaches it.";
 
 /** The line the Share card shows once the server accepted the sign-in switch and is restarting. */
 export function signInSwitchedSentence(handle: string): string {

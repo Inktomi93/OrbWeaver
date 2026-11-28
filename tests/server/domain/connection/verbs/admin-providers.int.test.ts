@@ -6,7 +6,7 @@
 // the admin's user bus as connectionsChanged.
 
 import type { ProviderDef } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { ADMIN_PROVIDER_LABEL_MAX_CHARS, BUILTIN_PROVIDERS, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
@@ -181,6 +181,26 @@ test("a label carrying the connection label separator is refused on create and o
   const edited = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme Cloud" } });
   expect(edited.provider.label).toBe("Acme Cloud");
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.label).toBe("Acme Cloud");
+});
+
+// The separator check walks every code point, so the label's bound is what keeps one write from holding the event loop.
+test("a label past the admin cap is refused at the router on create and on edit, and a label at the cap is the control", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const longest = "A".repeat(ADMIN_PROVIDER_LABEL_MAX_CHARS);
+  const tooLong = `${longest}A`;
+  const tooBig = (field: string): object => ({
+    code: "BAD_REQUEST",
+    cause: expect.objectContaining({ issues: [expect.objectContaining({ code: "too_big", path: [field, "label"] })] }),
+  });
+
+  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label: tooLong } })).rejects.toMatchObject(tooBig("provider"));
+  expect(await caller.connection.adminProviders()).toEqual([]);
+
+  const created = await caller.connection.createAdminProvider({ provider: { ...HOSTED, label: longest } });
+  expect(created.provider.label).toBe(longest);
+  await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: tooLong } })).rejects.toMatchObject(tooBig("patch"));
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.label).toBe(longest);
 });
 
 // Each class of lookalike of the separator's dot, as code points so no editor or formatter folds one into another.

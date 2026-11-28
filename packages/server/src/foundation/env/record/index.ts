@@ -4,6 +4,7 @@
 
 import type { AUTH_MODES, InstallKind } from "@orb/contracts/identity";
 import {
+  AUTH_FALLBACK_FILL_KEY,
   AUTH_FALLBACK_KEY,
   AUTH_FALLBACK_TRUSTED_PEERS_KEY,
   authModeSchema,
@@ -12,6 +13,7 @@ import {
   OIDC_CLIENT_SECRET_KEY,
   OIDC_ISSUER_KEY,
   OIDC_REDIRECT_URIS_KEY,
+  OWNER_FALLBACK,
   OWNER_HANDLES_KEY,
   shareRelayKindSchema,
 } from "@orb/contracts/identity";
@@ -90,6 +92,11 @@ const LAUNCH_ONLY_ENV_KEYS = [
           ? `A container takes it from its own env file, never the app's .env: ${settingInstruction(true, [[AUTH_FALLBACK_TRUSTED_PEERS_KEY, "<CIDR list>"]])}`
           : "On bare metal, export it in the environment of the shell or service that starts the server, never in .env."
       }`,
+  },
+  {
+    key: AUTH_FALLBACK_FILL_KEY,
+    why: (): string =>
+      "pnpm start sets it beside the AUTH_FALLBACK it fills. In .env it would pass a shell's AUTH_FALLBACK=owner off as that fill, and the in-app switch to password sign-in would restart into a server that refuses to boot. Delete the line.",
   },
   {
     key: SUPERVISOR_ENV_KEY,
@@ -201,6 +208,15 @@ export const AUTH_MODE_DEFAULT_FALLBACK = {
   oidc: "deny",
   "forward-header": "deny",
 } as const satisfies Record<(typeof AUTH_MODES)[number], "owner" | "deny">;
+
+/** Whether the launch environment `source` sets `AUTH_FALLBACK=owner` itself, rather than through the launcher's
+ *  single-user fill that {@link AUTH_FALLBACK_FILL_KEY} marks. `.env` cannot hold the key (`LAUNCH_ONLY_ENV_KEYS`), so
+ *  such a value came from the shell and outlives a restart into password sign-in. */
+export function exportsOwnerFallback(source: Readonly<Record<string, string | undefined>>): boolean {
+  const launchValue = (key: string): string | undefined => Object.entries(source).find(([name]) => envNameKey(name) === envNameKey(key))?.[1];
+  const value = launchValue(AUTH_FALLBACK_KEY);
+  return value === OWNER_FALLBACK && launchValue(AUTH_FALLBACK_FILL_KEY) !== value;
+}
 
 /** The resolved `AUTH_FALLBACK`: the operator's explicit value when they stated one, else the per-mode
  *  default above. Called TWICE — once inside the superRefine (the break-glass × widened-peers refusal

@@ -28,7 +28,8 @@ const START_NAME = "Start sharing";
 const PASSWORD_FIELD = "Owner password";
 const REPEAT_FIELD = "Repeat the password";
 const SUBMIT_NAME = "Set password and restart";
-const CARD_READS = [
+// The card's reads and the one mutation it sends, each served by the real root.
+const CARD_PROCEDURES = [
   "sessions.me",
   "settings.getUserSettings",
   "settings.getAppSettingsWithOverrides",
@@ -61,7 +62,7 @@ async function routeJustMe(
     const response = await harness.http.request("/api/auth/config");
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
   });
-  await routeTrpc(page, serveCorpusProcedures(caller, CARD_READS));
+  await routeTrpc(page, serveCorpusProcedures(caller, CARD_PROCEDURES));
   return { restarts, envFile, handle: (await caller.sessions.me()).handle };
 }
 
