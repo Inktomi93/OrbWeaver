@@ -10,6 +10,8 @@ export type { CardImportResult, FailedCard, FailedCardReason, ImportedCard } fro
 export { CARD_REFUSAL_CODES, cardImportResultSchema, FAILED_CARD_REASONS } from "./card-result.ts";
 export type { ChatImportResult } from "./chat-result.ts";
 export { chatImportResultSchema } from "./chat-result.ts";
+export type { ImportFieldNote } from "./field-note.ts";
+export { importNoteLine } from "./field-note.ts";
 export type { CardLorebookRestoreResult } from "./lorebook-restore.ts";
 export { cardLorebookRestoreResultSchema } from "./lorebook-restore.ts";
 export type { PersonaCollision, PersonaCollisionChoice, PersonaCollisionChoices, PersonaDifference } from "./persona-collision.ts";

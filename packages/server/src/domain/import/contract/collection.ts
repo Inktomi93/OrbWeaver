@@ -1,5 +1,6 @@
 // Parsed profile interchange and collected file bundles; no driver dependencies or write authority.
 
+import type { ImportFieldNote } from "@orb/contracts/import";
 import type { PersonaImportName } from "@orb/contracts/persona";
 import type { RegexScriptCard } from "@orb/contracts/regex";
 import type { BulkImportLorebookInput } from "@orb/contracts/world-info";
@@ -82,6 +83,8 @@ export interface CollectedWorld {
   /** The book file's path in the profile, stable across the uploads of a split folder. A book's name is not
    *  its identity: an orb export names itself, so two files can carry one name. */
   readonly sourceFile: string;
+  /** Each field the file spelled wrong that the parse left out, by its path in the file. */
+  readonly notes: readonly ImportFieldNote[];
 }
 
 /** One parsed ST group definition. `memberFiles`/`disabledMemberFiles` are CARD FILENAMES (the collect-time
@@ -201,7 +204,7 @@ export interface CollectResult {
    *  semantic). ZERO on the real corpus — the count line is what keeps this plane loud. */
   readonly globalRegexScripts: readonly RegexScriptCard[];
   /** Each `extension_settings.regex` entry refused and each placement lost, by position, for the report. */
-  readonly globalRegexScriptNotes: readonly { readonly field: string; readonly reason: string }[];
+  readonly globalRegexScriptNotes: readonly ImportFieldNote[];
   /** ST's per-character EXTRA lorebook bindings (`world_info_settings.world_info.charLore`): card filename
    *  STEM → book NAMES. The driver attaches them role `auxiliary` after the standalone-world wave. */
   readonly extraBooksByCardStem: ReadonlyMap<string, readonly string[]>;

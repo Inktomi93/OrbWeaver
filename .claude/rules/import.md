@@ -27,7 +27,8 @@ paths:
 - Only `restoreCharacterBook` replaces an embedded book; a re-upload never reverts the owner's book edits (`packages/server/src/domain/import/verbs/restore-character-book.ts`).
 - One bad item never fails a profile run: record it with its reason. Keep the file read outside the per-item catch, so a storage fault still ends the run (`packages/server/src/domain/import/loader/collect.ts`).
 - Narrow every plane a card carries at the parse, so a refused plane leaves no character behind (`packages/server/src/domain/import/substrate/card.ts`).
-- A failed card carries a `reason` code for the client to key on; the client never shows the server's `error` text (`packages/contracts/src/import/card-result.ts`).
+- A failed card carries a `reason` code for the client to key on; the client never shows the server's `error` text, and the upload route logs it with the filename and reason (`packages/contracts/src/import/card-result.ts`, `packages/server/src/entry/http/upload.ts`).
+- Every serde names what it left out of a file as an `ImportFieldNote`, by its path in the file, and every door shows it; none keeps a note type of its own (`packages/contracts/src/import/field-note.ts`).
 - Every name in a file is hostile: clip it, render it as plain text, and name a preview entry or skip by its source, the profile directory plus the path inside that profile, so two profiles that share a path stay two; a skip at the upload root has no profile (`packages/contracts/src/import/preview.ts`).
 - A dry run judges each entry by its write's own rules, under the same choices (the persona collision answers). A verdict belongs to the collected entry, not its path (`packages/server/src/domain/import/loader/profile-ownership.ts`).
   - Books, presets, themes and personas run their batch write in dry-run mode, which skips only the insert, audit and emit. A single-file door calls that write with a batch of one.

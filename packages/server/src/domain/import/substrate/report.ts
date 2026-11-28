@@ -1,7 +1,7 @@
 import type { BulkImportRefusedRow } from "@orb/contracts/chat";
 import { MESSAGE_TEXT_MAX_CHARS } from "@orb/contracts/chat";
 import type { ImportPreviewKind } from "@orb/contracts/import";
-import { IMPORT_PREVIEW_KINDS, ST_PROFILE_UNHANDLED_REASONS, ST_SETTINGS_UNHANDLED_REASONS } from "@orb/contracts/import";
+import { IMPORT_PREVIEW_KINDS, importNoteLine, ST_PROFILE_UNHANDLED_REASONS, ST_SETTINGS_UNHANDLED_REASONS } from "@orb/contracts/import";
 import type { ImportBookNote, ImportReport, ImportSkippedCard } from "../contract/results.ts";
 
 function unhandledReason(name: string): string | undefined {
@@ -68,7 +68,7 @@ function noteLines(notes: ImportReport["presetNotes"] | ImportReport["themeNotes
     if (note.fields.length === 0) {
       return `${head} — everything mapped`;
     }
-    const nested = note.fields.map((f) => `  - \`${f.field}\` — ${f.reason}`).join("\n");
+    const nested = note.fields.map((f) => `  - ${importNoteLine(f)}`).join("\n");
     return `${head} — ${note.fields.length} field(s) not imported:\n${nested}`;
   });
 }
@@ -91,7 +91,11 @@ function inertSuffix(note: ImportBookNote): string {
 function worldLines(report: ImportReport): string[] {
   return report.worldNotes.map((note) => {
     const landed = note.created ? "new" : "already in your library";
-    return `\`${note.name}\` — ${entriesWord(note.entries)}, ${landed}${renamedSuffix(note.renamedFrom)}${inertSuffix(note)}`;
+    const head = `\`${note.name}\` — ${entriesWord(note.entries)}, ${landed}${renamedSuffix(note.renamedFrom)}${inertSuffix(note)}`;
+    if (note.fields.length === 0) {
+      return head;
+    }
+    return `${head}; ${note.fields.length} field(s) not imported:\n${note.fields.map((f) => `  - ${importNoteLine(f)}`).join("\n")}`;
   });
 }
 
@@ -109,7 +113,7 @@ function regexLines(report: ImportReport): string[] {
     `Preset-carried scripts (\`extensions.regex_scripts\` in a chat-completion preset): see each preset's own note above`,
     `Global scripts (\`settings.json#extension_settings.regex\`): found ${report.globalRegexScriptsFound} — ${report.globalRegexScriptsLifted} new library rows (global), ${report.globalRegexScriptsReused} matched existing`,
   ];
-  lines.push(...report.globalRegexScriptNotes.map(({ field, reason }) => `Global script \`${field}\` — ${reason}`));
+  lines.push(...report.globalRegexScriptNotes.map((note) => `Global script ${importNoteLine(note)}`));
   if (report.globalRegexSkippedReason !== null) {
     lines.push(`Global scripts NOT imported: ${report.globalRegexSkippedReason}`);
   }
