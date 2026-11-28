@@ -10,6 +10,9 @@ export const SESSION_REVOKE_VERB = "Revoke";
 /** The sessions dialog's revoke-everything door and its confirm. */
 export const SESSIONS_REVOKE_ALL_VERB = "Revoke all";
 
+/** The lead over the link a relay's restart left behind, which friends still hold. */
+export const SHARE_OLD_LINK_LEAD = "The link that no longer works:";
+
 /** The Share card's door that ends every other account's sessions, and its confirm. */
 export const SIGN_EVERYONE_OUT_NAME = "Sign everyone out";
 
