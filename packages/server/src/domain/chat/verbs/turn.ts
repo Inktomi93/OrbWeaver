@@ -603,7 +603,9 @@ async function loadTurnUserMacroInputs(
     ctx.rpg === null ? Promise.resolve<readonly UserMacroSpec[]>([]) : ctx.rpg.resolveUserMacros(chatId),
     ctx.pluginMacros === null ? Promise.resolve([]) : ctx.pluginMacros(authorUserId, chatId),
   ]);
-  const pluginGroups = pluginMacros.map(({ pluginId, defs }): UserMacroDefGroup<"plugin"> => ({ source: { kind: "plugin", id: pluginId }, defs }));
+  const pluginGroups = pluginMacros.map(
+    ({ pluginId, defs, aliases }): UserMacroDefGroup<"plugin"> => ({ source: { kind: "plugin", id: pluginId }, defs, aliases }),
+  );
   // The picks read is for the INPUT-declaring homes only: a plugin macro declares no inputs (it is a resolved
   // value), so it never makes a turn pay for the picks row.
   if (presetDefs.length === 0 && gameDefs.length === 0) {

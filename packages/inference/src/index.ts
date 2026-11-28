@@ -451,7 +451,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
           }
           return { provider, available: false, cause: provider.wire === "agent-sdk" ? "runtime-missing" : "unavailable" };
         }),
-      register: registry.register,
+      createAdmin: registry.createAdmin,
+      updateAdmin: registry.updateAdmin,
       drop: registry.drop,
       registerPlugin: registry.registerPlugin,
       dropPlugin: registry.dropPlugin,

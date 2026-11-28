@@ -7,18 +7,11 @@ import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
 import { endpointFeaturesSchema } from "./features.ts";
-import { pluginNameOfProviderId, providerIdSchema } from "./provider-id.ts";
+import { providerIdSchema } from "./provider-id.ts";
 import type { Task } from "./tasks.ts";
 import { RETIRED_TASKS, taskSchema } from "./tasks.ts";
 import type { Wire } from "./wires.ts";
 import { WIRE_DEFS, WIRES } from "./wires.ts";
-
-/** The name a person sees for a provider row. A plugin row carries its plugin's name, so a manifest label
- *  such as "Anthropic" never reads as the built-in row of that name. */
-export function providerDisplayLabel(provider: { readonly id: string; readonly label: string }): string {
-  const plugin = pluginNameOfProviderId(provider.id);
-  return plugin === undefined ? provider.label : `${provider.label} · plugin ${plugin}`;
-}
 
 /** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`. */
 export const DIALECTS = ["openai-compatible", "openrouter"] as const;

@@ -25,6 +25,7 @@ const SERVED = [
   "regex.countScripts",
   "automation.getOwnerBudgets",
   "imagery.readProvenance",
+  "assets.listOwned",
   "plugin.getSurfaceState",
   "preset.list",
   "preset.get",
@@ -35,6 +36,7 @@ const SERVED = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "settings.getVersion",
+  "settings.listGlobalSettings",
   "settings.getAppSettingsWithOverrides",
   "share.signInMode",
   "share.status",
@@ -61,6 +63,7 @@ const SERVED = [
   "workloads.listSchedules",
   "credentials.list",
   "admin.listUsers",
+  "connection.adminProviders",
   "automation.listOwnerRules",
   "notifications.markAllRead",
 ] as const;

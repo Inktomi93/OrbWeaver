@@ -275,7 +275,13 @@ test("a present member's picture the room never placed reads no bytes, while a p
   } = await seedChat(root, { principal: host, characterIds: [] });
   await seatMember(root, host, room.id, member);
   const picture = (caller: Principal): Promise<{ readonly assetId: AssetId }> =>
-    services.assets.store({ principal: caller, bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), kind: "attachment", mime: PNG });
+    services.assets.store({
+      automationDepth: 0,
+      principal: caller,
+      bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+      kind: "attachment",
+      mime: PNG,
+    });
   const membersPicture = await picture(member);
   const drawn = await picture(host);
   // Placement is any room link to the asset; the host's own attached line is the production writer here.

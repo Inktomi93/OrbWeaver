@@ -44,7 +44,11 @@ export type AnthImageBlock =
   | { readonly type: "image"; readonly source: { readonly type: "base64"; readonly media_type: AnthImageMediaType; readonly data: string } }
   | { readonly type: "image"; readonly source: { readonly type: "url"; readonly url: string } };
 
-export type ProviderOrigin = { readonly plugin: PluginId; readonly pluginName: string } | { readonly admin: UserId };
+/** The plugin install a manifest provider row comes from. An admin row names its admin at the store write. */
+export interface ProviderOrigin {
+  readonly plugin: PluginId;
+  readonly pluginName: string;
+}
 
 /** What a spawn needs from the connection: WHOSE runtime dir and WHICH token — the catalog warm runs before a
  *  full `Resolved` exists, so this is the narrow shape both it and a turn hand in. */
@@ -229,7 +233,11 @@ export interface ProviderSnapshot {
 
 export interface ProviderStore {
   readonly list: () => Promise<ProviderSnapshot>;
-  readonly putAdmin: (row: ProviderDef, admin: UserId) => Promise<void>;
+  /** Insert the deployment's admin definition of `row.id`; `false` when that id already has one. */
+  readonly createAdmin: (row: ProviderDef, admin: UserId) => Promise<boolean>;
+  /** Replace the admin definition of `row.id`, keeping who added it; `false` when no admin row of that id has
+   *  `row`'s endpoint (wire, dialect, auth, base URL). */
+  readonly updateAdmin: (row: ProviderDef) => Promise<boolean>;
   readonly removeAdmin: (id: ProviderId) => Promise<boolean>;
   readonly replacePlugin: (
     rows: readonly ProviderDef[],

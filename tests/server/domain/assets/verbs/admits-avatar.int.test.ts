@@ -16,10 +16,26 @@ test("the avatar check and the store refuse the same bytes over the cap and admi
 
   expect(admitsAvatar({ bytes, maxBytes: bytes.byteLength - 1 })).toBe(false);
   await expect(
-    services.assets.store({ principal: actor, bytes, kind: "avatar", mime: "image/png", enforceMagic: true, maxBytes: bytes.byteLength - 1 }),
+    services.assets.store({
+      automationDepth: 0,
+      principal: actor,
+      bytes,
+      kind: "avatar",
+      mime: "image/png",
+      enforceMagic: true,
+      maxBytes: bytes.byteLength - 1,
+    }),
   ).rejects.toMatchObject({ code: ASSET_UPLOAD_REFUSAL_CODES.tooLarge });
 
   expect(admitsAvatar({ bytes, maxBytes: bytes.byteLength })).toBe(true);
-  const stored = await services.assets.store({ principal: actor, bytes, kind: "avatar", mime: "image/png", enforceMagic: true, maxBytes: bytes.byteLength });
+  const stored = await services.assets.store({
+    automationDepth: 0,
+    principal: actor,
+    bytes,
+    kind: "avatar",
+    mime: "image/png",
+    enforceMagic: true,
+    maxBytes: bytes.byteLength,
+  });
   expect(stored.created).toBe(true);
 });

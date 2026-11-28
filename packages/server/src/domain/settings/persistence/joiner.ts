@@ -12,7 +12,7 @@ import { sql } from "drizzle-orm";
 
 export function insertJoinerSettingsStatement(
   db: Db,
-  row: { readonly ownerId: UserId; readonly personaId: PersonaId; readonly at: number },
+  row: { readonly ownerId: UserId; readonly personaId: PersonaId },
 ): AwaitableBatchStmt<{ userId: UserId }[]> {
   const config: UserSettings = {
     ...DEFAULT_USER_SETTINGS,
@@ -20,6 +20,6 @@ export function insertJoinerSettingsStatement(
   };
   return db
     .insert(userSettings)
-    .select(sql`select ${row.ownerId}, ${USER_SETTINGS_SCHEMA_VERSION}, ${JSON.stringify(config)}, ${row.at} where changes() > 0`)
+    .select(sql`select ${row.ownerId}, ${USER_SETTINGS_SCHEMA_VERSION}, ${JSON.stringify(config)} where changes() > 0`)
     .returning({ userId: userSettings.userId });
 }

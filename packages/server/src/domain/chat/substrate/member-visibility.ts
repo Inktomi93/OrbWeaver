@@ -30,6 +30,9 @@
 // FAIL-CLOSED: an in-progress open is withheld; a truncated/aborted open is dropped; the member's authoritative
 // final content is the at-commit-stripped `messageCommitted` view (`@orb/contracts/chat::projectViewForMember`), so
 // dropping a held tail costs nothing — the stream is a best-effort preview, the committed view is the truth.
+// THE ONE EXCEPTION is the impersonation draft (`createImpersonateStream`): it is never committed, so there is no
+// committed view to catch up to and the scrubbed stream IS the product. Its held tail is flushed to the viewer at
+// stream end (`scrubbedDraft`), never dropped; dropping it would cut the end of the user's draft.
 //
 // THE SCRUB STATE IS THE PRODUCER'S, NOT THE SUBSCRIBER'S (the mid-slot reconnect leak). That scrubber is
 // stateful over a slot's WHOLE stream, and it is viewer-independent — every non-host member is owed the same

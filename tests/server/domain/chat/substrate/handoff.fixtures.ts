@@ -21,6 +21,7 @@ export async function handoffActors(harness: ServerTestHarness, withAvatar = fal
   const nominee = await harness.principalFor((await harness.actor()).id);
   const avatar = withAvatar
     ? await harness.services.assets.store({
+        automationDepth: 0,
         principal: host,
         bytes: makeAssetBytes(harness.idSource.typeId(ID_PREFIX.asset)),
         mime: "image/png",

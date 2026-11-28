@@ -133,7 +133,7 @@ function ownedBackgroundGuards(db: Db, ownerId: UserId, ids: readonly AssetId[])
  * write, which is the same fail-closed posture as the guard itself and is left unhandled on purpose (no
  * observed caller fires two concurrent first writes for one user).
  */
-async function insertGuardedUserSettings(db: Db, ownerId: UserId, config: UserSettings, at: number): Promise<void> {
+async function insertGuardedUserSettings(db: Db, ownerId: UserId, config: UserSettings): Promise<void> {
   const guards = ownedBackgroundGuards(db, ownerId, pinnedBackgroundAssetIds(config));
   const written = await db
     .insert(userSettings)
@@ -143,7 +143,6 @@ async function insertGuardedUserSettings(db: Db, ownerId: UserId, config: UserSe
           userId: sql<UserId>`${ownerId}`.as("user_id"),
           schemaVersion: sql<number>`${USER_SETTINGS_SCHEMA_VERSION}`.as("schema_version"),
           config: sql<UserSettings>`${JSON.stringify(config)}`.as("config"),
-          updatedAt: sql<number>`${at}`.as("updated_at"),
         })
         .from(sql`(select 1)`)
         .where(guards.length > 0 ? and(...guards) : sql`1 = 1`),
@@ -163,17 +162,17 @@ async function insertGuardedUserSettings(db: Db, ownerId: UserId, config: UserSe
  *  read: every caller builds `config` by spreading a READ of that row, and the read seam degrades an
  *  unreadable blob to schema defaults — so persisting it would silently reset the user's whole settings
  *  blob. A never-written user has nothing to lose and writes normally. */
-export async function writeUserConfig(db: Db, ownerId: UserId, config: UserSettings, at: number): Promise<void> {
+export async function writeUserConfig(db: Db, ownerId: UserId, config: UserSettings): Promise<void> {
   const rows = await db.select().from(userSettings).where(eq(userSettings.userId, ownerId)).limit(1);
   const row = rows[0];
   if (row === undefined) {
-    await insertGuardedUserSettings(db, ownerId, config, at);
+    await insertGuardedUserSettings(db, ownerId, config);
     return;
   }
   requireIntactStoredConfig(userSettingsConfig.parseOutcome(row.config, row.schemaVersion), `user_settings for ${ownerId}`, STORED_CONFIG_REFUSALS.overwrite);
   const written = await db
     .update(userSettings)
-    .set({ config, schemaVersion: USER_SETTINGS_SCHEMA_VERSION, updatedAt: at })
+    .set({ config, schemaVersion: USER_SETTINGS_SCHEMA_VERSION })
     .where(and(eq(userSettings.userId, ownerId), ...ownedBackgroundGuards(db, ownerId, pinnedBackgroundAssetIds(config))))
     .returning({ userId: userSettings.userId });
   if (written.length === 0) {
@@ -199,17 +198,17 @@ export async function writeUserConfig(db: Db, ownerId: UserId, config: UserSetti
  * pin an asset the caller does not own. (`DEFAULT_USER_SETTINGS` pins none, so the guard list is empty and
  * the reset can never be refused by it — but the predicate belongs to the COLUMN, not to one caller.)
  */
-export async function replaceUserConfig(db: Db, ownerId: UserId, config: UserSettings, at: number): Promise<void> {
+export async function replaceUserConfig(db: Db, ownerId: UserId, config: UserSettings): Promise<void> {
   const rows = await db.select({ userId: userSettings.userId }).from(userSettings).where(eq(userSettings.userId, ownerId)).limit(1);
   // The row's own COLUMNS are never read — only its EXISTENCE, which decides seed-vs-update and cannot
   // carry a degraded blob into the write. That is what keeps this function outside the intact guard's class.
   if (rows[0] === undefined) {
-    await insertGuardedUserSettings(db, ownerId, config, at);
+    await insertGuardedUserSettings(db, ownerId, config);
     return;
   }
   const written = await db
     .update(userSettings)
-    .set({ config, schemaVersion: USER_SETTINGS_SCHEMA_VERSION, updatedAt: at })
+    .set({ config, schemaVersion: USER_SETTINGS_SCHEMA_VERSION })
     .where(and(eq(userSettings.userId, ownerId), ...ownedBackgroundGuards(db, ownerId, pinnedBackgroundAssetIds(config))))
     .returning({ userId: userSettings.userId });
   if (written.length === 0) {

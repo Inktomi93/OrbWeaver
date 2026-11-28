@@ -41,6 +41,7 @@ import {
   adminEmbeddingsSection,
   adminGlobalSettingsSection,
   adminLinkSsoSection,
+  adminProvidersSection,
   adminUsersSection,
   mediaTrustSection,
   memoryTuningSection,
@@ -95,6 +96,7 @@ export const configSections = createContributorRegistry<ConfigSectionContributio
   adminApprovalsSection,
   // B5 — the db-surgery-free "Link SSO identity" migration surface, right after Approvals.
   adminLinkSsoSection,
+  adminProvidersSection,
   adminCatalogSection,
   adminEmbeddingsSection,
   adminGlobalSettingsSection,

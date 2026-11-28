@@ -111,6 +111,48 @@ test.for(EDIT_PLANE_TRIGGERS)("a human %s fires its rule at depth zero", async (
   expect((await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome)).toEqual(["fired"]);
 });
 
+// No rule arm hides a message, so the act's depth reaches the resolver only on the event. The greeting slot the event
+// names is a depth-0 row, which is what a resolver reading the slot instead of the event would report.
+async function hideEventAt(room: Room, automationDepth: number): Promise<void> {
+  await room.root.services.automation.handleEvent({ type: "messageHidden", chatId: room.chatId, messageId: await greetingSlot(room), automationDepth });
+  await room.root.settleBackground();
+}
+
+test("a messageHidden event at depth one is held back from a rule that did not opt in, whatever depth the slot carries", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const room = await roomWithBook(root);
+  const rule = await enabledRule(root, {
+    chatId: room.chatId,
+    name: "Counts the act",
+    trigger: { bus: "chat", type: "messageHidden" },
+    actions: [{ type: "set_variable", scope: "global", key: "acts", op: "inc" }],
+  });
+  await hideEventAt(room, 1);
+  expect(await root.services.automation.listFires({ principal, ruleId: rule.id })).toEqual([]);
+  // The positive control: the same rule on the same slot fires once the act is a human's.
+  await hideEventAt(room, 0);
+  expect((await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome)).toEqual(["fired"]);
+});
+
+test("a messageHidden event at the hard depth cap is refused for a rule that opted in", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const room = await roomWithBook(root);
+  const rule = await enabledRule(root, {
+    chatId: room.chatId,
+    name: "Counts the act",
+    trigger: { bus: "chat", type: "messageHidden" },
+    matchAutomationEvents: true,
+    actions: [{ type: "set_variable", scope: "global", key: "acts", op: "inc" }],
+  });
+  await hideEventAt(room, AUTOMATION_DEPTH_HARD_CAP);
+  expect((await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome)).toEqual(["depth_refused"]);
+  // The positive control: one step under the cap, the same rule fires.
+  await hideEventAt(room, AUTOMATION_DEPTH_HARD_CAP - 1);
+  expect((await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome).toSorted()).toEqual(["depth_refused", "fired"]);
+});
+
 async function selfFeedingLoreRule(room: Room, matchAutomationEvents: boolean): Promise<Awaited<ReturnType<typeof enabledRule>>> {
   return await enabledRule(room.root, {
     chatId: room.chatId,
@@ -167,6 +209,7 @@ test("a background rule on chatUpdated does not re-fire on the background it set
   const principal = await root.principalFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   const plate = await root.services.assets.store({
+    automationDepth: 0,
     principal,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     kind: "background",

@@ -25,6 +25,8 @@ export interface GenerationProvenanceInput {
   readonly prompt: string;
   readonly negativePrompt: string | null;
   readonly edited: boolean;
+  /** The cascade depth of the caller's write, carried on the `asset.created` of every stored image. */
+  readonly automationDepth: number;
 }
 
 /** The shared generation tail's return: the stored images + the runner's edit-strip belt warnings surfaced

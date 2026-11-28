@@ -36,12 +36,14 @@ export interface CharacterUpdatedEvent {
   readonly type: "character.updated";
   readonly characterId: CharacterId;
   readonly contentChanged: boolean;
+  readonly automationDepth: number;
 }
 
 /** An avatar asset was stored — the indexer embeds BOTH image lenses (`image-raw` + `image-captioned`). */
 export interface AssetCreatedEvent {
   readonly type: "asset.created";
   readonly assetId: AssetId;
+  readonly automationDepth: number;
 }
 
 // A persona's CONTENT changed (name/title/description/avatar/metadata) — the entity→room bridge fans a
@@ -77,8 +79,13 @@ interface PersonaUpdatedEvent {
 interface WorldInfoUpdatedEvent {
   readonly type: "world-info.updated";
   readonly bookId: WorldBookId;
+  readonly automationDepth: number;
 }
 
+// `automationDepth` on `character.updated`, `asset.created` and `world-info.updated` is the cascade depth of the
+//  write's author: 0 for a human or system write, the firing event's depth + 1 for a write a rule (or a plugin tool
+//  a rule ran) made. It is REQUIRED so a new emit site must state it; the automation resolver reads it so a rule on
+//  one of these triggers cannot re-fire on its own write. `persona.updated` has no rule-driven writer and carries none.
 export type DomainEvent = CharacterUpdatedEvent | AssetCreatedEvent | PersonaUpdatedEvent | WorldInfoUpdatedEvent;
 
 /** The injected op an emitting domain calls; the composition root binds it to the bus. */

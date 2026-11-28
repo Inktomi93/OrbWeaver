@@ -264,6 +264,7 @@ async function toPersonaInput(
       // ST names an avatar file by its persona key, not its format, so the type comes from the bytes.
       mime: sniffMime(p.avatarBytes),
       enforceMagic: true,
+      automationDepth: 0,
       // One single-asset ceiling repo-wide — the profile importer deliberately shares the upload cap.
       maxBytes: ASSET_UPLOAD_MAX_BYTES,
     });

@@ -52,6 +52,7 @@ export function imageryToolDefinitions(deps: ImageryToolDeps): readonly ImageryT
           caller: exec.principal,
           signal: exec.signal,
           chatId: exec.chatId,
+          automationDepth: exec.automationDepth,
           ...(p.mode === "free" ? { mode: p.mode, prompt: p.prompt } : { mode: p.mode, ...(p.prompt !== undefined ? { prompt: p.prompt } : {}) }),
           ...(args.negative !== undefined ? { negative: args.negative } : {}),
           n: args.n,

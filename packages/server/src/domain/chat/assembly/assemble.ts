@@ -1094,6 +1094,10 @@ function assembleWithSlices(
     acc.cacheBusters.add(b);
   }
   trace.staticCacheBusters = [...acc.cacheBusters];
+  // Read last: every render of the walk, and the lore and persona renders before it, appended to the sink.
+  if (ctx.macroDiagnostics !== undefined && ctx.macroDiagnostics.length > 0) {
+    trace.macroDiagnostics = [...ctx.macroDiagnostics];
+  }
 
   // Post-process the joined system halves per the preset (collapseNewlines). No-op unless the preset opts
   // in — an untouched preset returns byte-identical joins. Idempotent + whitespace-only → cache-safe.

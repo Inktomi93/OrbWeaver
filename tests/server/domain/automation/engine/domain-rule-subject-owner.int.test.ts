@@ -41,7 +41,13 @@ const LIBRARY_EDITS: Record<DomainTriggerType, LibraryEdit> = {
   "asset.created": {
     namesSubject: "has(event.assetId)",
     edit: async (root, who) =>
-      await root.services.assets.store({ principal: who, bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), kind: "avatar", mime: "image/png" }),
+      await root.services.assets.store({
+        principal: who,
+        bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+        kind: "avatar",
+        mime: "image/png",
+        automationDepth: 0,
+      }),
   },
   "persona.updated": {
     namesSubject: "has(event.personaId)",

@@ -1,6 +1,6 @@
-// The user_settings rebuild that moves the schema_version default to the current settings version and drops the
-// updated_at wall-clock default: every stored row keeps its version, its config bytes (unreadable text included) and
-// its stamp, and the rebuilt table is the one a fresh database gets.
+// The user_settings rebuild that moves the schema_version default to the current settings version: every stored row
+// keeps its version and its config bytes (unreadable text included), and the rebuilt table is the one a fresh database gets.
+// The planted rows carry the stamp column the rebuilt chain's older migrations still define; the shipped chain later drops it.
 // @subject packages/db/src/schema/settings.ts
 import { USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import type { Db } from "@orb/db";
@@ -21,13 +21,10 @@ interface StoredSettingsRow {
   readonly userId: string;
   readonly schemaVersion: number;
   readonly config: string;
-  readonly updatedAt: number;
 }
 
 async function storedRows(db: Db): Promise<readonly StoredSettingsRow[]> {
-  return await db.all<StoredSettingsRow>(
-    sql`select user_id as userId, schema_version as schemaVersion, config, updated_at as updatedAt from user_settings order by user_id`,
-  );
+  return await db.all<StoredSettingsRow>(sql`select user_id as userId, schema_version as schemaVersion, config from user_settings order by user_id`);
 }
 
 /** The table's stored definition, which the migrated and the fresh database must share. */
@@ -56,7 +53,7 @@ test("the rebuild keeps every user_settings row byte for byte and takes the curr
     await db.run(
       sql`insert into user_settings (user_id, schema_version, config, updated_at) values (${owner.id}, ${row.schemaVersion}, ${row.config}, ${row.updatedAt})`,
     );
-    expected.push({ userId: owner.id, ...row });
+    expected.push({ userId: owner.id, schemaVersion: row.schemaVersion, config: row.config });
   }
   expected.sort((a, b) => a.userId.localeCompare(b.userId));
 
@@ -69,7 +66,6 @@ test("the rebuild keeps every user_settings row byte for byte and takes the curr
   );
   expect(Object.fromEntries(columns.map(({ name, defaultValue }) => [name, defaultValue]))).toMatchObject({
     ["schema_version"]: String(USER_SETTINGS_SCHEMA_VERSION),
-    ["updated_at"]: null,
   });
 
   using fresh = ownDb(await createDb(":memory:"));

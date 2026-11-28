@@ -49,6 +49,6 @@ export function createRemoveEntry(ctx: WorldInfoContext): WorldInfoService["remo
     ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId: current.worldBookId });
     // The ROOM plane (entity→room bridge §3.6). Safe on a DELETE here — unlike a book delete — because the
     // BOOK survives an entry removal, so the reach junctions are all intact when the engine resolves.
-    ctx.emit({ type: "world-info.updated", bookId: current.worldBookId });
+    ctx.emit({ type: "world-info.updated", bookId: current.worldBookId, automationDepth: 0 });
   };
 }

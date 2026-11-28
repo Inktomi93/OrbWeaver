@@ -27,7 +27,7 @@ export function createUpdateUserSettingsSection(ctx: SettingsContext): SettingsS
       const mergedSection = deepMergePlain(isPlainObject(existing) ? existing : {}, patch) as UserSettings[typeof section];
       const at = ctx.now();
       const nextConfig = { ...current, [section]: mergedSection };
-      await writeUserConfig(ctx.db, ownerId, nextConfig, at);
+      await writeUserConfig(ctx.db, ownerId, nextConfig);
       // Derive verb identity from the section discriminant so N callers sharing one wire procedure
       // never form N identical audit lines — the section IS the verb identity.
       await ctx.audit(

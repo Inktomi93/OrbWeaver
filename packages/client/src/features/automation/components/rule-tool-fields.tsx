@@ -12,7 +12,7 @@ import { MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import { touchedFieldError } from "#forms/editor";
-import { surfaceDeferredFailure } from "#lib";
+import { RULE_MACRO_SUGGESTIONS, surfaceDeferredFailure } from "#lib";
 import { RULE_CAPTURE_TOOL_RESULT_NAME, RULE_TOOL_ARGUMENTS_NAME, RULE_TOOL_CATALOG_READ_LABEL, RULE_TOOL_FIELD_NAME } from "../lib/automation-names.ts";
 import type { RuleEditorValues } from "../lib/contract/rule-editor.ts";
 import { ruleToolArgumentGuidance, ruleToolParameterGuidance } from "../lib/rule-tool-arguments.ts";
@@ -59,7 +59,7 @@ export function RuleToolFields({
         {(field): ReactElement => (
           <field.MacroField
             label={RULE_TOOL_ARGUMENTS_NAME}
-            suggestions={[]}
+            suggestions={RULE_MACRO_SUGGESTIONS}
             description="Arguments must become a JSON object after macros expand. Only your tools are listed; a shared rule also needs its author’s access. Test does not invoke tools or capture results."
           />
         )}

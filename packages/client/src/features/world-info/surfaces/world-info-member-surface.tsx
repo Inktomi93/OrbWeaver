@@ -24,7 +24,7 @@ import { useRef, useState } from "react";
 import { DetailHeader, EditorPage, returnFocusToRow, useReturnToRowOnClose, useRowDeleteFocus } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { CollectionMemberView, DrillBack } from "#lib";
-import { sectionBackName, timeLib, useFocusOnMount } from "#lib";
+import { createdStamp, editedStamp, sectionBackName, timeLib, useFocusOnMount, wasEditedAfterCreate } from "#lib";
 import { clearWorldEntrySelection, selectWorldEntry, useSelectedWorldEntryId } from "#state";
 import { BookDetailsDialog } from "../components/book-details-dialog.tsx";
 import { EntryEditor } from "../components/entry-editor.tsx";
@@ -212,10 +212,18 @@ function EntryMember({ bookName, entry }: { readonly bookName: string; readonly 
           },
         }}
         title={entry.title}
-      />
+      >
+        <Text voice="gloss">{entryStampLine(entry)}</Text>
+      </DetailHeader>
       <EntryEditor entry={entry} onDeleted={(): void => clearWorldEntrySelection()} />
     </EditorPage>
   );
+}
+
+/** When the entry was made, and when it was last edited if that says something the first stamp does not. */
+function entryStampLine(entry: WorldEntry): string {
+  const created = createdStamp(timeLib, entry.createdAt);
+  return wasEditedAfterCreate(entry.createdAt, entry.updatedAt) ? `${created} · ${editedStamp(timeLib, entry.updatedAt)}` : created;
 }
 
 /** One entry row in the book overview — title · a keyword/always summary · an enabled/disabled badge. */

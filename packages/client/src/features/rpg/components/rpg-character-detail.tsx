@@ -28,6 +28,7 @@ import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MutedLine } from "#components";
 import { useInvalidation, useTRPC } from "#data";
+import { savedStamp, timeLib } from "#lib";
 import type { RpgPanelState } from "../hooks/use-rpg-context-state.ts";
 import { useEditSnapshot, usePatchActor, usePatchSheet } from "../hooks/use-rpg-mutations.ts";
 import { RPG_CHARACTER_BACK_NAME } from "../lib/rpg-names.ts";
@@ -235,6 +236,11 @@ function IdentityBlock({
         <SheetTitle actor={actor} {...(onEditTitle === undefined ? {} : { onEditTitle })} />
         {/* Flavor sits with the identity, ABOVE the volatile status line: who they are, then how they are. */}
         <SheetFlavor actor={actor} {...(onEditFlavor === undefined ? {} : { onEditFlavor })} />
+        {actor.sheetSavedAt === null ? null : (
+          <Text as="span" voice="gloss" data-slot="sheet-saved">
+            {savedStamp(timeLib, actor.sheetSavedAt)}
+          </Text>
+        )}
         <StatusLine status={actor.volatile?.status ?? ""} {...(edit === undefined ? {} : { edit })} />
         <Row gap="field" align="center" wrap={true}>
           <SheetLevel level={actor.sheet.level} {...(onEditLevel === undefined ? {} : { onEditLevel })} />

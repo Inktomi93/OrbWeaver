@@ -10,6 +10,7 @@ test("a non-member attaching to a foreign chat is a leak-free NOT_FOUND (the pos
   await using h = await room();
   const outsider = await h.root.principalFor(h.secondUserId);
   const asset = await h.root.app.assets.store({
+    automationDepth: 0,
     principal: outsider,
     kind: "attachment",
     mime: "image/png",

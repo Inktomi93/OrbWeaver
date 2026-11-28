@@ -29,6 +29,7 @@ test("a stored image below the indexer's floor is listed with its reason and siz
   await using root = await createServerHarness({ db: held.db, providerFetch: physical.execute, startJobs: false, logLevel: "error" });
   const owner = await root.principalFor(root.ownerId);
   const stored = await root.app.assets.store({
+    automationDepth: 0,
     principal: owner,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     mime: "image/png",

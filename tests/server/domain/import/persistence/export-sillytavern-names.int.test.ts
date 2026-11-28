@@ -67,6 +67,7 @@ test("every persona avatar the export writes has one safe file name, however hos
   const principal = await root.principalFor(root.ownerId);
   for (const name of HOSTILE_NAMES) {
     const art = await root.services.assets.store({
+      automationDepth: 0,
       principal,
       bytes: new Uint8Array(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))),
       kind: "avatar",

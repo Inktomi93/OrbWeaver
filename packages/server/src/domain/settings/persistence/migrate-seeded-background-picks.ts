@@ -67,12 +67,12 @@ function repointedConfig(config: UserSettings, plate: ThemeBackground | null): U
  * per-user seeder calls. Returns the number of rows rewritten — 0 on every pass after the first, and on any
  * install whose settings were written entirely after the retirement.
  */
-export async function migrateSeededBackgroundPicks(db: Db, ownerId: UserId | null, resolve: SeededSlugResolver, at: number): Promise<number> {
+export async function migrateSeededBackgroundPicks(db: Db, ownerId: UserId | null, resolve: SeededSlugResolver): Promise<number> {
   let rewritten = 0;
   for (const pick of await selectSeededPicks(db, ownerId)) {
     const plate = pick.slug.length === 0 ? null : await resolve(pick.slug);
     const current = await readUserSettings(db, pick.userId);
-    await writeUserConfig(db, pick.userId, repointedConfig(current.config, plate), at);
+    await writeUserConfig(db, pick.userId, repointedConfig(current.config, plate));
     rewritten++;
   }
   return rewritten;

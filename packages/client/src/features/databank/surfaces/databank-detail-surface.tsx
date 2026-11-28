@@ -30,7 +30,7 @@ import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { ContentPane, DetailHeader, EditorPage, QueryBoundary, Tip } from "#components";
 import { QueryErrorState, QueryUnavailableState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { renameActionName, timeLib, useFocusOnMount } from "#lib";
+import { renameActionName, stampWhen, timeLib, useFocusOnMount } from "#lib";
 import { LIST_OFF_SCREEN_HINT, useSectionListMode, useSelectedDocumentId } from "#state";
 import { DatabankRenameDialog } from "../components/databank-rename-dialog.tsx";
 import { useReindexDocuments, useRenameDocument } from "../hooks/use-databank-mutations.ts";
@@ -231,8 +231,8 @@ function DetailBody({ documentId }: { readonly documentId: DocumentId }): ReactE
                 in two vocabularies ("12 passages" there, "Chunks 12 / 12 embedded" here). One home:
                 `passageTally` / `passageCount` (databank-model). */}
           <DetailRow label="Passages" value={passageTally(doc)} />
-          <DetailRow label="Added" value={timeLib.formatDate(doc.createdAt)} />
-          <DetailRow label="Updated" value={timeLib.formatDate(doc.updatedAt)} />
+          <DetailRow label="Added" value={stampWhen(timeLib, doc.createdAt)} />
+          <DetailRow label="Updated" value={stampWhen(timeLib, doc.updatedAt)} />
           {doc.sourceUrl === null ? null : <DetailRow label="Source" value={doc.sourceUrl} />}
         </Grid>
       </Section>

@@ -8,7 +8,10 @@
 // commits) — both are the generating turn's own depth, threaded by chat's engine. The edit-plane members
 // (`messageHidden`, `messagesDeleted`, `chatUpdated`, `wiEntryAttached`, `wiEntryDetached`) carry the depth of
 // the ACT on the event too: the slot a rule hides was usually written by a human, so its stamped depth would
-// present the rule's own write as a depth-0 human act and let the rule re-fire itself.
+// present the rule's own write as a depth-0 human act and let the rule re-fire itself. So do the domain-bus members
+// a rule-driven write can raise (`character.updated`, `asset.created`, `world-info.updated`), for the same reason: a
+// rule's lore, image or card write would otherwise read as a human edit and re-trigger the rule that made it.
+// `persona.updated` has no rule-driven writer and stays depth 0.
 //
 // THE DEPTH IS FAIL-CLOSED, not defaulted. A `message`/`turn` event whose slot has been deleted by the time
 // this asynchronous resolve runs resolves to `null` (skip) rather than to a depth-0 fact: 0 is not "unknown",
@@ -186,16 +189,16 @@ function resolveScalar(event: BusEvent): ResolvedTrigger {
     // resolver used to project only the id, which made every domain-bus character rule fire on a star toggle.
     // A library rule that reacts to CONTENT — the living-library preset is the catalogue's case — degenerates
     // into an edit-burst chore without it.
-    return { fact: { ...base, character: { id: event.characterId, contentChanged: event.contentChanged } }, automationDepth: 0 };
+    return { fact: { ...base, character: { id: event.characterId, contentChanged: event.contentChanged } }, automationDepth: event.automationDepth };
   }
   if (event.type === "asset.created") {
-    return { fact: { ...base, assetId: event.assetId }, automationDepth: 0 };
+    return { fact: { ...base, assetId: event.assetId }, automationDepth: event.automationDepth };
   }
   if (event.type === "persona.updated") {
     return { fact: { ...base, personaId: event.personaId }, automationDepth: 0 };
   }
   if (event.type === "world-info.updated") {
-    return { fact: { ...base, worldBookId: event.bookId }, automationDepth: 0 };
+    return { fact: { ...base, worldBookId: event.bookId }, automationDepth: event.automationDepth };
   }
   return { fact: base, automationDepth: 0 };
 }

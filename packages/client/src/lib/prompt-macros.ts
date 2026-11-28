@@ -33,8 +33,17 @@
 
 import type { PluginMacroView } from "@orb/contracts/plugin";
 import type { PresetId } from "@orb/kit/ids";
-import type { MacroCategory, MacroMetadata, MacroSourceKind, MacroSourceRef, RejectedUserMacro, UserMacroDef } from "@orb/kit/macro";
-import { createDefaultRegistry, queryMacros, registerUserMacros } from "@orb/kit/macro";
+import type {
+  MacroCategory,
+  MacroDiagnostic,
+  MacroMetadata,
+  MacroRegistry,
+  MacroSourceKind,
+  MacroSourceRef,
+  RejectedUserMacro,
+  UserMacroDef,
+} from "@orb/kit/macro";
+import { createDefaultRegistry, diagnoseMacros, queryMacros, registerUserMacros } from "@orb/kit/macro";
 
 // ── the curation ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -285,6 +294,31 @@ const BUILTIN_CATALOG = composeCatalog([]);
 /** The builtin macros alone, for a field that renders where no preset, game or plugin macro is registered. */
 export const BUILTIN_MACRO_SUGGESTIONS = BUILTIN_CATALOG.suggestions;
 
+/** Which categories resolve in an automation rule's template. A rule renders with no character, persona, card or chat message in
+ *  scope and no user or plugin macro registered, so the identity, card, conversation and system-context macros render empty there;
+ *  a total `Record`, so a new category fails `tsc` until it is placed. */
+const RULE_RESOLVES_CATEGORY: Record<MacroCategory, boolean> = {
+  identity: false,
+  card: false,
+  conversation: false,
+  variables: false,
+  time: true,
+  random: true,
+  expression: true,
+  system: false,
+  user: false,
+};
+
+/** The macros outside those categories that still resolve in a rule: reads of the rule's own variables and the owner's globals (a
+ *  write has no turn to land in), and the block forms, which are pure text. */
+const RULE_RESOLVES_NAMES = new Set(["getvar", "hasvar", "getglobalvar", ...Object.keys(BLOCK_INSERTIONS)].map((name) => name.toLowerCase()));
+
+/** The `{{` completion rows for an automation rule's template fields: only the builtins that resolve there. A module-level constant for
+ *  the same reason as {@link BUILTIN_MACRO_SUGGESTIONS}: one array, one shared fuzzy index. */
+export const RULE_MACRO_SUGGESTIONS = curate(
+  BUILTIN_CATALOG.macros.filter(({ meta }) => RULE_RESOLVES_CATEGORY[meta.category] || RULE_RESOLVES_NAMES.has(meta.name.toLowerCase())),
+);
+
 /** Keyed by the AUTHORED defs array's identity (a form's `userMacros`, a query's preset config), then by the rest
  *  of the composition — the memo `<MacroTextarea>`'s identity-keyed fuzzy index needs to pay off: a fresh array
  *  every render would rebuild the whole MiniSearch index on every keystroke. */
@@ -317,4 +351,47 @@ export function macroCatalog(authored: MacroPlane, context: readonly MacroPlane[
   const built = composeCatalog([authored, ...context]);
   byKey.set(key, built);
   return built;
+}
+
+/** One macro the engine flagged in a field's text: the call as typed, where it sits, and what is wrong with it. */
+export interface MacroTextDiagnostic {
+  readonly macro: string;
+  readonly line: number;
+  readonly col: number;
+  readonly severity: MacroDiagnostic["severity"];
+  readonly message: string;
+}
+
+/** Keyed by a catalog's suggestions array, the identity a field already holds, so one registry serves every keystroke. */
+const diagnosticRegistries = new WeakMap<readonly { readonly name: string }[], MacroRegistry>();
+
+/** The registry a field's text is checked against: the builtins, plus a stub for each user or plugin macro the
+ *  catalog offers. A stub renders nothing and never re-enters the engine, so a diagnostic's span always points into
+ *  the field's own text and not into a macro body. */
+function diagnosticRegistryFor(suggestions: readonly { readonly name: string }[]): MacroRegistry {
+  const known = diagnosticRegistries.get(suggestions);
+  if (known !== undefined) {
+    return known;
+  }
+  const registry = createDefaultRegistry();
+  for (const { name } of suggestions) {
+    const bare = name.split("::")[0] ?? name;
+    if (registry.get(bare) === undefined) {
+      registry.register(bare, () => "");
+    }
+  }
+  diagnosticRegistries.set(suggestions, registry);
+  return registry;
+}
+
+/** What the macro engine flags in `text`, for the message list under a macro field. `suggestions` is the field's
+ *  own catalog, so a user macro it offers is not reported as unknown. */
+export function macroTextDiagnostics(text: string, suggestions: readonly { readonly name: string }[]): readonly MacroTextDiagnostic[] {
+  return diagnoseMacros(text, diagnosticRegistryFor(suggestions)).map(({ span, severity, message }) => ({
+    macro: text.slice(span.offset, span.offset + span.length),
+    line: span.line,
+    col: span.col,
+    severity,
+    message,
+  }));
 }

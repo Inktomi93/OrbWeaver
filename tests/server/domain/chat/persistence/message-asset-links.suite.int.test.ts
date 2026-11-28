@@ -13,6 +13,7 @@ import { room } from "../verbs/send-attach.fixtures.ts";
 test("an OWNED attachment lands a message_assets row + an asset:<id> body ref on the user turn", async () => {
   await using h = await room();
   const asset = await h.root.app.assets.store({
+    automationDepth: 0,
     principal: h.owner,
     kind: "attachment",
     mime: "image/png",
@@ -43,6 +44,7 @@ test("attaching ANOTHER user's asset is refused attachment_not_owned — no mess
   await using h = await room();
   const stranger = await h.root.principalFor(h.secondUserId);
   const asset = await h.root.app.assets.store({
+    automationDepth: 0,
     principal: stranger,
     kind: "attachment",
     mime: "image/png",

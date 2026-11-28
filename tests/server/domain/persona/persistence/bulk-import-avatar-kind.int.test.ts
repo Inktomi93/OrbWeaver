@@ -22,8 +22,8 @@ function imported(name: string, avatarAssetId: AssetId): BulkImportPersonaInput 
 
 test("the bulk persona import refuses a document asset as an avatar with its code, and imports a picture", async ({ harness, db, services }) => {
   const owner = await principal(harness, (await harness.actor()).id);
-  const picture = await services.assets.store({ principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
-  const document = await services.assets.store({ principal: owner, bytes: PDF, kind: "document", mime: "application/pdf" });
+  const picture = await services.assets.store({ automationDepth: 0, principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
+  const document = await services.assets.store({ automationDepth: 0, principal: owner, bytes: PDF, kind: "document", mime: "application/pdf" });
   const bulkImport = createBulkImportPersonas({
     db: databaseHandle(db),
     now: harness.clock.now,

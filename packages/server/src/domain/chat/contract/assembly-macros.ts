@@ -4,10 +4,11 @@
 // `assembly/user-macros.ts` (the `contract/macro-ids.ts` precedent — the same §7.4 move).
 
 import type { AssembleContext, MacroSlice, MacroSliceRejection, UserMacroDraws } from "@orb/contracts/chat";
-import type { PluginMacroNames } from "@orb/contracts/plugin";
+import type { PluginMacroAlias, PluginMacroNames } from "@orb/contracts/plugin";
 import type { UserMacroValues } from "@orb/contracts/preset";
+import type { CelEvalErrorCode } from "@orb/kit/cel";
 import type { ChatId, ModelId } from "@orb/kit/ids";
-import type { MacroFreeze, MacroRegistry, MacroSourceKind, MacroSourceOf, RandomSource, UserMacroDef } from "@orb/kit/macro";
+import type { MacroDiagnostic, MacroFreeze, MacroRegistry, MacroSourceKind, MacroSourceOf, RandomSource, UserMacroDef } from "@orb/kit/macro";
 
 export const CHOICE_PICK_MODES = ["random", "stable"] as const;
 /** How a ChoiceBlock `randomPick` variable resolves: `random` draws one of the stored values from the gather's PRNG
@@ -33,6 +34,14 @@ export interface RenderMacrosOptions {
   readonly original?: string | undefined;
   readonly registry?: MacroRegistry | undefined;
   readonly random: RandomSource;
+}
+
+/** One card's refusals of one code in an assembly: what the turn logs. `code` is the CEL evaluator's own on a refused
+ *  `{{expr}}` (`cel_cost_exceeded`), else the macro diagnostic's. It never carries the card's text. */
+export interface MacroRefusal {
+  readonly card: string;
+  readonly code: MacroDiagnostic["code"] | CelEvalErrorCode;
+  readonly count: number;
 }
 
 /** The inputs to `buildTurnMacroContext` — the turn-stage regex/guided macro context, built once per turn. */
@@ -69,6 +78,9 @@ export interface FreezeVolatileMacrosArgs {
 export interface UserMacroDefGroup<K extends MacroSourceKind> {
   readonly source: MacroSourceOf<K>;
   readonly defs: readonly UserMacroDef[];
+  /** The defs that are second names for another def of the group (a plugin macro's legacy spelling), so the trace
+   *  attributes them to it. Absent on a group whose defs are all macros of their own. */
+  readonly aliases?: readonly PluginMacroAlias[] | undefined;
 }
 
 /** The inputs to `buildTurnUserMacros` — the per-turn user-macro registry build (WAVE MU delivery). The two

@@ -44,6 +44,7 @@ export function toEntryView(row: EntryRow): EntryView {
     enabled: row.enabled,
     priority: row.priority,
     ignoreBudget: row.ignoreBudget,
+    createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     // Stored text that is not JSON degrades like a blob out of shape; it is tested first because the open schema would
     // admit the marker's own `text` key as metadata.

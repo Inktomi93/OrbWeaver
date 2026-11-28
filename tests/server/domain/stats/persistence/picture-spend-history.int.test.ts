@@ -65,6 +65,7 @@ test("a captioned picture and a preview keep their spend and image averages thro
     subjectCharacterId: room.character.id,
   });
   const picture = await root.services.imagery.generatePicture({
+    automationDepth: 0,
     signal: new AbortController().signal,
     caller: room.host,
     mode: CAPTION_MODE,
@@ -100,6 +101,7 @@ test("one image call that returns two pictures shows two generations and one cal
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
 
   const picture = await root.services.imagery.generatePicture({
+    automationDepth: 0,
     signal: new AbortController().signal,
     caller: room.host,
     mode: CAPTION_MODE,
@@ -175,7 +177,13 @@ test("an owner whose only activity is an unpriced picture is healed when the tim
   const credential = await root.services.credentials.add({ principal: painter, provider: "custom-openai", key: HOST_KEY });
   await seedImageBinding(root, painter, credential.id);
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  await root.services.imagery.generatePicture({ signal: new AbortController().signal, caller: painter, mode: "free", prompt: "A loom at dusk." });
+  await root.services.imagery.generatePicture({
+    automationDepth: 0,
+    signal: new AbortController().signal,
+    caller: painter,
+    mode: "free",
+    prompt: "A loom at dusk.",
+  });
   const live = await shown(root, painter);
   expect(live.overview).toMatchObject({ costUsd: null, userTurns: 0, assistantTurns: 0 });
   expect(live.imageModel).toMatchObject({ generations: 1, costUsd: null });

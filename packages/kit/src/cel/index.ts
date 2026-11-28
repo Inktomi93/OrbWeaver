@@ -69,7 +69,9 @@ const CEL_EVAL_DEADLINE_MS = 250;
 const CLOCK_READ_UNITS = 1024;
 
 // What a thrown error costs, once per error object. The lib builds each with a source excerpt and a stack trace,
-// about 7 microseconds, and `exists`, `all`, `||` and `&&` absorb it and run on.
+// about 7 microseconds, and `exists`, `all`, `||` and `&&` absorb it and run on. The charge is the cap on that
+// absorption: an `exists` or `all` whose elements each throw is refused after about CEL_EVAL_COST_LIMIT / ERROR_COST
+// (16,666) errors, so a list-valued binding of that many throwing elements is refused, not walked.
 const ERROR_COST = 60;
 
 // The timestamp methods whose one-argument overload converts to a named time zone. The lib builds an `Intl` formatter
@@ -193,14 +195,16 @@ function collectRootIdentifiers(node: unknown, out: string[]): void {
   collectRootIdentifiers(args, out);
 }
 
-// Why an evaluation failed: a runtime fault in the program, or a spent meter.
-type CelEvalErrorCode = "cel_eval_failed" | "cel_cost_exceeded";
+/** Why an evaluation failed: a runtime fault in the program, or a spent meter. */
+export const CEL_EVAL_ERROR_CODES = ["cel_eval_failed", "cel_cost_exceeded"] as const;
+export type CelEvalErrorCode = (typeof CEL_EVAL_ERROR_CODES)[number];
 
 /** Thrown by {@link evalCel} on a RUNTIME failure (missing field without `has()`, type mismatch, a spent
  *  {@link CelMeter}). The automation posture: the caller catches this and SKIPS the rule / renders `""` — the turn
  *  is never affected. A kit-local error so `@marcbachmann/cel-js`'s EvaluationError never leaks to catch sites. */
 export class CelEvalError extends DomainOperationError {
   override readonly name = "CelEvalError";
+  declare readonly code: CelEvalErrorCode;
   constructor(message: string, options?: { readonly cause?: unknown; readonly code?: CelEvalErrorCode }) {
     super(options?.code ?? "cel_eval_failed", message);
     if (options?.cause !== undefined) {

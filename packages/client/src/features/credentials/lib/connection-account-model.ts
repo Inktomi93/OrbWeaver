@@ -4,7 +4,7 @@
 
 import type { ProviderDef } from "@orb/contracts/inference";
 import type { AccountCredits, VerifyAuthResult } from "@orb/contracts/providers";
-import { FIRST_PARTY_API_PROVIDER, SUBSCRIPTION_KEY_SOURCES } from "@orb/contracts/providers";
+import { FIRST_PARTY_API_PROVIDER, isSubscriptionKeySource } from "@orb/contracts/providers";
 import { formatUsd } from "@orb/kit/strings";
 
 /** The balance is OpenRouter's `/credits` read; every other row refuses it (`requireOpenRouter` in the
@@ -47,7 +47,7 @@ export function signInVerdict(result: VerifyAuthResult): SignInVerdict {
   if (account?.apiProvider !== undefined && account.apiProvider !== FIRST_PARTY_API_PROVIDER) {
     strays.push(`It reached the "${account.apiProvider}" backend instead of Anthropic's own API.`);
   }
-  if (!SUBSCRIPTION_KEY_SOURCES.includes(result.apiKeySource)) {
+  if (!isSubscriptionKeySource(result.apiKeySource)) {
     strays.push(`The runtime used the credential source "${result.apiKeySource}" instead of the subscription login.`);
   }
   if (strays.length > 0) {

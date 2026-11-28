@@ -45,6 +45,7 @@ for (const answer of ANSWERS) {
     await using h = await coreHttpRoom([(): Response => coreProse("seen")]);
     await bind(h, answer.input);
     const asset = await h.root.app.assets.store({
+      automationDepth: 0,
       principal: h.owner,
       kind: "attachment",
       mime: "image/png",

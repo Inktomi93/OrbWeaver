@@ -138,7 +138,7 @@ export function createCreate(ctx: CharacterContext): CharacterService["create"] 
       at,
     );
     // A brand-new card is all content → the indexer embeds it (contentChanged is always true for create).
-    ctx.emit({ type: "character.updated", characterId, contentChanged: true });
+    ctx.emit({ type: "character.updated", characterId, contentChanged: true, automationDepth: 0 });
     ctx.emitUserEvent(ownerId, { type: "charactersChanged", characterId });
 
     const row = await loadOwnedCharacterWithAvatar(ctx.db, ownerId, characterId);

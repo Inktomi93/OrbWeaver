@@ -130,6 +130,8 @@ export interface RpgActorView {
     readonly trackerGrants: readonly string[];
     readonly trackerRevokes: readonly string[];
   };
+  /** When the sheet row was last saved; `null` while the actor has none and reads the default sheet. */
+  readonly sheetSavedAt: number | null;
   readonly volatile: RpgActorVolatile | null;
   /** The trackers THIS actor effectively carries (`resolve(appliesTo) + grants − revokes`, resolved
    *  server-side in ONE place) — the panel renders exactly these rows against `volatile.trackerValues`, and
@@ -416,6 +418,7 @@ const rpgActorViewSchema = z
     presence: z.boolean(),
     identity: actorIdentityViewSchema.nullable(),
     sheet: rpgSheetSchema.strict().extend({ trackerGrants: z.array(z.string()).readonly(), trackerRevokes: z.array(z.string()).readonly() }),
+    sheetSavedAt: z.number().nullable(),
     volatile: actorVolatileViewSchema.nullable(),
     trackers: z.array(trackerDefViewSchema).readonly(),
   })

@@ -48,7 +48,7 @@ async function admit(room: Room, handle: string, visibility: JoinHistoryVisibili
 
 async function storePicture(room: Room): Promise<AssetId> {
   const bytes = makeAssetBytes(room.root.idSource.typeId(ID_PREFIX.asset));
-  return (await room.root.services.assets.store({ principal: room.host, bytes, kind: "attachment", mime: PNG })).assetId;
+  return (await room.root.services.assets.store({ automationDepth: 0, principal: room.host, bytes, kind: "attachment", mime: PNG })).assetId;
 }
 
 async function say(room: Room, content: string, attached: readonly AssetId[] = []): Promise<MessageId> {

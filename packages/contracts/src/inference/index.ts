@@ -3,6 +3,7 @@
 // the record vocabulary every wire reduces to. Isomorphic: the client renders the picker from these; the
 // node-only `@orb/inference` package executes against them.
 
+export * from "./admin-provider.ts";
 export * from "./apis.ts";
 export * from "./cache-policy.ts";
 export * from "./capability/index.ts";

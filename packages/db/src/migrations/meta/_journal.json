@@ -211,6 +211,13 @@
       "when": 1795832422029,
       "tag": "0029_drop-credential-metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1795849884625,
+      "tag": "0030_drop-unread-stamps",
+      "breakpoints": true
     }
   ]
 }

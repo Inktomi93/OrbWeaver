@@ -63,7 +63,7 @@ interface Room {
 
 async function store(root: ServerTestHarness, owner: Principal, kind: AssetKind): Promise<Picture> {
   const bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const assetId = (await root.services.assets.store({ principal: owner, bytes, kind, mime: PNG })).assetId;
+  const assetId = (await root.services.assets.store({ automationDepth: 0, principal: owner, bytes, kind, mime: PNG })).assetId;
   const hash = (await root.services.assets.assetCasRefById(assetId))?.hash;
   if (hash === undefined) {
     throw new Error("the stored picture has no CAS ref");
@@ -253,7 +253,7 @@ test("a picture two players both hold keeps serving from the enabled one's copy 
   // The same bytes under two owners are two asset rows with one hash, as when two accounts upload one picture.
   const bytes = makeAssetBytes(room.root.idSource.typeId(ID_PREFIX.asset));
   const avatarFor = async (owner: Principal, name: string): Promise<{ readonly personaId: PersonaId; readonly hash: string }> => {
-    const stored = await room.root.services.assets.store({ principal: owner, bytes, kind: "avatar", mime: PNG });
+    const stored = await room.root.services.assets.store({ automationDepth: 0, principal: owner, bytes, kind: "avatar", mime: PNG });
     const persona = await room.root.services.persona.create({
       principal: owner,
       input: createPersonaSchema.parse({ name, description: `${name}, played in the room.`, avatarAssetId: stored.assetId }),

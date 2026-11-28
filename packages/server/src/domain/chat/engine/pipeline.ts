@@ -100,6 +100,7 @@ import {
   buildPrompt,
   buildTurnMacroContext,
   fitCeiling,
+  macroRefusalsOf,
   materializeOutputReserve,
   resolveSequenceBreakers,
   shapeContextForSpeaker,
@@ -796,6 +797,16 @@ function speakerContexts(args: RunTurnPipelineArgs): {
   return { layout, voice, cue: args.groupNudge ?? speakerCue(layout, voice) };
 }
 
+/** One line per assembly when the macro engine refused a macro while the prompt rendered, so a card whose text
+ *  vanished leaves a trace. It names the card and the refusal code and never the expression: a card's macros are the
+ *  owner's data (a refused `{{expr}}` renders empty, with no other signal). */
+function logMacroRefusals(args: RunTurnPipelineArgs, diagnostics: Parameters<typeof macroRefusalsOf>[0]): void {
+  const refusals = macroRefusalsOf(diagnostics);
+  if (refusals.length > 0) {
+    getLog(args.logger).warn({ chatId: args.chatId, refusals }, "chat: a macro was refused while the prompt rendered (it rendered empty or unchanged)");
+  }
+}
+
 /** Executes one single-speaker turn: BUILD → SHAPE → FIT → REQUEST → REDUCE. Pure orchestration of
  *  injected ops; persists nothing. */
 export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnPipelineResult> {
@@ -848,10 +859,9 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
 
   // BUILD — the system-prompt halves + the after-history (in_chat) section splices — then the D50
   // `assembled_dynamic` PromptTransform point: rewrite the dynamic half only (static is untransformable).
-  const assembled = await applyDynamicTransform(
-    args,
-    buildPrompt(layout.promptConfig, layout, { registry: args.macroRegistry ?? globalMacroRegistry, random: args.random }),
-  );
+  const built = buildPrompt(layout.promptConfig, layout, { registry: args.macroRegistry ?? globalMacroRegistry, random: args.random });
+  logMacroRefusals(args, built.trace.macroDiagnostics);
+  const assembled = await applyDynamicTransform(args, built);
 
   // SHAPE — the wire history + the cache breakpoint.
   const inChatInjections: ChatInjection[] = [...(ctx.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];

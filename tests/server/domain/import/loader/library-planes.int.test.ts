@@ -363,6 +363,7 @@ test("a room's compact summary, room overrides and variable picks restore by val
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
   const owner = await source.principalFor(source.ownerId);
   const art = await source.services.assets.store({
+    automationDepth: 0,
     principal: owner,
     bytes: new Uint8Array(makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset))),
     mime: "image/png",

@@ -64,7 +64,7 @@ export function createImportUserSettings(input: SettingsAssemblyContext): (owner
       }
 
       const at = ctx.now();
-      await writeUserConfig(ctx.db, ownerId, await relinkCarriedBackgrounds(ctx, ownerId, merged as UserSettings), at);
+      await writeUserConfig(ctx.db, ownerId, await relinkCarriedBackgrounds(ctx, ownerId, merged as UserSettings));
       await ctx.audit(
         {
           actorUserId: ownerId,

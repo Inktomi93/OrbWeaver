@@ -103,7 +103,7 @@ test("actual plugin activation captures the manifest's precise provider claim an
 test("admin registry capture retains the actual normalized provider definition and admin origin", async () => {
   await using root = await createServerHarness();
   const definition = CORPUS_ADMIN_PROVIDER;
-  const row = await seedAdminProviderRows(root, definition, { admin: root.ownerId });
+  const row = await seedAdminProviderRows(root, definition, root.ownerId);
   expect(row.id).toBe(definition.id);
   expect(row.originKind).toBe("admin");
   expect(row.originUserId).toBe(root.ownerId);

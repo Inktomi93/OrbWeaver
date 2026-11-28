@@ -286,7 +286,8 @@ test("an image below the floor whose asset is deleted before its skip verdict la
   // Stored before any embedder exists, so no write-time indexing runs ahead of the case.
   const [kept, gone] = await Promise.all(
     [root.idSource.typeId(ID_PREFIX.asset), root.idSource.typeId(ID_PREFIX.asset)].map(
-      async (seed) => (await root.app.assets.store({ principal: owner, bytes: makeAssetBytes(seed), mime: "image/png", kind: "avatar" })).assetId,
+      async (seed) =>
+        (await root.app.assets.store({ automationDepth: 0, principal: owner, bytes: makeAssetBytes(seed), mime: "image/png", kind: "avatar" })).assetId,
     ),
   );
   if (kept === undefined || gone === undefined) {

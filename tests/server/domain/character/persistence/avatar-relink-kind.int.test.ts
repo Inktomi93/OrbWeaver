@@ -16,8 +16,8 @@ test("the backfill relink refuses a document asset as a character's avatar with 
     principal: owner,
     input: createCharacterSchema.parse({ name: "Lamp keeper", handle: "lamp-keeper", description: "Keeps the light." }),
   });
-  const picture = await services.assets.store({ principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
-  const document = await services.assets.store({ principal: owner, bytes: PDF, kind: "document", mime: "application/pdf" });
+  const picture = await services.assets.store({ automationDepth: 0, principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
+  const document = await services.assets.store({ automationDepth: 0, principal: owner, bytes: PDF, kind: "document", mime: "application/pdf" });
   const relink = createLinkCharacterAvatars({ db: databaseHandle(db), now: harness.clock.now });
 
   await expect(relink({ ownerId: owner.userId, links: [{ characterId: card.id, assetId: document.assetId }] })).rejects.toMatchObject({

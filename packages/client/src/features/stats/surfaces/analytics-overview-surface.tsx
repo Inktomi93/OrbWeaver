@@ -27,7 +27,7 @@ import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { ContentPane, MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { testId, timeLib, useFocusOnMount } from "#lib";
+import { stampWhen, testId, timeLib, useFocusOnMount } from "#lib";
 import { setActiveSection, useSectionListMode } from "#state";
 import { AccountingCoverageNotice } from "../components/accounting-coverage-notice.tsx";
 import { RhythmFigures } from "../components/rhythm-figures.tsx";
@@ -132,7 +132,7 @@ function OverviewBody(): ReactElement {
       <Row align="center" justify="between" gap="row">
         {/* ONE time vocabulary in this column: relative, with the exact stamp a press away. */}
         <Row align="center" gap="field">
-          <Text voice="gloss">{`Updated ${timeLib.formatRelative(freshness.computedAt)}`}</Text>
+          <Text voice="gloss">{`Updated ${stampWhen(timeLib, freshness.computedAt)}`}</Text>
           <HintTrigger className="" hint={timeLib.formatDateTime(freshness.computedAt)} subject="the update time" />
         </Row>
         <RecomputeButton />

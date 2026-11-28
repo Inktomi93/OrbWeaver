@@ -37,6 +37,7 @@ test("a stored image below the indexer's floor is listed on the Visuals tab with
   await using root = await createCorpusHarness(undefined, { providerFetch: physical.execute });
   const owner = await root.principalFor(root.ownerId);
   const stored = await root.app.assets.store({
+    automationDepth: 0,
     principal: owner,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     mime: "image/png",

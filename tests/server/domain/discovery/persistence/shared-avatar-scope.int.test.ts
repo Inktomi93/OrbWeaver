@@ -36,7 +36,7 @@ async function withSharedAvatar<T>(realCards: number, syntheticCards: number, re
   const bytes = await sharp({ create: { width: AVATAR_SIDE, height: AVATAR_SIDE, channels: 3, background: "#406080" } })
     .gif()
     .toBuffer();
-  const stored = await root.app.assets.store({ principal, bytes, kind: "avatar", mime: "image/gif", enforceMagic: true });
+  const stored = await root.app.assets.store({ automationDepth: 0, principal, bytes, kind: "avatar", mime: "image/gif", enforceMagic: true });
   await root.settleBackground();
   const realIds: CharacterId[] = [];
   for (let index = 0; index < realCards; index += 1) {

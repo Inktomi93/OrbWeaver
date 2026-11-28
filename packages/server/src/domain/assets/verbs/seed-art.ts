@@ -15,7 +15,7 @@ export function createSeedAvatarOps(deps: SeedArtDeps): SeedAvatarOps {
     if (art === null) {
       return null;
     }
-    const stored = await deps.store({ principal, bytes: art.bytes, kind: "avatar", mime: art.mime, enforceMagic: true });
+    const stored = await deps.store({ principal, bytes: art.bytes, kind: "avatar", mime: art.mime, enforceMagic: true, automationDepth: 0 });
     return stored.assetId;
   };
   return {
@@ -38,7 +38,7 @@ export function createSeedPlateStore(deps: SeedPlateStoreDeps): StoreSeedPlate {
     if (art === null) {
       return null;
     }
-    const stored = await deps.store({ principal, bytes: art.bytes, kind: "background", mime: art.mime, enforceMagic: true });
+    const stored = await deps.store({ principal, bytes: art.bytes, kind: "background", mime: art.mime, enforceMagic: true, automationDepth: 0 });
     return { assetId: stored.assetId, assetHash: stored.hash, mime: art.mime };
   };
 }

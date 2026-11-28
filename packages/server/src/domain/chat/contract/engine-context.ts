@@ -105,7 +105,12 @@ export type ResolveImageUrlOp = (params: {
 
 // Store in the frozen host's CAS so every room member can read it; compose owns SSRF and byte validation.
 // Null drops only the refused picture, never the model's prose or a dangling canon asset reference.
-type StoreInlineReplyImageOp = (ownerId: UserId, image: GeneratedImage, signal: AbortSignal) => Promise<{ readonly assetId: AssetId } | null>;
+type StoreInlineReplyImageOp = (
+  ownerId: UserId,
+  image: GeneratedImage,
+  signal: AbortSignal,
+  automationDepth: number,
+) => Promise<{ readonly assetId: AssetId } | null>;
 
 /** D337 — automation's upserts for one turn's global writes, unexecuted, for the reply's commit batch; the writes the
  *  caps refuse are only counted, for the warning. Last write per key wins. */

@@ -29,7 +29,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { MutedLine } from "#components";
 import { includeBodyText, parseIncludeBody } from "../lib/connection-editor-model.ts";
-import { parseHeaders } from "../lib/pasted-fields.ts";
+import { headerLinesRefusal, parseHeaders, unreadableHeaderLines } from "../lib/pasted-fields.ts";
 
 /** The `responseMap` paths, in the pane's reading order with their plain-word names. A `Record` over the
  *  schema's own keys, so a new path is a `tsc` error here rather than a field nothing can author. */
@@ -74,17 +74,7 @@ export function ConnectionTransportEditor({ transport, busy, onCommit }: Connect
   return (
     <Stack gap="row">
       <Row align="start" gap="field" stackBelow="cq-32" alignBelow="stretch-cq-32">
-        <Field grow="fill" className="min-inline-0" description="One per line, as `Name: value`." label="Extra headers">
-          <Textarea
-            defaultValue={Object.entries(headers)
-              .map(([name, value]) => `${name}: ${value}`)
-              .join("\n")}
-            disabled={busy}
-            maxRows={6}
-            onBlur={(event): void => commit(withHeaders(transport, parseHeaders(event.target.value)))}
-            rows={2}
-          />
-        </Field>
+        <HeadersField busy={busy} headers={headers} onCommit={(next): void => commit(withHeaders(transport, next))} />
         <Field grow="fill" className="min-inline-0" description="Comma-separated. We drop them before the request goes out." label="Don't send these fields">
           <Input
             autoComplete="off"
@@ -115,6 +105,39 @@ export function ConnectionTransportEditor({ transport, busy, onCommit }: Connect
 
       <SampleResponsePreview map={map} />
     </Stack>
+  );
+}
+
+/** `transport.headers`: `Name: value` lines. A line with no colon is refused on the field and nothing is saved, so the box keeps the text
+ *  for the user to fix, like the fields below it; the saved headers stay what they were. */
+function HeadersField({
+  headers,
+  busy,
+  onCommit,
+}: {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly busy: boolean;
+  readonly onCommit: (headers: Record<string, string>) => void;
+}): ReactElement {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Field grow="fill" className="min-inline-0" description="One per line, as `Name: value`." error={error} label="Extra headers">
+      <Textarea
+        defaultValue={Object.entries(headers)
+          .map(([name, value]) => `${name}: ${value}`)
+          .join("\n")}
+        disabled={busy}
+        maxRows={6}
+        onBlur={(event): void => {
+          const unreadable = unreadableHeaderLines(event.target.value);
+          setError(unreadable.length > 0 ? headerLinesRefusal(unreadable) : null);
+          if (unreadable.length === 0) {
+            onCommit(parseHeaders(event.target.value));
+          }
+        }}
+        rows={2}
+      />
+    </Field>
   );
 }
 

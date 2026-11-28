@@ -163,7 +163,7 @@ test("a bulk avatar index neither captions nor embeds a disabled owner's avatar,
     if (avatar === undefined) {
       throw new Error("the shipped content carries too few avatars for this case");
     }
-    await seedAsset(root, { principal: owner, ...avatar, kind: "avatar" });
+    await seedAsset(root, { automationDepth: 0, principal: owner, ...avatar, kind: "avatar" });
   });
   room.spentSince();
 

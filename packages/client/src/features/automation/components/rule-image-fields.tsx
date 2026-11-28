@@ -14,6 +14,7 @@ import {
   IMAGE_SIZE_FIELD_NAME,
   IMAGE_SIZE_LABELS,
   IMAGE_SIZE_MODE_DEFAULT,
+  RULE_MACRO_SUGGESTIONS,
 } from "#lib";
 import { useRemovalFocus } from "../hooks/use-removal-focus.ts";
 import { RULE_CHOOSE_IMAGE_SIZE_NAME } from "../lib/automation-names.ts";
@@ -50,7 +51,7 @@ export function RuleImageFields({
             onRemove={(): void => field.handleChange(undefined)}
             value={field.state.value}
           >
-            <field.MacroField label="Image prompt" suggestions={[]} />
+            <field.MacroField label="Image prompt" suggestions={RULE_MACRO_SUGGESTIONS} />
           </RuleOptionalField>
         )}
       </form.AppField>
@@ -62,7 +63,7 @@ export function RuleImageFields({
             onRemove={(): void => field.handleChange(undefined)}
             value={field.state.value}
           >
-            <field.MacroField label={IMAGE_NEGATIVE_PROMPT_FIELD_NAME} suggestions={[]} />
+            <field.MacroField label={IMAGE_NEGATIVE_PROMPT_FIELD_NAME} suggestions={RULE_MACRO_SUGGESTIONS} />
           </RuleOptionalField>
         )}
       </form.AppField>

@@ -97,6 +97,7 @@ async function pictureRoom(reportsUsage: boolean): Promise<PictureRoom & AsyncDi
   });
   await room.caller.connection.setBinding({ task: "generateImage", connectionId: connection.id });
   const picture = await room.root.services.imagery.generatePicture({
+    automationDepth: 0,
     signal: new AbortController().signal,
     caller: room.owner,
     chatId: room.chatId,

@@ -138,6 +138,7 @@ async function livedInLibrary(root: ServerTestHarness, pictures: Uint8Array[]): 
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   await seedCorpusConnections(root, owner);
   const art = await root.services.assets.store({
+    automationDepth: 0,
     principal: owner,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     mime: "image/png",
@@ -214,7 +215,14 @@ async function generatePicture(root: ServerTestHarness, owner: Principal, pictur
   });
   await root.services.connection.setBinding({ principal: owner, task: "generateImage", connectionId: connection.id });
   pictures.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  await root.services.imagery.generatePicture({ signal: new AbortController().signal, caller: owner, mode: "free", prompt: "The bridge at dusk.", n: 1 });
+  await root.services.imagery.generatePicture({
+    automationDepth: 0,
+    signal: new AbortController().signal,
+    caller: owner,
+    mode: "free",
+    prompt: "The bridge at dusk.",
+    n: 1,
+  });
 }
 
 /** How many times `run` asks the exporter for a character card and for a room. */
@@ -287,6 +295,7 @@ test("a persona with an avatar restored onto its own library adds no persona, an
   await using root = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
   const owner = await root.principalFor(root.ownerId);
   const art = await root.services.assets.store({
+    automationDepth: 0,
     principal: owner,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     mime: "image/png",

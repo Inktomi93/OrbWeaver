@@ -90,7 +90,7 @@ async function openBox(): Promise<Box> {
 
 async function storePicture(box: Box, owner: Principal, kind: "attachment" | "gallery" = "attachment"): Promise<AssetId> {
   const bytes = makeAssetBytes(box.root.idSource.typeId(ID_PREFIX.asset));
-  return (await box.root.services.assets.store({ principal: owner, bytes, kind, mime: PNG })).assetId;
+  return (await box.root.services.assets.store({ automationDepth: 0, principal: owner, bytes, kind, mime: PNG })).assetId;
 }
 
 function mixedBlocks(assetId: AssetId): SendContentBlock[] {
@@ -260,7 +260,8 @@ test("an owned asset that is not an image is refused as a picture block", async 
   await using box = await openBox();
   const bytes = new TextEncoder().encode("%PDF-1.7 not a picture");
   // A databank document: an asset the host owns that the store keeps only as a document.
-  const document = (await box.root.services.assets.store({ principal: box.host, bytes, kind: "document", mime: "application/pdf" })).assetId;
+  const document = (await box.root.services.assets.store({ automationDepth: 0, principal: box.host, bytes, kind: "document", mime: "application/pdf" }))
+    .assetId;
 
   await expect(box.caller.chat.send({ chatId: box.chatId, content: "", blocks: mixedBlocks(document), timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
     cause: { code: CHAT_OP_CODES.attachmentNotOwned },

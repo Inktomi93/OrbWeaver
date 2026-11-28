@@ -6,10 +6,12 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { CelMeter } from "@orb/kit/cel";
+import { CEL_EVAL_ERROR_CODES } from "@orb/kit/cel";
 import type { CharacterId, MessageId, UserId, WorldEntryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { InjectionPlacement } from "@orb/kit/injection";
-import type { MacroSourceRef, VarOp } from "@orb/kit/macro";
+import type { MacroDiagnostic, MacroSourceRef, MacroSpan, VarOp } from "@orb/kit/macro";
+import { MACRO_DIAGNOSTIC_CODES, MACRO_DIAGNOSTIC_SEVERITIES } from "@orb/kit/macro";
 import type { MessageKind, RoomStanding } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { PersonaDescriptionPlacement } from "@orb/kit/persona";
@@ -262,6 +264,8 @@ export interface MacroSliceEntry {
   /** Present on a plugin macro a preview lists without running it: the plugin's guest runs once per turn and never
    *  in a preview, so its value is known only when the turn resolves it. */
   deferred?: true;
+  /** Present on a legacy spelling of a plugin macro: the live name it answers to, so a reader shows it beside that macro and not as a macro of its own. */
+  aliasOf?: string;
 }
 
 /** A user macro that did not reach the registry, with the home it came from and the reason in words a person can
@@ -286,6 +290,18 @@ export interface MacroSlice {
   registered: readonly MacroSliceEntry[];
   rejected: readonly MacroSliceRejection[];
 }
+
+/** A macro diagnostic one assembly render produced, with the card whose context rendered it (`source`, the
+ *  character's name). The `span` locates the call in the text that render read, which can be a nested field such as the
+ *  description and not the section template. `message` can quote the macro or expression, so only host-gated
+ *  surfaces carry it. */
+export interface AssembleMacroDiagnostic extends MacroDiagnostic {
+  readonly source: string;
+}
+
+/** The most {@link AssembleMacroDiagnostic} entries one assembly keeps. Card prose is untrusted and a render
+ *  yields one diagnostic per bad call, so the trace stops at a bound; the first entries are the ones a host reads. */
+export const MACRO_DIAGNOSTICS_SHOWN = 100;
 
 /** Debug metadata about what assembly did — NOT the prompt text. Answers "why did/didn't this fire?"
  *  without dumping RP content (the host/admin-only trace surface). */
@@ -315,6 +331,9 @@ export interface AssembleTrace {
   /** Which user macros this turn had and which lost a name (see {@link MacroSlice}). Absent when no home offered
    *  a user macro, which is the overwhelming case. */
   macros?: MacroSlice;
+  /** What the macro engine refused or flagged while this assembly rendered card, preset and lore text: an unknown
+   *  macro, a wrong argument, an `{{expr}}` that failed or spent its CEL budget. Absent when nothing was flagged. */
+  macroDiagnostics?: readonly AssembleMacroDiagnostic[];
   /** Whether the `{{databank}}` slot actually delivered retrieved document text this turn. Distinct from
    *  "documents are attached": a chat with a full bank still reads false when the active preset places no
    *  databank section, which is exactly the invisible failure this refuses. */
@@ -799,6 +818,10 @@ export interface AssembleContext {
    *  would let a card's embedded book multiply it. Absent ⇒ each render spends its own (previews, hand-built
    *  contexts). */
   celMeter?: CelMeter | undefined;
+  /** The sink every assembly render appends its macro diagnostics to, threaded BY REFERENCE like
+   *  {@link AssembleContext.opLog}, then copied onto {@link AssembleTrace.macroDiagnostics}. Absent ⇒ renders record
+   *  none (hand-built contexts). */
+  macroDiagnostics?: AssembleMacroDiagnostic[] | undefined;
   /** The turn's per-user global plane (D46), threaded BY REFERENCE like {@link AssembleContext.opLog}. Absent ⇒
    *  `{{getglobalvar}}` reads "" and `{{setglobalvar}}` records nothing (previews). */
   globalVariables?: TurnGlobalVariables | undefined;
@@ -892,12 +915,29 @@ const macroSliceEntrySchema = z.strictObject({
   name: z.string(),
   source: macroSourceSchema,
   deferred: z.literal(true).exactOptional(),
+  aliasOf: z.string().exactOptional(),
 }) satisfies z.ZodType<MacroSliceEntry>;
 
 const macroSliceSchema = z.strictObject({
   registered: z.array(macroSliceEntrySchema).readonly(),
   rejected: z.array(macroSliceEntrySchema.extend({ reason: z.string() })).readonly(),
 }) satisfies z.ZodType<MacroSlice>;
+
+const macroSpanSchema = z.strictObject({
+  offset: z.number(),
+  line: z.number(),
+  col: z.number(),
+  length: z.number(),
+}) satisfies z.ZodType<MacroSpan>;
+
+const assembleMacroDiagnosticSchema = z.strictObject({
+  source: z.string(),
+  severity: z.enum(MACRO_DIAGNOSTIC_SEVERITIES),
+  code: z.enum(MACRO_DIAGNOSTIC_CODES),
+  refusal: z.enum(CEL_EVAL_ERROR_CODES).exactOptional(),
+  message: z.string(),
+  span: macroSpanSchema,
+}) satisfies z.ZodType<AssembleMacroDiagnostic>;
 
 /** The macro slice inside a stored prompt snapshot: the one part of a stored trace the host reads back
  *  ({@link VariantWireView.macros}). A snapshot with no slice, or a malformed one, fails the parse and reads as none. */
@@ -917,6 +957,7 @@ export const assembleTraceSchema = z.strictObject({
   memoryIncluded: z.boolean(),
   memoryRecall: memoryRecallSliceSchema.nullable(),
   macros: macroSliceSchema.exactOptional(),
+  macroDiagnostics: z.array(assembleMacroDiagnosticSchema).readonly().exactOptional(),
   databankIncluded: z.boolean(),
   databankPassages: z.array(databankPassageSchema).readonly().exactOptional(),
   guidedInstructionIncluded: z.boolean(),

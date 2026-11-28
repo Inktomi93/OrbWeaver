@@ -114,7 +114,7 @@ test("a shipped avatar stored on the local-light image encoder takes its package
   });
   await root.services.connection.setBinding({ principal: owner, task: "imageEmbed", connectionId: local.id });
   const avatar = await shippedAvatar();
-  const { assetId } = await root.app.assets.store({ principal: owner, ...avatar, kind: "avatar" });
+  const { assetId } = await root.app.assets.store({ automationDepth: 0, principal: owner, ...avatar, kind: "avatar" });
   await root.settleBackground();
   const generation = await root.app.embeddings.resolveGeneration(owner.userId, "imageEmbed");
   expect(encoded).toEqual([]);
@@ -191,7 +191,7 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
   });
   await root.services.connection.setBinding({ principal: owner, task: "imageEmbed", connectionId: endpoint.id });
   const avatar = await shippedAvatar();
-  const { assetId } = await root.app.assets.store({ principal: owner, ...avatar, kind: "avatar" });
+  const { assetId } = await root.app.assets.store({ automationDepth: 0, principal: owner, ...avatar, kind: "avatar" });
   await root.settleBackground();
   const generation = await root.app.embeddings.resolveGeneration(owner.userId, "imageEmbed");
   expect(generation.space).toBe(localSpace);

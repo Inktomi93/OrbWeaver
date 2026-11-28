@@ -131,7 +131,15 @@ test.for(SEND_REFUSALS)("a send refused for $name leaves the unstarted room uncl
   await using h = await textRoom(["The first reply."]);
   const stranger = await h.root.principalFor((await h.root.actor()).id);
   const store = async (principal: typeof h.owner): Promise<AssetId> =>
-    (await h.root.services.assets.store({ principal, bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)), kind: "attachment", mime: PNG })).assetId;
+    (
+      await h.root.services.assets.store({
+        automationDepth: 0,
+        principal,
+        bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)),
+        kind: "attachment",
+        mime: PNG,
+      })
+    ).assetId;
   const ids = {
     foreignAsset: await store(stranger),
     ownAsset: await store(h.owner),

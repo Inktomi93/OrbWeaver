@@ -58,7 +58,7 @@ test("a stored type the route does not display exactly downloads under the gener
     await Promise.all(
       Object.entries(UNDISPLAYED).map(async ([name, { bytes, kind, mime }]) => {
         // The store verb without the signature check, as the restore, card and maintenance writers call it.
-        const stored = await root.services.assets.store({ principal, bytes, kind, mime });
+        const stored = await root.services.assets.store({ automationDepth: 0, principal, bytes, kind, mime });
         return [name, await served(root, stored.hash)] as const;
       }),
     ),
@@ -67,7 +67,7 @@ test("a stored type the route does not display exactly downloads under the gener
     await Promise.all(
       INLINE_SERVED_MIMES.map(async (mime, i) => {
         const { format, kind } = DISPLAYED[mime];
-        const stored = await root.services.assets.store({ principal, bytes: magicBytes(format, 90 + i), kind, mime, enforceMagic: true });
+        const stored = await root.services.assets.store({ automationDepth: 0, principal, bytes: magicBytes(format, 90 + i), kind, mime, enforceMagic: true });
         return [mime, await served(root, stored.hash)] as const;
       }),
     ),

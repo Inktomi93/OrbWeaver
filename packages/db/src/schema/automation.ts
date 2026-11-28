@@ -290,7 +290,6 @@ export const globalVariables = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     key: nulFreeText("key").notNull(),
     value: nulFreeText("value").notNull(),
-    updatedAt: stampColumn("updated_at"),
   },
   (t) => [
     // The natural key IS the identity — no TypeID, no surrogate.

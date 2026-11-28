@@ -145,6 +145,7 @@ export async function seedCorpusSurfaceOutputs(root: ServerTestHarness, wire: Re
 
   root.clock.advance(1);
   const stored = await root.app.assets.store({
+    automationDepth: 0,
     principal: actors.owner,
     kind: "background",
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),

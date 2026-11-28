@@ -160,7 +160,13 @@ test("a stage that fails removes every stage before it without holding the loop,
   await using root = await createServerHarness();
   const { importFile } = await box(root);
   const principal = await root.principalFor(root.ownerId);
-  const stored = await root.services.assets.store({ principal, kind: "generated", mime: PNG, bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) });
+  const stored = await root.services.assets.store({
+    automationDepth: 0,
+    principal,
+    kind: "generated",
+    mime: PNG,
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+  });
   const assetId: AssetId = stored.assetId;
   // Only the last stage links the image, so a reap after the first message stage finds it unreferenced and the last
   // stage's link then names a missing asset.
@@ -184,6 +190,7 @@ test("a stage that fails removes every stage before it without holding the loop,
   // The control: with the image back, the same file lands every message and links it, so the failure above was the
   // reaped image and the cleanup freed the claim.
   const restored = await root.services.assets.store({
+    automationDepth: 0,
     principal,
     kind: "generated",
     mime: PNG,

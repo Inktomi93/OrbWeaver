@@ -12,8 +12,8 @@ type Owner = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
 const PDF = new TextEncoder().encode("%PDF-1.4\n%not a picture\n");
 
 async function ownedAssets(harness: ServerTestHarness, owner: Owner): Promise<{ readonly picture: string; readonly document: string }> {
-  const picture = await harness.app.assets.store({ principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
-  const document = await harness.app.assets.store({ principal: owner, bytes: PDF, kind: "document", mime: "application/pdf" });
+  const picture = await harness.app.assets.store({ automationDepth: 0, principal: owner, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
+  const document = await harness.app.assets.store({ automationDepth: 0, principal: owner, bytes: PDF, kind: "document", mime: "application/pdf" });
   return { picture: picture.assetId, document: document.assetId };
 }
 

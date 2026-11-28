@@ -166,6 +166,7 @@ test("the native resident guest captures admitted host returns and real prompt/e
   await caller.plugin.invokeUiCommand({ pluginId: result.plugin.plugin.id, name: "emit", args: "", values: { witness: "owner plane" }, chatId: null });
   await root.settleBackground();
   const ownedAsset = await root.app.assets.store({
+    automationDepth: 0,
     principal: actors.owner,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     kind: "attachment",
@@ -208,6 +209,7 @@ test("the native resident guest captures admitted host returns and real prompt/e
   const other = await root.internalCallerFor(foreign.userId);
   await other.plugin.invokeUiCommand({ pluginId: foreignInstall.plugin.id, name: "emit", args: "", chatId: null });
   const foreignAsset = await root.app.assets.store({
+    automationDepth: 0,
     principal: foreign,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     kind: "attachment",
