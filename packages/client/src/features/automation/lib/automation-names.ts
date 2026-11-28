@@ -10,6 +10,9 @@ export const RULE_EDITOR_CLOSE_NAME = "Close editor";
 /** The editor's line under its save status. */
 export const RULE_EDITOR_AUTOSAVE_NOTE = "Edits save automatically when complete. New rules start off; enable the rule separately when you are ready.";
 
+/** What an activity row says in place of the rule's name when the rule no longer exists. */
+export const ACTIVITY_DELETED_RULE_TEXT = "Deleted rule";
+
 /** The rule name field. */
 export const RULE_NAME_FIELD_NAME = "Rule name";
 

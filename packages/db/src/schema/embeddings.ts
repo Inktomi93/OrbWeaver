@@ -157,9 +157,9 @@ export const embedGenerations = sqliteTable(
     connectionId: nulFreeText("connection_id")
       .$type<UserConnectionId>()
       .references(() => userConnections.id, { onDelete: "set null" }),
-    // Immutable diagnostic provenance after `connectionId` is SET NULL; it must stay write-only
-    // because resolution through this historical id would bypass the deletion refusal. Ends if
-    // deleted-connection diagnosis no longer needs the original id.
+    // Immutable diagnostic provenance after `connectionId` is SET NULL. The debug embeddings probe shows it
+    // and nothing resolves it: resolution through this historical id would bypass the deletion refusal.
+    // Ends if deleted-connection diagnosis no longer needs the original id.
     connectionRef: nulFreeText("connection_ref").$type<UserConnectionId>().notNull(),
     fingerprint: nulFreeText("fingerprint").notNull(),
     space: nulFreeText("space").notNull(),

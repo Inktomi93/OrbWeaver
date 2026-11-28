@@ -22,6 +22,20 @@ export const IMAGINE_PROMPT_NAME = "Image prompt";
 /** The image edit dialog's instruction field. */
 export const IMAGE_EDIT_INSTRUCTION_NAME = "Edit instruction";
 
+/** The image edit dialog's reference picker: its group name, its empty line, and each picture's name. */
+export const IMAGE_EDIT_REFERENCES_NAME = "Reference pictures";
+export const IMAGE_EDIT_REFERENCES_EMPTY_TEXT = "No character avatars or gallery pictures to use as a reference yet.";
+export function imageEditAvatarReferenceName(characterName: string): string {
+  return `${characterName}'s avatar`;
+}
+export function imageEditGalleryReferenceName(ordinal: number): string {
+  return `Gallery picture ${String(ordinal)}`;
+}
+/** The line under the picker: how many of the most the edit takes are chosen. */
+export function imageEditReferencesCountLabel(chosen: number, most: number): string {
+  return `${String(chosen)} of ${String(most)} chosen`;
+}
+
 /** The image edit dialog's submit, by whether the edit is running. */
 const IMAGE_EDIT_GENERATE_NAME = "Generate edit";
 export function imageEditGenerateLabel(editing: boolean): string {

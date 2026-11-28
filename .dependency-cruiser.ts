@@ -715,6 +715,12 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/refinery/lib/refinery-section-label.ts": "REFINERY_LIST_TITLE: the name the Refinery list pane's focus target announces",
   "packages/client/src/features/refinery/lib/refinery-names.ts":
     "REFINERY_VERSIONS_NAME, refineryCompareToggleName and REFINERY_VERSION_LOADING_TEXT: the context pane's version history names",
+  "packages/client/src/features/refinery/lib/stage-mode-names.ts":
+    "SETUP_MODE_ROWS and SETUP_ANALYZE_CUSTOM_TEXT: the Setup tab's mode picker names and the line a stage on a saved schema prints",
+  "packages/client/src/features/refinery/lib/schema-line.ts":
+    "savedSchemaLine and schemaVersionText: the lines that name a saved schema's version in the Setup row and the schema editor",
+  "packages/client/src/features/refinery/lib/setup-door-names.ts":
+    "SETUP_SCHEMA_ROWS and setupDoorName: the Setup tab's schema rows and the press that opens each",
   "packages/client/src/features/refinery/lib/schema-draft.ts":
     "refusalSentenceOf: the sentence a JSON bound refusal code reads as, which the schema editor and its refusal note both print",
   "packages/client/src/features/refinery/lib/verdict.ts": "verdictWordOf: the display word the analyze verdict banner paints",
@@ -1102,6 +1108,10 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/character/components/_context-band-stories.tsx": {
     "packages/client/src/features/character/components/character-context-band.tsx":
       "CharacterContextBand: the character section's context band, which only the section's context slot renders and no door forwards",
+  },
+  "tests/client/features/refinery/components/_setup-tab-stories.tsx": {
+    "packages/client/src/features/refinery/components/refinery-context-tabs.tsx":
+      "SetupTabBody: the refinery Setup tab, which only the section's tab body renders and no door forwards",
   },
   "tests/client/features/refinery/components/_versions-stories.tsx": {
     "packages/client/src/features/refinery/components/context-tabs.tsx":

@@ -8,6 +8,7 @@
 // negative prompt folds into the text on the chat arm (no hosted chat wire has a native negative field).
 
 import type { ImageModelV4File } from "@ai-sdk/provider";
+import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { GenerationUsage, ResolvedWarning, ResponseCache, TokenDetails, TokenUsage } from "@orb/contracts/inference";
 import { acceptsImageEdit, builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
@@ -25,7 +26,7 @@ import { generatedImageOf } from "../v4/stream.ts";
 import { toImageUrl } from "../wire/image-normalize.ts";
 import { imageModelFor, languageModelFor } from "./model.ts";
 
-const MAX_REFERENCE_IMAGES = 4;
+const MAX_REFERENCE_IMAGES = IMAGE_EDIT_REFERENCES_MAX;
 const NEGATIVE_LINE_PREFIX = "\nDo not include: ";
 const DEFAULT_N = 1;
 const PNG_MEDIA = "image/png";
