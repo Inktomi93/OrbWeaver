@@ -22,9 +22,11 @@ import {
   ADMIN_EDIT_PROVIDER_NAME,
   ADMIN_PROVIDERS_EMPTY,
   ADMIN_PROVIDERS_NOTE,
+  ADMIN_PROVIDERS_READ_FAILURE_SUBJECT,
   adminProviderActionsName,
   adminProviderOriginText,
   adminProviderRemoveText,
+  adminProviderRemoveTitle,
   adminProviderUseText,
 } from "../lib/user-admin-names.ts";
 import { AdminProviderDialog } from "./admin-provider-dialog.tsx";
@@ -35,7 +37,7 @@ export function AdminProvidersSection({ anchorId }: { readonly anchorId: string 
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={2} />}
-      renderError={(_error, retry): ReactElement => <QueryErrorState label="the provider list: it's available to administrators only" onRetry={retry} />}
+      renderError={(_error, retry): ReactElement => <QueryErrorState label={ADMIN_PROVIDERS_READ_FAILURE_SUBJECT} onRetry={retry} />}
     >
       <AdminProvidersBody anchorId={anchorId} />
     </QueryBoundary>
@@ -98,7 +100,7 @@ function AdminProvidersBody({ anchorId }: { readonly anchorId: string }): ReactE
                       description: adminProviderRemoveText(row.provider.label, row.connectionCount),
                       label: "Remove",
                       onConfirm: (): void => remove.mutate({ providerId: row.provider.id }),
-                      title: `Remove "${row.provider.label}"?`,
+                      title: adminProviderRemoveTitle(row.provider.label),
                     }}
                   >
                     <MenuItem onClick={(): void => openDialog(row)}>
