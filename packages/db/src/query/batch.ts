@@ -9,7 +9,9 @@
 // `../client/driver/client.ts`). IMMEDIATE takes the write lock at BEGIN, waiting up to `busy_timeout` for a writer
 // in another process, so no batch upgrades a read snapshot mid-transaction and none can fail with
 // SQLITE_BUSY_SNAPSHOT. The driver runs the whole batch inside one synchronous call, so no other work in this
-// process can enter it. `.claude/rules/db.md` still bans a SELECT ahead of writes in a batch.
+// process can enter it. A SELECT ahead of writes in a batch stays banned (`.claude/rules/db.md`): every statement is
+// built before the batch runs, so a read's rows cannot gate the writes after it. A guard rides inside the write as a
+// scalar subquery.
 
 import type { RunnableQuery } from "drizzle-orm/runnable-query";
 import type { DbResultSet } from "../client/driver/contract.ts";

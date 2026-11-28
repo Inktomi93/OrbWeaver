@@ -11,8 +11,8 @@
 //
 // The fix is one atomic batch per verb: [privileged write, guarded audit insert, …DB tails]. `db.batch` is
 // the only atomic unit available (`db.transaction()` is banned in product code; see `@orb/db/query`'s
-// TRANSACTION-MODE note) and these batches are WRITES ONLY — no SELECT rides ahead of them, so the DEFERRED
-// snapshot upgrade the note warns about is unreachable.
+// TRANSACTION-MODE note) and these batches are WRITES ONLY — no SELECT rides ahead of them, as that note
+// requires.
 //
 // THE AUDIT INSERT IS ALWAYS STATEMENT 2, and that is why the assembly lives here rather than at each verb:
 // its guard is SQLite `changes()`, which is connection-local and reports the IMMEDIATELY preceding statement

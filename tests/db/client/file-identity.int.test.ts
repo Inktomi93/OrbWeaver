@@ -68,12 +68,17 @@ test("bare relative paths retain their cwd-relative spelling", () => {
   expect(localPath("file:relative.db")).toBe("relative.db");
 });
 
-test("memory and remote URLs have no filesystem lifecycle, and a remote URL does not open", async ({ importStagingDir }) => {
+test("memory and remote URLs have no filesystem lifecycle, and a URL naming no local file does not open", async ({ importStagingDir }) => {
   for (const url of [":memory:", "libsql://example.invalid/db", "https://example.invalid/db"]) {
     expect(localPath(url)).toBeUndefined();
     expect(pruneDbBackups(url, importStagingDir)).toEqual([]);
   }
-  for (const url of ["libsql://example.invalid/db", "https://example.invalid/db", "relative.db"]) {
+  // A file: URL that names no local file: an empty path, a query-only path, a remote host, a malformed escape.
+  const fileUrlsNamingNoFile = ["file:", "file:?mode=memory", "file://example.invalid/orb.db", "file:bad%ZZ.db"];
+  for (const url of fileUrlsNamingNoFile) {
+    expect(localPath(url), url).toBeUndefined();
+  }
+  for (const url of ["libsql://example.invalid/db", "https://example.invalid/db", "relative.db", ...fileUrlsNamingNoFile]) {
     await expect(createDb(url)).rejects.toThrow(/file: URL or :memory:/u);
   }
   const db = await createDb(":memory:");

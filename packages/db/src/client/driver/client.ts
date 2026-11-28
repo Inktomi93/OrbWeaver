@@ -6,9 +6,10 @@
 // against other processes by SQLite's lock (`BEGIN IMMEDIATE` waits up to the `busy_timeout` `createDb` sets).
 //
 // Values keep one contract at the boundary. Bound: a finite number, a bigint, a string, NULL, bytes (`Uint8Array`,
-// `ArrayBuffer`), a boolean as 0 or 1 and a `Date` as epoch ms; `undefined` and a non-finite number throw, because
-// `node:sqlite` would store them as NULL. Read: an integer past the safe range throws `RangeError`, and a blob reads
-// as a `Buffer` view.
+// `ArrayBuffer`), a boolean as 0 or 1 and a `Date` as epoch ms; a non-finite number throws, because `node:sqlite`
+// would store it as NULL. `DbArg` excludes `undefined` and a plain object, which `node:sqlite` would also bind as
+// NULL; the drizzle session's parameters are untyped, so {@link asDbArg} refuses both there. Read: an integer past
+// the safe range throws `RangeError`, and a blob reads as a `Buffer` view.
 
 import { DatabaseSync } from "node:sqlite";
 import type { DbArg, DbClient, DbResultSet, DbStatement, SqlValue } from "./contract.ts";

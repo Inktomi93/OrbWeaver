@@ -17,7 +17,8 @@ updated: 2026-11-28
   - `client.ts` is the `DbClient` contract: `execute`, `batch`, `migrate`, `close`. A `DbClientWrap` decorates it before Drizzle binds it; `wrapDbClient` in `packages/server/src/foundation/observability/tracing.ts` is the production wrap.
   - `batch` runs every statement in one `BEGIN IMMEDIATE` transaction inside one synchronous call. A failure rolls it back and names its `statementIndex`.
   - `migrate` turns foreign keys off on the connection, runs the statements in one transaction, and turns them back on. It refuses a statement that returns rows.
-  - The value contract matches the libSQL client's: a non-finite number and `undefined` throw, a boolean binds as 0 or 1, a `Date` as epoch ms. An integer past the safe range throws on read.
+  - The value contract matches the libSQL client's: a non-finite number throws, a boolean binds as 0 or 1, a `Date` as epoch ms. An integer past the safe range throws on read.
+  - The client's argument type excludes `undefined` and a plain object. Drizzle's parameters are untyped, so the session refuses both before they reach the client.
   - `errors.ts` names every SQLite result code on a `DbDriverError` (`code` primary, `extendedCode` extended), so `isConstraintViolation` classifies by name.
   - `session.ts` is the Drizzle session, prepared query and database with `batch`. It reads `mapResultRow` and `joinsNotNullableMap`, which the drizzle-orm patch declares.
   - `vector-functions.ts` registers `vector32` and `vector_distance_cos` as deterministic functions. The distance is `f32CosineDistance` in `packages/kit/src/vector-math/index.ts`: float32 accumulators rounded per operation, so it returns the bits libSQL returned. `tests/db/client/vector-functions.int.test.ts` compares it against distances recorded from libSQL over seeded synthetic vectors.

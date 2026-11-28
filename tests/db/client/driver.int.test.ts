@@ -142,3 +142,24 @@ test("a writer blocked by another process's lock fails SQLITE_BUSY, and WAL deta
   await owned.db.run(sql`INSERT INTO probe(value) VALUES (1)`);
   expect(await detachWal(owned.db)).toEqual({ sole: true });
 });
+
+test("a batch takes the write lock before its first statement, so a read ahead of a write never runs under another writer", async ({ importStagingDir }) => {
+  const path = join(importStagingDir, "immediate.db");
+  const captured = capture();
+  using owned = ownDb(await createDb(pathToFileURL(path).href, captured.wrap));
+  await owned.db.run(sql.raw(PROBE));
+  await owned.db.run(sql`PRAGMA busy_timeout = 0`);
+  const other = new DatabaseSync(path);
+  try {
+    other.exec("BEGIN IMMEDIATE");
+    const failure = await failureOf(() => captured.client().batch(["SELECT count(*) FROM probe", "INSERT INTO probe(value) VALUES (1)"]));
+    // The lock is refused at BEGIN, so no statement of the batch ran: the failure names none.
+    expect(failure).toMatchObject({ code: "SQLITE_BUSY", statementIndex: undefined });
+  } finally {
+    other.close();
+  }
+  // Control: with the other writer gone the same batch commits.
+  expect((await captured.client().batch(["SELECT count(*) FROM probe", "INSERT INTO probe(value) VALUES (1)"])).map((result) => result.rowsAffected)).toEqual([
+    0, 1,
+  ]);
+});

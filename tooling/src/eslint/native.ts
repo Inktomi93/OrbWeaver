@@ -3,9 +3,10 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { packageNameOf } from "../floor/shared-facts/package-names.ts";
 import { requireTypeServices } from "./checker.ts";
 import type { LibrarySources } from "./library-source.ts";
-import { DRIZZLE_PACKAGE, librarySources, ORB_DB_PACKAGE, packageNameOf, REACT_TYPES_PACKAGE, TYPES_SCOPE } from "./library-source.ts";
+import { DRIZZLE_PACKAGE, librarySources, ORB_DB_PACKAGE, REACT_TYPES_PACKAGE, TYPES_SCOPE } from "./library-source.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { isElementFactoryCall } from "./syntax.ts";
 import { baseUiBindings } from "./ui-composition.ts";
@@ -69,17 +70,20 @@ export const testFactoryContractRule: OrbRule = {
 const ROW_WRITE_METHODS = new Set(["insert", "update", "delete", "run", "execute", "batch"]);
 const ROW_READ_METHODS = new Set(["select", "selectDistinct", "$count", "with", "all", "get", "values"]);
 const ROW_READ_MEMBERS = new Set(["query", "$with"]);
-// Each class that declares a database member, by the package that declares it. Drizzle declares the query builders;
-// `@orb/db`'s driver declares `batch` on the database `Db` is built from.
+// Each class that declares a database member, by where it is declared. Drizzle's library declares the query builders;
+// the `@orb/db` workspace package's driver declares `batch` on the database `Db` is built from. A workspace package
+// that names itself `drizzle-orm` is not drizzle, and a library that names itself `@orb/db` is not ours.
 const DRIZZLE_DB_OWNERS = new Map([
-  ["BaseSQLiteDatabase", DRIZZLE_PACKAGE],
-  ["SQLiteTransaction", DRIZZLE_PACKAGE],
-  ["NodeSqliteDatabase", ORB_DB_PACKAGE],
+  ["BaseSQLiteDatabase", { name: DRIZZLE_PACKAGE, workspace: false }],
+  ["SQLiteTransaction", { name: DRIZZLE_PACKAGE, workspace: false }],
+  ["NodeSqliteDatabase", { name: ORB_DB_PACKAGE, workspace: true }],
 ]);
 
-// A library's package by its manifest; a workspace file's by the workspace package it sits in.
-function declaringPackage(sources: LibrarySources, file: ts.SourceFile): string | undefined {
-  return sources.packageOf(file)?.name ?? (sources.inWorkspacePackage(file) ? (packageNameOf(dirname(file.fileName)) ?? undefined) : undefined);
+function declaredBy(sources: LibrarySources, file: ts.SourceFile, owner: { readonly name: string; readonly workspace: boolean }): boolean {
+  if (owner.workspace) {
+    return sources.inWorkspacePackage(file) && packageNameOf(dirname(file.fileName)) === owner.name;
+  }
+  return sources.packageOf(file)?.name === owner.name;
 }
 
 // A member of drizzle's database or transaction class, by declaration, never by the receiver's name.
@@ -95,8 +99,8 @@ function nativeDrizzleDbMember(sources: LibrarySources, declaration: ts.Declarat
   if (!(names.has(declaration.name.text) && (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) && owner.name !== undefined)) {
     return false;
   }
-  const ownerPackage = DRIZZLE_DB_OWNERS.get(owner.name.text);
-  return ownerPackage !== undefined && ownerPackage === declaringPackage(sources, owner.getSourceFile());
+  const declaring = DRIZZLE_DB_OWNERS.get(owner.name.text);
+  return declaring !== undefined && declaredBy(sources, owner.getSourceFile(), declaring);
 }
 
 function nativeRowWriteDeclaration(sources: LibrarySources, declaration: ts.Declaration | undefined): boolean {

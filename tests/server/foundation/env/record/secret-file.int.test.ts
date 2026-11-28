@@ -59,7 +59,16 @@ test("a database URL with surrounding whitespace is refused from a file or the e
 
 test("a database URL that is neither file: nor :memory: is refused from a file or the env, and the refusal prints no value", ({ importStagingDir }) => {
   const credential = "planted-scheme-credential";
-  for (const url of [`libsql://db.example.test?authToken=${credential}`, `https://${credential}@db.example.test/orb`, `${credential}.db`]) {
+  for (const url of [
+    `libsql://db.example.test?authToken=${credential}`,
+    `https://${credential}@db.example.test/orb`,
+    `${credential}.db`,
+    // A file: URL that names no local file: an empty path, a remote host, a malformed escape.
+    "file:",
+    `file:?${credential}`,
+    `file://${credential}.example.test/orb.db`,
+    `file:${credential}%ZZ.db`,
+  ]) {
     for (const source of [{ [DATABASE_URL_FILE_KEY]: fileHolding(importStagingDir, "remote", `${url}\n`) }, { [DATABASE_URL_KEY]: url }]) {
       expect(() => parseWith(source)).toThrow(EnvRefusedError);
       expect(() => parseWith(source)).not.toThrow(credential);
