@@ -64,14 +64,15 @@ test("a computed literal key writes the member its constant or unique symbol nam
 });
 
 // `Object.freeze` takes a bare type parameter, so a frozen literal's keys reach the annotated slot only along the flow
-// from the frozen value: a member under a unique symbol pairs there as a string-keyed one does. `spare` nothing writes.
+// from the frozen value: a data member under a unique symbol pairs there as a string-keyed one does (a `true` flag under
+// a module-private symbol is a brand, graph-judge.int). `spare` nothing writes.
 test("a literal frozen into an annotated slot writes the slot's symbol-keyed member", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(
     plantedTree,
     source([
       'const HANDLE = Symbol("handle");',
-      "export interface Handle { readonly [HANDLE]: true; readonly named: true; readonly spare?: true }",
-      "export const handle: Handle = Object.freeze({ [HANDLE]: true as const, named: true as const });",
+      "export interface Handle { readonly [HANDLE]: string; readonly named: true; readonly spare?: true }",
+      'export const handle: Handle = Object.freeze({ [HANDLE]: "h", named: true as const });',
     ]),
   );
   expect(labelsIn(scan, "member-write-only", FILE).toSorted()).toEqual(["Handle.[HANDLE]", "Handle.named"]);
