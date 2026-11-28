@@ -7,7 +7,9 @@
 //   as a test does.
 // - Snap's reads count as product reads (state.ts holds the ruling), and so do the reads of a file a product root reaches
 //   outside the product's sources, such as a build script's import closure (D357: a script whose output ships). A file
-//   under tests/ is never such a closure, however the product reaches it.
+//   under tests/ is never such a closure: the product's dispatch into a test's fake reaches the fake, yet the reach
+//   of the product and of a ruling never steps into a file under tests/, so the fake's module and what it alone calls
+//   stay the test's.
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
 // - A doc link keeps nothing alive; a `{@link}` to a name declared outside the file's scope is legal and listed as
 //   information (.claude/rules/comments.md cite grammar), and one declared nowhere is stale.
@@ -169,7 +171,10 @@ const readsIn = (roles: ReadonlySet<Role>): boolean => [...READS].some((read) =>
 
 const isAmbient = (file: string): boolean => file.endsWith(".d.ts") && !file.startsWith(PUBLISHED_SDK);
 
-function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[]): ReadonlySet<GraphKey> {
+const takeEvery = (): boolean => true;
+
+// What the starts reach along the maps, stepping only into nodes `enters` takes.
+function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[], enters: (key: GraphKey) => boolean = takeEvery): ReadonlySet<GraphKey> {
   const seen = new Set<GraphKey>();
   const queue: GraphKey[] = [];
   for (const start of starts) {
@@ -181,7 +186,7 @@ function reach(starts: Iterable<GraphKey>, maps: readonly ReadonlyEdges[]): Read
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
     for (const map of maps) {
       for (const next of map.get(at) ?? []) {
-        if (!seen.has(next)) {
+        if (!seen.has(next) && enters(next)) {
           seen.add(next);
           queue.push(next);
         }
@@ -356,13 +361,13 @@ class Analyser {
   }
 
   // D357: a script whose output ships is the product's, so a file a product root reaches outside the product's sources,
-  // a build script's import closure, reads as the product does. A test or testkit file is never one: a product member's
-  // dispatch into a fake there reaches its module, yet its reads stay a test's. A read is seen only where the build kept
-  // its role sites. A dev-bridge door read credits its member too (the module header holds the ruling).
+  // a build script's import closure, reads as the product does. Product reach never enters a file under tests/
+  // (#reached), so no test or testkit file is one. A read is seen only where the build kept its role sites. A dev-bridge
+  // door read credits its member too (the module header holds the ruling).
   #credits(live: ReadonlySet<GraphKey>): ReadonlyMap<DeclKey, ReadCredit> {
     const state = this.#state;
     const credits = new Map<DeclKey, ReadCredit>([...state.doorReads].map(([key, file]) => [key, { link: "door-read", file }]));
-    const files = new Set(this.#graph.files.filter((file) => !(productReader(file) || testSource(file)) && live.has(moduleKey(file))));
+    const files = new Set(this.#graph.files.filter((file) => !productReader(file) && live.has(moduleKey(file))));
     for (const [key, sites] of files.size === 0 ? [] : state.roleSites) {
       const site = sites.find(({ role, file }) => READS.has(role) && files.has(file));
       if (site !== undefined && !credits.has(key)) {
@@ -376,19 +381,23 @@ class Analyser {
     return [...this.#state.roots.modules].filter(([, reason]) => kinds.includes(reason.kind)).map(([file]) => moduleKey(file));
   }
 
+  // The product's reach and a ruling's never step into a file under tests/: product code imports no test, so the edge in
+  // is a dispatch into a test's fake, which keeps the fake's module the test's. An operator's script may import the
+  // testkit, so its reach and a consumer's go everywhere.
   #reached(): Reached & { readonly live: ReadonlySet<GraphKey> } {
     const state = this.#state;
     const { run, typ } = state;
+    const rooted = (key: GraphKey): boolean => !testSource(isDeclKey(key) ? (state.decls.get(key)?.file ?? "") : moduleFile(key));
     // D357: snap drives the real app, so what a snap file reaches the product uses
     const snap = this.#graph.files.filter((file) => productReader(file) && !isProduction(file)).map(moduleKey);
     const product = [...this.#modules(["product", "published"]), ...snap];
     const kept = [...product, ...this.#why.keys()];
     const outside = this.#graph.files.filter((file) => !productReader(file));
     return {
-      live: reach(product, [run]),
-      liveKept: reach(kept, [run]),
-      liveTyped: reach(kept, [run, typ]),
-      productTyped: reach(product, [run, typ]),
+      live: reach(product, [run], rooted),
+      liveKept: reach(kept, [run], rooted),
+      liveTyped: reach(kept, [run, typ], rooted),
+      productTyped: reach(product, [run, typ], rooted),
       operator: reach(this.#modules(["operator"]), [run, typ]),
       consumer: reach(this.#modules(["consumer"]), [run, typ]),
       any: reach(outside.map(moduleKey), [run, typ]),

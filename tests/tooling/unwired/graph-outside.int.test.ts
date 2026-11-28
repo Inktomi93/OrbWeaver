@@ -118,6 +118,33 @@ test("a member the product writes and only a testkit file beside a product fake 
   expect(rows).toEqual([["Hit.blockKeys", expect.stringContaining(`${OUTSIDE_NOTES.read}, first at ${KIT}:7`)]]);
 });
 
+// The product's dispatch into a testkit fake reaches the fake, but never makes the testkit module the product's: a unit
+// only that module calls stays testkit-only. The unit the product itself calls is the control.
+test("a product dispatch into a testkit fake leaves the fake's module out of product reach", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
+    "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
+    "knip.ts": KNIP,
+    [MAIN]: 'import { use, used } from "./units.ts";\nconsole.log(use, used());',
+    [UNITS]: [
+      "export interface Port { read(): number }",
+      "export const use = (port: Port): number => port.read();",
+      "export const used = (): number => 1;",
+      "export const kitOnly = (): number => 2;",
+    ].join("\n"),
+    [KIT]: [
+      'import { kitOnly, type Port } from "../../packages/a/src/units.ts";',
+      "export const fake: Port = {",
+      "  read() {",
+      "    return 1;",
+      "  },",
+      "};",
+      "kitOnly();",
+    ].join("\n"),
+  });
+  expect({ kit: labels(scan, "testkit-only"), dead: labels(scan, "dead") }).toEqual({ kit: [`${UNITS}:kitOnly`], dead: [] });
+});
+
 // A leading underscore pins a top-level binding unread on purpose (noUnusedLocals' convention), so what it reaches is
 // kept. Only a product file's pin is a ruling: a pin in a test keeps nothing.
 test("a product pin keeps what it reaches; a test's pin keeps nothing", { timeout: 120_000 }, async ({ plantedTree }) => {
