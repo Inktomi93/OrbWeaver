@@ -194,13 +194,9 @@ export function PresetLibraryRow({
         : {
             // F5: the row's scent — forks of the same base share a name, so the edit stamp (+ a
             // meaningful kind, + the fork lineage when the source is known) tells the rows apart.
-            // THE STAMP FORM IS COMPACT IN A DENSE LIST (#99 item 4). The chats list settled this already
-            // (`chat-summary-row.tsx`: "in a list this is a column the eye scans, and the long form ate ~7
-            // characters of the title's width on every row"), and a preset row is the same shape — four of
-            // them stacked in a 296px rail, each spending a clause on "about two hours ago" where "2h"
-            // says it. `presetRowSubtitle` takes the formatter, so this is a call-site decision, not a
-            // second derivation.
-            subtitle: presetRowSubtitle({ kind: preset.kind, updatedAt: preset.updatedAt, forkedFromName }, timeLib.formatRelativeCompact),
+            // The stamp reads as every lead-word stamp does (`stampWhen`): the compact form this row once used printed
+            // "edited now" under a minute, which is the form `stamp-copy.ts` rules out.
+            subtitle: presetRowSubtitle({ kind: preset.kind, updatedAt: preset.updatedAt, forkedFromName }, timeLib),
             actions: {
               // §12.2 per-list assignment: this list declares NO inline verb. Duplicate is the frequent verb
               // and it lives in the kebab ONLY — see PRESET_CLUSTER_SLOTS for the measurement that killed the

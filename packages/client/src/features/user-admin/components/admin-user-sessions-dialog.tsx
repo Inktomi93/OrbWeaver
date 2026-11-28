@@ -13,7 +13,7 @@ import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { DestructiveAction, DismissDialog, MutedLine } from "#components";
 import { QueryInlineStates, useInvalidation, useTRPC } from "#data";
-import { DIALOG_VERBS, timeLib } from "#lib";
+import { DIALOG_VERBS, LAST_SEEN_STAMP_LEAD, leadStamp, REVOKED_STAMP_LEAD, timeLib } from "#lib";
 import { useRevokeSession, useRevokeUserSessions } from "../hooks/use-admin-mutations.ts";
 import type { AdminUserDialogProps } from "../lib/admin-model.ts";
 import { revokeSessionName } from "../lib/admin-model.ts";
@@ -87,8 +87,8 @@ export function AdminUserSessionsDialog(props: AdminUserDialogProps): ReactEleme
               title={session.userAgent ?? "Unknown device"}
               subtitle={
                 revoked
-                  ? `Revoked ${timeLib.formatRelative(session.revokedAt)}`
-                  : `Last seen ${timeLib.formatRelative(session.lastSeenAt)} · expires ${timeLib.formatRelative(session.expiresAt)}`
+                  ? leadStamp(REVOKED_STAMP_LEAD, timeLib, session.revokedAt)
+                  : `${leadStamp(LAST_SEEN_STAMP_LEAD, timeLib, session.lastSeenAt)} · expires ${timeLib.formatRelative(session.expiresAt)}`
               }
               actions={
                 revoked ? null : (

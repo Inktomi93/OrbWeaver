@@ -8,6 +8,8 @@ import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { REGEX_PASSES, REGEX_TARGETS, regexBehaviorReachesText, regexPassReadsTarget } from "@orb/kit/regex";
 import type { LucideIcon } from "@orb/ui/icons";
 import { BookOpen, BrainCircuit, Eye, Pencil, ScrollText, Send, Sparkles } from "@orb/ui/icons";
+import type { StampClock } from "./stamp-copy.ts";
+import { editedStamp } from "./stamp-copy.ts";
 
 /** What each target is called. "People" is the room's word for its humans (`docs/law/vocabulary-map.md`). */
 export const REGEX_TARGET_LABELS: Record<RegexTarget, string> = {
@@ -136,20 +138,14 @@ function scentWarning(script: Readonly<Pick<RegexScriptRow, "targets" | "passes"
  * the pattern is not clipped here. `runs nowhere` and an unread target stay as words ahead of the pattern, because
  * a glyph alone does not say a script needs fixing.
  */
-export function regexRowScent(
-  script: Readonly<Pick<RegexScriptRow, "enabled" | "findRegex" | "targets" | "passes" | "updatedAt">>,
-  formatRelative: (epochMs: number) => string,
-): string {
-  const scent = `${scentWarning(script)}${patternWhole(script.findRegex)} · edited ${formatRelative(script.updatedAt)}`;
+export function regexRowScent(script: Readonly<Pick<RegexScriptRow, "enabled" | "findRegex" | "targets" | "passes" | "updatedAt">>, time: StampClock): string {
+  const scent = `${scentWarning(script)}${patternWhole(script.findRegex)} · ${editedStamp(time, script.updatedAt)}`;
   return script.enabled ? scent : `off · ${scent}`;
 }
 
 /** A picker row's subtitle, where the dialog has room for the axes in words: axes, pattern head, edit stamp. */
-export function regexScriptScent(
-  script: Readonly<Pick<RegexScriptRow, "findRegex" | "targets" | "passes" | "updatedAt">>,
-  formatRelative: (epochMs: number) => string,
-): string {
-  return `${axesPhrase(script)} · ${patternHead(script.findRegex)} · edited ${formatRelative(script.updatedAt)}`;
+export function regexScriptScent(script: Readonly<Pick<RegexScriptRow, "findRegex" | "targets" | "passes" | "updatedAt">>, time: StampClock): string {
+  return `${axesPhrase(script)} · ${patternHead(script.findRegex)} · ${editedStamp(time, script.updatedAt)}`;
 }
 
 /** A script's name, with the empty-name case spelled once for every list, heading and confirm. */

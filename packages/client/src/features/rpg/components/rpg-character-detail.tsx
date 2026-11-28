@@ -237,7 +237,8 @@ function IdentityBlock({
         {/* Flavor sits with the identity, ABOVE the volatile status line: who they are, then how they are. */}
         <SheetFlavor actor={actor} {...(onEditFlavor === undefined ? {} : { onEditFlavor })} />
         {actor.sheetSavedAt === null ? null : (
-          <Text as="span" voice="gloss" data-slot="sheet-saved">
+          // The inset the title, flavor and status lines wear (a read-only line, or the edit target's own padding), so the stamp starts where they do.
+          <Text as="span" voice="gloss" className="min-inline-0" inset="control" wrap="word" data-slot="sheet-saved">
             {savedStamp(timeLib, actor.sheetSavedAt)}
           </Text>
         )}

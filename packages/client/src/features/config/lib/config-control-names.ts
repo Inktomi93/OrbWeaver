@@ -20,6 +20,8 @@ export const CONFIG_ADVANCED_THEME_TOOLS_NAME = "Show advanced theme tools";
 /** The radio group of theme cards in Looks. */
 export const CONFIG_THEME_GROUP_NAME = "Theme";
 export const CONFIG_BACK_TO_LOOKS_NAME = "← Back to Looks";
+/** The line under a shipped theme's card, where a theme the owner saved reads its saved stamp: a shipped row is rewritten at every boot, so a stamp would say nothing, and the line keeps every card one height. */
+export const CONFIG_SHIPPED_THEME_NOTE = "built in";
 /** The disclosure on the Appearance pane that holds the fine-tuning sections under Looks. */
 export const CONFIG_CUSTOMIZE_LOOK_NAME = "Customize this look";
 /** The theme card menu's item that opens an owned theme in the builder. */

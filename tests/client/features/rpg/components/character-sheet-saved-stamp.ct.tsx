@@ -6,6 +6,7 @@ import { createTimeLib, MS_PER_DAY, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness, seedRpgGame } from "@orb/testkit/node/composed";
+import type { Locator } from "@playwright/test";
 import { RPG_CHARACTER_BACK_NAME } from "#client/features/rpg/lib/rpg-names.ts";
 import { SAVED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
 import type { RpgContextTabStory } from "./_own-key-panels-stories.tsx";
@@ -58,6 +59,18 @@ test("a character's takeover says when its sheet was last saved, and an actor wi
     .getByRole("button", { name: /^Open /u })
     .click();
   await expect(takeover.locator('[data-slot="sheet-saved"]')).toHaveText(`${SAVED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(savedAt)}`);
+  // The stamp starts where the name above it does: the identity block's lines share one inset, and the stamp once sat 7px left of it.
+  const textLeft = (line: Locator): Promise<number> =>
+    line.evaluate((element) => {
+      const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+      if (text === null) {
+        throw new Error("The line holds no text");
+      }
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return range.getBoundingClientRect().left;
+    });
+  expect(await textLeft(takeover.locator('[data-slot="sheet-saved"]'))).toBe(await textLeft(takeover.getByRole("heading", { name: CHARACTER_NAME, level: 3 })));
 
   // The positive control above proves the line renders where a sheet row exists; the other actor has none.
   await takeover.getByRole("button", { name: RPG_CHARACTER_BACK_NAME, exact: true }).click();

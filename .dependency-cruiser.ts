@@ -637,7 +637,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/notifications/lib/notifications-copy.ts":
     "DEFERRED_TURN_HOST_UNAVAILABLE_COPY: the notice a dropped queued reply raises when its host is unavailable, which the inbox case reads its expected row from",
   "packages/client/src/lib/stamp-copy.ts":
-    "CREATED_STAMP_LEAD, EDITED_STAMP_LEAD and SAVED_STAMP_LEAD: the words the created, edited and saved stamps on library rows open with",
+    "STAMP_LEADS and its members (CREATED_STAMP_LEAD, EDITED_STAMP_LEAD and the rest): the words the stamps on library and admin rows open with",
   "packages/client/src/lib/macro-diagnostic-names.ts":
     "MACRO_DIAGNOSTIC_SLOT and macroPositionWords: the slot and the position words of a macro diagnostic line, which the macro field and drawer suites read",
   "packages/client/src/lib/dialog-verbs.ts": "DIALOG_VERBS: the exit and commit words every dialog prints, which the surface walk drivers locate controls by",

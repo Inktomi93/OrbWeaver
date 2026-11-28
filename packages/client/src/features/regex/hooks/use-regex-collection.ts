@@ -6,7 +6,7 @@ import { IMPORT_FILE_TEXT_MAX_CHARS } from "@orb/contracts/uploads";
 import { useQuery } from "@tanstack/react-query";
 import { useCollectionCount, useInvalidation, useTRPC } from "#data";
 import type { CollectionCount, CollectionInsight, CollectionMemberId } from "#lib";
-import { notify, readTextWithin, regexScriptTitle, timeLib } from "#lib";
+import { notify, readTextWithin, regexScriptTitle, stampWhen, timeLib } from "#lib";
 import { selectCollectionMember, toggleRegexBulkMode, useRegexBulkActive } from "#state";
 import { REGEX_COLLECTION_ID } from "../lib/regex-model.ts";
 import { REGEX_IMPORT_ALREADY_HAD, REGEX_IMPORT_CREATED } from "../lib/regex-names.ts";
@@ -64,7 +64,7 @@ export function useRegexInsights(): readonly CollectionInsight[] | undefined {
           {
             id: "last-edited",
             label: "Last edited",
-            value: timeLib.formatRelative(newest.updatedAt),
+            value: stampWhen(timeLib, newest.updatedAt),
             open: { label: `Open ${regexScriptTitle(newest)}`, memberId: newest.id, run: (): void => selectCollectionMember(REGEX_COLLECTION_ID, newest.id) },
           },
         ]),
