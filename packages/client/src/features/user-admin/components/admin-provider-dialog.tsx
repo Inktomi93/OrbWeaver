@@ -80,10 +80,11 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
   const pending = create.isPending || update.isPending;
   const controls: Record<AdminProviderField, RefObject<HTMLInputElement | null>> = {
     id: useRef<HTMLInputElement>(null),
+    label: useRef<HTMLInputElement>(null),
     baseUrl: useRef<HTMLInputElement>(null),
     docsUrl: useRef<HTMLInputElement>(null),
   };
-  const lineIds: Record<AdminProviderField, string> = { id: useId(), baseUrl: useId(), docsUrl: useId() };
+  const lineIds: Record<AdminProviderField, string> = { id: useId(), label: useId(), baseUrl: useId(), docsUrl: useId() };
   const problemOn = (field: AdminProviderField): AdminProviderProblem | undefined => refusals.list.find((problem) => problem.field === field);
   const firstMarked = refusals.list.find((problem) => problem.field !== null)?.field;
   // A refusal says its piece on the field it is about and goes when that field is edited, so the line never accuses a value already changed.
@@ -162,9 +163,12 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
         )}
       </form.AppField>
       {lineOn("id")}
-      <form.AppField name="label">
-        {(field): ReactElement => <field.TextField label={ADMIN_PROVIDER_LABEL_NAME} placeholder="e.g. Acme Cloud" autoComplete="off" />}
+      <form.AppField name="label" listeners={{ onChange: (): void => clear("label") }}>
+        {(field): ReactElement => (
+          <field.TextField label={ADMIN_PROVIDER_LABEL_NAME} placeholder="e.g. Acme Cloud" autoComplete="off" inputRef={controls.label} {...marked("label")} />
+        )}
       </form.AppField>
+      {lineOn("label")}
       <form.AppField name="wire">
         {(field): ReactElement => <field.SelectField label={ADMIN_PROVIDER_WIRE_NAME} items={WIRE_ITEMS} disabled={fixed} />}
       </form.AppField>

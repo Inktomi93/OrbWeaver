@@ -97,6 +97,7 @@ export const ADMIN_PROVIDER_REFUSAL_TEXT = {
   idReserved: "That id is reserved for built-in and plugin providers. Pick another id.",
   gone: "That provider is gone. Close this dialog to see the current list.",
   invalid: "The chat APIs, tasks or dialect do not fit this wire.",
+  labelSeparator: "The name cannot contain the dot (·) that separates it from the server in a picker. Use another character.",
   baseUrlMissing: "Enter the server's base URL. A provider you sign in to with a key sends every user's key there.",
   baseUrlInvalid: "The base URL is not an http(s) URL.",
   baseUrlRefused: "The base URL is a private address this deployment does not admit.",

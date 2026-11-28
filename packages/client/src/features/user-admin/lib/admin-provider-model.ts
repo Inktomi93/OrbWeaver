@@ -105,7 +105,7 @@ function draftOf(values: AdminProviderFormValues): ProviderDefInput {
   };
 }
 
-const ADMIN_PROVIDER_FIELDS = ["id", "baseUrl", "docsUrl"] as const;
+const ADMIN_PROVIDER_FIELDS = ["id", "label", "baseUrl", "docsUrl"] as const;
 
 /** The fields a refusal is said on: the ones a refusal can be about and the dialog can mark. */
 export type AdminProviderField = (typeof ADMIN_PROVIDER_FIELDS)[number];
@@ -177,6 +177,7 @@ const REFUSAL_PROBLEMS: Readonly<Partial<Record<RefusalReason, AdminProviderProb
   [CONNECTION_OP_CODES.providerIdReserved]: { field: "id", text: ADMIN_PROVIDER_REFUSAL_TEXT.idReserved },
   [CONNECTION_OP_CODES.providerNotAdminRow]: { field: null, text: ADMIN_PROVIDER_REFUSAL_TEXT.gone },
   [CONNECTION_OP_CODES.providerRowInvalid]: { field: null, text: ADMIN_PROVIDER_REFUSAL_TEXT.invalid },
+  [CONNECTION_OP_CODES.providerLabelSeparator]: { field: "label", text: ADMIN_PROVIDER_REFUSAL_TEXT.labelSeparator },
   [CONNECTION_OP_CODES.baseUrlInvalid]: { field: "baseUrl", text: ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlInvalid },
   [CONNECTION_OP_CODES.baseUrlRefused]: { field: "baseUrl", text: ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlRefused },
 };

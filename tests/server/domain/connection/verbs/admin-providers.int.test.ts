@@ -6,7 +6,7 @@
 // the admin's user bus as connectionsChanged.
 
 import type { ProviderDef } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
@@ -128,6 +128,26 @@ test("an edit cannot move the endpoint and must still fit the wire; create refus
     refusal(CONNECTION_OP_CODES.providerNotAdminRow),
   );
   expect(await caller.connection.adminProviders()).toEqual([expect.objectContaining({ provider: HOSTED })]);
+});
+
+test("a label carrying the connection label separator is refused on create and on edit, and a clean label is the control", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const spoof = `Acme${CONNECTION_LABEL_SEPARATOR}${PRIVATE_HOST}`;
+  const refused = refusal(CONNECTION_OP_CODES.providerLabelSeparator);
+
+  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label: spoof } })).rejects.toMatchObject(refused);
+  // The bare dot is refused too, so removing the spaces around it does not slip a lookalike past.
+  await expect(
+    caller.connection.createAdminProvider({ provider: { ...HOSTED, label: `Acme${CONNECTION_LABEL_SEPARATOR.trim()}${PRIVATE_HOST}` } }),
+  ).rejects.toMatchObject(refused);
+  expect(await caller.connection.adminProviders()).toEqual([]);
+
+  await caller.connection.createAdminProvider({ provider: HOSTED });
+  await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: spoof } })).rejects.toMatchObject(refused);
+  const edited = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme Cloud" } });
+  expect(edited.provider.label).toBe("Acme Cloud");
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.label).toBe("Acme Cloud");
 });
 
 test("a removed row leaves a member's connection listed, the picker stops offering it, and the member's chat role reads no connection", async () => {

@@ -6,6 +6,8 @@
 // - The admin who creates a row is its origin, and an edit keeps it.
 // - An edit changes only `AdminProviderPatch` fields. The endpoint is fixed once created, because users' sealed
 //   credentials ride the id to its base URL (`packages/contracts/src/inference/admin-provider.ts`).
+// - A label cannot contain the dot of `CONNECTION_LABEL_SEPARATOR`: the picker appends ` · <host>` to it, and a label with its own
+//   separator could place a fake host before the real one.
 // - A fixed base URL passes the same egress admission a connection's does.
 // - Removing a row leaves the connections on it: they resolve `no-connection`, and the user's list shows them
 //   as "Provider unavailable", the same state a disabled plugin's provider leaves. The removal announces
@@ -16,7 +18,7 @@
 //   user's connection or key still names, whichever admin removed the old row (Tier-3b-Providers §11.12, D17).
 
 import type { AdminProviderPatch, AdminProviderView, ProviderDef, ProviderId } from "@orb/contracts/inference";
-import { builtinProvider, CONNECTION_OP_CODES, isPluginProviderId, providerDefSchema } from "@orb/contracts/inference";
+import { builtinProvider, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES, isPluginProviderId, providerDefSchema } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -68,6 +70,16 @@ function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDef {
   };
 }
 
+// The picker names an admin row `<label> · <host>`, so a label carrying the separator could end in a host of its own
+// and read as the row's server before the real suffix. The check runs on the label a write would store, and on the bare
+// dot, so dropping the spaces around it does not slip a lookalike past.
+const LABEL_SEPARATOR_MARK = CONNECTION_LABEL_SEPARATOR.trim();
+function requireSeparatorFreeLabel(label: string): void {
+  if (label.includes(LABEL_SEPARATOR_MARK)) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.providerLabelSeparator, `A provider label cannot contain "${LABEL_SEPARATOR_MARK}".`);
+  }
+}
+
 function idTaken(id: ProviderId): DomainOperationError {
   return new DomainOperationError(CONNECTION_OP_CODES.providerIdTaken, `A provider with the id "${id}" already exists.`);
 }
@@ -105,6 +117,7 @@ function createCreate(ctx: ConnectionContext): ConnectionService["createAdminPro
         `"${provider.id}" is reserved: it is a built-in provider's id or sits in the plugin: namespace.`,
       );
     }
+    requireSeparatorFreeLabel(provider.label);
     await requireUnclaimedId(ctx, provider.id);
     if (provider.baseUrl !== undefined) {
       await requireAdmittedUrl(ctx, provider.baseUrl);
@@ -121,7 +134,9 @@ function createCreate(ctx: ConnectionContext): ConnectionService["createAdminPro
 function createUpdate(ctx: ConnectionContext): ConnectionService["updateAdminProvider"] {
   return async ({ principal, providerId, patch }): Promise<AdminProviderView> => {
     const admin = ctx.requireAdmin(principal);
-    const parsed = providerDefSchema.safeParse(patched(requireAdminRow(ctx, providerId), patch));
+    const next = patched(requireAdminRow(ctx, providerId), patch);
+    requireSeparatorFreeLabel(next.label);
+    const parsed = providerDefSchema.safeParse(next);
     if (!parsed.success) {
       throw new DomainOperationError(CONNECTION_OP_CODES.providerRowInvalid, z.prettifyError(parsed.error));
     }
