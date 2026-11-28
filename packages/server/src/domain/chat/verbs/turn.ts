@@ -82,6 +82,7 @@ import { composeProse, legacyProseOverrides, resolveProseText } from "@orb/contr
 import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { Resolved, WireTool } from "@orb/inference";
 import { ProviderError, resolveSideGenSampling } from "@orb/inference";
+import type { HiddenSpanStreamScrubber } from "@orb/kit/content";
 import { tokenizeContent } from "@orb/kit/content";
 import { DomainError, DomainInternalFaultError } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageId, ModelId, PendingTurnId, PersonaId, UserId } from "@orb/kit/ids";
@@ -2747,11 +2748,8 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
     const scrub = createViewerTextScrub(membership);
     let drained = false;
     try {
-      for await (const text of bridge.drain()) {
-        const delta = scrub(text);
-        if (delta.length > 0) {
-          yield { delta };
-        }
+      for await (const delta of scrubbedDraft(bridge.drain(), scrub)) {
+        yield { delta };
       }
       drained = true;
     } finally {
@@ -2772,6 +2770,21 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
     // Surface a provider/DB fault (generateText returns cleanly on abort, so this only rethrows a real error).
     await run;
   };
+}
+
+// A draft's viewer-scrubbed deltas. The draft is never committed, so the scrubber's held tail reaches the viewer only
+// through the flush at stream end.
+async function* scrubbedDraft(texts: AsyncIterable<string>, scrub: HiddenSpanStreamScrubber): AsyncGenerator<string> {
+  for await (const text of texts) {
+    const delta = scrub.push(text);
+    if (delta.length > 0) {
+      yield delta;
+    }
+  }
+  const tail = scrub.flush();
+  if (tail.length > 0) {
+    yield tail;
+  }
 }
 
 /** An EXPLICIT `generate` speaker, TRUST-BOUNDARY resolved. It must be a PRESENT seated character of THIS
