@@ -37,7 +37,7 @@
 // own transcript item, until the settled frame draws (`row-handover.tsx`), so its drawn panels never fall back to
 // chips; once the turn stops streaming it admits no new panel.
 
-import type { CardTrust } from "@orb/contracts/chat";
+import type { CardTrust, ProviderStatusPhase } from "@orb/contracts/chat";
 import type { AppearanceSettings } from "@orb/contracts/settings";
 import { SMOOTH_STREAM_OFF } from "@orb/contracts/settings";
 import type { GhostContentSegment } from "@orb/kit/content";
@@ -58,10 +58,10 @@ import { useArtViewer } from "../hooks/art-viewer-context.tsx";
 import { useArtControl } from "../hooks/use-art-control.ts";
 import { useDisplayText } from "../hooks/use-display-text.ts";
 import { useEnterMotion } from "../hooks/use-enter-motion.ts";
-import { useGhostProviderWaiting, useGhostReasoning, useGhostText, useGhostThinking } from "../hooks/use-ghost-stream.ts";
+import { useGhostProviderWait, useGhostReasoning, useGhostText, useGhostThinking } from "../hooks/use-ghost-stream.ts";
 import type { RowAttribution } from "../lib/attribution.ts";
 import { avatarTreatmentFor } from "../lib/avatar-treatment.ts";
-import { CHAT_PROVIDER_WAITING_NOTE } from "../lib/chat-surface-names.ts";
+import { CHAT_PROVIDER_WAIT_NOTES } from "../lib/chat-surface-names.ts";
 import { holdsUnwrappedCard } from "../lib/content-blocks.ts";
 import { bodyDisplayRow, ghostStamps, reasoningDisplayRow } from "../lib/display-row.ts";
 import { messageBoxFacts } from "../lib/message-box-facts.ts";
@@ -230,7 +230,7 @@ function GhostBubbleBody({
   cardTier,
   holdsMarkup,
   roomSheets,
-  providerWaiting,
+  providerWait,
   origin,
   speakerName,
 }: {
@@ -242,7 +242,7 @@ function GhostBubbleBody({
   readonly cardTier: CardTrust;
   readonly holdsMarkup: boolean;
   readonly roomSheets: readonly RoomSheet[] | undefined;
-  readonly providerWaiting: boolean;
+  readonly providerWait: ProviderStatusPhase | null;
 }): ReactElement {
   // A stream that has shown a panel holds to its end, so the whole-text read stops there: each delta would otherwise read
   // the whole reply again, which over a stream costs the square of its length.
@@ -254,7 +254,7 @@ function GhostBubbleBody({
   }
   if (held.length === 0) {
     // The wait note rides the dots' own reserved line, so it appears and leaves without moving the row.
-    return <TypingDots label="Generating a reply…" note={providerWaiting ? CHAT_PROVIDER_WAITING_NOTE : undefined} />;
+    return <TypingDots label="Generating a reply…" note={providerWait === null ? undefined : CHAT_PROVIDER_WAIT_NOTES[providerWait]} />;
   }
   // §4.5: split the accumulating text on completed `:::card` opens — text streams as markdown, a card whose
   // body is still arriving shows the chip, and a card whose fence CLOSED renders for real. The common
@@ -313,7 +313,7 @@ function GhostBubbleContent(props: {
   readonly heldCards: HeldCards | undefined;
   readonly holdsMarkup: boolean;
   readonly roomSheets: readonly RoomSheet[] | undefined;
-  readonly providerWaiting: boolean;
+  readonly providerWait: ProviderStatusPhase | null;
   readonly origin: CardOrigin;
   readonly speakerName: string | undefined;
 }): ReactElement {
@@ -335,7 +335,7 @@ function GhostBubbleContent(props: {
         cardTier={props.cardTier}
         holdsMarkup={props.holdsMarkup}
         roomSheets={props.roomSheets}
-        providerWaiting={props.providerWaiting}
+        providerWait={props.providerWait}
         origin={props.origin}
         speakerName={props.speakerName}
       />
@@ -452,7 +452,7 @@ export function GhostMessageRow({
   const stamps = ghostStamps(messageKind, speakerCharacterId);
   const reasoning = useDisplayText(rawReasoning, renderContext, { ...reasoningDisplayRow(stamps, displayDepth), live: true }).text;
   const thinking = useGhostThinking(chatId);
-  const providerWaiting = useGhostProviderWaiting(chatId);
+  const providerWait = useGhostProviderWait(chatId);
   const displayed = useDisplayText(text, renderContext, { ...bodyDisplayRow(stamps, displayDepth), live: true }).text;
   const paced = useSmoothText(displayed, {
     enabled: streaming && smoothStreamCps !== SMOOTH_STREAM_OFF,
@@ -540,7 +540,7 @@ export function GhostMessageRow({
         heldCards={heldCards}
         holdsMarkup={holdsMarkup}
         roomSheets={roomSheets}
-        providerWaiting={providerWaiting}
+        providerWait={providerWait}
         origin={{ chatId, characterId: speakerCharacterId }}
         speakerName={attribution?.name ?? undefined}
       />

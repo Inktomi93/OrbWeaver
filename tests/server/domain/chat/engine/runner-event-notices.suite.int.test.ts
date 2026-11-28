@@ -164,7 +164,7 @@ test("a tool the runtime denied on a tool-less turn tells the room, and the outc
 
 // The cases above are the positive control: the same room's warnings carry the user-relevant kinds, so an empty list
 // here means these five reached the outcome record and were kept out of the room.
-test("compaction, retries, activity, rate limits and auth state land on the outcome record and never in the room", async () => {
+test("compaction, retries, activity, rate limits and auth state land on the outcome record and raise no room notice", async () => {
   await using fixture = await sdkEngineRoom({ server, policy: { frames: DIAGNOSTIC_FRAMES } });
   expect((await fixture.turn()).aborted).toBe(false);
   expect(await warningCodes(fixture)).toEqual([]);

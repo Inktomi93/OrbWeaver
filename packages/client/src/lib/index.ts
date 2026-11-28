@@ -438,6 +438,7 @@ export {
   trpcErrorReason,
 } from "./trpc-error-reason.ts";
 export { isSilencedTurnAbort, turnAbortNotice, turnMutationToast, turnRoomStateCopy } from "./turn-abort-notice.ts";
+export { SEND_CHECK_FAILED_COPY } from "./turn-refusal-copy.ts";
 export { oversizeUploadMessage } from "./upload-cap-check.ts";
 export { attachmentRefusalSentence, uploadRefusalClause } from "./upload-refusal-copy.ts";
 export { withoutUrlSearchParam } from "./url-search.ts";

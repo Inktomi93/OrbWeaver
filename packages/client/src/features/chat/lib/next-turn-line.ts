@@ -6,7 +6,7 @@
 import { CRED_REVOKED_REASONS, REVOKED_KEY_CAUSES } from "@orb/contracts/credentials";
 import type { ResolvedConnectionView } from "@orb/contracts/inference";
 import type { SendRefusalCause, SendRefusalKey } from "#lib";
-import { ADD_CONNECTION_DOOR, ADD_CONNECTION_PATH, CHAT_ROLE_DOOR, MODEL_ROLES_PATH, ROOM_READ_FAILED_CAUSE } from "#lib";
+import { ADD_CONNECTION_DOOR, ADD_CONNECTION_PATH, CHAT_ROLE_DOOR, MODEL_ROLES_PATH, ROOM_READ_FAILED_CAUSE, SEND_CHECK_FAILED_COPY } from "#lib";
 import type { CreditConnections } from "./swipe-attribution.ts";
 
 /** What the line can know. Each value field is `undefined` until its read settles; each `…Failed` flag says
@@ -16,6 +16,8 @@ export interface NextTurnInputs {
   /** The room's pre-send verdict: `null` = serveable, a cause = refused, `undefined` = unresolved. A failed room read is the
    *  cause `room-read-failed`, so the host question stays unknown. */
   readonly availabilityCause: SendRefusalCause | null | undefined;
+  /** The verdict read settled as an error: no cause exists, and the room's ability to reply is unknown. */
+  readonly availabilityFailed: boolean;
   /** The host viewer's own chat-role resolution (`connection.resolveChatCapability`). */
   readonly resolved: Pick<ResolvedConnectionView, "connectionId" | "providerId" | "model"> | undefined;
   readonly resolveFailed: boolean;
@@ -49,6 +51,7 @@ type NextTurnLine = NextTurnRefusal | { readonly state: Extract<NextTurnState, "
 const NAMED: NextTurnLine = { state: "named" };
 const CHECKING: NextTurnLine = { state: "checking" };
 const FAILED: NextTurnLine = { state: "failed", text: "Next reply: the connection couldn't be checked.", door: undefined };
+const AVAILABILITY_FAILED_LINE: NextTurnLine = { state: "failed", text: SEND_CHECK_FAILED_COPY, door: undefined };
 const ROOM_READ_FAILED_LINE: NextTurnLine = {
   state: "failed",
   text: "Next reply: this conversation didn't load, so nothing can be sent yet.",
@@ -110,11 +113,11 @@ export function nextTurnStatesRefusal(cause: SendRefusalCause | null | undefined
   return cause === "no-connection" || cause === ROOM_READ_FAILED_CAUSE;
 }
 
-/** Whether the line's chat-role read may fire: a host viewer, in a room whose verdict has settled (or failed)
- *  without the `no-connection` refusal, which that read would only answer with a `BAD_REQUEST`. */
-export function nextTurnReadsChatRole(viewerIsHost: boolean | undefined, cause: SendRefusalCause | null | undefined, verdictFailed: boolean): boolean {
-  const verdictSettled = cause !== undefined || verdictFailed;
-  return viewerIsHost === true && verdictSettled && !nextTurnStatesRefusal(cause);
+/** Whether the line's chat-role read may fire: a host viewer, in a room whose verdict has settled without the
+ *  `no-connection` refusal, which that read would only answer with a `BAD_REQUEST`. A failed verdict read never fires
+ *  it: the line states that failure itself, so the role could not change what it says. */
+export function nextTurnReadsChatRole(viewerIsHost: boolean | undefined, cause: SendRefusalCause | null | undefined): boolean {
+  return viewerIsHost === true && cause !== undefined && !nextTurnStatesRefusal(cause);
 }
 
 function hostLine(inputs: NextTurnInputs): NextTurnLine {
@@ -142,6 +145,9 @@ export function nextTurnLine(inputs: NextTurnInputs): NextTurnLine {
     return inputs.viewerIsHost === false
       ? { state: "unset", text: "Next reply: the host has no chat connection set.", door: undefined }
       : { state: "unset", text: "Next reply: this chat has no chat connection set.", door: undefined };
+  }
+  if (inputs.availabilityFailed) {
+    return AVAILABILITY_FAILED_LINE;
   }
   if (inputs.viewerIsHost === undefined) {
     return CHECKING;

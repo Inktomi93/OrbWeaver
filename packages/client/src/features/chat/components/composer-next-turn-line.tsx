@@ -1,5 +1,6 @@
-// The line under the composer that says why the room cannot reply: no chat connection set, or the check
-// failed. Owner ruling: the chat page names no model or connection, so a room that can reply shows nothing.
+// The line under the composer that says why the room cannot reply: no chat connection set, or a check
+// failed (the room's send-availability read, or the host's chat-role read). Owner ruling: the chat page names no
+// model or connection, so a room that can reply shows nothing.
 // The chat-role read is the host viewer's own, so a member never fires it: the turn runs on the host's
 // connection, and the member's own chat binding would name the wrong row.
 
@@ -35,12 +36,13 @@ export function ComposerNextTurnLine({ chatId, availability, id }: ComposerNextT
   const chat = useQuery(roomRosterOptions(trpc, { chatId }));
   // `null` is the tRPC no-data wire shape (a CT stub yields it): an unknown viewer, never a host.
   const viewerIsHost = chat.data?.viewerIsHost ?? undefined;
-  const readsChatRole = nextTurnReadsChatRole(viewerIsHost, availability.cause, availability.failed);
+  const readsChatRole = nextTurnReadsChatRole(viewerIsHost, availability.cause);
   const resolve = useQuery(trpc.connection.resolveChatCapability.queryOptions(readsChatRole ? undefined : skipToken));
   const connections = useCreditConnections();
   const line = nextTurnLine({
     viewerIsHost,
     availabilityCause: availability.cause,
+    availabilityFailed: availability.failed,
     resolved: resolve.data ?? undefined,
     resolveFailed: resolve.isError,
     connections,

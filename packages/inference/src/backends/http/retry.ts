@@ -121,6 +121,7 @@ export async function runWithPreCommitRetry<T>(
       // The retries are INVISIBLE otherwise: a run that succeeds on attempt 3 reports a clean span that is
       // simply (backoff + 3 round-trips) slow, with nothing on the timeline naming the two 429s underneath.
       addSpanEvent("provider.retry", { attempt, kind: mapped.kind, delayMs });
+      opts.onRetry?.({ attempt, maxAttempts, delayMs, error: mapped });
       await abortableSleep(delayMs, opts.signal, opts.scheduleTimeout);
     }
   }
