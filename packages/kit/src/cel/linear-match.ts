@@ -1,8 +1,10 @@
 // The matcher behind CEL's `string.matches`. A native RegExp backtracks, and one sync thread cannot interrupt it: 29
 // characters of `^(a+)+$` hold the thread for seconds, in the browser and on the server alike. This matcher compiles
-// the pattern to a Thompson NFA and runs every live state in lockstep over the subject, so a test costs at most
-// (subject length + 1) x (program length) state visits, whatever the pattern's shape. Every compiled instruction and
-// every state visit is charged to the caller's meter, which throws when the evaluation's budget is spent.
+// the pattern to a Thompson NFA and runs every live state in lockstep over the subject. All of its work is charged to
+// the caller's meter, which throws when the evaluation's budget is spent: one unit per pattern code unit parsed, one
+// per instruction compiled, and at each subject position one per live state tested plus one per instruction the
+// epsilon closure pops. Testing a unit is constant work, because a bracket class is sorted ranges searched by halving
+// plus at most the six named sets. So the matcher's time is linear in what it charges, whatever the pattern's shape.
 //
 // SYNTAX AND SEMANTICS are JavaScript's RegExp without flags, which is what `matches` ran before: UTF-16 code units,
 // `.` excluding line terminators, `^` and `$` at the subject's ends only, an unanchored search, and the lenient
@@ -121,7 +123,9 @@ class PatternParser {
   #pos = 0;
   readonly #source: string;
 
-  constructor(source: string) {
+  // The parse is charged for its source: a class sorts its ranges, and the source is any string a program built.
+  constructor(source: string, charge: ChargeMeter) {
+    charge(source.length);
     this.#source = source;
   }
 
@@ -336,33 +340,37 @@ class PatternParser {
     if (negated) {
       this.#pos += 1;
     }
-    const members: UnitTest[] = [];
+    const parts: ClassParts = { ranges: [], sets: new Set() };
     while (this.#peek() !== "]") {
       if (this.#peek() === undefined) {
         throw new PatternRefusal("Unterminated character class");
       }
-      members.push(...this.#classMember());
+      this.#classMember(parts);
     }
     this.#pos += 1;
-    const inClass: UnitTest = (code): boolean => members.some((member) => member(code));
+    const inClass = classTest(parts);
     return { kind: "unit", accepts: negated ? negate(inClass) : inClass };
   }
 
   // One class item: a unit, a range, or a set. A range with a set at either end reads its `-` as a literal.
-  #classMember(): readonly UnitTest[] {
+  #classMember(parts: ClassParts): void {
     const from = this.#classAtom();
     if (this.#peek() !== "-" || this.#peek(1) === "]" || this.#peek(1) === undefined) {
-      return [asTest(from)];
+      addClassAtom(parts, from);
+      return;
     }
     this.#pos += 1;
     const to = this.#classAtom();
     if (typeof from !== "number" || typeof to !== "number") {
-      return [asTest(from), exactly(unitOf("-")), asTest(to)];
+      addClassAtom(parts, from);
+      addClassAtom(parts, unitOf("-"));
+      addClassAtom(parts, to);
+      return;
     }
     if (to < from) {
       throw new PatternRefusal("Range out of order in character class");
     }
-    return [(code): boolean => code >= from && code <= to];
+    parts.ranges.push([from, to]);
   }
 
   // One class atom: a code unit, or the set a class escape names.
@@ -389,8 +397,53 @@ class PatternParser {
   }
 }
 
-function asTest(member: number | UnitTest): UnitTest {
-  return typeof member === "number" ? exactly(member) : member;
+// A bracket class as it is read: inclusive code-unit ranges, and the named sets, each held once.
+interface ClassParts {
+  readonly ranges: (readonly [from: number, to: number])[];
+  readonly sets: Set<UnitTest>;
+}
+
+function addClassAtom(parts: ClassParts, atom: number | UnitTest): void {
+  if (typeof atom === "number") {
+    parts.ranges.push([atom, atom]);
+  } else {
+    parts.sets.add(atom);
+  }
+}
+
+// Whether a code unit lies in one of the sorted, disjoint ranges `starts[i]..ends[i]`, found by halving.
+function inRanges(starts: readonly number[], ends: readonly number[], code: number): boolean {
+  let low = 0;
+  let high = starts.length - 1;
+  while (low <= high) {
+    const mid = Math.trunc((low + high) / 2);
+    if ((starts[mid] ?? code) > code) {
+      high = mid - 1;
+    } else if ((ends[mid] ?? code) < code) {
+      low = mid + 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The class's test: its ranges sorted and merged once, so a test costs a halving search, not a scan of its members.
+function classTest(parts: ClassParts): UnitTest {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (const [from, to] of parts.ranges.toSorted((a, b) => a[0] - b[0])) {
+    const last = ends.length - 1;
+    const lastEnd = ends[last];
+    if (lastEnd !== undefined && from <= lastEnd + 1) {
+      ends[last] = Math.max(lastEnd, to);
+    } else {
+      starts.push(from);
+      ends.push(to);
+    }
+  }
+  const sets = [...parts.sets];
+  return (code): boolean => inRanges(starts, ends, code) || sets.some((set) => set(code));
 }
 
 // Lowers the tree to a program. Every emitted instruction is charged, so a counted repetition that would expand past
@@ -513,19 +566,24 @@ interface StateList {
   matched: boolean;
 }
 
-// Where a closure is taken: the subject position, and the generation stamp its counters are marked with.
+// Where a closure is taken: the subject position, the generation stamp its counters are marked with, and the meter
+// its pops are charged to.
 interface ClosureSite {
   readonly subject: string;
   readonly pos: number;
   readonly marks: Int32Array;
   readonly generation: number;
+  readonly charge: ChargeMeter;
 }
 
 // Adds the thread at `start` and every state it reaches without consuming a unit. `marks` holds the generation each
-// counter was last added in, so a counter joins a list once and an empty loop such as `(a*)*` terminates.
+// counter was last added in, so a counter joins a list once and an empty loop such as `(a*)*` terminates. Every pop is
+// charged, a marked one too: a program of nested empty repeats is all splits, which no live state would count.
 function addThread(program: readonly Instruction[], into: StateList, start: number, site: ClosureSite): void {
   const pending = [start];
+  let popped = 0;
   for (let pc = pending.pop(); pc !== undefined; pc = pending.pop()) {
+    popped += 1;
     const instruction = program[pc];
     if (instruction === undefined || site.marks[pc] === site.generation) {
       continue;
@@ -553,6 +611,8 @@ function addThread(program: readonly Instruction[], into: StateList, start: numb
         assertNeverInstruction(instruction);
     }
   }
+  // One closure pops at most twice the program, which the compile already charged, so one charge per closure suffices.
+  site.charge(popped);
 }
 
 function assertNeverInstruction(instruction: never): never {
@@ -561,7 +621,7 @@ function assertNeverInstruction(instruction: never): never {
 
 function compilePattern(pattern: string, charge: ChargeMeter): readonly Instruction[] {
   const compiler = new Compiler(charge);
-  compiler.compile(new PatternParser(pattern).parse());
+  compiler.compile(new PatternParser(pattern, charge).parse());
   compiler.program.push({ op: "match" });
   return compiler.program;
 }
@@ -573,7 +633,7 @@ export function linearMatches(subject: string, pattern: string, charge: ChargeMe
   const marks = new Int32Array(program.length);
   let generation = 1;
   let current: StateList = { pcs: [], matched: false };
-  addThread(program, current, 0, { subject, pos: 0, marks, generation });
+  addThread(program, current, 0, { subject, pos: 0, marks, generation, charge });
   for (let pos = 0; !current.matched; pos += 1) {
     if (pos === subject.length) {
       return false;
@@ -582,7 +642,7 @@ export function linearMatches(subject: string, pattern: string, charge: ChargeMe
     const code = subject.charCodeAt(pos);
     generation += 1;
     const next: StateList = { pcs: [], matched: false };
-    const site: ClosureSite = { subject, pos: pos + 1, marks, generation };
+    const site: ClosureSite = { subject, pos: pos + 1, marks, generation, charge };
     for (const pc of current.pcs) {
       const instruction = program[pc];
       if (instruction?.op === "unit" && instruction.accepts(code)) {

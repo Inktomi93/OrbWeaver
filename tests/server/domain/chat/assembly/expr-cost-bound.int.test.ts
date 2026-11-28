@@ -19,8 +19,8 @@ import {
 
 const CARD_LIST = `"${"a".repeat(200)}".split("")`;
 const TRIPLE = `{{expr::cel.bind(l, ${CARD_LIST}, l.map(a, l.map(b, l.map(c, a+b+c))).size())}}`;
-// About two thirds of one meter: a second one on the same assembly is past the limit.
-const DOUBLE = `{{expr::cel.bind(l, ${CARD_LIST}, l.map(a, l.map(b, a+b)).size())}}`;
+// Two deep over 350 elements: about two thirds of one meter, so a second one on the same assembly is past the limit.
+const DOUBLE = `{{expr::cel.bind(l, "${"a".repeat(350)}".split(""), l.map(a, l.map(b, a+b)).size())}}`;
 const BACKTRACKING = '{{expr::"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".matches("^(a+)+$")}}';
 const BOOK_ENTRIES = 4;
 
@@ -68,7 +68,7 @@ test("an attached book's entries share the assembly's one meter", async () => {
   }
   await h.root.services.worldInfo.attachToChat({ principal: h.owner, chatId: h.chatId, bookId: book.id });
   const prompt = await sentPrompt(h);
-  const rendered = prompt.match(/LORE\d=<200>/g) ?? [];
+  const rendered = prompt.match(/LORE\d=<350>/g) ?? [];
   const refused = prompt.match(/LORE\d=<>/g) ?? [];
   expect(rendered).toHaveLength(1);
   expect(refused).toHaveLength(BOOK_ENTRIES - 1);

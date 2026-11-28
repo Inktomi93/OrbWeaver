@@ -6,15 +6,22 @@
 // THE RUNAWAY BOUND IS A COST METER, NOT THE SOURCE CAP. The ≤ 2 KiB parse cap bounds the program, not its run: a
 // comprehension nested in a comprehension multiplies by the list length per level, `split` builds a list from any
 // string, and `cel.bind` doubles a value per level. So every evaluation spends a `CelMeter`: each AST node evaluated
-// costs {@link NODE_COST}, and each string, list or map a node produces costs its size over {@link SIZE_UNIT}. Past
-// the limit the evaluation throws a `CelEvalError` coded `cel_cost_exceeded`, the refusal every caller already
-// catches. Charging what each node produces bounds the work of every node that reads it, and so the evaluation's time
-// and memory, whatever the program's shape. A caller that runs many evaluations for one request passes one meter to
-// all of them, so their sum is bounded too (the macro engine's render, the chat assembly's turn).
+// costs {@link NODE_COST}, and each value a node produces or reads costs its DEEP size over {@link SIZE_UNIT}: a
+// string's code units, and a list's or map's entries plus the deep sizes of what it holds. Past the limit the
+// evaluation throws a `CelEvalError` coded `cel_cost_exceeded`, the refusal every caller already catches.
 //
-// `string.matches` never reaches the lib's handler, which is a native backtracking `RegExp`: the meter intercepts the
-// call and runs `./linear-match.ts`, whose state visits it charges. The `node:vm` timeout the server's regex
-// scripts run under cannot help here: kit is isomorphic, and one sync thread cannot interrupt a native RegExp.
+// WHAT THAT BOUNDS: every lib operation does work linear in the deep size of its operands (equality, `in`, `+`, `split`,
+// `json()`, the result's copy) or constant work, and each operand was charged its deep size as the node that read it
+// returned. So the evaluation's time and memory are linear in what it spends, whatever the program's shape. Deep, not
+// top-level: `cel.bind(x, [x, x], …)` repeated d times shares one list per level, and every walk of it visits 2^d
+// leaves. The three lib paths that do not fit that rule are handled here: `string.matches` and `duration(string)` run
+// native backtracking RegExps, and a comprehension's accumulator is the same array at every step (`isAccumulator`).
+// A caller that runs many evaluations for one request passes one meter to all of them, so their sum is bounded too
+// (the macro engine's render, the chat assembly's turn, a Smart pick's roster lines).
+//
+// `string.matches` never reaches the lib's handler: the meter intercepts the call and runs `./linear-match.ts`, which
+// charges its own work. The `node:vm` timeout the server's regex scripts run under cannot help here: kit is
+// isomorphic, and one sync thread cannot interrupt a native RegExp.
 //
 // TRAP (the lib's internals): every program is parsed as the argument of a kit-owned root macro, whose `evaluate`
 // hook is handed the evaluator of this module's own Environment. The meter shadows that evaluator's `run`, the
@@ -31,13 +38,18 @@ import { linearMatches, PatternRefusal } from "./linear-match.ts";
 // The source-length cap. Bytes, not chars — a multi-byte predicate can't sneak past a char cap.
 const CEL_MAX_SOURCE_BYTES = 2048;
 
-// What one AST node evaluation costs, and how many produced code units, list elements or map entries cost one unit.
-// The limit is a calibration: 1,000,000 units took at most about 200 ms in the costliest shapes measured (a dense
-// regex state walk, a node walk, a list doubled through `cel.bind`) on a loaded host, while a real predicate or macro
-// spends tens to thousands and a two-deep comprehension over 200 elements about two thirds of it.
+// What one AST node evaluation costs, and how many units of deep size cost one unit. The limit is a calibration:
+// 1,000,000 units took at most about 120 ms in the costliest shapes measured (deep equality over JSON, a list doubled
+// through `cel.bind`) and 10 to 55 ms in the rest (a dense regex walk, nested empty repeats, a node walk, a split in a
+// loop), while a real predicate or macro spends tens to thousands and a two-deep comprehension over 350 elements about
+// two thirds of it.
 const NODE_COST = 1;
 const SIZE_UNIT = 8;
 const CEL_EVAL_COST_LIMIT = 1_000_000;
+
+// The longest string `duration()` parses. The lib parses it with an unanchored backtracking RegExp whose work is
+// cubic in the string's length; a real duration such as "1h30m15.5s" is a few characters.
+const MAX_DURATION_SOURCE = 64;
 
 // UTF-8 byte length WITHOUT TextEncoder — kit is isomorphic (tsconfig lib=es2025, types=[]), so
 // TextEncoder/Buffer are unavailable (the png-card-chunk kit-purity note). encodeURIComponent emits one
@@ -153,13 +165,130 @@ function charge(meter: CelMeter, units: number): void {
   }
 }
 
-// The size a produced value is charged for. A plain object is a binding or a map literal, which the parse caps, so
-// only the values a program can grow are counted.
-function producedSize(value: unknown): number {
-  if (typeof value === "string" || Array.isArray(value) || value instanceof Uint8Array) {
+// A container whose deep size is cached: a list, a map (a `Map`, or the plain object a map literal, a binding or
+// `json()` gives), or a set. Anything else is a scalar, sized by `leafSize`.
+type Container = readonly unknown[] | Map<unknown, unknown> | Set<unknown> | Readonly<Record<string, unknown>>;
+
+// A container's cached deep size, and the width it had when sized.
+interface SizeEntry {
+  readonly width: number;
+  readonly size: number;
+}
+
+// Deep sizes for one evaluation. Its values do not change during the run, except a comprehension's accumulator, which
+// only grows by `push`; so a list whose length outgrew its entry is sized again from where the entry stopped. The
+// cache dies with the evaluation, because a host may change a binding between two evaluations.
+type SizeCache = WeakMap<object, SizeEntry>;
+
+function isPlainObject(value: object): value is Readonly<Record<string, unknown>> {
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function asContainer(value: unknown): Container | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  if (Array.isArray(value) || value instanceof Map || value instanceof Set) {
+    return value;
+  }
+  return isPlainObject(value) ? value : null;
+}
+
+// A scalar's size: a string's or bytes' length. Numbers, booleans, timestamps and durations are fixed-size.
+function leafSize(value: unknown): number {
+  if (typeof value === "string" || value instanceof Uint8Array) {
     return value.length;
   }
-  return value instanceof Map || value instanceof Set ? value.size : 0;
+  return 0;
+}
+
+function widthOf(container: Container): number {
+  if (Array.isArray(container)) {
+    return container.length;
+  }
+  return container instanceof Map || container instanceof Set ? container.size : Object.keys(container).length;
+}
+
+// A cached entry is current unless its list has grown since.
+function isSized(container: Container, cache: SizeCache): boolean {
+  const entry = cache.get(container);
+  return entry !== undefined && (!Array.isArray(container) || entry.width === container.length);
+}
+
+// The members a container's size adds over its cached entry: a grown list's new elements, else every key and value.
+function unsizedMembers(container: Container, cache: SizeCache): readonly unknown[] {
+  if (Array.isArray(container)) {
+    return container.slice(cache.get(container)?.width ?? 0);
+  }
+  if (container instanceof Map) {
+    return [...container.keys(), ...container.values()];
+  }
+  if (container instanceof Set) {
+    return [...container];
+  }
+  return [...Object.keys(container), ...Object.values(container)];
+}
+
+function memberSize(member: unknown, cache: SizeCache): number {
+  const container = asContainer(member);
+  return container === null ? leafSize(member) : (cache.get(container)?.size ?? 0);
+}
+
+// The deep size of a value: one per member, plus each member's own deep size. Every container is sized once and
+// cached, so a shared list is sized once however many paths reach it, and the walk is iterative, so a deeply nested
+// `json()` result cannot overflow the stack.
+function deepSize(value: unknown, cache: SizeCache): number {
+  const root = asContainer(value);
+  if (root === null) {
+    return leafSize(value);
+  }
+  if (!isSized(root, cache)) {
+    sizeUnsized(root, cache);
+  }
+  return cache.get(root)?.size ?? 0;
+}
+
+function sizeUnsized(root: Container, cache: SizeCache): void {
+  const stack: Container[] = [root];
+  const opened = new Set<Container>();
+  for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
+    if (isSized(top, cache)) {
+      stack.pop();
+    } else if (opened.has(top)) {
+      stack.pop();
+      cacheSize(top, cache);
+    } else {
+      opened.add(top);
+      for (const member of unsizedMembers(top, cache)) {
+        pushUnopened(stack, member, cache, opened);
+      }
+    }
+  }
+}
+
+// Stacks a member to size before its container: a container neither sized nor already being sized.
+function pushUnopened(stack: Container[], member: unknown, cache: SizeCache, opened: ReadonlySet<Container>): void {
+  const child = asContainer(member);
+  if (child !== null && !isSized(child, cache) && !opened.has(child)) {
+    stack.push(child);
+  }
+}
+
+// Sizes a container whose members are all sized, adding a grown list's new elements to its old entry.
+function cacheSize(container: Container, cache: SizeCache): void {
+  let size = Array.isArray(container) ? (cache.get(container)?.size ?? 0) : 0;
+  for (const member of unsizedMembers(container, cache)) {
+    size += 1 + memberSize(member, cache);
+  }
+  cache.set(container, { width: widthOf(container), size });
+}
+
+// Whether a value is the accumulator of the comprehension whose step is running. The lib's map and filter steps
+// return the one array they push into, so charging it at every step would charge a list once per element it holds,
+// quadratic in its length; it is charged once, when the comprehension returns it.
+function isAccumulator(value: unknown, ctx: unknown): boolean {
+  return typeof value === "object" && value !== null && typeof ctx === "object" && ctx !== null && "accuValue" in ctx && ctx.accuValue === value;
 }
 
 // The lib evaluator, as this module calls it: the documented `run(ast, ctx)` of a custom macro's `evaluate` hook.
@@ -170,8 +299,17 @@ interface LibEvaluator {
 // The lib's own default dialect: an identifier nobody declared is `dyn`.
 const celEnvironment = new Environment({ unlistedVariablesAreDyn: true });
 
-// The meter of the evaluation in progress; null outside one. Evaluation is synchronous, so one slot is enough.
-let activeMeter: CelMeter | null = null;
+// The evaluation in progress: its meter and its deep-size cache; null outside one. Evaluation is synchronous, so one
+// slot is enough.
+interface ActiveEvaluation {
+  readonly meter: CelMeter;
+  readonly sizes: SizeCache;
+}
+
+let active: ActiveEvaluation | null = null;
+
+// A value already evaluated for the node the lib is about to run, so an intercepted call's argument runs once.
+let settled: { readonly ast: ASTNode; readonly value: unknown } | null = null;
 
 // The lib evaluator's own `run`, captured when the meter shadows it.
 let libRun: LibEvaluator["run"] | undefined;
@@ -197,7 +335,26 @@ function runMatches(evaluator: LibEvaluator, ast: Extract<ASTNode, { readonly op
   }
 }
 
-// Shadows `run` on the lib's evaluator, once: every node it evaluates is charged, and `matches` is intercepted.
+// `duration(arg)`: a string argument past `MAX_DURATION_SOURCE` is refused before the lib's RegExp parses it. The
+// argument is evaluated once here and handed to the lib's own call as already settled.
+function runDuration(evaluator: LibEvaluator, ast: Extract<ASTNode, { readonly op: "call" }>, ctx: unknown, own: LibEvaluator["run"]): unknown {
+  const [argAst] = ast.args[1];
+  if (argAst !== undefined) {
+    const value = evaluator.run(argAst, ctx);
+    if (typeof value === "string" && value.length > MAX_DURATION_SOURCE) {
+      throw new CelEvalError(`duration() parses at most ${MAX_DURATION_SOURCE} characters`, { code: "cel_cost_exceeded" });
+    }
+    settled = { ast: argAst, value };
+  }
+  try {
+    return own.call(evaluator, ast, ctx);
+  } finally {
+    settled = null;
+  }
+}
+
+// Shadows `run` on the lib's evaluator, once: every node it evaluates is charged, and `matches` and `duration` are
+// intercepted.
 function installMeter(evaluator: LibEvaluator): void {
   if (libRun !== undefined) {
     return;
@@ -205,17 +362,26 @@ function installMeter(evaluator: LibEvaluator): void {
   const own = evaluator.run;
   libRun = own;
   evaluator.run = (ast: ASTNode, ctx: unknown): unknown => {
-    const meter = activeMeter;
-    if (meter === null) {
+    const evaluation = active;
+    if (evaluation === null) {
       // Only `evalCel` sets a meter; a program run any other way would run unbounded, so it is refused.
       throw new CelEvalError("a CEL program runs only through evalCel");
     }
+    if (settled?.ast === ast) {
+      // Already evaluated and charged by an intercepted call.
+      const { value } = settled;
+      settled = null;
+      return value;
+    }
+    const { meter, sizes } = evaluation;
     charge(meter, NODE_COST);
     if (ast.op === "rcall" && ast.args[0] === "matches") {
       return runMatches(evaluator, ast, ctx, meter);
     }
-    const value = own.call(evaluator, ast, ctx);
-    charge(meter, producedSize(value) / SIZE_UNIT);
+    const value = ast.op === "call" && ast.args[0] === "duration" ? runDuration(evaluator, ast, ctx, own) : own.call(evaluator, ast, ctx);
+    if (!isAccumulator(value, ctx)) {
+      charge(meter, deepSize(value, sizes) / SIZE_UNIT);
+    }
     return value;
   };
 }
@@ -300,7 +466,8 @@ export function parseCel(source: string): CelProgram | CelParseError {
 }
 
 // CEL integers arrive as bigint; JSON.stringify (the {{expr}} list/map coercion) can't serialize bigint,
-// and the string plane is all-strings anyway — normalize to number, recursing through lists/maps.
+// and the string plane is all-strings anyway — normalize to number, recursing through lists/maps. The copy is linear
+// in the result's deep size, which the meter charged when the program's root node returned it.
 function normalizeCel(value: unknown): CelValue {
   if (typeof value === "bigint") {
     return Number(value);
@@ -333,8 +500,8 @@ function normalizeCel(value: unknown): CelValue {
  *  @remarks A spent meter refuses even when the lib produced a value: `exists`, `||` and `&&` absorb an error from
  *  one operand, so the check after the run is what keeps a refused step from passing as an answer. */
 export function evalCel(program: CelProgram, bindings: CelBindings, meter: CelMeter = createCelMeter()): CelValue {
-  const outer = activeMeter;
-  activeMeter = meter;
+  const outer = active;
+  active = { meter, sizes: new WeakMap() };
   try {
     const value = program.evaluate(bindings);
     if (meter.spent > meter.limit) {
@@ -350,6 +517,7 @@ export function evalCel(program: CelProgram, bindings: CelBindings, meter: CelMe
     }
     throw new CelEvalError(err instanceof Error ? err.message : String(err), { cause: err });
   } finally {
-    activeMeter = outer;
+    active = outer;
+    settled = null;
   }
 }

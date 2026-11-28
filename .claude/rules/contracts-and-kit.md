@@ -36,7 +36,9 @@ holds cross-boundary wire shapes and depends only on `kit`. Both packages are is
   on the same key collapses to `never` and type-checks everywhere, wrongly.
 - `packages/kit/src/cel/index.ts`: `parseCel` returns a value or an error and never throws; `evalCel` throws. A
   cost meter bounds every evaluation, because the parse cap bounds the program and not its run. Pass one meter to
-  every evaluation that serves one request. `string.matches` runs the linear matcher, never a native `RegExp`.
+  every evaluation that serves one request. The meter charges each value's deep size, because shared lists make the
+  top-level size lie. Intercept every lib function that runs a native `RegExp` on program input: `string.matches` runs
+  the linear matcher, and `duration` refuses a long string.
 - `packages/kit/src/content/index.ts`: a scan or hold bound at a trust boundary must conceal or refuse on overflow, never
   release. Read both sides of a bound from one constant.
 - `packages/kit/src/png-card-chunk/index.ts`: `DecompressionStream("deflate")` is zlib-wrapped (RFC 1950), not raw

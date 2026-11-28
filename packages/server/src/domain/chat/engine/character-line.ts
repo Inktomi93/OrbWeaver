@@ -4,6 +4,7 @@
 
 import type { CharacterCard } from "@orb/contracts/character";
 import type { CharacterDistillate } from "@orb/contracts/discovery";
+import type { CelMeter } from "@orb/kit/cel";
 import { processMacros } from "@orb/kit/macro";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -37,11 +38,14 @@ function sourceText(card: Pick<CharacterCard, "description" | "personality">, di
  * Who this character is, in a line: the distilled elevator pitch; else the first sentences of the card's
  * personality, then its description; else its distilled tags. A blank card gives `""`, so the consumer shows the
  * name alone. Macros render against the card's own name, so no `{{char}}` braces reach the model.
+ * @param celMeter - the budget the line's `{{expr}}` macros spend: one meter for a whole roster, so a room's
+ *   expression budget does not grow with its size.
  */
 export function characterLine(
   card: Pick<CharacterCard, "name" | "description" | "personality"> | null,
   distillate: CharacterDistillate | undefined,
   nowMs: number,
+  celMeter: CelMeter,
 ): string {
   if (card === null) {
     return "";
@@ -50,5 +54,5 @@ export function characterLine(
   if (text.length === 0) {
     return "";
   }
-  return processMacros(text, { char: card.name, user: DEFAULT_PERSONA_NAME, persona: "", scenario: "", timezone: UTC_TIME_ZONE, nowMs, env: {} });
+  return processMacros(text, { char: card.name, user: DEFAULT_PERSONA_NAME, persona: "", scenario: "", timezone: UTC_TIME_ZONE, nowMs, env: {}, celMeter });
 }
