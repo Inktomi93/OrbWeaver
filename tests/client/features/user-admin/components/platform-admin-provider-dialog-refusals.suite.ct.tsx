@@ -3,7 +3,7 @@
 // so a line mounted at the end of it is hidden unless it brings itself into view.
 // @subject packages/client/src/components/dialog-failure.tsx
 
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, CONNECTION_LABEL_SEPARATOR } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makeProviderRow } from "@orb/testkit/iso";
@@ -92,6 +92,29 @@ for (const regime of REGIMES) {
       await expect(id).toHaveAccessibleDescription(new RegExp(RegExp.escape(ADMIN_PROVIDER_REFUSAL_TEXT.idReserved), "u"));
       await expectSeenAboveFooter(dialog.getByRole("alert"), addSubmit(dialog));
       await expect(dialog.getByRole("alert")).toHaveText(ADMIN_PROVIDER_REFUSAL_TEXT.idReserved);
+    });
+
+    test("a label that carries the connection label separator is refused on the Name field, and a clean label saves the row", async ({ page, mount }) => {
+      await using root = await createServerHarness({ startJobs: false });
+      await serveAsOwner(page, root);
+      await mount<typeof AdminProvidersStory>(STORY, {});
+
+      const dialog = await openAddProviderDialog(page);
+      await fillProviderIdAndName(dialog, SEEDED.id, `${SEEDED.label}${CONNECTION_LABEL_SEPARATOR}intranet.acme.test`);
+      await chooseSignIn(page, dialog, SEEDED.auth);
+      await addSubmit(dialog).click();
+
+      const name = dialog.getByRole("textbox", { name: ADMIN_PROVIDER_LABEL_NAME, exact: true });
+      await expect(name).toHaveAttribute("aria-invalid", "true");
+      await expect(name).toHaveAccessibleDescription(new RegExp(RegExp.escape(ADMIN_PROVIDER_REFUSAL_TEXT.labelSeparator), "u"));
+      await expectSeenAboveFooter(dialog.getByRole("alert"), addSubmit(dialog));
+      await expect(dialog.getByRole("alert")).toHaveText(ADMIN_PROVIDER_REFUSAL_TEXT.labelSeparator);
+
+      // The control: the same row under a clean name is saved, so the refusal above was the name's and nothing else's.
+      await name.fill(SEEDED.label);
+      await addSubmit(dialog).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("button", { name: adminProviderActionsName(SEEDED.label), exact: true })).toBeVisible();
     });
 
     test("a refusal about the whole row, a provider removed under an open edit, is in view above the footer and marks no field", async ({ page, mount }) => {

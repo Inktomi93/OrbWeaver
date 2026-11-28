@@ -52,20 +52,18 @@ import { PluginGrantList } from "./plugin-grant-list.tsx";
 /** One projected row of `plugin.list` — the shape both leaves read (a private derived alias, mirrored by the
  *  parent `PluginRow`; a 1-line `inferOutput` derivation, not an exported shape a type home would own). */
 type PluginView = inferOutput<Trpc["plugin"]["list"]>[number];
-type AvailableUpdate = Extract<inferOutput<Trpc["plugin"]["checkForUpdates"]>[number], { readonly status: "update-available" | "source-changed" }>;
 type StoredUpdatePreview = inferOutput<Trpc["plugin"]["previewStoredUpgrade"]>;
 
 /** The auto update-check's local verdict for ONE row (U8 2b). Local, not server state: the check writes
  *  nothing, so its result is transient UI feedback until the person acts on it (an applied upgrade is what
  *  makes a DURABLE change, and that rides the list refetch). `idle` before the first check. `review` holds a
  *  stored URL or Git source's preview: the owner reads what the next version changes before it applies. */
-export type UpdateVerdict =
+type UpdateVerdict =
   | { readonly kind: "idle" | "up-to-date" | "unreachable" }
   | {
       readonly kind: "available";
       readonly label: string;
       readonly ariaLabel: string;
-      readonly proof: AvailableUpdate;
     }
   | { readonly kind: "review"; readonly preview: StoredUpdatePreview };
 
@@ -133,7 +131,6 @@ export function UpdateCheckRow({ plugin }: { readonly plugin: PluginView }): Rea
         kind: "available",
         label: updateAvailableLabel(mine.newVersion),
         ariaLabel: pluginUpdateToLabel(plugin.name, mine.newVersion),
-        proof: mine,
       });
       return;
     }
@@ -142,7 +139,6 @@ export function UpdateCheckRow({ plugin }: { readonly plugin: PluginView }): Rea
         kind: "available",
         label: updateCommitAvailableLabel(mine.sourceCommit),
         ariaLabel: pluginUpdateFromCommitLabel(plugin.name, mine.sourceCommit),
-        proof: mine,
       });
       return;
     }

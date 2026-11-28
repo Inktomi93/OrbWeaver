@@ -274,8 +274,7 @@ function createRedeemInvite(ctx: ChatContext, deps: InviteDeps): ChatService["re
       throw new ChatNotFoundError(chatId);
     }
     const participants = await deps.loadParticipantViews(chatId);
-    const participant = participants.find((p) => p.userId === principal.userId);
-    if (participant === undefined) {
+    if (!participants.some((p) => p.userId === principal.userId)) {
       throw new ChatNotFoundError(chatId);
     }
     const identities = await loadChatIdentityProducer(ctx.db, { participants, anchorPersonaId: chat.anchorPersonaId });
@@ -291,7 +290,6 @@ function createRedeemInvite(ctx: ChatContext, deps: InviteDeps): ChatService["re
         // response that seats them.
         anchor: await resolveAnchor(ctx, participants, chat.anchorPersonaId),
       }),
-      participant,
     };
   };
 }
@@ -335,8 +333,7 @@ function createAcceptInvite(ctx: ChatContext, deps: InviteDeps): ChatService["ac
       throw new ChatNotFoundError(chatId);
     }
     const participants = await deps.loadParticipantViews(chatId);
-    const participant = participants.find((p) => p.userId === principal.userId);
-    if (participant === undefined) {
+    if (!participants.some((p) => p.userId === principal.userId)) {
       throw new ChatNotFoundError(chatId);
     }
     const identities = await loadChatIdentityProducer(ctx.db, { participants, anchorPersonaId: chat.anchorPersonaId });
@@ -352,7 +349,6 @@ function createAcceptInvite(ctx: ChatContext, deps: InviteDeps): ChatService["ac
         // response that seats them.
         anchor: await resolveAnchor(ctx, participants, chat.anchorPersonaId),
       }),
-      participant,
     };
   };
 }

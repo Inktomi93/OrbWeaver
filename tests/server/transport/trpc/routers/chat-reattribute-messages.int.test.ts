@@ -11,7 +11,7 @@ import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { CharacterId, ChatId, Handle, MessageId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
-import { decodeStreamChunk, forged } from "@orb/testkit/iso";
+import { decodeStreamChunk, forged, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ChatRoot, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -326,8 +326,9 @@ test("a re-voice of a row under a member's floor reaches the host and never the 
   const invitation = await owner.invites.createInvite({ chatId: h.chatId, input: {} });
   const joined = await member.invites.redeemInvite({ token: invitation.token });
   const seqs = new Map((await owner.chat.listMessages({ chatId: h.chatId })).messages.map((row) => [row.id, row.seq]));
-  expect(seqs.get(firstReply)).toBeLessThan(joined.participant.joinSeq);
-  expect(seqs.get(secondReply)).toBe(joined.participant.joinSeq);
+  const joinSeq = present(joined.chat.participants.find((seat) => seat.userId === joined.chat.viewerUserId)).joinSeq;
+  expect(seqs.get(firstReply)).toBeLessThan(joinSeq);
+  expect(seqs.get(secondReply)).toBe(joinSeq);
   await owner.invites.setMemberHistoryVisibility({ chatId: h.chatId, userId: user.id, visibility: "from-join" });
 
   const cookie = await signInWithPassword(h.root, handle, password);

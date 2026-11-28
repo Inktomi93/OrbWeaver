@@ -24,59 +24,22 @@
 // overridden. Composite leaves whose schema needs a sibling (`sleep`, `pricing`, `embedBatch`) render only
 // when stated, because a lone half would not parse at the verb.
 
-import type { DeclaredCapability, EndpointFeatures, ProviderId, SamplerEnvelope } from "@orb/contracts/inference";
-import {
-  BANNED_STRINGS_SPELLINGS,
-  EFFORT_SPELLINGS,
-  endpointFeaturesSchema,
-  foldFeatures,
-  IMAGE_ARMS,
-  MODEL_INFO_APIS,
-  NATIVE_CHAT_APIS,
-  OUTPUT_CAP_FIELDS,
-  PREFILL_MODES,
-  REASONING_BUDGET_FIELDS,
-  RESPONSES_REASONING_STREAMS,
-  SAMPLER_KNOBS,
-  SAMPLER_ORDER_SPELLINGS,
-  STRICT_JSON_MODES,
-  THINKING_OFF_SPELLINGS,
-  TOKENIZE_APIS,
-  VLLM_PROVIDER_ID,
-} from "@orb/contracts/inference";
+import type { DeclaredCapability, EndpointFeatures, ProviderId } from "@orb/contracts/inference";
+import { foldFeatures } from "@orb/contracts/inference";
 import { isPrimitive } from "@orb/kit/guards";
 import { omitKey } from "@orb/kit/objects";
 import { parseCount } from "@orb/kit/strings";
-import { numberEdit } from "./connection-fact-bounds.ts";
-import { grouped as formatGrouped, tokens as formatTokens, samplerWords } from "./connection-fact-format.ts";
-import type { BooleanLabels, FactLeaf, FactRow } from "./connection-fact-types.ts";
-import { pricingFactLeaves, pricingSiblings } from "./connection-pricing.ts";
-import {
-  ANTISLOP_NEEDS,
-  FACT_COUNT_INVALID,
-  FACT_NAMES,
-  FACT_NUMBER_INVALID,
-  FACT_POSITIVE_INVALID,
-  FACT_WHOLE_INVALID,
-  factMaximumLabel,
-  factMinimumLabel,
-  SAMPLER_ENVELOPE_NEEDS,
-} from "./credentials-names.ts";
+import type { BooleanLabels, FactLeaf, FactRow } from "#lib";
+import { ENDPOINT_FEATURE_LEAVES_BY_FIELD, grouped as formatGrouped, tokens as formatTokens } from "#lib";
+import { pricingSiblings } from "./connection-pricing.ts";
+import { FACT_COUNT_INVALID, FACT_NUMBER_INVALID, FACT_POSITIVE_INVALID, FACT_WHOLE_INVALID, factMaximumLabel, factMinimumLabel } from "./credentials-names.ts";
 
-export type { BooleanLabels, FactChoice, FactLeaf, FactRow } from "./connection-fact-types.ts";
+export type { BooleanLabels, FactChoice, FactLeaf, FactRow } from "#lib";
 
 export const grouped = formatGrouped;
 export const tokens = formatTokens;
 
 // ── the Advanced tier: ONE fact-row grammar for both blocks ────────────────────────────────────────────
-
-// The number quirks take their bounds from the schema the server parses `features` with.
-const FEATURE_FIELDS = endpointFeaturesSchema.shape;
-const CONCURRENCY_FIELDS = FEATURE_FIELDS.concurrency.unwrap().shape;
-const EMBED_BATCH_FIELDS = FEATURE_FIELDS.embedBatch.unwrap().shape;
-
-/** The one envelope the switch writes, named so a second envelope never becomes what it writes by tuple position. */
-const VLLM_XARGS_ENVELOPE: SamplerEnvelope = "vllm-xargs";
 
 /** The refusal for a typed number outside its fact's bounds, else `null`. */
 export function boundRefusal(edit: FactRow["edit"], raw: string): string | null {
@@ -116,7 +79,6 @@ function invalidNumberText(edit: Extract<FactRow["edit"], { kind: "number" }>): 
 export const PLAIN_BOOLEAN_LABELS: BooleanLabels = { yes: "yes", no: "no" };
 
 export const NOT_STATED = "not stated";
-const NOT_SET = "not set";
 
 export function readPath(root: unknown, path: string): unknown {
   let cursor: unknown = root;
@@ -282,126 +244,10 @@ function overrideSource(providerLabel: string, fromProvider: boolean, replaced: 
 
 // ── "Endpoint quirks" (= `features`) ───────────────────────────────────────────────────────────────────
 
-/** The quirk rows, in the PANE's render order (the schema's declaration order is not a UI decision).
- *
- *  §5.3a's KEY rule, applied leaf by leaf: a quirk key stays in the WIRE's spelling only when that exact
- *  string IS the wire's. `prefill` is the one such case — §5.3a's own worked example and a real wire
- *  technique. Every other key here is our own TypeScript property name, which no server's documentation
- *  contains, so it is written in plain words and the wire's string stays in the VALUE (`reasoning fields` →
- *  `reasoning, reasoning_content`). */
-// The rendered row definitions are total over the schema, so every feature requires an editor decision.
-const QUIRK_LEAVES_BY_FEATURE: Record<keyof Required<EndpointFeatures>, readonly FactLeaf[]> = {
-  prefill: [{ path: "prefill", name: "prefill", edit: { kind: "enum", options: PREFILL_MODES }, unset: NOT_SET }],
-  prefillSuppressesThinking: [{ path: "prefillSuppressesThinking", name: "prefill suppresses thinking", edit: { kind: "boolean" }, unset: NOT_SET }],
-  betaChatPath: [
-    {
-      path: "betaChatPath",
-      name: "beta chat path",
-      edit: { kind: "text" },
-      unset: "not set: no beta route; prefix prefills and strict tools ride the row's own base",
-    },
-  ],
-  strictJson: [{ path: "strictJson", name: "strict JSON", edit: { kind: "enum", options: STRICT_JSON_MODES }, unset: NOT_SET }],
-  effort: [{ path: "effort", name: "effort field", edit: { kind: "enum", options: EFFORT_SPELLINGS }, unset: NOT_SET }],
-  effortMaxLiteral: [{ path: "effortMaxLiteral", name: "effort max rides the wire as-is", edit: { kind: "boolean" }, unset: NOT_SET }],
-  outputCapField: [{ path: "outputCapField", name: "output cap field", edit: { kind: "enum", options: OUTPUT_CAP_FIELDS }, unset: NOT_SET }],
-  reasoningKeys: [{ path: "reasoningKeys", name: "reasoning fields", edit: { kind: "list" }, unset: NOT_SET }],
-  images: [{ path: "images", name: "image generation arm", edit: { kind: "enum", options: IMAGE_ARMS }, unset: "not set: no image generation" }],
-  rerankPath: [{ path: "rerankPath", name: "rerank path", edit: { kind: "text" }, unset: "not set: no reranking" }],
-  keyCheckPath: [{ path: "keyCheckPath", name: "key check path", edit: { kind: "text" }, unset: "not set: the models list" }],
-  forbiddenIsNotCredentialVerdict: [{ path: "forbiddenIsNotCredentialVerdict", name: "a 403 is not a key failure", edit: { kind: "boolean" }, unset: NOT_SET }],
-  modelInfoApi: [{ path: "modelInfoApi", name: "model info API", edit: { kind: "enum", options: MODEL_INFO_APIS }, unset: NOT_SET }],
-  nativeChat: [{ path: "nativeChat", name: "native chat route", edit: { kind: "enum", options: NATIVE_CHAT_APIS }, unset: "not set: chat uses /v1" }],
-  responsesReasoningStream: [
-    {
-      path: "responsesReasoningStream",
-      name: "responses reasoning stream spelling",
-      edit: { kind: "enum", options: RESPONSES_REASONING_STREAMS },
-      unset: "not set: the SDK's summary spelling",
-    },
-  ],
-  detectServer: [{ path: "detectServer", name: "detect the server", edit: { kind: "boolean" }, unset: NOT_SET }],
-  sleep: [
-    { path: "sleep.isSleepingPath", name: "sleep check path", edit: { kind: "text" } },
-    { path: "sleep.wakePath", name: "wake path", edit: { kind: "text" } },
-  ],
-  pricing: pricingFactLeaves(NOT_SET),
-  concurrency: [
-    { path: "concurrency.embed", name: "embeddings at once", edit: numberEdit(CONCURRENCY_FIELDS.embed) },
-    { path: "concurrency.imageEmbed", name: "image embeddings at once", edit: numberEdit(CONCURRENCY_FIELDS.imageEmbed) },
-    { path: "concurrency.summarize", name: FACT_NAMES.summarizeConcurrency, edit: numberEdit(CONCURRENCY_FIELDS.summarize) },
-  ],
-  embedBatch: [
-    { path: "embedBatch.maxTokens", name: "embedding batch ceiling", edit: numberEdit(EMBED_BATCH_FIELDS.maxTokens), format: tokens },
-    {
-      path: "embedBatch.floorTokensPerSec",
-      name: "embedding slow-server floor",
-      edit: numberEdit(EMBED_BATCH_FIELDS.floorTokensPerSec),
-      format: (value): string => `${String(value)} tokens/second`,
-    },
-  ],
-  requestTimeoutMs: [
-    {
-      path: "requestTimeoutMs",
-      name: "request deadline",
-      edit: numberEdit(FEATURE_FIELDS.requestTimeoutMs),
-      format: (value): string => `${String(value)} ms`,
-      unset: NOT_SET,
-    },
-  ],
-  samplerOrder: [{ path: "samplerOrder", name: "sampler order vocabulary", edit: { kind: "enum", options: SAMPLER_ORDER_SPELLINGS }, unset: NOT_SET }],
-  bannedStrings: [
-    { path: "bannedStrings", name: "banned phrases form", edit: { kind: "enum", options: BANNED_STRINGS_SPELLINGS }, unset: "not set: a phrase list" },
-  ],
-  tokenizeApi: [
-    { path: "tokenizeApi", name: "tokenize endpoint", edit: { kind: "enum", options: TOKENIZE_APIS }, unset: "not set: logit bias takes token ids only" },
-  ],
-  samplerEnvelope: [
-    {
-      path: "samplerEnvelope",
-      name: "extra samplers from vLLM's own processors",
-      edit: { kind: "switch", on: VLLM_XARGS_ENVELOPE, labels: { yes: "on: your presets offer the extra samplers", no: "off: only vLLM's stock samplers" } },
-      unset: "off: only vLLM's stock samplers",
-      needs: SAMPLER_ENVELOPE_NEEDS,
-      // Only a server the connection is served as vLLM takes vLLM's request envelope, whatever tokenize endpoint is declared.
-      offeredWhen: (servedAs) => servedAs === VLLM_PROVIDER_ID,
-    },
-  ],
-  antislop: [
-    {
-      path: "antislop",
-      name: "antislop proxy in front of the server",
-      edit: {
-        kind: "switch",
-        on: true,
-        labels: { yes: "on: banned phrases and slop lists go to the proxy", no: "off: banned phrases go to the server itself" },
-      },
-      unset: "off: banned phrases go to the server itself",
-      needs: ANTISLOP_NEEDS,
-    },
-  ],
-  reasoningBudgetField: [
-    {
-      path: "reasoningBudgetField",
-      name: "thinking budget field",
-      edit: { kind: "enum", options: REASONING_BUDGET_FIELDS },
-      unset: "not set: no thinking budget",
-    },
-  ],
-  keepAlive: [{ path: "keepAlive", name: "keep model loaded for", edit: { kind: "text" }, unset: "not set: the server's default" }],
-  numBatch: [{ path: "numBatch", name: "prompt batch size", edit: numberEdit(FEATURE_FIELDS.numBatch), unset: "not set: the server's default" }],
-  thinkingOff: [{ path: "thinkingOff", name: "template thinking switch", edit: { kind: "enum", options: THINKING_OFF_SPELLINGS }, unset: NOT_SET }],
-  // One row per spelling the row states; a server that reads the default key needs none.
-  samplerKeys: SAMPLER_KNOBS.map((knob): FactLeaf => ({ path: `samplerKeys.${knob}`, name: `${samplerWords(knob)} field`, edit: { kind: "text" } })),
-  // Not an editor field: a connection's only non-body inputs are the Advanced capability settings (owner ruling,
-  // docs/adr/0301-structured-output-plan-one-home.md), so the grammar vocabulary stays the provider row's or the detected one's.
-  structuredMode: [],
-  // Not an editor field: which extra spellings a server folds is the provider row's fact, and a user who wants one
-  // spelling sets it in their own body, where it stands alone.
-  samplerAliases: [],
-};
-
-const QUIRK_LEAVES: readonly FactLeaf[] = Object.values(QUIRK_LEAVES_BY_FEATURE).flat();
+/** The quirk leaves a connection edits: the shared table less the facts of the provider row alone. */
+const QUIRK_LEAVES: readonly FactLeaf[] = Object.values(ENDPOINT_FEATURE_LEAVES_BY_FIELD)
+  .flat()
+  .filter((leaf) => leaf.rowOnly !== true);
 
 function unstatedQuirkRow(leaf: FactLeaf, folded: EndpointFeatures, servedAs: ProviderId, showUnset: boolean): FactRow | undefined {
   if (leaf.unset === undefined || leaf.offeredWhen?.(servedAs) === false) {

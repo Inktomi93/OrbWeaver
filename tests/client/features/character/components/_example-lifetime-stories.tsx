@@ -1,7 +1,7 @@
 import { useTRPC } from "@orb/client/data";
 import { CharacterEditorSurface } from "@orb/client/features/character";
 import type { CharacterId } from "@orb/kit/ids";
-import { CtClientProviders, characterDetailContributors } from "@orb/testkit/browser";
+import { CtClientProviders } from "@orb/testkit/browser";
 import { Stack } from "@orb/ui/layout";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactElement } from "react";
@@ -22,7 +22,7 @@ function CharacterRead({ characterId, revision }: { readonly characterId: Charac
   return (
     <>
       <output aria-label="Read revision">{settled}</output>
-      <CharacterEditorSurface characterId={characterId} detailContributors={characterDetailContributors} />
+      <CharacterEditorSurface characterId={characterId} />
     </>
   );
 }

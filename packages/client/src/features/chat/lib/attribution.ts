@@ -17,7 +17,7 @@
 import type { CarriedAppearance, ChatIdentityKind, ChatIdentityKindPolicy, ParticipantView } from "@orb/contracts/chat";
 import { CHAT_IDENTITY_KIND_POLICY, isNarratorVoiced, resolveCarriedTheme } from "@orb/contracts/chat";
 import { cardEmbeddableSubset } from "@orb/contracts/theme";
-import type { AssetId, CharacterId, PersonaId, UserId } from "@orb/kit/ids";
+import type { CharacterId, PersonaId, UserId } from "@orb/kit/ids";
 import type { RowCharacterName, RowPersonaName } from "@orb/kit/macro";
 import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
@@ -36,15 +36,14 @@ interface RowAttributionBase {
 /** Only resolved characters carry card-owned avatar assets and bubble theme tokens. */
 export type RowAttribution = RowAttributionBase &
   (
-    | { readonly name: null; readonly kind: null; readonly avatarHash: null; readonly avatarAssetId: null; readonly tokens: null }
-    | { readonly name: string; readonly kind: "persona"; readonly avatarAssetId: null; readonly tokens: null }
-    | { readonly name: string; readonly kind: "character"; readonly avatarAssetId: AssetId | null; readonly tokens: ThemeScopeTokens | null }
+    | { readonly name: null; readonly kind: null; readonly avatarHash: null; readonly tokens: null }
+    | { readonly name: string; readonly kind: "persona"; readonly tokens: null }
+    | { readonly name: string; readonly kind: "character"; readonly tokens: ThemeScopeTokens | null }
   );
 
 const NO_ATTRIBUTION: RowAttribution = {
   name: null,
   kind: null,
-  avatarAssetId: null,
   avatarHash: null,
   hueSeed: "",
   tokens: null,
@@ -52,7 +51,6 @@ const NO_ATTRIBUTION: RowAttribution = {
 const NARRATOR_ATTRIBUTION: RowAttribution = {
   name: "Narrator",
   kind: "character",
-  avatarAssetId: null,
   avatarHash: null,
   hueSeed: "narrator",
   tokens: null,
@@ -65,7 +63,6 @@ const NARRATOR_ATTRIBUTION: RowAttribution = {
 const DEFAULT_USER_ATTRIBUTION: RowAttribution = {
   name: DEFAULT_PERSONA_NAME,
   kind: "persona",
-  avatarAssetId: null,
   avatarHash: null,
   hueSeed: "you",
   tokens: null,
@@ -190,7 +187,6 @@ function resolveUserAttribution(input: ResolveRowAttributionInput): RowAttributi
   return {
     name: persona.name,
     kind: "persona",
-    avatarAssetId: null,
     avatarHash,
     hueSeed: personaId ?? "you",
     tokens: null,
@@ -219,7 +215,6 @@ function resolveAssistantAttribution(input: ResolveRowAttributionInput): RowAttr
   return {
     name,
     kind: "character",
-    avatarAssetId: participant?.avatarAssetId ?? null,
     avatarHash,
     hueSeed: input.characterId,
     tokens,

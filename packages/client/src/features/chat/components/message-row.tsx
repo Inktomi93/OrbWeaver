@@ -333,7 +333,6 @@ export function MessageRow({
   const avatarNode = renderRowAvatar({
     attribution,
     avatarTreatment,
-    role,
     showInChatAvatars,
     avatarSize,
     avatarShape,

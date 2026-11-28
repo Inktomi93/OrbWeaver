@@ -4,8 +4,8 @@
 
 import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
 import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema } from "@orb/contracts/inference";
+import { numberEdit } from "#lib";
 import type { ConnectionEditorFact } from "#state";
-import { numberEdit } from "./connection-fact-bounds.ts";
 import type { FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
 import { draftOf, formatLeaf, grouped, NOT_STATED, readPath, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
 import { FACT_NAMES, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";

@@ -62,7 +62,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest } from "@orb/showcase-plugins";
 import type { ServerRestartPort } from "#domain/admin";
-import { can, requireAdmin, requireOwner } from "#domain/admin";
+import { can, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -586,6 +586,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // The connection pane's embedder-change preview counts the embeddings domain's rows, which compose after it.
   let countOwnedVectors: ConnectionAssemblyContext["countOwnedVectors"] = () =>
     Promise.reject(new Error("compose: countOwnedVectors invoked before search-discovery wiring"));
+  // The admin provider writes announce to every enabled user, whose list the admin domain owns and composes after connection.
+  let listEnabledUserIds: ConnectionAssemblyContext["listEnabledUserIds"] = () =>
+    Promise.reject(new Error("compose: listEnabledUserIds invoked before admin wiring"));
   // materializeBackground: built after `assets` + `effectiveConfig` exist (the assets-character
   // seam), but settings/character/chat compose BEFORE `assets`, so they deref this late-bound holder at request
   // time (the `spriteSheetOps` pattern). Invoked only when a user pastes an external background URL.
@@ -783,6 +786,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     syncEmbedTargets: (ownerId) => embedTargets.syncTargetGenerations(ownerId),
     previewTargetMove: (args) => embedTargets.previewTargetMove(args),
     emitUserEvent: publishUserEvent,
+    listEnabledUserIds: (caller) => listEnabledUserIds(caller),
     requireAdmin,
   };
   const connection = createConnectionService(connectionCtx);
@@ -975,6 +979,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     serverRestart: deps.serverRestart,
     serverInstanceId: deps.serverInstanceId,
   });
+  listEnabledUserIds = createEnabledUserIds(admin);
 
   // ── imagery (the imagery seam). `resolveViewerVisibility` is a late-bound forward-ref (chat composes below);
   // the getter derefs the const once it exists.

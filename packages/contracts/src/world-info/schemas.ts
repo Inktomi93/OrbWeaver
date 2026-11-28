@@ -170,7 +170,6 @@ export interface BookWithUsage extends BookView {
  *  is the author-facing memo, never injected; `content` is what the model sees. */
 export interface EntryView {
   id: WorldEntryId;
-  worldBookId: WorldBookId;
   title: string;
   description: string | null;
   content: string;
@@ -227,7 +226,6 @@ export const bookWithUsageSchema = bookViewSchema.extend({
 }) satisfies z.ZodType<BookWithUsage>;
 export const entryViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.worldEntry),
-  worldBookId: typeIdSchema(ID_PREFIX.worldBook),
   title: z.string(),
   description: z.string().nullable(),
   content: z.string(),

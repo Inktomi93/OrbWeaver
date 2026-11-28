@@ -65,7 +65,7 @@ function Transcript({ chatId, speakerCharacterId, chunks, chunkLabel, swipeOf, c
               intent: swipeOf === undefined ? "send" : "swipe",
               messageId: commit.view.id,
             } as const;
-            busDeps.stream.completeTurn(chatId, TURN_ID, commit.view.id);
+            busDeps.stream.completeTurn(chatId, TURN_ID);
             busDeps.invalidate(completed);
           }}
         >

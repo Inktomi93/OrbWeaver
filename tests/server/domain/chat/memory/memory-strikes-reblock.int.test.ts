@@ -14,7 +14,7 @@ import { seedCorpusConnections } from "@orb/testkit/node/composed";
 import { handOff } from "../handoff-attachments-physical.ts";
 import { invitePerson } from "../persona-cache-physical.ts";
 import type { Arc } from "./recall-world.ts";
-import { BLOCK_SIZE, BOTH, blockOf, probe, RECALL_KNOBS, recallTurn, redigest, sceneOf, verdicts, world } from "./recall-world.ts";
+import { BLOCK_SIZE, BOTH, blockOf, probe, RECALL_KNOBS, recallTurn, redigest, sceneOf, strikeItem, verdicts, world } from "./recall-world.ts";
 
 /** Every tier-0 summary of `arc`'s scene, with its block position and strike as the view lists them. */
 function scenePieces(view: MemoryView, arc: Arc): readonly (readonly [number, MemoryView["items"][number]["strike"], boolean])[] {
@@ -26,10 +26,7 @@ function scenePieces(view: MemoryView, arc: Arc): readonly (readonly [number, Me
 test("a struck scene stays out of the prompt after the block size drops, the strike lists as matched, and restore brings it back", async () => {
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
   await w.h.caller.settings.updateAppSettings({ partial: { memoryDefaults: RECALL_KNOBS } });
-  const { strikeId } = await w.h.caller.chat.strikeMemory({
-    chatId: w.h.chatId,
-    item: sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key,
-  });
+  const strikeId = await strikeItem(w.h, sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key);
 
   // One message per block: each of the storm scene's two lines is now its own summary, neither spanning the strike.
   await w.h.caller.settings.updateAppSettings({ partial: { memoryDefaults: { blockSize: 1 } } });
@@ -63,10 +60,7 @@ test("a struck scene stays out of the prompt after the block size drops, the str
 test("after the block size grows, a block holding part of the struck scene and part of an unstruck one is left out whole", async () => {
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
   await w.h.caller.settings.updateAppSettings({ partial: { memoryDefaults: RECALL_KNOBS } });
-  const { strikeId } = await w.h.caller.chat.strikeMemory({
-    chatId: w.h.chatId,
-    item: sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key,
-  });
+  const strikeId = await strikeItem(w.h, sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key);
 
   // Three messages per block: the storm scene's first line closes the shrine block, and its second opens the farewell
   // block. The scripted summarizer names a block by the first arc it holds, so those read as shrine and storm.
@@ -97,10 +91,7 @@ test("after the block size grows, a block holding part of the struck scene and p
 test("a new host after a handoff and a smaller block size keeps the struck scene out of their prompt and reads the strike", async () => {
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
   await w.h.caller.settings.updateAppSettings({ partial: { memoryDefaults: RECALL_KNOBS } });
-  const { strikeId } = await w.h.caller.chat.strikeMemory({
-    chatId: w.h.chatId,
-    item: sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key,
-  });
+  const strikeId = await strikeItem(w.h, sceneOf(await w.h.caller.chat.memoryView({ chatId: w.h.chatId }), "storm").key);
   const member = await invitePerson(w.h);
   await w.h.root.services.settings.updateUserSettingsSection({ principal: member, input: { section: "memory", patch: { enabled: true } } });
   await seedCorpusConnections(w.h.root, member);

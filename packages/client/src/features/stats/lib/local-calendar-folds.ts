@@ -112,7 +112,7 @@ function peakCell(matrix: readonly (readonly number[])[]): LocalTimeline["peak"]
 export interface Rhythm {
   readonly activeDays: number;
   readonly longestStreakDays: number;
-  readonly busiestDay: { readonly day: string; readonly start: number; readonly count: number; readonly approx: boolean } | null;
+  readonly busiestDay: { readonly start: number; readonly count: number; readonly approx: boolean } | null;
 }
 
 /** Active days, the longest run of consecutive active days, and the busiest day (the first, on a tie). */
@@ -124,7 +124,7 @@ export function rhythmOf(days: readonly LocalDay[]): Rhythm {
   let previous: number | null = null;
   for (const day of active) {
     if (busiestDay === null || day.activity > busiestDay.count) {
-      busiestDay = { day: day.day, start: day.start, count: day.activity, approx: day.approx };
+      busiestDay = { start: day.start, count: day.activity, approx: day.approx };
     }
     // A calendar day's ordinal: the local date read as a UTC midnight, so a DST day still steps by one.
     const ordinal = Date.parse(`${day.day}T00:00:00Z`) / MS_PER_DAY;

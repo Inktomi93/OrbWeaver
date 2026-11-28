@@ -133,7 +133,7 @@ class Catcher extends Component<{ readonly children: ReactNode }, { readonly cau
     return (
       <p
         data-slot="caught"
-        data-seal={caught instanceof UnboundedScrollHeightError ? caught.seal : undefined}
+        data-message={caught instanceof UnboundedScrollHeightError ? caught.message : undefined}
         data-tripwire={String(caught instanceof UnboundedScrollHeightError)}
       >
         caught

@@ -243,7 +243,7 @@ export function bindRefusal(row: { readonly allowBackground: boolean }, task: Ro
 export interface RoleBindingView {
   readonly task: RoutableTask;
   readonly binding: { readonly connectionId: UserConnectionId | null } | null;
-  readonly resolved: { readonly connectionId: UserConnectionId; readonly capability: Capability } | null;
+  readonly resolved: { readonly connectionId: UserConnectionId } | null;
   readonly unavailableCause: UnavailableCause | null;
 }
 

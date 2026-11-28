@@ -18,7 +18,7 @@ import { readRoomCanon, SUMMARIZE_TRANSCRIPT_MARKER, summaryReply } from "@orb/t
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { wireOf } from "../scenario-physical.ts";
-import { BLOCK_SIZE, fillerLine, redigest, world } from "./recall-world.ts";
+import { BLOCK_SIZE, fillerLine, redigest, strikeItem, world } from "./recall-world.ts";
 
 /** The struck turn's marker: the keeper's reply carries it, and the scripted summarizer retells any block holding it. */
 const OATH_LINE = "line-oath.";
@@ -92,7 +92,7 @@ async function strikeOath(o: OathWorld): Promise<ChatMemoryStrikeId> {
   await redigest(o.w);
   const oath = (await h.caller.chat.memoryView({ chatId: h.chatId })).items.filter((item) => item.text.includes(OATH_FACTS));
   expect(oath).toHaveLength(1);
-  return (await h.caller.chat.strikeMemory({ chatId: h.chatId, item: present(oath[0]).key })).strikeId;
+  return await strikeItem(h, present(oath[0]).key);
 }
 
 /** The prompt of one forced keeper turn. */

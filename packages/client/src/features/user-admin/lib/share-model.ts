@@ -24,7 +24,7 @@ export type ShareFactsView = Pick<SignInModeView, "mode"> &
 
 export type PreconditionRow = Readonly<{ id: (typeof SHARE_PRECONDITIONS)[number]; verdict: (typeof PRECONDITION_VERDICTS)[number] }>;
 
-export type IpCertificateRefusalView = Omit<ShareStartFailure, "code"> & { readonly code: IpCertificateRefusal };
+export type IpCertificateRefusalView = Pick<ShareStartFailure, "message">;
 
 const SHARE_PRECONDITIONS = ["mode", "owner", "seating", "relay"] as const;
 
@@ -268,5 +268,5 @@ export function ipCertificateRefusal(error: unknown): IpCertificateRefusalView |
   if (reason === null || !isIpCertificateRefusal(reason)) {
     return null;
   }
-  return { code: reason, message: error instanceof Error ? error.message : "" };
+  return { message: error instanceof Error ? error.message : "" };
 }

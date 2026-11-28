@@ -38,4 +38,4 @@ export const chatListPageSchema = wireChatListPageSchema.extend({ items: z.array
 export const chatLineageViewSchema = wireChatLineageViewSchema.extend({ chain: z.array(chatSummarySchema).readonly() });
 export const startChatResultSchema = wireStartChatResultSchema.extend({ chat: chatDetailSchema });
 export const forkResultSchema = wireForkResultSchema.extend({ chat: chatDetailSchema });
-export const redeemInviteResultSchema = wireRedeemInviteResultSchema.extend({ chat: chatDetailSchema, participant: participantViewSchema });
+export const redeemInviteResultSchema = wireRedeemInviteResultSchema.extend({ chat: chatDetailSchema });

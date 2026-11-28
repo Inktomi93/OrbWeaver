@@ -117,13 +117,10 @@ function dotRows(buf: Float32Array, baseA: number, baseB: number, dim: number): 
  * Cooperative: `pace` is awaited after every row with the multiply-adds that row cost, so the caller decides
  * when to yield the event loop.
  */
-export async function pairwiseCosineCooperative(
-  vecs: readonly Float32Array[],
-  pace: (units: number) => Promise<void>,
-): Promise<{ sim: Float32Array; n: number }> {
+export async function pairwiseCosineCooperative(vecs: readonly Float32Array[], pace: (units: number) => Promise<void>): Promise<{ sim: Float32Array }> {
   const normalized = normalizedMatrix(vecs, "pairwiseCosineCooperative");
   if (normalized === null) {
-    return { sim: new Float32Array(0), n: 0 };
+    return { sim: new Float32Array(0) };
   }
   const { flat, dim, n } = normalized;
   const sim = new Float32Array(n * n);
@@ -136,7 +133,7 @@ export async function pairwiseCosineCooperative(
     }
     await pace((n - i) * dim);
   }
-  return { sim, n };
+  return { sim };
 }
 
 function normalizedMatrix(vecs: readonly Float32Array[], operation: string): { flat: Float32Array; dim: number; n: number } | null {

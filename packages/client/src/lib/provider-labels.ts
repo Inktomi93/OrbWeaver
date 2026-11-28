@@ -2,7 +2,7 @@
 // serves. One home for the Connections pane and the Admin provider dialog, so a word names one thing in both. Pure and
 // barrel-free, because node-side CT specs import it.
 
-import type { CatalogStrategy, ChatApi, Dialect, ProviderAuth, Task, Wire } from "@orb/contracts/inference";
+import type { CatalogStrategy, ChatApi, Dialect, ProviderAuth, SamplerKnob, Task, Wire } from "@orb/contracts/inference";
 import { CONNECTION_ROLE_LABELS } from "./connection-roles.ts";
 
 /** What each sign-in is called: the Connections picker's group names, and the Admin dialog's Sign-in options. */
@@ -42,6 +42,11 @@ export const PROVIDER_CATALOG_LABELS: Record<CatalogStrategy, string> = {
   url: "The server's own list",
   builtin: "Built-in list",
 };
+
+/** A sampler's plain name from its key ("repetitionPenaltyRange" → "repetition penalty range"). */
+export function samplerKnobWords(knob: SamplerKnob): string {
+  return knob.replaceAll(/([A-Z])/gu, " $1").toLowerCase();
+}
 
 /** A task named as the Model roles name it. Structured output rides the Utility model's binding, so it has no role of its own and is the one name added here. */
 export const PROVIDER_TASK_LABELS: Record<Task, string> = { ...CONNECTION_ROLE_LABELS, structured: "Structured output" };

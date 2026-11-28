@@ -1,4 +1,5 @@
-// Pure connection-editor fact grammar; pricing and capability row builders share one shape.
+// Pure fact grammar shared by the connection editor and the Admin provider dialog; the quirk, pricing and capability row
+// builders share one shape.
 
 import type { ProviderId } from "@orb/contracts/inference";
 
@@ -26,7 +27,7 @@ type FactEdit =
   | { readonly kind: "enum"; readonly options: readonly string[] }
   | { readonly kind: "choice"; readonly choices: readonly FactChoice[] };
 
-/** The control of a number fact: whole, above zero and bounded as its server schema says (`connection-fact-bounds.ts`). */
+/** The control of a number fact: whole, above zero and bounded as its server schema says (`fact-bounds.ts`). */
 export type NumberEdit = Extract<FactEdit, { readonly kind: "number" }>;
 
 /** How a boolean fact reads when "yes"/"no" would hide what the value means. */
@@ -91,4 +92,6 @@ export interface FactLeaf {
   /** Present ⇒ an unset row shows only for the server whose row id passes this (the row the connection is served as, the
    *  detected one when the registered row detects); a stated value always shows. */
   readonly offeredWhen?: (servedAs: ProviderId) => boolean;
+  /** Present ⇒ a fact of the provider row alone: the Admin provider dialog edits it, and a connection's editor never offers it. */
+  readonly rowOnly?: true;
 }

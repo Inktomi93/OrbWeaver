@@ -6,6 +6,8 @@
 // them, because users' keys are sent to that server.
 
 import type { AdminProviderView, ProviderDef } from "@orb/contracts/inference";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
+import { Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -14,6 +16,8 @@ import { useInvalidation, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useCreateAdminProvider, useUpdateAdminProvider } from "../hooks/use-admin-mutations.ts";
 import { useAdminProviderForm } from "../hooks/use-admin-provider-form.ts";
+import type { FeatureLeaf } from "../lib/admin-provider-features.ts";
+import { FEATURE_LEAVES, featureChoiceItems } from "../lib/admin-provider-features.ts";
 import type { AdminProviderField, AdminProviderFormValues, AdminProviderProblem } from "../lib/admin-provider-model.ts";
 import {
   AUTH_ITEMS,
@@ -49,6 +53,8 @@ import {
   ADMIN_PROVIDER_LABEL_PLACEHOLDER,
   ADMIN_PROVIDER_METERED_NAME,
   ADMIN_PROVIDER_METERED_NOTE,
+  ADMIN_PROVIDER_QUIRKS_NAME,
+  ADMIN_PROVIDER_QUIRKS_NOTE,
   ADMIN_PROVIDER_SERVES_NAME,
   ADMIN_PROVIDER_SERVES_NOTE,
   ADMIN_PROVIDER_WIRE_NAME,
@@ -88,10 +94,19 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
   const pending = create.isPending || update.isPending;
   const controls: Record<AdminProviderField, RefObject<HTMLInputElement | null>> = {
     id: useRef<HTMLInputElement>(null),
+    label: useRef<HTMLInputElement>(null),
     baseUrl: useRef<HTMLInputElement>(null),
     docsUrl: useRef<HTMLInputElement>(null),
   };
-  const lineIds: Record<AdminProviderField, string> = { id: useId(), baseUrl: useId(), docsUrl: useId() };
+  const lineIds: Record<AdminProviderField, string> = { id: useId(), label: useId(), baseUrl: useId(), docsUrl: useId() };
+  const [quirksOpen, setQuirksOpen] = useState(false);
+  const quirkLineBase = useId();
+  const quirkProblem = (leafId: string): AdminProviderProblem | undefined => refusals.list.find((problem) => problem.leafId === leafId);
+  const clearQuirk = (leafId: string): void => {
+    setRefusals((prev) =>
+      prev.list.some((problem) => problem.leafId === leafId) ? { ...prev, list: prev.list.filter((problem) => problem.leafId !== leafId) } : prev,
+    );
+  };
   const problemOn = (field: AdminProviderField): AdminProviderProblem | undefined => refusals.list.find((problem) => problem.field === field);
   const firstMarked = refusals.list.find((problem) => problem.field !== null)?.field;
   // A refusal says its piece on the field it is about and goes when that field is edited, so the line never accuses a value already changed.
@@ -113,6 +128,10 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
     const draft = adminProviderDraft(values);
     if (!draft.ok) {
       setRefusals((prev) => ({ list: draft.problems, attempt: prev.attempt + 1 }));
+      // A quirk's refusal sits inside the closed panel, so the panel opens to show it.
+      if (draft.problems.some((problem) => problem.leafId !== undefined)) {
+        setQuirksOpen(true);
+      }
       return values;
     }
     setRefusals((prev) => ({ list: [], attempt: prev.attempt + 1 }));
@@ -138,6 +157,29 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
     save,
   });
   const fixed = editing !== undefined;
+  const quirkField = (entry: FeatureLeaf): ReactElement => {
+    const problem = quirkProblem(entry.id);
+    const lineId = `${quirkLineBase}-${entry.id}`;
+    return (
+      <Stack key={entry.id} gap="field">
+        <form.AppField name={`featureDrafts.${entry.id}`} listeners={{ onChange: (): void => clearQuirk(entry.id) }}>
+          {(field): ReactElement =>
+            entry.control.kind === "enum" || entry.control.kind === "boolean" || entry.control.kind === "switch" ? (
+              <field.SelectField label={entry.label} items={featureChoiceItems(entry.control)} />
+            ) : (
+              <field.TextField
+                label={entry.label}
+                autoComplete="off"
+                {...(entry.control.kind === "list" ? { placeholder: "Separate names with commas" } : {})}
+                {...(problem === undefined ? {} : { invalid: true, describedBy: lineId })}
+              />
+            )
+          }
+        </form.AppField>
+        {problem === undefined ? null : <DialogFailure id={lineId}>{problem.text}</DialogFailure>}
+      </Stack>
+    );
+  };
 
   return (
     <FormDialogPopup
@@ -170,9 +212,18 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
         )}
       </form.AppField>
       {lineOn("id")}
-      <form.AppField name="label">
-        {(field): ReactElement => <field.TextField label={ADMIN_PROVIDER_LABEL_NAME} placeholder={ADMIN_PROVIDER_LABEL_PLACEHOLDER} autoComplete="off" />}
+      <form.AppField name="label" listeners={{ onChange: (): void => clear("label") }}>
+        {(field): ReactElement => (
+          <field.TextField
+            label={ADMIN_PROVIDER_LABEL_NAME}
+            placeholder={ADMIN_PROVIDER_LABEL_PLACEHOLDER}
+            autoComplete="off"
+            inputRef={controls.label}
+            {...marked("label")}
+          />
+        )}
       </form.AppField>
+      {lineOn("label")}
       <form.AppField name="wire">
         {(field): ReactElement => <field.SelectField label={ADMIN_PROVIDER_WIRE_NAME} items={WIRE_ITEMS} disabled={fixed} />}
       </form.AppField>
@@ -237,8 +288,21 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
         )}
       </form.AppField>
       {lineOn("docsUrl")}
+      <Collapsible open={quirksOpen} onOpenChange={setQuirksOpen}>
+        <CollapsibleTrigger width="full">
+          <Text voice="label">{ADMIN_PROVIDER_QUIRKS_NAME}</Text>
+        </CollapsibleTrigger>
+        <CollapsiblePanel>
+          <Stack gap="row" padding="field">
+            <Text cap="prose" voice="gloss">
+              {ADMIN_PROVIDER_QUIRKS_NOTE}
+            </Text>
+            {FEATURE_LEAVES.map(quirkField)}
+          </Stack>
+        </CollapsiblePanel>
+      </Collapsible>
       {refusals.list
-        .filter((problem) => problem.field === null)
+        .filter((problem) => problem.field === null && problem.leafId === undefined)
         .map((problem) => (
           <DialogFailure key={`${String(refusals.attempt)}-${problem.text}`}>{problem.text}</DialogFailure>
         ))}

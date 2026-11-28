@@ -63,8 +63,6 @@ interface SandboxFramePropsBase {
    *  Callers pass the card's own title; an empty string falls back to a generic label rather than shipping
    *  an unnamed frame into the tab order. */
   readonly title: string;
-  /** While false, a skeleton renders instead of the frame — a half-rendered flash is worse than a code fence. */
-  readonly complete?: boolean;
   readonly className?: string;
   /**
    * An AUTHENTICATED message from the framed document — called for every `message` event whose sender is THIS
@@ -210,7 +208,6 @@ export function SandboxFrame({
   allowExternalMedia = false,
   src: routedSrc,
   title,
-  complete = true,
   heightPx,
   fill = false,
   className,
@@ -311,7 +308,7 @@ export function SandboxFrame({
   // NO FOCUS ON MOUNT, for an ungated frame (a gated one is covered whole by its gate). A framed document that focuses
   // itself while it loads would pull the page's keyboard focus into a third party's document every time the frame
   // mounts, so if the frame holds focus when it finishes loading, focus returns to wherever it last was outside it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: deliveryKey + complete are the re-arm triggers — the iframe is re-keyed per delivery and absent while incomplete, so the ref's target changes with them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliveryKey is the re-arm trigger — the iframe is re-keyed per delivery, so the ref's target changes with it.
   useEffect(() => {
     const frame = frameRef.current;
     if (frame === null || !ungatedFocus) {
@@ -340,7 +337,7 @@ export function SandboxFrame({
       document.removeEventListener("focusin", onFocusIn);
       frame.removeEventListener("load", onLoad);
     };
-  }, [deliveryKey, complete, ungatedFocus]);
+  }, [deliveryKey, ungatedFocus]);
 
   const drawnPx = measured?.delivery === deliveryKey ? measured.height.px : undefined;
   const appliedPx = drawnPx ?? stopped?.px ?? heightPx;
@@ -357,7 +354,7 @@ export function SandboxFrame({
     }
   });
   // A veiled frame whose document loaded and stayed silent would hold its stand-in for good.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: deliveryKey + complete are the re-arm triggers — the iframe is re-keyed per delivery and absent while incomplete, so the ref's target changes with them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliveryKey is the re-arm trigger — the iframe is re-keyed per delivery, so the ref's target changes with it.
   useEffect(() => {
     const frame = frameRef.current;
     if (frame === null || !isVeiled()) {
@@ -376,28 +373,15 @@ export function SandboxFrame({
       frame.removeEventListener("load", onLoad);
       clearTimeout(timer);
     };
-  }, [deliveryKey, complete]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: deliveryKey + complete are the re-arm triggers — the iframe is re-keyed per delivery and absent while incomplete, so the ref's target changes with them.
+  }, [deliveryKey]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliveryKey is the re-arm trigger — the iframe is re-keyed per delivery, so the ref's target changes with it.
   useEffect(() => {
     const frame = frameRef.current;
     if (frame === null || ungatedFocus) {
       return;
     }
     return gateFrameFocus(frame, isVeiled, fallToFloor);
-  }, [deliveryKey, complete, ungatedFocus]);
-
-  if (!complete) {
-    return (
-      // The frame and its skeleton are GROUPED CONTENT inside the message bubble (the elevated island):
-      // `rounded-base`, never the floating `card` step (UI-Density-Law.md §2.1 D6).
-      <div
-        className="animate-pulse rounded-base border border-border bg-muted inline-full"
-        style={style}
-        data-slot="sandbox-frame-skeleton"
-        aria-hidden={true}
-      />
-    );
-  }
+  }, [deliveryKey, ungatedFocus]);
 
   const delivery = frameDelivery({ html, css, themeTokens, styleTokens, fontFamily, allowExternalMedia, src });
   return (

@@ -6,7 +6,7 @@
 // same authority as the room's notes (`saveCorrection`, `deleteChatInjection`); a member reads the view, clamped to
 // their history floor and without strike ids, and is refused the write with `not_host`.
 
-import type { MemoryView, StrikeMemoryResult } from "@orb/contracts/chat";
+import type { MemoryView } from "@orb/contracts/chat";
 import type { ChatContext } from "../contract/context.ts";
 import type { EmitDurableChatEventOp } from "../contract/engine-context.ts";
 import type { MemoryViewParams, RestoreMemoryParams, StrikeMemoryParams } from "../contract/params.ts";
@@ -23,15 +23,13 @@ function createMemoryView(ctx: ChatContext): ChatService["memoryView"] {
   };
 }
 
-/** A repeated strike on a struck scene answers the standing strike and announces nothing. */
+/** A repeated strike on a struck scene leaves the standing strike and announces nothing. */
 function createStrikeMemory(ctx: ChatContext, emit: EmitDurableChatEventOp): ChatService["strikeMemory"] {
-  return async ({ principal, chatId, item }: StrikeMemoryParams): Promise<StrikeMemoryResult> => {
+  return async ({ principal, chatId, item }: StrikeMemoryParams): Promise<void> => {
     await requireHost(ctx, principal, chatId);
-    const { strikeId, inserted } = await ctx.memoryStrikes.strike({ chatId, hostUserId: principal.userId, item });
-    if (inserted) {
+    if (await ctx.memoryStrikes.strike({ chatId, hostUserId: principal.userId, item })) {
       await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     }
-    return { strikeId };
   };
 }
 

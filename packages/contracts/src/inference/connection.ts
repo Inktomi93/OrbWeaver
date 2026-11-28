@@ -184,6 +184,9 @@ export const CONNECTION_OP_CODES = {
   providerNotAdminRow: "connection_provider_not_admin_row",
   /** An edited admin provider row fails the provider schema (an api or task its wire does not serve). */
   providerRowInvalid: "connection_provider_row_invalid",
+  /** An admin provider label holds {@link CONNECTION_LABEL_SEPARATOR}, so it could place a host of its own before the
+   *  host `providerDisplayLabel` appends. */
+  providerLabelSeparator: "connection_provider_label_separator",
 } as const;
 
 /** The two widths an `embedWidthUnmakeable` refusal names: what the connection states, and what the model made. */

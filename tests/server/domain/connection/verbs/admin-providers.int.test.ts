@@ -2,11 +2,14 @@
 // Admin provider rows through the composed root: only an admin lists, creates, edits or removes one, at the router and
 // again at the domain; the admin who creates a row is its origin and an edit by another admin keeps it; the endpoint is
 // fixed once created and a fixed base URL passes the egress admission; a removed row leaves its users' connections
-// listed with no provider the picker offers, and their roles read no connection.
+// listed with no provider the picker offers, and their roles read no connection; the removal reaches those users' and
+// the admin's user bus as connectionsChanged.
 
 import type { ProviderDef } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import type { UserBusEvent } from "@orb/contracts/user-bus";
 import { DomainForbiddenError } from "@orb/kit/errors";
+import type { UserId } from "@orb/kit/ids";
 import { makeProviderRow, nonEmpty, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -127,6 +130,59 @@ test("an edit cannot move the endpoint and must still fit the wire; create refus
   expect(await caller.connection.adminProviders()).toEqual([expect.objectContaining({ provider: HOSTED })]);
 });
 
+test("an edit's server quirks round-trip through the update verb, no declared path can name a host, and the endpoint stays put", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.createAdminProvider({ provider: HOSTED });
+  const quirks = { rerankPath: "/rerank", keyCheckPath: "/v1/me", sleep: { isSleepingPath: "/is_sleeping", wakePath: "/wake_up" }, concurrency: { embed: 2 } };
+
+  const edited = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features: quirks } });
+  expect(edited.provider.features).toEqual(quirks);
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual(quirks);
+  // Only the quirks moved: the endpoint users' keys ride to is the one the row was created with.
+  expect(edited.provider).toMatchObject({ baseUrl: HOSTED.baseUrl, wire: HOSTED.wire, dialect: HOSTED.dialect, auth: HOSTED.auth });
+
+  // Every declared path rides the row's key, so none may carry a host, another origin, a dot segment or an @ userinfo.
+  const hostile = ["//evil.test/rerank", "https://evil.test/rerank", "/a/../b", "/x@evil.test", "/x\\evil.test", "/x%2F..%2Fy", "rerank"];
+  const owner = await root.principalFor(root.ownerId);
+  for (const path of hostile) {
+    for (const features of [{ rerankPath: path }, { keyCheckPath: path }, { betaChatPath: path }, { sleep: { isSleepingPath: path, wakePath: "/wake_up" } }]) {
+      const where = `${path} in ${Object.keys(features)[0]}`;
+      // The wire parse refuses it at the router; the domain's own parse refuses it again for a caller that skips the router.
+      await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features } }), where).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(root.services.connection.updateAdminProvider({ principal: owner, providerId: HOSTED.id, patch: { features } }), where).rejects.toMatchObject(
+        {
+          code: CONNECTION_OP_CODES.providerRowInvalid,
+        },
+      );
+    }
+  }
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual(quirks);
+
+  const cleared = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features: null } });
+  expect(cleared.provider).not.toHaveProperty("features");
+});
+
+test("a label carrying the connection label separator is refused on create and on edit, and a clean label is the control", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const spoof = `Acme${CONNECTION_LABEL_SEPARATOR}${PRIVATE_HOST}`;
+  const refused = refusal(CONNECTION_OP_CODES.providerLabelSeparator);
+
+  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label: spoof } })).rejects.toMatchObject(refused);
+  // The bare dot is refused too, so removing the spaces around it does not slip a lookalike past.
+  await expect(
+    caller.connection.createAdminProvider({ provider: { ...HOSTED, label: `Acme${CONNECTION_LABEL_SEPARATOR.trim()}${PRIVATE_HOST}` } }),
+  ).rejects.toMatchObject(refused);
+  expect(await caller.connection.adminProviders()).toEqual([]);
+
+  await caller.connection.createAdminProvider({ provider: HOSTED });
+  await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: spoof } })).rejects.toMatchObject(refused);
+  const edited = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme Cloud" } });
+  expect(edited.provider.label).toBe("Acme Cloud");
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.label).toBe("Acme Cloud");
+});
+
 test("a removed row leaves a member's connection listed, the picker stops offering it, and the member's chat role reads no connection", async () => {
   await using root = await newRoot();
   const member = await root.actor();
@@ -149,4 +205,51 @@ test("a removed row leaves a member's connection listed, the picker stops offeri
   expect(offered).toContain(nonEmpty([...BUILTIN_PROVIDERS])[0].id);
   await expect(memberCaller.connection.resolveChatCapability()).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.roleModelUnset));
   await expect(ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id })).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerNotAdminRow));
+});
+
+test("creating, editing and removing a row each announce connectionsChanged to every enabled user, a user with no connection included", async () => {
+  await using root = await newRoot();
+  await using watching = new AsyncDisposableStack();
+  const member = await root.actor();
+  const bystander = await root.actor();
+  const disabled = await root.actor({ enabled: false });
+  const ownerCaller = await root.internalCallerFor(root.ownerId);
+  const memberCaller = await root.internalCallerFor(member.id);
+  const bystanderCaller = await root.internalCallerFor(bystander.id);
+
+  const stop = new AbortController();
+  const traces = new Map<UserId, UserBusEvent[]>([root.ownerId, member.id, bystander.id, disabled.id].map((userId) => [userId, []]));
+  const loops = [...traces].map(async ([userId, seen]) => {
+    for await (const event of root.app.liveBuses.user.subscribeUserEvents(userId, stop.signal)) {
+      seen.push(event);
+    }
+  });
+  watching.defer(async () => {
+    stop.abort();
+    await Promise.allSettled(loops);
+  });
+  const offered = async (caller: typeof bystanderCaller): Promise<string[]> => (await caller.connection.providersAvailable()).map((entry) => entry.provider.id);
+  const enabled = [root.ownerId, member.id, bystander.id];
+  const countOf = (userId: UserId): number => traces.get(userId)?.length ?? 0;
+  /** Runs one admin write and waits until each enabled user holds exactly one more event than before it, all of them connectionsChanged. */
+  const announces = async (write: () => Promise<unknown>): Promise<void> => {
+    const before = new Map(enabled.map((userId) => [userId, countOf(userId)]));
+    await write();
+    for (const userId of enabled) {
+      await expect.poll(() => traces.get(userId)?.slice(before.get(userId) ?? 0)).toEqual([{ type: "connectionsChanged" } satisfies UserBusEvent]);
+    }
+  };
+
+  await announces(() => ownerCaller.connection.createAdminProvider({ provider: ENDPOINT }));
+  // The control: the bystander's picker offers the row the moment its event lands, and no connection of theirs names it.
+  expect(await offered(bystanderCaller)).toContain(ENDPOINT.id);
+  await announces(() => ownerCaller.connection.updateAdminProvider({ providerId: ENDPOINT.id, patch: { label: "Acme rack" } }));
+  await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
+  // The member's own create is announced to them too; let it land so the removal's count starts clean.
+  await expect.poll(() => countOf(member.id)).toBe(3);
+  await announces(() => ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id }));
+  expect(await offered(bystanderCaller)).not.toContain(ENDPOINT.id);
+
+  // A disabled account signs nobody in, so it hears nothing; the three writes above reached everyone else.
+  expect(traces.get(disabled.id)).toEqual([]);
 });
