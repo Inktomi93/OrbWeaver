@@ -53,7 +53,7 @@ async function placeSegments(ctx: EmbeddingsContext, params: readonly SegmentSto
 /** The receipt fields `store` stamps too: the memory sweep records its completion from them, so a noop names
  *  the generation it was gated against, not only a write. */
 function receiptOf(generation: PinnedGeneration): StoreGenerationReceipt {
-  return { generationId: generation.id, generationEpoch: generation.epoch, generationVia: generation.via };
+  return { generationId: generation.id, generationEpoch: generation.epoch };
 }
 
 /** The hash gate: read each chunk's stored `content_hash` for `(chatId, blockIdx, chunkIdx, model)` and keep

@@ -1,5 +1,5 @@
 import type { HistoryFloorSeq, MessageView, MessageWindow } from "@orb/contracts/chat";
-import { CHAT_MESSAGE_LIST_MAX_LIMIT, projectViewForMember } from "@orb/contracts/chat";
+import { projectViewForMember } from "@orb/contracts/chat";
 import type { CorpusSource, CorpusSourceOutcome } from "@orb/contracts/search";
 import type { ChatId } from "@orb/kit/ids";
 import type { ChatContext, LoadParticipantViewsOp } from "../contract/context.ts";
@@ -14,14 +14,13 @@ import { loadPageCursors } from "../persistence/page-cursors.ts";
 import { loadMessagesPage } from "../persistence/queries.ts";
 import { viewerReadsHidden } from "../substrate/member-visibility.ts";
 
-const DEFAULT_WINDOW_LIMIT = 40;
+const WINDOW_SIZE = 40;
 
 /** A bounded canon window resolves source identity before applying the same viewer projection as paging. */
 export function createMessageWindow(ctx: ChatContext, deps: { readonly loadParticipantViews: LoadParticipantViewsOp }): ChatService["getMessageWindow"] {
-  return async ({ principal, chatId, target, cursor, limit }: GetMessageWindowParams): Promise<MessageWindow> => {
+  return async ({ principal, chatId, target, cursor }: GetMessageWindowParams): Promise<MessageWindow> => {
     const membership = await requireParticipant(ctx, principal, chatId);
     const floor = membership.historyFloorSeq;
-    const pageSize = Math.max(1, Math.min(limit ?? DEFAULT_WINDOW_LIMIT, CHAT_MESSAGE_LIST_MAX_LIMIT));
     const resolution = await resolveWindowTarget(ctx, { chatId, target }, floor);
     if (resolution.anchor === null) {
       return {
@@ -36,7 +35,7 @@ export function createMessageWindow(ctx: ChatContext, deps: { readonly loadParti
       };
     }
     const { outcome, anchor, end } = resolution;
-    const canon = await readWindowPage(ctx, { chatId, cursor, pageSize, floor, anchorSeq: anchor.seq });
+    const canon = await readWindowPage(ctx, { chatId, cursor, pageSize: WINDOW_SIZE, floor, anchorSeq: anchor.seq });
     const readsHidden = viewerReadsHidden(membership);
     const reasoningHostOnly = readsHidden ? false : ((await ctx.rpg?.resolveReasoningHostOnly(chatId)) ?? false);
     const messages = await positionCanonPage(ctx.db, chatId, floor, readsHidden ? canon : canon.map((row) => projectViewForMember(row, reasoningHostOnly)));

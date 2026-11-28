@@ -117,7 +117,7 @@ async function twoHumans(room: Room): Promise<{ alice: PersonaId; bob: PersonaId
 }
 
 type Step =
-  | { readonly kind: "send"; readonly who: "alice" | "bob"; readonly personaId?: PersonaId }
+  | { readonly kind: "send"; readonly who: "alice" | "bob" }
   | { readonly kind: "auto" }
   | { readonly kind: "impersonate"; readonly who: "alice" | "bob" }
   | { readonly kind: "reanchor"; readonly personaId: PersonaId | null }
@@ -131,12 +131,10 @@ async function sendStep(room: Room, step: Extract<Step, { kind: "send" }>): Prom
         principal: room[step.who],
         chatId: h.chatId,
         content: `${step.who} speaks`,
-        guided: { action: "response", input: "go" },
-        ...(step.personaId === undefined ? {} : { personaId: step.personaId }),
       })
     ).aborted,
   ).toBe(false);
-  return `${step.who} sends${step.personaId === undefined ? "" : " (explicit persona)"}`;
+  return `${step.who} sends`;
 }
 
 async function impersonateStep(room: Room, step: Extract<Step, { kind: "impersonate" }>): Promise<string> {
@@ -290,22 +288,6 @@ const COMBOS: readonly Combo[] = [
       await setSeat(room, room.bob, sam2);
       await setAnchor(room, sam1);
       return TWO_HUMAN_STEPS;
-    },
-  },
-  {
-    id: "7",
-    calls: 2,
-    title: "explicit per-send personaId override",
-    room: { bob: false },
-    setup: async (room) => {
-      const alex = await insertPersona(room, room.alice, "Alex");
-      const alt = await insertPersona(room, room.alice, "Alt");
-      await setSeat(room, room.alice, alex);
-      await setAnchor(room, alex);
-      return [
-        { kind: "send", who: "alice", personaId: alt },
-        { kind: "send", who: "alice" },
-      ];
     },
   },
   ...(["merged", "scoped", "narrator"] as const).map(
@@ -483,7 +465,7 @@ function readRow(step: string, body: Parameters<typeof inputSystem>[0]): ReportR
   };
 }
 
-test("the current persona matrix runs all 23 combinations and writes its native-input report", { tags: "slow" }, async () => {
+test("the current persona matrix runs all 22 combinations and writes its native-input report", { tags: "slow" }, async () => {
   const results: { combo: Combo; rows: ReturnType<typeof readRow>[] }[] = [];
   for (const combo of COMBOS) {
     await using room = await roomFor(combo.room, combo.calls);
@@ -499,8 +481,8 @@ test("the current persona matrix runs all 23 combinations and writes its native-
     }
     results.push({ combo, rows });
   }
-  expect(results).toHaveLength(23);
-  expect(new Set(results.map(({ combo }) => combo.id)).size).toBe(23);
+  expect(results).toHaveLength(22);
+  expect(new Set(results.map(({ combo }) => combo.id)).size).toBe(22);
   expect(results.flatMap(({ combo, rows }) => rows.flatMap((row) => row.repeated.map((value) => `${combo.id} ${row.step}: ${value}`)))).toEqual([]);
   expect(
     results.flatMap(({ combo, rows }) =>

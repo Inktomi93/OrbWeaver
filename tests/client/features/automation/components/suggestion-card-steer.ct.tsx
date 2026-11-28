@@ -13,6 +13,7 @@ import {
   createCorpusProviderExecution,
   guestRunner,
   installGuest,
+  seedChatInvite,
 } from "@orb/testkit/node/composed";
 import { dismissActionName } from "@orb/ui/lib";
 import type { SuggestionCardStory } from "./_suggestion-card-stories.tsx";
@@ -34,8 +35,8 @@ test("a plugin turn card names its installer apart from its title and opens to t
   });
   await using h = await createChatRoot({ providerFetch: provider.execute, memoryEnabled: false, server: { pluginSpawn: spawn } });
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const pluginId = await installGuest(h.root, member, { slug: "steer-asker", capabilities: ["chat.read", "turn.trigger"] }, STEER_OPS);
 
   // The host's card is the real raise: a member's guest asks, and the room's automation bus carries the event.

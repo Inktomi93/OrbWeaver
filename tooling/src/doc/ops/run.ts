@@ -5,15 +5,15 @@ import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { ExitCode } from "../../floor/cli/exit-contract.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
 import { warn } from "../../floor/cli/log.ts";
-import type { CitingLine, DocCommand } from "../contract/types.ts";
-import { challengeOverview, drift, overview } from "./board.ts";
+import type { CitingLine, DocCommand, OverviewFilter } from "../contract/types.ts";
+import { drift, overview, overviewBy, searchItems, searchLines } from "./board.ts";
 import { formatDocs, formatTargets } from "./format.ts";
 import { regenerateIndexes } from "./indexes.ts";
 import type { WriteOutcome } from "./items.ts";
 import { editItem, newItem, newItemsFrom, runWrite, setItems, showItems, stageRetitles } from "./items.ts";
 import type { LandOutcome } from "./land.ts";
 import { landItems, landMerged, landStaged } from "./land.ts";
-import { newAdr, newLaw, newPlan } from "./new.ts";
+import { editPlan, newAdr, newLaw, newPlan } from "./new.ts";
 import { removeDocs } from "./remove.ts";
 import { due, review } from "./review.ts";
 import { setStatus } from "./status.ts";
@@ -126,6 +126,20 @@ function reportLanding(verb: string, outcome: LandOutcome, repoRoot: string): Ex
   return code;
 }
 
+/** `search`: the matched items as lines, or with `--json` as one JSON array of the parsed items, for a caller
+ *  that reads the board as data. */
+function runSearch(filter: OverviewFilter, json: boolean, repoRoot: string): ExitCode {
+  const items = searchItems(repoRoot, filter);
+  if (json) {
+    print(JSON.stringify(items));
+    return EXIT.clean;
+  }
+  for (const line of searchLines(items)) {
+    print(line);
+  }
+  return EXIT.clean;
+}
+
 function runDue(patterns: readonly string[], repoRoot: string): ExitCode {
   const docs = due(patterns, repoRoot);
   for (const doc of docs) {
@@ -178,6 +192,8 @@ export function runDocCommand(command: DocCommand, repoRoot = root): ExitCode {
         "edit",
         runWrite(command.commit, repoRoot, () => editItem(command.id, command.sections, repoRoot)),
       );
+    case "edit-plan":
+      return report("edit-plan", editPlan(command, repoRoot));
     case "show":
       return runShow(command.ids, repoRoot);
     case "remove":
@@ -195,10 +211,12 @@ export function runDocCommand(command: DocCommand, repoRoot = root): ExitCode {
     case "due":
       return runDue(command.patterns, repoRoot);
     case "overview":
-      for (const line of (command.byChallenge ? challengeOverview : overview)(repoRoot, command.filter)) {
+      for (const line of command.by === null ? overview(repoRoot, command.filter) : overviewBy(command.by, repoRoot, command.filter)) {
         print(line);
       }
       return EXIT.clean;
+    case "search":
+      return runSearch(command.filter, command.json, repoRoot);
     case "drift":
       for (const line of drift(repoRoot)) {
         print(line);

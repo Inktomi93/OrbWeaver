@@ -185,7 +185,7 @@ test("a null-stamped user freezes its roll while later physical history resolves
   const zara = await h.caller.persona.create({ input: createPersonaSchema.parse({ name: "Zara", description: "The initial anchor." }) });
   const remy = await h.caller.persona.create({ input: createPersonaSchema.parse({ name: "Remy", description: "The later anchor." }) });
   await h.root.services.chat.setChatAnchorPersona({ principal: h.owner, chatId: h.chatId, personaId: zara.id });
-  const first = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "I roll {{roll::1d1}} and {{user}} smiles", personaId: null });
+  const first = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "I roll {{roll::1d1}} and {{user}} smiles" });
   const user = first.messages[0];
   if (user === undefined) {
     throw new Error("the real send returned no user row");
@@ -197,7 +197,7 @@ test("a null-stamped user freezes its roll while later physical history resolves
   expect(firstInputs).toHaveLength(1);
   expect(firstInputs[0]).toContain("I roll 1 and Zara smiles");
   await h.root.services.chat.setChatAnchorPersona({ principal: h.owner, chatId: h.chatId, personaId: remy.id });
-  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Look back.", personaId: null })).aborted).toBe(false);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Look back." })).aborted).toBe(false);
   const inputs = await Promise.all(
     h.requests.filter((request) => new URL(request.url).pathname.endsWith("/chat/completions")).map((request) => request.clone().text()),
   );

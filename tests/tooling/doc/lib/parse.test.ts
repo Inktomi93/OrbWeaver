@@ -175,22 +175,29 @@ test("edit takes one id and the section flags it replaces; show takes a run of i
 });
 
 test("overview reads repeated or comma-separated --status and one --area; no filter is the whole board", () => {
-  expect(parseDocCommand(["overview"])).toEqual({ kind: "overview", byChallenge: false, filter: { states: [], area: null, plan: null, challenges: [] } });
+  expect(parseDocCommand(["overview"])).toEqual({
+    kind: "overview",
+    by: null,
+    filter: { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
+  });
   expect(parseDocCommand(["overview", "--status", "open,doing", "--status", "blocked", "--area", "ui"])).toEqual({
     kind: "overview",
-    byChallenge: false,
-    filter: { states: ["open", "doing", "blocked"], area: "ui", plan: null, challenges: [] },
+    by: null,
+    filter: { states: ["open", "doing", "blocked"], area: "ui", plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
   });
   expect(parseDocCommand(["overview", "--status", "open,"])).toEqual({
     kind: "overview",
-    byChallenge: false,
-    filter: { states: ["open"], area: null, plan: null, challenges: [] },
+    by: null,
+    filter: { states: ["open"], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
   });
   for (const argv of [
     ["overview", "--status", "done"],
     ["overview", "--status", "open,bogus"],
     ["overview", "open"],
-    ["overview", "--lane", "x"],
+    ["overview", "--lane"],
+    ["overview", "--by", "state"],
+    ["overview", "--by-challenge"],
+    ["overview", "--kind", "chore"],
   ]) {
     expect(() => parseDocCommand(argv)).toThrow(UsageError);
   }

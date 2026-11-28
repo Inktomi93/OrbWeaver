@@ -4,22 +4,19 @@
 // row follows it, else `null` (inbox exhausted).
 
 import type { ListInboxResult } from "@orb/contracts/notifications";
-import { NOTIFICATIONS_LIST_MAX_LIMIT } from "@orb/contracts/notifications";
 import { getLog } from "#foundation/observability";
 import type { ListInboxParams } from "../contract/params.ts";
 import type { NotificationsContext, NotificationsService } from "../contract/service.ts";
 import { selectInbox } from "../persistence/queries.ts";
 import { asksNothing, asSettled, NO_STANDING_ASKS, standingAsksOf, withActionable } from "../substrate/actionable.ts";
 
-// The ceiling is the shared `NOTIFICATIONS_LIST_MAX_LIMIT` (`@orb/contracts/notifications` — the transport
-// `.max()` references the same value); the `Math.min` is the backstop for the stream replay's internal calls.
-const DEFAULT_LIMIT = 50;
+// One page of the inbox; the client pages by `nextCursor`.
+const PAGE_SIZE = 50;
 
 export function createList(ctx: NotificationsContext): Pick<NotificationsService, "list"> {
   async function list(params: ListInboxParams): Promise<ListInboxResult> {
-    const limit = Math.min(params.limit ?? DEFAULT_LIMIT, NOTIFICATIONS_LIST_MAX_LIMIT);
     const state = params.state ?? "active";
-    const { rows, nextCursor, unreadable } = await selectInbox(ctx.db, params.principal.userId, { state, cursor: params.cursor, limit });
+    const { rows, nextCursor, unreadable } = await selectInbox(ctx.db, params.principal.userId, { state, cursor: params.cursor, limit: PAGE_SIZE });
     if (unreadable.length > 0) {
       // Ids only: the stored payload is the thing that failed to decode, and it is the user's own text.
       getLog(ctx.logger).warn({ notificationIds: unreadable }, "notifications: skipped unreadable dismissed rows");

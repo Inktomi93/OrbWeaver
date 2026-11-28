@@ -22,7 +22,6 @@ import {
 } from "#client/features/databank/lib/databank-names.ts";
 import {
   CORPUS_MODEL_ROUTES_NAME,
-  CORPUS_NONE_FOUND_TEXT,
   CORPUS_READINESS_RAIL_NAME,
   CORPUS_STAGE_LABELS,
   CORPUS_UNDERSTANDING_HEADING,
@@ -70,7 +69,7 @@ const SECTION_WITNESSES = {
       .getByRole("list", { name: CORPUS_READINESS_RAIL_NAME, exact: true })
       .getByRole("listitem")
       .filter({ has: page.getByText(CORPUS_STAGE_LABELS.keywords, { exact: true }) })
-      .getByText(CORPUS_NONE_FOUND_TEXT, { exact: true }),
+      .getByText("2 keywords", { exact: true }),
     page.getByRole("list", { name: CORPUS_MODEL_ROUTES_NAME, exact: true }).getByRole("listitem").first(),
   ],
   config: (page): Witnesses => [

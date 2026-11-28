@@ -20,6 +20,6 @@ export function createDetachGlobal(ctx: DatabankContext): DatabankService["detac
     // Real change only — the idempotent no-op returned above (survey H3). The room half is the same D85
     // reach as the attach twin, resolvable after the delete because its key is the ownerId.
     await ctx.fanDatabankRoomsForMember(ownerId);
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
   };
 }

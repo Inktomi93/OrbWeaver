@@ -167,6 +167,10 @@ export const CHAT_ALL_CHARACTERS_NAME = "All characters";
 /** A chat injection row's text field. */
 export const CHAT_INJECTION_CONTENT_NAME = "Content";
 
+/** A chat injection row's tiebreak among the injections at one depth, and what it does. */
+export const CHAT_INJECTION_ORDER_NAME = "Order";
+export const CHAT_INJECTION_ORDER_GLOSS = "Among injections at the same depth, a lower number goes first. Empty goes with the rest.";
+
 /** The members panel's roster toolbar. */
 export const CHAT_MEMBERS_ROSTER_NAME = "Members and characters";
 

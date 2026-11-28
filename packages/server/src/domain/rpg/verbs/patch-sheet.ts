@@ -149,10 +149,10 @@ export function createPatchSheet(ctx: RpgContext): Pick<RpgService, "patchSheet"
     const current = (await findSheet(ctx.db, game.id, actor))?.sheet ?? defaultSheet();
     const next = mergeSheet(current, params.patch);
 
-    const row = await upsertSheet(ctx.db, claim, { id: ctx.ids.sheet(), gameId: game.id, characterId, userId, sheet: next, now: ctx.now() });
+    await upsertSheet(ctx.db, claim, { id: ctx.ids.sheet(), gameId: game.id, characterId, userId, sheet: next, now: ctx.now() });
 
-    // The Status/Sheet tabs refetch (§4.9). `sheetId` is the row's real id (upsert may reuse an existing row).
-    ctx.emitBus({ type: "sheetChanged", chatId: params.chatId, sheetId: row.id });
+    // The Status/Sheet tabs refetch (§4.9).
+    ctx.emitBus({ type: "sheetChanged", chatId: params.chatId });
   }
   return { patchSheet };
 }

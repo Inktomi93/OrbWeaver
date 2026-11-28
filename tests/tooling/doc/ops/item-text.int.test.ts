@@ -20,7 +20,7 @@ function read(root: string, path: string): string {
 test("a mint refuses a blank section and a section left at its prompt, names each flag, and writes nothing", async ({ plantedTree }) => {
   const root = await plantedTree({});
   const outcome = newItem(
-    { title: "A", ...OPEN, content: { what: templatePrompt("What"), why: "   ", done: `  ${templatePrompt("Done when")}\n` } },
+    { title: "A", ...OPEN, challenge: "C", content: { what: templatePrompt("What"), why: "   ", done: `  ${templatePrompt("Done when")}\n` } },
     root,
     TODAY,
   );
@@ -42,7 +42,7 @@ test("a prompt quoted inside longer prose is written text and mints", async ({ p
 
 test("item flags: a missing What, Why or Done when is misuse that names it, and a prompt value reaches the mint's refusal", async ({ plantedTree }) => {
   const root = await plantedTree({});
-  const base = ["item", "Fix it", "--kind", "bug"];
+  const base = ["item", "Fix it", "--kind", "bug", "--challenge", "C"];
   expect(() => parseDocCommand([...base, "--what", "The change."])).toThrow(UsageError);
   expect(() => parseDocCommand([...base, "--what", "The change."])).toThrow(/missing --why --done/u);
   expect(() => parseDocCommand(base)).toThrow(/missing --what --why --done/u);
@@ -55,7 +55,7 @@ test("item flags: a missing What, Why or Done when is misuse that names it, and 
 });
 
 test("item --from: a missing key is misuse that names it; a blank or prompt value refuses the whole batch", async ({ plantedTree }) => {
-  const clean = { title: "Clean", kind: "work", ...WRITTEN_CONTENT };
+  const clean = { title: "Clean", kind: "work", challenge: "C", ...WRITTEN_CONTENT };
   const root = await plantedTree({
     "no-why.json": JSON.stringify([{ title: "T", kind: "work", what: "A.", done: "B." }]),
     "prompt.json": JSON.stringify([clean, { ...clean, title: "Prompt", done: templatePrompt("Done when") }]),

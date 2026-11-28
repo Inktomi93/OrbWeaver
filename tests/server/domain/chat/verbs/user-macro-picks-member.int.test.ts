@@ -17,7 +17,7 @@ test("a member's picks read names the home as a kind and carries neither the hos
 
   const member = await h.root.principalFor((await h.root.actor()).id);
   const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await seedInvitedChatParticipant(h.root, { principal: member, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(h.root, { principal: member, inviteId: invite.inviteId });
 
   const view = await (await h.root.internalCallerFor(member.userId)).chat.getUserMacroPicks({ chatId: h.chatId });
   expect(view.macros.map((macro) => ({ name: macro.name, source: macro.source, keys: Object.keys(macro).toSorted() }))).toEqual([

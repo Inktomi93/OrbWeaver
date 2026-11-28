@@ -174,7 +174,7 @@ export async function seedCorpusLibraries(root: ServerHarness): Promise<SeededCo
   await settleDocumentIntake(root, caller, [document.id]);
   const createdTag = await seedCreatedTagRows(root, {
     principal,
-    input: createTagSchema.parse({ name: "Orbital ledger", source: "auto" }),
+    input: createTagSchema.parse({ name: "Orbital ledger" }),
   });
   const tag = createdTag.row;
   const tags = {

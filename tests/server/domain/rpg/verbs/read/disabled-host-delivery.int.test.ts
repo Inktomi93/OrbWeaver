@@ -58,7 +58,7 @@ async function gameRoom(): Promise<GameRoom> {
   const room = (await seedChat(root, { principal: hostPrincipal, characterIds: [] })).view.chat.id;
   await root.services.rpg.createGame({ principal: hostPrincipal, chatId: room, mode: "lite" });
   const invite = await seedChatInvite(root, { principal: hostPrincipal, chatId: room, input: { invitedHandle: player.handle } });
-  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.inviteId });
   const asPlayer = await signIn(root, player);
   const lifetime = construction.move();
   return {

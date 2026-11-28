@@ -129,10 +129,8 @@ export class UnsupportedDocTypeError extends DomainOperationError {
  *  {@link EXTRACTION_OP_CODES}`.tooLarge`, apart from {@link ExtractionFailedError}, so a client can say which. NEVER retried.
  *  The message names only the format; the loader's own text rides as the cause. */
 export class ExtractionTooLargeError extends DomainOperationError {
-  readonly format: DocFormat;
   constructor(format: DocFormat, options?: { readonly cause?: unknown }) {
     super(EXTRACTION_OP_CODES.tooLarge, `extraction exceeded the size budget for format: ${format}`);
-    this.format = format;
     if (options?.cause !== undefined) {
       this.cause = options.cause;
     }

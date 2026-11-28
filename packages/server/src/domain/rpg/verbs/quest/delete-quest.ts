@@ -33,7 +33,7 @@ export function createDeleteQuest(ctx: RpgContext): Pick<RpgService, "deleteQues
     }
 
     // A quest removal is a snapshot write: the panel re-resolves + the quests surface scopes (§4.9).
-    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId, snapshotId: written.snapshotId });
+    ctx.emitBus({ type: "snapshotPatched", chatId: params.chatId });
     ctx.emitBus({ type: "questChanged", chatId: params.chatId });
   }
   return { deleteQuest };

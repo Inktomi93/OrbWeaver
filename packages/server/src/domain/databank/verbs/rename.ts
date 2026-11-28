@@ -31,7 +31,7 @@ export function createRename(ctx: DatabankContext): DatabankService["rename"] {
     // of the three D85 scope junctions repaints. All three junctions survive a rename, so the document's own
     // full reach is resolvable after the write.
     await ctx.fanDatabankRoomsForDocument(id);
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId: id });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
     const counts = await ctx.countChunks({ documentIds: [id], model: await activeSpaceModel(ctx, ownerId, signal) });
     return toDocumentView(await requireOwnedMeta(ctx.db, ownerId, id), counts.get(id) ?? 0);
   };

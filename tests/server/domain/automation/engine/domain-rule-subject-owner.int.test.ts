@@ -15,7 +15,7 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot } from "@orb/testkit/node/auth";
 import { createAuthModeRoot, mintMember, signIn } from "@orb/testkit/node/auth";
-import { makeAssetBytes } from "@orb/testkit/node/composed";
+import { makeAssetBytes, seedChatInvite } from "@orb/testkit/node/composed";
 
 const WITNESS_KEY = "edits";
 
@@ -75,8 +75,8 @@ test.for(DOMAIN_TRIGGER_TYPES)("a chat-scoped %s rule acts only on its author's 
   await root.settleBackground();
   const { edit, namesSubject } = LIBRARY_EDITS[type];
   const { chat } = await root.services.chat.startChat({ principal: author, characterIds: [], opening: "none" });
-  const invitation = await root.services.chat.createInvite({ principal: author, chatId: chat.id, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: author, chatId: chat.id, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const rule = await root.services.automation.createRule({
     principal: author,
     timeZone: UTC_TIME_ZONE,

@@ -74,5 +74,5 @@ test("a row still running when the process died goes back to the queue at boot",
 
   expect(report).toEqual({ requeued: 1, reaped: 0, cancelled: 0 });
   expect((await harness.services.workloads.get({ caller, id })).status).toBe("queued");
-  expect(harness.app.workloadEvents.getRecentWorkloadEvents(id).at(-1)).toMatchObject({ type: "status", status: "queued" });
+  expect(harness.app.workloadEvents.getRecentWorkloadEvents(id).at(-1)).toMatchObject({ type: "status" });
 });

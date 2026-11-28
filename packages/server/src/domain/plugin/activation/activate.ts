@@ -22,6 +22,7 @@ import type {
   CrashPolicy,
   PluginActivationContext,
   PluginContext,
+  PluginFailedActivationLogs,
   PluginHostPort,
   PluginProviderLifecycle,
   PluginRegistry,
@@ -194,11 +195,14 @@ async function failUnreadableBundle(ctx: PluginContext, input: ActivateInput, er
 
 export function createActivate(
   ctx: PluginActivationContext,
-  registry: PluginRegistry,
+  residents: { readonly registry: PluginRegistry; readonly failedActivationLogs: PluginFailedActivationLogs },
   crashPolicy: CrashPolicy,
   providerLifecycle: PluginProviderLifecycle,
 ): (input: ActivateInput) => Promise<ActivateOutcome> {
   return async (input: ActivateInput): Promise<ActivateOutcome> => {
+    // Every attempt replaces the failed-activation entry: a failure that reaches no instance (an unreadable bundle)
+    // must not leave an older attempt's lines standing as this plugin's activity.
+    residents.failedActivationLogs.delete(input.pluginId);
     const revalidated = await loadRevalidatedBundle(ctx, input);
     if (!revalidated.ok) {
       return await failUnreadableBundle(ctx, input, revalidated.error);
@@ -231,6 +235,7 @@ export function createActivate(
       ...(netHosts !== undefined ? { netHosts } : {}),
     });
     if (!outcome.ok) {
+      residents.failedActivationLogs.set(input.pluginId, outcome.log);
       return await activationFailed(outcome.error, outcome.error);
     }
 
@@ -293,7 +298,9 @@ export function createActivate(
     try {
       handles = register(ctx, instance, { invoke, deliver }, scope);
     } catch (err) {
-      // Discard the partial activation: nothing this run registered survives, and the instance is disposed.
+      // Discard the partial activation: nothing this run registered survives, and the instance is disposed. Its
+      // ring is read first: it is the only record of what this attempt logged.
+      residents.failedActivationLogs.set(input.pluginId, ctx.host.readLog(instance));
       ctx.host.dispose(instance);
       const error = err instanceof Error ? err.message : String(err);
       logPluginFailure(slug, "activation-failed", `registration failed: ${error}`, ctx.logger);
@@ -323,10 +330,12 @@ export function createActivate(
     // recovery marker to `errored`; no provider row from a refused activation becomes discoverable.
     const providerError = await providerActivationError(providerLifecycle, providers, input.pluginId, slug);
     if (providerError !== null) {
+      residents.failedActivationLogs.set(input.pluginId, ctx.host.readLog(instance));
       discardActivation(ctx, instance, handles);
       return await activationFailed(providerError, `provider registration failed: ${providerError}`);
     }
-    registry.set(input.pluginId, { instance, handles, invoke, invokeForRead });
+    residents.registry.set(input.pluginId, { instance, handles, invoke, invokeForRead });
+    residents.failedActivationLogs.delete(input.pluginId);
     return { ok: true };
   };
 }

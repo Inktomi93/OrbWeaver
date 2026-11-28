@@ -10,7 +10,7 @@ import { createWiredChatGuards } from "@orb/server/domain/chat";
 import { forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { can } from "@orb/testkit/node/auth";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 
 test("wired admission ports retain undefined success, fresh membership and synchronous invalid-handle refusal", async ({ harness }) => {
@@ -41,8 +41,8 @@ test("composed host and member ports preserve room authority and leak-free refus
   const admin = await root.principalFor((await root.actor({ role: "admin" })).id);
   const { chat } = await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" });
   for (const principal of [member, departed]) {
-    const invitation = await root.services.chat.createInvite({ principal: host, chatId: chat.id, input: { invitedHandle: principal.handle } });
-    await root.services.chat.acceptInvite({ principal, inviteId: invitation.invite.id });
+    const invitation = await seedChatInvite(root, { principal: host, chatId: chat.id, input: { invitedHandle: principal.handle } });
+    await root.services.chat.acceptInvite({ principal, inviteId: invitation.inviteId });
   }
   await root.services.chat.selfLeave({ principal: departed, chatId: chat.id });
   const script = await root.services.regex.createScript({

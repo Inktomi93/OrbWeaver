@@ -99,7 +99,7 @@ async function admit(box: Box, chatId: ChatId, guest: Principal): Promise<void> 
     chatId,
     input: { invitedHandle: guest.handle },
   });
-  await seedInvitedChatParticipant(box.root, { principal: guest, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(box.root, { principal: guest, inviteId: invite.inviteId });
 }
 
 async function store(box: Box, owner: Principal, kind: "attachment" | "gallery"): Promise<AssetId> {
@@ -197,7 +197,7 @@ async function memberHostedRoom(box: Box): Promise<{ readonly host: Principal; r
   });
   const room = (await box.root.services.chat.startChat({ principal: host, characterIds: [character.id], opening: "none" })).chat.id;
   const invite = await seedChatInvite(box.root, { principal: host, chatId: room, input: { invitedHandle: player.handle } });
-  await seedInvitedChatParticipant(box.root, { principal: player, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(box.root, { principal: player, inviteId: invite.inviteId });
   return { host, player, room };
 }
 

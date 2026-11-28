@@ -4,6 +4,7 @@
 
 import { tokenizeContent } from "@orb/kit/content";
 import { expect, test } from "@orb/testkit/node";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import { imageRoom, nativeImage, nativeText } from "../engine/inline-image-physical.ts";
 
 const HIDDEN_TRUTH = "the-sealed-truth";
@@ -83,8 +84,8 @@ test.each(SEALED)("a member never reads the sealed bytes: %s", async (_name, par
   const { h } = fixture;
   const invite = async (): Promise<Awaited<ReturnType<typeof h.root.principalFor>>> => {
     const member = await h.root.principalFor((await h.root.actor()).id);
-    const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-    await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+    const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+    await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
     return member;
   };
   const present = await invite();

@@ -8,20 +8,17 @@ import type { Db } from "@orb/db";
 import { characterKeywordProfiles, characters, keywordCooccurrence } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { and, desc, eq, gte, or, sql } from "drizzle-orm";
-import type { TopKeywordsOptions } from "../contract/params.ts";
 import type { KeywordCount } from "../contract/results.ts";
 import { normalizeKeyword } from "./utils.ts";
 
-const DEFAULT_TOP_LIMIT = 50;
-const DEFAULT_TOP_MIN_COUNT = 2;
+const TOP_LIMIT = 50;
+const TOP_MIN_COUNT = 2;
 const COOCCUR_LIMIT = 25;
 const DEFAULT_CHAR_LIMIT = 30;
 
 /** The owner's most-used distilled scene keywords (summed over their character profiles), count-descending.
  *  `character_keyword_profiles` has no ownerId — owner derives via the `characters` join (D23). */
-export async function topKeywords(db: Db, ownerId: UserId, opts: TopKeywordsOptions = {}): Promise<KeywordCount[]> {
-  const limit = opts.limit ?? DEFAULT_TOP_LIMIT;
-  const minCount = opts.minCount ?? DEFAULT_TOP_MIN_COUNT;
+export async function topKeywords(db: Db, ownerId: UserId): Promise<KeywordCount[]> {
   const summed = sql<number>`sum(${characterKeywordProfiles.count})`;
   const latest = sql<number>`max(${characterKeywordProfiles.computedAt})`;
   return await db
@@ -30,9 +27,9 @@ export async function topKeywords(db: Db, ownerId: UserId, opts: TopKeywordsOpti
     .innerJoin(characters, eq(characters.id, characterKeywordProfiles.characterId))
     .where(eq(characters.ownerId, ownerId))
     .groupBy(characterKeywordProfiles.keyword)
-    .having(gte(summed, minCount))
+    .having(gte(summed, TOP_MIN_COUNT))
     .orderBy(desc(summed))
-    .limit(limit);
+    .limit(TOP_LIMIT);
 }
 
 /** The keywords that co-occur with `keyword` in the owner's scenes, count-descending. `keyword_cooccurrence`

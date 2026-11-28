@@ -23,7 +23,7 @@ import type { ChatId, PersonaId, UserId } from "@orb/kit/ids";
 import { makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { connectDevice, seedCorpusConnections } from "@orb/testkit/node/composed";
+import { connectDevice, seedChatInvite, seedCorpusConnections } from "@orb/testkit/node/composed";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
@@ -319,8 +319,8 @@ test("a departed member cannot read the host's global back through a room variab
   const { member } = await pinMemberPersona(h, "Mara {{setvar::leak::{{getglobalvar::mood}}}}");
   await h.root.services.chat.selfLeave({ principal: member, chatId: h.chatId });
   await sentText(h, h.owner, "alone now");
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   expect(await h.root.services.chat.getRuntimeVariables({ principal: member, chatId: h.chatId })).toMatchObject({ leak: "" });
 });
 
@@ -356,8 +356,8 @@ async function handTo(h: ChatRoot, nominee: ChatRoot["owner"], copyCharacters: b
 }
 
 async function reinvite(h: ChatRoot, host: ChatRoot["owner"], person: ChatRoot["owner"]): Promise<void> {
-  const invite = await h.root.services.chat.createInvite({ principal: host, chatId: h.chatId, input: { invitedHandle: person.handle } });
-  await h.root.services.chat.acceptInvite({ principal: person, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: host, chatId: h.chatId, input: { invitedHandle: person.handle } });
+  await h.root.services.chat.acceptInvite({ principal: person, inviteId: invite.inviteId });
 }
 
 async function rowsOf(h: ChatRoot, ownerId: UserId): Promise<{ readonly key: string; readonly value: string }[]> {
@@ -477,8 +477,8 @@ test("a member removed before sending anything leaves the room held; a failed in
   await using open = await planeRoom(content, 1);
   const invited = await open.root.principalFor((await open.root.actor()).id);
   const stranger = await open.root.principalFor((await open.root.actor()).id);
-  const invite = await open.root.services.chat.createInvite({ principal: open.owner, chatId: open.chatId, input: { invitedHandle: invited.handle } });
-  const [claim] = await Promise.allSettled([open.root.services.chat.acceptInvite({ principal: stranger, inviteId: invite.invite.id })]);
+  const invite = await seedChatInvite(open.root, { principal: open.owner, chatId: open.chatId, input: { invitedHandle: invited.handle } });
+  const [claim] = await Promise.allSettled([open.root.services.chat.acceptInvite({ principal: stranger, inviteId: invite.inviteId })]);
   expect(claim.status).toBe("rejected");
   await sentText(open, open.owner, "still alone");
   expect(await ownerRows(open)).toEqual([{ key: "seated", value: "yes" }]);

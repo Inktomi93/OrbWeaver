@@ -11,6 +11,7 @@ import {
   connectDevice,
   createCorpusProviderExecution,
   createServerHarness,
+  seedChatInvite,
   seedCorpusActors,
 } from "@orb/testkit/node/composed";
 import { coreHttpRoom, coreProse } from "../engine/core-physical.ts";
@@ -38,8 +39,8 @@ test("every durable resume cursor gives a member the stamped bytes, never the hi
   });
   const room = await root.services.chat.startChat({ principal: owner, characterIds: [card.id], opening: "none" });
   const chatId = room.chat.id;
-  const invitation = await root.services.chat.createInvite({ principal: owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const presence = new AbortController();
   await connectDevice(root, owner.userId, presence.signal);
   try {
@@ -69,8 +70,8 @@ test("a continue cut between attrs seeds its delimiter, so the stream conceals w
     promptConfig: makePromptConfig({ continuePostfix: "newline" }),
   });
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const target = (await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })).messages[0];
   if (target === undefined) {
     throw new Error("the actual continuation has no selected target");

@@ -48,7 +48,7 @@ export function createCreate(ctx: PresetContext): Pick<PresetService, "create"> 
       },
       now,
     );
-    ctx.emitUserEvent(params.userId, { type: "presetsChanged", presetId: id });
+    ctx.emitUserEvent(params.userId, { type: "presetsChanged" });
     return toPresetDetail(row);
   }
   return { create };

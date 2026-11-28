@@ -128,13 +128,10 @@ export interface GuestMarshal extends Disposable {
    *  `Promise.prototype.then` captured before guest code ran, never the guest's globals. The caller owns the handle it
    *  settles with. Call it inside a span: resolving reads the value's own `then` and `constructor`. */
   readonly settlementOf: (handle: QuickJSHandle) => Promise<VmCallResult<QuickJSHandle>>;
-  /** A host function that ends a guest past its CPU window before it reads anything ({@link GuestMarshal.stopPastWindow}),
+  /** A host function that ends a guest past its CPU window before it reads anything,
    *  hands a {@link GuestCallFailure}'s exception back to the guest unchanged, and builds any other throw with
    *  {@link GuestMarshal.newHostError}. Every host function the realm and the membrane install is built here. */
   readonly newHostFunction: (name: string, fn: VmFunctionImplementation<QuickJSHandle>) => QuickJSHandle;
-  /** Throw {@link GuestCallFailure} carrying the engine's interrupt when the guest's CPU window has passed. Call it
-   *  inside a host function before a read that can run guest code. */
-  readonly stopPastWindow: () => void;
   /** Read a property of a guest object — which can run a guest getter or proxy trap — after the window check. A getter
    *  or trap that throws throws {@link GuestCallFailure} carrying the guest's exception. The caller owns the handle. */
   readonly readGuestProp: (target: QuickJSHandle, key: string | QuickJSHandle) => QuickJSHandle;
@@ -650,7 +647,6 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
           return { error: hostErrorOrFailure(error instanceof Error ? error : { name: "Error", message: String(error) }).handle };
         }
       }),
-    stopPastWindow,
     readGuestProp: (target, key): QuickJSHandle => {
       const read = propertyOf(checkedWalk, target, key);
       if (read.error) {

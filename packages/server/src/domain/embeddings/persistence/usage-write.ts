@@ -36,7 +36,6 @@ export async function appendEmbeddingBatch(
         promptTokens: fact.usage.promptTokens,
         totalTokens: fact.usage.totalTokens,
         tokenDetails: fact.tokenDetails,
-        responseCache: fact.usage.responseCache ?? null,
         costUsd: fact.cost.costUsd,
         costProvenance: fact.cost.costProvenance,
         costDetails: fact.cost.costDetails,
