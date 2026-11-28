@@ -21,6 +21,7 @@ export function buildChatToolOps<TSet>(toolUse: ChatToolAdapter<TSet>, resolveHo
             chatId: frame.chatId,
             membership: frame.membership,
             turnId: frame.turnId,
+            automationDepth: frame.automationDepth,
             signal: frame.signal,
           };
           return (calls) => toolUse.executeToolCalls(set, calls, exec);

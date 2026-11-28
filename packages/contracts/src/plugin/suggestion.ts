@@ -53,7 +53,8 @@ export type PluginSuggestedAct =
       readonly speakerCharacterId?: SandboxWireId<CharacterId>;
       readonly guided?: string;
     }
-  | { readonly kind: "worldInfoUpsert"; readonly entry: PluginWorldEntryUpsert }
+  /** `automationDepth` is frozen at ask time for the reason `requestTurn`'s is. */
+  | { readonly kind: "worldInfoUpsert"; readonly automationDepth: number; readonly entry: PluginWorldEntryUpsert }
   | { readonly kind: "generatePicture"; readonly args: GenerateImageActionArgs };
 
 /** The host-facing QUESTION for one act — a mapped-type Record over the kind union, so an act with no

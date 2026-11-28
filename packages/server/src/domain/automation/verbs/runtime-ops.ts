@@ -69,7 +69,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
         },
       }));
     },
-    runTool: async ({ authorUserId, chatId, name, argsJson }): ReturnType<AutomationRuntimeOps["runTool"]> => {
+    runTool: async ({ authorUserId, chatId, name, argsJson, automationDepth }): ReturnType<AutomationRuntimeOps["runTool"]> => {
       // THE AUTHORITATIVE reachability check, and it is here rather than only at the arm ON PURPOSE. The arm's
       // gate is a UX decision (pause the rule before it does anything); this one is the security boundary, so
       // it must not depend on a caller having asked first — an injected op that trusts its caller is one
@@ -105,6 +105,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
         // No turn exists — a rule dispatch is not a turn. This is also why first-party tools are not
         // direct-drivable: `executeToolCalls` rejects this `exec` for a first-party set at compile time.
         turnId: null,
+        automationDepth,
         // FAIL-CLOSED, deliberately. `roster` feeds the declarative `can()` ceiling, and only capability-NULL
         // tools are drivable today (a plugin tool's real ceiling is its PL-C installer read, which does its
         // own row read and ignores this field), so it is inert. The day a chat-scoped FIRST-PARTY tool

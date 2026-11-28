@@ -2111,6 +2111,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
         chatId: prep.chatId,
         membership: prep.toolMembership ?? null,
         turnId,
+        automationDepth: turnCascadeDepth(prep),
         signal: prep.signal,
       },
       onDelta: streamCap.guard((delta) => {
@@ -2447,6 +2448,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
         chatId: prep.chatId,
         membership: prep.toolMembership ?? null,
         turnId,
+        automationDepth: turnCascadeDepth(prep),
         signal: prep.signal,
       },
       // Surface each TEXT delta to the caller AS IT ARRIVES (reasoning deltas aren't composer-bound); a caller

@@ -74,7 +74,8 @@ export function buildConfirmedActRunner(
       case "worldInfoUpsert": {
         // The guest's entry, VERBATIM as it was shown. The three domain gates run now, on the CURRENT tree —
         // a book detached between the ask and the answer refuses, which is the room withdrawing its consent.
-        await bridge.worldInfo.upsertEntry(chatId, (act as Extract<PluginSuggestedAct, { kind: "worldInfoUpsert" }>).entry);
+        const upsert = act as Extract<PluginSuggestedAct, { kind: "worldInfoUpsert" }>;
+        await bridge.worldInfo.upsertEntry(chatId, upsert.automationDepth, upsert.entry);
         return;
       }
       case "generatePicture": {

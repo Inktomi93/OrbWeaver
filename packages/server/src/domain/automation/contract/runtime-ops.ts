@@ -33,7 +33,14 @@ export interface AutomationRuntimeDeps<TSet> {
     readonly executeToolCalls: (
       set: TSet,
       calls: readonly ToolCallInput[],
-      exec: { readonly principal: Principal; readonly chatId: ChatId | null; readonly turnId: null; readonly membership: null; readonly signal: AbortSignal },
+      exec: {
+        readonly principal: Principal;
+        readonly chatId: ChatId | null;
+        readonly turnId: null;
+        readonly membership: null;
+        readonly automationDepth: number;
+        readonly signal: AbortSignal;
+      },
     ) => Promise<readonly ToolCallRecord[]>;
   };
   readonly roleClientsFor: (funderUserId: UserId, actor?: BindingActor) => Promise<RoleClientsWithSignal>;
