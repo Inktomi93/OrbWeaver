@@ -87,12 +87,17 @@ export interface LocalLightReadinessHandle {
   /** Start a model's load if none has run, and answer without waiting for a download. A load from weights already on
    *  disk is awaited, because it takes seconds. */
   readonly check: (target: LocalLightPrefetchTarget) => Promise<LocalLightReadiness>;
+  /** Start a model's load if none has run and wait for it, download included; a failed load rejects with its error. */
+  readonly ready: (target: LocalLightPrefetchTarget) => Promise<void>;
 }
 
 export interface LocalLightReadinessDeps {
   readonly cache: () => Pick<LocalLightModelCache, "preload">;
-  /** Whether any of the model's files are already in the model cache directory. */
-  readonly onDisk: (modelId: ModelId) => boolean;
+  /** Whether a load of this target has finished on this machine before, so its files are whole on disk. A folder the
+   *  lib created is no proof: a download that failed or was cut off leaves part of the model behind. */
+  readonly completed: (target: LocalLightPrefetchTarget) => boolean;
+  /** Record that a load of this target finished, for {@link LocalLightReadinessDeps.completed} to read. */
+  readonly markCompleted: (target: LocalLightPrefetchTarget) => Promise<void>;
   readonly log: InferenceLog;
 }
 

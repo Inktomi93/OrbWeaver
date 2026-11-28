@@ -166,7 +166,7 @@ import type { ServiceJobs } from "#transport/jobs";
 import type { ContextForRequest, LiveBuses, Services, SocketRegistry } from "#transport/trpc";
 import { createContext, createLiveBuses, createPresenceRegistry, createSocketRegistry } from "#transport/trpc";
 import { createBoxOwnerRead, createHostPrincipalResolver, createMultiHumanCapability } from "../auth/index.ts";
-import { createSearchModelReadiness } from "../boot/local-light-prefetch.ts";
+import { createMemoryModelWarmup, createSearchModelReadiness } from "../boot/local-light-prefetch.ts";
 import { createExamplePluginSeeder } from "../boot/seed-example-plugins.ts";
 import { createLocalLightUserSeed } from "../boot/seed-local-light.ts";
 import { createUserContentSeeder } from "../boot/seed-user-content.ts";
@@ -597,6 +597,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // The initial settings reload runs before search-discovery; its trigger takes that warmed value as its
   // baseline, so boot must not treat it as an off-to-on transition or read an unbound trigger.
   let refreshAutoindex = (): void => undefined;
+  // Turning memory on warms its models through the inference runtime, which composes after settings.
+  let warmMemoryModels: SettingsServiceDeps["onMemoryTurnedOn"] = () => {
+    throw new Error("compose: the memory model warm-up invoked before the inference runtime wiring");
+  };
   const settingsDeps: SettingsServiceDeps = {
     // The root's auth snapshot decides the mode floor, so the floor and the auth seam agree on the mode.
     effectiveConfig: createEffectiveConfigCache(db, { ...deps.env, ["AUTH_MODE"]: authMode }, deps.logger),
@@ -615,6 +619,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // on this side of the tier line, exactly like `materializeBackground` above it.
     probeUpstream: createUpstreamProbes({ localVersion: () => versionIdentity().version, now, fetchImpl: egress.safeFetch }),
     publishPrivateEndpointAllowlist: egress.publishPrivateEndpointAllowlist,
+    onMemoryTurnedOn: (ownerId) => warmMemoryModels(ownerId),
   };
   // The workload contribution registry is assembled LAST (it spans every owning domain, chat included) but
   // the workloads SERVICE is built mid-graph and needs it as its params validator — so the service holds this
@@ -759,6 +764,13 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   const roleClientsFor = async (funderUserId: UserId, actor?: BindingActor): Promise<RoleClientsWithSignal> =>
     runtime.roleClientsFor(await resolveFunderPrincipal(funderUserId), actor);
   const resolveEmbeddingConnection = createResolveEmbeddingConnection(runtime, resolveFunderPrincipal);
+  const localModelReadiness = { logger: deps.logger, resolve: runtime.resolve, readiness: runtime.localLight.readiness, principalOf: resolveFunderPrincipal };
+  const searchModelReadiness = createSearchModelReadiness(localModelReadiness);
+  warmMemoryModels = createMemoryModelWarmup({
+    ...localModelReadiness,
+    detach: (name, run) => background.supervise(`local-light:${newOpaqueId()}`, name, {}, run),
+    signal: background.signal,
+  });
 
   // The connection domain — selection's thin front door over the runtime (§3.3). The four ownership /
   // admission reads it needs are wired here rather than derived inside the domain: a credential row is the
@@ -889,12 +901,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     audit,
     roleClientsFor,
     resolveEmbeddingConnection,
-    searchModelReadiness: createSearchModelReadiness({
-      logger: deps.logger,
-      resolve: runtime.resolve,
-      readiness: runtime.localLight.readiness,
-      principalOf: resolveFunderPrincipal,
-    }),
+    searchModelReadiness,
     withStableEmbeddingBinding: connection.withStableEmbeddingBinding,
     eventBus,
     attachCardTagByName: tag.attachCardTagByName,
@@ -1075,6 +1082,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // is what keeps this out of the late-bind shape the S4 confirmed-act runner had to take.
   const pluginMacros = createPluginMacroRegistry(deps.logger, timers.timeout);
   const chatCompose = buildChatService({
+    speakerRerankerDownloading: async (ownerId, signal) => (await searchModelReadiness.reranker({ ownerId, signal })) === "downloading",
     auditStatements: deps.audit,
     traces: deps.rings.traces,
     publishChatChanged: liveBuses.user.publishChatChanged,

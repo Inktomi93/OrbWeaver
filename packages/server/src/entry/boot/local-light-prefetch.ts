@@ -1,8 +1,8 @@
 // Prefetch only slots that resolve to local-light for an available principal.
 // The shared image/text encoder warms once; tuple order keeps downloads sequential.
 // Resolver failures preserve lazy loading and never fail boot.
-// The boot prefetch is off unless LOCAL_LIGHT_PREFETCH=on: by default the models download on the first search, which
-// the search's readiness reads below start and report.
+// The boot prefetch is off unless LOCAL_LIGHT_PREFETCH=on: by default a model downloads on its first use. A search's
+// readiness reads below start and report it, and turning memory on starts the models memory runs on.
 
 import type { Principal } from "@orb/contracts/identity";
 import type { RoutableTask } from "@orb/contracts/inference";
@@ -32,7 +32,7 @@ export interface LocalLightPrefetchPlanDeps {
   /** The principals whose bindings the plan reads (the box owner at boot; empty ⇒ no plan). */
   readonly principals: readonly Principal[];
   /** `false` short-circuits to an empty plan (nothing published, nothing logged): boot passes it for
-   *  `LOCAL_LIGHT_PREFETCH=off`, and the search readiness read always plans. */
+   *  `LOCAL_LIGHT_PREFETCH=off`, and the memory warm-up always plans. */
   readonly enabled: boolean;
   /** The boot's own cancel: shutdown ends the plan's resolves. */
   readonly signal: AbortSignal;
@@ -107,6 +107,40 @@ export function createSearchModelReadiness(deps: SearchModelReadinessDeps): Sear
       const onnx = resolved.capability.kind === "rerank" ? resolved.capability.rerank.onnx : undefined;
       return readyUnlessDownloading(await deps.readiness.check({ slot: "rerank", modelId: resolved.model, ...(onnx === undefined ? {} : { onnx }) }));
     },
+  };
+}
+
+// Memory embeds every digest and its default mode reranks recall, so turning it on warms both. The encoder goes first:
+// the model worker runs one load at a time, in the order they are asked for.
+const MEMORY_SLOTS = ["embed", "rerank"] as const satisfies readonly LocalLightModelSlot[];
+
+export interface MemoryModelWarmupDeps extends SearchModelReadinessDeps {
+  /** Runs the warm-up detached: the settings write that turned memory on never waits for a model. */
+  readonly detach: (name: string, run: () => Promise<void>) => void;
+  /** The root's background cancel: shutdown ends the warm-up's resolves. */
+  readonly signal: AbortSignal;
+}
+
+/** Start the downloads of the built-in models a user's memory runs on, the moment they turn memory on. */
+export function createMemoryModelWarmup(deps: MemoryModelWarmupDeps): (ownerId: UserId) => void {
+  return (ownerId) => {
+    deps.detach("local-light.memory-warmup", async () => {
+      const plan: LocalLightPrefetchPlanDeps = {
+        logger: deps.logger,
+        resolve: deps.resolve,
+        principals: [await deps.principalOf(ownerId)],
+        enabled: true,
+        signal: deps.signal,
+      };
+      const targets = await planLocalLightPrefetch(plan);
+      for (const slot of MEMORY_SLOTS) {
+        const target = targets.find((planned) => planned.slot === slot);
+        if (target !== undefined) {
+          // A download answers at once, so the next model starts queueing behind it; the door logs a failed load.
+          await deps.readiness.check(target);
+        }
+      }
+    });
   };
 }
 

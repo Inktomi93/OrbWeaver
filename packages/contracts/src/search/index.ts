@@ -426,6 +426,8 @@ export interface CorpusParams {
  * them stays strict: its rerank failure refuses the call. */
 export interface DigestSearchEvents {
   readonly onRerankUnavailable: () => void;
+  /** Told once, before the retrieval waits out a built-in model's download, so the waiting person can be shown it. */
+  readonly onModelDownloading?: (() => void) | undefined;
 }
 interface RetrievalFallback<T> {
   readonly empty: T;
