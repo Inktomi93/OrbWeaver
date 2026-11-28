@@ -510,6 +510,9 @@ function buildBaseContext(
     // One CEL budget per assembly, threaded by reference the same way, so no count of sections or lore entries
     // multiplies what a card's `{{expr::…}}` may spend on one build.
     celMeter: createCelMeter(),
+    // One diagnostics sink per assembly, by reference like the op-log: every render appends what the macro engine
+    // flagged, and the build copies it onto the trace.
+    macroDiagnostics: [],
     generationType: input.generationType ?? "normal",
     timezone: input.timezone,
   };

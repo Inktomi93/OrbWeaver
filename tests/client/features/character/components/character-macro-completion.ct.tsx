@@ -37,6 +37,7 @@ test("a turn-rendered card field offers the preset's macro and creator notes off
       "sessions.me",
       "settings.getUserSettings",
       "character.get",
+      "character.update",
       "preset.get",
       "plugin.listMacros",
       "chat.listChats",

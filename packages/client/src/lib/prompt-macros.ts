@@ -33,8 +33,17 @@
 
 import type { PluginMacroView } from "@orb/contracts/plugin";
 import type { PresetId } from "@orb/kit/ids";
-import type { MacroCategory, MacroMetadata, MacroSourceKind, MacroSourceRef, RejectedUserMacro, UserMacroDef } from "@orb/kit/macro";
-import { createDefaultRegistry, queryMacros, registerUserMacros } from "@orb/kit/macro";
+import type {
+  MacroCategory,
+  MacroDiagnostic,
+  MacroMetadata,
+  MacroRegistry,
+  MacroSourceKind,
+  MacroSourceRef,
+  RejectedUserMacro,
+  UserMacroDef,
+} from "@orb/kit/macro";
+import { createDefaultRegistry, diagnoseMacros, queryMacros, registerUserMacros } from "@orb/kit/macro";
 
 // ── the curation ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -317,4 +326,47 @@ export function macroCatalog(authored: MacroPlane, context: readonly MacroPlane[
   const built = composeCatalog([authored, ...context]);
   byKey.set(key, built);
   return built;
+}
+
+/** One macro the engine flagged in a field's text: the call as typed, where it sits, and what is wrong with it. */
+export interface MacroTextDiagnostic {
+  readonly macro: string;
+  readonly line: number;
+  readonly col: number;
+  readonly severity: MacroDiagnostic["severity"];
+  readonly message: string;
+}
+
+/** Keyed by a catalog's suggestions array, the identity a field already holds, so one registry serves every keystroke. */
+const diagnosticRegistries = new WeakMap<readonly { readonly name: string }[], MacroRegistry>();
+
+/** The registry a field's text is checked against: the builtins, plus a stub for each user or plugin macro the
+ *  catalog offers. A stub renders nothing and never re-enters the engine, so a diagnostic's span always points into
+ *  the field's own text and not into a macro body. */
+function diagnosticRegistryFor(suggestions: readonly { readonly name: string }[]): MacroRegistry {
+  const known = diagnosticRegistries.get(suggestions);
+  if (known !== undefined) {
+    return known;
+  }
+  const registry = createDefaultRegistry();
+  for (const { name } of suggestions) {
+    const bare = name.split("::")[0] ?? name;
+    if (registry.get(bare) === undefined) {
+      registry.register(bare, () => "");
+    }
+  }
+  diagnosticRegistries.set(suggestions, registry);
+  return registry;
+}
+
+/** What the macro engine flags in `text`, for the message list under a macro field. `suggestions` is the field's
+ *  own catalog, so a user macro it offers is not reported as unknown. */
+export function macroTextDiagnostics(text: string, suggestions: readonly { readonly name: string }[]): readonly MacroTextDiagnostic[] {
+  return diagnoseMacros(text, diagnosticRegistryFor(suggestions)).map(({ span, severity, message }) => ({
+    macro: text.slice(span.offset, span.offset + span.length),
+    line: span.line,
+    col: span.col,
+    severity,
+    message,
+  }));
 }

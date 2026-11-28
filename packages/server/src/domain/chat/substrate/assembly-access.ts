@@ -22,6 +22,7 @@ import {
 import {
   buildTurnMacroContext as buildTurnMacroContextImpl,
   freezeVolatileMacros as freezeVolatileMacrosImpl,
+  macroRefusalsOf as macroRefusalsOfImpl,
   previewActionText as previewActionTextImpl,
   renderHistoryMacros as renderHistoryMacrosImpl,
   renderMacros as renderMacrosImpl,
@@ -56,6 +57,11 @@ export function allowedNameWords(...args: Parameters<typeof namesWithParts>): Re
 /** BUILD: render the prompt config against the immutable assemble ctx → the static/dynamic halves + splices. */
 export function buildPrompt(...args: Parameters<typeof assemblePrompt>): ReturnType<typeof assemblePrompt> {
   return assemblePrompt(...args);
+}
+
+/** BUILD: the card and code of each macro the engine refused while the prompt rendered, for the turn's one log line. */
+export function macroRefusalsOf(...args: Parameters<typeof macroRefusalsOfImpl>): ReturnType<typeof macroRefusalsOfImpl> {
+  return macroRefusalsOfImpl(...args);
 }
 
 /** BUILD + the per-source budget attribution (the host `previewAssembly` read; byte-identical prompt). */

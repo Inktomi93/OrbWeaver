@@ -19,6 +19,7 @@ import type { ReactElement, ReactNode } from "react";
 import { MutedLine } from "#components";
 import { CHAT_PREVIEW_DIAGNOSTICS_LABEL } from "../lib/chat-surface-names.ts";
 import { DatabankPassageDetail } from "./databank-passage-detail.tsx";
+import { MacroDiagnosticsDetail } from "./macro-diagnostics-detail.tsx";
 import { MacroSliceDetail } from "./macro-slice-detail.tsx";
 import { MemoryRecallDetail } from "./memory-recall-detail.tsx";
 
@@ -66,6 +67,7 @@ export function AssemblyPreviewDiagnostics({
           <MemoryRecallDetail recall={trace.memoryRecall} />
           <DatabankPassageDetail passages={trace.databankPassages} />
           <MacroSliceDetail macros={trace.macros} />
+          <MacroDiagnosticsDetail diagnostics={trace.macroDiagnostics} />
           <ShapeTraceSummary trace={shapeTrace} />
           <WireRows rows={shapeTrace.rows} />
         </Stack>

@@ -4,15 +4,25 @@
 // regex/guided context). `env` is the SAME `assembleCtx.variableValues` reference across section + turn
 // stage, so a `{{setvar}}` is visible everywhere within one turn; `renderHistoryMacros` never threads it.
 
-import type { AssembleCharacter, AssembleContext, AssemblePersona } from "@orb/contracts/chat";
+import type { AssembleCharacter, AssembleContext, AssembleMacroDiagnostic, AssemblePersona } from "@orb/contracts/chat";
+import { MACRO_DIAGNOSTICS_SHOWN } from "@orb/contracts/chat";
 import type { GuidedActionKind, GuidedImpersonatePerson } from "@orb/contracts/preset";
 import { DEFAULT_GUIDED_ACTIONS } from "@orb/contracts/preset";
 import { resolveGuidedInstruction } from "@orb/kit/guided";
 import type { ChatId } from "@orb/kit/ids";
-import type { MacroContext, MacroFreeze, MacroRegistry, MacroRenderOutcome, ProcessMacroOptions, RandomSource, RowMacroStamps } from "@orb/kit/macro";
+import type {
+  MacroContext,
+  MacroDiagnostic,
+  MacroFreeze,
+  MacroRegistry,
+  MacroRenderOutcome,
+  ProcessMacroOptions,
+  RandomSource,
+  RowMacroStamps,
+} from "@orb/kit/macro";
 import { createMacroContext, createVolatileOnlyRegistry, globalMacroRegistry, processMacros, processMacrosOutcome, resolveRowMacros } from "@orb/kit/macro";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
-import type { FreezeVolatileMacrosArgs, RenderMacrosOptions, TurnMacroContextArgs } from "../contract/assembly-macros.ts";
+import type { FreezeVolatileMacrosArgs, MacroRefusal, RenderMacrosOptions, TurnMacroContextArgs } from "../contract/assembly-macros.ts";
 import type { HistoryMacroNames } from "../contract/results.ts";
 
 // Commit-time freeze registry: resolves ONLY the nondeterministic macros ({{roll}}/{{random}}/{{time}}/…),
@@ -143,7 +153,54 @@ function macroOptionsFor(ctx: AssembleContext, persona: AssemblePersona | null |
  * threaded only while rendering the two overridable markers.
  */
 export function renderMacros(text: string, ctx: AssembleContext, persona: AssemblePersona | null | undefined, opts: RenderMacrosOptions): string {
-  return processMacros(text, macroOptionsFor(ctx, persona, { original: opts.original, random: opts.random }), opts.registry ?? globalMacroRegistry);
+  const options = macroOptionsFor(ctx, persona, { original: opts.original, random: opts.random });
+  const sink = ctx.macroDiagnostics;
+  if (sink === undefined) {
+    return processMacros(text, options, opts.registry ?? globalMacroRegistry);
+  }
+  // A per-render array, so the entries can be labelled with the card whose context rendered them.
+  const diagnostics: MacroDiagnostic[] = [];
+  const rendered = processMacros(text, { ...options, diagnostics }, opts.registry ?? globalMacroRegistry);
+  recordMacroDiagnostics(sink, ctx.character.name, diagnostics);
+  return rendered;
+}
+
+/** Append one render's diagnostics to the assembly sink: the same call flagged by the same render of the same card
+ *  lands once (a section is rendered for the budget and again for the walk), and the sink stops at the bound. */
+function recordMacroDiagnostics(sink: AssembleMacroDiagnostic[], source: string, diagnostics: readonly MacroDiagnostic[]): void {
+  for (const diagnostic of diagnostics) {
+    if (sink.length >= MACRO_DIAGNOSTICS_SHOWN) {
+      return;
+    }
+    const known = sink.some(
+      (entry) =>
+        entry.source === source &&
+        entry.code === diagnostic.code &&
+        entry.refusal === diagnostic.refusal &&
+        entry.message === diagnostic.message &&
+        entry.span.offset === diagnostic.span.offset,
+    );
+    if (!known) {
+      sink.push({ ...diagnostic, source });
+    }
+  }
+}
+
+/** One card's refusals in a turn: the diagnostics that rendered a macro empty or in error, by card and code. The
+ *  code is the CEL evaluator's own on a refused `{{expr}}`, else the diagnostic's. Never the message, which can
+ *  quote the card's expression. */
+export function macroRefusalsOf(diagnostics: readonly AssembleMacroDiagnostic[] | undefined): readonly MacroRefusal[] {
+  const counts = new Map<string, MacroRefusal>();
+  for (const diagnostic of diagnostics ?? []) {
+    if (diagnostic.severity !== "error") {
+      continue;
+    }
+    const code = diagnostic.refusal ?? diagnostic.code;
+    const key = JSON.stringify([diagnostic.source, code]);
+    const seen = counts.get(key);
+    counts.set(key, { card: diagnostic.source, code, count: (seen?.count ?? 0) + 1 });
+  }
+  return [...counts.values()];
 }
 
 /**

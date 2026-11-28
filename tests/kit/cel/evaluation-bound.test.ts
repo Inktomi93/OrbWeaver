@@ -7,7 +7,7 @@
 // @subject packages/kit/src/cel/linear-match.ts
 
 import type { CelBindings, CelMeter, CelProgram } from "@orb/kit/cel";
-import { CelEvalError, createCelMeter, evalCel, isCelParseError, parseCel } from "@orb/kit/cel";
+import { CEL_EVAL_ERROR_CODES, CelEvalError, createCelMeter, evalCel, isCelParseError, parseCel } from "@orb/kit/cel";
 import { expect, test } from "@orb/testkit/node";
 
 // The list the nested comprehensions walk: 200 elements, as a chat binding or a split string can hold.
@@ -18,6 +18,13 @@ const DOUBLE_NESTED = "l.map(a, l.map(b, a+b)).size()";
 const WIDE_LIST = Array.from({ length: 350 }, (_, index) => index);
 // The furthest past the limit one charge may land: a node, or the size of the value it produced.
 const REFUSAL_OVERSHOOT = 1000;
+const [EVAL_FAILED, COST_EXCEEDED] = CEL_EVAL_ERROR_CODES;
+
+// A meter whose clock never advances, so the 250 ms deadline cannot refuse before the cost limit does on a loaded box:
+// every case that reads a cost refusal or a meter reading runs on one. The deadline has its own cases below.
+function frozenMeter(): CelMeter {
+  return createCelMeter(steppingClock(0));
+}
 
 function compiled(source: string): CelProgram {
   const program = parseCel(source);
@@ -37,54 +44,54 @@ function refusal(run: () => unknown): unknown {
 }
 
 test("a backtracking-shaped pattern is answered in steps linear in its subject", () => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   expect(evalCel(compiled('"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".matches("^(a+)+$")'), {}, meter)).toBe(false);
   // A backtracking engine takes about 2^29 steps here; the linear walk is metered, and fewer than n^2.
   expect(meter.spent).toBeGreaterThan(0);
   expect(meter.spent).toBeLessThan(29 * 29);
 
   const spentOn = (subject: string): number => {
-    const sized = createCelMeter();
+    const sized = frozenMeter();
     expect(evalCel(compiled('s.matches("^(x+x+)+y$")'), { s: subject }, sized)).toBe(false);
     return sized.spent;
   };
   // Doubling the subject at most doubles the walk, plus the program's fixed compile.
   expect(spentOn(`${"x".repeat(5000)}!`)).toBeLessThan(2.1 * spentOn(`${"x".repeat(2500)}!`));
-  expect(evalCel(compiled('"aaaa".matches("^(a+)+$")'), {})).toBe(true);
+  expect(evalCel(compiled('"aaaa".matches("^(a+)+$")'), {}, frozenMeter())).toBe(true);
 });
 
 test("a comprehension nested three deep over a 200-element list is refused at the cost limit", () => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const err = refusal(() => evalCel(compiled(TRIPLE_NESTED), { l: LIST }, meter));
   expect(err).toBeInstanceOf(CelEvalError);
-  expect(err).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(err).toMatchObject({ code: COST_EXCEEDED });
   // The work stopped at the limit rather than running the 8,000,000 inner steps.
   expect(meter.spent - meter.limit).toBeLessThan(REFUSAL_OVERSHOOT);
   // The same shape two deep finishes inside the limit.
-  expect(evalCel(compiled(DOUBLE_NESTED), { l: LIST })).toBe(200);
+  expect(evalCel(compiled(DOUBLE_NESTED), { l: LIST }, frozenMeter())).toBe(200);
 });
 
 test("a value doubled through cel.bind is refused for the size it reaches, not for a host string limit", () => {
   const doublings = 40;
   const source = `cel.bind(s, "xxxxxxxx", ${"cel.bind(s, s+s, ".repeat(doublings)}s.size()${")".repeat(doublings)})`;
-  expect(refusal(() => evalCel(compiled(source), {}))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(refusal(() => evalCel(compiled(source), {}, frozenMeter()))).toMatchObject({ code: COST_EXCEEDED });
   const short = `cel.bind(s, "xxxxxxxx", ${"cel.bind(s, s+s, ".repeat(4)}s.size()${")".repeat(4)})`;
-  expect(evalCel(compiled(short), {})).toBe(128);
+  expect(evalCel(compiled(short), {}, frozenMeter())).toBe(128);
 });
 
 test("a refused step is not answered by the operand CEL lets absorb an error", () => {
-  const err = refusal(() => evalCel(compiled(`${TRIPLE_NESTED} > 0 || true`), { l: LIST }));
-  expect(err).toMatchObject({ code: "cel_cost_exceeded" });
-  expect(evalCel(compiled(`${DOUBLE_NESTED} > 0 || true`), { l: LIST })).toBe(true);
+  const err = refusal(() => evalCel(compiled(`${TRIPLE_NESTED} > 0 || true`), { l: LIST }, frozenMeter()));
+  expect(err).toMatchObject({ code: COST_EXCEEDED });
+  expect(evalCel(compiled(`${DOUBLE_NESTED} > 0 || true`), { l: LIST }, frozenMeter())).toBe(true);
 });
 
 test("evaluations that share one meter share one budget", () => {
   const program = compiled(DOUBLE_NESTED);
   const bindings: CelBindings = { l: WIDE_LIST };
-  const shared = createCelMeter();
+  const shared = frozenMeter();
   expect(evalCel(program, bindings, shared)).toBe(350);
-  expect(refusal(() => evalCel(program, bindings, shared))).toMatchObject({ code: "cel_cost_exceeded" });
-  expect(evalCel(program, bindings, createCelMeter())).toBe(350);
+  expect(refusal(() => evalCel(program, bindings, shared))).toMatchObject({ code: COST_EXCEEDED });
+  expect(evalCel(program, bindings, frozenMeter())).toBe(350);
 });
 
 test("a source that closes the metered root early is refused, and one expression parses with its comments", () => {
@@ -92,7 +99,7 @@ test("a source that closes the metered root early is refused, and one expression
   expect(isCelParseError(escaped) ? escaped.message : "parsed").toBe("CEL source must be one expression");
   const program = compiled("chat.messageCount > int(vars.x) // a trailing comment");
   expect(program.rootIdentifiers()).toEqual(["chat", "vars"]);
-  expect(evalCel(program, { chat: { messageCount: 3n }, vars: { x: "2" } })).toBe(true);
+  expect(evalCel(program, { chat: { messageCount: 3n }, vars: { x: "2" } }, frozenMeter())).toBe(true);
 });
 
 // `cel.bind(v, [v, v], …)` repeated `depth` times over `seed`: one list per level, shared twice, so 2^depth leaves.
@@ -113,11 +120,11 @@ function expectRefusedAtTheLimit(meter: CelMeter): void {
 }
 
 test.for([24, 25, 26, 27])("two lists shared %i levels deep are refused before equality walks every path", (depth) => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const source = tower("x", "[1]", depth, tower("y", "[1]", depth, "x == y"));
-  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
   expectRefusedAtTheLimit(meter);
-  expect(evalCel(compiled(tower("x", "[1]", 4, tower("y", "[1]", 4, "x == y"))), {})).toBe(true);
+  expect(evalCel(compiled(tower("x", "[1]", 4, tower("y", "[1]", 4, "x == y"))), {}, frozenMeter())).toBe(true);
 });
 
 test("maps parsed from JSON are charged their deep size each time a comparison reads them", () => {
@@ -125,32 +132,32 @@ test("maps parsed from JSON are charged their deep size each time a comparison r
     `cel.bind(j, "1", ${`cel.bind(j, '{"a":' + j + ',"b":' + j + '}', `.repeat(depth)}${body}${")".repeat(depth)})`;
   const compare = (depth: number, doublings: number): string =>
     nested(depth, `cel.bind(m, bytes(j).json(), cel.bind(n, bytes(j).json(), ${doubled("s", "a", doublings, 's.split("").all(c, m == n)')}))`);
-  const meter = createCelMeter();
-  expect(refusal(() => evalCel(compiled(compare(14, 13)), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  const meter = frozenMeter();
+  expect(refusal(() => evalCel(compiled(compare(14, 13)), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
   expectRefusedAtTheLimit(meter);
-  expect(evalCel(compiled(compare(3, 3)), {})).toBe(true);
+  expect(evalCel(compiled(compare(3, 3)), {}, frozenMeter())).toBe(true);
 });
 
 test.for([2048, 8192])("duration() refuses a %i-digit string before its backtracking parse runs", (digits) => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const err = refusal(() => evalCel(compiled(doubled("s", "1", Math.log2(digits), "duration(s)")), {}, meter));
-  expect(err).toMatchObject({ code: "cel_cost_exceeded", message: "duration() parses at most 64 characters" });
+  expect(err).toMatchObject({ code: COST_EXCEEDED, message: "duration() parses at most 64 characters" });
   // Refused for its length while far inside the budget: the parse never ran.
   expect(meter.spent).toBeLessThan(meter.limit / 100);
-  expect(evalCel(compiled(`duration("${"0".repeat(62)}1s") == duration("1s") && duration("1h30m") == duration("90m")`), {})).toBe(true);
+  expect(evalCel(compiled(`duration("${"0".repeat(62)}1s") == duration("1s") && duration("1h30m") == duration("90m")`), {}, frozenMeter())).toBe(true);
 });
 
 test("a pattern of nested empty repeats is charged for the closure it walks at each position", () => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const source = doubled("s", "a", 11, 's.matches("(?:(?:){0,600}){0,600}x")');
-  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
   expectRefusedAtTheLimit(meter);
-  expect(evalCel(compiled('"aax".matches("(?:(?:){0,3}){0,3}x")'), {})).toBe(true);
+  expect(evalCel(compiled('"aax".matches("(?:(?:){0,3}){0,3}x")'), {}, frozenMeter())).toBe(true);
 });
 
 test("a bracket class's width is paid at its parse, not again at every position", () => {
   const spentWith = (classDoublings: number): number => {
-    const meter = createCelMeter();
+    const meter = frozenMeter();
     const source = doubled("c", "b", classDoublings, doubled("s", "a", 14, 's.matches("[" + c + "]*z")'));
     expect(evalCel(compiled(source), {}, meter)).toBe(false);
     return meter.spent;
@@ -163,7 +170,7 @@ test("a bracket class's width is paid at its parse, not again at every position"
 
 test("a comprehension's accumulator is charged once, so a map or filter over a long list is linear", () => {
   const spentOn = (doublings: number, step: string): number => {
-    const meter = createCelMeter();
+    const meter = frozenMeter();
     expect(evalCel(compiled(doubled("s", "a", doublings, `s.split("").${step}.size()`)), {}, meter)).toBe(2 ** doublings);
     return meter.spent;
   };
@@ -173,12 +180,12 @@ test("a comprehension's accumulator is charged once, so a map or filter over a l
 });
 
 test.for([13, 17])("a time-zone conversion in a loop over 2^%i elements is charged for the formatter each call builds", (doublings) => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const source = doubled("s", "a", doublings, 's.split("").all(x, timestamp(0).getHours("America/New_York") >= 0)');
-  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
   expectRefusedAtTheLimit(meter);
   // 1970-01-01T00:00Z is 19:00 the evening before in New York.
-  expect(evalCel(compiled(doubled("s", "a", 5, 's.split("").all(x, timestamp(0).getHours("America/New_York") == 19)')), {})).toBe(true);
+  expect(evalCel(compiled(doubled("s", "a", 5, 's.split("").all(x, timestamp(0).getHours("America/New_York") == 19)')), {}, frozenMeter())).toBe(true);
 });
 
 // An automation event as a predicate reads it: a reply's text under `event.message.content`.
@@ -193,13 +200,13 @@ test.for<readonly [count: number, length: number]>([
   [70, 40_000],
 ])("a %i-keyword contains over a %i-character reply answers, charged once per keyword for the reply alone", ([count, length]) => {
   const program = compiled(`[${keywords(count)}].exists(w, event.message.content.contains(w))`);
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   expect(evalCel(program, replyEvent("x".repeat(length)), meter)).toBe(false);
   expect(meter.spent).toBeLessThan(meter.limit / 2);
-  expect(evalCel(program, replyEvent(`${"x".repeat(length)} kw${String(count - 1)}`))).toBe(true);
+  expect(evalCel(program, replyEvent(`${"x".repeat(length)} kw${String(count - 1)}`), frozenMeter())).toBe(true);
   // The select chain costs no more than reading the reply from a variable: the event and the message it passes
   // through are not charged at each hop.
-  const once = createCelMeter();
+  const once = frozenMeter();
   evalCel(compiled(`cel.bind(t, event.message.content, [${keywords(count)}].exists(w, t.contains(w)))`), replyEvent("x".repeat(length)), once);
   expect(meter.spent).toBeLessThanOrEqual(once.spent);
 });
@@ -207,27 +214,27 @@ test.for<readonly [count: number, length: number]>([
 test("a backward search compares its whole needle at every position, so it is charged that before it runs", () => {
   const search = (subjectDoublings: number, needleDoublings: number): string =>
     doubled("s", "a", subjectDoublings, doubled("p", "a", needleDoublings, doubled("l", "x", 3, 'l.split("").all(c, s.lastIndexOf(p + "b") < 0)')));
-  const meter = createCelMeter();
-  expect(refusal(() => evalCel(compiled(search(15, 9)), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  const meter = frozenMeter();
+  expect(refusal(() => evalCel(compiled(search(15, 9)), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
   expect(meter.spent).toBeGreaterThan(meter.limit);
-  expect(evalCel(compiled(search(8, 2)), {})).toBe(true);
+  expect(evalCel(compiled(search(8, 2)), {}, frozenMeter())).toBe(true);
 });
 
 test("a lib error raised before the meter is spent does not mask the refusal that follows", () => {
   // `exists` holds the first step's conversion error; the refusal that later ends the loop is what the caller reads.
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const source = doubled("s", "a", 18, 's.split("").exists(x, int("x") > 0)');
-  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
   expect(meter.spent).toBeGreaterThan(meter.limit);
-  expect(refusal(() => evalCel(compiled(doubled("s", "a", 4, 's.split("").exists(x, int("x") > 0)')), {}))).toMatchObject({
-    code: "cel_eval_failed",
+  expect(refusal(() => evalCel(compiled(doubled("s", "a", 4, 's.split("").exists(x, int("x") > 0)')), {}, frozenMeter()))).toMatchObject({
+    code: EVAL_FAILED,
   });
 });
 
 test("an error that exists absorbs at every step is charged for building it, so a 131,072-step loop is refused", () => {
-  const meter = createCelMeter();
+  const meter = frozenMeter();
   const source = doubled("s", "aaaaaaaa", 14, 's.split("").exists(x, int("z") > 0)');
-  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
   // The refusal leaves the loop at once rather than being absorbed by every remaining step.
   expect(meter.spent - meter.limit).toBeLessThan(REFUSAL_OVERSHOOT);
 });
@@ -236,10 +243,10 @@ test.for(["s.size() > 0", "size(s) > 0", 's.lowerAscii() != ""', 's.upperAscii()
   "%s over a two-byte string is charged for its walk of the receiver",
   (step) => {
     const loop = (doublings: number): string => doubled("s", "Σ", 17, doubled("l", "x", doublings, `l.split("").all(c, ${step})`));
-    const meter = createCelMeter();
-    expect(refusal(() => evalCel(compiled(loop(7)), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+    const meter = frozenMeter();
+    expect(refusal(() => evalCel(compiled(loop(7)), {}, meter))).toMatchObject({ code: COST_EXCEEDED });
     expect(meter.spent - meter.limit).toBeLessThan(REFUSAL_OVERSHOOT * 16);
-    expect(evalCel(compiled(loop(3)), {})).toBe(true);
+    expect(evalCel(compiled(loop(3)), {}, frozenMeter())).toBe(true);
   },
 );
 
@@ -257,7 +264,7 @@ test("the deadline refuses an evaluation the cost limit would let finish", () =>
   // A clock that jumps 50 ms per read stands in for an operation the pricing undercharges.
   const slow = createCelMeter(steppingClock(50));
   const err = refusal(() => evalCel(compiled(source), {}, slow));
-  expect(err).toMatchObject({ code: "cel_cost_exceeded", message: expect.stringMatching(/time limit/) });
+  expect(err).toMatchObject({ code: COST_EXCEEDED, message: expect.stringMatching(/time limit/) });
   expect(slow.spent).toBeLessThan(slow.limit / 10);
   expect(evalCel(compiled(source), {}, createCelMeter(steppingClock(0)))).toBe(2 ** 14);
 });
@@ -265,7 +272,7 @@ test("the deadline refuses an evaluation the cost limit would let finish", () =>
 test("evaluations that share one meter share its deadline", () => {
   const shared = createCelMeter(steppingClock(100));
   expect(evalCel(compiled("1 + 1"), {}, shared)).toBe(2);
-  expect(refusal(() => evalCel(compiled("1 + 1"), {}, shared))).toMatchObject({ code: "cel_cost_exceeded", message: expect.stringMatching(/time limit/) });
+  expect(refusal(() => evalCel(compiled("1 + 1"), {}, shared))).toMatchObject({ code: COST_EXCEEDED, message: expect.stringMatching(/time limit/) });
   expect(shared.elapsedMs).toBeGreaterThan(shared.deadlineMs);
   expect(evalCel(compiled("1 + 1"), {}, createCelMeter(steppingClock(100)))).toBe(2);
 });
