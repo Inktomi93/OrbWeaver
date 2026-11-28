@@ -4,6 +4,8 @@ rem missing, clones the stable `release` branch into %USERPROFILE%\OrbWeaver (or
 rem Docker image when Docker Compose is present, else from source. `install.cmd --source` (or ORB_MODE=source) runs
 rem from source anyway. ORB_START=0 installs and stops before starting it.
 rem Standalone on purpose: it runs before the repository exists on this machine.
+rem A run that stops after the clone leaves a marker inside .git, so running install.cmd again finishes that install
+rem instead of refusing the folder.
 setlocal
 for /f %%e in ('echo prompt $E^| cmd') do set "ESC=%%e"
 set "E=%ESC%[38;2;236;145;69m" & set "C=%ESC%[38;2;240;232;220m" & set "D=%ESC%[2m" & set "R=%ESC%[38;2;232;98;92m"
@@ -22,7 +24,11 @@ echo.
 echo %D%  One dude built this, and it's an alpha. Your characters, chats and keys stay on this machine.%X%
 echo.
 
-if exist "%ORB_DIR%" (
+set "PENDING=.git\orb-install-pending"
+set "RESUME="
+if exist "%ORB_DIR%\%PENDING%" (
+  set "RESUME=1"
+) else if exist "%ORB_DIR%" (
   echo %R%x%X% %ORB_DIR% already exists. To update it, run update.cmd inside it.
   goto :failed
 )
@@ -44,17 +50,28 @@ set "MODE=docker"
 echo %D%  Docker Compose is here, so this runs the published image. Run install.cmd --source to run it from the checkout.%X%
 
 :choosepnpm
-if "%MODE%"=="docker" goto :clone
+rem `docker compose version` answers without the daemon; `docker info` needs Docker running and reachable.
+if "%MODE%"=="docker" (
+  docker info >nul 2>nul || (echo %R%x%X% Docker is installed, but it isn't running or this user can't reach it. Start Docker Desktop and run install.cmd again, or run install.cmd --source to run it from the checkout. & goto :failed)
+  goto :clone
+)
 where pnpm >nul 2>nul
 if errorlevel 1 call :wingetinstall pnpm.pnpm "pnpm" "%LOCALAPPDATA%\Microsoft\WinGet\Links"
 where pnpm >nul 2>nul || (echo %R%x%X% pnpm still isn't available. Open a new window and run install.cmd again. & goto :failed)
 
 :clone
+if defined RESUME (
+  cd /d "%ORB_DIR%"
+  echo %E%^>%X% Finishing the install an earlier run started in %ORB_DIR%
+  goto :cloned
+)
 echo %E%^>%X% Cloning the stable release into %ORB_DIR%
 rem The tip alone: an install needs no history, and update.cmd keeps the clone shallow.
 git clone --quiet --depth 1 --branch release "%REPO_URL%" "%ORB_DIR%" || goto :failed
 cd /d "%ORB_DIR%"
+type nul > "%PENDING%"
 echo %G%+%X% Cloned.
+:cloned
 if "%MODE%"=="docker" goto :docker
 
 rem The clone's scripts\launcher\ui.cmd holds the same install; this copy also runs over a release older than its :deps.
@@ -67,15 +84,20 @@ goto :installdone
 echo %E%^>%X% Installing dependencies and the build tools, as this release has no prebuilt client bundle
 call pnpm install --frozen-lockfile || goto :failed
 :installdone
+del /q "%PENDING%" 2>nul
 if "%ORB_START%"=="0" goto :installed
 echo %G%+%X% Installed. From now on: start.cmd runs it, update.cmd updates it.
 call start.cmd
 exit /b
 
 :docker
-if "%ORB_START%"=="0" goto :installed
+if "%ORB_START%"=="0" (
+  del /q "%PENDING%" 2>nul
+  goto :installed
+)
 echo %E%^>%X% Starting the container. The first pull takes a minute.
-docker compose up -d || goto :failed
+docker compose up -d || (echo %R%x%X% The container didn't start. Fix what Docker said above, then run install.cmd again; it picks up where it stopped. & goto :failed)
+del /q "%PENDING%" 2>nul
 echo %G%+%X% Orbweaver is running at http://localhost:8788
 echo %D%  Update later with update.cmd in %ORB_DIR%. docker\README.md covers logins, LAN and backups.%X%
 start "" http://localhost:8788

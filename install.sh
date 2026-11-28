@@ -6,10 +6,13 @@
 # ORB_START=0 installs and stops before starting it; pnpm must already be installed then, because the offer to
 # install it needs the terminal.
 # Under `curl | bash` stdin is this script, so questions read the terminal directly.
+# A run that stops after the clone leaves a marker inside .git, so running the installer again finishes that install
+# instead of refusing the folder.
 set -euo pipefail
 
 REPO_URL="https://github.com/Inktomi93/OrbWeaver.git"
 TARGET="${ORB_DIR:-OrbWeaver}"
+PENDING=.git/orb-install-pending
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
   E=$'\033[38;2;236;145;69m' C=$'\033[38;2;240;232;220m' D=$'\033[2m' R=$'\033[38;2;232;98;92m'
@@ -54,7 +57,12 @@ main() {
   printf '\n'
 
   command -v git > /dev/null 2>&1 || fail "git isn't installed. Install it (apt install git, dnf install git, brew install git...), then run this again."
-  [ -e "$TARGET" ] && fail "$TARGET already exists. To update it, run ./update.sh inside it. To install fresh, set ORB_DIR to another folder."
+  local resume=0
+  if [ -f "$TARGET/$PENDING" ]; then
+    resume=1
+  elif [ -e "$TARGET" ]; then
+    fail "$TARGET already exists. To update it, run ./update.sh inside it. To install fresh, set ORB_DIR to another folder."
+  fi
 
   # With Docker Compose present the published image runs, with nothing to build. --source (or ORB_MODE=source) runs
   # it from the checkout instead; ORB_MODE=docker insists on the image.
@@ -67,6 +75,10 @@ main() {
   if [ -z "$mode" ]; then
     mode="source"
     command -v docker > /dev/null 2>&1 && docker compose version > /dev/null 2>&1 && mode="docker"
+  fi
+  # `docker compose version` answers without the daemon; `docker info` needs it running and this user allowed to reach it.
+  if [ "$mode" = docker ] && ! docker info > /dev/null 2>&1; then
+    fail "Docker is installed, but it isn't running or this user can't reach it. Start Docker and run this again, or install with --source to run it from the checkout."
   fi
   # ORB_START=0 runs everything but the start, so a script or a CI job gets control back.
   local start="${ORB_START:-1}"
@@ -88,20 +100,28 @@ main() {
     ok "pnpm $(pnpm --version)"
   fi
 
-  step "Cloning the stable release into $TARGET"
-  # The tip alone: an install needs no history, and update.sh keeps the clone shallow.
-  git clone --quiet --depth 1 --branch release "$REPO_URL" "$TARGET"
-  cd "$TARGET"
-  ok "Cloned $(git describe --tags --match 'v[0-9]*' --always)"
+  if [ "$resume" = 1 ]; then
+    cd "$TARGET"
+    step "Finishing the install an earlier run started in $TARGET"
+  else
+    step "Cloning the stable release into $TARGET"
+    # The tip alone: an install needs no history, and update.sh keeps the clone shallow.
+    git clone --quiet --depth 1 --branch release "$REPO_URL" "$TARGET"
+    cd "$TARGET"
+    : > "$PENDING"
+    ok "Cloned $(git describe --tags --match 'v[0-9]*' --always)"
+  fi
 
   if [ "$mode" = docker ] && [ "$start" = 0 ]; then
+    rm -f "$PENDING"
     ok "Installed in $PWD. Start it with: docker compose up -d"
     return 0
   fi
   if [ "$mode" = docker ]; then
     note "Docker Compose is here, so this runs the published image. Install with --source to run it from the checkout."
     step "Starting the container (the first pull takes a minute)"
-    docker compose up -d
+    docker compose up -d || fail "The container didn't start. Fix what Docker said above, then run this installer again; it picks up where it stopped."
+    rm -f "$PENDING"
     ok "Orbweaver is running at http://localhost:8788"
     note "Update later with ./update.sh in $TARGET. docker/README.md covers logins, LAN and backups."
     return 0
@@ -116,6 +136,7 @@ main() {
     step "Installing dependencies and the build tools (this release has no prebuilt client bundle)"
     pnpm install --frozen-lockfile
   fi
+  rm -f "$PENDING"
   if [ "$start" = 0 ]; then
     ok "Installed in $PWD. Start it with ./start.sh, update it with ./update.sh."
     return 0
