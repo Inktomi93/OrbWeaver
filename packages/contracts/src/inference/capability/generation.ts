@@ -394,6 +394,7 @@ export const generationCapabilitySchema = z
             maxDepth: z.int().nonnegative().optional(),
             maxEnumValues: z.int().nonnegative().optional(),
             maxNameChars: z.int().nonnegative().optional(),
+            maxLongEnumChars: z.int().nonnegative().optional(),
           })
           .strip()
           .optional(),
