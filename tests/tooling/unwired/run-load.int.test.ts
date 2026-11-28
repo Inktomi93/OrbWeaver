@@ -21,7 +21,7 @@ function runtimeSpecifier(statement: ts.Statement): string | null {
     const bindings = clause?.namedBindings;
     const typeOnly =
       clause !== undefined &&
-      (clause.isTypeOnly ||
+      (clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
         (clause.name === undefined && bindings !== undefined && ts.isNamedImports(bindings) && bindings.elements.every((element) => element.isTypeOnly)));
     return typeOnly || !ts.isStringLiteral(statement.moduleSpecifier) ? null : statement.moduleSpecifier.text;
   }

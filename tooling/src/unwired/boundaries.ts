@@ -91,7 +91,7 @@ function conflictSet(config: ObjectLiteralExpression): Expression | undefined {
     if (isPropertyAssignment(property) && isIdentifier(property.name) && property.name.text === CONFLICT_SET) {
       return storedValue(property.initializer);
     }
-    if (isShorthandPropertyAssignment(property) && property.name.text === CONFLICT_SET) {
+    if (isShorthandPropertyAssignment(property) && isIdentifier(property.name) && property.name.text === CONFLICT_SET) {
       return property.name;
     }
   }
