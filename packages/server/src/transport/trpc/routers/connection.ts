@@ -10,6 +10,8 @@
 
 import { credentialHealthSchema } from "@orb/contracts/credentials";
 import {
+  adminProviderPatchSchema,
+  adminProviderViewSchema,
   bindingActorSchema,
   bindingViewSchema,
   capabilityTargetSchema,
@@ -27,6 +29,7 @@ import {
   modelListingSchema,
   promptCacheSettingsSchema,
   providerAvailabilitySchema,
+  providerDefSchema,
   providerGenerationIdSchema,
   providerIdSchema,
   resolvedConnectionViewSchema,
@@ -256,4 +259,24 @@ export const connectionRouter = t.router({
   providersAvailable: authedProcedure
     .output(strictTwin(z.array(providerAvailabilitySchema).readonly()))
     .query(({ ctx }) => ctx.services.connection.providersAvailable({ principal: ctx.auth })),
+
+  // ── admin provider rows: deployment-wide definitions every user's picker offers (the domain re-checks admin)
+  adminProviders: adminProcedure
+    .output(strictTwin(z.array(adminProviderViewSchema).readonly()))
+    .query(({ ctx }) => ctx.services.connection.listAdminProviders({ principal: ctx.auth })),
+
+  createAdminProvider: adminProcedure
+    .input(z.strictObject({ provider: strictTwin(providerDefSchema) }))
+    .output(strictTwin(adminProviderViewSchema))
+    .mutation(({ ctx, input }) => ctx.services.connection.createAdminProvider({ principal: ctx.auth, provider: input.provider })),
+
+  updateAdminProvider: adminProcedure
+    .input(z.strictObject({ providerId: providerIdSchema, patch: adminProviderPatchSchema }))
+    .output(strictTwin(adminProviderViewSchema))
+    .mutation(({ ctx, input }) => ctx.services.connection.updateAdminProvider({ principal: ctx.auth, providerId: input.providerId, patch: input.patch })),
+
+  removeAdminProvider: adminProcedure
+    .input(z.strictObject({ providerId: providerIdSchema }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.connection.removeAdminProvider({ principal: ctx.auth, providerId: input.providerId })),
 });

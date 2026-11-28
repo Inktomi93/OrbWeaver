@@ -36,6 +36,7 @@ const SERVED = [
   "connection.providersAvailable",
   "settings.getVersion",
   "settings.getAppSettingsWithOverrides",
+  "settings.listGlobalSettings",
   "share.signInMode",
   "share.status",
   "discovery.home",
@@ -61,6 +62,7 @@ const SERVED = [
   "workloads.listSchedules",
   "credentials.list",
   "admin.listUsers",
+  "connection.adminProviders",
   "automation.listOwnerRules",
   "notifications.markAllRead",
 ] as const;

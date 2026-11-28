@@ -33,6 +33,7 @@ test("the install's Character trust block holds the default step and the interne
       "settings.listGlobalSettings",
       "settings.updateAppSettings",
       "admin.listUsers",
+      "connection.adminProviders",
       "share.status",
       "share.signInMode",
     ]),

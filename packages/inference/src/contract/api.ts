@@ -108,7 +108,8 @@ export interface InferenceRuntime {
      *  `claude-sub` renders disabled with `runtime-missing`). A row on an unbuilt wire is LISTED, never hidden;
      *  a plugin row none of the principal's enabled installs contributes is absent (D147). */
     readonly available: (principal: Principal) => readonly ProviderAvailability[];
-    readonly register: ProviderRegistry["register"];
+    readonly createAdmin: ProviderRegistry["createAdmin"];
+    readonly updateAdmin: ProviderRegistry["updateAdmin"];
     readonly drop: ProviderRegistry["drop"];
     readonly registerPlugin: ProviderRegistry["registerPlugin"];
     readonly dropPlugin: ProviderRegistry["dropPlugin"];

@@ -1,5 +1,5 @@
 // The provider REGISTRY: the built-in rows ∪ the ProviderStore's runtime rows (plugin/admin), one schema.
-// A built-in id can never be shadowed — `register()` of a colliding id is a typed refusal (F8/F9, §5.9-1) —
+// A built-in id can never be shadowed — an admin row with a colliding id is a typed refusal (F8/F9, §5.9-1) —
 // so a runtime row can never inherit another id's sealed credentials by AAD. Rows persist in `provider_rows`;
 // a connection on a not-yet-activated plugin provider reads `no-connection` until activation, never a parse
 // error.
@@ -10,7 +10,7 @@
 import type { ProviderDef } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, isPluginProviderId, pluginNameOfProviderId, providerDefSchema } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
-import type { PluginId, UserId } from "@orb/kit/ids";
+import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
@@ -90,7 +90,21 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     }
     return parsed.data;
   };
-  const validatePluginRows = (rows: readonly unknown[], origin: Extract<ProviderOrigin, { readonly plugin: PluginId }>): readonly ProviderDef[] => {
+  const parseAdminRow = (raw: unknown): ProviderDef => {
+    const row = parseRow(raw);
+    if (builtins.has(row.id)) {
+      throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${row.id}" is built-in and cannot be shadowed` });
+    }
+    if (isPluginProviderId(row.id)) {
+      throw new ProviderError({
+        kind: "invalid",
+        retryable: false,
+        message: "an admin-added provider id is bare; the plugin: namespace is reserved for plugin manifests",
+      });
+    }
+    return row;
+  };
+  const validatePluginRows = (rows: readonly unknown[], origin: ProviderOrigin): readonly ProviderDef[] => {
     const parsed = rows.map(parseRow);
     const seen = new Set<string>();
     for (const row of parsed) {
@@ -104,7 +118,7 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     }
     return parsed;
   };
-  const registerPlugin = async (rows: readonly unknown[], origin: Extract<ProviderOrigin, { readonly plugin: PluginId }>): Promise<readonly ProviderDef[]> => {
+  const registerPlugin = async (rows: readonly unknown[], origin: ProviderOrigin): Promise<readonly ProviderDef[]> => {
     const parsed = validatePluginRows(rows, origin);
     const replaced = await store.replacePlugin(parsed, origin.plugin);
     if (!replaced.ok) {
@@ -139,24 +153,20 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     get: (id, viewer): ProviderDef | undefined => deploymentRowOf(id) ?? served.get(viewer)?.get(id),
     list: (viewer) => [...builtins.values(), ...runtime.values(), ...(served.get(viewer)?.values() ?? [])],
     deploymentRow: deploymentRowOf,
-    register: async (raw, origin): Promise<ProviderDef> => {
-      const row = parseRow(raw);
-      if (builtins.has(row.id)) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${row.id}" is built-in and cannot be shadowed` });
+    createAdmin: async (raw, admin): Promise<ProviderDef | null> => {
+      const row = parseAdminRow(raw);
+      if (!(await store.createAdmin(row, admin))) {
+        return null;
       }
-      if ("plugin" in origin) {
-        await registerPlugin([row], origin);
-      } else {
-        if (isPluginProviderId(row.id)) {
-          throw new ProviderError({
-            kind: "invalid",
-            retryable: false,
-            message: "an admin-added provider id is bare; the plugin: namespace is reserved for plugin manifests",
-          });
-        }
-        await store.putAdmin(row, origin.admin);
-        await publishInOrder(() => runtime.set(row.id, row));
+      await publishInOrder(() => runtime.set(row.id, row));
+      return row;
+    },
+    updateAdmin: async (raw): Promise<ProviderDef | null> => {
+      const row = parseAdminRow(raw);
+      if (!(await store.updateAdmin(row))) {
+        return null;
       }
+      await publishInOrder(() => runtime.set(row.id, row));
       return row;
     },
     drop: async (id): Promise<void> => {

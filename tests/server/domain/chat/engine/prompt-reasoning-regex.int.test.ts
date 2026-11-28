@@ -85,7 +85,7 @@ test("a prompt-pass script on REASONING leaves a signed thought byte-identical, 
     catalog: "url",
     metered: true,
   });
-  await seedAdminProvider(h.root, definition, { admin: h.owner.userId });
+  await seedAdminProvider(h.root, definition, h.owner.userId);
   const credential = await h.root.services.credentials.add({ principal: h.owner, provider: definition.id, key: "controlled-thinking-key" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,

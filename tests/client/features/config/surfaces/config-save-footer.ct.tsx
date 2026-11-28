@@ -30,6 +30,7 @@ const SERVED = [
   "settings.updateAppSettings",
   "settings.updateUserSettingsSection",
   "admin.listUsers",
+  "connection.adminProviders",
   "share.status",
   "share.signInMode",
 ] as const;

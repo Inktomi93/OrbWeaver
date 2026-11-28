@@ -3,6 +3,7 @@
 // process restart reconciles no cached row and instead awaits a new live process identity.
 
 import type { EffectiveAppConfig } from "@orb/contracts/settings";
+import type { InvalidateQueryFilters } from "@tanstack/react-query";
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { createEntityMutation } from "#data";
@@ -83,6 +84,33 @@ export const useRefreshCatalog = createEntityMutation<inferInput<Trpc["connectio
   options: (trpc) => trpc.connection.refreshCatalog.mutationOptions(),
   invalidates: (trpc) => [trpc.connection.catalogModels.queryFilter(), trpc.connection.resolveChatCapability.queryFilter()],
   errorToast: "Couldn't refresh the model catalog.",
+});
+
+// An admin provider row write changes what every user's picker offers, so each one invalidates the picker read too.
+const providerRowReads = (trpc: Trpc): readonly InvalidateQueryFilters[] => [
+  trpc.connection.adminProviders.queryFilter(),
+  trpc.connection.providersAvailable.queryFilter(),
+];
+
+/** Add an admin provider row. The dialog states its own refusal inline and passes `failureShownInline`. */
+export const useCreateAdminProvider = createEntityMutation<inferInput<Trpc["connection"]["createAdminProvider"]>, unknown>({
+  options: (trpc) => trpc.connection.createAdminProvider.mutationOptions(),
+  invalidates: providerRowReads,
+  errorToast: "Couldn't add the provider.",
+});
+
+/** Edit an admin provider row's editable fields. The dialog states its own refusal inline. */
+export const useUpdateAdminProvider = createEntityMutation<inferInput<Trpc["connection"]["updateAdminProvider"]>, unknown>({
+  options: (trpc) => trpc.connection.updateAdminProvider.mutationOptions(),
+  invalidates: providerRowReads,
+  errorToast: "Couldn't save the provider.",
+});
+
+/** Remove an admin provider row; connections on it stay and read "Provider unavailable". */
+export const useRemoveAdminProvider = createEntityMutation<inferInput<Trpc["connection"]["removeAdminProvider"]>, unknown>({
+  options: (trpc) => trpc.connection.removeAdminProvider.mutationOptions(),
+  invalidates: providerRowReads,
+  errorToast: "Couldn't remove the provider.",
 });
 
 /** The inline single-card embed (admin-only; drives the GPU embed engine). Reconciles nothing;

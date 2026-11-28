@@ -22,6 +22,7 @@ const PROCEDURES = [
   "character.update",
   "settings.getAppSettingsWithOverrides",
   "admin.listUsers",
+  "connection.adminProviders",
   "share.status",
   "share.signInMode",
 ] as const;

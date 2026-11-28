@@ -31,6 +31,7 @@ const SHELL_READS = [
   "regex.listScripts",
   "settings.getUserSettings",
   "admin.listUsers",
+  "connection.adminProviders",
   "share.signInMode",
   "share.status",
 ] as const;

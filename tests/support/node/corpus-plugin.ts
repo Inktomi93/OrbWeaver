@@ -157,7 +157,7 @@ export async function seedCorpusPlugins(root: ServerTestHarness, recipientId: Us
       ),
     );
   const repeated = await seedDistributedPluginRows(root, { caller, bundle: bytes });
-  const admin = await seedAdminProviderRows(root, CORPUS_ADMIN_PROVIDER, { admin: caller.userId });
+  const admin = await seedAdminProviderRows(root, CORPUS_ADMIN_PROVIDER, caller.userId);
   const refusedManifest = pluginManifestSchema.parse({ ...CORPUS_PLUGIN_MANIFEST, id: "corpus-refused", name: "Corpus refused activation" });
   const refusedInstall = await seedInstalledPluginRows(root, {
     caller,

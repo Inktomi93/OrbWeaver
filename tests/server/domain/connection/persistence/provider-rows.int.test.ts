@@ -8,14 +8,14 @@ import type { Task } from "@orb/contracts/inference";
 import { providerTasks, RETIRED_TASKS } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { pluginProviderClaims, providerRows, users } from "@orb/db";
+import { auditLogs, pluginProviderClaims, providerRows, users } from "@orb/db";
 import { ProviderError } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import { makeProviderRow, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, freshDb, makePluginBundle } from "@orb/testkit/node/composed";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 // Each enable starts the real sandbox child process, which outlasts the default test budget.
 const PLUGIN_LIFECYCLE_TIMEOUT_MS = 30_000;
@@ -63,21 +63,21 @@ async function installAcme(root: ServerTestHarness, owner: UserId, label: string
 const ACME_PLUGIN_ID = PLUGIN_PROVIDER;
 const servedLabel = (root: ServerTestHarness, viewer: UserId): string | undefined => root.app.runtime.providers.registry.get(ACME_PLUGIN_ID, viewer)?.label;
 
-test("an admin row is replaced in place, dropped once, and never takes a plugin id", async () => {
+test("an admin row is created once, replaced in place, dropped once, and never takes a plugin id", async () => {
   await using root = await newRoot();
   const registry = root.app.runtime.providers.registry;
-  const admin = { admin: root.ownerId };
   const acme = makeProviderRow("acme-endpoint", { label: "Acme" });
 
-  await registry.register(acme, admin);
-  await registry.register({ ...acme, label: "Acme v2" }, admin);
-  await registry.register({ ...acme, label: "Acme v2" }, admin);
+  expect(await registry.createAdmin(acme, root.ownerId)).toEqual(acme);
+  expect(await registry.createAdmin({ ...acme, label: "Squat" }, root.ownerId)).toBeNull();
+  expect(await registry.updateAdmin({ ...acme, label: "Acme v2" })).toMatchObject({ label: "Acme v2" });
+  expect(await registry.updateAdmin({ ...acme, label: "Acme v2" })).toMatchObject({ label: "Acme v2" });
   expect(registry.get(acme.id, root.ownerId)?.label).toBe("Acme v2");
   expect((await root.db.select().from(providerRows)).filter((row) => row.id === acme.id)).toHaveLength(1);
 
   // A plugin: id is reserved for manifests; the refusal writes nothing, and a bare id is the positive control.
   const rowsBefore = await root.db.select().from(providerRows);
-  await expect(registry.register(makeProviderRow(PLUGIN_PROVIDER, { label: "Squat" }), admin)).rejects.toBeInstanceOf(ProviderError);
+  await expect(registry.createAdmin(makeProviderRow(PLUGIN_PROVIDER, { label: "Squat" }), root.ownerId)).rejects.toBeInstanceOf(ProviderError);
   expect(await root.db.select().from(providerRows)).toEqual(rowsBefore);
 
   await registry.drop(acme.id);
@@ -168,6 +168,33 @@ test("a definition row outlives a deleted owner only while another owner's claim
   await root.db.delete(users).where(eq(users.id, second));
   await root.app.runtime.providers.registry.dropPlugin(secondPlugin);
   expect(await definitionRows()).toBe(0);
+});
+
+test("admin provider verbs leave the author on the row through an edit, and one audit row per write naming the acting admin", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  const delegate = await root.actor({ role: "admin" });
+  const [author, editor] = [await root.principalFor(delegate.id), await root.principalFor(root.ownerId)];
+  const acme = makeProviderRow("acme-audited", { label: "Acme" });
+  const stored = async (): Promise<readonly { readonly originUserId: UserId | null; readonly label: string }[]> =>
+    await root.db.select({ originUserId: providerRows.originUserId, label: providerRows.label }).from(providerRows).where(eq(providerRows.id, acme.id));
+  const audits = async (): Promise<readonly { readonly action: string; readonly actorUserId: UserId | null }[]> =>
+    await root.db
+      .select({ action: auditLogs.action, actorUserId: auditLogs.actorUserId })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.entityType, "provider"), eq(auditLogs.entityId, acme.id)))
+      .orderBy(auditLogs.id);
+
+  await root.services.connection.createAdminProvider({ principal: author, provider: acme });
+  await root.services.connection.updateAdminProvider({ principal: editor, providerId: acme.id, patch: { label: "Acme v2" } });
+  expect(await stored()).toEqual([{ originUserId: delegate.id, label: "Acme v2" }]);
+  await root.services.connection.removeAdminProvider({ principal: editor, providerId: acme.id });
+
+  expect(await stored()).toEqual([]);
+  expect(await audits()).toEqual([
+    { action: "provider.create", actorUserId: delegate.id },
+    { action: "provider.update", actorUserId: root.ownerId },
+    { action: "provider.remove", actorUserId: root.ownerId },
+  ]);
 });
 
 // A row stored before its wire stopped serving a task still names that task; the registry loads it without it.
