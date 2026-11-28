@@ -462,9 +462,10 @@ class Analyser {
     if (bucket === "kept-by-ruling") {
       return this.#why.get(key) ?? "reached from a ruled keep";
     }
+    const docs = this.#docLinksTo(key);
     const notes = [
       ...(bucket === "testkit-self-only" ? [`reached only from testkit self-tests: ${reached.selfTestsOf(key).join(", ")}`] : []),
-      ...(this.#docLinksTo(key) ?? []),
+      ...(docs === null ? [] : [docs]),
     ];
     return notes.length === 0 ? null : notes.join("; ");
   }
