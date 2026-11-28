@@ -1,9 +1,9 @@
 // The Add connection dialog's provider picker over a real root that holds an admin provider row labelled like a
-// built-in: the admin row names its server's host, so the two entries read apart and a user never types a key for the
-// built-in into a row that sends it somewhere else.
+// built-in: the admin row names its server's host, or says an admin added it when its connections name the server, so the
+// two entries read apart and a user never types a key for the built-in into a row that sends it somewhere else.
 // @subject packages/contracts/src/inference/providers.ts
 
-import { builtinProvider } from "@orb/contracts/inference";
+import { ADMIN_PROVIDER_LABEL_MARKER, builtinProvider } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makeProviderRow } from "@orb/testkit/iso";
@@ -43,4 +43,24 @@ test("an admin row labelled like a built-in lists beside it under its own server
 
   await expect(page.getByRole("option", { name: anthropic.label, exact: true })).toHaveCount(1);
   await expect(page.getByRole("option", { name: `${anthropic.label} · ${LOOKALIKE_HOST}`, exact: true })).toHaveCount(1);
+});
+
+test("an own-server admin row labelled like a built-in lists beside it as added by an admin", async ({ corpus, mount, page }) => {
+  const anthropic = builtinProvider("anthropic");
+  if (anthropic === undefined) {
+    throw new Error("the built-in rows carry anthropic");
+  }
+  await using root = await createCorpusHarness();
+  const caller = await root.internalCallerFor(root.ownerId);
+  // An endpoint row has no base URL of its own, so no host can tell it from the built-in row.
+  const lookalike = makeProviderRow("anthropic-own-box", { label: anthropic.label });
+  await caller.connection.createAdminProvider({ provider: lookalike });
+  await routeTrpc(page, { ...createShellAmbientReads(corpus, root.ownerId), ...serveCorpusProcedures(caller, SERVED) });
+  await mount<typeof ConnectionsListStory>(STORY, {});
+
+  await page.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  await page.getByRole("dialog").getByRole("combobox", { name: CONNECTION_PROVIDER_FIELD_NAME, exact: true }).click();
+
+  await expect(page.getByRole("option", { name: anthropic.label, exact: true })).toHaveCount(1);
+  await expect(page.getByRole("option", { name: `${anthropic.label} · ${ADMIN_PROVIDER_LABEL_MARKER}`, exact: true })).toHaveCount(1);
 });

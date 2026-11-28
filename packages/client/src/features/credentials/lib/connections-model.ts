@@ -10,6 +10,7 @@ import type { SelectItems, SelectOptionGroup } from "@orb/ui/select/items";
 // Direct, not through `#lib`: this module stays barrel-free because node-side CT specs import it.
 import { ROLE_ROWS_ORDERED } from "#src/lib/connection-roles.ts";
 import { VECTOR_ROLES } from "#src/lib/embedder-rebuild.ts";
+import { PROVIDER_AUTH_LABELS } from "#src/lib/provider-labels.ts";
 
 /** The user-facing Model-role labels a connection may serve. Non-routable tasks fold through their
  *  binding (`structured` → Utility model), so schema task names never leak into copy. */
@@ -19,12 +20,6 @@ export function connectionRoleLabels(tasks: readonly Task[]): readonly string[] 
 }
 
 /** The four picker groups, keyed on the provider row's `auth` (§5.3a) — the group label is the user's word. */
-const AUTH_GROUP_LABELS: Record<ProviderAuth, string> = {
-  apiKey: "Hosted (key)",
-  endpoint: "Your own server (URL)",
-  oauthToken: "Subscription",
-  none: "Built-in",
-};
 const AUTH_GROUP_ORDER: readonly ProviderAuth[] = ["apiKey", "endpoint", "oauthToken", "none"];
 
 /** `providers.available` → grouped Select items. An unavailable row (`runtime-missing` / `unavailable`)
@@ -39,7 +34,7 @@ export function providerPickerItems(available: readonly ProviderAvailability[]):
       continue;
     }
     groups.push({
-      label: AUTH_GROUP_LABELS[auth],
+      label: PROVIDER_AUTH_LABELS[auth],
       items: rows.map((row) => ({
         label: providerDisplayLabel(row.provider),
         value: row.provider.id,
@@ -59,20 +54,6 @@ function unavailableProviderCopy(row: ProviderAvailability): string {
 export function showsApiControl(provider: ProviderDef | undefined): boolean {
   return provider !== undefined && provider.apis.length > 1;
 }
-
-const CHAT_API_LABEL_PAIRS = [
-  ["chat-completions", "Chat Completions"],
-  ["responses", "Responses"],
-  ["agent-sdk", "Agent SDK (Claude subscription)"],
-  ["anthropic-messages", "Anthropic Messages"],
-  ["google-generative-ai", "Google Gemini"],
-] as const;
-
-/** The api-picker labels (the protocol axis), keyed on `CHAT_APIS` so a new member is a `tsc` error. */
-export const CHAT_API_LABELS: Record<ProviderDef["apis"][number], string> = Object.fromEntries(CHAT_API_LABEL_PAIRS) as Record<
-  ProviderDef["apis"][number],
-  string
->;
 
 /** The Model-role NAMES "Use this connection for everything it can serve" would write — the menu item's
  *  gloss, so the sweep's consequence is knowable BEFORE the click (there is no default to fall back to).

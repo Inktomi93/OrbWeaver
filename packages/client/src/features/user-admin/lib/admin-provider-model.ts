@@ -1,7 +1,7 @@
 // admin-provider-model — the provider dialog's pure vocabulary: the form shape, its seed from a stored row, the
-// draft it sends, the field-wise patch an edit sends, and the select items. The provider schema in
-// `@orb/contracts/inference` is the one validation authority; the form parses with it before sending, and the
-// server parses again. An edit sends only `AdminProviderPatch` fields, because the endpoint is fixed once created.
+// draft it sends, the field-wise patch an edit sends, the select items and each refusal in the admin's words. The
+// provider schema in `@orb/contracts/inference` is the one validation authority; the form parses with it before sending,
+// and the server parses again. An edit sends only `AdminProviderPatch` fields, because the endpoint is fixed once created.
 
 import type {
   AdminProviderPatch,
@@ -19,7 +19,15 @@ import { CATALOG_STRATEGIES, CONNECTION_OP_CODES, DIALECTS, PROVIDER_AUTHS, prov
 import type { RefusalReason } from "@orb/contracts/refusal";
 import type { SelectOption } from "@orb/ui/select";
 import type { SelectItems } from "@orb/ui/select/items";
-import { trpcErrorReason } from "#lib";
+import {
+  CHAT_API_LABELS,
+  PROVIDER_AUTH_LABELS,
+  PROVIDER_CATALOG_LABELS,
+  PROVIDER_DIALECT_LABELS,
+  PROVIDER_TASK_LABELS,
+  PROVIDER_WIRE_LABELS,
+  trpcErrorReason,
+} from "#lib";
 import { ADMIN_PROVIDER_REFUSAL_TEXT } from "./user-admin-names.ts";
 
 export interface AdminProviderFormValues {
@@ -80,6 +88,8 @@ export function providerTakesBaseUrl(wire: Wire, auth: ProviderAuth): boolean {
 function draftOf(values: AdminProviderFormValues): ProviderDefInput {
   const docsUrl = values.docsUrl.trim();
   const baseUrl = values.baseUrl.trim();
+  // A task picked under another wire stays in the form but is no longer shown, so it never reaches the row.
+  const serves = values.serves.filter((task) => WIRE_DEFS[values.wire].serves.includes(task));
   return {
     id: values.id.trim(),
     label: values.label.trim(),
@@ -88,22 +98,48 @@ function draftOf(values: AdminProviderFormValues): ProviderDefInput {
     auth: values.auth,
     ...(providerTakesBaseUrl(values.wire, values.auth) && baseUrl !== "" ? { baseUrl } : {}),
     apis: values.apis.filter((api) => WIRE_DEFS[values.wire].apis.includes(api)),
-    ...(values.serves.length === 0 ? {} : { serves: [...values.serves] }),
+    ...(serves.length === 0 ? {} : { serves }),
     catalog: values.catalog,
     metered: values.metered,
     ...(docsUrl === "" ? {} : { docsUrl }),
   };
 }
 
-/** The form parsed by the provider schema: the row to create, or one line per field the schema refuses. */
+const ADMIN_PROVIDER_FIELDS = ["id", "baseUrl", "docsUrl"] as const;
+
+/** The fields a refusal is said on: the ones a refusal can be about and the dialog can mark. */
+export type AdminProviderField = (typeof ADMIN_PROVIDER_FIELDS)[number];
+
+/** One refusal in the admin's words: on the field it is about, or `null` for a refusal that is about the whole row. */
+export interface AdminProviderProblem {
+  readonly field: AdminProviderField | null;
+  readonly text: string;
+}
+
+function problemOfIssue(path: readonly PropertyKey[], values: AdminProviderFormValues): AdminProviderProblem {
+  const field = path[0];
+  if (field === "id") {
+    return { field, text: ADMIN_PROVIDER_REFUSAL_TEXT.idFormat };
+  }
+  if (field === "baseUrl") {
+    return { field, text: values.baseUrl.trim() === "" ? ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlMissing : ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlInvalid };
+  }
+  if (field === "docsUrl") {
+    return { field, text: ADMIN_PROVIDER_REFUSAL_TEXT.docsUrlInvalid };
+  }
+  return { field: null, text: ADMIN_PROVIDER_REFUSAL_TEXT.invalid };
+}
+
+/** The form parsed by the provider schema: the row to create, or what the schema refused, said once per field. */
 export function adminProviderDraft(
   values: AdminProviderFormValues,
-): { readonly ok: true; readonly row: ProviderDef } | { readonly ok: false; readonly problems: readonly string[] } {
+): { readonly ok: true; readonly row: ProviderDef } | { readonly ok: false; readonly problems: readonly AdminProviderProblem[] } {
   const parsed = providerDefSchema.safeParse(draftOf(values));
   if (parsed.success) {
     return { ok: true, row: parsed.data };
   }
-  return { ok: false, problems: parsed.error.issues.map((issue) => (issue.path.length === 0 ? issue.message : `${issue.path.join(".")}: ${issue.message}`)) };
+  const problems = parsed.error.issues.map((issue) => problemOfIssue(issue.path, values));
+  return { ok: false, problems: problems.filter((problem, at) => problems.findIndex((other) => other.text === problem.text) === at) };
 }
 
 /** The edit's patch: each changed field, with `null` clearing an optional one. */
@@ -119,34 +155,34 @@ export function adminProviderPatch(row: ProviderDef, next: ProviderDef): AdminPr
   };
 }
 
-// The schema vocabulary is the label: the admin is configuring wire-level facts, and the row stores these words.
-const plain = (values: readonly string[]): SelectOption[] => values.map((value) => ({ value, label: value }));
+const labelled = <V extends string>(values: readonly V[], labels: Readonly<Record<V, string>>): SelectOption[] =>
+  values.map((value) => ({ value, label: labels[value] }));
 
-export const WIRE_ITEMS: SelectItems = plain(WIRES);
-export const DIALECT_ITEMS: SelectItems = plain(DIALECTS);
-export const AUTH_ITEMS: SelectItems = plain(PROVIDER_AUTHS);
-export const CATALOG_ITEMS: SelectItems = plain(CATALOG_STRATEGIES);
+export const WIRE_ITEMS: SelectItems = labelled(WIRES, PROVIDER_WIRE_LABELS);
+export const DIALECT_ITEMS: SelectItems = labelled(DIALECTS, PROVIDER_DIALECT_LABELS);
+export const AUTH_ITEMS: SelectItems = labelled(PROVIDER_AUTHS, PROVIDER_AUTH_LABELS);
+export const CATALOG_ITEMS: SelectItems = labelled(CATALOG_STRATEGIES, PROVIDER_CATALOG_LABELS);
 
 /** The chat APIs and tasks a wire can carry: a row narrows its wire and never widens it. */
 export function wireApiItems(wire: Wire): readonly SelectOption[] {
-  return plain(WIRE_DEFS[wire].apis);
+  return labelled(WIRE_DEFS[wire].apis, CHAT_API_LABELS);
 }
 export function wireTaskItems(wire: Wire): readonly SelectOption[] {
-  return plain(WIRE_DEFS[wire].serves);
+  return labelled(WIRE_DEFS[wire].serves, PROVIDER_TASK_LABELS);
 }
 
-const REFUSAL_COPY: Readonly<Partial<Record<RefusalReason, string>>> = {
-  [CONNECTION_OP_CODES.providerIdTaken]: ADMIN_PROVIDER_REFUSAL_TEXT.idTaken,
-  [CONNECTION_OP_CODES.providerIdInUse]: ADMIN_PROVIDER_REFUSAL_TEXT.idInUse,
-  [CONNECTION_OP_CODES.providerIdReserved]: ADMIN_PROVIDER_REFUSAL_TEXT.idReserved,
-  [CONNECTION_OP_CODES.providerNotAdminRow]: ADMIN_PROVIDER_REFUSAL_TEXT.gone,
-  [CONNECTION_OP_CODES.providerRowInvalid]: ADMIN_PROVIDER_REFUSAL_TEXT.invalid,
-  [CONNECTION_OP_CODES.baseUrlInvalid]: ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlInvalid,
-  [CONNECTION_OP_CODES.baseUrlRefused]: ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlRefused,
+const REFUSAL_PROBLEMS: Readonly<Partial<Record<RefusalReason, AdminProviderProblem>>> = {
+  [CONNECTION_OP_CODES.providerIdTaken]: { field: "id", text: ADMIN_PROVIDER_REFUSAL_TEXT.idTaken },
+  [CONNECTION_OP_CODES.providerIdInUse]: { field: "id", text: ADMIN_PROVIDER_REFUSAL_TEXT.idInUse },
+  [CONNECTION_OP_CODES.providerIdReserved]: { field: "id", text: ADMIN_PROVIDER_REFUSAL_TEXT.idReserved },
+  [CONNECTION_OP_CODES.providerNotAdminRow]: { field: null, text: ADMIN_PROVIDER_REFUSAL_TEXT.gone },
+  [CONNECTION_OP_CODES.providerRowInvalid]: { field: null, text: ADMIN_PROVIDER_REFUSAL_TEXT.invalid },
+  [CONNECTION_OP_CODES.baseUrlInvalid]: { field: "baseUrl", text: ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlInvalid },
+  [CONNECTION_OP_CODES.baseUrlRefused]: { field: "baseUrl", text: ADMIN_PROVIDER_REFUSAL_TEXT.baseUrlRefused },
 };
 
-/** What a refused provider write says in its dialog. */
-export function adminProviderRefusalText(error: unknown): string {
+/** What a refused provider write says, and on which field. */
+export function adminProviderRefusal(error: unknown): AdminProviderProblem {
   const reason = trpcErrorReason(error);
-  return (reason === null ? undefined : REFUSAL_COPY[reason]) ?? ADMIN_PROVIDER_REFUSAL_TEXT.other;
+  return (reason === null ? undefined : REFUSAL_PROBLEMS[reason]) ?? { field: null, text: ADMIN_PROVIDER_REFUSAL_TEXT.other };
 }
