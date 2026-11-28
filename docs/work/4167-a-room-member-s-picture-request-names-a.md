@@ -20,7 +20,7 @@ Members picture the room's cast; owner ruling: a host room switch, 'Let members 
 
 ## Done when
 
-The client picture flow sends a subject and the avatar choice; imagery resolves a member's room run-as through ctx.resolveRoomRunAs so the reuse, avatar and caption reads act as the host only for a seated subject, with the reuse lookup scoped to the chat; a chat column (migration on main), a host setter and the client toggle hold the switch; two-user int tests through the tRPC door and a CT cover seated, unseated, switch off and forged subject.
+The client picture flow sends a subject and the avatar choice; imagery resolves a member's room run-as through ctx.resolveRoomRunAs and resolveRunAs is deleted, so the reuse gate, the avatar gate and its byte read (now off p.caller), the caption (caption-avatar.ts) and extractQuiet's char name act as the host only for a seated subject; the reuse lookup (queries.ts) is scoped to imageryGenerations.chatId for a non-host caller; a chat column (migration on main), a host setter and the client toggle hold the switch; two-user int tests through the tRPC door and a CT cover seated, unseated, switch off and forged subject; a security-builder reviews resolveRoomRunAs as the one seat check.
 
 ## Evidence
 
