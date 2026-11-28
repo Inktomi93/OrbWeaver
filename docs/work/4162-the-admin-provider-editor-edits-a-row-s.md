@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 challenge: C
 area: connection
+lane: wt/agent-a6c6a4d16f054ff84
 plan: unwired-code
 ---
 

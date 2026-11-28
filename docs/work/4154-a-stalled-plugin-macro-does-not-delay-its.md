@@ -1,10 +1,11 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 challenge: A
 area: plugins
+lane: wt/agent-a91583c908be328c9
 plan: unwired-code
 ---
 
