@@ -321,13 +321,13 @@ function scrubberPast(body: string): HiddenSpanStreamScrubber {
 }
 
 /** The per-tick member projection of a text stream that bypasses the bus (the impersonation draft), one stream per
- *  call. Identity for the host, who reads model text verbatim. An unclosed tail is dropped at stream end. */
-export function createViewerTextScrub(viewer: ViewerRole): (text: string) => string {
+ *  call. Identity for the host, who reads model text verbatim. Such a stream has no committed view to replace it, so
+ *  its caller flushes at stream end: the held tail takes the commit strip's verdict, an unclosed hidden open dropped. */
+export function createViewerTextScrub(viewer: ViewerRole): HiddenSpanStreamScrubber {
   if (viewerReadsHidden(viewer)) {
-    return (text) => text;
+    return { push: (text) => text, flush: () => "" };
   }
-  const scrubber = createHiddenSpanStreamScrubber();
-  return (text) => scrubber.push(text);
+  return createHiddenSpanStreamScrubber();
 }
 
 /** Admit a turn to the stamper. SECURITY: a continue streams into a body that may end inside a hidden tag, and a clean

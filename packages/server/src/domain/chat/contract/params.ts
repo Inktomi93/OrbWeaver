@@ -175,8 +175,6 @@ export type ListMessagesParams = ChatScopedParams & { readonly limit?: number | 
     | { readonly beforeSeq?: never; readonly afterSeq: number }
   );
 
-export type ListParticipantsParams = ChatScopedParams;
-
 /** `resolveAuthorRenderPolicy` — the policy content stamped with `characterId` renders at in this room. */
 export interface ResolveAuthorRenderPolicyParams extends ChatScopedParams {
   readonly characterId: CharacterId;

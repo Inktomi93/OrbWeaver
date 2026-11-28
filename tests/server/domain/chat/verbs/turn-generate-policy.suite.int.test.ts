@@ -74,7 +74,7 @@ test.for([
     throw new Error("the generation matrix did not create its authored roster");
   }
   if (scene.muted) {
-    const seat = (await h.root.services.chat.listParticipants({ principal: h.owner, chatId: h.chatId })).find(({ characterId }) => characterId === bryn.id);
+    const seat = (await h.root.services.chat.getChat({ principal: h.owner, chatId: h.chatId })).participants.find(({ characterId }) => characterId === bryn.id);
     if (seat === undefined) {
       throw new Error("the actual roster has no Bryn seat");
     }

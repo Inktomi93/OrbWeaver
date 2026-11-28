@@ -204,7 +204,7 @@ const SCANS: Readonly<Record<ScanVerb, Scan>> = {
     "reports/unwired/fields.json",
     ({ root, deliberate, judged, log: report }) => fieldsGraph(root, { deliberate, judged }, report),
     (report) =>
-      ` sent=${Object.entries(report.sentBy)
+      ` stored=${String(report.unwired.filter(({ stored }) => stored.length > 0).length)} sent=${Object.entries(report.sentBy)
         .map(([destination, count]) => `${destination}:${String(count)}`)
         .join(",")}\n${literalLine(report.literalStage)}`,
   ),
@@ -715,7 +715,7 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
       return graph.analysis[bucket];
     }
     const rows = bucket === "member-validated" ? members.validated : members.unwired.filter((row) => row.bucket === bucket);
-    return rows.map(({ key, verdict, note }) => ({ label: `${key}\t${verdict}`, note }));
+    return rows.map(({ key, verdict, stored, note }) => ({ label: `${key}\t${verdict}${stored.length === 0 ? "" : `\tstored ${stored.join(",")}`}`, note }));
   };
   for (const bucket of BUCKETS) {
     for (const finding of shown(bucket)) {

@@ -26,7 +26,7 @@ test("real membership, roster and wire owners keep role data separate from globa
   const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
   const joined = await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
   expect(joined.participant.role).toBe("member");
-  const data = await root.services.chat.listParticipants({ principal: host, chatId });
+  const data = (await root.services.chat.getChat({ principal: host, chatId })).participants;
   for (const row of data) {
     expect(typeof row.role).toBe("object");
     expect(Object.isFrozen(row.role)).toBe(true);

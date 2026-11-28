@@ -148,7 +148,7 @@ test("host acceptance settles the frozen old funder before copying, then subsequ
   }
   expect(copied.id).not.toBe(h.characters[0]?.id);
   expect(owed[0]?.characterId).toBe(copied.id);
-  expect((await h.root.services.chat.listParticipants({ principal: nextHost, chatId: h.chatId })).filter((p) => p.leftSeq === null)).toEqual(
+  expect((await h.root.services.chat.getChat({ principal: nextHost, chatId: h.chatId })).participants.filter((p) => p.leftSeq === null)).toEqual(
     expect.arrayContaining([expect.objectContaining({ userId: nextHost.userId }), expect.objectContaining({ characterId: copied.id })]),
   );
   expect(
