@@ -7,8 +7,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { ItemState } from "../doc/index.ts";
 import { parseItem } from "../doc/index.ts";
-import type { WalkScope } from "./graph/options.ts";
-import { inScope } from "./graph/options.ts";
+import type { WalkScope } from "./files-scope.ts";
+import { inScope } from "./files-scope.ts";
 
 /** The judged list's own module, repository-relative. Its rows name rows of the tree that holds it, so a scan fails on a
  *  stale row only in a root that holds this module, as it does on a stale deliberate row. */

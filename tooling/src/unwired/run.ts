@@ -25,14 +25,16 @@ import type { ConsumerReport, DeliberateEntry, DeliberateMark, DeliberateRun } f
 import { DELIBERATE, deliberatePath, describesTree, excusedNothing, staleDeliberate } from "./deliberate.ts";
 import type { Verdict as SortVerdict } from "./field-sort.ts";
 import { VERDICTS as SORT_VERDICTS } from "./field-sort.ts";
+import type { WalkScope } from "./files-scope.ts";
+import { inScope, walkScope } from "./files-scope.ts";
 import type { Bucket, MemberBucket } from "./graph/analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
-import type { GraphOptions, ProfileKind, WalkScope } from "./graph/options.ts";
-import { ABLATIONS, FRESH_BUILD, inScope, PROFILES, profileKinds, traceOf, walkScope, whyTarget } from "./graph/options.ts";
+import type { GraphOptions, ProfileKind } from "./graph/options.ts";
+import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
 import { outsideTable } from "./graph/procedures.ts";
 import { compilerProfileLines, profileLines } from "./graph/profile.ts";
 import type { Query, QueryAnswer } from "./graph/query.ts";
