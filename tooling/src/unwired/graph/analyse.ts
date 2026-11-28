@@ -6,7 +6,8 @@
 //   product read, since it reaches the member through the global door. A test that imports the member's module reads it
 //   as a test does.
 // - Snap's reads count as product reads (state.ts holds the ruling), and so do the reads of a file a product root reaches
-//   outside the product's sources, such as a build script's import closure (D357: a script whose output ships).
+//   outside the product's sources, such as a build script's import closure (D357: a script whose output ships). A file
+//   under tests/ is never such a closure, however the product reaches it.
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
 // - A doc link keeps nothing alive; a `{@link}` to a name declared outside the file's scope is legal and listed as
 //   information (.claude/rules/comments.md cite grammar), and one declared nowhere is stale.
@@ -355,12 +356,13 @@ class Analyser {
   }
 
   // D357: a script whose output ships is the product's, so a file a product root reaches outside the product's sources,
-  // a build script's import closure, reads as the product does. A read is seen only where the build kept its role sites.
-  // A dev-bridge door read credits its member too (the module header holds the ruling).
+  // a build script's import closure, reads as the product does. A test or testkit file is never one: a product member's
+  // dispatch into a fake there reaches its module, yet its reads stay a test's. A read is seen only where the build kept
+  // its role sites. A dev-bridge door read credits its member too (the module header holds the ruling).
   #credits(live: ReadonlySet<GraphKey>): ReadonlyMap<DeclKey, ReadCredit> {
     const state = this.#state;
     const credits = new Map<DeclKey, ReadCredit>([...state.doorReads].map(([key, file]) => [key, { link: "door-read", file }]));
-    const files = new Set(this.#graph.files.filter((file) => !productReader(file) && live.has(moduleKey(file))));
+    const files = new Set(this.#graph.files.filter((file) => !(productReader(file) || testSource(file)) && live.has(moduleKey(file))));
     for (const [key, sites] of files.size === 0 ? [] : state.roleSites) {
       const site = sites.find(({ role, file }) => READS.has(role) && files.has(file));
       if (site !== undefined && !credits.has(key)) {
@@ -610,12 +612,20 @@ type Reached = Readonly<Record<"liveKept" | "liveTyped" | "productTyped" | "oper
 // test reaches through the kit, apart from one a test file names itself.
 const TESTKIT_HOMES = ["tests/support/", "playwright/"] as const;
 
-// Where the product first wrote a member, and what another world does to it.
+// Where the product first wrote a member, what another world does to it, and where it is first read there.
 function memberNote(role: MemberRoles | undefined): string | null {
   if (role === undefined) {
     return null;
   }
-  const outside = new Set([...role.other].flatMap((other) => (other === "write" ? [] : [OUTSIDE_NOTES[other]])));
+  const reader = role.outsideRead === null ? "" : `, first at ${role.outsideRead}`;
+  const outside = new Set(
+    [...role.other].flatMap((other) => {
+      if (other === "write") {
+        return [];
+      }
+      return [READS.has(other) ? `${OUTSIDE_NOTES[other]}${reader}` : OUTSIDE_NOTES[other]];
+    }),
+  );
   const notes = [...(role.write === null ? [] : [`written at ${role.write}`]), ...outside];
   return notes.length === 0 ? null : notes.join("; ");
 }
@@ -736,7 +746,9 @@ export function settleRoles(
   const { facts: state } = graph;
   const roles = new Map([...state.roles].map(([key, value]) => [key, { ...value }]));
   for (const [key, { link, file }] of credits) {
-    carry(roles, key, { product: ["read"], other: [], write: null }, (role, product) => onCarry({ to: key, role, product, link, from: null, file }));
+    carry(roles, key, { product: ["read"], other: [], write: null, outsideRead: null }, (role, product) =>
+      onCarry({ to: key, role, product, link, from: null, file }),
+    );
   }
   const links = roleLinks(state);
   const queue = [...roles.keys()];
@@ -746,9 +758,9 @@ export function settleRoles(
       continue;
     }
     const carried = {
-      read: { product: carriedReads(current.product), other: carriedReads(current.other), write: current.write },
-      plainRead: { product: onlyReads(current.product), other: onlyReads(current.other), write: current.write },
-      written: { product: carriedWrites(current.product), other: carriedWrites(current.other), write: current.write },
+      read: { product: carriedReads(current.product), other: carriedReads(current.other), write: current.write, outsideRead: current.outsideRead },
+      plainRead: { product: onlyReads(current.product), other: onlyReads(current.other), write: current.write, outsideRead: current.outsideRead },
+      written: { product: carriedWrites(current.product), other: carriedWrites(current.other), write: current.write, outsideRead: current.outsideRead },
     } as const;
     for (const [kind, map] of [
       ["read", links.readTo],
@@ -838,10 +850,10 @@ const carriedWrites = (side: ReadonlySet<Role>): readonly Role[] => (side.has("w
 function carry(
   roles: Map<DeclKey, MemberRoles>,
   key: DeclKey,
-  add: { readonly product: readonly Role[]; readonly other: readonly Role[]; readonly write: string | null },
+  add: { readonly product: readonly Role[]; readonly other: readonly Role[]; readonly write: string | null; readonly outsideRead: string | null },
   added: (role: Role, product: boolean) => void,
 ): boolean {
-  const target = roles.get(key) ?? { product: NO_ROLES, other: NO_ROLES, write: null };
+  const target = roles.get(key) ?? { product: NO_ROLES, other: NO_ROLES, write: null, outsideRead: null };
   const { product, other } = target;
   for (const role of add.product.filter((next) => !product.has(next))) {
     added(role, true);
@@ -852,6 +864,7 @@ function carry(
   target.product = withRoles(product, add.product);
   target.other = withRoles(other, add.other);
   target.write ??= add.product.length > 0 ? add.write : null;
+  target.outsideRead ??= add.other.some((role) => READS.has(role)) ? add.outsideRead : null;
   roles.set(key, target);
   return target.product !== product || target.other !== other;
 }

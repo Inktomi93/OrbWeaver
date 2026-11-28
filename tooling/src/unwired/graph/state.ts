@@ -29,11 +29,13 @@ import type { DeclInfo, GraphKey, LocalBinding } from "./sites.ts";
 import { MEMBER_KINDS } from "./sites.ts";
 import { siteLine, WhyTracker } from "./why.ts";
 
-/** What the code does to one member: the product's roles, every other world's, and the product's first write. */
+/** What the code does to one member: the product's roles, every other world's, the product's first write and the first
+ *  read outside the product, each `file:line`. */
 export interface MemberRoles {
   product: RoleSet;
   other: RoleSet;
   write: string | null;
+  outsideRead: string | null;
 }
 
 const LITERAL_KEY_KINDS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.PropertyAssignment, SyntaxKind.ShorthandPropertyAssignment]);
@@ -444,20 +446,28 @@ export class GraphState implements GraphFacts {
       sites.push(site);
       this.roleSites.set(key, sites);
     }
-    const roles = this.roles.get(key) ?? { product: NO_ROLES, other: NO_ROLES, write: null };
     if (role === "write" && this.product(file)) {
       this.#noteBuild(key, file, at);
     }
+    this.roles.set(key, this.#tally(this.roles.get(key) ?? { product: NO_ROLES, other: NO_ROLES, write: null, outsideRead: null }, site));
+  }
+
+  // A role on the product's side or the other world's, keeping the product's first write and the first outside read.
+  #tally(roles: MemberRoles, { role, file, at }: RoleSite): MemberRoles {
+    const line = (): string => `${file}:${String(siteLine(this.world, file, at))}`;
     // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does.
     if (this.product(file) || (READS.has(role) && (productReader(file) || file.startsWith(INSTRUMENT_SOURCE)))) {
       roles.product = withRoles(roles.product, [role]);
       if (role === "write" && roles.write === null) {
-        roles.write = `${file}:${String(siteLine(this.world, file, at))}`;
+        roles.write = line();
       }
     } else {
       roles.other = withRoles(roles.other, [role]);
+      if (READS.has(role) && roles.outsideRead === null) {
+        roles.outsideRead = line();
+      }
     }
-    this.roles.set(key, roles);
+    return roles;
   }
 
   roleAll(keys: Iterable<DeclKey>, role: Role, file: string, at: number): void {

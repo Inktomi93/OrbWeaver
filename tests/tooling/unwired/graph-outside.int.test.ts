@@ -2,6 +2,7 @@
 // a unit nothing reaches whose initializer runs a call is an unused effect, apart from a dead one. Snap drives the real
 // app, so what it reaches is product-used (D357).
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/graph/analyse.ts";
 import type { Bucket, GraphScan } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, LIB, labelsIn, plantedKnip } from "./_planted.ts";
 
@@ -80,6 +81,41 @@ test("a member only the testkit reads is untouched; a test's read is no product 
     [KIT]: 'import { sweep } from "../../packages/a/src/report.ts";\nexport const seen = sweep().failed;',
   });
   expect(labelsIn(scan, "member-untouched", REPORT)).toEqual(["Report.failed"]);
+});
+
+// A testkit fake that fills a product interface is reached by the product's dispatch, but its file is no script whose
+// output ships (D357): a read there stays a test's read. `Hit.blockKeys`, written by the product and read only beside
+// the fake, is write-only and its row names that reader; `Hit.text`, which the product reads, is the control.
+const HIT = `${GRAPH_SOURCE}/hit.ts`;
+
+test("a member the product writes and only a testkit file beside a product fake reads is write-only, its reader named", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
+    "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
+    "knip.ts": KNIP,
+    [MAIN]: 'import { hit, use } from "./hit.ts";\nconsole.log(hit().text, use);',
+    [HIT]: [
+      "export interface Port { read(): number }",
+      "export interface Hit { readonly blockKeys: readonly number[]; readonly text: string }",
+      'export const hit = (): Hit => ({ blockKeys: [1], text: "t" });',
+      "export const use = (port: Port): number => port.read();",
+    ].join("\n"),
+    [KIT]: [
+      'import { hit, type Port } from "../../packages/a/src/hit.ts";',
+      "export const fake: Port = {",
+      "  read() {",
+      "    return 1;",
+      "  },",
+      "};",
+      "export const keys = hit().blockKeys;",
+    ].join("\n"),
+  });
+  const rows = scan.analysis["member-write-only"]
+    .filter(({ label }) => label.startsWith(`${HIT}:`))
+    .map(({ label, note }) => [label.slice(HIT.length + 1), note]);
+  expect(rows).toEqual([["Hit.blockKeys", expect.stringContaining(`${OUTSIDE_NOTES.read}, first at ${KIT}:7`)]]);
 });
 
 // A leading underscore pins a top-level binding unread on purpose (noUnusedLocals' convention), so what it reaches is
