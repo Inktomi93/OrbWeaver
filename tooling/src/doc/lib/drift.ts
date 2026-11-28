@@ -1,8 +1,8 @@
-// The orchestrator's drift nag as a pure rule over resolved git facts (`ops/tree.ts` gathers them). Seven
+// The orchestrator's drift nag as a pure rule over resolved git facts (`ops/tree.ts` gathers them). Eight
 // checks, each line carrying the exact fixing command; an empty result means the item and plan state and
 // the tree agree. The orchestrator runs `pnpm doc drift`; no hook runs it.
 import type { Blocker, DriftFacts, PlanState, WorkItem } from "../contract/types.ts";
-import { itemEditCommand, parseBlocker } from "./items.ts";
+import { challengeRankCommand, isUnranked, itemEditCommand, parseBlocker } from "./items.ts";
 
 /** A lane is its EXACT branch name: live when a worktree is on that branch
  *  or the branch is not yet merged. A substring match would read any branch that contains the name as a live lane. */
@@ -86,6 +86,12 @@ function templateText(facts: DriftFacts): readonly string[] {
   );
 }
 
+/** A live item with no challenge rank cannot go to a lane. The docs check refuses one only once
+ *  `UNRANKED_ITEMS_FAIL_CHECK` (`lib/rules.ts`) is on, so until then this line is the report. */
+function unranked(facts: DriftFacts): readonly string[] {
+  return facts.items.filter(isUnranked).map((item) => `${String(item.id)} has no challenge rank — ${challengeRankCommand(item.id)}`);
+}
+
 /** Every drift line, in check order. Empty = consistent. */
 export function driftLines(facts: DriftFacts): readonly string[] {
   return [
@@ -96,6 +102,7 @@ export function driftLines(facts: DriftFacts): readonly string[] {
     ...finishedPlans(facts),
     ...wokenPlans(facts),
     ...templateText(facts),
+    ...unranked(facts),
   ];
 }
 

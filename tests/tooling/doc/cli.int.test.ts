@@ -44,6 +44,15 @@ test("<verb> --help and -h exit 0 through the real binary, even on a verb that t
   await expect(await runCli("doc", ["overview", "-h"])).toExitWith(0);
 });
 
+test("search --json prints the real tree's items as one JSON array the filter keeps", async ({ runCli }) => {
+  const res = await runCli("doc", ["search", "--status", "open", "--json"]);
+  await expect(res).toExitWith(0);
+  const items: unknown = JSON.parse(res.stdout);
+  expect(Array.isArray(items) && items.length > 0, "the worktree carries at least one open item").toBe(true);
+  expect(items).toEqual(expect.arrayContaining([expect.objectContaining({ state: "open", path: expect.stringMatching(/^docs\/work\/\d{4}-/u) })]));
+  expect(items).not.toEqual(expect.arrayContaining([expect.objectContaining({ state: "doing" })]));
+});
+
 test("the read verbs exit 0 on the real tree, and help is 0", async ({ runCli }) => {
   await expect(await runCli("doc", ["help"])).toExitWith(0);
   const overview = await runCli("doc", ["overview"]);

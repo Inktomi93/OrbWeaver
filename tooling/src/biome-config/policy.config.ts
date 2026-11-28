@@ -902,7 +902,7 @@ export const BIOME_POLICY = {
       },
     },
     {
-      includes: ["tests/**"],
+      includes: ["tests/**", ".claude/marketplace/plugins/*/tests/**"],
       linter: {
         rules: {
           style: {

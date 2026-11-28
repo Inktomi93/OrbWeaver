@@ -39,6 +39,16 @@ export function isChallengeRank(value: string | undefined): value is ChallengeRa
 /** The scale and its rubric, as every `challenge` refusal states them. */
 export const CHALLENGE_SCALE = `${CHALLENGE_RANKS.join("|")} (${CHALLENGE_RUBRIC})`;
 
+/** The next step for an item with no rank, as every missing-rank refusal and drift line states it. */
+export function challengeRankCommand(id: number): string {
+  return `rate it by ${CHALLENGE_RUBRIC}, then pnpm doc set ${String(id)} --challenge <rank>`;
+}
+
+/** A live item (open, doing or blocked) that carries no challenge rank. A done item is about to be deleted. */
+export function isUnranked(item: WorkItem): boolean {
+  return item.state !== "done" && item.challenge === null;
+}
+
 export function isItemPath(path: string): boolean {
   return path.startsWith(DOC_TOOL_TREES.work) && parseNumberedName(basenameOf(path)) !== null;
 }
@@ -135,10 +145,13 @@ function stateProblem(item: WorkItem, known: ReadonlySet<number>): string | null
 }
 
 /** Every way an item's FINAL shape is wrong: a state without its companion, a companion in a wrong
- *  grammar, or an `on <id>` blocker naming no item. `known` is every item id on the tree. */
-export function itemShapeProblems(item: WorkItem, known: ReadonlySet<number>): readonly string[] {
+ *  grammar, or an `on <id>` blocker naming no item. `known` is every item id on the tree. A live item with
+ *  no challenge rank is a problem only when `refuseUnranked` is on (`UNRANKED_ITEMS_FAIL_CHECK`); until then
+ *  `drift` reports it. */
+export function itemShapeProblems(item: WorkItem, known: ReadonlySet<number>, refuseUnranked: boolean): readonly string[] {
   const state = stateProblem(item, known);
-  return [...fieldGrammarProblems(item), ...(state === null ? [] : [state])].map((what) => `${item.path}: ${what}`);
+  const unranked = refuseUnranked && isUnranked(item) ? [`has no challenge rank — ${challengeRankCommand(item.id)}`] : [];
+  return [...fieldGrammarProblems(item), ...(state === null ? [] : [state]), ...unranked].map((what) => `${item.path}: ${what}`);
 }
 
 /** The item file with a transition applied as a whole-block rewrite. A state change clears the companions
@@ -181,7 +194,8 @@ const requiredText = z.string();
 
 /** One entry of an `item --from` file: the `item` flags, spelled without their dashes. Strict, so a
  *  misspelled key is a refusal instead of a silently dropped section. The authored sections are required
- *  keys; `newItems` refuses a blank or prompt value. */
+ *  keys; `newItems` refuses a blank or prompt value. `challenge` parses as optional so `newItems` can refuse
+ *  a missing rank by entry title, naming the rubric. */
 const BATCH_ENTRY = z.strictObject({
   title: z.string().trim().min(1),
   kind: z.enum(ITEM_KINDS),
