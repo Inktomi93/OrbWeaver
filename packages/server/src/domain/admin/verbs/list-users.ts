@@ -11,7 +11,7 @@ export function createListUsers(ctx: AdminContext): AdminService["listUsers"] {
   // synchronous throw — a caller doing `.catch()` without `await` is still safe.
   return async (params: ListUsersParams) => {
     requireAdmin(params.principal);
-    // `params.kind` filters by principal kind (absent = all).
+    // `params.kind` filters by principal kind (absent = all — D60).
     return await listUsers(ctx.db, params.kind);
   };
 }
