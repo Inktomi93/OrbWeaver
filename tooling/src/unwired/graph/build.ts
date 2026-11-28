@@ -40,6 +40,7 @@ import { SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads } from "../boundaries.ts";
 import { tableCalls } from "../drizzle-rows.ts";
+import { inScope } from "../files-scope.ts";
 import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
 import { constituents, hasFlag, isPropertyName, NativeWorld, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
@@ -57,7 +58,6 @@ import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, Z
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
-import { inScope } from "./options.ts";
 import { addAll, allOf, answer, keyText } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
@@ -306,7 +306,7 @@ class Builder {
       this.#doors.settle(this.#flows);
       state.unpairedReceivers.push(...this.#doors.unpaired);
       this.#settleClasses();
-      this.#keys.finish(this.#flows);
+      this.#keys.finish();
       this.#settleTwins();
       this.#links.settle();
       this.#flows.settle();

@@ -538,8 +538,7 @@ class Analyser {
         defaulted: info.optional && !state.parameterHomes.has(info.holder) && written.has(info.holder) && !merged.has(key),
         reachedOtherwise: info.kind === SyntaxKind.EnumMember || (dispatched.has(key) && !stored.has(key)) || fills.has(key),
       };
-      // a member the runtime calls by its well-known name is read, even on a value the product only sends
-      const bucket = state.unseenCalls.has(key) ? null : memberBucket(shape, role);
+      const bucket = usedOutside(state, key, role) ? null : memberBucket(shape, role);
       if (bucket !== null && cite !== null) {
         this.#publishedRows.push({ label: this.#memberLabel(info), key, note: cite });
       } else if (bucket !== null) {
@@ -800,6 +799,11 @@ function writtenHomes(state: GraphFacts, roles: ReadonlyMap<DeclKey, MemberRoles
   }
   return out;
 }
+
+// Whether code we do not see completes a member's use: the runtime calls it by its well-known name, even on a value
+// the product only sends, or the platform supplies the stand-in it belongs to and the product touches it.
+const usedOutside = (state: GraphFacts, key: DeclKey, role: MemberRoles | undefined): boolean =>
+  state.unseenCalls.has(key) || (state.hostSupplied.has(key) && (role?.product.size ?? 0) > 0);
 
 // The member bucket a member's product roles put it in, or null when the product uses it. A key use (an arm selector's
 // pattern, a member `Pick` names) touches a member without reading its data. A member read and never written reports

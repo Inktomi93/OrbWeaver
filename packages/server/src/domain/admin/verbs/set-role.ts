@@ -70,7 +70,6 @@ export function createSetRole(ctx: AdminContext): AdminService["setRole"] {
     // one idempotent refetch, whereas skipping it on a "no change" guard would strand a client whose cached
     // read is stale for some OTHER reason.
     ctx.emitUserEvent(userId, { type: "identityChanged" });
-    // `ownerHandle` is unchanged by a role write — carry it from the pre-loaded view (no re-read).
-    return toAdminUserData({ ...row, ownerHandle: target.ownerHandle });
+    return toAdminUserData(row);
   };
 }
