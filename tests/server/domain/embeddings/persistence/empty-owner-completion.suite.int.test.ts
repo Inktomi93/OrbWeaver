@@ -22,6 +22,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   freshHeldDb,
+  seedChatInvite,
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
@@ -193,8 +194,8 @@ for (const change of ["start", "handoff", "binding-target", "user-config", "app-
     const owner = await enableOwner(root);
     const foreign = await root.principalFor((await root.actor()).id);
     const room = await root.services.chat.startChat({ principal: foreign, characterIds: [], opening: "none" });
-    const invitation = await root.services.chat.createInvite({ principal: foreign, chatId: room.chat.id, input: { invitedHandle: owner.principal.handle } });
-    await root.services.chat.acceptInvite({ principal: owner.principal, inviteId: invitation.invite.id });
+    const invitation = await seedChatInvite(root, { principal: foreign, chatId: room.chat.id, input: { invitedHandle: owner.principal.handle } });
+    await root.services.chat.acceptInvite({ principal: owner.principal, inviteId: invitation.inviteId });
     await root.services.chat.nominateHostHandoff({ principal: foreign, chatId: room.chat.id, userId: owner.principal.userId });
     const beforeCalls = [...physical.requests];
     const gate = held.hold(/^insert into "embed_space_state"/u);

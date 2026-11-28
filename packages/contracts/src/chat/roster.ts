@@ -872,13 +872,12 @@ export const inviteViewSchema = z.strictObject({
 });
 export type InviteView = z.infer<typeof inviteViewSchema>;
 
-/** `createInvite` — the persisted invite plus the raw token, returned exactly once for the `/join/:token`
- *  link. The token is stored hashed and never appears in an {@link InviteView}. STRICT at both levels and the
+/** `createInvite` — the raw token, returned exactly once for the `/join/:token` link. The token is stored hashed
+ *  and never appears in an {@link InviteView}; the new row reaches the client through `listInvites`. STRICT and the
  *  procedure's output parser: `token` is the one secret this result may carry, and any sibling key fails the
  *  call. `token` carries the same floor the redeem/preview inputs demand, so the link it builds is one those
  *  inputs accept. */
 export const createInviteResultSchema = z.strictObject({
-  invite: inviteViewSchema,
   token: z.string().min(INVITE_TOKEN_MIN),
 });
 export type CreateInviteResult = z.infer<typeof createInviteResultSchema>;

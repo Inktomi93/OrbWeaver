@@ -110,37 +110,6 @@ export const USER_BUS_EVENT_TYPES = {
   workloadsChanged: true,
 } satisfies Record<UserBusEvent["type"], true>;
 
-/**
- * The COARSE (chat-less) form of every member — what a bulk run's TERMINAL fan publishes when the per-item
- * emits have been coalesced (`withQuietBulkFanout`). A bulk gesture touched too many chats for any one
- * id to be an honest hint.
- *
- * It lives HERE, beside the union and the belt: "the id-less form of member X" is
- * a fact about the union, not about whichever consumer needs it.
- *
- * `satisfies Record<…>` is the belt: a new member fails `tsc` HERE until it declares its coarse form.
- */
-export const COARSE_USER_BUS_EVENT = {
-  charactersChanged: { type: "charactersChanged" },
-  personasChanged: { type: "personasChanged" },
-  presetsChanged: { type: "presetsChanged" },
-  worldInfoChanged: { type: "worldInfoChanged" },
-  regexChanged: { type: "regexChanged" },
-  tagsChanged: { type: "tagsChanged" },
-  themesChanged: { type: "themesChanged" },
-  settingsChanged: { type: "settingsChanged" },
-  credentialsChanged: { type: "credentialsChanged" },
-  chatsChanged: { type: "chatsChanged" },
-  rosterPresetsChanged: { type: "rosterPresetsChanged" },
-  refineryChanged: { type: "refineryChanged" },
-  databankChanged: { type: "databankChanged" },
-  corpusRecomputed: { type: "corpusRecomputed" },
-  identityChanged: { type: "identityChanged" },
-  pluginSurfaceStateChanged: { type: "pluginSurfaceStateChanged" },
-  connectionsChanged: { type: "connectionsChanged" },
-  workloadsChanged: { type: "workloadsChanged" },
-} satisfies Record<UserBusEvent["type"], UserBusEvent>;
-
 /** The INJECTED emit op every mutating domain verb closes over (the house cross-feature-op pattern — the verb
  *  declares this TYPE in its `contract/`, the entry root wires the runtime to transport's `publishUserEvent`).
  *  Fire-and-forget (`void`) — LIVE-ONLY, so a dead live path costs at most a stale read the next reconnect

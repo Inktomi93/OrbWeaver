@@ -19,6 +19,7 @@ import {
   createCorpusProviderExecution,
   freshHeldDb,
   makePluginBundle,
+  seedChatInvite,
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 import { capturePluginRows } from "@orb/testkit/node/rows";
@@ -63,8 +64,8 @@ test("a guest that leaves a disabled installer's refusal uncaught is never struc
   const { root, owner, chatId } = h;
   const member = await root.principalFor((await root.actor()).id);
   await seedCorpusConnections(root, member);
-  const invitation = await root.services.chat.createInvite({ principal: owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const manifest = pluginManifestSchema.parse({
     id: "lamp-noter",
     name: "Lamp noter",

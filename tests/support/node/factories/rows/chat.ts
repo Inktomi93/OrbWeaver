@@ -210,8 +210,10 @@ export async function seedChatRows(root: ServerProducerRoot, params: Parameters<
 export async function seedChatInviteRows(root: ServerProducerRoot, params: Parameters<ChatService["createInvite"]>[0]): Promise<ChatInviteRow> {
   const db = root.db;
   const createInvite = root.services.chat.createInvite;
-  const result = await createInvite(params);
-  const row = await db.select().from(chatInvites).where(eq(chatInvites.id, result.invite.id)).get();
+  const known = new Set((await db.select({ id: chatInvites.id }).from(chatInvites).where(eq(chatInvites.chatId, params.chatId))).map(({ id }) => id));
+  await createInvite(params);
+  const made = (await db.select().from(chatInvites).where(eq(chatInvites.chatId, params.chatId))).filter(({ id }) => !known.has(id));
+  const row = made.length === 1 ? made[0] : undefined;
   if (row === undefined) {
     throw new Error("production invite mint left no canonical chat-invite row");
   }

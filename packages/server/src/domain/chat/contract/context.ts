@@ -725,7 +725,6 @@ export interface ChatContext extends EngineContext, ChatAccountingContext, ChatC
   readonly loadUserHandles: LoadUserHandlesOp;
   readonly resolveAssetHash: ResolveAssetHashOp;
   readonly filterOwnedAssetIds: FilterOwnedAssetIdsOp;
-  readonly filterOwnedImageAssetIds: FilterOwnedAssetIdsOp;
   /** Materialize a user-pasted external background URL into an owned CAS asset — the
    *  `setChatBackground` verb runs it for a `kind:"external"` source so a persisted carried background is
    *  always same-origin-paintable (an external URL is CSP-blocked). Compose-built from infra + assets.store. */

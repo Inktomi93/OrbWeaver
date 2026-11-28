@@ -14,7 +14,7 @@ import { DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, freshHeldDb } from "@orb/testkit/node/composed";
+import { createServerHarness, freshHeldDb, seedChatInvite } from "@orb/testkit/node/composed";
 
 async function card(root: ServerTestHarness, principal: Principal, handle: string): ReturnType<ServerTestHarness["services"]["character"]["create"]> {
   return await root.services.character.create({ principal, input: createCharacterSchema.parse({ name: handle, handle, description: `The ${handle} card` }) });
@@ -31,8 +31,8 @@ async function startedRoom(
 }
 
 async function invite(root: ServerTestHarness, host: Principal, member: Principal, chatId: ChatId): Promise<void> {
-  const invitation = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
 }
 
 async function liveCount(root: ServerTestHarness, ownerId: UserId): Promise<number> {

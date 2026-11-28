@@ -26,7 +26,7 @@ import { THEME_LEVELS } from "./vocabulary.ts";
 
 export const RELATIONS = ["duplicate", "forked"] as const;
 export type DuplicateRelation = (typeof RELATIONS)[number];
-export const duplicateRelationSchema = z.enum(RELATIONS) satisfies z.ZodType<DuplicateRelation>;
+const duplicateRelationSchema = z.enum(RELATIONS) satisfies z.ZodType<DuplicateRelation>;
 
 /** The page CEILING for every discovery top-N read (`similarChats`, `swipeHotspots`, `forgottenGems`,
  *  `topKeywords`, `cooccurringKeywords`, `characterKeywords`, `duplicate*`, `browseCharacters`), enforced at

@@ -4,7 +4,7 @@
 // (`recent`) the `/api/_debug/memory/recalls` route tails.
 //
 // NO PERSISTENT TABLE — per-turn ephemera (D75: the debug surface is read-only introspection); the oldest
-// record drops past `limit`.
+// record drops past the ring depth.
 //
 // ALWAYS WIRED, unlike rpg's `RPG_TRACE=on` opt-in — a DELIBERATE divergence, not an oversight. The rpg
 // recorder streams several events per turn and its sink guards each emit so an OFF deploy constructs no event
@@ -20,12 +20,11 @@ import type { Clock } from "@orb/kit/time";
 import type { RecorderFilter } from "#foundation/observability";
 import type { MemoryRecallRecord, MemoryRecallRecorder } from "../types.ts";
 
-/** The default ring depth — a long session's worth of recalls (one or two per turn); the oldest drops past it. */
-const DEFAULT_LIMIT = 256;
+/** The ring depth — a long session's worth of recalls (one or two per turn); the oldest drops past it. */
+const RING_DEPTH = 256;
 
 /** Build the per-process recall recorder (ONE, wired at the composition root). */
-export function createMemoryRecallRecorder(deps: { readonly now: Clock; readonly limit?: number }): MemoryRecallRecorder {
-  const limit = deps.limit ?? DEFAULT_LIMIT;
+export function createMemoryRecallRecorder(deps: { readonly now: Clock }): MemoryRecallRecorder {
   const ring: MemoryRecallRecord[] = [];
   let seq = 0;
 
@@ -33,13 +32,13 @@ export function createMemoryRecallRecorder(deps: { readonly now: Clock; readonly
     sink: (record): void => {
       seq += 1;
       ring.push({ seq, at: deps.now(), ...record });
-      if (ring.length > limit) {
+      if (ring.length > RING_DEPTH) {
         ring.shift();
       }
     },
     recent: (filter?: RecorderFilter): readonly MemoryRecallRecord[] => {
       const matched = filter?.chatId === undefined ? ring : ring.filter((r) => r.chatId === filter.chatId);
-      const cap = filter?.limit ?? limit;
+      const cap = filter?.limit ?? RING_DEPTH;
       return cap >= matched.length ? [...matched] : matched.slice(matched.length - cap);
     },
   };

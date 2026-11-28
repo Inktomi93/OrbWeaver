@@ -200,18 +200,7 @@ function createCreateInvite(ctx: ChatContext, claimChat: ClaimChatOp): ChatServi
         invitedByHandle: principal.handle,
       });
     }
-    const invite: InviteView = {
-      id: inviteId,
-      status: "pending",
-      maxUses,
-      remainingUses: maxUses, // uses = 0 at creation
-      expiresAt,
-      invitedUserId,
-      invitedHandle: input.invitedHandle ?? null,
-      allowSignup,
-      createdAt: at,
-    };
-    return { invite, token };
+    return { token };
   };
 }
 

@@ -86,7 +86,7 @@ test.for(CRED_REVOKED_REASONS)("a member reads the host's key revoked for %s as 
   await root.services.connection.setBinding({ principal: hostPrincipal, task: "chat", connectionId: row.id });
   const room = (await seedChat(root, { principal: hostPrincipal, characterIds: [] })).view.chat.id;
   const invite = await seedChatInvite(root, { principal: hostPrincipal, chatId: room, input: { invitedHandle: player.handle } });
-  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(root, { principal: playerPrincipal, inviteId: invite.inviteId });
   await REVOKE[reason](root, hostPrincipal, key.id);
 
   expect(await readAvailability(root, await signIn(root, player), room)).toEqual({ available: false, cause: MEMBER_CAUSE });

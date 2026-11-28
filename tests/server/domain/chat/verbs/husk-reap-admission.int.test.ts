@@ -6,11 +6,11 @@
 // @subject packages/server/src/domain/chat/verbs/admission.ts
 
 import { TURN_LOCKED_OP_CODE, TURN_ROOM_CLOSING_OP_CODE } from "@orb/contracts/chat";
-import { createPersonaSchema } from "@orb/contracts/persona";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { createChatRoot, freshHeldDb, readRoomCanon } from "@orb/testkit/node/composed";
+import { createChatRoot, freshHeldDb, makeAssetBytes, readRoomCanon } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES, ChatNotFoundError } from "#server/domain/chat/contract/errors.ts";
 import { textProvider, textRoom } from "../scenario-physical.ts";
 
@@ -140,13 +140,18 @@ test("a refused first send releases the room, so a reap after it still removes t
   await using h = await textRoom([]);
   const otherSession = await h.root.internalCallerFor(h.owner.userId);
   const stranger = await h.root.principalFor((await h.root.actor()).id);
-  const foreign = await h.root.services.persona.create({
-    principal: stranger,
-    input: createPersonaSchema.parse({ name: "Private stranger", description: "A stranger-owned private persona." }),
-  });
+  const foreignAsset = (
+    await h.root.services.assets.store({
+      automationDepth: 0,
+      principal: stranger,
+      bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)),
+      kind: "attachment",
+      mime: "image/png",
+    })
+  ).assetId;
 
-  await expect(h.caller.chat.send({ chatId: h.chatId, content: "hello", personaId: foreign.id, timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
-    cause: { code: CHAT_OP_CODES.notPersonaOwner },
+  await expect(h.caller.chat.send({ chatId: h.chatId, content: "hello", attachmentAssetIds: [foreignAsset], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
+    cause: { code: CHAT_OP_CODES.attachmentNotOwned },
   });
   expect(await h.caller.chat.getChat({ chatId: h.chatId })).toMatchObject({ id: h.chatId });
   await otherSession.chat.reapHusk({ chatId: h.chatId });

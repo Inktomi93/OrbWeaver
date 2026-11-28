@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/chat/substrate/member-visibility.ts
 
 import { expect, test } from "@orb/testkit/node";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import type { Room } from "./_held-room.ts";
 import { leaks, memberWatching, openRoom, SECRET_HEAD, storedMemberBytes, textOf } from "./_held-room.ts";
 
@@ -43,8 +44,8 @@ test.each([
     await room.send();
     await device.waitFor((frames) => frames.some(({ event }) => event.type === "turnCompleted"));
     const late = await room.root.principalFor((await room.root.actor()).id);
-    const invitation = await room.root.services.chat.createInvite({ principal: room.host, chatId: room.chatId, input: { invitedHandle: late.handle } });
-    await room.root.services.chat.acceptInvite({ principal: late, inviteId: invitation.invite.id });
+    const invitation = await seedChatInvite(room.root, { principal: room.host, chatId: room.chatId, input: { invitedHandle: late.handle } });
+    await room.root.services.chat.acceptInvite({ principal: late, inviteId: invitation.inviteId });
     expect(await leaks(room, device, guest)).toEqual([]);
     expect(textOf(device.frames)).toBe(visible);
     expect(await storedMemberBytes(room)).toBe(visible);

@@ -64,6 +64,18 @@ async function inboxOfExactly(root: CorpusRoot, readerUserId: string, total: num
   return rpc;
 }
 
+/** Every active row of the reader's inbox, followed page by page through the cursors the server hands back. */
+async function activeRows(rpc: ReaderCaller): Promise<Awaited<ReturnType<ReaderCaller["notifications"]["list"]>>["items"][number][]> {
+  const rows: Awaited<ReturnType<ReaderCaller["notifications"]["list"]>>["items"][number][] = [];
+  let cursor: number | undefined;
+  do {
+    const page = await rpc.notifications.list(cursor === undefined ? {} : { cursor });
+    rows.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor !== undefined);
+  return rows;
+}
+
 async function openBell(page: Page): Promise<void> {
   await page.getByRole("button", { name: BELL }).click();
 }
@@ -179,13 +191,19 @@ test("older rows load on request and a row dismissed on another device stays out
   }
   await rpc.notifications.dismiss({ notificationId: dismissed.id });
   const firstPage = await rpc.notifications.list({});
-  const remaining = await rpc.notifications.list({ limit: NOTIFICATIONS_LIST_MAX_LIMIT });
-  await routeTrpc(page, serveCorpusProcedures(rpc, ["notifications.list", "notifications.markAllRead"]));
+  const remaining = { items: await activeRows(rpc) };
+  await routeTrpc(page, serveCorpusProcedures(rpc, ["notifications.list", "notifications.markAllRead", "plugin.list"]));
   await mount<typeof NotificationInboxStory>("tests/client/features/notifications/_ct-stories/NotificationInboxStory", {});
   await page.getByRole("button", { name: NOTIFICATIONS_BELL_NAME, exact: true }).click();
   const rows = page.locator('[data-slot="inbox-row"]');
   await expect(rows).toHaveCount(firstPage.items.length);
-  await page.getByRole("button", { name: LOAD_MORE_LABEL, exact: true }).click();
+  const loadMore = page.getByRole("button", { name: LOAD_MORE_LABEL, exact: true });
+  // Each press loads one server page, so the inbox is walked to its end.
+  while ((await loadMore.count()) > 0) {
+    const shown = await rows.count();
+    await loadMore.click();
+    await expect.poll(() => rows.count()).toBeGreaterThan(shown);
+  }
   await expect(rows).toHaveCount(remaining.items.length);
   const older = page.locator('[data-slot="inbox-dismissed-row"]');
   await expect(older).toHaveCount(0);
@@ -348,7 +366,8 @@ test("past the first page the bell says its unread count is a floor, and dismiss
   }
   await using root = await createCorpusHarness();
   const { rpc } = await seededInbox(root, reader.userId);
-  for (const { id } of (await rpc.notifications.list({ limit: NOTIFICATIONS_LIST_MAX_LIMIT })).items) {
+  // The newest row stays active: it is the seed the inbox is topped up from.
+  for (const { id } of (await activeRows(rpc)).slice(1)) {
     await rpc.notifications.dismiss({ notificationId: id });
   }
   const { firstPage: unread } = await seededInbox(root, reader.userId);
@@ -415,7 +434,7 @@ test("a press that brings no row leaves nothing armed, so a later refetch cannot
   await using root = await createCorpusHarness();
   const rpc = await inboxOfExactly(root, reader.userId, PAGE_SIZE + 1);
   const newest = (await rpc.notifications.list({})).items[0];
-  const oldest = (await rpc.notifications.list({ limit: PAGE_SIZE + 1 })).items.at(PAGE_SIZE);
+  const oldest = (await activeRows(rpc)).at(PAGE_SIZE);
   if (newest === undefined || oldest === undefined) {
     throw new Error("The reader's seeded inbox is short");
   }
@@ -473,7 +492,7 @@ test("the dismissed list takes the same press: an invalidate cannot drop its pag
   }
   await using root = await createCorpusHarness();
   const { rpc } = await seededInbox(root, reader.userId);
-  const { items } = await rpc.notifications.list({ limit: NOTIFICATIONS_LIST_MAX_LIMIT });
+  const items = await activeRows(rpc);
   for (const { id } of items.slice(1)) {
     await rpc.notifications.dismiss({ notificationId: id });
   }

@@ -10,7 +10,7 @@ import { renderPolicyOverrideForStep } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed";
 
 interface SeatRender {
   readonly characterId: ParticipantView["characterId"];
@@ -42,8 +42,8 @@ test("each character seat names the setting that resolved its render policy, for
   await hostCaller.character.update({ characterId: own, input: renderPolicyOverrideForStep("untrusted") });
   const seatRoom = async (): Promise<ChatId> => {
     const chatId = (await hostCaller.chat.startChat({ characterIds: [own, inherited], opening: "none" })).chat.id;
-    const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-    await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+    const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+    await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
     return chatId;
   };
   const chatId = await seatRoom();

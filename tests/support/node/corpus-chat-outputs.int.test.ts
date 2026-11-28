@@ -36,11 +36,10 @@ test("native chat output suppliers retain exact canon, viewer projections, page 
   expect(member.getChat.viewerUserId).toBe(invitation.joined.participant.userId);
   expect(invitation.joined.chat.id).toBe(result.room.chat.id);
   expect(invitation.joined.chat.participants).toContainEqual(invitation.joined.participant);
-  expect(invitation.created.invite.remainingUses).toBe(2);
   expect(invitation.preview.hostHandle).toBe(result.room.chat.participants.find((seat) => seat.role === "host")?.handle);
   expect(invitation.preview).not.toHaveProperty("participants");
   expect(invitation.preview).not.toHaveProperty("messages");
-  expect(invitation.listed).toMatchObject([{ id: invitation.created.invite.id, remainingUses: 1 }]);
+  expect(invitation.listed).toMatchObject([{ id: invitation.created.inviteId, remainingUses: 1 }]);
   expect(JSON.stringify(invitation.listed)).not.toContain(invitation.created.token);
   expect(reads.getMemberCard.visibility).toBe("full");
   expect(reads.getMemberCard.description).toBe("A keeper protects the orbital ledger.");
@@ -71,10 +70,12 @@ test("native chat output suppliers retain exact canon, viewer projections, page 
     outcome: "resolved",
     anchorMessageId: assistant.id,
     anchorSeq: assistant.seq,
-    hasBefore: true,
+    hasBefore: false,
     hasAfter: false,
   });
-  expect(member.getMessageWindow.messages.map((message) => message.id)).toEqual([assistant.id]);
+  // The member read the window before the host narrowed their history, so the window holds the whole turn.
+  expect(member.getMessageWindow.messages.map((message) => message.role)).toEqual(["user", "assistant"]);
+  expect(member.getMessageWindow.messages.at(-1)?.id).toBe(assistant.id);
   expect(result.deletedWindow).toMatchObject({ outcome: "deleted", messages: [], anchorMessageId: null });
   expect(result.fork.chat.parentChatId).toBe(result.room.chat.id);
   expect(reads.getChatLineage.chain.map((chat) => chat.id)).toEqual([result.room.chat.id, result.fork.chat.id]);

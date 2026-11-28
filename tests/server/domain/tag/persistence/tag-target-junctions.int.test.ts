@@ -7,6 +7,7 @@ import { characterTags, chatTags } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 
 test("tag mutation ingress refuses malformed and wrong-kind target ids without changing an owned attachment", async ({ harness }) => {
@@ -59,8 +60,8 @@ test("typed tag targets retain owner refusal, chat membership and separate tagge
   expect(await harness.db.select().from(characterTags).where(eq(characterTags.characterId, character.id))).toEqual(before);
 
   const { chat } = await harness.services.chat.startChat({ principal: host, characterIds: [], opening: "none" });
-  const invitation = await harness.services.chat.createInvite({ principal: host, chatId: chat.id, input: { invitedHandle: member.handle } });
-  await harness.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(harness, { principal: host, chatId: chat.id, input: { invitedHandle: member.handle } });
+  await harness.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   const chatTarget = { targetType: "chat", targetId: chat.id } as const;
   await hostCaller.tag.attachTag({ tagId: hostTag.id, ...chatTarget });
   await memberCaller.tag.attachTag({ tagId: memberTag.id, ...chatTarget });

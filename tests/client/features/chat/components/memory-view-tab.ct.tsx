@@ -20,6 +20,7 @@ import {
   createCorpusProviderExecution,
   readRoomCanon,
   SUMMARIZE_TRANSCRIPT_MARKER,
+  seedChatInvite,
   summaryReply,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
@@ -140,8 +141,8 @@ async function memoryRoom(options: RoomOptions = {}): Promise<ChatRoot & { reado
 
 async function invite(h: ChatRoot): Promise<Principal> {
   const person = await h.root.principalFor((await h.root.actor()).id);
-  const made = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: person.handle } });
-  await h.root.services.chat.acceptInvite({ principal: person, inviteId: made.invite.id });
+  const made = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: person.handle } });
+  await h.root.services.chat.acceptInvite({ principal: person, inviteId: made.inviteId });
   return person;
 }
 

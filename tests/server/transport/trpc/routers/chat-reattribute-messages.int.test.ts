@@ -15,7 +15,7 @@ import { decodeStreamChunk, forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ChatRoot, ServerTestHarness } from "@orb/testkit/node/composed";
-import { createChatRoot, freshHeldDb, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
+import { createChatRoot, freshHeldDb, SECRET_BOX_TEST_KEY, seedCallerInvite, seedChatInvite } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { textProvider, textRoom, wireOf, wireText } from "../../../domain/chat/scenario-physical.ts";
 
@@ -87,8 +87,8 @@ async function voiceRollup(h: ChatRoot, characterId: CharacterId): Promise<unkno
 async function memberOf(h: ChatRoot): Promise<Caller> {
   const secondUserId = await h.root.app.sessions.ensureUser(castId<Handle>("reattr-member"));
   const member = await h.root.principalFor(secondUserId);
-  const invitation = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   return await h.root.internalCallerFor(secondUserId);
 }
 
@@ -323,7 +323,7 @@ test("a re-voice of a row under a member's floor reaches the host and never the 
   // The multi-human capability binds when a caller is built, so these follow the setting.
   const owner = await h.root.internalCallerFor(h.root.ownerId);
   const member = await h.root.internalCallerFor(user.id);
-  const invitation = await owner.invites.createInvite({ chatId: h.chatId, input: {} });
+  const invitation = await seedCallerInvite(owner, { chatId: h.chatId, input: {} });
   const joined = await member.invites.redeemInvite({ token: invitation.token });
   const seqs = new Map((await owner.chat.listMessages({ chatId: h.chatId })).messages.map((row) => [row.id, row.seq]));
   expect(seqs.get(firstReply)).toBeLessThan(joined.participant.joinSeq);

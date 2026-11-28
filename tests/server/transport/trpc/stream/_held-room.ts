@@ -386,7 +386,7 @@ export async function openRoom(): Promise<Room> {
 async function seatAccount(room: Room, account: Account): Promise<Seat> {
   const guest = await room.root.principalFor(account.id);
   const invite = await seedChatInvite(room.root, { principal: room.host, chatId: room.chatId, input: { invitedHandle: guest.handle } });
-  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.inviteId });
   return { ...account, [heldChair]: true };
 }
 

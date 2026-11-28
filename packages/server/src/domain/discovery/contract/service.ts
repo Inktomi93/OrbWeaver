@@ -37,13 +37,10 @@ import type {
   ComputeHubScoresOptions,
   ComputeThemesOptions,
   DistillCharactersOptions,
-  DuplicateCharactersOptions,
-  DuplicateChatsOptions,
   ImageFacetKey,
   SimilarityGraphOptions,
   ThemeNameCeilingOptions,
   ThemeNameEstimateOptions,
-  TopKeywordsOptions,
 } from "./params.ts";
 import type {
   AskCardAnswer,
@@ -201,14 +198,14 @@ export interface DiscoveryService {
    *  content-hash collapsed, CSLS-ranked) — a full atomic replace of `duplicate_character_pairs`. */
   readonly computeDuplicatePairs: (opts: ComputeDuplicatesOptions) => Promise<DuplicateComputeStats>;
   /** The owner's near-duplicate character pairs, CSLS-ranked (highest first). */
-  readonly duplicateCharacters: (userId: UserId, opts?: DuplicateCharactersOptions) => Promise<DuplicateCharacterPair[]>;
+  readonly duplicateCharacters: (userId: UserId) => Promise<DuplicateCharacterPair[]>;
 
   // ── near-duplicate chats (the chat near-dup arm — Jaccard of segment content-hashes + fork lineage) ──
   /** Recompute every owner's near-duplicate CHAT pairs — Jaccard of segment content-hash sets (NOT centroid
    *  cosine), fork-root labelled (`forked` vs `duplicate`) — a full atomic replace of `duplicate_chat_pairs`. */
   readonly computeChatDuplicatePairs: (opts: ComputeChatDuplicatesOptions) => Promise<DuplicateChatComputeStats>;
   /** The owner's near-duplicate chat pairs, Jaccard-ranked (highest first), with fork `relation`. */
-  readonly duplicateChats: (userId: UserId, opts?: DuplicateChatsOptions) => Promise<DuplicateChatPair[]>;
+  readonly duplicateChats: (userId: UserId) => Promise<DuplicateChatPair[]>;
 
   // ── distill (character summaries + staged tag suggestions) ───────────────
   /** Distill a character's card into `character_summaries` facets and stage its labels as pending tag
@@ -267,14 +264,14 @@ export interface DiscoveryService {
   readonly unusedCharacters: (userId: UserId) => Promise<ArchetypeMember[]>;
 
   // ── insights (economics-composed half — composes the injected `stats` economics op) ──────
-  /** Revisit candidates — characters with real invested message volume gone quiet (default limit 20). */
-  readonly forgottenGems: (userId: UserId, limit?: number) => Promise<ForgottenGem[]>;
+  /** Revisit candidates — characters with real invested message volume gone quiet (the shelf holds the top 20). */
+  readonly forgottenGems: (userId: UserId) => Promise<ForgottenGem[]>;
   /** Which model the owner routes each distilled genre to — one row per (genre, model). */
   readonly modelRouting: (userId: UserId) => Promise<ModelRoutingRow[]>;
 
   // ── image analytics (avatar-lens reads; in-RAM cosine/kmeans, caption facets) ────────────────────────
   /** Cards sharing near-identical ART (reused/duplicate avatars) — image↔image cosine per space, ranked. */
-  readonly imageDuplicates: (userId: UserId, threshold?: number) => Promise<ImageDuplicatePair[]>;
+  readonly imageDuplicates: (userId: UserId) => Promise<ImageDuplicatePair[]>;
   /** Art-style clusters — k-means over avatar vectors, labelled by caption artStyle/mood + distilled facets. */
   readonly visualArchetypes: (userId: UserId, k?: number) => Promise<VisualArchetype[]>;
   /** Per-character portrait↔card cross-modal alignment, worst-matched art first. */
@@ -308,7 +305,7 @@ export interface DiscoveryService {
   /** Recompute every owner's keyword×keyword cooccurrence + per-character keyword profiles — atomic per-owner replace. */
   readonly computeCooccurrence: (opts: ComputeCooccurrenceOptions) => Promise<CooccurrenceStats>;
   /** The owner's most-used distilled scene keywords (summed over their character profiles), count-descending. */
-  readonly topKeywords: (userId: UserId, opts?: TopKeywordsOptions) => Promise<KeywordCount[]>;
+  readonly topKeywords: (userId: UserId) => Promise<KeywordCount[]>;
   /** The keywords that co-occur with `keyword` in the owner's scenes, count-descending. */
   readonly cooccurringKeywords: (userId: UserId, keyword: string) => Promise<KeywordCount[]>;
   /** One character's keyword profile (the keywords its scenes anchor on), count-descending. */

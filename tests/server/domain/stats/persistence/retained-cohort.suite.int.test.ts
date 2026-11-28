@@ -31,6 +31,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   freshHeldDb,
+  seedChatInvite,
   seedCorpusActors,
   seedRecallRoom,
 } from "@orb/testkit/node/composed";
@@ -68,8 +69,8 @@ async function card(root: ServerTestHarness, principal: Principal, handle: Chara
 }
 
 async function invite(root: ServerTestHarness, host: Principal, member: Principal, chatId: ChatId): Promise<void> {
-  const invitation = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
 }
 
 async function accounting(root: ServerTestHarness): Promise<{

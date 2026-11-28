@@ -157,8 +157,8 @@ test.describe("the You tab", () => {
       await routeTrpc(page, {
         ...createShellAmbientReads(corpus, viewer.userId),
         ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...ROOM_PROCEDURES]),
-        // Honors the page size the client asks for, as the server does.
-        "notifications.list": (input) => ({ ...inbox, items: items.slice(0, input?.limit ?? items.length) }),
+        // The rows are one page: a read past its cursor finds nothing.
+        "notifications.list": (input) => ({ ...inbox, items: input?.cursor === undefined ? items : [] }),
       });
       const read = page.waitForResponse((response) => response.url().includes("notifications.list"));
       await mount<typeof AppShellStory>(STORY, {});

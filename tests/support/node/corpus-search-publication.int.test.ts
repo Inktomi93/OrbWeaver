@@ -1,5 +1,6 @@
 // @subject tests/support/iso/corpus-search.ts
 // @subject tests/support/node/corpus-search-wire.ts
+
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,6 +45,7 @@ import { createCorpusSearchWire, replayCorpusSearchWire } from "./corpus-search-
 import { captureCookieAuth, captureCorpusReads, seedCorpusLibraries } from "./corpus-seed.ts";
 import { settleActiveWorkloads, settleDocumentIntake } from "./corpus-workloads.ts";
 import { ownDb, ownFileDb, SHIPPED_MIGRATIONS } from "./db.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import { seedUserConnectionRows } from "./factories/rows/connection.ts";
 import { seedUserCredentialRows } from "./factories/rows/credentials.ts";
 import { seedRecallCorpusRows } from "./factories/rows/recall.ts";
@@ -193,12 +195,12 @@ test("settled search publication survives native authenticated clone reads and r
     const memberRooms: CorpusSearchLibrary["rooms"][number][] = [];
     const member = await root.principalFor(actors.secondUserId);
     for (const room of before.rooms) {
-      const invite = await root.services.chat.createInvite({
+      const invite = await seedChatInvite(root, {
         principal: actors.owner,
         chatId: typeIdSchema(ID_PREFIX.chat).parse(room.input.chatId),
         input: { invitedHandle: member.handle },
       });
-      await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+      await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
       const output = await foreign.chat.getChat(room.input);
       expect(output.viewerIsHost).toBe(false);
       memberRooms.push({ input: room.input, output });

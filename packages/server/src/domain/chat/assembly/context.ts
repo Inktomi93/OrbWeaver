@@ -18,7 +18,7 @@ import type {
   SpeakerRef,
   TurnGlobalVariables,
 } from "@orb/contracts/chat";
-import { speakerKey, stripSendPlaceholders } from "@orb/contracts/chat";
+import { speakerKey } from "@orb/contracts/chat";
 import type { DatabankPassage } from "@orb/contracts/databank";
 import type { GenerationType, PromptConfig } from "@orb/contracts/preset";
 import { DEFAULT_GUIDED_ACTIONS, PRESET_FORMAT_SLOT_IDS, REWRITE_TOGGLES } from "@orb/contracts/preset";
@@ -393,9 +393,6 @@ interface BuildAssembleContextInput {
   readonly lastCharMessage?: string | undefined;
   /** In-flight (uncommitted) user turn — folded into the WI keyword haystack. */
   readonly pendingUserText?: string | undefined;
-  /** A structured send's placeholder draft. Only the author-side transforms read it; every later reader takes
-   *  the text without placeholders, so none reaches a scan, a provider or a stored record. */
-  readonly sendDraft?: string | undefined;
   readonly currentInput?: string | undefined;
   readonly userInjections: readonly ChatInjection[];
   readonly memory?: string | null | undefined;
@@ -886,7 +883,7 @@ async function runSendAuthorTransforms(
 ): Promise<string> {
   const { draft, input, base, hostScripts, out } = args;
   const freezes: MacroFreeze[] = [];
-  const frozen = freezeVolatileMacros(input.sendDraft ?? draft, base, { random: input.prng, registry: input.freezeMacroRegistry, freezes });
+  const frozen = freezeVolatileMacros(draft, base, { random: input.prng, registry: input.freezeMacroRegistry, freezes });
   // A freeze the macro budget cut short is empty or partial text; committing it would store that in place of
   // what the user typed, so the send is refused before anything is written.
   if (frozen.degraded) {
@@ -937,7 +934,7 @@ async function runSendAuthorTransforms(
       out.sendMacroFreezes = freezes;
     }
   }
-  return input.sendDraft === undefined ? text : stripSendPlaceholders(text);
+  return text;
 }
 
 /** Produces the immutable per-turn AssembleContext SHAPE consumes per speaker; never mutated after return. */

@@ -7,7 +7,7 @@
 import type { MessageView } from "@orb/contracts/chat";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { connectDevice, seedCorpusActors, seedMessage } from "@orb/testkit/node/composed";
+import { connectDevice, seedChatInvite, seedCorpusActors, seedMessage } from "@orb/testkit/node/composed";
 import { textRoom } from "../scenario-physical.ts";
 
 interface PositionedRow {
@@ -50,11 +50,8 @@ test("listMessages and getMessageWindow number across a delete's seq gap and acr
     { id: d.id, position: 3 },
   ]);
 
-  const window = await chat.getMessageWindow({ principal: h.owner, chatId: h.chatId, target: { kind: "message", messageId: d.id }, limit: 2 });
-  expect(rows(window.messages)).toEqual([
-    { id: d.id, position: 3 },
-    { id: e.id, position: 4 },
-  ]);
+  const window = await chat.getMessageWindow({ principal: h.owner, chatId: h.chatId, target: { kind: "message", messageId: d.id } });
+  expect(rows(window.messages)).toEqual(inOrder([a, c, d, e]));
 });
 
 test("send, swipe, continue, undo and revert keep each row's number, on the page and in the durable replay", async () => {
@@ -106,8 +103,8 @@ test("a floored member counts from their floor on every read, and no read reveal
   const member = await h.root.principalFor(secondUserId);
   const [withheldA, withheldB] = [await commit(h, "withheld a"), await commit(h, "withheld b")];
   const boundary = await commit(h, "join boundary");
-  const invite = await chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   await chat.setMemberHistoryVisibility({ principal: h.owner, chatId: h.chatId, userId: member.userId, visibility: "from-join" });
   const [later, last] = [await commit(h, "later"), await commit(h, "last")];
 
@@ -142,8 +139,8 @@ test("a floored fork numbers its own canon from one", async () => {
   const member = await h.root.principalFor(secondUserId);
   await commit(h, "withheld");
   await commit(h, "join boundary");
-  const invite = await chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   await chat.setMemberHistoryVisibility({ principal: h.owner, chatId: h.chatId, userId: member.userId, visibility: "from-join" });
   await commit(h, "after the join");
   await chat.selfLeave({ principal: h.owner, chatId: h.chatId });

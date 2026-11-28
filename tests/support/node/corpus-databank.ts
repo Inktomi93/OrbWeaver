@@ -1,9 +1,11 @@
 // Native document envelopes and room projections stay separate from private canon and workload evidence.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { UserId } from "@orb/kit/ids";
 import { seedCorpusConnections } from "./corpus-actors.ts";
 import { seedCorpusAccount } from "./corpus-auth.ts";
 import { settleActiveWorkloads, settleCorpusWorkloads, settleDocumentIntake } from "./corpus-workloads.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import type { CapturedDatabankViews, SeededCreatedDocument } from "./factories/databank.ts";
 import { captureDatabankViews } from "./factories/databank.ts";
 import { seedCreatedDocumentRows } from "./factories/rows/databank.ts";
@@ -43,8 +45,8 @@ export async function seedCorpusDatabank(root: ServerTestHarness): Promise<Corpu
     input: createCharacterSchema.parse({ handle: "databank-output-seat", name: "Bank witness", description: "A keeper of consented documents." }),
   });
   const room = await caller.chat.startChat({ characterIds: [character.id], opening: "none" });
-  const invite = await root.services.chat.createInvite({ principal, chatId: room.chat.id, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal, chatId: room.chat.id, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const text = "The orbital ledger records café witnesses 🪐.";
   await settleActiveWorkloads(root);
   const created = await seedCreatedDocumentRows(root, {

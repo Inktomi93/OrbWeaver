@@ -20,8 +20,8 @@ import { brandedId } from "@orb/kit/ids";
 // installed is a whole-process DoS.
 //
 // Ownership discipline (the sharp edge quickjs-emscripten demands): EVERY handle the host mints must be
-// disposed. Per-invocation handles are disposed at end-of-invocation and counted (`pendingHandles`) so a leak
-// is a failing assertion; the realm/handler handles live for the sandbox lifetime and die with `dispose()`.
+// disposed. Per-invocation handles are disposed at end-of-invocation, and quickjs aborts `dispose()` on a leaked
+// handle; the realm/handler handles live for the sandbox lifetime and die with `dispose()`.
 
 import { randomUUID } from "node:crypto";
 import type {
@@ -216,7 +216,6 @@ interface ResidentState {
 }
 
 export class Sandbox implements Disposable {
-  private outstanding = 0;
   private readonly ctx: QuickJSContext;
   private readonly log: LogRing;
   private readonly limits: PluginBudgets;
@@ -359,13 +358,6 @@ export class Sandbox implements Disposable {
     return sandbox;
   }
 
-  /** Handles minted-but-not-yet-disposed by this sandbox's invocations. MUST be 0 between invocations — the
-   *  dispose-discipline assertion. Excludes the resident handler handles (they live for the instance
-   *  lifetime by design). */
-  get pendingHandles(): number {
-    return this.outstanding;
-  }
-
   /** Every guest log line pushed since the last drain — the lines a FLOATED continuation wrote between
    *  invocations (a post-settle pump runs guest bytecode, and that bytecode logs). Destructive, like every
    *  drain: the port retains what this returns in the instance's runtime ring, so `readLog` and the next
@@ -451,16 +443,6 @@ export class Sandbox implements Disposable {
     return this.state.token;
   }
 
-  private take(handle: QuickJSHandle): QuickJSHandle {
-    this.outstanding += 1;
-    return handle;
-  }
-
-  private drop(handle: QuickJSHandle): void {
-    handle.dispose();
-    this.outstanding -= 1;
-  }
-
   /** Race a guest settlement against the invocation's REAL-TIME settlement deadline. The interrupt handler
    *  bounds guest BYTECODE; this bounds the INVOCATION — the two are not the same bound, and only this one can
    *  end a guest that has stopped executing (a never-settling promise, a fire-and-forget await). The timer is
@@ -478,7 +460,7 @@ export class Sandbox implements Disposable {
   /** End a HUNG invocation (`PluginInvocationEnded`, 03 §3): free the guest promise handle, drop the
    *  invocation's unsettled host-call deferreds, and report the failure as data. What each step is for:
    *
-   *  (1) `drop(handle)` — MANDATORY, not hygiene. The abandoned guest promise handle is host-owned; leaving it
+   *  (1) `handle.dispose()` — MANDATORY, not hygiene. The abandoned guest promise handle is host-owned; leaving it
    *      alive means the eventual `ctx.dispose()` aborts the SHARED WASM module
    *      (`Assertion failed: list_empty(&rt->gc_obj_list)` — MEASURED against this exact path), which would
    *      take every OTHER plugin's context in the process with it. The naive "abandon the promise and dispose
@@ -499,7 +481,7 @@ export class Sandbox implements Disposable {
   private endInvocation(handle: QuickJSHandle): EvalOutcome {
     const logs = this.log.drain();
     const wallMs = settlementWallMs(this.limits);
-    this.drop(handle);
+    handle.dispose();
     this.abortHostOperations();
     this.drainPending();
     return {
@@ -665,7 +647,7 @@ export class Sandbox implements Disposable {
         result.error.dispose();
         return { outcome: { ok: false, error, logs: this.log.drain() } };
       }
-      const handle = this.take(result.value);
+      const handle = result.value;
       const native = this.marshal.settlementOf(handle);
       pumpGuestJobs(this.ctx);
       return { handle, native };
@@ -675,16 +657,14 @@ export class Sandbox implements Disposable {
   }
 
   private readSettled(handle: QuickJSHandle, settled: VmCallResult<QuickJSHandle>): EvalOutcome {
-    this.drop(handle);
+    handle.dispose();
     if (settled.error) {
-      const wrapped = this.take(settled.error);
       const error = readError(this.marshal, settled.error);
-      this.drop(wrapped);
+      settled.error.dispose();
       return { ok: false, error, logs: this.log.drain() };
     }
-    const wrapped = this.take(settled.value);
     const value = serializeGuest(this.marshal, settled.value);
-    this.drop(wrapped);
+    settled.value.dispose();
     if (value === null) {
       return { ok: false, error: { name: "Error", message: UNREADABLE_GUEST_VALUE }, logs: this.log.drain() };
     }

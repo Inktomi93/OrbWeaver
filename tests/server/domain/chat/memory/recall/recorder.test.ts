@@ -22,15 +22,21 @@ test("the recorder stamps its own sequence and the injected clock, and keeps onl
       clock += 10;
       return clock;
     },
-    limit: 2,
   });
-  for (const surfaced of [1, 2, 3]) {
+  const pushed = 1000;
+  for (let surfaced = 1; surfaced <= pushed; surfaced += 1) {
     recorder.sink({ chatId: roomA, scopedCharacterId: bucket, trace: slice(surfaced) });
   }
-  expect(recorder.recent().map((record) => [record.seq, record.at, record.trace.surfaced])).toEqual([
-    [2, 120, 2],
-    [3, 130, 3],
-  ]);
+  const kept = recorder.recent();
+  expect(kept.length).toBeGreaterThan(0);
+  expect(kept.length).toBeLessThan(pushed);
+  // The ring holds exactly the newest `kept.length` records, in order, each stamped with its own seq and the clock reading at its sink.
+  expect(kept.map((record) => [record.seq, record.at, record.trace.surfaced])).toEqual(
+    kept.map((_, index) => {
+      const seq = pushed - kept.length + 1 + index;
+      return [seq, 100 + seq * 10, seq];
+    }),
+  );
 });
 
 test("a read filtered to one room never returns another room's recalls, and a limit keeps the most recent", () => {

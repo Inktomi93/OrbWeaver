@@ -16,12 +16,12 @@
 import type { Db } from "@orb/db";
 import { characters, chatParticipants, chats, duplicateCharacterPairs, duplicateChatPairs } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
-import { aliasedTable, and, desc, eq, exists, gte, isNull } from "drizzle-orm";
-import type { DuplicateCharactersOptions, DuplicateChatsOptions } from "../contract/params.ts";
+import { aliasedTable, and, desc, eq, exists, isNull } from "drizzle-orm";
+import type { DuplicateChatsOptions } from "../contract/params.ts";
 import type { DuplicateCharacterPair, DuplicateChatPair } from "../contract/results.ts";
 
 /** The owner's near-duplicate character pairs, CSLS-ranked (highest first), enriched with both card names. */
-export async function readDuplicateCharacters(db: Db, ownerId: UserId, opts: DuplicateCharactersOptions = {}): Promise<DuplicateCharacterPair[]> {
+export async function readDuplicateCharacters(db: Db, ownerId: UserId): Promise<DuplicateCharacterPair[]> {
   const charA = aliasedTable(characters, "char_a");
   const charB = aliasedTable(characters, "char_b");
   // BOTH sides carry the predicate. "A pair is only ever computed inside one owner's library"
@@ -29,11 +29,8 @@ export async function readDuplicateCharacters(db: Db, ownerId: UserId, opts: Dup
   // to hold it — so filtering A and inferring B was a comment, not a query guarantee. Under the invariant
   // the B predicate is free; when the invariant breaks, it is the whole belt.
   const where = [eq(charA.ownerId, ownerId), eq(charB.ownerId, ownerId)];
-  if (opts.minScore !== undefined) {
-    where.push(gte(duplicateCharacterPairs.cslsScore, opts.minScore));
-  }
 
-  const base = db
+  return await db
     .select({
       id: duplicateCharacterPairs.id,
       characterIdA: duplicateCharacterPairs.characterIdA,
@@ -49,9 +46,6 @@ export async function readDuplicateCharacters(db: Db, ownerId: UserId, opts: Dup
     .innerJoin(charB, eq(charB.id, duplicateCharacterPairs.characterIdB))
     .where(and(...where))
     .orderBy(desc(duplicateCharacterPairs.cslsScore));
-
-  const rows = opts.limit !== undefined ? await base.limit(opts.limit) : await base;
-  return rows;
 }
 
 /** The owner's near-duplicate CHAT pairs, Jaccard-ranked (highest first), enriched with both chat titles +
@@ -79,14 +73,11 @@ export async function readDuplicateChats(db: Db, ownerId: UserId, opts: Duplicat
         ),
     );
   const where = [hostedBy(duplicateChatPairs.chatIdA), hostedBy(duplicateChatPairs.chatIdB)];
-  if (opts.minScore !== undefined) {
-    where.push(gte(duplicateChatPairs.similarity, opts.minScore));
-  }
   if (opts.relation !== undefined) {
     where.push(eq(duplicateChatPairs.relation, opts.relation));
   }
 
-  const base = db
+  return await db
     .select({
       id: duplicateChatPairs.id,
       chatIdA: duplicateChatPairs.chatIdA,
@@ -102,7 +93,4 @@ export async function readDuplicateChats(db: Db, ownerId: UserId, opts: Duplicat
     .innerJoin(chatB, eq(chatB.id, duplicateChatPairs.chatIdB))
     .where(and(...where))
     .orderBy(desc(duplicateChatPairs.similarity));
-
-  const rows = opts.limit !== undefined ? await base.limit(opts.limit) : await base;
-  return rows;
 }
