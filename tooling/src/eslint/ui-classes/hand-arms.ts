@@ -5,6 +5,7 @@ import { sameFamily } from "./class-conflict.ts";
 import { baseOf } from "./classes.ts";
 import type { ClassPlace, ElementRef, Judgement } from "./hand-model.ts";
 import { keepJudgement } from "./hand-model.ts";
+import { kebab } from "./kebab.ts";
 import { plainLayout } from "./plain-layout.ts";
 import type { Elem } from "./source.ts";
 import { attrString } from "./source.ts";
@@ -26,9 +27,6 @@ const MIN_STEP = /^@cq-(\d+):$/u;
 const ONE_SIDED_INLINE = /^p[se]-/u;
 /** A zero step is structure, not a design number: the restricted-classes rule admits it, and no arm is asked for it. */
 const ZERO_STEP = /-0$/u;
-
-/** The name a component takes in an owner label. */
-export const kebab = (name: string): string => name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1-$2").toLowerCase();
 
 /** The `@orb/ui` component a class is written on: what the census and the lint both judge a class against. */
 export interface Wearer {

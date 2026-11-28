@@ -145,6 +145,7 @@ export {
   passesDbHandle,
   runtimeTypes,
 } from "./port-ownership/foreign-types.ts";
+export { placementOf, tierRank } from "./port-ownership/placement.ts";
 export {
   aliasChain,
   aliasOf,
@@ -159,7 +160,6 @@ export {
   isHandTyped,
   memberLabel,
   type PortMember,
-  placementOf,
   placementOfSource,
   RELATION,
   type Restatement,
@@ -169,7 +169,6 @@ export {
   rootAlias,
   rulingKeysOf,
   type TypeFlow,
-  tierRank,
 } from "./port-ownership/restated-port.ts";
 export { JOINT_BATCH_RULINGS, jointBatchRulingOf } from "./port-ownership/ruled-ops.ts";
 export { lazy, productionModules } from "./production-modules.ts";
@@ -186,7 +185,7 @@ export { ALPHA_UTILITY, attributeClasses, baseOf, classifyToken, classStringsOf,
 export type { FileFacts } from "./ui-classes/file-facts.ts";
 export { buttonWithText, dialogVerbOf, factsOf, firstLine, hasAny, insideTag } from "./ui-classes/file-facts.ts";
 export type { Wearer } from "./ui-classes/hand-arms.ts";
-export { attributeValue, coveredJudgement, elementRefOf, kebab, ownerRow, wearerOf, writingAxis } from "./ui-classes/hand-arms.ts";
+export { attributeValue, coveredJudgement, elementRefOf, ownerRow, wearerOf, writingAxis } from "./ui-classes/hand-arms.ts";
 export type { Category, ElementRef, Hit, Judgement, KeepCode, Place, Verdict } from "./ui-classes/hand-model.ts";
 export {
   byPlace,
@@ -204,6 +203,7 @@ export {
   SUPPORTS_PROPERTY,
   VERDICTS,
 } from "./ui-classes/hand-model.ts";
+export { kebab } from "./ui-classes/kebab.ts";
 export type { Rendered } from "./ui-classes/list-slots.ts";
 export { listSlotSurfacePaths, listSlotSurfaces, mounted, SLOT_HOPS } from "./ui-classes/list-slots.ts";
 export type { Lit } from "./ui-classes/literals.ts";
@@ -221,7 +221,7 @@ export { domLookupRule } from "./ui-dom.ts";
 export type { CandidatesToCss, PropOwner, PropOwners } from "./ui-feature-classname.ts";
 export { classClassifier } from "./ui-feature-classname.ts";
 export { DESTRUCTIVE_EXEMPT } from "./ui-feature-policy.ts";
-export { SEALED_NAME } from "./ui-sealed-internals.ts";
+export { SEALED_NAME } from "./ui-sealed-names.ts";
 
 const LOCAL_RESTRICTIONS = [
   TEST_FABRICATION_RESTRICTIONS,

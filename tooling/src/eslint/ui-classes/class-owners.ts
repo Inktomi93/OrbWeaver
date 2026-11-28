@@ -2,7 +2,8 @@
 import type { PropOwner, PropOwners } from "../ui-feature-classname.ts";
 import { classifyToken } from "./classes.ts";
 import type { Wearer } from "./hand-arms.ts";
-import { armWriting, axisChoosing, axisWriting, kebab, onRoot, ownerRow } from "./hand-arms.ts";
+import { armWriting, axisChoosing, axisWriting, onRoot, ownerRow } from "./hand-arms.ts";
+import { kebab } from "./kebab.ts";
 import { loadUiSources } from "./source.ts";
 import type { ComponentTables } from "./variant-tables.ts";
 import { componentTables } from "./variant-tables.ts";

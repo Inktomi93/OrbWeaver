@@ -1,9 +1,10 @@
-// unwired: the type-aware scans for code no production path reaches. Argv and dispatch only; the surface is ./index.ts.
+// unwired: the type-aware scans for code no production path reaches. Argv and dispatch only; the surface is ./index.ts,
+// which the CLI skips: it re-exports the TypeScript 6 port census, which only the ports verb loads (D357).
 import process from "node:process";
 import { runTool } from "../floor/cli/run-tool.ts";
 import { exportProcessEnv, processEnvValue } from "../floor/process/process-env.ts";
 import { lowerToolingPriority } from "../floor/process/process-priority.ts";
-import { runUnwired } from "./index.ts";
+import { runUnwired } from "./run.ts";
 
 // The compiler process is Go, whose collector lets the heap grow to twice the live set, and a limit near the live set
 // spends most of the compiler's CPU on collection. The owner gave one `pnpm unwired` run 32 GiB, so the compiler's

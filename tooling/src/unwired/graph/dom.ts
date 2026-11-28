@@ -76,7 +76,8 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { kebab, SEALED_NAME } from "../../eslint/index.ts";
+import { kebab } from "../../eslint/ui-classes/kebab.ts";
+import { SEALED_NAME } from "../../eslint/ui-sealed-names.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { NativeWorld } from "../native.ts";
 import { platformMember, resolvedSymbol, sameNode } from "../native.ts";

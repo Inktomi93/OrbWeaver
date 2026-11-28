@@ -4,9 +4,10 @@ import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
 import { librarySources } from "./library-source.ts";
 import { passesDbHandle, runtimeTypes } from "./port-ownership/foreign-types.ts";
+import { placementOf } from "./port-ownership/placement.ts";
 import { procedureRestatements } from "./port-ownership/procedure-bound.ts";
 import type { Restatement } from "./port-ownership/restated-port.ts";
-import { memberLabel, placementOf, RELATION, restatementsAt } from "./port-ownership/restated-port.ts";
+import { memberLabel, RELATION, restatementsAt } from "./port-ownership/restated-port.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { CONTRACT_FILE, declaredHere } from "./trpc-output.ts";
 

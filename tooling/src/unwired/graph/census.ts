@@ -18,10 +18,9 @@
 import type { CallExpression, Node, NonNullExpression, TypeReferenceNode } from "@typescript/native/ast";
 import { formatSyntaxKind, isSourceFile, isStatement, SyntaxKind } from "@typescript/native/ast";
 import type { ReferencedSymbolEntry } from "@typescript/native/sync";
-import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import { tableCalls } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { sameNode } from "../native.ts";
+import { lineOf, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Analysis, Bucket } from "./analyse.ts";
 import { isMember, memberHome } from "./analyse.ts";
@@ -309,10 +308,7 @@ const GAP_CLASSES: ReadonlySet<SiteClass> = new Set<SiteClass>(["gap", "unclassi
 const placeOf = (file: string, at: number): string => `${file}:${String(at)}`;
 
 // A site as a reader finds it: its file and the editor line it starts on.
-function lineOf(file: string, node: Node): string {
-  const source = node.getSourceFile();
-  return `${file}:${String(editorLineOf(source, node.getStart(source)))}`;
-}
+const siteLine = (file: string, node: Node): string => placeOf(file, lineOf(node));
 
 const isUnclassified = (site: RoleSite): boolean => site.role === "escape" && site.destination === UNCLASSIFIED.destination;
 
@@ -457,7 +453,7 @@ class Census {
     if (GAP_CLASSES.has(found)) {
       this.#gap(tally, site);
     } else if (found === "elsewhere") {
-      this.#elsewhere.push(`${lineOf(site.file, site.node)} ${site.label}`);
+      this.#elsewhere.push(`${siteLine(site.file, site.node)} ${site.label}`);
     }
   }
 
@@ -471,7 +467,7 @@ class Census {
     }
     const signature = context.steps.join(STEP_JOIN);
     tally.variants.set(signature, (tally.variants.get(signature) ?? 0) + 1);
-    const line = lineOf(file, node);
+    const line = siteLine(file, node);
     if (product) {
       tally.productGaps += 1;
       tally.productPlaces.push(`${line} ${label}`);
