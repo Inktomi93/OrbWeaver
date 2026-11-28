@@ -86,7 +86,7 @@ test("path, show --brief and --ids answer for a real item through the binary, an
   expect(dry.stdout).toBe("");
 });
 
-test("stats, next and drift --summary exit 0 on the real tree and print their documented shape", async ({ runCli }) => {
+test("stats, next and drift --summary exit 0 on the real tree and print their documented shape", { tags: ["slow"] }, async ({ runCli }) => {
   const stats = await runCli("doc", ["stats", "--days", "3", "--json"]);
   await expect(stats).toExitWith(0);
   expect(JSON.parse(stats.stdout)).toMatchObject({ live: expect.any(Number), unranked: expect.any(Number), landings: { days: 3 } });

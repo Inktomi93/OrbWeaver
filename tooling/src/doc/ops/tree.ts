@@ -470,7 +470,7 @@ export function resolveCommitRef(ref: string, repoRoot = root): string | null {
 interface WorkCommit {
   readonly date: string;
   readonly lands: (id: number) => boolean;
-  readonly changes: readonly { readonly status: string; readonly id: number }[];
+  readonly changes: readonly { readonly id: number }[];
 }
 
 /** One commit of the `itemHistory` log (`%as`, `\u0002`, the message, `\u0003`, then its name-status lines), or null for
@@ -485,30 +485,38 @@ function workCommit(chunk: string): WorkCommit | null {
     .slice(messageEnd + 1)
     .split(/\r?\n/u)
     .flatMap((line) => {
-      const [status = "", path = ""] = line.split("\t");
+      const [, path = ""] = line.split("\t");
       const name = parseNumberedName(basenameOf(path));
-      return name === null ? [] : [{ status, id: name.id }];
+      return name === null ? [] : [{ id: name.id }];
     });
   return { date: chunk.slice(0, messageStart).trim(), lands: landsDeletion(chunk.slice(messageStart + 1, messageEnd)), changes };
 }
 
-/** Each item id's first add day and landing day under the work tree, from HEAD's history, in one pass. A retitle
- *  deletes and adds under a new name, so an id's first add is its earliest. A deletion is a landing only when its
- *  commit says so (`landsDeletion`); a fold, a `doc remove` and a renumber delete without landing. The caller
- *  drops an id the tree still holds. Empty outside a repository. */
+/** The commits of one `git log` over the work tree, newest first, each with its day, message and name-status changes. */
+function workLog(repoRoot: string, args: readonly string[]): readonly WorkCommit[] {
+  const log = runGit(repoRoot, ["log", "--no-renames", "--name-status", "--format=%x01%as%x02%B%x03", ...args, "--", DOC_TOOL_TREES.work], {
+    maxBuffer: HISTORY_MAX_BYTES,
+  });
+  return log.status === 0 ? log.stdout.split("\u0001").flatMap((chunk) => workCommit(chunk) ?? []) : [];
+}
+
+/** Each item id's first add day and landing day under the work tree, from HEAD's history. An id's first add is the
+ *  earliest add of its file in any commit (a retitle deletes and adds under a new name). A landing is a deletion
+ *  `landsDeletion` marks, read as the first-parent line sees it: a land train commits landings as merges, and `-m`
+ *  gives a merge the diff against its first parent, which a plain log omits. A fold, a `doc remove` and a renumber
+ *  delete without landing. The caller drops an id the tree still holds. Empty outside a repository. */
 export function itemHistory(repoRoot = root): ItemHistory {
   const added = new Map<number, string>();
   const landed = new Map<number, string>();
-  const log = runGit(repoRoot, ["log", "--no-renames", "--diff-filter=AD", "--name-status", "--format=%x01%as%x02%B%x03", "--", DOC_TOOL_TREES.work], {
-    maxBuffer: HISTORY_MAX_BYTES,
-  });
-  const out = log.status === 0 ? log.stdout : null;
-  // Newest commit first: the last add read is the earliest, the first landing read is the latest.
-  for (const commit of (out ?? "").split("\u0001").flatMap((chunk) => workCommit(chunk) ?? [])) {
-    for (const { status, id } of commit.changes) {
-      if (status === "A") {
-        added.set(id, commit.date);
-      } else if (status === "D" && !landed.has(id) && commit.lands(id)) {
+  // Newest first: the last add read is the earliest, the first landing read is the latest.
+  for (const commit of workLog(repoRoot, ["--diff-filter=A"])) {
+    for (const { id } of commit.changes) {
+      added.set(id, commit.date);
+    }
+  }
+  for (const commit of workLog(repoRoot, ["-m", "--first-parent", "--diff-filter=D"])) {
+    for (const { id } of commit.changes) {
+      if (!landed.has(id) && commit.lands(id)) {
         landed.set(id, commit.date);
       }
     }
