@@ -1,7 +1,8 @@
 // The orchestrator's drift nag as a pure rule over resolved git facts (`ops/tree.ts` gathers them). Eight
 // checks, each line carrying the exact fixing command; an empty result means the item and plan state and
 // the tree agree. The orchestrator runs `pnpm doc drift`; no hook runs it.
-import type { Blocker, DriftFacts, PlanState, WorkItem } from "../contract/types.ts";
+import type { Blocker, DriftFacts, DriftKind, PlanState, WorkItem } from "../contract/types.ts";
+import { DRIFT_KINDS } from "../contract/vocab.ts";
 import { challengeRankCommand, isUnranked, itemEditCommand, parseBlocker } from "./items.ts";
 
 /** A lane is its EXACT branch name: live when a worktree is on that branch
@@ -92,18 +93,31 @@ function unranked(facts: DriftFacts): readonly string[] {
   return facts.items.filter(isUnranked).map((item) => `${String(item.id)} has no challenge rank — ${challengeRankCommand(item.id)}`);
 }
 
+/** Each check's lines under its kind, in check order; a kind with no finding is present with no lines. */
+export function driftByKind(facts: DriftFacts): readonly { readonly kind: DriftKind; readonly lines: readonly string[] }[] {
+  const checks: Readonly<Record<DriftKind, (facts: DriftFacts) => readonly string[]>> = {
+    "stale-doing": staleDoing,
+    unlanded,
+    "blocker-done": blockerDone,
+    woken,
+    "finished-plans": finishedPlans,
+    "woken-plans": wokenPlans,
+    "template-text": templateText,
+    unranked,
+  };
+  return DRIFT_KINDS.map((kind) => ({ kind, lines: checks[kind](facts) }));
+}
+
 /** Every drift line, in check order. Empty = consistent. */
 export function driftLines(facts: DriftFacts): readonly string[] {
-  return [
-    ...staleDoing(facts),
-    ...unlanded(facts),
-    ...blockerDone(facts),
-    ...woken(facts),
-    ...finishedPlans(facts),
-    ...wokenPlans(facts),
-    ...templateText(facts),
-    ...unranked(facts),
-  ];
+  return driftByKind(facts).flatMap(({ lines }) => lines);
+}
+
+/** One line per drift kind with its count of lines, every kind named so a clean kind is a fact, then the total. */
+export function driftSummaryLines(facts: DriftFacts): readonly string[] {
+  const kinds = driftByKind(facts);
+  const total = kinds.reduce((sum, { lines }) => sum + lines.length, 0);
+  return [...kinds.map(({ kind, lines }) => `${kind} ${String(lines.length)}`), `drift — ${String(total)} line(s)`];
 }
 
 /** The wake conditions of the parked plans, keyed by slug, resolved like the items'. */

@@ -3,7 +3,15 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { DriftFacts, PlanState, WorkItem } from "../../../../tooling/src/doc/index.ts";
-import { CHALLENGE_RUBRIC, closesTrailer, driftLines, planWakeConditions, wakeConditions } from "../../../../tooling/src/doc/index.ts";
+import {
+  CHALLENGE_RUBRIC,
+  closesTrailer,
+  driftByKind,
+  driftLines,
+  driftSummaryLines,
+  planWakeConditions,
+  wakeConditions,
+} from "../../../../tooling/src/doc/index.ts";
 
 function item(overrides: Partial<WorkItem>): WorkItem {
   return {
@@ -136,4 +144,24 @@ test("wake conditions are collected from blocked items only, and the Closes trai
   expect(closesTrailer("fix(x): y\n\nCloses: 12, 14\nCo-Authored-By: a <a@b.c>\n")).toEqual([12, 14]);
   expect(closesTrailer("fix(x): y\n")).toEqual([]);
   expect(closesTrailer("Closes: twelve, 0, 7\n")).toEqual([7]);
+});
+
+test("the summary names every drift kind with its count of lines, a clean kind at zero, and the total", () => {
+  const mixed = facts({
+    items: [item({ id: 1, state: "doing", lane: "gone" }), item({ id: 2, state: "doing", lane: "gone-too" }), item({ id: 3, challenge: null })],
+    templateItems: [{ id: 3, flags: ["what"] }],
+  });
+  expect(driftSummaryLines(mixed)).toEqual([
+    "stale-doing 2",
+    "unlanded 0",
+    "blocker-done 0",
+    "woken 0",
+    "finished-plans 0",
+    "woken-plans 0",
+    "template-text 1",
+    "unranked 1",
+    "drift — 4 line(s)",
+  ]);
+  expect(driftByKind(mixed).flatMap(({ lines }) => lines)).toEqual(driftLines(mixed));
+  expect(driftSummaryLines(facts({}))).toContain("drift — 0 line(s)");
 });

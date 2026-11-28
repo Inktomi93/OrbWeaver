@@ -18,6 +18,7 @@ import { foreignHolders } from "../lib/id-holders.ts";
 import { isGeneratedPath } from "../lib/indexes.ts";
 import { isCommitId } from "../lib/items.ts";
 import { basenameOf, padId, parseNumberedName } from "../lib/names.ts";
+import type { ItemHistory } from "../lib/stats.ts";
 import { formatMarkdown } from "./format.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm doc <verb>");
@@ -26,6 +27,8 @@ export const root = REPO_ROOT;
 const DOCS_DIR = "docs";
 const MISSION_PATH = "docs/Mission.md";
 const MAIN = "main";
+/** The length of the sha a resolved evidence ref is recorded as. */
+const SHORT_SHA_LENGTH = 12;
 /** A porcelain status entry is `XY ` — two status letters and a space — then the path. */
 const STATUS_PREFIX = 3;
 
@@ -449,4 +452,40 @@ export function landedCommit(id: number, repoRoot = root): string | null {
   const out = git(repoRoot, ["log", "-1", "-c", "--format=%H", "--diff-filter=D", "--", `:(glob)${DOC_TOOL_TREES.work}${padId(id)}-*.md`]) ?? "";
   const [first = ""] = out.trim().split(/\r?\n/u);
   return first === "" ? null : first;
+}
+
+/** The short sha of the commit a git ref names (`HEAD`, a branch, a tag, a sha), or null when it names none. A ref
+ *  that opens with `-` is no ref, and `--end-of-options` keeps it from ever being read as a flag. */
+export function resolveCommitRef(ref: string, repoRoot = root): string | null {
+  if (ref === "" || ref.startsWith("-")) {
+    return null;
+  }
+  const out = git(repoRoot, ["rev-parse", "--verify", `--short=${String(SHORT_SHA_LENGTH)}`, "--end-of-options", `${ref}^{commit}`]);
+  return out === null ? null : out.trim();
+}
+
+/** Each item id's first add and last delete day under the work tree, from HEAD's history, in one pass. A retitle
+ *  deletes and adds under a new name, so an id's first add is its earliest, and a delete counts only for an id
+ *  the tree no longer holds (the caller decides that). Empty outside a repository. */
+export function itemHistory(repoRoot = root): ItemHistory {
+  const added = new Map<number, string>();
+  const deleted = new Map<number, string>();
+  const out = git(repoRoot, ["log", "--no-renames", "--diff-filter=AD", "--name-status", "--format=%x01%as", "--", DOC_TOOL_TREES.work]);
+  // Newest commit first: the last add read is the earliest, the first delete read is the latest.
+  for (const chunk of (out ?? "").split("\u0001")) {
+    const [date = "", ...lines] = chunk.split(/\r?\n/u);
+    for (const line of lines) {
+      const [status, path = ""] = line.split("\t");
+      const name = parseNumberedName(basenameOf(path));
+      if (name === null) {
+        continue;
+      }
+      if (status === "A") {
+        added.set(name.id, date.trim());
+      } else if (status === "D" && !deleted.has(name.id)) {
+        deleted.set(name.id, date.trim());
+      }
+    }
+  }
+  return { added, deleted };
 }

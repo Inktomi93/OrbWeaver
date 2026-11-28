@@ -1,6 +1,6 @@
 {
   "name": "orb-board",
   "version": "1.0.0",
-  "description": "Model tools and a /board pane over the orbweaver work board: board_item, board_edit, board_set, board_land, board_show, board_search, board_view, board_bulk, plan_new and plan_edit, each a call of the pnpm doc CLI.",
+  "description": "Model tools and a /board pane over the orbweaver work board: board_item, board_edit, board_set, board_land, board_show, board_search, board_view, board_stats, board_next, board_bulk, plan_new and plan_edit, each a call of the pnpm doc CLI.",
   "author": { "name": "Orbweaver" }
 }

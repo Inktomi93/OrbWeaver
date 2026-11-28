@@ -116,7 +116,7 @@ test("the challenge overview groups open, doing and blocked items by rank with c
   setItems([4], { challenge: null }, root, TODAY);
   newItem(written({ ...base, title: "E", challenge: "B", priority: "P1", area: "ui", plan: "p" }), root, TODAY);
   newItem(written({ ...base, title: "F", challenge: "B", lane: "cb-f" }), root, TODAY);
-  const all = { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
+  const all = { ids: [], states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
   // A header is `<rank> <gist> (<count>)`; the gist is copy, so a case reads only the rank and the count.
   const groups = (lines: readonly string[]): readonly (readonly [string | undefined, string | undefined])[] =>
     lines.filter((line) => !line.startsWith("  ")).map((line) => [line.split(" ")[0], /\((\d+)\)$/u.exec(line)?.[1]] as const);
@@ -237,11 +237,11 @@ test("overview parses --by challenge, --challenge lists and --plan into one filt
   expect(parseDocCommand(["overview", "--by", "challenge", "--challenge", "SS,B", "--challenge", "D", "--plan", "p", "--status", "open"])).toEqual({
     kind: "overview",
     by: "challenge",
-    filter: { states: ["open"], area: null, plan: "p", challenges: ["D", "B", "SS"], lane: null, priority: null, kind: null, text: null },
+    filter: { ids: [], states: ["open"], area: null, plan: "p", challenges: ["D", "B", "SS"], lane: null, priority: null, kind: null, text: null },
   });
   expect(parseDocCommand(["overview"])).toEqual({
     kind: "overview",
     by: null,
-    filter: { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
+    filter: { ids: [], states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
   });
 });

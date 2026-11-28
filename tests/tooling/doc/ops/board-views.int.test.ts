@@ -19,7 +19,7 @@ import { UsageError } from "../../../../tooling/src/floor/cli/run-tool.ts";
 import { WRITTEN_CONTENT, written } from "../_written-item.ts";
 
 const TODAY = "2026-09-23";
-const ALL = { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
+const ALL = { ids: [], states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
 const BASE = { kind: "work", priority: null, area: null, plan: null, lane: null } as const;
 
 const ids = (items: readonly WorkItem[]): readonly number[] => items.map((item) => item.id);
@@ -111,7 +111,11 @@ test("search and overview --by parse into the shared filter; a bad group or kind
 test("item --from - mints the batch standard input carries, and a batch that is not JSON there is misuse", async ({ plantedTree }) => {
   const root = await plantedTree({});
   const batch = [{ title: "From stdin", kind: "tooling", challenge: "C", ...WRITTEN_CONTENT }];
-  expect(parseDocCommand(["item", "--from", STDIN_BATCH, "--commit"])).toEqual({ kind: "item-batch", from: STDIN_BATCH, commit: true });
+  expect(parseDocCommand(["item", "--from", STDIN_BATCH, "--commit"])).toEqual({
+    kind: "item-batch",
+    from: STDIN_BATCH,
+    output: { commit: true, check: false, dupCheck: true, json: false },
+  });
   const minted = newItemsFrom(STDIN_BATCH, root, TODAY, () => JSON.stringify(batch));
   expect(minted.refusals).toEqual([]);
   expect(minted.created).toEqual(["docs/work/0001-from-stdin.md"]);

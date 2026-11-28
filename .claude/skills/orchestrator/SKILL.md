@@ -179,18 +179,22 @@ The `orb-board` tools (`board_item`, `board_set`, `board_bulk` and the rest) run
 
 | Job | Command |
 | - | - |
-| Read items | `pnpm doc show <id…>` |
-| See the board | `pnpm doc overview [--status open\|doing\|blocked[,…]] [--area <a>] [--plan <slug>] [--lane <x>] [--by plan\|area\|priority\|challenge\|lane]` |
+| Read items | `pnpm doc show <id…> [--ids 4218-4228,4230] [--brief \| --sections what,why,done,evidence]`; `--brief` is one line per item |
+| Print item paths | `pnpm doc path <id…>` |
+| See the board | `pnpm doc overview [--status open\|doing\|blocked[,…]] [--area <a>] [--plan <slug>] [--lane <x>] [--ids <list>] [--by plan\|area\|priority\|challenge\|lane]` |
 | Find items | `pnpm doc search [<word>…] [the overview filters] [--json]` |
+| Pick what to build | `pnpm doc next [--plan <slug>] [--area <a>] [--limit <n>]`: open ranked items in plan order, then priority, then id |
+| Count the board | `pnpm doc stats [--days <n>] [--json]`: counts by status, priority, plan, challenge and lane, the oldest open P1 and P2 items, item age and landings per day |
 | Change a plan design | `pnpm doc edit-plan <slug> [--goal <t>] [--shape <t>] [--rejected <t>] [--coupled <t>] [--test-plan <t>] [--rank <n>]` |
-| See what needs action | `pnpm doc drift` |
-| Mint one item | `pnpm doc item "<title>" --kind bug\|work\|decision\|tooling --challenge <rank> --what <t> --why <t> --done <t> [--priority P0..P3] [--area a] [--plan slug] [--lane x \| --blocked <reason>] [--commit]` |
-| Mint a batch | `pnpm doc item --from <file.json> [--commit]`; a JSON array with required keys `title`, `kind`, `challenge`, `what`, `why`, `done` and optional keys `priority`, `area`, `plan`, `lane`, `blocked` |
+| See what needs action | `pnpm doc drift [--summary [--full]]`; `--summary` counts each drift kind |
+| Mint one item | `pnpm doc item "<title>" --kind bug\|work\|decision\|tooling --challenge <rank> --what <t> --why <t> --done <t> [--priority P0..P3] [--area a] [--plan slug] [--lane x \| --blocked <reason>] [--commit] [--json] [--no-dup-check]`; it prints the new ids on one line and warns of a similar title |
+| Mint a batch | `pnpm doc item --from <file.json\|-> [--commit] [--json] [--no-dup-check]`; a JSON array with required keys `title`, `kind`, `challenge`, `what`, `why`, `done` and optional keys `priority`, `area`, `plan`, `lane`, `blocked` |
+| Dry-run a mint | `pnpm doc item … --check` (also with `--from`): judges every text rule, writes nothing, hints each fix; quote a path or identifier in backticks |
 | Change state or fields | `pnpm doc set <id…> [open\|doing\|blocked] [--kind k] [--title <t> (one id)] [--lane x] [--blocked <reason>] [--priority P] [--challenge <rank>] [--area a] [--plan s] [--reviewed x] [--evidence sha] [--commit]` |
 | Clear a field | `--<field> -` or `--<field> none` |
 | Change an item's text | `pnpm doc edit <id> [--what <t>] [--why <t>] [--done <t>] [--commit]` |
 | Land with the work | `pnpm doc land <id…> --stage`, then your own `git commit` |
-| Land after the work | `pnpm doc land <id…> --evidence <sha>` |
+| Land after the work | `pnpm doc land <id…> --evidence <sha\|git ref> [--json]`; a ref such as `HEAD` resolves to a short sha; it prints the landed ids on one line |
 | Land from `Closes:` trailers | `pnpm doc land --merged [--head-merge]` |
 | Delete uncited docs | `pnpm doc remove <id\|path…>` |
 | Mint an ADR | `pnpm doc new adr <slug> [--title <t>] [--context <t>] [--decision <t>] [--consequences <t>] [--alternatives <t>]` |
@@ -236,6 +240,7 @@ Scoped lane green does not prove the combined tree, including a fast-forward wit
 - An owed real-tree `pnpm unwired` run, in a train or a done note, follows "Real-tree unwired runs" in `.claude/skills/lane/SKILL.md`.
 
 - Freeze the batch before the barrier. A merge or edit changes the tested tree and invalidates affected evidence.
+
 - A merge that combines shared-interface edits needs typechecking. Pre-push covers it; run a separate typecheck only for earlier feedback.
 - A merge touching `packages/server/src/transport/trpc/routers/**` runs the affected native integration tests first. Legacy test files outside the repository are reference-only.
 - The sweep does not cover a room's resume read. A merge touching a room's `authorizeAttach` or replay verb also runs that room's recipient-scope test, for example `tests/server/domain/notifications/verbs/durable-resume.int.test.ts`.
