@@ -437,8 +437,8 @@
       "sha256": "50cdd8185dc81ceb1f2cf73600fa9665ce9d8d86d92a504b31f2d6db1da30ddb"
     },
     "rpg.extract.scene.weather": {
-      "version": 1,
-      "sha256": "6e09436f2d5866499460a0514d95d4d78c8fd9f8b426432236d8dc2b308a47ce"
+      "version": 2,
+      "sha256": "0ad97189f77dd7044aa50c623f5bccf896b8feb5d0249149daf058917df609eb"
     },
     "rpg.extract.scene.dayStructured": {
       "version": 1,
@@ -513,8 +513,8 @@
       "sha256": "2dde62b3ad6477d23b8607dcf903433b9e29c1978f128fd276ebe82a2752d776"
     },
     "rpg.extract.tool.updateScene": {
-      "version": 1,
-      "sha256": "a69b69203573b2e529c1137d2998e8af7faa889386ca9763cf6664a18d4702f5"
+      "version": 2,
+      "sha256": "365d8966f75c98a447acc269833d8b8aeec9c8aec28c803644190f14009d96ea"
     },
     "rpg.extract.tool.setTracker": {
       "version": 2,

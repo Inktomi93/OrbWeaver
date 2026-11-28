@@ -16,7 +16,7 @@
 // than carrying its own. A file that carries its own line grammar drifts into a strict subset of the
 // reminder's: no volatile plane on ANY carrier (hp · wallet · carrying · status · conditions), none of the
 // standing guides, no attribute readings, no sheet flavor, no game-subject readings, no quest status/
-// description, no time-of-day, no weather description — each a field the host or the model can WRITE that
+// description, no time-of-day — each a field the host or the model can WRITE that
 // would reach this surface nowhere, the reachability class. What stays per-plane
 // is the ASSEMBLY (which blocks a given macro carries), never the line grammar.
 //

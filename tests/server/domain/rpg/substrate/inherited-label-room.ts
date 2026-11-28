@@ -13,7 +13,8 @@ export const PRIOR_KIND = "friend";
 export const DELTA_MARKER = "[inherited-label-delta]";
 export const SCENE = "The still observatory";
 
-async function requestText(request: Request): Promise<string> {
+/** Every message of the native request, joined: what the model was actually handed. */
+export async function requestText(request: Request): Promise<string> {
   const messages = (await turnWireBody(request))["messages"];
   if (!Array.isArray(messages)) {
     throw new Error("the native turn has no message list");

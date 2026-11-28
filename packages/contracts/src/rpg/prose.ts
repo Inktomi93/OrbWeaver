@@ -268,7 +268,7 @@ For example, a three-line sign is enough:
   },
   "rpg.extract.scene.weather": {
     home: "preset",
-    version: 1,
+    version: 2,
     text:
       "WEATHER — scene.weather is the WORLD'S weather: the sky, never the room. Set it whenever the story tells " +
       "you what the sky is doing, indoors or out — a blizzard closing in past the cabin window counts as much as " +
@@ -277,7 +277,11 @@ For example, a three-line sign is enough:
       'in scene.location. scene.weather.type is one of {{weatherTypes}}; use "indoors" when the ' +
       "scene is enclosed and no sky is visible from it at all, and if none of them is what the sky is actually " +
       "doing, OMIT weather rather than forcing the nearest. Put the vivid phrasing in " +
-      'scene.weather.label ("torrential sleet", "a thin grey drizzle"), which is what the reader sees.',
+      'scene.weather.label ("torrential sleet", "a thin grey drizzle"), which is what the reader sees. ' +
+      "When the story states a temperature, put it in scene.weather.temperatureC as a number of degrees Celsius; " +
+      'when it states how far one can see, put that phrase in scene.weather.visibility ("thick fog", "a few ' +
+      'paces"). Leave either out when the story states none. A weather write replaces the whole sky, so repeat ' +
+      "a temperature or a visibility that still holds.",
     requiredMacros: ["{{weatherTypes}}"],
     requiredTokens: [],
     title: "Weather steer",
@@ -527,7 +531,7 @@ For example, a three-line sign is enough:
   },
   "rpg.extract.tool.updateScene": {
     home: "preset",
-    version: 1,
+    version: 2,
     text:
       "The scene + who is present. Set location/timeOfDay/weather when they change — specifically whenever " +
       "the beat spends time (rest, travel, a cut to later), so the day actually moves, and whenever the " +
@@ -538,7 +542,10 @@ For example, a three-line sign is enough:
       "atmosphere goes in location instead. weather.type is one of " +
       '{{weatherTypes}} — use "indoors" when the scene is enclosed with no sky visible from ' +
       "it at all, and if none fits what the sky is doing, OMIT weather rather than " +
-      'forcing the nearest; the vivid phrasing goes in weather.label ("torrential sleet"). ' +
+      'forcing the nearest; the vivid phrasing goes in weather.label ("torrential sleet"). When the story ' +
+      "states a temperature, weather.temperatureC carries it in degrees Celsius; when it states how far one can " +
+      'see, weather.visibility carries that phrase ("thick fog"). A weather write replaces the whole sky, so ' +
+      "repeat a temperature or visibility that still holds. " +
       "presentUpsert: for EACH character on screen set mood (every demeanor shift — 1-3 " +
       'words, "wary", "quietly furious", NEVER a sentence), appearance + outfit (when described), thoughts ' +
       "(their implied inner state), and relationship {kind,label}. " +
