@@ -3,7 +3,6 @@ import type {
   CachePolicyContext,
   Capability,
   EmbeddingCapability,
-  GenerationCapability,
   ModelCatalogEntry,
   ModelKind,
   ModelListing,
@@ -15,7 +14,6 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { UserId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "./backend.ts";
 import type { SynthesizedCapability } from "./capability.ts";
@@ -23,7 +21,7 @@ import type { ProviderDiagnostics } from "./diagnostics.ts";
 import type { EmbedOptions } from "./funnel.ts";
 import type { LocalLightBackend } from "./local-light.ts";
 import type { ProviderRegistry } from "./registry.ts";
-import type { ResolvedChatKnobs, ResolvedEmbedKnobs } from "./resolve.ts";
+import type { ResolvedEmbedKnobs } from "./resolve.ts";
 import type { EmbeddingExecution } from "./roles.ts";
 import type { BindRoleClients, CatalogDraft } from "./runtime.ts";
 import type { ResolveArgs, ResolveOutcome } from "./task-resolution.ts";
@@ -74,7 +72,6 @@ export interface InferenceRuntime {
     }) => Promise<CapabilityRead>;
   };
   readonly funnel: {
-    readonly chat: (intent: UserIntent, capability: GenerationCapability) => ResolvedChatKnobs;
     readonly embed: (opts: EmbedOptions, capability: EmbeddingCapability) => ResolvedEmbedKnobs;
   };
   readonly roleClientsFor: BindRoleClients;
