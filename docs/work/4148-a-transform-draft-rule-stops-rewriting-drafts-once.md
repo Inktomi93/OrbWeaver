@@ -12,7 +12,7 @@ plan: authorization-and-visibility
 
 ## What
 
-The draft-rewrite path (transform_draft in packages/server/src/domain/automation/engine/prompt-transforms.ts) never re-checks that the rule's author still hosts the room, so a rule keeps rewriting other members' drafts after its author leaves or loses host.
+buildRuleTransform.apply (packages/server/src/domain/automation/engine/prompt-transforms.ts:96-99) checks only that the turn's chat matches, never host authority, and the registered transform set is rebuilt only on rule edits, so a transform_draft rule keeps rewriting member drafts (user_input) or the prompt the new host pays for (assembled_dynamic) after its author hands the room over, is kicked or is disabled. Its template reads the author's own globals live on every turn (authorGlobals in prompt-transforms.ts:46), so a former host keeps steering the room by setting a global on their own account.
 
 ## Why
 
@@ -20,7 +20,7 @@ A former host keeps editing what current members send, which crosses the room's 
 
 ## Done when
 
-transform_draft checks the author's current host standing before each rewrite, and a two-user int test shows a rule stops rewriting after its author stops hosting (red first if the hole is real).
+apply returns the draft unchanged when holdsChatHostAuthority(spec.chatId, rule.ownerId) is false, with AuthorityDeps wired into PromptTransformIndexDeps at compose; two-user int tests show the transform stops after a host handoff, after a kick and for a disabled author, each red first, and that a global set by the former host no longer reaches the room.
 
 ## Evidence
 
