@@ -13,6 +13,10 @@ export const RPG_CONTEXT_TAB_LABELS = {
   game: "Game",
 } as const;
 
+/** The Scene tab's weather readings: the temperature's field label and the visibility's. */
+export const RPG_AMBIENT_TEMPERATURE_LABEL = "Temperature (°C)";
+export const RPG_AMBIENT_VISIBILITY_LABEL = "Visibility";
+
 /** The header band's badge when the model can't update trackers. */
 export const RPG_READ_ONLY_LABEL = "Read-only";
 

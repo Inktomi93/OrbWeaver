@@ -32,7 +32,7 @@
 // / `{{rpgCast}}` / `{{rpgQuests}}` — and it carried its OWN cast/actor/ambient/quest builders, which had
 // silently drifted into a strict subset: no volatile plane on any carrier (hp · wallet · carrying · status ·
 // conditions), none of the standing guides, no attribute readings, no sheet flavor, no game-subject readings,
-// no quest status/description, no time-of-day, no weather description. Every one of those is a field the host
+// no quest status/description, no time-of-day. Every one of those is a field the host
 // or the model can WRITE that reached that surface nowhere — the exact class the reachability suite exists to
 // kill. The line builders below are therefore EXPORTED and the feed composes them; a new seg lands on both
 // surfaces at once, and the suite's macro column reds if a third builder is ever re-grown.
@@ -60,6 +60,7 @@ import {
   clockTimeOfDay,
   RPG_NPC_GUIDE_FIELDS,
   RPG_SCENE_LINE_LABEL,
+  rpgWeatherTemperatureText,
   rpgWeatherText,
   sortTrackers,
   trackerReading,
@@ -76,9 +77,9 @@ import { buildDeltaBlock } from "./delta.ts";
  *  it. Time-of-day stays in BOTH modes (structured + functional — it drives the Waystone).
  *
  *  EXPORTED for the macro feed's `{{rpgSceneState}}` Scene line ({@link plotLine}'s precedent — one line
- *  grammar, two model-facing consumers). Its own builder printed `day N` unconditionally and carried neither
- *  the time-of-day nor the weather `description`, so the host's dateMode ruling and two written planes died on
- *  that surface (the reachability class). */
+ *  grammar, two model-facing consumers). Its own builder printed `day N` unconditionally and carried no
+ *  time-of-day, so the host's dateMode ruling and a written plane died on that surface (the reachability
+ *  class). */
 export function ambientLine(ambient: NonNullable<RpgTrackerView["ambient"]>, dateMode: RpgDateMode): string {
   const parts: string[] = [];
   if (ambient.location !== "") {
@@ -106,10 +107,14 @@ export function ambientLine(ambient: NonNullable<RpgTrackerView["ambient"]>, dat
 }
 
 /** The weather segment — the model's own phrasing when it wrote a `label`, else the canonical type (the ONE
- *  `rpgWeatherText` home), plus the engine's `description` in parens when present. */
+ *  `rpgWeatherText` home), plus the stated temperature and visibility in parens. */
 function weatherLine(weather: RpgWeather): string {
   const head = rpgWeatherText(weather);
-  return weather.description !== undefined && weather.description !== "" ? `${head} (${weather.description})` : head;
+  const details = [
+    ...(weather.temperatureC === null ? [] : [rpgWeatherTemperatureText(weather.temperatureC)]),
+    ...(weather.visibility === "" ? [] : [`visibility ${weather.visibility}`]),
+  ];
+  return details.length === 0 ? head : `${head} (${details.join(", ")})`;
 }
 
 /** THE ONE tracker reading path (the tracked-field unification): every tracker on every carrier — a participant
