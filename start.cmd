@@ -25,7 +25,7 @@ if "%ORB_UP%"=="1" (
 
 if not exist node_modules (
   call "%UI%" :step "Installing dependencies, first run only"
-  call pnpm install --frozen-lockfile
+  call "%UI%" :deps
   if errorlevel 1 (
     call "%UI%" :fail "pnpm install failed. The reason is above."
     pause

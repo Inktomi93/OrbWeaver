@@ -42,6 +42,7 @@ function createSettingsContext(deps: SettingsServiceDeps): SettingsContext {
     newBackgroundEntryId: deps.newBackgroundEntryId,
     versionIdentity: deps.versionIdentity,
     probeUpstream: deps.probeUpstream,
+    onMemoryTurnedOn: deps.onMemoryTurnedOn,
     getEffectiveConfig: effectiveConfig.getEffectiveConfig,
     reloadEffectiveConfig: async (): Promise<EffectiveAppConfig> => {
       const resolved = await effectiveConfig.reloadEffectiveConfig();

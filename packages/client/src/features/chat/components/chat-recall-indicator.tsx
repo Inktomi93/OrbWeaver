@@ -130,7 +130,7 @@ function RecallIndicatorBody({ chatId, viewerIsHost, memory }: ChatRecallIndicat
               {/* The pulse is the ONLY motion, a quiet breath while recalling, never a spin (owner ruling). When reduced
                 motion resolves on, the motion floor stills it to a static labeled icon. Muted when idle (present but
                 inactive, never implying a recall); full weight once memories are retrieved. */}
-              <Icon icon={BrainCircuit} size="sm" receded={recall === null} pulse={recall?.phase === "recalling"} />
+              <Icon icon={BrainCircuit} size="sm" receded={recall === null} pulse={recall !== null && recall.phase !== "recalled"} />
               {count === null ? null : (
                 // The count is the visible label step, the same type as the roster chip's digit (never a mono value).
                 <Text as="span" voice="label" className="shell-chat-chip-count" ink="inherit" aria-hidden={true}>
@@ -200,6 +200,9 @@ function RecallSummary({ recall }: { readonly recall: RecallState | null }): Rea
   }
   if (recall.phase === "recalling") {
     return <Text voice="gloss">Recalling memories… (embedding the query and scanning digests before the reply streams).</Text>;
+  }
+  if (recall.phase === "downloading") {
+    return <Text voice="gloss">Downloading the memory model. This happens once; the reply starts when it finishes.</Text>;
   }
   if (recall.count === 0) {
     return <Text voice="gloss">Recall ran, but no stored memories were surfaced this turn.</Text>;

@@ -21,6 +21,8 @@ export interface ChatInferenceDeps {
   readonly resolveUtilityPresetParams: ChatContext["resolveUtilityPresetParams"];
   readonly beginObservation: BeginGenerationObservation;
   readonly newChatTurnId: ChatContext["newChatTurnId"];
+  /** Whether the funder's reranker is a built-in model still on its first download. */
+  readonly speakerRerankerDownloading: (funderUserId: UserId, signal: AbortSignal) => Promise<boolean>;
 }
 /** Turn-time resolution never substitutes the room host for the requested funder. */
 export interface ChatInferenceOps

@@ -1,7 +1,7 @@
 // The Corpus omnibox dispatches typed search results into readable artifact destinations.
 // Disclosure comes from the response metadata; repeated prose retains every source occurrence.
 
-import { SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
+import { SEARCH_MODEL_DOWNLOADING, SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
 import { Button } from "@orb/ui/button";
 import { Icon, Search } from "@orb/ui/icons";
 import { Row, Stack } from "@orb/ui/layout";
@@ -9,14 +9,21 @@ import { ListRow } from "@orb/ui/list-row";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
+import { useEffect } from "react";
 import { QueryBoundary, useEmbedderRebuild } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import { collidingNameQualifiers, positionQualifier, REBUILD_JOBS_LABEL, SEARCH_PAUSED_COPY, trpcErrorReason } from "#lib";
 import { openChatMoment, openConfigTo } from "#state";
-import { CORPUS_NO_RESULT_TEXT, CORPUS_READ_LABELS, corpusLexicalNoMatchText, corpusResultsStatusText } from "../lib/corpus-control-names.ts";
+import {
+  CORPUS_MODEL_DOWNLOADING_TEXT,
+  CORPUS_NO_RESULT_TEXT,
+  CORPUS_READ_LABELS,
+  corpusLexicalNoMatchText,
+  corpusResultsStatusText,
+} from "../lib/corpus-control-names.ts";
 import { chatSubtitle, groupByEvidence, snippetForDisplay } from "../lib/corpus-result-text.ts";
-import { CORPUS_IMAGE_LENS, CORPUS_SEARCH_TOP_N, isNearestOnly, resolveSearchTarget } from "../lib/corpus-search-targets.ts";
+import { CORPUS_IMAGE_LENS, CORPUS_MODEL_DOWNLOAD_RETRY_MS, CORPUS_SEARCH_TOP_N, isNearestOnly, resolveSearchTarget } from "../lib/corpus-search-targets.ts";
 import { percent } from "../lib/corpus-vocabulary.ts";
 import { CharacterHitRow, DigestHitRow, DiscoverHitRow, ImageHitRow } from "./corpus-hit-rows.tsx";
 import { CorpusResultsList } from "./corpus-results-list.tsx";
@@ -80,13 +87,16 @@ function UnifiedResults({
   return (
     <QueryBoundary
       fallback={<SkeletonRows count={SKELETON_ROW_COUNT} shape="avatar-row" />}
-      renderError={(error, retry): ReactElement =>
-        trpcErrorReason(error) === SEARCH_SPACE_REINDEXING ? (
-          <SearchPaused over={over} onTextInstead={onTextInstead} />
-        ) : (
-          <QueryErrorState label={CORPUS_READ_LABELS.search} onRetry={retry} />
-        )
-      }
+      renderError={(error, retry): ReactElement => {
+        const reason = trpcErrorReason(error);
+        if (reason === SEARCH_SPACE_REINDEXING) {
+          return <SearchPaused over={over} onTextInstead={onTextInstead} />;
+        }
+        if (reason === SEARCH_MODEL_DOWNLOADING) {
+          return <ModelDownloading retry={retry} />;
+        }
+        return <QueryErrorState label={CORPUS_READ_LABELS.search} onRetry={retry} />;
+      }}
       resetKeys={[query.trim(), over, rerank]}
     >
       <UnifiedResultsRead label={label} over={over} query={query} rerank={rerank} retainFinderScroll={retainFinderScroll} />
@@ -146,6 +156,19 @@ function UnifiedResultsRead({
         <ResultBranch data={shown} />
       </CorpusResultsList>
     </>
+  );
+}
+
+// The server answers a search at once while its built-in model downloads, so this asks again on a timer.
+function ModelDownloading({ retry }: { readonly retry: () => void }): ReactElement {
+  useEffect(() => {
+    const timer = globalThis.setTimeout(retry, CORPUS_MODEL_DOWNLOAD_RETRY_MS);
+    return (): void => globalThis.clearTimeout(timer);
+  }, [retry]);
+  return (
+    <Text data-slot="search-model-downloading" role="status" voice="gloss">
+      {CORPUS_MODEL_DOWNLOADING_TEXT}
+    </Text>
   );
 }
 

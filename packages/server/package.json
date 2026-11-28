@@ -32,6 +32,7 @@
     "./foundation/env/record": "./src/foundation/env/record/index.ts",
     "./foundation/env/refusal": "./src/foundation/env/refusal/index.ts",
     "./foundation/observability": "./src/foundation/observability/index.ts",
+    "./foundation/version": "./src/foundation/version/index.ts",
     "./infra/plugin-host": "./src/infra/plugin-host/index.ts",
     "./infra/network": "./src/infra/network/index.ts",
     "./infra/media": "./src/infra/media/index.ts",

@@ -172,6 +172,7 @@ export interface ChatComposeInput {
   /** The per-FUNDER role-client binder (§8.5b): every chat-side side call — arbiter, digests, extract-quiet —
    *  spends the TRIGGER's rows; the vector writes and reads use the room HOST's (vector tasks are owner-scoped). */
   readonly roleClientsFor: ChatInferenceDeps["roleClientsFor"];
+  readonly speakerRerankerDownloading: ChatInferenceDeps["speakerRerankerDownloading"];
   readonly connection: Pick<ConnectionService, "resolve" | "availability" | "getBoundConnection">;
   readonly character: CharacterService;
   readonly persona: PersonaService;
@@ -351,6 +352,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     resolveUtilityPresetParams: input.resolveUtilityPresetParams,
     beginObservation: (parent) => createGenerationObservationSink({ db, now, applyStatsDelta: stats.applyStatsDelta }, parent, chatCtx),
     newChatTurnId,
+    speakerRerankerDownloading: input.speakerRerankerDownloading,
   });
   const personaOwned = createPersonaOwned(db);
   const resolveChatHostUserId = (chatId: ChatId): Promise<UserId | null> => loadPresentHostUserId(db, chatId);

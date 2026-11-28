@@ -35,21 +35,21 @@ test("the Dockerfile is a single app-only target: no corepack, no GPU stage, pnp
   expect(dockerfile).toContain("docker/assemble-runtime.sh");
 });
 
-test("every container Node matches the Node the repository pins in devEngines", ({ repoRoot }) => {
+test("every container Node matches the Node the repository pins in engines.runtime", ({ repoRoot }) => {
   // Dependabot bumps base images on its own; a bump that leaves package.json behind would ship a Node that
   // development and CI never ran.
   const pinned = z
-    .object({ devEngines: z.object({ runtime: z.object({ name: z.literal("node"), version: z.string() }) }) })
-    .parse(JSON.parse(read(repoRoot, "package.json"))).devEngines.runtime.version;
+    .object({ engines: z.object({ runtime: z.object({ name: z.literal("node"), version: z.string() }) }) })
+    .parse(JSON.parse(read(repoRoot, "package.json"))).engines.runtime.version;
   const major = pinned.split(".")[0];
   const images = (rel: string): string[] => [...read(repoRoot, rel).matchAll(/\bnode:(\d[^-@\s]*)/gu)].map((match) => match[1] ?? "");
   expect(images("Dockerfile").length).toBeGreaterThan(0);
   for (const tag of images("Dockerfile")) {
-    expect(tag, "Dockerfile pins the exact devEngines Node").toBe(pinned);
+    expect(tag, "Dockerfile pins the exact engines.runtime Node").toBe(pinned);
   }
   for (const rel of ["docker/compose.dev.yaml", ".devcontainer/Dockerfile"]) {
     for (const tag of images(rel)) {
-      expect(tag.split(".")[0], `${rel} runs the devEngines Node major`).toBe(major);
+      expect(tag.split(".")[0], `${rel} runs the engines.runtime Node major`).toBe(major);
     }
   }
 });
@@ -57,11 +57,11 @@ test("every container Node matches the Node the repository pins in devEngines", 
 // The authoring release copies this manifest's `engines` into the tarball plugin authors install (scripts/release-plugin-authoring.ts).
 const WORKSPACE_ENGINES_EXCEPTIONS: readonly string[] = ["packages/plugin-toolchain/package.json"];
 
-test("the root engines floor is the pinned devEngines Node and no workspace manifest declares engines", ({ repoRoot }) => {
+test("the root engines floor is the pinned runtime Node and no workspace manifest declares engines", ({ repoRoot }) => {
   const root = z
-    .object({ engines: z.object({ node: z.string() }), devEngines: z.object({ runtime: z.object({ version: z.string() }) }) })
+    .object({ engines: z.object({ node: z.string(), runtime: z.object({ version: z.string() }) }) })
     .parse(JSON.parse(read(repoRoot, "package.json")));
-  expect(root.engines.node).toBe(`>=${root.devEngines.runtime.version}`);
+  expect(root.engines.node).toBe(`>=${root.engines.runtime.version}`);
   const patterns = z.object({ packages: z.array(z.string()) }).parse(parse(read(repoRoot, "pnpm-workspace.yaml"))).packages;
   const manifests = patterns.flatMap((pattern) => globSync(`${pattern}/package.json`, { cwd: repoRoot }));
   expect(manifests.length, "the workspace globs reach manifests").toBeGreaterThan(1);
