@@ -351,9 +351,16 @@ const sampleOf = (sites: readonly RoleSite[], sources: Sources): readonly string
     .map(({ file, at }) => sources.located(file, at));
 
 /** Judge the member buckets of `analysis`: split them by `rulings` (reading which items are open from `root`'s
- *  docs/work), sort each row, name where it is sent, and search every dead row's name over the tree. */
+ *  docs/work), sort each row, name where it is sent, and search every dead row's name over the tree. `scope` is the
+ *  prefix the build walked, null for the whole tree. */
 export function judgeMembers(
-  { root, graph, analysis, world }: { readonly root: string; readonly graph: Graph; readonly analysis: Analysis; readonly world: NativeWorld },
+  {
+    root,
+    graph,
+    analysis,
+    world,
+    scope = null,
+  }: { readonly root: string; readonly graph: Graph; readonly analysis: Analysis; readonly world: NativeWorld; readonly scope?: string | null },
   rulings: MemberRulings,
 ): JudgedMembers {
   const { facts } = graph;
@@ -427,7 +434,7 @@ export function judgeMembers(
   const { unwired, deliberate } = sortDeliberate(rows, rulings.deliberate);
   const split = sortJudged(
     unwired.filter(({ bucket, key }) => bucket !== VALIDATED && !acknowledgedKeys.has(key) && !observedKeys.has(key)),
-    { root, judged: rulings.judged },
+    { root, judged: rulings.judged, scope },
   );
   return {
     ...split,
