@@ -1593,3 +1593,35 @@ test("a tuple element written as a constant is built where production reads the 
 }) => {
   expect(sortedRows(await scanUnions(plantedTree, CONSTANT_ELEMENT_TREE))).toEqual(["ADJUSTMENTS.dry_code", "SCHEMA_KINDS.orb.seed", "SCHEMA_KINDS.orb.theme"]);
 });
+
+// A package that cannot import another's tuple keeps a twin, and a value typed by the source tuple rides into the twin's
+// slot: each text production builds in the source vocabulary builds the twin's member too. `error`, which nothing
+// builds as a plugin level, stays unbuilt in both; a value typed by a tuple's own type, handed into its own slot,
+// builds nothing.
+const CROSSING_TREE = {
+  "packages/a/src/plugin.ts": [
+    'export const PLUGIN_LEVELS = ["info", "warn", "error"] as const;',
+    "export type PluginLevel = (typeof PLUGIN_LEVELS)[number];",
+    "export interface PluginLine { readonly level: PluginLevel; readonly message: string }",
+    'export const lines = (): PluginLine[] => [{ level: "info", message: "a" }, { level: "warn", message: "b" }];',
+  ].join("\n"),
+  "packages/a/src/viewer.ts": [
+    'const LINE_LEVELS = ["info", "warn", "error"] as const;',
+    "export type LineLevel = (typeof LINE_LEVELS)[number];",
+    "export interface Line { readonly text: string; readonly level: LineLevel }",
+    "export const show = (line: Line): string => line.text;",
+    'export const OWN = ["kept", "lost"] as const;',
+    "export type Own = (typeof OWN)[number];",
+    "export interface Holder { readonly own: Own }",
+    "export const pass = (holder: Holder): Holder => ({ own: holder.own });",
+  ].join("\n"),
+  "packages/a/src/panel.ts": [
+    'import { lines } from "./plugin.ts";',
+    'import { show } from "./viewer.ts";',
+    "export const panel = (): string[] => lines().map((line) => show({ text: line.message, level: line.level }));",
+  ].join("\n"),
+};
+
+test("a value typed by another tuple builds the slot tuple's members that production builds in its own", { timeout: 120_000 }, async ({ plantedTree }) => {
+  expect(sortedRows(await scanUnions(plantedTree, CROSSING_TREE))).toEqual(["LINE_LEVELS.error", "OWN.kept", "OWN.lost", "PLUGIN_LEVELS.error"]);
+});
