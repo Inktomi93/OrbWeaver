@@ -13,10 +13,11 @@ import {
   isObjectLiteralExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isShorthandPropertyAssignment,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { LibraryNames } from "./graph/library-names.ts";
-import { DRIZZLE_CONFLICT, DRIZZLE_INSERT, DRIZZLE_OPENERS, DRIZZLE_PACKAGE, DRIZZLE_SELECTS, DRIZZLE_STORES } from "./graph/library-names.ts";
+import { CONFLICT_SET, DRIZZLE_CONFLICT, DRIZZLE_INSERT, DRIZZLE_OPENERS, DRIZZLE_PACKAGE, DRIZZLE_SELECTS, DRIZZLE_STORES } from "./graph/library-names.ts";
 import { unwrap } from "./graph/resolve.ts";
 
 const SEND_DESTINATIONS = ["wire", "http", "log", "observability", "file", "error", "stored", "column", "provider", "dependency", "unclassified"] as const;
@@ -84,6 +85,19 @@ function storedValue(node: Expression): Expression {
   return isObjectLiteralExpression(at) || isArrayLiteralExpression(at) ? at : node;
 }
 
+// The value a conflict config's `set` stores: `set: patch`, or the shorthand `set` naming a binding of that name.
+function conflictSet(config: ObjectLiteralExpression): Expression | undefined {
+  for (const property of config.properties) {
+    if (isPropertyAssignment(property) && isIdentifier(property.name) && property.name.text === CONFLICT_SET) {
+      return storedValue(property.initializer);
+    }
+    if (isShorthandPropertyAssignment(property) && property.name.text === CONFLICT_SET) {
+      return property.name;
+    }
+  }
+  return undefined;
+}
+
 /** The values a Drizzle builder call stores: `.values(x)` and `.set(x)` after `insert(T)` or `update(T)`, an
  *  `onConflictDoUpdate({ set })`, and each element of an array literal handed to `.values`. */
 export function storeWritesAt(node: Node, names: LibraryNames): readonly StoreWrite[] {
@@ -101,10 +115,7 @@ export function storeWritesAt(node: Node, names: LibraryNames): readonly StoreWr
   }
   let value: Expression | undefined = storedValue(argument);
   if (method === DRIZZLE_CONFLICT) {
-    const set = isObjectLiteralExpression(value)
-      ? value.properties.find((property) => isPropertyAssignment(property) && isIdentifier(property.name) && property.name.text === "set")
-      : undefined;
-    value = set !== undefined && isPropertyAssignment(set) ? storedValue(set.initializer) : undefined;
+    value = isObjectLiteralExpression(value) ? conflictSet(value) : undefined;
   }
   if (value === undefined) {
     return [];
