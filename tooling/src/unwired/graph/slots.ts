@@ -23,6 +23,7 @@
 //   (state.ts `copyOnlyWrites`).
 // - A value forwarded from a bare parameter (`(lv: 2 | 1) => t({ level: lv })`) names no member to forward from, so its
 //   type selects the axis values instead.
+
 import type { Node, ObjectLiteralExpression, PropertyAssignment } from "@typescript/native/ast";
 import {
   isArrayBindingPattern,
@@ -45,9 +46,10 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
 import { hasFlag, sameNode, slotProperties } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { libraryNames, ZOD_PACKAGE } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
-import { answer, declKeyParts, keyText, unwrap } from "./resolve.ts";
+import { answer, keyText, unwrap } from "./resolve.ts";
 import type { ComputedKeyProperty, FileSites, LiteralProperty } from "./sites.ts";
 import { declarationNameOf, isZodShapeKey, PAGE_CURSOR } from "./sites.ts";
 import type { GraphState } from "./state.ts";

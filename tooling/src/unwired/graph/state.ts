@@ -6,6 +6,7 @@
 // - Owner ruling: snap (tooling/src/snap/) drives the product as its user does, so its read of a member is a product
 //   read, as a dev-bridge read is (analyse.ts); its other roles, and every other tool's, only annotate. The floor
 //   instruments (tooling/src/floor/instrument/) are the probe code snap drives, so their reads count the same way.
+
 import type { Expression } from "@typescript/native/ast";
 import { SyntaxKind } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
@@ -15,10 +16,12 @@ import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag, slotProperties, symbolMemberName } from "../native.ts";
 import type { Destination } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import type { GraphOptions } from "./options.ts";
 import type { GraphProfile } from "./profile.ts";
-import type { DeclKey, OriginWalk } from "./resolve.ts";
-import { answer, declKeyParts, EXHAUSTED, Resolver } from "./resolve.ts";
+import type { OriginWalk } from "./resolve.ts";
+import { answer, EXHAUSTED, Resolver } from "./resolve.ts";
 import type { Role, RoleSet } from "./roles.ts";
 import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { Roots } from "./roots.ts";

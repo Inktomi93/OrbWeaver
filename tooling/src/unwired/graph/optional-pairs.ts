@@ -11,6 +11,7 @@
 // - Production is product source and the plugin author and SDK sources the author programs hold: a bundle that sets
 //   both fields cancels a pair. A world walked apart from the merged program has no parse here, so its constructions
 //   are unknown.
+
 import type {
   Expression,
   Identifier,
@@ -70,9 +71,10 @@ import { constituents, declarationKeys, hasFlag, nameAt } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { isPluginProduction } from "../plugin-surface.ts";
 import { isProduction as isAppSource } from "../worlds.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
-import type { DeclKey } from "./resolve.ts";
-import { declKeyParts, Resolver } from "./resolve.ts";
+import { Resolver } from "./resolve.ts";
 import type { GraphFacts } from "./state.ts";
 
 /** A construction: where it starts, and the conditional arms that guard the write inside it. */

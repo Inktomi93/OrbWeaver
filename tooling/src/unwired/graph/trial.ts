@@ -57,6 +57,7 @@
 // - The control: TypeScript's reportsUnnecessary diagnostics, from the suggestion and the semantic lists (noUnusedLocals
 //   reports them as errors), against the graph's dead non-exported units and dead private class members. The graph
 //   judges no local, parameter or import, so TypeScript's findings on those list as graph-unjudged.
+
 import { relative } from "node:path";
 import type { Declaration, Node, SourceFile, VariableDeclaration } from "@typescript/native/ast";
 import {
@@ -113,12 +114,13 @@ import { declarationKeys, hasFlag, nameAt, TRIAL_STEPS } from "../native.ts";
 import type { Analysis, Bucket, Finding } from "./analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import { judgeMembers, NO_RULINGS, verdictsByDecl } from "./judge.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
-import { declKeyParts, Resolver } from "./resolve.ts";
+import { Resolver } from "./resolve.ts";
 import { READS, referenceRoles } from "./roles.ts";
 import type { GraphKey } from "./sites.ts";
 import { declarationNameOf, handedToColumn, isDeclKey } from "./sites.ts";

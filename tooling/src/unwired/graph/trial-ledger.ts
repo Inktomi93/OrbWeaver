@@ -3,11 +3,12 @@
 // - A record names the commit it was tried on. A tree with uncommitted changes to tracked files has no commit that
 //   describes it, so it neither reads nor writes records.
 // - A sidecar holding a record from another commit is refused: its verdicts belong to other code.
+
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { runGit } from "../../floor/git/git.ts";
-import type { DeclKey } from "./resolve.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { Trial, TrialBucket, TrialLedger } from "./trial.ts";
 
 // The trials were written by this module alone, so a record's shape is its writer's contract.

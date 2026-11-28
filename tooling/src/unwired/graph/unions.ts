@@ -9,6 +9,7 @@
 // - A tuple's references are the names in product and snap files the resolver resolves to its declaration; a read
 //   elsewhere never enumerates or parses a tuple. Only a tuple product source declares is judged: snap credits the
 //   product's members as a user does, and its own tuples stay out of the population.
+
 import type { Expression, Identifier, Node, ObjectLiteralExpression, StringLiteral } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
@@ -45,10 +46,10 @@ import { sortJudged } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
-import type { DeclKey } from "./resolve.ts";
 import { Resolver, unwrap } from "./resolve.ts";
 import type { LiteralRole, ValueUse } from "./roles.ts";
 import { literalRole, valueUse } from "./roles.ts";

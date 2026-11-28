@@ -17,6 +17,7 @@
 //   each send's resolved target, never the member's or the value's name.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
 //   whatever its bucket, and the sort never calls it dead (field-sort.ts).
+
 import type { JsxAttribute, Node, PropertyAssignment, PropertyDeclaration, SourceFile } from "@typescript/native/ast";
 import {
   getTokenAtPosition,
@@ -52,11 +53,12 @@ import { isProduction } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
 import { isMember, MEMBER_BUCKETS, memberHome } from "./analyse.ts";
 import type { Graph } from "./build.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
 import { libraryNames, TRPC_MUTATION, TRPC_OUTPUT, TRPC_SERVER } from "./library-names.ts";
 import { persistedMembers } from "./persisted.ts";
-import type { DeclKey } from "./resolve.ts";
-import { declKeyParts, Resolver, unwrap } from "./resolve.ts";
+import { Resolver, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { READS } from "./roles.ts";
 import type { DeclInfo } from "./sites.ts";

@@ -12,6 +12,7 @@
 //   `getPropertyValue(token.cssVar)`, a write): such a variable is reported apart from those nothing names. The
 //   generated token registry names every token, so it names none; the owner-CSS surface publishes names to CSS the
 //   owner writes, so a variable only it names is reported as published.
+
 import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ import type { CandidatesToCss } from "../../eslint/index.ts";
 import { customPropertyUses, declaredInCss, PROPERTY_READ } from "../../eslint/index.ts";
 import { settleRoles } from "./analyse.ts";
 import type { Graph } from "./build.ts";
-import type { DeclKey } from "./resolve.ts";
+import type { DeclKey } from "./decl-key.ts";
 import { READS } from "./roles.ts";
 import { NOT_SOURCE, SHEETS } from "./selectors.ts";
 

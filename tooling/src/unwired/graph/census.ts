@@ -14,6 +14,7 @@
 //   `as`, `satisfies` and `!` around one value is one step naming the kinds it holds.
 // - The tree publishes no table of a node's child slots, so the slot a child sits in is found by reading the node
 //   class's accessors. A child no accessor returns is counted as an unknown slot, never dropped.
+
 import type { CallExpression, Node, NonNullExpression, TypeReferenceNode } from "@typescript/native/ast";
 import { formatSyntaxKind, isSourceFile, isStatement, SyntaxKind } from "@typescript/native/ast";
 import type { ReferencedSymbolEntry } from "@typescript/native/sync";
@@ -25,11 +26,12 @@ import { isProduction } from "../worlds.ts";
 import type { Analysis, Bucket } from "./analyse.ts";
 import { isMember, memberHome } from "./analyse.ts";
 import type { Graph } from "./build.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf, nodeAt } from "./declared.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
-import type { DeclKey } from "./resolve.ts";
-import { answer, declKeyParts, Resolver } from "./resolve.ts";
+import { answer, Resolver } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { occurrenceRoles, READS } from "./roles.ts";
 import type { DeclInfo, GraphKey } from "./sites.ts";

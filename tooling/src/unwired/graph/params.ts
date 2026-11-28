@@ -17,6 +17,7 @@
 //   reads the same prop only relays it, and a literal that reaches no call or JSX attribute (a callee's own default
 //   fill, a constant nothing passes) supplies nothing.
 // - The buckets are the engine scan's, less its `disagreements` list: the graph is the one engine.
+
 import type {
   Expression,
   Identifier,
@@ -81,11 +82,13 @@ import type { NativeWorld } from "../native.ts";
 import { declarationKeys, hasFlag, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
-import type { DeclKey, KeyRequest } from "./resolve.ts";
-import { answer, declKeyParts, keyText, Resolver, unwrap } from "./resolve.ts";
+import type { KeyRequest } from "./resolve.ts";
+import { answer, keyText, Resolver, unwrap } from "./resolve.ts";
 import type { ValueUse } from "./roles.ts";
 import { occurrenceRoles, valueUse } from "./roles.ts";
 import { declarationNameOf } from "./sites.ts";

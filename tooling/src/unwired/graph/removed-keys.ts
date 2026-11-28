@@ -66,10 +66,12 @@ import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import { gitGrep } from "../literal-hits.ts";
 import type { PropertyName } from "../native.ts";
 import { callsPlatform, constituents, declarationKeys, isPropertyName, NativeWorld } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
 import { libraryNames, MUTATE_CALLS, MUTATION_OPTIONS, QUERY_CORE, REACT_QUERY, TRPC_CLIENT, TRPC_QUERY, TRPC_SENDS } from "./library-names.ts";
-import type { DeclKey, KeyResolution } from "./resolve.ts";
-import { declKeyParts, Resolver, unwrap } from "./resolve.ts";
+import type { KeyResolution } from "./resolve.ts";
+import { Resolver, unwrap } from "./resolve.ts";
 import { callerPath, patternText, platformCall } from "./urls.ts";
 
 /** Where a removed key is declared: the contracts and the server's transport. */

@@ -7,6 +7,7 @@
 //   member stays reported by what the product does to it.
 // - A row's other kind is its member bucket's name in the member scan's words; a sent-only member's sends name where its
 //   value went.
+
 import type { Node } from "@typescript/native/ast";
 import {
   isGetAccessorDeclaration,
@@ -21,10 +22,10 @@ import type { DeliberateMark } from "../deliberate.ts";
 import type { NativeWorld } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { MemberBucket } from "./analyse.ts";
+import type { DeclKey } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
 import type { JudgedMembers, MemberRow } from "./judge.ts";
 import { declaredMembers } from "./judge.ts";
-import type { DeclKey } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { GraphFacts } from "./state.ts";
 import { productReader } from "./state.ts";

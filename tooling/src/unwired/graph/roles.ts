@@ -88,9 +88,9 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import { sameNode } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { MEMBERSHIP_METHODS, PLATFORM, REQUIRE, ZOD_ENUM, ZOD_PACKAGE } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
 
 // What an occurrence does: reads, stores, calls, deletes, hands the value whole to an opaque receiver, or names the
 // member as a key (a type selector, a mapped key) without touching its data.

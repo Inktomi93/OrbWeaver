@@ -14,7 +14,7 @@
 //   (through `as const`, `satisfies` and parentheses) is typed at each use by the slot that use is handed to, so
 //   `const input = { k: 1 } as const; send(input)` looks `k` up on `send`'s parameter.
 //
-// - A declaration is keyed by its file, span and kind (`DeclKey`): the public node type carries no index, so a handle is
+// - A declaration is keyed by its file, span and kind (`DeclKey`, ./decl-key.ts): the public node type carries no index, so a handle is
 //   resolved to its node and keyed the same way a walked declaration is.
 // - Symbol ids are near 2^48, so an alias walk keys its visited set by the exact id per position, never by arithmetic.
 // - A mapped member's declaration is the `[K in …]` node that minted it, never the member's home, so the origin walk
@@ -115,6 +115,7 @@ import type { RowTable } from "../drizzle-rows.ts";
 import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld, PropertyName } from "../native.ts";
 import { constituents, hasFlag, isNamedMember, isPlatform, isPropertyName, propertiesNamed, propertyNamed, resolvedSymbol, slotProperties } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
   ARRAY_TYPES,
@@ -131,26 +132,6 @@ import {
   ZOD_PACKAGE,
 } from "./library-names.ts";
 import type { SyntaxRole } from "./roles.ts";
-
-/** A declaration in the tree: its repository-relative file, its span and its syntax kind. */
-export type DeclKey = `${string}#${number}-${number}.${number}`;
-
-// A key's kind segment was written from a node's kind, so it always names one.
-const isSyntaxKind = (value: number): value is SyntaxKind => value in SyntaxKind;
-
-/** The file, span and kind a declaration key names. */
-export function declKeyParts(key: DeclKey): { readonly file: string; readonly pos: number; readonly end: number; readonly kind: SyntaxKind } {
-  const hash = key.lastIndexOf("#");
-  const dash = key.indexOf("-", hash);
-  const dot = key.indexOf(".", dash);
-  const kind = Number(key.slice(dot + 1));
-  return {
-    file: key.slice(0, hash),
-    pos: Number(key.slice(hash + 1, dash)),
-    end: Number(key.slice(dash + 1, dot)),
-    kind: isSyntaxKind(kind) ? kind : SyntaxKind.Unknown,
-  };
-}
 
 /** A walk's answer: the declarations it found, the level that found them, and how it ended. */
 export interface OriginWalk {

@@ -8,6 +8,7 @@
 //   published plugin SDK's declarations are its own surface and are read as a door (plugin-surface.ts) instead.
 // - A role comes from what an occurrence's syntax does (roles.ts referenceRoles); roles.ts states the escape and bump
 //   rulings, and analyse.ts the test-read ruling.
+
 import { existsSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import process from "node:process";
@@ -46,6 +47,8 @@ import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
 import { Constraints } from "./constraints.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
 import { Flows, insideGlobalScope } from "./flows.ts";
 import { Keys } from "./keys.ts";
@@ -54,8 +57,7 @@ import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, Z
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
-import type { DeclKey } from "./resolve.ts";
-import { addAll, allOf, answer, declKeyParts, keyText } from "./resolve.ts";
+import { addAll, allOf, answer, keyText } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";

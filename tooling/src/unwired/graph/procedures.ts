@@ -22,6 +22,7 @@
 //   printed so the owner can rule on each row.
 // - Every route is listed with the product sites that request it and its test-call count; a route an outside-caller row
 //   covers carries the row's reason as `received`.
+
 import type { CallExpression, Expression, Node, PropertyAssignment, ShorthandPropertyAssignment, SourceFile } from "@typescript/native/ast";
 import {
   isCallExpression,
@@ -43,9 +44,10 @@ import type { NativeWorld } from "../native.ts";
 import { declarationKeys, eachDescendant, isPropertyName, lineOf, sameNode } from "../native.ts";
 import { browserFiles, isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { TRPC_KEY_VERBS, TRPC_QUERY } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
-import { declKeyParts, unwrap } from "./resolve.ts";
+import { unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RoleSite } from "./state.ts";
 import { productReader, SNAP_SOURCE } from "./state.ts";

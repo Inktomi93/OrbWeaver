@@ -22,6 +22,7 @@
 // - A send chase (open-sends.ts) that reaches a door's send crosses it here, through these pairs and no other door
 //   reader: the chase goes on in each paired listener from the path the sent value held the data at, and a send no
 //   listener pairs with is the wire. A crossing reached twice at one argument and path adds nothing.
+
 import type { CallExpression, NewExpression, Node, ParameterDeclaration, PropertyAccessExpression } from "@typescript/native/ast";
 import {
   isAsExpression,
@@ -46,10 +47,10 @@ import type { FunctionLike } from "../native.ts";
 import { declarationHome, hasFlag, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, Listener } from "../open-sends.ts";
 import { joinChases, pathText, receivedChase, sentChase } from "../open-sends.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { FlowPair, Flows, HeldSends } from "./flows.ts";
 import { opaqueSlot } from "./flows.ts";
 import { EVENT_DATA, libraryNames, PLATFORM } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
 import { allOf, answer, unwrapExpression } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import type { GraphState, MessageDoor, MessageReceiver } from "./state.ts";

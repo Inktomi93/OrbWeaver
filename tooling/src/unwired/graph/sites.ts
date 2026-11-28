@@ -6,6 +6,7 @@
 //   an insert-select's field object): a read it copies into a key
 //   gets no role and the stored value is not handed whole, so build.ts flows each member into its column instead. A
 //   property read inside a table definition defines an index or a foreign key and reads no stored value.
+
 import type {
   AsExpression,
   BindingElement,
@@ -150,6 +151,7 @@ import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads, insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { isParseCall } from "../handoffs.ts";
 import { hasFlag, sameNode } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
   CREATE_REQUIRE,
@@ -172,7 +174,6 @@ import {
   ZOD_TYPE,
   ZOD_UNION_BUILDERS,
 } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
 import { keyText, unparenType, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { accessRoles, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";

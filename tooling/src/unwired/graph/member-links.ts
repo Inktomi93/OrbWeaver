@@ -11,6 +11,7 @@
 //   (worlds.ts WORLDS_APART) is not joined.
 // - An overload's parameter types are what callers write; the implementation reads its own. Each implementation
 //   parameter type is the slot of the overload's at the same position, through a returned function type too.
+
 import type {
   CallExpression,
   FunctionDeclaration,
@@ -51,10 +52,11 @@ import {
 } from "@typescript/native/ast";
 import type { Type } from "@typescript/native/sync";
 import { eachDescendant } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import type { FlowPair, Flows } from "./flows.ts";
-import type { DeclKey } from "./resolve.ts";
-import { addAll, declKeyParts, unwrap } from "./resolve.ts";
+import { addAll, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
 // `Owner["m"]` through parentheses: the owner's type node and the member name.
