@@ -650,7 +650,7 @@ export class Flows {
       }
     }
     this.#escapeHanded(
-      escaping.map(({ at, value, door }) => ({ node: nodes[at], value, door, contract: door ? slots.get(at) : undefined })),
+      escaping.map(({ at, value, door }) => ({ node: nodes[at], value, door })),
       sites.file,
     );
     this.#recordSinks(
@@ -706,24 +706,15 @@ export class Flows {
   }
 
   // Values handed whole into opaque slots: each goes where its chase leads, with the type a `satisfies` holds it to.
-  // A value published on the dev bridge is read through its declared contract, `contract`, the global's own type:
-  // outside agents pick from that typed API by name, so each member it declares is read, as a guest reads the SDK's
-  // published members. A member the value holds that the contract does not declare is only sent.
-  #escapeHanded(
-    escaping: readonly { readonly node: Node | undefined; readonly value: Type; readonly door: boolean; readonly contract?: Type | undefined }[],
-    file: string,
-  ): void {
+  #escapeHanded(escaping: readonly { readonly node: Node | undefined; readonly value: Type; readonly door: boolean }[], file: string): void {
     const outcomes = this.#destinations(escaping.map(({ node }) => node));
     const checked = this.#checkedTypes(escaping.map(({ node }) => node));
-    for (const [y, { node, value, door, contract }] of escaping.entries()) {
+    for (const [y, { node, value, door }] of escaping.entries()) {
       const site = { file, at: node?.pos ?? 0 };
       // a published global's reader is the dev bridge's, whatever the chase from the assignment finds
       const outcome = door ? DEV_BRIDGE_OUTCOME : outcomes[y];
       for (const type of [value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
         this.#settle(type, door, site, outcome);
-      }
-      if (contract !== undefined) {
-        this.#settle(contract, door, site, { ...DEV_BRIDGE_OUTCOME, read: true });
       }
     }
   }
