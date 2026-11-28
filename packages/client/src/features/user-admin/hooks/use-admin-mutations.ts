@@ -7,6 +7,7 @@ import type { InvalidateQueryFilters } from "@tanstack/react-query";
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { createEntityMutation } from "#data";
+import { ADMIN_PROVIDER_FAILURE_TOAST } from "../lib/user-admin-names.ts";
 
 /** Restart has no row to invalidate. Both failures are stated on screen: the open confirmation states a refusal, and the
  *  control's status line states a lost response. */
@@ -96,21 +97,21 @@ const providerRowReads = (trpc: Trpc): readonly InvalidateQueryFilters[] => [
 export const useCreateAdminProvider = createEntityMutation<inferInput<Trpc["connection"]["createAdminProvider"]>, unknown>({
   options: (trpc) => trpc.connection.createAdminProvider.mutationOptions(),
   invalidates: providerRowReads,
-  errorToast: "Couldn't add the provider.",
+  errorToast: ADMIN_PROVIDER_FAILURE_TOAST.add,
 });
 
 /** Edit an admin provider row's editable fields. The dialog states its own refusal inline. */
 export const useUpdateAdminProvider = createEntityMutation<inferInput<Trpc["connection"]["updateAdminProvider"]>, unknown>({
   options: (trpc) => trpc.connection.updateAdminProvider.mutationOptions(),
   invalidates: providerRowReads,
-  errorToast: "Couldn't save the provider.",
+  errorToast: ADMIN_PROVIDER_FAILURE_TOAST.save,
 });
 
 /** Remove an admin provider row; connections on it stay and read "Provider unavailable". */
 export const useRemoveAdminProvider = createEntityMutation<inferInput<Trpc["connection"]["removeAdminProvider"]>, unknown>({
   options: (trpc) => trpc.connection.removeAdminProvider.mutationOptions(),
   invalidates: providerRowReads,
-  errorToast: "Couldn't remove the provider.",
+  errorToast: ADMIN_PROVIDER_FAILURE_TOAST.remove,
 });
 
 /** The inline single-card embed (admin-only; drives the GPU embed engine). Reconciles nothing;

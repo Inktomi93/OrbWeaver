@@ -15,7 +15,7 @@ import { shownValue, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { testId, timeLib } from "#lib";
+import { stampWhen, testId, timeLib } from "#lib";
 import { useSelectedAnalyticsCharacterId } from "#state";
 import { formatAccountingLabel, formatCompact, formatCompactNoun, formatTokens, personaBarItems } from "../lib/analytics-view-model.ts";
 
@@ -67,7 +67,7 @@ function PersonasBody(): ReactElement {
               <Stack aria-posinset={index + 1} aria-setsize={personas.length} gap="field" key={persona.personaId} role="listitem">
                 <ListRow
                   title={persona.name}
-                  subtitle={`${formatCompactNoun(persona.chatCount, "chat", "chats")} · ${formatCompactNoun(persona.messageCount, "message", "messages")}${persona.lastUsedAt === null ? "" : ` · last used ${timeLib.formatRelative(persona.lastUsedAt)}`}`}
+                  subtitle={`${formatCompactNoun(persona.chatCount, "chat", "chats")} · ${formatCompactNoun(persona.messageCount, "message", "messages")}${persona.lastUsedAt === null ? "" : ` · last used ${stampWhen(timeLib, persona.lastUsedAt)}`}`}
                   actions={
                     <Text voice="datumMono" whitespace="nowrap">
                       {shownValue(formatTokens(persona.tokensOut, persona.tokensOutProvenance))}

@@ -29,7 +29,6 @@ export type {
 export { resolveRowMacros } from "./row-macros.ts";
 export type {
   MacroArgType,
-  MacroCardField,
   MacroCategory,
   MacroContext,
   MacroDiagnostic,

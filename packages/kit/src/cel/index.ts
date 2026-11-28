@@ -660,9 +660,9 @@ export function isCelParseError(value: CelProgram | CelParseError): value is Cel
   return value.kind === "cel-parse-error";
 }
 
-const PARSE_REASON_UNFINISHED = "the expression ends before it is finished";
-const PARSE_REASON_QUOTE_OPEN = "a quoted text is never closed";
-const PARSE_REASON_STRAY_CLOSE = 'a closing ")" has no opening "("';
+export const PARSE_REASON_UNFINISHED = "the expression ends before it is finished";
+export const PARSE_REASON_QUOTE_OPEN = "a quoted text is never closed";
+export const PARSE_REASON_STRAY_CLOSE = 'a closing ")" has no opening "("';
 const PARSE_REASON_TOO_BIG = "the expression is nested too deeply or is too long";
 const PARSE_REASON_ESCAPE = "a quoted text has a backslash sequence that is not valid";
 const PARSE_REASON_UNREADABLE = "the expression could not be read";

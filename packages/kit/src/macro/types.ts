@@ -43,19 +43,10 @@ export const MACRO_DIAGNOSTIC_CODES = [
 ] as const;
 
 /** The card fields a macro reads through its own `{{…}}` call and renders as prose (`{{description}}`, `{{charSysInfo}}`
- *  …). A diagnostic raised inside one of them carries its name, because its span points into that field's text and not
- *  into the text the render started from. */
-export const MACRO_CARD_FIELDS = [
-  "description",
-  "personality",
-  "scenario",
-  "appearance",
-  "backstory",
-  "example",
-  "systemPrompt",
-  "postHistory",
-  "firstMessage",
-] as const;
+ *  …), named by the card's own keys (`@orb/contracts/chat` pins each to a `CharacterCard` key). A diagnostic raised
+ *  inside one of them carries its name, because its span points into that field's text and not into the text the
+ *  render started from. */
+export const MACRO_CARD_FIELDS = ["description", "personality", "scenario", "exampleMessages", "systemPrompt", "postHistoryInstructions"] as const;
 export type MacroCardField = (typeof MACRO_CARD_FIELDS)[number];
 
 /** A single macro-DX diagnostic — an arg-validation / parse / expr failure carrying the source span of

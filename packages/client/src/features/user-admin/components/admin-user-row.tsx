@@ -18,7 +18,7 @@ import { useState } from "react";
 import type { ConfirmedAction } from "#components";
 import { ConfirmDialog, RowActionsMenu, StatusChip, USER_ROLE_STATUS } from "#components";
 import type { Trpc } from "#data";
-import { stampWhen, timeLib } from "#lib";
+import { createdStamp, timeLib } from "#lib";
 import { ROLE_ITEMS, userActionsName, userEnabledFieldName, userRoleFieldName } from "../lib/admin-model.ts";
 import { ADMIN_SESSIONS_NAME } from "../lib/user-admin-names.ts";
 
@@ -44,7 +44,7 @@ export function AdminUserRow(props: AdminUserRowProps): ReactElement {
   const [confirmDisable, setConfirmDisable] = useState(false);
 
   const isOwnerRow = userRoleSatisfies(user.role, "owner");
-  const subtitle = `Created ${stampWhen(timeLib, user.createdAt)}`;
+  const subtitle = createdStamp(timeLib, user.createdAt);
 
   return (
     <>

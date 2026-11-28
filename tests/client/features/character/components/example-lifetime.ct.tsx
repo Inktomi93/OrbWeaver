@@ -3,7 +3,7 @@ import { characterDetailSchema } from "@orb/contracts/character";
 import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { CHARACTER_FACET_LABELS } from "#client/features/character/lib/character-names.ts";
+import { CHARACTER_FACET_LABELS } from "#client/lib/character-facet-labels.ts";
 import type { CharacterExampleLifetimeStory } from "./_example-lifetime-stories.tsx";
 
 test.use({ trace: "on" });

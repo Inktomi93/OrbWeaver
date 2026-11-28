@@ -5,8 +5,8 @@
 
 import type { LucideIcon } from "@orb/ui/icons";
 import { Anchor, BookOpen, Drama, Hash, Info, Pencil, Send, Sparkles, Zap } from "@orb/ui/icons";
+import { CHARACTER_FACET_LABELS } from "#lib";
 import type { CharacterCardFormValues } from "./character-card-form-model.ts";
-import { CHARACTER_FACET_LABELS } from "./character-names.ts";
 
 /** The facet tiers, in render order — the CONTENT master list's group headings (the hierarchy fix). */
 export const CHARACTER_FACET_TIERS = ["voice", "extras", "advanced"] as const;

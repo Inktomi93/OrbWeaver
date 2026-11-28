@@ -8,6 +8,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { pluginPublishedLine } from "#client/features/plugin/lib/plugin-copy.ts";
+import { stampWhen } from "#client/lib/stamp-copy.ts";
 import type { DistributeSectionStory } from "./_distribute-stories.tsx";
 
 // The client's own timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders the same words.
@@ -23,6 +24,6 @@ test("a published plugin's row says which admin published it and when", async ({
   await mount<typeof DistributeSectionStory>(STORY, {});
 
   await expect(
-    page.getByText(pluginPublishedLine(published.distributedBy, createTimeLib({ timeZone: UTC_TIME_ZONE }).formatRelative(published.distributedAt))),
+    page.getByText(pluginPublishedLine(published.distributedBy, stampWhen(createTimeLib({ timeZone: UTC_TIME_ZONE }), published.distributedAt))),
   ).toBeVisible();
 });

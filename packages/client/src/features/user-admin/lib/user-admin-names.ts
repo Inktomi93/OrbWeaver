@@ -76,6 +76,36 @@ export const ADMIN_PROVIDER_CATALOG_NAME = "Model list";
 export const ADMIN_PROVIDER_METERED_NAME = "Metered";
 export const ADMIN_PROVIDER_DOCS_URL_NAME = "Docs URL";
 
+/** The provider dialog's supporting line, and the notes and ghost values its fields print. */
+export const ADMIN_PROVIDER_DIALOG_NOTE = "A provider is a server every user can pick for a connection. Each user signs in with their own key.";
+export const ADMIN_PROVIDER_ID_NOTE = "Lowercase letters, digits and dashes. Users never see it.";
+export const ADMIN_PROVIDER_ID_PLACEHOLDER = "e.g. acme-cloud";
+export const ADMIN_PROVIDER_LABEL_PLACEHOLDER = "e.g. Acme Cloud";
+export const ADMIN_PROVIDER_BASE_URL_PLACEHOLDER = "https://api.example.com/v1";
+export const ADMIN_PROVIDER_SERVES_NOTE = "Leave all off to serve every task the wire can.";
+export const ADMIN_PROVIDER_METERED_NOTE = "Calls cost money, so users see spend for it.";
+export const ADMIN_PROVIDER_DOCS_URL_PLACEHOLDER = "https://docs.example.com";
+
+/** What the dialog's form says on a required field left empty, by field. */
+export const ADMIN_PROVIDER_REQUIRED_TEXT = {
+  id: "An id is required.",
+  label: "A name is required.",
+  apis: "Pick at least one chat API.",
+} as const;
+
+/** The toast a failed provider write raises when its own dialog does not state the refusal. */
+export const ADMIN_PROVIDER_FAILURE_TOAST = {
+  add: "Couldn't add the provider.",
+  save: "Couldn't save the provider.",
+  remove: "Couldn't remove the provider.",
+} as const;
+
+/** The Providers section's read-failure subject, and the remove confirm's title. */
+export const ADMIN_PROVIDERS_READ_FAILURE_SUBJECT = "the provider list: it's available to administrators only";
+export function adminProviderRemoveTitle(label: string): string {
+  return `Remove "${label}"?`;
+}
+
 /** What the Sign-in options mean, in the words the options carry. */
 export const ADMIN_PROVIDER_AUTH_NOTE = "Your own server: each connection names its own server. Hosted: this provider names one server, so give its base URL.";
 
@@ -101,7 +131,7 @@ export const ADMIN_PROVIDER_REFUSAL_TEXT = {
   baseUrlInvalid: "The base URL is not an http(s) URL.",
   baseUrlRefused: "The base URL is a private address this deployment does not admit.",
   docsUrlInvalid: "Enter a full web address that starts with https://.",
-  other: "Couldn't save the provider.",
+  other: ADMIN_PROVIDER_FAILURE_TOAST.save,
 } as const;
 
 /** One provider row's ⋯ trigger. */

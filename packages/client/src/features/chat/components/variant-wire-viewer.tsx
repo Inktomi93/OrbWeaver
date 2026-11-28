@@ -50,7 +50,7 @@ import type { ReactElement } from "react";
 import { MutedLine, QueryBoundary, ViewerDialog } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import { sentInjectionLabel, testId, trpcErrorCode } from "#lib";
-import { WIRE_AUTHORED_TEXT_HEADING, WIRE_NO_PROMPT_TITLE, WIRE_STATIC_PREFIX_HEADING } from "../lib/chat-surface-names.ts";
+import { WIRE_AUTHORED_TEXT_HEADING, WIRE_NO_PROMPT_DESCRIPTION, WIRE_NO_PROMPT_TITLE, WIRE_STATIC_PREFIX_HEADING } from "../lib/chat-surface-names.ts";
 import { VARIANT_WIRE_GONE_TITLE, VARIANT_WIRE_READ } from "../lib/message-action-names.ts";
 import { MacroSliceDetail } from "./macro-slice-detail.tsx";
 
@@ -173,12 +173,7 @@ function WireBody({ wire }: { readonly wire: VariantWireView }): ReactElement {
     return (
       <Stack gap="section">
         {/* action={null}: the RAWVIEW inspector's statement of FACT that a variant captured no prompt (an authored, imported or seeded row never ran one; raw provider bytes are not stored at all). There is no next step the host could take, and the dialog's own Close is the only affordance. Ends if captured-prompt backfill ever becomes possible for an existing row. */}
-        <EmptyState
-          action={null}
-          icon={<Icon icon={ScrollText} size="lg" />}
-          title={WIRE_NO_PROMPT_TITLE}
-          description="Only generated replies record the prompt they sent. A message you typed, an imported turn, or a seeded greeting never ran one. Raw provider bytes aren't stored at all; they live only in the dev wire-capture ring (WIRE_CAPTURE)."
-        />
+        <EmptyState action={null} icon={<Icon icon={ScrollText} size="lg" />} title={WIRE_NO_PROMPT_TITLE} description={WIRE_NO_PROMPT_DESCRIPTION} />
         <WireProvenance wire={wire} />
       </Stack>
     );

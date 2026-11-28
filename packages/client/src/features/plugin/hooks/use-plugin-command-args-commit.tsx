@@ -43,7 +43,8 @@ export function usePluginCommandArgsCommit(): ModalCommit {
   const subject = usePluginCommandArgsSubject();
   const { run } = usePluginCommandRunner(subject?.chatId ?? null, "the argument form's alert line");
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(subject?.args ?? []));
-  const [errors, setErrors] = useState<readonly string[]>([]);
+  // `attempt` counts the failed submits, so a repeat of the same failure is a new alert that brings itself into view again.
+  const [errors, setErrors] = useState<{ readonly attempt: number; readonly messages: readonly string[] }>({ attempt: 0, messages: [] });
   const [submitting, setSubmitting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const commands = usePluginCommands();
@@ -61,12 +62,12 @@ export function usePluginCommandArgsCommit(): ModalCommit {
     }
     const coerced = coercePluginCommandArgs(subject.args, values);
     if (coerced.errors.length > 0) {
-      setErrors(coerced.errors);
+      setErrors((prev) => ({ attempt: prev.attempt + 1, messages: coerced.errors }));
       return;
     }
     // The raw `args` remainder is empty on the palette path (the person filled fields, not a `name=value` line);
     // the TYPED bag carries the arguments. The runner re-resolves the command and the server re-validates.
-    setErrors([]);
+    setErrors((prev) => ({ ...prev, messages: [] }));
     setRefusal(null);
     setSubmitting(true);
     run({ slug: subject.slug, name: subject.name, args: "", values: coerced.values }, (succeeded, failure): void => {
@@ -124,10 +125,10 @@ export function usePluginCommandArgsCommit(): ModalCommit {
           ))}
         </Stack>
         {refusal === null ? null : <DialogFailure>{refusal}</DialogFailure>}
-        {errors.length === 0 ? null : (
+        {errors.messages.length === 0 ? null : (
           <Stack gap="tight">
-            {errors.map((message) => (
-              <DialogFailure key={message}>{message}</DialogFailure>
+            {errors.messages.map((message) => (
+              <DialogFailure key={`${errors.attempt}-${message}`}>{message}</DialogFailure>
             ))}
           </Stack>
         )}

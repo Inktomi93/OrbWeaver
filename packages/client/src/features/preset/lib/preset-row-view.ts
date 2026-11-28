@@ -1,7 +1,10 @@
 // The ONE derivation of a preset library row's SUBTITLE (visual-blech audit F5: nine rows all titled
 // "Default (edited)" with no subtitle were impossible to tell apart — `PresetSummary` already carries
-// `kind` + `updatedAt`). The relative stamp comes from the caller's `formatRelative` (the client's ONE
-// time seam, `#lib`'s `timeLib`) so this stays pure + deterministically testable.
+// `kind` + `updatedAt`). The edit stamp is `editedStamp` over the caller's clock (the client's ONE time seam, `#lib`'s
+// `timeLib`), so this stays pure + deterministically testable and reads like every other row's stamp.
+
+import type { StampClock } from "#lib";
+import { editedStamp } from "#lib";
 
 /** The kind ALWAYS leads the subtitle, including the ordinary `generation` (crunch-list item 6, 2026-08-02:
  *  the built row printed a bare "edited 2h ago" where the mock reads "generation · edited 3d ago"). It is
@@ -29,8 +32,8 @@
  *  reading AT gets in words, and the pressed radio stays focused and flips to checked in place. */
 export function presetRowSubtitle(
   { kind, updatedAt, forkedFromName }: { kind: string; updatedAt: number; forkedFromName: string | null },
-  formatRelative: (epochMs: number) => string,
+  time: StampClock,
 ): string {
-  const parts = [kind, ...(forkedFromName === null ? [] : [`forked from ${forkedFromName}`]), `edited ${formatRelative(updatedAt)}`];
+  const parts = [kind, ...(forkedFromName === null ? [] : [`forked from ${forkedFromName}`]), editedStamp(time, updatedAt)];
   return parts.join(" · ");
 }

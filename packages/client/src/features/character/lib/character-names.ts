@@ -1,20 +1,6 @@
 // The accessible names the Characters section prints on its library, editor and dialogs. A zero-import leaf, so a spec's
 // node side reads them without loading the component graph.
 
-/** Each card facet's row and drill-in heading, keyed by facet id; `character-card-facets.ts` reads one per row. */
-export const CHARACTER_FACET_LABELS = {
-  description: "Description",
-  personality: "Personality",
-  scenario: "Scenario",
-  exampleMessages: "Example messages",
-  creatorNotes: "Creator notes",
-  systemPrompt: "System prompt",
-  postHistoryInstructions: "Post-history instructions",
-  depthPrompt: "Note at depth",
-  regexScripts: "Regex scripts",
-  provenance: "Provenance",
-} as const;
-
 /** The landing's title once the library has someone to resume. */
 export const CHARACTER_LANDING_RESUME_TITLE = "Pick up where you left off";
 

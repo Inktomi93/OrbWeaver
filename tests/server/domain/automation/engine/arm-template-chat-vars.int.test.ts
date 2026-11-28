@@ -85,6 +85,6 @@ test("a variable nothing set reads empty through both macros", async () => {
 });
 
 test("a setvar inside one template does not reach the template of the next arm", async () => {
-  // The two renders are told apart by a leading tag; the second arm would read "2: [9]" if the write leaked.
+  // The two renders are told apart by a leading tag; the second arm would read "2:9" if the write leaked.
   expect(await firedEntries(["1:{{setvar::scratch::9}}{{getvar::scratch}}", "2:{{getvar::scratch}}"], false)).toEqual(["1:9", "2:"]);
 });

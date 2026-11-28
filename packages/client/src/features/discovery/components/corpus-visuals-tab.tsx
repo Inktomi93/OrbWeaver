@@ -21,7 +21,7 @@ import { useState } from "react";
 import { ContextTabBody, MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { testId, timeLib } from "#lib";
+import { stampWhen, testId, timeLib } from "#lib";
 import { selectCorpusCharacter } from "#state";
 import { toBarItems } from "../lib/corpus-charts.ts";
 import { facetLabel, IMAGE_SKIP_REASON_LABELS, IMAGE_SKIPS_GLOSS, IMAGE_SKIPS_HEADING, imageSkipDetail, matchWord } from "../lib/corpus-vocabulary.ts";
@@ -111,10 +111,7 @@ function SkippedImageList({ skips }: { readonly skips: ImageSkips }): ReactEleme
         <Stack gap="row" role="list">
           {skips.map((skip) => (
             <Stack key={skip.assetId} role="listitem" data-asset-id={skip.assetId} data-reason={skip.reason}>
-              <ListRow
-                title={IMAGE_SKIP_REASON_LABELS[skip.reason]}
-                subtitle={imageSkipDetail(skip.width, skip.height, timeLib.formatRelative(skip.skippedAt))}
-              />
+              <ListRow title={IMAGE_SKIP_REASON_LABELS[skip.reason]} subtitle={imageSkipDetail(skip.width, skip.height, stampWhen(timeLib, skip.skippedAt))} />
             </Stack>
           ))}
         </Stack>

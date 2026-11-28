@@ -19,8 +19,9 @@ import {
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { CHARACTER_EXPAND_TO_EDIT_NAME, CHARACTER_FACET_LABELS } from "#client/features/character/lib/character-names.ts";
+import { CHARACTER_EXPAND_TO_EDIT_NAME } from "#client/features/character/lib/character-names.ts";
 import { GREETING_REWRITE_NAME, GREETING_STUDIO_NAME } from "#client/features/character/lib/greeting-copy.ts";
+import { CHARACTER_FACET_LABELS } from "#client/lib/character-facet-labels.ts";
 import type { CharacterRemainingActionsStory } from "./_remaining-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/character/components/_remaining-action-groups-stories/CharacterRemainingActionsStory";

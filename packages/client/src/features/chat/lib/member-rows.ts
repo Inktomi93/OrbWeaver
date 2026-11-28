@@ -15,7 +15,7 @@ import type { ChatIdentity, HandoffOffer, JoinHistoryVisibility, ParticipantView
 import { buildIdentityAvatarMaps, buildIdentityNameContext } from "@orb/contracts/chat";
 import { isHostRole } from "@orb/contracts/identity";
 import type { CharacterId, UserId } from "@orb/kit/ids";
-import { stampWhen, timeLib } from "#lib";
+import { LAST_SEEN_STAMP_LEAD, leadStamp, timeLib } from "#lib";
 import { memberCharacterRowName } from "./members-names.ts";
 
 /** A PEOPLE (human) row view — projected by {@link toPersonRows} from `ParticipantView`. */
@@ -115,7 +115,7 @@ function presenceClause(online: boolean | null, lastSeenAt: number | null): stri
 
 /** The roster's words for {@link MemberPersonRow.lastSeenAt}. */
 export function lastSeenPhrase(lastSeenAt: number): string {
-  return `last seen ${stampWhen(timeLib, lastSeenAt)}`;
+  return leadStamp(LAST_SEEN_STAMP_LEAD, timeLib, lastSeenAt);
 }
 
 /** Identity + state — the row's accessible NAME (§7.1 examples: "Aria — character, muted" ·
