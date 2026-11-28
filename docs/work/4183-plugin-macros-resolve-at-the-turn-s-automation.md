@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-ResolvePluginMacrosOp (packages/server/src/domain/chat/contract/context.ts, packages/server/src/domain/plugin/contract/ops.ts) carries no automation depth, so a plugin macro that writes during a rule-driven turn starts its cascade at depth 0; turn.ts builds the turn context at several buildTurnContext sites that would thread it.
+ResolvePluginMacrosOp (packages/server/src/domain/chat/contract/context.ts, packages/server/src/domain/plugin/contract/ops.ts) and the plugin prompt transform ops carry no automation depth, so a plugin macro or transform that writes during a rule-driven turn starts its cascade at depth 0; turn.ts builds the turn context at several buildTurnContext sites that would thread it.
 
 ## Why
 
