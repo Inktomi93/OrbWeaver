@@ -73,6 +73,7 @@ export function createAssetsWorkloadContributions(input: DbAssemblyInput<AssetsW
         const byOwner = await gatherStagedCards(deps, ctx.ownerId, signal);
         let scanned = 0;
         let changed = 0;
+        let mismatched = 0;
         for (const [owner, cards] of byOwner) {
           if (isAborted(signal)) {
             break;
@@ -80,8 +81,10 @@ export function createAssetsWorkloadContributions(input: DbAssemblyInput<AssetsW
           const result = await deps.assets.backfillAvatars({ ownerId: owner, cards, dryRun, signal });
           scanned += result.scanned;
           changed += result.linked;
+          mismatched += result.mismatched;
         }
-        return { scanned, changed, dryRun };
+        // `failed` counts the staged cards whose bytes no longer match the hash the import recorded: they are left unlinked.
+        return { scanned, changed, dryRun, ...(mismatched > 0 ? { failed: mismatched } : {}) };
       },
     },
     {

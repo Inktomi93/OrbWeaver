@@ -12,7 +12,7 @@ test("the canonical internal Principal delegate preserves row identity, fresh ro
   await using root = await createServerHarness({ env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "deny" } });
   const row = await root.actor({ role: "admin" });
   const first = await principal(root, row.id);
-  expect(first).toMatchObject({ userId: row.id, handle: row.handle, externalId: null, via: "fallback" });
+  expect(first).toMatchObject({ userId: row.id, handle: row.handle, via: "fallback" });
   expect(isAdmin(first)).toBe(true);
   expect(isOwner(first)).toBe(false);
   expect(Object.isFrozen(first.role)).toBe(true);

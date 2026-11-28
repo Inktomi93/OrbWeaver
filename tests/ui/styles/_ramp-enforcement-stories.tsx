@@ -74,8 +74,8 @@ export function RampChartsStory({
           </Text>
           <BarList
             items={[
-              { id: "one", label: "A long category name for ellipsis", value: 12_345 },
-              { id: "two", label: "Second category", value: 42 },
+              { label: "A long category name for ellipsis", value: 12_345 },
+              { label: "Second category", value: 42 },
             ]}
             label="Ranked sample"
             valueFormatter={(value): string => `${value} tokens`}

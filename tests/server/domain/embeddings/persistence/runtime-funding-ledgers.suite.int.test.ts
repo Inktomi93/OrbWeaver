@@ -76,7 +76,7 @@ for (const task of ["embed", "imageEmbed"] as const) {
 }
 
 test("a pinned encoder refuses a credential revoked after resolution", async ({ harness, db, ownerCaller, fundingProvider }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY, metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
   const captured = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
   const snapshot = (await pinGeneration(harness, "embed", captured.connectionId)).connection;
   const settledCalls = [...fundingProvider.calls];
@@ -91,8 +91,8 @@ test("a pinned encoder refuses a credential revoked after resolution", async ({ 
 
 for (const task of BACKGROUND_TASKS) {
   test(`${task} provider auth failure revokes exactly the dispatched credential once`, async ({ app, harness, db, ownerCaller, fundingProvider }) => {
-    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY, metadata: { auth: "endpoint" } });
-    const spare = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "unused-funding-test-key", metadata: { auth: "endpoint" } });
+    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
+    const spare = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "unused-funding-test-key" });
     const captured = await fundingConnection({ ownerCaller, harness, task, credentialId: key.id });
     fundingProvider.status(401);
     await expect(EXECUTE[task](app.runtime, captured)).toThrowProviderError("auth_failed");
@@ -163,7 +163,7 @@ for (const task of BACKGROUND_TASKS) {
     ownerCaller,
     fundingProvider,
   }) => {
-    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY, metadata: { auth: "endpoint" } });
+    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
     const captured = await fundingConnection({ ownerCaller, harness, task, credentialId: key.id });
     await EXECUTE[task](app.runtime, captured);
     expect(fundingProvider.calls).toHaveLength(1);

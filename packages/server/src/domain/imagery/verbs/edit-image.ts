@@ -2,7 +2,7 @@
 // (owned asset via the owner-gated `readAsset`, or direct upload bytes) → resolve role + capability →
 // CAPABILITY GATE: a model without `input.imageEdit` THROWS `ImageEditUnsupportedError` (the asymmetric
 // posture — an explicit edit silently degraded to an unrelated text→image would violate least surprise,
-// doc 01 §3.4; contrast B3's drop-with-warning) → build the `edit:{image,mask?}` request (`prompt` is the
+// doc 01 §3.4; contrast B3's drop-with-warning) → build the `edit:{image,mask?,references?}` request (`prompt` is the
 // instruction VERBATIM — no template, no extraction) → the shared generation tail (`edited:true`,
 // `mode:"free"`, never reuse-gated — edits are moment art, doc 03 §4.4). Never posts (the caller's job).
 
@@ -44,6 +44,9 @@ async function resolveOrThrow(ctx: ImageryContext, caller: Principal, signal: Ab
 export function createEditImage(ctx: ImageryContext): ImageryService["editImage"] {
   return async (p: EditImageParams): Promise<GeneratedPicture> => {
     const imageBytes = await resolveSourceBytes(ctx, p.caller, p.source);
+    // Every reference reads through the same owner gate as the source, so a picture the caller does not own refuses
+    // the whole edit instead of reaching the model.
+    const references = await Promise.all((p.referenceAssetIds ?? []).map(async (assetId) => (await ctx.readAsset(p.caller, assetId)).bytes));
     // `chatId` is the caller's claim about where the edit was made: it is recorded as provenance only for a chat the
     // caller takes part in, and dropped otherwise (the edit itself is the caller's own asset either way).
     const chatId = p.chatId !== undefined && (await ctx.callerInChat(p.caller, p.chatId)) ? p.chatId : null;
@@ -61,7 +64,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
         n: p.n ?? DEFAULT_IMAGE_COUNT,
         // Omit `size` by default — let the backend preserve the source dimensions (forcing a preset crops/distorts).
         ...(p.size !== undefined ? { size: SIZE_PRESETS[p.size] } : {}),
-        edit: { image: imageBytes, ...(p.mask !== undefined ? { mask: p.mask.bytes } : {}) },
+        edit: { image: imageBytes, ...(p.mask !== undefined ? { mask: p.mask.bytes } : {}), ...(references.length > 0 ? { references } : {}) },
         signal: p.signal,
       },
       {

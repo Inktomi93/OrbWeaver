@@ -88,7 +88,8 @@ export function useEditorWriteFailure(): EditorWriteFailureState {
       setFailure(null);
     },
     failed: (error, part, factPath): void => {
-      const fieldRefused = connectionFieldRefusalOf(error);
+      // The editor's Server URL field exists only on a row that holds its own server.
+      const fieldRefused = connectionFieldRefusalOf(error, { ownServer: true });
       const embedRefused = embedRefusalOf(error);
       setFailures((count) => count + 1);
       setFailure(embedRefused === null ? { refusal: fieldRefused, draft: fieldRefused === null ? null : refusedDraft(part, fieldRefused.target) } : null);

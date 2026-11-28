@@ -185,7 +185,7 @@ test("a member's room image uses the host's image connection and live negative p
   expect(await wire.requests[1]?.clone().json()).toMatchObject({ model: IMAGE_MODEL, prompt: expect.stringContaining(HOST_NEGATIVE) });
   expect(await wire.requests[1]?.clone().text()).not.toContain("member excluded detail");
   expect(wire.requests.map((request) => request.headers.get("authorization"))).toEqual([`Bearer ${HOST_KEY}`, `Bearer ${HOST_KEY}`]);
-  const stored = await root.services.assets.listOwned({ principal: room.host, kind: "generated", limit: 10 });
+  const stored = await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 });
   expect(stored).toHaveLength(2);
   for (const asset of stored) {
     expect(await root.services.imagery.readProvenance({ caller: room.host, assetId: asset.assetId })).toMatchObject({ model: IMAGE_MODEL });
@@ -194,7 +194,7 @@ test("a member's room image uses the host's image connection and live negative p
   await root.services.connection.setBinding({ principal: room.host, task: "generateImage", connectionId: null });
   await expect(generate()).rejects.toThrow("room host");
   expect(wire.requests).toHaveLength(2);
-  expect(await root.services.assets.listOwned({ principal: room.host, kind: "generated", limit: 10 })).toEqual(stored);
+  expect(await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 })).toEqual(stored);
 });
 
 test("the count, size and negative on chat.generateImage reach the provider request, and every picture posts in one message", async () => {
@@ -230,7 +230,7 @@ test("the count, size and negative on chat.generateImage reach the provider requ
     size: `${portrait.width}x${portrait.height}`,
     prompt: expect.stringContaining(negative),
   });
-  const stored = await root.services.assets.listOwned({ principal: room.host, kind: "generated", limit: 10 });
+  const stored = await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 });
   expect(stored).toHaveLength(2);
   for (const asset of stored) {
     expect(posted.content).toContain(`asset:${asset.assetId}`);
@@ -268,7 +268,7 @@ test("an images API that takes the count and returns fewer pictures tells the ro
   const request = { chatId: room.chat.id, mode: "free", prompt: "The orbital loom.", gallery: false, timeZone: UTC_TIME_ZONE } as const;
   await caller.chat.generateImage({ ...request, n: 2 });
   expect(warned).toEqual([WARNING_CODE.imageCountDropped]);
-  expect(await root.services.assets.listOwned({ principal: room.host, kind: "generated", limit: 10 })).toHaveLength(1);
+  expect(await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 })).toHaveLength(1);
 
   // One picture asked for and one returned is the honoured case: nothing to say.
   warned.length = 0;

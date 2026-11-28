@@ -70,11 +70,13 @@ async function writeUnderTheBelts(deps: Pick<ArmExecutorDeps, "db" | "ops" | "se
   await deps.ops.worldInfo.upsertEntries({
     authorUserId: args.authorUserId,
     bookId: args.bookId,
+    automationDepth: args.automationDepth,
     entries: args.entries.map((entry, i) => ({
       title: titles[i] ?? ruleLoreTitle(args.ruleId, entry.entryKey),
       keys: [...entry.keys],
       content: entry.content,
       ...(entry.position === undefined ? {} : { position: entry.position }),
+      ...(entry.span === undefined ? {} : { span: entry.span }),
     })),
   });
   return { ok: true };

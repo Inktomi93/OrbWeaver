@@ -467,6 +467,7 @@ export function createApp(deps: AppDeps): Hono<PrincipalEnv> {
   });
 
   registerUpload(app, {
+    logger: deps.logger,
     assets: deps.assets,
     character: deps.character,
     tag: deps.services.tag,

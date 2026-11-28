@@ -40,9 +40,11 @@
 // step. A knob row is NOT one of these: its control is a flexing rail, which is `KnobGrid`'s own track set
 // (`--width-label-col`), and the two tokens are deliberately different widths (see their descriptions).
 
+import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { EffortLevel, GenerationCapability, Range } from "@orb/contracts/inference";
 import { statesKnob } from "@orb/contracts/inference";
 import type { Quality, ThinkingDisplay } from "@orb/contracts/preset";
+import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
 import { Field } from "@orb/ui/field";
 import { Section, Stack } from "@orb/ui/layout";
 import type { SelectItems } from "@orb/ui/select";
@@ -68,7 +70,7 @@ import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped, qualityDeckGloss } from "../lib/effective-knobs.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { PRESET_QUALITY_LABEL } from "../lib/preset-names.ts";
-import { thinkingDisplayItems, thinkingDisplayLabel } from "../lib/preset-nav.ts";
+import { CARRY_REASONING_ITEMS, carryReasoningLabel, thinkingDisplayItems, thinkingDisplayLabel } from "../lib/preset-nav.ts";
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { CapabilityGate, CapabilityGatePending } from "./capability-gate.tsx";
 import { KnobGrid, KnobRow } from "./knob-row.tsx";
@@ -268,13 +270,14 @@ function ReasoningCluster({
   const effort = effortLevelsFor(capability);
   const display = statesKnob(capability, "thinkingDisplay") ? (capability.reasoning.displayModes ?? []) : [];
   const seedable = statesKnob(capability, "reasoningSeed");
+  const carriable = statesKnob(capability, "carryReasoning");
   const budget = budgetRangeFor(capability);
-  if (!switchable && effort === undefined && display.length === 0 && !seedable && budget === undefined) {
+  if (!switchable && effort === undefined && display.length === 0 && !carriable && !seedable && budget === undefined) {
     return null;
   }
   return (
     <Section kicker="Reasoning">
-      {switchable || effort !== undefined || display.length > 0 ? (
+      {switchable || effort !== undefined || display.length > 0 || carriable ? (
         <SettingRowGroup>
           <form.AppField name="params.effort">
             {(field): ReactElement => {
@@ -301,6 +304,7 @@ function ReasoningCluster({
             }}
           </form.AppField>
           {display.length === 0 ? null : <ThinkingDisplayField effective={effective} form={form} offered={display} />}
+          {carriable ? <CarryReasoningField form={form} /> : null}
         </SettingRowGroup>
       ) : null}
       {/* The authored chain of thought the model CONTINUES FROM (the seed on the continue row). OUTSIDE the
@@ -381,6 +385,25 @@ function EffortField({
           value={value ?? ""}
         />
       </Field>
+    </SettingTrackRow>
+  );
+}
+
+/** `params.carryReasoning` — how much of the model's own earlier thinking rides back with the next request. Offered
+ *  only where the model's replay fact says it takes any (`statesKnob`). An unset row says the rung it runs at. */
+function CarryReasoningField({ form }: { readonly form: AppForm }): ReactElement {
+  return (
+    <SettingTrackRow>
+      <form.AppField name="params.carryReasoning">
+        {(field): ReactElement => (
+          <field.SelectField
+            hint="How much of the model's earlier thinking goes back with its next request. Tool chain keeps it through one turn's tool calls; Conversation also carries earlier turns'. It applies only while reasoning is on."
+            items={CARRY_REASONING_ITEMS}
+            label={ADJUSTED_KNOB_NAMES.carryReasoning.label}
+            placeholder={carryReasoningLabel(CARRY_REASONING_DEFAULT)}
+          />
+        )}
+      </form.AppField>
     </SettingTrackRow>
   );
 }

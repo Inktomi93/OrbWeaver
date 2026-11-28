@@ -18,7 +18,7 @@ import { readRoomCanon, SUMMARIZE_TRANSCRIPT_MARKER, summaryReply } from "@orb/t
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { wireOf } from "../scenario-physical.ts";
-import { BLOCK_SIZE, fillerLine, redigest, TURN_INTENT, world } from "./recall-world.ts";
+import { BLOCK_SIZE, fillerLine, redigest, world } from "./recall-world.ts";
 
 /** The struck turn's marker: the keeper's reply carries it, and the scripted summarizer retells any block holding it. */
 const OATH_LINE = "line-oath.";
@@ -64,7 +64,6 @@ async function keeperTurn(h: ChatRoot): Promise<void> {
     principal: h.owner,
     chatId: h.chatId,
     characterId: present(h.characters[0]).id,
-    intent: TURN_INTENT,
   });
   expect(turn.aborted).toBe(false);
   await h.root.settleBackground();
@@ -99,7 +98,7 @@ async function strikeOath(o: OathWorld): Promise<ChatMemoryStrikeId> {
 /** The prompt of one forced keeper turn. */
 async function forcedPrompt(h: ChatRoot): Promise<string> {
   const { outcome, bodies } = await wireOf(h, () =>
-    h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: present(h.characters[0]).id, intent: TURN_INTENT }),
+    h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: present(h.characters[0]).id }),
   );
   expect(outcome.aborted).toBe(false);
   return present(

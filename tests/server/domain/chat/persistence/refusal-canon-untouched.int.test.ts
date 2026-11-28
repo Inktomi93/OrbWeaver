@@ -5,6 +5,7 @@
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { LogLevel } from "@orb/contracts/settings";
 import { chatLocks, messages, messageVariants } from "@orb/db";
+import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
@@ -67,7 +68,10 @@ test.for(REFUSAL_ROWS)("native $label refuses without changing selected canon an
       terminalSseLine({ finishReason: row.rawFinishReason, usage: { promptTokens: 4, completionTokens: 3 } }),
     ]);
   };
-  await using h = await coreHttpRoom(row.swipe ? [prior, response] : [response], { server: { logLevel: CORE_LOG_LEVEL } });
+  await using h = await coreHttpRoom(row.swipe ? [prior, response] : [response], {
+    server: { logLevel: CORE_LOG_LEVEL },
+    ...(row.swipe ? {} : { promptConfig: makePromptConfig({ params: { maxOutputTokens: 4096 } }) }),
+  });
   const target = row.swipe ? (await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })).messages[0] : undefined;
   if (row.swipe && target === undefined) {
     throw new Error("the real swipe control committed no target");
@@ -85,7 +89,7 @@ test.for(REFUSAL_ROWS)("native $label refuses without changing selected canon an
   );
   const operation =
     target === undefined
-      ? h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { maxOutputTokens: 4096 } })
+      ? h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })
       : h.root.services.chat.swipe({ principal: h.owner, chatId: h.chatId, messageId: target.id });
   await expect(operation).rejects.toMatchObject({ code: CHAT_OP_CODES.emptyGeneration });
   await expect(operation).rejects.toThrow(row.detail);

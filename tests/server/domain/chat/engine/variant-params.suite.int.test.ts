@@ -14,10 +14,10 @@ import {
 } from "@orb/testkit/node/composed";
 
 const PRESET_TEMPERATURE = 0.4;
-const SEND_TOP_P = 0.9;
+const PRESET_TOP_P = 0.5;
 const PRESET_MAX_OUTPUT = 700;
 
-test("the recorded params are the preset params folded with the per-send intent, per-send winning", async () => {
+test("the recorded params are the preset's params", async () => {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -32,14 +32,14 @@ test("the recorded params are the preset params folded with the per-send intent,
     name: "Recorded variant params",
     kind: "custom",
     config: makePromptConfig({
-      params: { ...DEFAULT_PROMPT_CONFIG.params, temperature: PRESET_TEMPERATURE, topP: 0.5, maxOutputTokens: PRESET_MAX_OUTPUT },
+      params: { ...DEFAULT_PROMPT_CONFIG.params, temperature: PRESET_TEMPERATURE, topP: PRESET_TOP_P, maxOutputTokens: PRESET_MAX_OUTPUT },
     }),
   });
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const card = await caller.character.create({ input: createCharacterSchema.parse({ handle: "variant-params", name: "Aria", description: "A bold knight." }) });
   const room = await caller.chat.startChat({ characterIds: [card.id], opening: "none" });
 
-  const outcome = await root.services.chat.send({ principal: owner, chatId: room.chat.id, content: "Hello", intent: { topP: SEND_TOP_P } });
+  const outcome = await root.services.chat.send({ principal: owner, chatId: room.chat.id, content: "Hello" });
   expect(outcome.aborted).toBe(false);
 
   const assistant = outcome.messages.find((message) => message.role === "assistant");
@@ -47,5 +47,5 @@ test("the recorded params are the preset params folded with the per-send intent,
     throw new Error("the actual turn did not return its assistant variant");
   }
   const wire = await root.services.chat.getVariantWire({ principal: owner, chatId: room.chat.id, variantId: assistant.selectedVariantId });
-  expect(wire.params).toMatchObject({ temperature: PRESET_TEMPERATURE, topP: SEND_TOP_P, maxOutputTokens: PRESET_MAX_OUTPUT });
+  expect(wire.params).toMatchObject({ temperature: PRESET_TEMPERATURE, topP: PRESET_TOP_P, maxOutputTokens: PRESET_MAX_OUTPUT });
 });

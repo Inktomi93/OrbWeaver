@@ -41,20 +41,20 @@ test("durable append precedes fan, a lost claim converges without fan, and a del
     },
     silenceRoomEntityFan: () => false,
   });
-  expect(await publication.emitChecked({ type: "chatUpdated", chatId: room.id })).toBe(true);
+  expect(await publication.emitChecked({ type: "chatUpdated", chatId: room.id, automationDepth: 0 })).toBe(true);
   // The fanned seq is the durable row's: only a committed append can have produced it.
   const logged = (await db.select().from(chatEvents).where(eq(chatEvents.chatId, room.id)).orderBy(chatEvents.seq)).at(-1);
   expect(published).toEqual([{ seq: logged?.seq, event: logged?.payload }]);
   const missing = ids.typeId(ID_PREFIX.chat);
   expect(
     await publication.emitChecked(
-      { type: "chatUpdated", chatId: room.id },
+      { type: "chatUpdated", chatId: room.id, automationDepth: 0 },
       statementToken(batchStmt(db.update(chats).set({ title: "claim" }).where(eq(chats.id, missing)))),
     ),
   ).toBe(true);
   expect(published).toHaveLength(1);
   await harness.services.chat.delete({ principal: host, chatId: room.id });
-  expect(await publication.emitChecked({ type: "chatUpdated", chatId: room.id })).toBe(false);
+  expect(await publication.emitChecked({ type: "chatUpdated", chatId: room.id, automationDepth: 0 })).toBe(false);
   expect(published).toHaveLength(1);
 });
 

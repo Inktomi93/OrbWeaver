@@ -26,7 +26,7 @@ test("real membership, roster and wire owners keep role data separate from globa
   const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
   const joined = await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
   expect(joined.participant.role).toBe("member");
-  const data = await root.services.chat.listParticipants({ principal: host, chatId });
+  const data = (await root.services.chat.getChat({ principal: host, chatId })).participants;
   for (const row of data) {
     expect(typeof row.role).toBe("object");
     expect(Object.isFrozen(row.role)).toBe(true);
@@ -48,8 +48,8 @@ test("real membership, roster and wire owners keep role data separate from globa
   const view = await memberCaller.chat.getChat({ chatId });
   expect(view.participants.map(({ role }) => role).toSorted()).toEqual(["host", "member"]);
   expect((await memberCaller.chat.listChats({})).items.find(({ id }) => id === chatId)).toMatchObject({ viewerRole: "member" });
-  const game = await root.services.rpg.createGame({ principal: host, chatId, mode: "lite" });
-  expect(game).toBeDefined();
+  await root.services.rpg.createGame({ principal: host, chatId, mode: "lite" });
+  expect(await root.services.rpg.getGame({ principal: host, chatId })).toMatchObject({ mode: "lite" });
   await expect(root.services.rpg.updateConfig({ principal: member, chatId, patch: { steeringNote: "must-not-land" } })).rejects.toThrow(DomainForbiddenError);
   await expect(root.services.rpg.getGame({ principal: outsider, chatId })).rejects.toThrow(DomainNotFoundError);
 

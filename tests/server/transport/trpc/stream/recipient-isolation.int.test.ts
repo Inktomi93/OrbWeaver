@@ -26,7 +26,7 @@ test("actual authenticated multiplexing enforces socket ownership and withholds 
     [owner, harness.ownerId],
     [member, user.id],
   ] as const) {
-    const credential = await caller.credentials.add({ provider: "claude-sub", key: "recipient-control-physical-token", metadata: { auth: "oauthToken" } });
+    const credential = await caller.credentials.add({ provider: "claude-sub", key: "recipient-control-physical-token" });
     const connection = await caller.connection.create({
       providerId: "claude-sub",
       credentialId: credential.id,

@@ -97,12 +97,12 @@ test("a saved text-only model drops the actual owned input image exactly once an
 });
 
 test("a dropped knob the model does not state stays off the room, while a dropped one it states is announced", async () => {
-  await using h = await coreHttpRoom([response]);
+  await using h = await coreHttpRoom([response], { promptConfig: makePromptConfig({ params: { temperature: 0.9, effort: "high" } }) });
   // Temperature is not stated at all; effort is stated with one level, so a different level is a stated drop.
   await bindDeclared(h, { sampling: { temperature: undefined }, reasoning: { mode: "effort", enabled: true, effortLevels: ["low"] } });
   using subscription = new DisposableStack();
   const events = roomEvents(h, subscription);
-  const outcome = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { temperature: 0.9, effort: "high" } });
+  const outcome = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   expect(outcome.aborted).toBe(false);
   expect(outcome.messages).toMatchObject([{ content: REPLY }]);
   const adjusted = events.filter((event) => event.type === "warning" && event.code === SETTINGS_ADJUSTED_CODE);
@@ -140,7 +140,7 @@ test("a preset's stored sampler stays unsent and unannounced on a model without 
 // The room's bus carries the closed cause of a banned-phrase drop and never a phrase: the phrases are the host's own text.
 test("a banned phrase a row cannot check reaches the room with its cause and without the phrase", async () => {
   const phrase = "her spine";
-  await using h = await coreHttpRoom([response]);
+  await using h = await coreHttpRoom([response], { promptConfig: makePromptConfig({ params: { bannedStrings: [phrase] } }) });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
     providerId: "custom-openai",
@@ -157,7 +157,7 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   using subscription = new DisposableStack();
   const events = roomEvents(h, subscription);
-  expect((await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { bannedStrings: [phrase] } })).aborted).toBe(false);
+  expect((await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId })).aborted).toBe(false);
   const dropped = events.filter(
     (event) =>
       event.type === "warning" &&

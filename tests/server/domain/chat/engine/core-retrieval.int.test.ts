@@ -2,7 +2,7 @@
 // Real stored digests and a genuinely unbound reranker exercise scope and per-turn degradation episodes.
 import { createCharacterSchema } from "@orb/contracts/character";
 import { embedGenerations } from "@orb/db";
-import { nonEmpty } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, ChatRootOptions, HeldStatement } from "@orb/testkit/node/composed";
 import {
@@ -77,6 +77,7 @@ async function recallRoom(group: NonNullable<ChatRootOptions["group"]>, options:
   const h = construction.use(
     await createChatRoot({
       ...options,
+      promptConfig: makePromptConfig({ params: RECALL_INTENT }),
       server: { startJobs: false, ...options.server },
       providerFetch: physical.execute,
       memoryEnabled: true,
@@ -99,7 +100,7 @@ async function recallRoom(group: NonNullable<ChatRootOptions["group"]>, options:
     throw new Error("the actual recall room has no initial speaker");
   }
 
-  const built = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: first.id, intent: RECALL_INTENT });
+  const built = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: first.id });
   if (built.aborted) {
     throw new Error("the actual recall warm-up aborted before building its canonical digests");
   }
@@ -126,7 +127,6 @@ test.for(RETRIEVAL_ROWS)("$label retain their real recall scope and warn once pe
       principal: h.owner,
       chatId: h.chatId,
       content: `${turn}: recall the earlier ledger scene.`,
-      intent: RECALL_INTENT,
     });
     expect(outcome.aborted).toBe(false);
     expect(outcome.messages.filter((message) => message.role === "assistant")).toHaveLength(row.speakers);
@@ -166,7 +166,6 @@ test("one actual turn independently warns once for a degraded shared rerank and 
     principal: h.owner,
     chatId: h.chatId,
     content: "Recall the earlier ledger scene across this encoder deletion.",
-    intent: RECALL_INTENT,
   });
   const settled = Promise.allSettled([running]);
   const premature = running.then(() => {
@@ -226,7 +225,7 @@ test("a retrieval failure that is not a space refusal fails the actual turn with
       }
     }),
   );
-  const running = h.caller.chat.send({ chatId: h.chatId, content: "Recall the earlier ledger scene.", intent: RECALL_INTENT, timeZone: TIME_ZONE });
+  const running = h.caller.chat.send({ chatId: h.chatId, content: "Recall the earlier ledger scene.", timeZone: TIME_ZONE });
   const settled = Promise.allSettled([running]);
   try {
     const gate = await started.promise;
@@ -253,12 +252,16 @@ test("an unbound encoder lets the actual turn complete without retrieval and war
     images: [],
     chatText: "The keeper answers without recalling anything.",
   });
-  await using h = await createChatRoot({ providerFetch: physical.execute, server: { startJobs: false } });
+  await using h = await createChatRoot({
+    providerFetch: physical.execute,
+    promptConfig: makePromptConfig({ params: RECALL_INTENT }),
+    server: { startJobs: false },
+  });
   const ledger = await h.caller.databank.createFromText({ name: "Ledger", text: "The orbital ledger preserves the harbor witness." });
   await h.caller.databank.attachToChat({ chatId: h.chatId, documentId: ledger.document.id });
   await h.caller.connection.setBinding({ task: "embed", connectionId: null });
   const beforeEvent = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).length;
-  const outcome = await h.caller.chat.send({ chatId: h.chatId, content: "Recall the earlier ledger scene.", intent: RECALL_INTENT, timeZone: TIME_ZONE });
+  const outcome = await h.caller.chat.send({ chatId: h.chatId, content: "Recall the earlier ledger scene.", timeZone: TIME_ZONE });
   expect(outcome.aborted).toBe(false);
   expect(outcome.messages.filter((message) => message.role === "assistant")).toHaveLength(1);
   const events = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).slice(beforeEvent);

@@ -1,9 +1,11 @@
 // Higher tiers and rerolls are native canon; this producer never supplies a level, score or derived row.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import { messages, messageVariants } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { eq } from "drizzle-orm";
+import { makePromptConfig } from "../iso/preset-config.ts";
 import { seedCorpusKnowledgeImages } from "./corpus-knowledge-images.ts";
 import { CORPUS_KNOWLEDGE_SWIPE_CUE } from "./corpus-knowledge-wire.ts";
 import { settleCorpusWorkloads } from "./corpus-workloads.ts";
@@ -46,7 +48,11 @@ export async function seedCorpusKnowledgeVariants(root: ServerTestHarness): Prom
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });
   await caller.settings.updateAppSettings({ partial: { memoryDefaults: DEFAULT_MEMORY_DEFAULTS } });
-  const preset = await caller.preset.create({ name: "Arc corpus preset", kind: "custom" });
+  const preset = await caller.preset.create({
+    name: "Arc corpus preset",
+    kind: "custom",
+    config: makePromptConfig({ params: { maxContextTokens: 32_000, maxOutputTokens: 64 } }),
+  });
   await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
   const character = await caller.character.create({
     input: createCharacterSchema.parse({
@@ -83,7 +89,7 @@ export async function seedCorpusKnowledgeVariants(root: ServerTestHarness): Prom
   const home = await caller.discovery.home();
   const arcDetails = await Promise.all(home.arcThemes.map(({ clusterIdx, level }) => caller.discovery.themeDetail({ clusterIdx, level })));
   const drift = await caller.discovery.themeDrift();
-  const turnParams = { principal, chatId, timeZone: UTC_TIME_ZONE, intent: { maxContextTokens: 32_000, maxOutputTokens: 64 } };
+  const turnParams = { principal, chatId, timeZone: UTC_TIME_ZONE };
   const first = await root.services.chat.send({ ...turnParams, content: CORPUS_KNOWLEDGE_SWIPE_CUE });
   const assistant = first.messages.find((message) => message.role === "assistant");
   if (first.aborted || assistant === undefined) {

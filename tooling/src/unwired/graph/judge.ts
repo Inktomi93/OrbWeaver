@@ -15,6 +15,8 @@
 // - A member the product never reads and sends only to an observability sink (boundaries.ts OBSERVABILITY_SINKS: a log
 //   line, the observability home's declarations, the dev bridge) is observed by the operator, never judged. The sink is
 //   each send's resolved target, never the member's or the value's name.
+// - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
+//   whatever its bucket, and the sort never calls it dead (field-sort.ts).
 import type { JsxAttribute, Node, PropertyAssignment, PropertyDeclaration, SourceFile } from "@typescript/native/ast";
 import {
   getTokenAtPosition,
@@ -52,6 +54,7 @@ import { isMember, MEMBER_BUCKETS, memberHome } from "./analyse.ts";
 import type { Graph } from "./build.ts";
 import { declaredNameOf } from "./declared.ts";
 import { libraryNames, TRPC_MUTATION, TRPC_OUTPUT, TRPC_SERVER } from "./library-names.ts";
+import { persistedMembers } from "./persisted.ts";
 import type { DeclKey } from "./resolve.ts";
 import { declKeyParts, Resolver, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
@@ -91,6 +94,8 @@ export interface MemberRow {
   readonly sample: readonly string[];
   /** Each place the member's value leaves the process, `destination file:line`, then the receiver when one is named. */
   readonly sent: readonly string[];
+  /** The JSON columns that persist it, `table.column`: rows already stored hold it. */
+  readonly stored: readonly string[];
   readonly verdict: Verdict;
   readonly evidence: SortEvidence;
   /** The literal search of a row the sort called dead; null for a row it sorted otherwise. */
@@ -389,14 +394,16 @@ export function judgeMembers(
   const received = [...sdkReceived, ...providerReceived];
   const judged = facted.filter(({ row }) => !providerKeys.has(row.key));
   const words = world.batch(judged.map(({ name }) => searchedWord(world, name)));
-  const sorted = judged.map(({ info, row, name, promise, product, tests }, at): Sorted => {
+  const persisted = persistedMembers(world);
+  const sorted = judged.map(({ decl, info, row, name, promise, product, tests }, at): Sorted => {
     // two walks can send one value from one site to one destination
     const sent = [...new Set(product.flatMap((site) => sendLine(site, sources)))];
     const handAuthored = product.some(({ role, file, at: site }) => role === "write" && sources.handWritten(file, site));
-    const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent });
+    const stored = persisted.get(decl) ?? [];
+    const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent, stored });
     const known = [sources.offset(info.file, name.pos), ...product.map((site) => sources.offset(site.file, site.at))];
     const sample = sampleOf(product, sources);
-    return { ...row, tests, sample, sent, verdict, evidence, known, neverWritten: row.bucket === READ_ONLY, word: words[at] ?? null };
+    return { ...row, tests, sample, sent, stored, verdict, evidence, known, neverWritten: row.bucket === READ_ONLY, word: words[at] ?? null };
   });
   const control = wiredControl(
     members.filter(({ file, key }) => isProduction(file) && !reported.has(key)).sort((a, b) => a.key.localeCompare(b.key)),

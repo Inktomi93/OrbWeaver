@@ -90,7 +90,7 @@ test("free imagery requires text while template modes retain optional overrides"
 });
 
 test("debug existence does not invent a chat for a missing row", ({ ids }) => {
-  const missing = { found: false, chat: null, participants: [], messages: [], sessionFrameCount: 0, recentEvents: [] };
+  const missing = { found: false, chat: null, lock: null, participants: [], messages: [], sessionFrameCount: 0, recentEvents: [] };
   const found = {
     ...missing,
     found: true,

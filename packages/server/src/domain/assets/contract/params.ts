@@ -1,4 +1,5 @@
 import type {
+  AdoptAsBackgroundParams as AdoptAsBackgroundWireParams,
   GalleryAddParams as GalleryAddWireParams,
   GalleryListParams as GalleryListWireParams,
   ListOwnedParams as ListOwnedWireParams,
@@ -30,6 +31,7 @@ interface AssetsActorParams {
 
 export type ListOwnedParams = ListOwnedWireParams & AssetsActorParams;
 export type GalleryAddParams = GalleryAddWireParams & AssetsActorParams;
+export type AdoptAsBackgroundParams = AdoptAsBackgroundWireParams & AssetsActorParams;
 export type GalleryListParams = GalleryListWireParams & AssetsActorParams;
 
 export interface RemoveFromGalleryParams extends AssetsActorParams {

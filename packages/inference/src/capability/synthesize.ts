@@ -9,6 +9,10 @@
 // anthropic/claude-opus-5 and strips it upstream, so the dated measured `{}` must beat the advertised range —
 // under a one-level merge `{...advertised, ...{}}` never could. The same rule makes a connection's
 // `declared.sampling` the WHOLE list it checkboxes.
+//
+// One exception to "a higher tier overrides": an `advertised` reasoning arm that states `supportsMaxTokens` does not
+// replace a lower tier's `budget` mode. A catalog that spells every reasoning model `effort` says only that the
+// route takes a token budget, never which mode the model thinks in (`budgetOverEffortMode`).
 
 import type {
   CapabilityOverride,
@@ -137,13 +141,25 @@ function declaredOverridesMeasured(declared: object | undefined, measured: reado
     .map((field) => ({ code: "declared_overrides_measured", field, message: `declared.${field} overrides a dated measurement on this model` }));
 }
 
+/** An advertised arm whose route takes a reasoning token budget cannot unseat a budget mode a lower tier stated. */
+function budgetOverEffortMode(base: GenerationCapability, advertised: GenerationPatch): GenerationPatch {
+  const reasoning = advertised.reasoning;
+  if (base.reasoning.mode !== "budget" || reasoning?.mode === undefined || reasoning.supportsMaxTokens !== true) {
+    return advertised;
+  }
+  const { mode: _catalogMode, ...rest } = reasoning;
+  return { ...advertised, reasoning: rest };
+}
+
 function synthesizeGeneration(family: ModelFamily, evidence: Evidence): SynthesizedCapability {
   let capability = GENERATION_FLOOR;
   const declared = evidence.declared?.generation;
   const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised as GenerationPatch | undefined, declared);
   const patches = inFoldOrder(byTier);
-  for (const patch of patches) {
-    capability = mergeGeneration(capability, patch);
+  for (const tier of FOLD_ORDER) {
+    for (const patch of byTier[tier]) {
+      capability = mergeGeneration(capability, tier === "advertised" ? budgetOverEffortMode(capability, patch) : patch);
+    }
   }
   // The window is ESTIMATED unless the tier whose window won the fold stated it rather than assumed it: a
   // server's floor for a window it does not state replaces a curated trained maximum but stays a guess.

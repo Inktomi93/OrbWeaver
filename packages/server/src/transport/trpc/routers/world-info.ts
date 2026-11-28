@@ -4,7 +4,7 @@
 // the verb's own injected chat guard rules — attach/detach are host-gated (room-wide prompt content), list is
 // member-readable (the room's shared pool).
 
-import { importLandingSchema, portableTextFileSchema } from "@orb/contracts/portability";
+import { portableTextFileSchema, worldImportLandingSchema } from "@orb/contracts/portability";
 import { IMPORT_FILE_TEXT_MAX_CHARS } from "@orb/contracts/uploads";
 import {
   backfillResultSchema,
@@ -97,7 +97,7 @@ export const worldInfoRouter = t.router({
 
   // `filename` names a raw SillyTavern world file (the book takes its stem); an orb export carries its own.
   importFile: authedProcedure
-    .output(importLandingSchema)
+    .output(worldImportLandingSchema)
     .input(z.strictObject({ fileText: z.string().max(IMPORT_FILE_TEXT_MAX_CHARS.worldBook), filename: z.string().max(MAX_FILENAME_CHARS).optional() }))
     .mutation(async ({ ctx, input }) => {
       const outcome = await ctx.services.worldInfo.importFile({
@@ -110,7 +110,7 @@ export const worldInfoRouter = t.router({
         // as "not a valid file". The import dialog renders this message.
         throw new TRPCError({ code: "BAD_REQUEST", message: outcome.error });
       }
-      return { created: outcome.created, name: outcome.name, renamedFrom: outcome.renamedFrom ?? null };
+      return { created: outcome.created, name: outcome.name, renamedFrom: outcome.renamedFrom ?? null, notes: outcome.notes ?? [] };
     }),
 
   listEntries: authedProcedure

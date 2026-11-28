@@ -16,7 +16,7 @@ const LOCAL_ENV = { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "deny" };
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
 async function bindChatConnection(harness: ServerTestHarness, caller: Caller, userId: UserId): Promise<void> {
-  const credential = await caller.credentials.add({ provider: "claude-sub", key: "duplicate-forks-physical-token", metadata: { auth: "oauthToken" } });
+  const credential = await caller.credentials.add({ provider: "claude-sub", key: "duplicate-forks-physical-token" });
   const connection = await caller.connection.create({
     providerId: "claude-sub",
     credentialId: credential.id,

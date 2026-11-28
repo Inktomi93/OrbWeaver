@@ -23,8 +23,8 @@
 // NAMES ARE QUALIFIED (`Azure (SillyTavern)`): ST ships themes called `Dark Lite` and `Azure`, and the import
 // is additive by name, so an unqualified import would land beside an owner's own theme as a numbered copy.
 
+import type { ImportFieldNote } from "@orb/contracts/import";
 import type { ThemeLeftoverAppearanceSetting, ThemeLeftoverReason } from "@orb/contracts/portability";
-import type { StDroppedField } from "@orb/contracts/preset";
 import type { ThemeOverride } from "@orb/contracts/theme";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseCssColorToSrgb } from "@orb/kit/safe-color";
@@ -45,7 +45,7 @@ export interface ParsedStTheme {
 
 /** A dropped ST key with the operator's prose reason and where the person finds what it stood for: `place` is the
  *  structured half of the same fact, the one the Looks note groups by. */
-export interface StThemeLeftover extends StDroppedField {
+export interface StThemeLeftover extends ImportFieldNote {
   readonly place: ThemeLeftoverReason;
 }
 

@@ -10,33 +10,11 @@
 
 import type { UserCredentialId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { jsonMemberSchema } from "@orb/kit/json";
 import { z } from "zod";
 import type { Principal } from "#identity";
 import type { UnavailableCause } from "#inference";
 import { providerIdSchema } from "#inference";
 
-// Dispatch axis: every member needs a resolver arm + an infra/providers runner (tsc's assertNever
-// red-flags a gap). `@orb/contracts/connection` re-exports this verbatim (under its own name).
-/** WHAT KIND of secret a row seals, spelled from the provider row's `auth`: the metadata union is keyed on it.
- *  An `endpoint` row's transforms (headers / includeBody / excludeBody / responseMap) are NOT here — they are
- *  the CONNECTION's `transport` column; a credential row is a sealed secret with a label, and connections give
- *  it meaning. `.nullable()`: most rows carry none. */
-export const providerMetadataSchema = z
-  .discriminatedUnion("auth", [
-    z.object({ auth: z.literal("apiKey") }).catchall(jsonMemberSchema),
-    z.object({ auth: z.literal("oauthToken") }).catchall(jsonMemberSchema),
-    /** An `auth: endpoint` row's OPTIONAL bearer (`vllm --api-key`, a proxied Ollama); the plaintext is the key. */
-    z.object({ auth: z.literal("endpoint") }).catchall(jsonMemberSchema),
-  ])
-  .nullable();
-/** Provider-specific metadata, inferred from the schema so the type and the runtime gate can't drift. */
-export type ProviderMetadata = z.infer<typeof providerMetadataSchema>;
-/** Parse a raw `metadata` column value into the typed shape, or `null` when it matches no arm. */
-export function parseProviderMetadata(raw: unknown): ProviderMetadata {
-  const parsed = providerMetadataSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
-}
 /** Result of a credential health probe; `throttled` is a domain-only state the provider can't see.
  *
  *  `ok` is an EARNED green — it means a probe went out and the credential was accepted, nothing else.
@@ -149,11 +127,6 @@ export const credentialStorageStatusSchema = z.strictObject({ enabled: z.boolean
 // way to produce a `ResolvedCredential` is the domain `resolve.ts` factory's encapsulated cast.
 declare const secretBrand: unique symbol;
 
-// WHAT the secret is, spelled from the provider row's `auth`: an API key, a pasted `claude setup-token`,
-//  an optional bearer for an `auth: endpoint` row, or nothing (`auth: none` / an open box).
-const RESOLVED_SECRET_KINDS = ["apiKey", "oauthToken", "bearer", "none"] as const;
-export type ResolvedSecretKind = (typeof RESOLVED_SECRET_KINDS)[number];
-
 declare const executionWitnessBrand: unique symbol;
 
 /** Opaque evidence of the sealed credential admitted for one execution; only its owner can inspect it. */
@@ -166,13 +139,11 @@ export type CredentialExecutionEvidence =
   | { readonly credentialId: null; readonly executionWitness: null }
   | { readonly credentialId: UserCredentialId; readonly executionWitness: CredentialExecutionWitness };
 
-/** Decrypted authority minted by the credentials domain after ownership and AAD verification. */
+/** Decrypted authority minted by the credentials domain after ownership and AAD verification. It carries no secret
+ *  kind: whether the key is an API key, a setup token or a bearer is the provider row's `auth`, its one home. */
 export type ResolvedSecret = { readonly [secretBrand]: true } & (
-  | (Extract<CredentialExecutionEvidence, { credentialId: null }> & { readonly kind: "none"; readonly secret: null })
-  | (Extract<CredentialExecutionEvidence, { credentialId: UserCredentialId }> & {
-      readonly kind: Exclude<ResolvedSecretKind, "none">;
-      readonly secret: string;
-    })
+  | (Extract<CredentialExecutionEvidence, { credentialId: null }> & { readonly secret: null })
+  | (Extract<CredentialExecutionEvidence, { credentialId: UserCredentialId }> & { readonly secret: string })
 );
 
 /** Project dispatched-key evidence without forwarding decrypted material to the strike-out operation. */

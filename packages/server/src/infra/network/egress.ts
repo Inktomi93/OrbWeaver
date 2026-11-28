@@ -966,7 +966,6 @@ export function systemResolver(host: string): Promise<readonly string[]> {
 /** A validated, pinned safeFetch answer before its body is read, and what releases it. */
 interface OpenedFetch {
   readonly response: Response;
-  readonly contentType: string | null;
   readonly maxBytes: number;
   /** Clear the deadline timer and close the pinned agent. */
   readonly release: () => void;
@@ -987,7 +986,6 @@ async function safeFetchFor(context: EgressContext, url: string | URL, options: 
     url: opened.response.url,
     status: opened.response.status,
     headers: opened.response.headers,
-    contentType: opened.contentType,
     bytes: async (): Promise<Uint8Array> => {
       if (settled) {
         throw new EgressBlockedError("consumed", "safeFetch: response already consumed");
@@ -1083,17 +1081,15 @@ async function openSafeFetchFor(context: EgressContext, url: string | URL, optio
   };
   context.discards.add(discard);
   signal.addEventListener("abort", discard, { once: true });
-  let contentType: string | null;
   try {
     signal.throwIfAborted();
-    contentType = enforceContentType(response, options.allowedContentTypes);
+    enforceContentType(response, options.allowedContentTypes);
   } catch (err) {
     discard();
     throw err;
   }
   return {
     response,
-    contentType,
     maxBytes,
     release,
     discard,
@@ -1479,12 +1475,12 @@ async function followRedirectsFor(context: EgressContext, { start, maxRedirects,
   }
 }
 
-function enforceContentType(response: Response, allowed: readonly string[] | undefined): string | null {
+// A caller that needs the media type reads it from the answer's own `headers`; this only refuses one outside the list.
+function enforceContentType(response: Response, allowed: readonly string[] | undefined): void {
   const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() ?? null;
   if (allowed !== undefined && allowed.length > 0 && !(contentType !== null && allowed.includes(contentType))) {
     throw new EgressBlockedError("content-type", `safeFetch: disallowed content-type ${contentType ?? "(none)"}`);
   }
-  return contentType;
 }
 
 /**

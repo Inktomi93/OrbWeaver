@@ -58,7 +58,6 @@ for (const withdrawal of ["consent", "credential"] as const) {
       principal: owner,
       provider: "custom-openai",
       key: "workload-funding-test-key",
-      metadata: { auth: "endpoint" },
     });
     await root.services.connection.update({ principal: owner, connectionId: connections.text.id, patch: { credentialId: credential.id } });
     await root.settleBackground();

@@ -20,7 +20,6 @@
 // (`loadActiveCredential`/`setActive` still read them); that lane deletes both. A credential row is a sealed
 // secret with a label; connections give it meaning.
 
-import type { ProviderMetadata } from "@orb/contracts/credentials";
 import { CRED_REVOKED_REASONS } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
@@ -60,10 +59,6 @@ export const userCredentials = sqliteTable(
     // statement as `revokedAt` and cleared with it (`setRevokedById` requires it; `CLEARED_REVOCATION` nulls
     // the pair at every clear site) — the pairing is a property of the writer SET, enforced by tsc (`pnpm typecheck`).
     revokedReason: text("revoked_reason", { enum: CRED_REVOKED_REASONS }),
-    // Provider-specific JSON (custom_openai baseUrl/headers). Parsed at
-    // the read seam via `parseProviderMetadata` (@orb/contracts/credentials). Nullable: most providers
-    // have a fixed base URL and carry no metadata.
-    metadata: text("metadata", { mode: "json" }).$type<ProviderMetadata>(),
     // User-facing label (also the seam API tokens reuse).
     label: nulFreeText("label"),
     createdAt: stampColumn("created_at"),

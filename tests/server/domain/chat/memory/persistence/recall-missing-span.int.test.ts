@@ -5,7 +5,7 @@ import type { MemoryRecallVerdict } from "@orb/contracts/chat";
 import { chatSegments } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { and, eq } from "drizzle-orm";
-import { FAN_OUT, TURN_INTENT, world } from "../recall-world.ts";
+import { FAN_OUT, world } from "../recall-world.ts";
 
 test("a tier-1 digest missing its first or its last covered span fails closed for a speaker bound by a join horizon", async () => {
   await using w = await world.build({ mode: "tiered", maxTier: 1, scout: true });
@@ -16,7 +16,7 @@ test("a tier-1 digest missing its first or its last covered span fails closed fo
   }
   const tier1Verdicts = async (): Promise<ReadonlyMap<number, MemoryRecallVerdict>> => {
     const before = h.root.app.recallRecorder.recent({ chatId: h.chatId }).at(-1)?.seq ?? 0;
-    const turn = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: keeper.id, intent: TURN_INTENT });
+    const turn = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: keeper.id });
     expect(turn.aborted).toBe(false);
     const record = h.root.app.recallRecorder
       .recent({ chatId: h.chatId })

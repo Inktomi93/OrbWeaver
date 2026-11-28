@@ -6,7 +6,6 @@ import type { ServerTestHarness } from "./server.ts";
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 interface CorpusRpgOutputs {
   readonly room: Awaited<ReturnType<Caller["chat"]["startChat"]>>;
-  readonly created: Awaited<ReturnType<Caller["rpg"]["createGame"]>>;
   readonly born: Awaited<ReturnType<Caller["rpg"]["getGame"]>>;
   readonly missing: Awaited<ReturnType<Caller["rpg"]["promoteActor"]>>;
   readonly patched: Awaited<ReturnType<Caller["rpg"]["patchActor"]>>;
@@ -48,7 +47,7 @@ export async function seedCorpusRpgOutputs(root: ServerTestHarness): Promise<Cor
   const room = await caller.chat.startChat({ characterIds: [character.id], opening: "first-message" });
   const chatId = room.chat.id;
   const scope = { chatId };
-  const created = await caller.rpg.createGame({ ...scope, mode: "lite" });
+  await caller.rpg.createGame({ ...scope, mode: "lite" });
   const born = await caller.rpg.getGame(scope);
   const targetRef = { kind: "npc", npcKey: rpgNpcSlug(RPG_OUTPUT_NAME) } as const;
   const missing = await caller.rpg.promoteActor({ ...scope, targetRef });
@@ -81,7 +80,6 @@ export async function seedCorpusRpgOutputs(root: ServerTestHarness): Promise<Cor
   const populate = await caller.rpg.populateFromCharacter({ ...scope, actorRef: { kind: "character", characterId: character.id } });
   return {
     room,
-    created,
     born,
     missing,
     patched,

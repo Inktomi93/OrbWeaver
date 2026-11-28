@@ -1,8 +1,10 @@
 // @subject packages/server/src/domain/chat/engine/engine.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/tool-round.ts
+
 import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
+import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -54,6 +56,7 @@ test("the real post-commit state round sends the character turn's resolved nativ
   const sent: JsonValue[] = [];
   let qualifying = false;
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { maxContextTokens: SENT_WINDOW } }),
     memoryEnabled: false,
     group: { output: "per-speaker", policy: "list", allowSelfResponses: true },
     providerFetch: async (input, init): Promise<Response> => {
@@ -102,13 +105,13 @@ test("the real post-commit state round sends the character turn's resolved nativ
     capability: { kind: "generation", generation: { context: { window: 4096, settable: { max: TRAINED_WINDOW } } } },
   });
   qualifying = true;
-  const outcome = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { maxContextTokens: SENT_WINDOW } });
+  const outcome = await h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId });
   expect(outcome.aborted).toBe(false);
   expect(outcome.messages).toMatchObject([{ content: NARRATIVE }]);
   await h.root.settleBackground();
   expect(sent).toHaveLength(2);
   expect(sent).toMatchObject([{ options: { ["num_ctx"]: SENT_WINDOW } }, { options: { ["num_ctx"]: SENT_WINDOW } }]);
   expect(await h.root.services.rpg.listTurnToolCalls({ principal: h.owner, chatId: h.chatId })).toMatchObject([
-    { messageId: outcome.messages[0]?.id, calls: [{ name: RPG_NO_CHANGES_TOOL }], failure: null },
+    { calls: [{ name: RPG_NO_CHANGES_TOOL }], failure: null },
   ]);
 });

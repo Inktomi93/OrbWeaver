@@ -25,7 +25,6 @@ export interface ValidatedSession {
   userId: UserId;
   role: UserRoleState;
   handle: Handle;
-  externalId: ExternalId | null;
 }
 
 /**

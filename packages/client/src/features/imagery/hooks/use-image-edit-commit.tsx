@@ -25,8 +25,16 @@ import { useInvalidation, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure, useFocusOnSwap } from "#lib";
 import type { ImageSubject, ModalCommit } from "#state";
 import { openImageDetail, useEditSubject } from "#state";
+import { ImageEditReferences } from "../components/image-edit-references.tsx";
 import { IMAGE_EDIT_BACK_NAME, IMAGE_EDIT_EMPTY_TEXT, IMAGE_EDIT_INSTRUCTION_NAME, imageEditGenerateLabel } from "../lib/imagine-names.ts";
 import { useEditImage } from "./use-imagery-mutations.ts";
+
+/** The edit's draft belongs to one subject: a new subject resets the instruction and the chosen references. */
+interface EditDraft {
+  readonly assetId: AssetId | undefined;
+  readonly instruction: string;
+  readonly references: readonly AssetId[];
+}
 
 const INSTRUCTION_ROWS = 2;
 const INSTRUCTION_MAX_ROWS = 6;
@@ -52,10 +60,15 @@ export function useImageEditCommit(): ModalCommit {
   const queryClient = useQueryClient();
   const toast = useToastManager();
   const editImage = useEditImage({ trpc, invalidation });
-  const [draft, setDraft] = useState({ assetId: subject?.assetId, instruction: "" });
+  const [draft, setDraft] = useState<EditDraft>({ assetId: subject?.assetId, instruction: "", references: [] });
   if (draft.assetId !== subject?.assetId) {
-    setDraft({ assetId: subject?.assetId, instruction: "" });
+    setDraft({ assetId: subject?.assetId, instruction: "", references: [] });
   }
+  const toggleReference = (assetId: AssetId): void =>
+    setDraft((current) => ({
+      ...current,
+      references: current.references.includes(assetId) ? current.references.filter((id) => id !== assetId) : [...current.references, assetId],
+    }));
   // The person pressed Edit to say what should change, so the instruction is where they land.
   const instructionRef = useRef<HTMLTextAreaElement>(null);
   useFocusOnSwap(instructionRef);
@@ -67,7 +80,12 @@ export function useImageEditCommit(): ModalCommit {
       return;
     }
     void editImage
-      .mutateAsync({ sourceAssetId: subject.assetId, instruction: trimmed, chatId: subject.chatId })
+      .mutateAsync({
+        sourceAssetId: subject.assetId,
+        instruction: trimmed,
+        chatId: subject.chatId,
+        ...(draft.references.length === 0 ? {} : { referenceAssetIds: [...draft.references] }),
+      })
       .then(async (result) => {
         for (const warning of result.warnings) {
           toast.add({ title: "Image edited with a caveat", description: warning.detail });
@@ -154,6 +172,9 @@ export function useImageEditCommit(): ModalCommit {
               value={draft.instruction}
             />
           </Stack>
+          <Section kicker="Reference">
+            <ImageEditReferences chatId={subject.chatId} sourceAssetId={subject.assetId} chosen={new Set(draft.references)} onToggle={toggleReference} />
+          </Section>
         </>
       ),
   };

@@ -230,6 +230,7 @@ async function runInsertWorldInfo(
     ruleId: frame.origin.ruleId,
     bookId: action.bookId,
     entries: [{ entryKey: action.entryKey, keys: action.keys, content: rendered.text, position: action.position }],
+    automationDepth: frame.origin.automationDepth,
   });
   return written.ok ? OK : armError(written.refused);
 }
@@ -459,7 +460,12 @@ async function runSetChatBackground(
   // outcome that keeps the rule healthy per the taxonomy), never a raw rejection the dispatcher logs as an
   // isolated fault.
   try {
-    await deps.ops.chat.setChatBackground({ authorUserId: frame.authorUserId, chatId, background: chosen.background });
+    await deps.ops.chat.setChatBackground({
+      authorUserId: frame.authorUserId,
+      chatId,
+      background: chosen.background,
+      automationDepth: frame.origin.automationDepth,
+    });
   } catch (err) {
     return armError(`set_chat_background refused: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -501,6 +507,8 @@ async function runRunTool(deps: ArmExecutorDeps, action: Extract<AutomationActio
     chatId: frame.chatId,
     name: action.name,
     argsJson: rendered.text,
+    // `origin` holds the child depth; the invocation itself sits at the event's depth.
+    automationDepth: frame.origin.automationDepth - 1,
   });
   if (!outcome.ok) {
     return outcome.reason === "unavailable" ? PAUSED_ARM : armError(`run_tool '${action.name}' failed: ${outcome.error}`);

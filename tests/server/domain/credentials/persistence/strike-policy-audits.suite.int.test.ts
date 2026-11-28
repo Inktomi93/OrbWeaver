@@ -14,7 +14,7 @@ import { fundingConnection, test } from "../../embeddings/verbs/runtime-funding.
 
 for (const kind of PROVIDER_ERROR_KINDS) {
   test(`the credential owner applies exactly its ${kind} strike policy`, async ({ app, harness, db, ownerCaller }) => {
-    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "classified-funding-key", metadata: { auth: "endpoint" } });
+    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "classified-funding-key" });
     const secret = await app.services.credentials.resolve({ ownerId: harness.ownerId, credentialId: key.id, providerId: key.provider });
     const evidence = credentialExecutionEvidenceOf(secret);
     expect(Object.keys(evidence).sort()).toEqual(["credentialId", "executionWitness"]);
@@ -36,7 +36,7 @@ for (const kind of PROVIDER_ERROR_KINDS) {
 }
 
 test("a genuinely keyless provider rejection cannot strike an unrelated owned key", async ({ app, harness, db, ownerCaller, fundingProvider }) => {
-  const spare = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "keyless-spare-key", metadata: { auth: "endpoint" } });
+  const spare = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "keyless-spare-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed" });
   expect(credentialExecutionEvidenceOf(connection.credential)).toEqual({ credentialId: null, executionWitness: null });
   fundingProvider.status(401);

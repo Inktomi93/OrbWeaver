@@ -698,7 +698,7 @@ test("databank documents and imagery history restore onto bytes the owner holds 
   const owner = await source.principalFor(source.ownerId);
   const documentBytes = new TextEncoder().encode(DOCUMENT_TEXT);
   await source.services.databank.upload({ signal: new AbortController().signal, principal: owner, bytes: documentBytes, mime: TEXT_MIME, name: "Ledger" });
-  const [sourceDocument] = await source.services.assets.listOwned({ principal: owner, kind: "document", limit: 1 });
+  const [sourceDocument] = await source.services.assets.listOwned({ principal: owner, kinds: ["document"], limit: 1 });
   const generated = await generateOnePicture(source);
   const image = await source.services.assets.assetCasRefById(generated);
   const imageBytes = await source.services.assets.loadAssetBytes(generated);

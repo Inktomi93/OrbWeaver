@@ -139,11 +139,11 @@ export const REFINERY_SCORE_MODES = ["full", "quick"] as const;
 export type RefineryScoreMode = (typeof REFINERY_SCORE_MODES)[number];
 const refineryScoreModeSchema = z.enum(REFINERY_SCORE_MODES) satisfies z.ZodType<RefineryScoreMode>;
 
-const REFINERY_REWRITE_MODES = ["conservative", "balanced", "expansive"] as const;
+export const REFINERY_REWRITE_MODES = ["conservative", "balanced", "expansive"] as const;
 export type RefineryRewriteMode = (typeof REFINERY_REWRITE_MODES)[number];
 const refineryRewriteModeSchema = z.enum(REFINERY_REWRITE_MODES) satisfies z.ZodType<RefineryRewriteMode>;
 
-const REFINERY_ANALYZE_MODES = ["full", "iteration", "quick"] as const;
+export const REFINERY_ANALYZE_MODES = ["full", "iteration", "quick"] as const;
 export type RefineryAnalyzeMode = (typeof REFINERY_ANALYZE_MODES)[number];
 const refineryAnalyzeModeSchema = z.enum(REFINERY_ANALYZE_MODES) satisfies z.ZodType<RefineryAnalyzeMode>;
 
@@ -815,8 +815,6 @@ export interface DroppedField extends RefineryFieldRef {
 export interface ApplyFieldsResult {
   readonly applied: readonly AppliedFieldRef[];
   readonly dropped: readonly DroppedField[];
-  /** The updated character detail (the injected `character.update`'s own return) — the client's refresh. */
-  readonly character: CharacterDetail;
   /** The pre-apply snapshot's id (schema-renderer §16.2's result widening) — the immediate "view the
    *  rollback point" affordance. Null on exactly the zero-write arm, where NO snapshot was taken (the
    *  surface states that plainly rather than leaving a missing rollback point unexplained). */
@@ -859,7 +857,6 @@ const droppedFieldSchema = z.strictObject({ ...refineryFieldRefShape, reason: z.
 export const applyFieldsResultSchema = z.strictObject({
   applied: z.array(appliedFieldRefSchema).readonly(),
   dropped: z.array(droppedFieldSchema).readonly(),
-  character: characterDetailSchema,
   snapshotId: typeIdSchema(ID_PREFIX.characterSnapshot).nullable(),
 }) satisfies z.ZodType<ApplyFieldsResult>;
 

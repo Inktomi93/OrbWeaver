@@ -11,6 +11,7 @@ export const SECTION_PROCEDURES = [
   "character.list",
   "character.count",
   "character.get",
+  "discovery.characterSummary",
   "tag.listPendingSuggestions",
   "regex.listForCharacter",
   "rosterPreset.list",

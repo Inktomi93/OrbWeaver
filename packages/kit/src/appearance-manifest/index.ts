@@ -179,7 +179,10 @@ interface AppearanceManifestRowShape {
 
 const APP_SHELL = { file: "packages/client/src/features/app-shell/surfaces/app-shell.tsx", symbol: "AppShell" } as const;
 const BACKGROUND_SOURCE = { file: "packages/client/src/features/app-shell/lib/resolve-theme-background.ts", symbol: "appearanceBackgroundSource" } as const;
-const BACKGROUND_EDITOR = { file: "packages/client/src/features/app-shell/components/appearance-background-section.tsx", symbol: "BackgroundBody" } as const;
+const BACKGROUND_EDITOR = {
+  file: "packages/client/src/features/app-shell/components/appearance-background-section.tsx",
+  symbol: "AppearanceBackgroundSection",
+} as const;
 const MESSAGE_APPEARANCE = { file: "packages/client/src/features/chat/hooks/use-message-appearance.ts", symbol: "useMessageAppearance" } as const;
 const CHAT_STYLE = { file: "packages/client/src/features/chat/hooks/use-chat-style.ts", symbol: "useChatStyle" } as const;
 

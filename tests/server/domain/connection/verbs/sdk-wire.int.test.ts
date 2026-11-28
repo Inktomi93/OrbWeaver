@@ -2,6 +2,7 @@
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 // @subject packages/inference/src/backends/agent-sdk/catalog.ts
 import type { ChatDeltaEvent } from "@orb/contracts/chat";
+import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
 import type { ToolCallInput } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -120,7 +121,7 @@ test.each(["valid", "bad-account"])("native SDK %s account diagnostics retain th
   const verified = await root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId: connection.connectionId });
   expect(verified.ok).toBe(true);
   expect(verified.costUsd).toBe(3);
-  expect(verified.account).toEqual(mode === "bad-account" ? undefined : { email: "native@example.test" });
+  expect(verified.account).toEqual(mode === "bad-account" ? undefined : { email: "native@example.test", apiProvider: FIRST_PARTY_API_PROVIDER });
 });
 
 test("native SDK metadata projects actual events and deltas without changing paid-result accounting", { tags: "slow" }, async () => {

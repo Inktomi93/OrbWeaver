@@ -20,7 +20,7 @@ export function warnings(room: Room): Room["events"] {
 }
 
 export async function muteCara(room: Room): Promise<void> {
-  const seats = await room.h.root.services.chat.listParticipants({ principal: room.h.owner, chatId: room.h.chatId });
+  const seats = (await room.h.root.services.chat.getChat({ principal: room.h.owner, chatId: room.h.chatId })).participants;
   const cara = seats.find((seat) => seat.characterId === room.h.characters[2]?.id);
   if (cara === undefined) {
     throw new Error("the actual cara seat was not created");

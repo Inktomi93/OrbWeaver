@@ -40,7 +40,6 @@ export interface ChartColors {
   readonly metrics: ChartMetrics;
   readonly fontFamily: string;
   readonly fontWeight: number;
-  readonly area: string;
   /** Series fill — bars, the sparkline line + area. */
   readonly series: string;
   /** Series fill for a series the caller reads as a GAIN, and its twin for a LOSS. The semantic-intent
@@ -94,7 +93,6 @@ function resolveChartColors(): ChartColors {
     metrics: chartMetrics((path) => resolveCssLength(TOKENS[path].cssVar, LENGTH_BASE_PX[path])),
     fontFamily: resolveCssVar(TOKENS["font.sans"].cssVar, TOKENS["font.sans"].value),
     fontWeight: Number(resolveCssVar(TOKENS["font-weight.medium"].cssVar, TOKENS["font-weight.medium"].value)),
-    area: resolveColor(TOKENS["color.accent"]),
     series: resolveColor(CHROME_TOKENS.series),
     seriesPositive: resolveColor(CHROME_TOKENS.seriesPositive),
     seriesNegative: resolveColor(CHROME_TOKENS.seriesNegative),
@@ -113,7 +111,6 @@ const DEFAULT_CHART_THEME: ChartColors = {
   metrics: chartMetrics((path) => LENGTH_BASE_PX[path]),
   fontFamily: TOKENS["font.sans"].value,
   fontWeight: Number(TOKENS["font-weight.medium"].value),
-  area: TOKENS["color.accent"].value,
   series: TOKEN_POLARITY_ARMS["color.chart-1"].dark,
   seriesPositive: TOKEN_POLARITY_ARMS["color.success"].dark,
   seriesNegative: TOKEN_POLARITY_ARMS["color.destructive"].dark,

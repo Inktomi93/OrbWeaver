@@ -26,7 +26,7 @@ test("the composed imagery orchestrator stores real image provenance and strikes
   ownerCaller,
   fundingProvider,
 }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY, metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
   const connection = await fundingConnection({ ownerCaller, harness, task: "generateImage", credentialId: key.id, allowBackground: false });
   await ownerCaller.connection.setBinding({ task: "generateImage", connectionId: connection.connectionId });
   fundingProvider.image(makeAssetBytes(harness.idSource.typeId(ID_PREFIX.asset)));
@@ -64,7 +64,7 @@ for (const vehicle of ["structured", "tools"] as const) {
       networkExecution,
     });
     const caller = await root.internalCallerFor(root.ownerId);
-    const key = await caller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY, metadata: { auth: "endpoint" } });
+    const key = await caller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
     const connection = await fundingConnection({ ownerCaller: caller, harness: root, task: "chat", credentialId: key.id, allowBackground: false });
     await caller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
     const chatId = await fundingRoom(caller);
@@ -121,7 +121,7 @@ test("the real host populate caller reports a provider refusal without overwriti
   ownerCaller,
   fundingProvider,
 }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY, metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: FUNDING_KEY });
   const connection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: key.id, allowBackground: false });
   await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
   const character = await ownerCaller.character.create({

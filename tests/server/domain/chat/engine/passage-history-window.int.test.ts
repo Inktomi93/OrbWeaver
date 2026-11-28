@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/chat/substrate/wire-history.ts
 // @subject packages/inference/src/backends/openai-compat/tokens.ts
 import { modelIdSchema } from "@orb/contracts/inference";
-import { appendedBy } from "@orb/testkit/iso";
+import { appendedBy, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { TranscriptLine } from "@orb/testkit/node/composed";
 import {
@@ -46,6 +46,7 @@ test("a tokenizing connection fits the delivered numeric ledger inside its decla
   });
   const measured: string[] = [];
   await using h = await createChatRoot({
+    promptConfig: makePromptConfig({ params: { maxOutputTokens: OUTPUT } }),
     memoryEnabled: false,
     transcript,
     providerFetch: async (input, init) => {
@@ -67,9 +68,7 @@ test("a tokenizing connection fits the delivered numeric ledger inside its decla
     declared: { kind: "generation", generation: { input: ["text"], context: { window: WINDOW } }, features: { detectServer: false } },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const { newest: messages } = await appendedBy(requests, () =>
-    h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId, intent: { maxOutputTokens: OUTPUT } }),
-  );
+  const { newest: messages } = await appendedBy(requests, () => h.root.services.chat.generate({ principal: h.owner, chatId: h.chatId }));
   const inputTokens = messages.reduce((total, text) => total + corpusTokenIds(text).length, 0);
   expect(inputTokens + OUTPUT).toBeLessThanOrEqual(WINDOW);
   expect(messages.join("\n")).toContain(transcript.at(-1)?.content);

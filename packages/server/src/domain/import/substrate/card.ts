@@ -15,6 +15,7 @@ import {
   createCharacterSchema,
   repairImportedCardInput,
 } from "@orb/contracts/character";
+import { importNoteLine } from "@orb/contracts/import";
 import { ATTACHED_REGEX_SCRIPTS_WIRE_KEY } from "@orb/contracts/regex";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import type { BulkImportLorebookInput, EntryMetadata } from "@orb/contracts/world-info";
@@ -105,7 +106,7 @@ function fromText(text: string, fallbackName: string, artHash: string | null): P
   const read = readCardJson(parsed, fallbackName);
   return {
     card: read.card,
-    notes: read.notes.map(({ field, reason }) => `\`${field}\` — ${reason}`),
+    notes: read.notes.map(importNoteLine),
     // Raw strings, no normalization here — the tag resolve-or-create chokepoint owns the one canonicalization.
     tags: read.data.tags ?? [],
     book: bulkImportLorebook(read.book),

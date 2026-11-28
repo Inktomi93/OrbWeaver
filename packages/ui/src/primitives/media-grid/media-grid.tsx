@@ -86,8 +86,6 @@ interface MediaGridPropsBase<T extends MediaGridItem> extends VariantProps<typeo
   readonly gapToken?: GapToken;
   /** Accessible name for the `role="grid"` region. */
   readonly ariaLabel?: string;
-  /** Caller-owned sizing/skin for the scroll container — the BOUNDED height comes from here. */
-  readonly className?: string;
   /** Imperative handle — React 19 ref-as-prop, no `forwardRef`. */
   readonly ref?: Ref<MediaGridHandle>;
 }
@@ -202,7 +200,6 @@ export function MediaGrid<T extends MediaGridItem>({
   selection,
   onActivate,
   ariaLabel,
-  className,
   ref,
 }: MediaGridProps<T>): ReactElement {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -360,7 +357,7 @@ export function MediaGrid<T extends MediaGridItem>({
       aria-colcount={columns}
       aria-label={ariaLabel}
       aria-rowcount={rowCount}
-      className={cn(slots.root(), mediaGridBoxVariants({ width, maxHeight, className }))}
+      className={cn(slots.root(), mediaGridBoxVariants({ width, maxHeight }))}
       data-slot="media-grid-root"
       onKeyDown={onGridKeyDown}
       ref={scrollRef}

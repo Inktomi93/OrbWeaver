@@ -132,3 +132,7 @@ The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Hom
 | `unresolved` | No trial ran: the delete edit did not parse, or no declaration sits at the finding's span. | It proves nothing about the member. |
 
 A failed run gives no verdict. It exits 2 (tool-broke), and the last log line the trial writes starts with `NO VERDICT`. The runner then writes its crash line to stderr after it. Its output holds the kept trials as `unsettled`, because they never met the literal and blind passes.
+
+## Stored members
+
+A member row's `stored` field lists the Drizzle JSON columns that persist the member, as `table.column`. A stored member is persisted data: rows already written hold it, so deleting it can break reading those rows, and no product read in the tree shows that. The columns come from each JSON column's declared type and from each value a Drizzle store writes into one (tooling/src/unwired/graph/persisted.ts). The sort sorts a stored member with no promise as `ask`, never `dead` (tooling/src/unwired/field-sort.ts).

@@ -121,7 +121,7 @@ for (const verb of gated("host")) {
 
 test("a refused member write leaves every plane untouched and promotion mints no seat", async ({ harness }) => {
   const g = await grid(harness);
-  const seats = async (): Promise<number> => (await harness.services.chat.listParticipants({ principal: g.host, chatId: g.chatId })).length;
+  const seats = async (): Promise<number> => (await harness.services.chat.getChat({ principal: g.host, chatId: g.chatId })).participants.length;
   const before = { seats: await seats(), config: await g.rpg.getConfigView({ principal: g.host, chatId: g.chatId }) };
   await expect(g.rpg.upsertQuest({ principal: g.member, chatId: g.chatId, name: "Q" })).rejects.toThrow(DomainForbiddenError);
   await expect(g.rpg.addJournalEntry({ principal: g.member, chatId: g.chatId, type: "note", title: "t", content: "c" })).rejects.toThrow(DomainForbiddenError);
@@ -159,7 +159,7 @@ test("game birth and the dangling-pointer heal are host-gated before any game ex
   await expect(g.rpg.detachDanglingPointer({ principal: g.member, chatId: g.chatId })).rejects.toThrow(DomainForbiddenError);
   await expect(g.rpg.detachDanglingPointer({ principal: g.ghost, chatId: g.chatId })).rejects.toThrow(DomainNotFoundError);
   await expect(g.rpg.getGame({ principal: g.host, chatId: g.chatId })).rejects.toThrow(DomainNotFoundError);
-  await expect(g.rpg.createGame({ principal: g.host, chatId: g.chatId, mode: "lite" })).resolves.toBeDefined();
+  await expect(g.rpg.createGame({ principal: g.host, chatId: g.chatId, mode: "lite" })).resolves.toBeUndefined();
   await expect(g.rpg.getGame({ principal: g.member, chatId: g.chatId })).resolves.toBeDefined();
 });
 

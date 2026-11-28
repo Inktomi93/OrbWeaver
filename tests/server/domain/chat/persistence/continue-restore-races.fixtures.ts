@@ -77,11 +77,11 @@ export function registerRestoreRaces(method: (typeof RESTORE_METHODS)[number], r
     const competing: Record<RestoreRace, () => Promise<void>> = {
       continuation: async () => {
         room.image.script(SIGNED_NEXT_SCRIPT);
-        await h.root.services.chat.continueTurn({ ...args, intent: { replyMedia: "text+image", carryReasoning: "conversation" } });
+        await h.root.services.chat.continueTurn({ ...args });
       },
       selection: async () => {
         room.image.script(SIGNED_NEXT_SCRIPT);
-        await h.root.services.chat.swipe({ ...args, intent: { replyMedia: "text+image", carryReasoning: "conversation" } });
+        await h.root.services.chat.swipe({ ...args });
       },
       membership: async () => {
         await h.root.db

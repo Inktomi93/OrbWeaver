@@ -46,7 +46,7 @@ import {
   redigest,
   STORM_ARC,
   sceneOf,
-  TURN_INTENT,
+  setTurnParams,
   verdicts,
   world,
 } from "./recall-world.ts";
@@ -237,9 +237,7 @@ test("a member with a join floor is not shown a summary straddling the floor, an
 async function speakerTurn(h: ChatRoot, characterId: CharacterId): Promise<RecallRun> {
   await h.root.services.chat.commitMessage({ principal: h.owner, chatId: h.chatId, content: BOTH });
   const before = h.root.app.recallRecorder.recent({ chatId: h.chatId }).at(-1)?.seq ?? 0;
-  const { outcome, bodies } = await wireOf(h, () =>
-    h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId, intent: TURN_INTENT }),
-  );
+  const { outcome, bodies } = await wireOf(h, () => h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId }));
   expect(outcome.aborted).toBe(false);
   const prompt = present(
     bodies
@@ -269,7 +267,7 @@ async function seatScout(h: ChatRoot): Promise<CharacterId> {
 
 /** A built turn mints the room's group character, so the shared bucket is no longer the first character. */
 async function mintGroupBucket(h: ChatRoot, speaker: CharacterId, firstCharacter: CharacterId): Promise<void> {
-  const minted = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: speaker, intent: TURN_INTENT });
+  const minted = await h.root.services.chat.forceCharacterTurn({ principal: h.owner, chatId: h.chatId, characterId: speaker });
   expect(minted.aborted).toBe(false);
   await h.root.settleBackground();
   expect(
@@ -412,9 +410,10 @@ test("a former host deleting the card a strike was made on leaves the strike sta
   const rider = await seat("rider", "Rider");
   await seat("scribe", "Scribe");
   await h.root.services.chat.setGroupConfig({ principal: member, chatId: h.chatId, config: { output: "per-speaker", policy: "list", cardScope: "scoped" } });
+  await setTurnParams(h, member);
   const riderTurn = async (): Promise<void> => {
     await h.root.services.chat.commitMessage({ principal: member, chatId: h.chatId, content: BOTH });
-    const turn = await h.root.services.chat.forceCharacterTurn({ principal: member, chatId: h.chatId, characterId: rider, intent: TURN_INTENT });
+    const turn = await h.root.services.chat.forceCharacterTurn({ principal: member, chatId: h.chatId, characterId: rider });
     expect(turn.aborted).toBe(false);
     await h.root.settleBackground();
   };

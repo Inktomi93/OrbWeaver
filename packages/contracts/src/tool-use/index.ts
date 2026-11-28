@@ -28,6 +28,9 @@ export interface ToolExecutionData {
   /** The caller's loaded membership, fed to can() for `scope:"chat"` ceilings. `null` when `chatId` is
    *  null — a chat-scoped tool executing then is an errors-as-data denial, never a crash. */
   readonly membership: ChatMembership | null;
+  /** The cascade depth of what invoked the tool: the turn's own depth, or the event a rule fired on. A plugin
+   *  tool's child acts stamp one deeper. */
+  readonly automationDepth: number;
 }
 
 /** What a first-party handler receives. Every builtin runs inside a chat turn, which `resolveDrivableTools`

@@ -17,7 +17,7 @@ interface CredentialOwner {
 
 async function credential(root: ServerTestHarness): Promise<CredentialOwner> {
   const principal = await root.principalFor(root.ownerId);
-  const saved = await root.services.credentials.add({ principal, provider: TEST_PROVIDER_ID, key: KEY, metadata: { auth: "endpoint" } });
+  const saved = await root.services.credentials.add({ principal, provider: TEST_PROVIDER_ID, key: KEY });
   return { principal, saved };
 }
 

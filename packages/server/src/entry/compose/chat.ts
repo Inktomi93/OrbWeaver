@@ -336,7 +336,6 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
       userId,
       role: captureUserRole("user"),
       handle: handleSchema.parse(userId),
-      externalId: null,
       via: "fallback",
     });
 

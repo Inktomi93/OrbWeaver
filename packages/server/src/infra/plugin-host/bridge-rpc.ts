@@ -106,7 +106,7 @@ const turnHintsSchema = z
 // An ask reaches a host's card and later a confirmed write, so each arm holds to the schema its direct op parses with.
 const suggestedActSchema = z.discriminatedUnion("kind", [
   turnHintsSchema.extend({ kind: z.literal("requestTurn"), automationDepth: z.int().nonnegative() }),
-  z.object({ kind: z.literal("worldInfoUpsert"), entry: pluginWorldEntryUpsertSchema }).strip(),
+  z.object({ kind: z.literal("worldInfoUpsert"), automationDepth: z.int().nonnegative(), entry: pluginWorldEntryUpsertSchema }).strip(),
   z.object({ kind: z.literal("generatePicture"), args: generateImageActionArgsSchema }).strip(),
 ]) satisfies z.ZodType<PluginSuggestedAct>;
 
@@ -234,8 +234,8 @@ export function createRemoteBridge(call: AsyncCall): PluginBridge {
       listBooks: (chatId, liveness) => call("worldInfo.listBooks", [chatId], liveness) as ReturnType<PluginBridge["worldInfo"]["listBooks"]>,
       listEntries: (chatId, bookId, liveness) =>
         call("worldInfo.listEntries", [chatId, bookId], liveness) as ReturnType<PluginBridge["worldInfo"]["listEntries"]>,
-      upsertEntry: (chatId, entry, liveness) =>
-        call("worldInfo.upsertEntry", [chatId, entry], liveness) as ReturnType<PluginBridge["worldInfo"]["upsertEntry"]>,
+      upsertEntry: (chatId, depth, entry, liveness) =>
+        call("worldInfo.upsertEntry", [chatId, depth, entry], liveness) as ReturnType<PluginBridge["worldInfo"]["upsertEntry"]>,
     },
     imagery: {
       generatePicture: (chatId, args, liveness) =>
@@ -399,13 +399,15 @@ function authorizePhase(authority: BridgeAuthority, operation: PluginBridgeOpera
   }
 }
 
-function authorizeRequestTurn(chat: InvocationChat | null, operation: PluginBridgeOperation, args: readonly unknown[]): void {
+// A child act's depth is the admitted invocation's plus one; a child process that sends any other value is
+// forging its place in the cascade.
+function authorizeChildDepth(chat: InvocationChat | null, operation: PluginBridgeOperation, args: readonly unknown[]): void {
   if (chat === null) {
-    throw new Error("plugin broker: requestTurn is missing invocation chat authority");
+    throw new Error(`plugin broker: ${operation} is missing invocation chat authority`);
   }
   exact(args, THREE_ARGUMENTS, operation);
   if (numberAt(args, ARG_SECOND, operation) !== chat.automationDepth + 1) {
-    throw new Error("plugin broker: requestTurn carried a stale automation depth");
+    throw new Error(`plugin broker: ${operation} carried a stale automation depth`);
   }
 }
 
@@ -424,7 +426,7 @@ function authorizeSuggestion(chat: InvocationChat | null, args: readonly unknown
     throw new Error("plugin broker: a suggestion cannot replace standing host authority");
   }
   const act = recordAt(args, ARG_SECOND, "suggest");
-  if (act["kind"] === "requestTurn" && act["automationDepth"] !== chat.automationDepth + 1) {
+  if ((act["kind"] === "requestTurn" || act["kind"] === "worldInfoUpsert") && act["automationDepth"] !== chat.automationDepth + 1) {
     throw new Error("plugin broker: suggestion carried a stale automation depth");
   }
 }
@@ -450,8 +452,8 @@ export function authorizeBridgeCall(authority: BridgeAuthority, operation: Plugi
   if (chat !== null && DIRECT_CHAT_WRITES.has(operation) && !chat.canWrite) {
     throw new Error(`plugin broker: ${operation} requires host authority on the admitted chat`);
   }
-  if (operation === "chat.requestTurn") {
-    authorizeRequestTurn(chat, operation, args);
+  if (operation === "chat.requestTurn" || operation === "worldInfo.upsertEntry") {
+    authorizeChildDepth(chat, operation, args);
   }
   if (operation === "suggest") {
     authorizeSuggestion(chat, args);
@@ -515,8 +517,8 @@ export async function dispatchBridgeCall(
       exact(args, 2, operation);
       return await bridge.worldInfo.listEntries(chatAt(args, 0, operation), stringAt(args, 1, operation));
     case "worldInfo.upsertEntry":
-      exact(args, 2, operation);
-      await bridge.worldInfo.upsertEntry(chatAt(args, ARG_FIRST, operation), worldEntryAt(args, ARG_SECOND, operation));
+      exact(args, THREE_ARGUMENTS, operation);
+      await bridge.worldInfo.upsertEntry(chatAt(args, ARG_FIRST, operation), numberAt(args, ARG_SECOND, operation), worldEntryAt(args, ARG_THIRD, operation));
       return undefined;
     case "imagery.generatePicture":
       exact(args, 2, operation);

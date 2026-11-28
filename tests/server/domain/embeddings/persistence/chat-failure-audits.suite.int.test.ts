@@ -41,7 +41,7 @@ for (const status of [401, 402]) {
     ownerCaller,
     fundingProvider,
   }) => {
-    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "engine-funding-key", metadata: { auth: "endpoint" } });
+    const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "engine-funding-key" });
     const connection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: key.id, allowBackground: false });
     await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
     const chatId = await fundingRoom(ownerCaller);
@@ -81,7 +81,7 @@ for (const status of [401, 402]) {
 }
 
 test("the actual role bundle reports a provider rejection only once", async ({ harness, db, ownerCaller, fundingProvider }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "role-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "role-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "summarize", credentialId: key.id });
   await ownerCaller.connection.setBinding({ task: "summarize", connectionId: connection.connectionId });
   const roles = await harness.roleClientsFor(harness.ownerId);
@@ -107,7 +107,7 @@ test("a real credential persistence failure is reported without replacing the pr
   fundingProvider,
   fundingDriver,
 }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "database-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "database-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
   await app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a positive funding control" });
   const client = fundingDriver.client;
@@ -158,7 +158,7 @@ test("a real accounting settlement failure retains the provider cause and still 
   fundingProvider,
   fundingDriver,
 }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "accounting-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "accounting-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
   const client = fundingDriver.client;
   if (client === null) {
@@ -200,7 +200,7 @@ test("a real settlement failure after an accepted provider call is no evidence a
   fundingProvider,
   fundingDriver,
 }) => {
-  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "settled-funding-key", metadata: { auth: "endpoint" } });
+  const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "settled-funding-key" });
   const connection = await fundingConnection({ ownerCaller, harness, task: "embed", credentialId: key.id });
   const client = fundingDriver.client;
   if (client === null) {

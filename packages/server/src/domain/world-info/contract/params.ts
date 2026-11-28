@@ -138,6 +138,8 @@ export interface ListForChatParams extends WorldInfoActorParams {
 export interface UpsertEntriesParams extends WorldInfoActorParams {
   readonly bookId: WorldBookId;
   readonly entries: readonly UpsertLoreEntryInput[];
+  /** The writer's cascade depth, stamped on every `wiEntryAttached` this write fans out. */
+  readonly automationDepth: number;
 }
 
 /** The lean entry-index read a machine writer builds its merge prompt + cap count from. */

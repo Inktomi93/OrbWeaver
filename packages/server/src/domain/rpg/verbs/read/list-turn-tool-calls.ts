@@ -52,7 +52,6 @@ export function createListTurnToolCalls(ctx: RpgContext): Pick<RpgService, "list
     const readsHidden = visibility?.readsHidden ?? false;
     return rows.map((r) => ({
       variantId: r.variantId,
-      messageId: r.messageId,
       calls: projectToolCallsForViewer(r.calls, readsHidden),
       // The round-could-not-run sentence, host-verbatim / summary-only for everyone else — the
       // same viewer verdict the args ride, for the same reason.

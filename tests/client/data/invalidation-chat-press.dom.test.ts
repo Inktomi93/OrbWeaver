@@ -69,7 +69,7 @@ for (const events of [1, 2] as const) {
           expect(server.olderReads).toBeGreaterThan(sent);
           expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("fetching");
         });
-        invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)] });
+        invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)], automationDepth: 0 });
       }
       server.answering = true;
       for (const release of held) {
@@ -127,7 +127,7 @@ test("a press for older history spends one attempt per wave however many events 
         expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("fetching");
       });
       for (let sent = 0; sent < EVENTS_PER_WAVE; sent += 1) {
-        invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)] });
+        invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)], automationDepth: 0 });
         await nextTask();
       }
       server.answering = wave === 1;

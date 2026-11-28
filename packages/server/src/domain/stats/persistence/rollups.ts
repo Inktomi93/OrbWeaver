@@ -23,7 +23,7 @@ import type { Db } from "@orb/db";
 import { characterStats, characters, chats, dailyStats, modelStats, ownerStats } from "@orb/db";
 import { escapeLikeTerm } from "@orb/db/query";
 import type { CharacterId, PersonaId, UserId } from "@orb/kit/ids";
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import type { LeaderboardOpts, PersonaUsageOpts, TimeseriesOpts } from "../contract/params.ts";
 import { aggregateTokenProvenance, deriveExtra, reasoningRate, recordedCost, recordedTokens, throughputTps } from "../substrate/rates.ts";
 import { modelLatencyKey, readLatency, readModelLatencies } from "./latency.ts";
@@ -145,8 +145,10 @@ export async function readLeaderboard(db: Db, ownerId: UserId, opts: Leaderboard
     .from(characterStats)
     .innerJoin(characters, eq(characters.id, characterStats.characterId))
     .where(rowsWhere)
-    .orderBy(desc(col))
-    .limit(limit);
+    // The id breaks ties, so a row sits at one rank however the pages are cut.
+    .orderBy(desc(col), asc(characterStats.characterId))
+    .limit(limit)
+    .offset(opts.cursor ?? 0);
   // The RANKED population, not the library: the same JOIN + owner predicate (and the same optional name
   // filter) as the page above, uncapped. Without it a consumer can only print `rows.length`, which
   // silently becomes the cap (D: "ANALYTICS 50"); under a search it becomes the MATCH count.

@@ -53,6 +53,7 @@ import {
 } from "../lib/refinery-names.ts";
 import { buildRenderPlan } from "../lib/render-plan.ts";
 import { hasSchemaDraftIssue, schemaDraftIssuesOf } from "../lib/schema-draft.ts";
+import { schemaVersionText } from "../lib/schema-line.ts";
 import { RefusalNote } from "./refusal-note.tsx";
 import { RenderHintPicker } from "./render-hint-picker.tsx";
 import { DeleteSchemaAction } from "./schema-delete-action.tsx";
@@ -63,7 +64,7 @@ export interface SchemaEditorDialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly stage: RefinerySchemaStage;
   /** Editing an existing row, or null = authoring a new one. */
-  readonly editing: Pick<RefinerySchemaSummary, "id" | "name" | "description" | "schema"> | null;
+  readonly editing: Pick<RefinerySchemaSummary, "id" | "name" | "description" | "schema" | "version"> | null;
   /** Fired with the saved row's id so the caller can point the session at it. */
   readonly onSaved: (schemaId: RefinerySchemaId) => void;
 }
@@ -79,6 +80,11 @@ const FORGE_ARM_LABELS: Record<RefineryForgeArm, string> = {
   "two-stage": "Shape first, then styling",
 };
 const FORGE_ARM_ITEMS: SelectItems = REFINERY_FORGE_ARMS.map((value) => ({ value, label: FORGE_ARM_LABELS[value] }));
+
+/** The saved row's version, over the panes that change it; a new schema has none yet. */
+function SchemaVersionLine({ editing }: { readonly editing: SchemaEditorDialogProps["editing"] }): ReactElement | null {
+  return editing === null ? null : <Text voice="label">{schemaVersionText(editing.version)}</Text>;
+}
 
 function dialogTitleOf(editing: SchemaEditorDialogProps["editing"], stage: RefinerySchemaStage): string {
   return editing === null ? `New ${STAGE_WORD[stage]} schema` : `Edit "${editing.name}"`;
@@ -353,6 +359,7 @@ export function SchemaEditorDialog({ open, onOpenChange, stage, editing, onSaved
       title={dialogTitleOf(editing, stage)}
     >
       <Stack gap="row">
+        <SchemaVersionLine editing={editing} />
         <Text voice="gloss">
           Two ways in, both first-class. Describe what you want in plain English and the designer builds it. The model answers into a fixed grammar, so it
           cannot invent a shape this app can't render. Or write the schema yourself in the JSON pane below, which takes the full vocabulary: unions, mixed

@@ -3,7 +3,7 @@
 import type { AssetId, CharacterId, ChatId, ChatParticipantId, EmbedGenerationId, PresetId, UserId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
 import type { IanaTimeZone } from "@orb/kit/time";
-import type { ParticipantRoleState, Principal } from "#identity";
+import type { Principal } from "#identity";
 import type { BindingActor } from "#inference";
 import type { UserMacroSpec } from "#preset";
 import type { RegexScriptRow } from "#regex";
@@ -62,12 +62,12 @@ export interface ViewerVisibility {
   /** The chat this answer was resolved for. A canon read refuses the answer for any other chat: a host's unclamped,
    *  hidden-reading answer for their own room would otherwise open another room's pre-join and hidden canon. */
   readonly chatId: ChatId;
-  readonly role: ParticipantRoleState;
   readonly historyFloorSeq: HistoryFloorSeq;
   /** The D106 hidden-content verdict for THIS viewer: `true` ⇒ they read hidden-class spans
    *  (`<lie>`/`<ofilter>`) verbatim — the host reveal plane; `false` ⇒ a member, whose canon must be
-   *  hidden-stripped before any cross-domain consumer serves the body. DERIVED here from `role` via chat's ONE
-   *  `viewerReadsHidden` home so a cross-domain consumer (the plugin realm) never re-derives `role === "host"`. */
+   *  hidden-stripped before any cross-domain consumer serves the body. Chat's ONE `viewerReadsHidden` home derives
+   *  it from the seat. The answer carries no role, so a cross-domain consumer (the plugin realm) can only read the
+   *  verdict and never re-derives the host bit itself (Spine-Identity-and-Auth §2c). */
   readonly readsHidden: boolean;
 }
 

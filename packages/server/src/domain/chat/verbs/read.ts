@@ -112,7 +112,6 @@ import type {
   ListForksParams,
   ListMessagesParams,
   ListMessageVariantsParams,
-  ListParticipantsParams,
   PreviewActionTemplatesParams,
   PreviewAssemblyParams,
   PreviewContextFitParams,
@@ -235,7 +234,6 @@ type ReadVerbs = Pick<
   | "listDisplayScripts"
   | "listMessages"
   | "listMessageVariants"
-  | "listParticipants"
   | "resolveAuthorRenderPolicy"
   | "replayLiveTurn"
   | "replayChatEvents"
@@ -1158,14 +1156,6 @@ function createListMessageVariants(ctx: ChatContext): ChatService["listMessageVa
   };
 }
 
-/** `listParticipants` — the resolved present roster (`ParticipantData[]`). */
-function createListParticipants(ctx: ChatContext, deps: ReadDeps): ChatService["listParticipants"] {
-  return async ({ principal, chatId }: ListParticipantsParams): Promise<ParticipantData[]> => {
-    await requireParticipant(ctx, principal, chatId);
-    return [...(await deps.loadParticipantViews(chatId))];
-  };
-}
-
 /** `resolveAuthorRenderPolicy` — the card frame's policy read: a present seat's own policy, else the room's narrator
  *  policy for an id this room's canon proves is a narrator author (`isNarratorAuthorOf`), else nothing. A narrator row
  *  from before a host handoff carries the earlier host's group character, so it takes the present room's rule as the
@@ -1649,7 +1639,6 @@ function resolveContextFitPreview(env: {
     ceilingEstimated: env.ceilingEstimated,
     reserveOutputTokens: env.budget.reserveOutputTokens,
     limit: contextLimitOf(env.budget),
-    droppedCount: fitted.droppedCount,
   };
   if (!hasSummary) {
     return { ...common, boundaryMessageId: fitted.earliestKeptMessageId, compactSummary: null };
@@ -1963,7 +1952,6 @@ export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs {
     listDisplayScripts: createListDisplayScripts(ctx, deps),
     listMessages: createListMessages(ctx, deps),
     listMessageVariants: createListMessageVariants(ctx),
-    listParticipants: createListParticipants(ctx, deps),
     resolveAuthorRenderPolicy: createResolveAuthorRenderPolicy(ctx, deps),
 
     replayLiveTurn: createReplayLiveTurn(ctx, deps),

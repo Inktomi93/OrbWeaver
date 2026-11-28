@@ -4,11 +4,13 @@
 // `wiEntryScopeChanged` fans out only when a scope-affecting field (keys/enabled/metadata) changed —
 // title/description/content/priority/ignoreBudget-only edits emit nothing.
 
+import type { EntryMetadata } from "@orb/contracts/world-info";
 import { narrowEntryMetadata } from "@orb/contracts/world-info";
 import { worldBooks, worldEntries } from "@orb/db";
 import { batchLed } from "@orb/db/query";
+import { isPlainObject } from "@orb/kit/guards";
 import { stripUndefined } from "@orb/kit/objects";
-import { resolveEntryScope } from "@orb/kit/world-info";
+import { DEFAULT_ENTRY_POSITION, resolveEntryScope } from "@orb/kit/world-info";
 import { and, eq, inArray } from "drizzle-orm";
 import { WorldInfoNotFoundError } from "#src/domain/world-info/contract/errors.ts";
 import type { UpdateEntryParams } from "#src/domain/world-info/contract/params.ts";
@@ -17,10 +19,25 @@ import { listChatIdsForBook, loadOwnedEntry, stampEntriesChanged, toEntryView } 
 
 const SCOPE_AFFECTING_FIELDS = ["keys", "enabled", "metadata"] as const;
 
+/** The editor writes the seat it shows on every save. On an entry that stores no seat it shows the default one, and
+ *  writing that down would read as a host move to the machine writer's seat guard (`seatMoved` in `./upsert-entries.ts`),
+ *  so the key is left out until the host picks another seat. */
+function withoutRestatedDefaultSeat(sent: EntryMetadata | null, stored: unknown): EntryMetadata | null {
+  const storedSeat = isPlainObject(stored) && "position" in stored;
+  if (sent === null || storedSeat || sent.position !== DEFAULT_ENTRY_POSITION) {
+    return sent;
+  }
+  return narrowEntryMetadata(Object.fromEntries(Object.entries(sent).filter(([key]) => key !== "position")));
+}
+
 export function createUpdateEntry(ctx: WorldInfoContext): WorldInfoService["updateEntry"] {
   return async ({ principal, entryId, input }: UpdateEntryParams) => {
     const ownerId = principal.userId;
-    const metadata = input.metadata === undefined ? undefined : narrowEntryMetadata(input.metadata);
+    const current = await loadOwnedEntry(ctx.db, ownerId, entryId);
+    if (current === undefined) {
+      throw new WorldInfoNotFoundError("world_entry", entryId);
+    }
+    const metadata = input.metadata === undefined ? undefined : withoutRestatedDefaultSeat(narrowEntryMetadata(input.metadata), current.metadata);
     const edits = stripUndefined({
       title: input.title,
       description: input.description,
@@ -32,10 +49,6 @@ export function createUpdateEntry(ctx: WorldInfoContext): WorldInfoService["upda
       metadata,
     });
 
-    const current = await loadOwnedEntry(ctx.db, ownerId, entryId);
-    if (current === undefined) {
-      throw new WorldInfoNotFoundError("world_entry", entryId);
-    }
     if (Object.keys(edits).length === 0) {
       return toEntryView(current);
     }

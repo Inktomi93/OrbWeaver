@@ -6,7 +6,7 @@
 // @subject packages/server/src/domain/admin/verbs/set-enabled.ts
 // @subject packages/server/src/domain/admin/verbs/set-role.ts
 import { adminUserViewSchema } from "@orb/contracts/identity";
-import { sessionAdminViewSchema } from "@orb/contracts/session";
+import { sessionViewSchema } from "@orb/contracts/session";
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -29,7 +29,9 @@ test("admin wire schemas preserve composed views and the router refuses private 
   expect(userViews.map((view) => adminUserViewSchema.parse(view))).toEqual(userViews);
   const devices = await caller.admin.listSessions({ userId: target.id });
   expect(devices).toHaveLength(1);
-  expect(devices.map((view) => sessionAdminViewSchema.parse(view))).toEqual(devices);
+  expect(devices.map((view) => sessionViewSchema.parse(view))).toEqual(devices);
+  // The device row names no user: the admin asked for this user's list, and no reader needs the id echoed back.
+  expect(Object.keys(nonEmpty(devices)[0]).sort()).toEqual(["expiresAt", "id", "lastSeenAt", "revokedAt", "userAgent"]);
   expect(Object.isFrozen(devices[0])).toBe(true);
   const internalUsers = await root.services.admin.listUsers({ principal: owner });
   using listUsers = vi.spyOn(root.services.admin, "listUsers");
@@ -42,7 +44,7 @@ test("admin wire schemas preserve composed views and the router refuses private 
     code: "INTERNAL_SERVER_ERROR",
     message: "Output validation failed",
   });
-  expect(nonEmpty(devices).every((view) => !sessionAdminViewSchema.safeParse({ ...view, tokenHash: PRIVATE_SESSION_HASH }).success)).toBe(true);
+  expect(nonEmpty(devices).every((view) => !sessionViewSchema.safeParse({ ...view, tokenHash: PRIVATE_SESSION_HASH }).success)).toBe(true);
 });
 
 test("owner includes delegated admin work while a delegate cannot grant elevated roles or create another owner", async () => {

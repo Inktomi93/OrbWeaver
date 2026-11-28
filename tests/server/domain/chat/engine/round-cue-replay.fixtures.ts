@@ -7,7 +7,7 @@ import type { CarryReasoning } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
@@ -101,8 +101,12 @@ export async function room(): Promise<
     promptCache: { ...SHIPPED_PROMPT_CACHE, enabled: false },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
-  const round = async (carryReasoning: CarryReasoning): Promise<TurnOutcome> =>
-    await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on.", intent: { carryReasoning } });
+  const round = async (carryReasoning: CarryReasoning): Promise<TurnOutcome> => {
+    const id = present((await h.caller.settings.getUserSettings()).config.seeds.defaultPresetId);
+    const preset = await h.caller.preset.get({ id });
+    await h.caller.preset.update({ id, config: { ...preset.config, params: { ...preset.config.params, carryReasoning } } });
+    return await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Go on." });
+  };
   const inputs = async (): Promise<JsonValue[][]> =>
     await Promise.all(
       h.requests

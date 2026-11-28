@@ -1,5 +1,5 @@
 import { itemSwitchName, PROMPT_CACHE_AUTOMATIC_SETTING, PROMPT_CACHE_DISABLE_IMPLICIT_SETTING, PROMPT_CACHE_SYSTEM_SETTING } from "@orb/client/lib";
-import type { PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
+import type { DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
 import { builtinProvider, effectivePromptCache, foldFeatures, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
 import { expectCacheProse } from "@orb/testkit/browser/spec";
 import type { TrpcInput, TrpcRecorder } from "@orb/testkit/ct";
@@ -53,7 +53,12 @@ const CACHE_READS = [
 ] as const;
 
 // Only vendor catalog bytes are scripted; the root owns saved connections, capability synthesis and cache policy.
-async function captureCacheRoute(providerId: ProviderId, model: string, replay = false, change?: Partial<PromptCacheSettings>): Promise<CacheCapture> {
+async function captureCacheRoute(
+  providerId: ProviderId,
+  model: string,
+  options: { readonly replay?: boolean; readonly change?: Partial<PromptCacheSettings>; readonly declared?: DeclaredCapability } = {},
+): Promise<CacheCapture> {
+  const { replay = false, change, declared } = options;
   const provider = builtinProvider(providerId);
   if (provider?.baseUrl === undefined) {
     throw new Error("The cache witness requires a canonical hosted provider");
@@ -108,6 +113,7 @@ async function captureCacheRoute(providerId: ProviderId, model: string, replay =
     baseUrl: null,
     model,
     ...(replay ? { transport: { headers: { "X-OpenRouter-Cache": "true" } } } : {}),
+    ...(declared === undefined ? {} : { declared }),
   });
   const connectionId = connection.id;
   const catalog = await caller.connection.catalogModels({ connectionId });
@@ -183,7 +189,7 @@ test("native implicit caching explains provider ownership without invented contr
 });
 
 test("modern prefix caching retains provider minimum prose and saves the implicit-disable control", async ({ page, mount }) => {
-  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-6-sol", false, { disableImplicit: true });
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-6-sol", { change: { disableImplicit: true } });
   const calls = await installCacheRoute(page, captured);
   await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
     width: 486,
@@ -199,7 +205,7 @@ test("modern prefix caching retains provider minimum prose and saves the implici
 });
 
 test("automatic placement disables manual markers but leaves applicable retention available", async ({ page, mount }) => {
-  await using captured = await captureCacheRoute(providerIdSchema.parse("anthropic"), "claude-sonnet-5", false, { requestAutomatic: true });
+  await using captured = await captureCacheRoute(providerIdSchema.parse("anthropic"), "claude-sonnet-5", { change: { requestAutomatic: true } });
   const calls = await installCacheRoute(page, captured);
   await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
     width: 870,
@@ -223,7 +229,7 @@ test("automatic placement disables manual markers but leaves applicable retentio
 });
 
 test("earlier OpenAI retention offers only its supported provider choices", async ({ page, mount }) => {
-  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-5.5", false, { retention: "24h" });
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-5.5", { change: { retention: "24h" } });
   const calls = await installCacheRoute(page, captured);
   await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
     width: 486,
@@ -237,8 +243,38 @@ test("earlier OpenAI retention offers only its supported provider choices", asyn
   await expect.poll(() => calls.lastInput("connection.update")).toEqual(captured.expectedUpdate);
 });
 
+// The route's own fixed retention, declared with hits that do not extend it. The line reads the resolved plan's
+// refreshOnHit, which a route with provider-managed implicit caching states; a capability cell on a route with none
+// is not a resolved fact, so it stays silent.
+const FIXED_RETENTION_NO_REFRESH: DeclaredCapability = {
+  kind: "generation",
+  generation: { turns: { explicitPromptCache: true, fixedCacheTtl: "5m", cacheRetentionRefresh: false } },
+};
+const NO_REFRESH_NOTICE = "Cache hits do not extend retention.";
+
+test("a fixed-retention route whose resolved plan says hits do not extend it tells the person", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openai"), "gpt-6-sol", { declared: FIXED_RETENTION_NO_REFRESH });
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 870,
+  });
+  const tier = await openCacheTier(page);
+  await expect(tier.getByText(NO_REFRESH_NOTICE)).toBeVisible();
+});
+
+test("a fixed-retention route with no resolved refresh fact stays silent about refresh", async ({ page, mount }) => {
+  await using captured = await captureCacheRoute(providerIdSchema.parse("anthropic"), "claude-sonnet-5", { declared: FIXED_RETENTION_NO_REFRESH });
+  await installCacheRoute(page, captured);
+  await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
+    width: 870,
+  });
+  const tier = await openCacheTier(page);
+  await expect(tier.getByText(/applied by this route/u)).toBeVisible();
+  await expect(tier.getByText(NO_REFRESH_NOTICE)).toHaveCount(0);
+});
+
 test("header-requested complete-response replay is reported separately from prefix caching", async ({ page, mount }) => {
-  await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", true);
+  await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", { replay: true });
   await installCacheRoute(page, captured);
   await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", {
     width: 870,
@@ -250,7 +286,7 @@ test("header-requested complete-response replay is reported separately from pref
 
 for (const width of [870, 486]) {
   test(`cache explanations retain their own prose typography and reading cap at ${width}`, async ({ page, mount }, testInfo) => {
-    await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", true);
+    await using captured = await captureCacheRoute(providerIdSchema.parse("openrouter"), "anthropic/claude-sonnet-5", { replay: true });
     await installCacheRoute(page, captured);
     await mount<typeof ConnectionPromptCacheStory>("tests/client/features/credentials/components/_prompt-cache-stories/ConnectionPromptCacheStory", { width });
     const tier = await openCacheTier(page);

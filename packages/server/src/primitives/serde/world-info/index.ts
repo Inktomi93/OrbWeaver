@@ -2,6 +2,7 @@
 // in one home, raw SillyTavern detection beside the native envelope, and the book content identity.
 // The embedded-in-card book path is #primitives/serde/card and stays independent; both share the entry mapper.
 
+import type { ImportFieldNote } from "@orb/contracts/import";
 import type { PortableParse } from "@orb/contracts/portability";
 import { WORLD_INFO_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { BulkImportLorebookInput, BulkImportLoreEntryInput, EntryMetadata } from "@orb/contracts/world-info";
@@ -11,7 +12,7 @@ import type { WorldBookId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { isDelimitedKeyPattern } from "@orb/kit/world-info";
 import { z } from "zod";
-import { exportBookEntry, loreEntryColumns, loreEntryIdentity, loreEntryMetadata } from "#primitives/serde/card";
+import { exportBookEntry, loreEntryIdentity, loreEntryMetadata, noteUnreadable, readLoreEntry } from "#primitives/serde/card";
 import { decodePortableObject, defineJsonRowsSerde } from "#primitives/serde/lib";
 
 const SCHEMA_VERSION = 1;
@@ -93,14 +94,20 @@ export function buildWorldBookFile(book: BulkImportLorebookInput): Uint8Array {
 // Each entry is adapted to the chara_card_v2 spelling and run through the SAME shared mapper an embedded
 // card book uses, so embedded and standalone converge on one entry normalization.
 
+/** One entry of the file's `entries` object, with the path a note names it by. */
+interface StWorldEntry {
+  readonly at: string;
+  readonly entry: Record<string, unknown>;
+}
+
 /** ST keys entries by uid; per-entry ordering is the `order` field (applied downstream as priority), so the
  *  object's own value order is fine here. Non-object junk is dropped. */
-function extractStWorldEntries(raw: Record<string, unknown>): Record<string, unknown>[] {
+function extractStWorldEntries(raw: Record<string, unknown>): StWorldEntry[] {
   const entries = raw["entries"];
   if (!isPlainObject(entries)) {
     return [];
   }
-  return Object.values(entries).filter((e): e is Record<string, unknown> => isPlainObject(e));
+  return Object.entries(entries).flatMap(([uid, entry]) => (isPlainObject(entry) ? [{ at: `entries.${uid}`, entry }] : []));
 }
 
 /** Rename the three divergent ST field spellings; everything else (comment/content/constant/position/depth/role
@@ -137,11 +144,21 @@ function stEntryKeyMode(adapted: Record<string, unknown>, metadata: Record<strin
   return { ...metadata, keyMode: "regex" };
 }
 
-// `null` for an entry whose metadata the column refuses: the parse answers that as a malformed file.
-function toLoreEntry(stEntry: Record<string, unknown>): BulkImportLoreEntryInput | null {
-  const adapted = toCharacterBookEntry(stEntry);
+// The three renamed spellings are adapted to a value the card reader takes whatever the file held, so a malformed one
+// is named here, by the spelling the file uses.
+function noteRenamedFields(stEntry: Record<string, unknown>, at: string, notes: ImportFieldNote[]): void {
+  noteUnreadable(stEntry["key"], Array.isArray(stEntry["key"]), `${at}.key`, notes);
+  noteUnreadable(stEntry["order"], typeof stEntry["order"] === "number", `${at}.order`, notes);
+  noteUnreadable(stEntry["disable"], typeof stEntry["disable"] === "boolean", `${at}.disable`, notes);
+}
+
+// `null` for an entry whose metadata the column refuses: the parse answers that as a malformed file. A field the
+// entry schema cannot read drops to its default and is named in `notes`; the source entry stays whole as its metadata.
+function toLoreEntry({ at, entry }: StWorldEntry, notes: ImportFieldNote[]): BulkImportLoreEntryInput | null {
+  const adapted = toCharacterBookEntry(entry);
+  noteRenamedFields(entry, at, notes);
   const metadata = narrowedEntryMetadataSchema.safeParse(stEntryKeyMode(adapted, loreEntryMetadata(adapted)));
-  return metadata.success ? { ...loreEntryColumns(adapted), metadata: metadata.data } : null;
+  return metadata.success ? { ...readLoreEntry(adapted, at, notes), metadata: metadata.data } : null;
 }
 
 // The inverse of toCharacterBookEntry: the three ST spellings back, keyed by a uid as SillyTavern keys its entries. A
@@ -198,11 +215,12 @@ export function parseWorldBookFile(bytes: Uint8Array, fallbackName: string): Por
   if (stEntries.length === 0) {
     return { ok: false, reason: "malformed" };
   }
-  const entries = stEntries.map(toLoreEntry);
+  const notes: ImportFieldNote[] = [];
+  const entries = stEntries.map((stEntry) => toLoreEntry(stEntry, notes));
   if (entries.some((entry) => entry === null)) {
     return { ok: false, reason: "malformed" };
   }
-  return { ok: true, value: { name: fallbackName, description: null, entries: entries.filter((entry) => entry !== null) } };
+  return { ok: true, value: { name: fallbackName, description: null, entries: entries.filter((entry) => entry !== null) }, notes };
 }
 
 // ── The book content identity ────────────────────────────────────────────────────────────────────────

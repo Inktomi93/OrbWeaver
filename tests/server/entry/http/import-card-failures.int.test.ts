@@ -1,6 +1,7 @@
 // Each card the Characters dialog upload cannot import comes back with the reason it failed, so a client says why in its own words
-// without reading the server's sentence. A card that is no card, a card whose data fails validation, and a card the storage edge
-// refuses each carry their own reason, and a card in the same batch still lands.
+// without reading the server's sentence, which goes to the log instead: the refused card's filename, reason and sentence. A card that
+// is no card, a card whose data fails validation, and a card the storage edge refuses each carry their own reason, and a card in the
+// same batch still lands.
 // @subject packages/server/src/domain/import/loader/import-card-batch.ts
 // @subject packages/server/src/entry/http/upload.ts
 
@@ -10,9 +11,11 @@ import { CARD_REFUSAL_CODES, cardImportResultSchema, FAILED_CARD_REASONS } from 
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import { characters } from "@orb/db";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, refuseWrites } from "@orb/testkit/node/composed";
+import { z } from "zod";
 import { CSRF_HEADERS } from "./_body-limit-inputs.ts";
 
 type CardImportResult = ReturnType<typeof cardImportResultSchema.parse>;
@@ -23,6 +26,8 @@ const REFUSED_FILE = "refused.json";
 const OVERLONG_NAME_LENGTH = 10_000;
 const FAULT_MESSAGE = "storage refused the character row";
 const [UNREADABLE, INVALID] = CARD_REFUSAL_CODES;
+const LOG_SCAN_LIMIT = 500;
+const logRecordSchema = z.looseObject({ level: z.string(), filename: z.string().optional(), reason: z.string().optional(), error: z.string().optional() });
 
 // SillyTavern wire text is snake_case by spec, so the fixtures are raw JSON text.
 function card(name: string): string {
@@ -38,7 +43,13 @@ function harness(): Promise<ServerTestHarness> {
     env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner", ["SEED_CONTENT"]: "off" },
     physicalPeer: () => "127.0.0.1",
     startJobs: false,
+    logLevel: "warn",
   });
+}
+
+// Every line the root's logger kept, as the refused-card line reads it.
+function loggedLines(root: ServerTestHarness): readonly z.infer<typeof logRecordSchema>[] {
+  return root.observability.logLines(LOG_SCAN_LIMIT).map((line) => logRecordSchema.parse(JSON.parse(line)));
 }
 
 /** The Characters dialog door over several files, in order. */
@@ -82,4 +93,15 @@ test.for(FAILED_CARD_REASONS)("a file refused as %s carries that reason on the w
   const result = await PROVOKE[reason](root);
 
   expect(result.failed).toMatchObject([{ filename: REFUSED_FILE, reason }]);
+});
+
+// The wire's `error` is the server's own sentence for the log, so the log has to carry it by name beside the file and its reason.
+test.for(FAILED_CARD_REASONS)("a file refused as %s is logged with its filename, reason and the server's sentence", async (reason) => {
+  await using root = await harness();
+
+  const result = await PROVOKE[reason](root);
+
+  const { error } = present(result.failed[0]);
+  expect(error).not.toBe("");
+  expect(loggedLines(root).filter(({ filename }) => filename !== undefined)).toMatchObject([{ level: "warn", filename: REFUSED_FILE, reason, error }]);
 });

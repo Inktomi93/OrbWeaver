@@ -33,6 +33,7 @@ import { gotoChatsList } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { CASE_LIVE_LOOP_MS, CASE_TWO_LIVE_TURNS_MS, WAIT_STREAM_MS, WAIT_SURFACE_MS, WAIT_UI_MS } from "./support/timeouts.ts";
 import {
+  activateTurnPreset,
   claudeSubConnection,
   createPreset,
   getChatBinding,
@@ -45,7 +46,7 @@ import {
   restoreChatBinding,
   sendTurn,
   setChatBinding,
-  setPresetMaxContextTokens,
+  setPresetParams,
   startChat,
   updateSettingsSection,
 } from "./support/trpc.ts";
@@ -79,10 +80,15 @@ test("managed compaction fires on the bound model, the divider carries the compa
   try {
     // ── Seed history under managed compaction + a tiny ceiling so the fit drops rows and the hook fires. ──
     const chatId = await startChat([characterId]);
-    await sendTurn(chatId, "Introduce a knight named Sir Aldric and the town of Millbrook.", TINY_CEILING, MANAGED);
-    await sendTurn(chatId, "Aldric meets a merchant named Petra at the market.", TINY_CEILING, MANAGED);
-    await sendTurn(chatId, "They discover a hidden map under the old bridge.", TINY_CEILING, MANAGED);
-    await sendTurn(chatId, "Describe where the map leads.", TINY_CEILING, MANAGED);
+    const restoreSeed = await activateTurnPreset("e2e-managed-seed", { maxContextTokens: TINY_CEILING, compaction: MANAGED });
+    try {
+      await sendTurn(chatId, "Introduce a knight named Sir Aldric and the town of Millbrook.");
+      await sendTurn(chatId, "Aldric meets a merchant named Petra at the market.");
+      await sendTurn(chatId, "They discover a hidden map under the old bridge.");
+      await sendTurn(chatId, "Describe where the map leads.");
+    } finally {
+      await restoreSeed();
+    }
 
     // ── P1: the post-turn managed-compaction hook (fire-and-forget) rebuilt the marker on the chat's model.
     // Poll the API preview until the compactSummary lands (the generation is async off the reply). ──
@@ -123,9 +129,14 @@ test("managed compaction fires on the bound model, the divider carries the compa
     //
     // NOT the assistant row's per-turn `tokensIn`: at the TINY 220 ceiling every prompt is trimmed to roughly the
     // same tiny size, so a `postTokensIn < prePeak` compare is marginal noise (it flaked 312 vs 301). And NOT the
-    // default-preset `previewContextFit`: P3's ceiling is a per-SEND intent, so the CURRENT-settings preview (full
-    // window) drops nothing (droppedCount=0) — the shrinkage lives on the STAMPED turn, not the preview. ──
-    await sendTurn(chatId, "Continue the tale a little further.", TINY_CEILING, MANAGED);
+    // default-preset `previewContextFit`: P3's ceiling is the throwaway preset's, restored before this read, so the CURRENT-settings preview (full
+    // window) drops nothing — the shrinkage lives on the STAMPED turn, not the preview. ──
+    const restoreShrink = await activateTurnPreset("e2e-managed-shrink", { maxContextTokens: TINY_CEILING, compaction: MANAGED });
+    try {
+      await sendTurn(chatId, "Continue the tale a little further.");
+    } finally {
+      await restoreShrink();
+    }
     const postCanon = await listCanon(chatId);
     const stampedTurn = postCanon.findLast((m) => m.role === "assistant" && m.contextBoundaryMessageId !== null);
     // The tiny-ceiling turn stamped a boundary (its prompt excluded older turns), and that boundary is a REAL
@@ -155,13 +166,13 @@ test("managed compaction fires on the bound model, the divider carries the compa
 //
 // SIGNAL: canon `tokensIn` is a per-turn DELTA on the SDK session (hosted-verified) — useless for shrinkage. The
 // HONEST, backend/disposition-INDEPENDENT wire signal that the compacted-away span left the prompt is previewFit's
-// `droppedCount` + `boundaryMessageId`: once the marker covers a span, the DOMAIN fit over the marker-EXCLUDED shaped
-// history reports droppedCount>0 and a boundary ABOVE the first canon row — the covered/older turns are no longer in
+// `boundaryMessageId`: once the marker covers a span, the DOMAIN fit over the marker-EXCLUDED shaped
+// history reports a boundary ABOVE the first canon row — the covered/older turns are no longer in
 // the shaped history (regardless of whether the SDK session resumed, reseeded, or cleared). NOT `usedTokens`: that
 // field is the RESIDUAL history-turn cost AFTER the fit trims, and the fit shares its budget with a VARIABLE-size
 // `{{memory}}` recall injection (embed-driven, counted in systemTokens) — so a bigger recall shrinks the history budget
 // and usedTokens NON-MONOTONICALLY (it can swing up or down turn to turn regardless of compaction). A max(pre)/postUsed
-// compare over that residual is flaky by construction and is fooled by recall size; droppedCount + boundary are the
+// compare over that residual is flaky by construction and is fooled by recall size; the boundary is the
 // recall-independent shrinkage proof.
 test("STABLE-cap leg: managed compaction drops the covered turns from a stable-cap session's shaped history (session clears at this ceiling)", {
   tag: "@live",
@@ -185,7 +196,7 @@ test("STABLE-cap leg: managed compaction drops the covered turns from a stable-c
   try {
     // Point the user default at a preset carrying a STABLE maxContextTokens (no per-send override → a stable cap
     // each turn, not the first test's changing-cap fork; at this tiny ceiling the session clears each turn — see header).
-    await setPresetMaxContextTokens(tinyPreset.id, STABLE_CEILING);
+    await setPresetParams(tinyPreset.id, { maxContextTokens: STABLE_CEILING, compaction: MANAGED });
     await updateSettingsSection("seeds", { defaultPresetId: tinyPreset.id });
 
     const chatId = await startChat([characterId]);
@@ -195,7 +206,7 @@ test("STABLE-cap leg: managed compaction drops the covered turns from a stable-c
     // the verbatim tail (so the pre-turn arm has a coverage point) and the marker lands.
     const tolerantSend = async (text: string): Promise<void> => {
       try {
-        await sendTurn(chatId, text, undefined, MANAGED);
+        await sendTurn(chatId, text);
       } catch {
         // An SDK overflow on the stable-cap session — the pre-turn compaction arm fires on the NEXT attempt.
       }
@@ -218,13 +229,12 @@ test("STABLE-cap leg: managed compaction drops the covered turns from a stable-c
     await expect.poll(async () => (await previewContextFit(chatId)).compactSummary, { timeout: WAIT_STREAM_MS, intervals: [500, 1000, 2000] }).not.toBeNull();
 
     // The shrinkage proof (recall- AND disposition-independent): with the marker covering a span, the DOMAIN fit over
-    // the marker-EXCLUDED shaped history DROPS the covered/older turns — droppedCount>0 and the boundary sits ABOVE the
-    // transcript head. The compacted-away turns are no longer in the shaped history (whether the SDK session resumed,
+    // the marker-EXCLUDED shaped history DROPS the covered/older turns — the boundary sits ABOVE the transcript
+    // head. The compacted-away turns are no longer in the shaped history (whether the SDK session resumed,
     // reseeded, or cleared this turn — see header: at this ceiling it clears). This does NOT read `usedTokens`: that
     // residual is confounded by the variable-size `{{memory}}` recall sharing the same budget (see the header) —
-    // droppedCount + boundary are the honest, recall-independent signal.
+    // the boundary is the honest, recall-independent signal.
     const post = await previewContextFit(chatId);
-    expect(post.droppedCount).toBeGreaterThan(0);
     const canon = await listCanon(chatId);
     expect(post.boundaryMessageId).not.toBeNull();
     // The boundary advanced past the transcript head — the earliest kept row is NOT the greeting/first row, so older

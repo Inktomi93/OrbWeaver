@@ -53,6 +53,7 @@ import type {
   CharacterComparisonDeep,
   CharacterDossier,
   CharacterFacets,
+  CharacterSummaryView,
   CooccurrenceStats,
   CorpusPoint,
   DistillStats,
@@ -299,6 +300,9 @@ export interface DiscoveryService {
   /** One character's composed DOSSIER — distilled headline facets + portrait↔card alignment (in-RAM cosine) +
    *  nearest neighbours (the injected `similar` search seam). `null` when the character isn't owned/distilled. */
   readonly characterDossier: (userId: UserId, characterId: CharacterId, signal: AbortSignal) => Promise<CharacterDossier | null>;
+  /** What the distill pass wrote about one owned card beyond its facets: overview, sub-genres, model and time. null
+   *  when the character is not the owner's or is undistilled. */
+  readonly characterSummary: (userId: UserId, characterId: CharacterId) => Promise<CharacterSummaryView | null>;
 
   // ── cooccurrence (workload compute + owner-scoped reads) ─────────────────────
   /** Recompute every owner's keyword×keyword cooccurrence + per-character keyword profiles — atomic per-owner replace. */

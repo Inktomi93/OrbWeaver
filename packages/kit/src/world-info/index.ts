@@ -33,6 +33,8 @@ const AUTHORS_NOTE_POSITIONS = ["authors_note_top", "authors_note_bottom"] as co
 const EXAMPLE_MESSAGES_POSITIONS = ["example_messages_top", "example_messages_bottom"] as const;
 export const ENTRY_POSITIONS = [...ANCHOR_POSITIONS, ...AUTHORS_NOTE_POSITIONS, ...EXAMPLE_MESSAGES_POSITIONS] as const;
 export type EntryPosition = (typeof ENTRY_POSITIONS)[number];
+/** The seat an entry with no stored seat renders at. */
+export const DEFAULT_ENTRY_POSITION = "before" as const satisfies EntryPosition;
 export type AuthorsNotePosition = (typeof AUTHORS_NOTE_POSITIONS)[number];
 
 /** Which end of the Author's Note each of its seats is. */
@@ -84,7 +86,7 @@ export function resolveEntryScope(metadata: unknown, hasKeys: boolean): "always"
  *  entry uses default placement. */
 export function resolveEntryPosition(metadata: unknown): EntryPosition {
   const parsed = z.enum(ENTRY_POSITIONS).safeParse(metadataField(metadata, "position"));
-  return parsed.success ? parsed.data : "before";
+  return parsed.success ? parsed.data : DEFAULT_ENTRY_POSITION;
 }
 
 // SillyTavern's `world_info_position` enum (`public/scripts/world-info.js` in a SillyTavern checkout): the prompt slot

@@ -9,7 +9,7 @@
 
 import { characterHandleSchema, deriveCharacterHandle } from "@orb/contracts/character";
 import { DATABANK_NAME_MAX } from "@orb/contracts/databank";
-import type { ImportDirectory, ImportFsPort, StProfileHandledEntry } from "@orb/contracts/import";
+import type { ImportDirectory, ImportFieldNote, ImportFsPort, StProfileHandledEntry } from "@orb/contracts/import";
 import { chatDirCardCandidates, ST_DATABANK_PLANE, ST_GALLERY_PLANE, ST_SETTINGS_FILE, ST_USER_DIR, stProfileEntryDisposition } from "@orb/contracts/import";
 import { THEME_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RegexScriptCard } from "@orb/contracts/regex";
@@ -21,7 +21,6 @@ import { chatContentHash, parseChatJsonl } from "#primitives/serde/chat";
 import type { StAttachment } from "#primitives/serde/databank";
 import { readStAttachments, stAttachmentFile } from "#primitives/serde/databank";
 import { portableParseError } from "#primitives/serde/lib";
-import type { StScriptNote } from "#primitives/serde/regex";
 import { readStScriptList, stScriptListNotes } from "#primitives/serde/regex";
 import { ST_POWER_USER_KEY, stAppearancePatch } from "#primitives/serde/st-appearance";
 import { parseThemeFile } from "#primitives/serde/theme";
@@ -426,7 +425,7 @@ async function collectWorlds(fs: ImportFsPort, profileDir: ImportDirectory, stat
       state.unreadableWorlds.push(ent.name);
       continue;
     }
-    state.worlds.push({ book: book.value, sourceFile: fs.join(WORLDS_DIR, ent.name) });
+    state.worlds.push({ book: book.value, sourceFile: fs.join(WORLDS_DIR, ent.name), notes: book.notes ?? [] });
   }
 }
 
@@ -701,7 +700,7 @@ async function readSettingsJson(fs: ImportFsPort, profileDir: ImportDirectory): 
 async function collectGlobalRegexScripts(
   fs: ImportFsPort,
   profileDir: ImportDirectory,
-): Promise<{ readonly scripts: RegexScriptCard[]; readonly notes: readonly StScriptNote[] }> {
+): Promise<{ readonly scripts: RegexScriptCard[]; readonly notes: readonly ImportFieldNote[] }> {
   const list = descend(await readSettingsJson(fs, profileDir), "extension_settings", "regex");
   const read = readStScriptList(Array.isArray(list) ? list : [], "extension_settings.regex", "global");
   return { scripts: read.scripts, notes: stScriptListNotes(read) };

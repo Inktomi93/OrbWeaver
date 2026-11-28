@@ -8,7 +8,8 @@
 // SKIP semantic lives here so every consumer inherits it. The SEAT is guarded the same way: the writer stamps the
 // seat it last wrote into `provenance.position`, an insert takes the writer's seat, and an update takes it only while the
 // stored `metadata.position` still equals that stamp. A seat the host moved is the host's: the re-write replaces the
-// content it owns and leaves the seat. Keyed entries fire through the normal keyword match.
+// content it owns and leaves the seat. A writer that reads a chat stamps the message range it distilled the entry from
+// into `provenance.span`, and an update replaces it. Keyed entries fire through the normal keyword match.
 // WITHIN ONE REQUEST the title key holds too: the by-title map is folded forward after every write, so a
 // repeated title updates the row the earlier input left rather than inserting a second row under one key.
 
@@ -70,12 +71,13 @@ function stampAndSeat(
   prior: EntryRow | undefined,
 ): { readonly provenance: LoreEntryProvenance; readonly seat: { readonly position?: EntryPosition } } {
   const contentHash = sha256Hex(input.content);
+  const span = input.span === undefined ? {} : { span: input.span };
   const stamped = prior === undefined ? undefined : storedMetadata(prior)?.provenance?.position;
   if (prior !== undefined && seatMoved(prior)) {
-    return { provenance: { contentHash, ...seatField(stamped) }, seat: {} };
+    return { provenance: { contentHash, ...seatField(stamped), ...span }, seat: {} };
   }
   const position = input.position ?? stamped;
-  return { provenance: { contentHash, ...seatField(position) }, seat: seatField(input.position) };
+  return { provenance: { contentHash, ...seatField(position), ...span }, seat: seatField(input.position) };
 }
 
 /** Upsert ONE entry, hand-edit-safe. Returns the outcome + (for emits) the entry id & derived scope. */
@@ -130,16 +132,15 @@ async function upsertOne(
 async function emitEntry(
   emitWiEvent: WorldInfoContext["emitWiEvent"],
   chatIds: readonly ChatId[],
-  entryId: WorldEntryId,
-  scope: WorldInfoScope,
+  entry: { readonly entryId: WorldEntryId; readonly scope: WorldInfoScope; readonly automationDepth: number },
 ): Promise<void> {
   for (const chatId of chatIds) {
-    await emitWiEvent({ type: "wiEntryAttached", chatId, surface: "chat", entryId, scope });
+    await emitWiEvent({ type: "wiEntryAttached", chatId, surface: "chat", ...entry });
   }
 }
 
 export function createUpsertEntries(ctx: WorldInfoContext): WorldInfoService["upsertEntries"] {
-  return async ({ principal, bookId, entries }: UpsertEntriesParams) => {
+  return async ({ principal, bookId, entries, automationDepth }: UpsertEntriesParams) => {
     const ownerId = principal.userId;
     const book = await loadOwnedBook(ctx.db, ownerId, bookId);
     if (book === undefined) {
@@ -165,7 +166,7 @@ export function createUpsertEntries(ctx: WorldInfoContext): WorldInfoService["up
         continue;
       }
       landed = true;
-      await emitEntry(ctx.emitWiEvent, chatIds, entryId, scope);
+      await emitEntry(ctx.emitWiEvent, chatIds, { entryId, scope, automationDepth });
     }
 
     if (landed) {

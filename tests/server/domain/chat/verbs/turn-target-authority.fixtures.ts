@@ -42,7 +42,7 @@ export async function room(replies: readonly string[] = []): Promise<
 }
 
 export async function muteBryn(f: Awaited<ReturnType<typeof room>>): Promise<void> {
-  const seat = (await f.h.root.services.chat.listParticipants({ principal: f.h.owner, chatId: f.h.chatId })).find(
+  const seat = (await f.h.root.services.chat.getChat({ principal: f.h.owner, chatId: f.h.chatId })).participants.find(
     ({ characterId }) => characterId === f.bryn.id,
   );
   if (seat === undefined) {

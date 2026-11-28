@@ -59,7 +59,7 @@ import {
 } from "@orb/contracts/chat";
 import { chatDocumentVisibilitySchema } from "@orb/contracts/databank";
 import { generatePictureRequestSchema } from "@orb/contracts/imagery";
-import { choiceBlockValuesSchema, userIntentSchema, userMacroValuesSchema } from "@orb/contracts/preset";
+import { choiceBlockValuesSchema, userMacroValuesSchema } from "@orb/contracts/preset";
 import { pageDirectionShape, trackedEventIdShape } from "@orb/contracts/rpc";
 import { messageWindowCursorSchema, messageWindowTargetSchema } from "@orb/contracts/search";
 import { themeBackgroundInputSchema, themeBackgroundSchema } from "@orb/contracts/theme";
@@ -111,7 +111,6 @@ const sendSchema = z
     // Inline images the user attached (asset ids). The send verb TRUST-BOUNDARY-checks each is the
     // actor's own asset (rejecting a foreign/gone id), then persists a `message_assets` row + a body ref per id.
     attachmentAssetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX).optional(),
-    intent: userIntentSchema.optional(),
     guided: guidedSteerSchema.optional(),
     timeZone: reportedTimeZoneSchema,
   })
@@ -135,7 +134,6 @@ const commitMessageSchema = z.strictObject({
 const swipeSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   messageId: typeIdSchema(ID_PREFIX.message),
-  intent: userIntentSchema.optional(),
   guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
 });
@@ -150,7 +148,6 @@ const swipeSchema = z.strictObject({
 const continueTurnSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   messageId: typeIdSchema(ID_PREFIX.message),
-  intent: userIntentSchema.optional(),
   guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
 });
@@ -170,7 +167,6 @@ const restoreContinueSchema = z.strictObject({
 const impersonateStreamSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   personaId: typeIdSchema(ID_PREFIX.persona).nullish(),
-  intent: userIntentSchema.optional(),
   guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
   // A one-shot operation: the resolver refuses a supplied resume token before generation.
@@ -180,7 +176,6 @@ const impersonateStreamSchema = z.strictObject({
 const generateSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   speakerCharacterId: typeIdSchema(ID_PREFIX.character).nullish(),
-  intent: userIntentSchema.optional(),
   guided: guidedSteerSchema.optional(),
   // The wand Response icon sets this when the tail is an assistant turn — the `responseNudge` gate (a reply
   // after the model's own line needs something to respond to; a user-tail Response omits it).
@@ -513,7 +508,7 @@ const setChatAnchorPersonaSchema = z.strictObject({
 // cluster were in; swept via grep before this addition, no call site referenced any of the three). Thin
 // pass-throughs; authz lives INSIDE each verb (`requireHost`, the sibling-cluster shape). `forceCharacterTurn`
 // mirrors `generate` minus the persona/speaker knobs (chatId + the target characterId + the optional
-// intent/guided steer — the DERIVED `userIntentSchema`/`guidedSteerSchema` wire boundary, as `send`/`generate`).
+// guided steer — the DERIVED `guidedSteerSchema` wire boundary, as `send`/`generate`).
 // NOTE: a MUTED member is still force-summonable — mute is passive arbitration exclusion, not a host-
 // override block (the verb's presence-only target check, verbs/turn.ts).
 // Add a character to an existing chat's roster (J7 add-member — the character-bar "+"). Host-only INSIDE the
@@ -557,7 +552,6 @@ const getGroupConfigSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.cha
 const forceCharacterTurnSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   characterId: typeIdSchema(ID_PREFIX.character),
-  intent: userIntentSchema.optional(),
   guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
 });
@@ -778,7 +772,9 @@ export const chatRouter = t.router({
   setChatBackground: authedProcedure
     .output(strictTwin(themeBackgroundSchema))
     .input(strictTwin(setChatBackgroundSchema))
-    .mutation(({ ctx, input, signal }) => ctx.services.chat.setChatBackground({ principal: ctx.auth, ...input, signal: procedureSignal(signal) })),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.chat.setChatBackground({ principal: ctx.auth, ...input, automationDepth: 0, signal: procedureSignal(signal) }),
+    ),
 
   // D121-E display-tier room OPTION — host-gated in the verb (a member's call is a refusal, not a no-op).
   setHostDisplayScripts: authedProcedure

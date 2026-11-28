@@ -43,7 +43,7 @@ export function createSignupInvite(
   ctx: SignupInviteCtx,
   deps: SignupInviteDeps & {
     readonly assemblePreview: AssembleInvitePreviewOp;
-    readonly emit: (event: { type: "chatUpdated"; chatId: ChatId }) => Promise<void>;
+    readonly emit: (event: { type: "chatUpdated"; chatId: ChatId; automationDepth: number }) => Promise<void>;
   },
 ): SignupInviteOps {
   const { mode } = ctx.signupInvites;
@@ -173,6 +173,6 @@ export function createSignupInvite(
     },
     redeem,
     redeemPending,
-    announceJoined: (chatId) => deps.emit({ type: "chatUpdated", chatId }),
+    announceJoined: (chatId) => deps.emit({ type: "chatUpdated", chatId, automationDepth: 0 }),
   };
 }

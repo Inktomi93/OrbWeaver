@@ -254,7 +254,7 @@ function createRedeemInvite(ctx: ChatContext, deps: InviteDeps): ChatService["re
     let chatId: ChatId;
     if (result !== undefined) {
       chatId = result.chatId;
-      await deps.emit({ type: "chatUpdated", chatId });
+      await deps.emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     } else {
       // `redeemInviteAtomic` returns undefined for an invalid/expired/exhausted/foreign-targeted invite
       // AND for an already-present member. The already-member case recovers below; otherwise NOT_FOUND.
@@ -314,7 +314,7 @@ function createAcceptInvite(ctx: ChatContext, deps: InviteDeps): ChatService["ac
     let chatId: ChatId;
     if (result !== undefined) {
       chatId = result.chatId;
-      await deps.emit({ type: "chatUpdated", chatId });
+      await deps.emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     } else {
       // The atomic returns undefined for an invalid/foreign/expired/exhausted/declined/revoked/share-link
       // invite AND for an already-present member. Recover only the already-member case, gated on the

@@ -10,7 +10,7 @@ export function StatFigureNoValueStory(): ReactElement {
     <CtIsolation subject="StatFigure" isolates="A figure with no value shows the shared empty-value glyph under its accessible name">
       <StatFigure label="Measured" value="1,204" />
       <StatFigure label="Unmeasured" value={NO_VALUE} />
-      <BarList items={[{ id: "unmetered", label: "Unmetered", value: 0 }]} label="Cost by model" valueFormatter={(): string => NO_VALUE} />
+      <BarList items={[{ label: "Unmetered", value: 0 }]} label="Cost by model" valueFormatter={(): string => NO_VALUE} />
     </CtIsolation>
   );
 }

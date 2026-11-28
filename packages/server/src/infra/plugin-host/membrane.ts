@@ -1064,13 +1064,14 @@ function setWorldInfo(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
         // POSTURE 2 — the ask carries the parsed entry; every domain gate it would have met directly
         // (attachment, the per-plugin entry ceiling, `neutralizeMacros`) is met again when the host confirms,
         // because the confirmed act re-enters through the plugin's OWN bridge.
-        await suggestAct(runtime, scope, { kind: "worldInfoUpsert", entry }, signal);
+        await suggestAct(runtime, scope, { kind: "worldInfoUpsert", automationDepth: scope.automationDepth + 1, entry }, signal);
       }
       // The ADMITTED chatId travels with the entry: the guest names the book, the DOMAIN decides whether that
       // book is attached to THIS room (the room's consent) and applies the per-plugin entry cap. Infra can
       // enforce neither — it holds no db — so its job is to hand the domain the scope it admitted, never to let
       // a guest-supplied bookId travel alone.
-      await runtime.bridge.worldInfo.upsertEntry(scope.chatId, entry, invocationLiveness(signal));
+      // The write is a child act of this invocation, so it stamps one deeper, as `chat.requestTurn` does.
+      await runtime.bridge.worldInfo.upsertEntry(scope.chatId, scope.automationDepth + 1, entry, invocationLiveness(signal));
       return null;
     },
   });

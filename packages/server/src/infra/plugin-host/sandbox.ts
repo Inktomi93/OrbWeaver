@@ -1,4 +1,4 @@
-import type { InvocationChat, PluginBridge, PluginBudgets } from "@orb/contracts/plugin";
+import type { InvocationChat, PluginBridge } from "@orb/contracts/plugin";
 import { brandedId } from "@orb/kit/ids";
 // The Sandbox — one guest instance = one QuickJSContext (own globals, own memory cap, own interrupt budget).
 // It provides the skeleton (boot/teardown, injected-seam realm, per-invocation DoS budget, the async promise
@@ -37,6 +37,7 @@ import type {
   PluginTransformRegistration,
 } from "@orb/contracts/plugin";
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle, QuickJSWASMModule, VmCallResult } from "quickjs-emscripten-core";
+import type { PluginBudgets } from "./budgets.ts";
 import { GUEST_MAX_STACK_BYTES, PLUGIN_INVOKE_ARGS_MAX_BYTES, PLUGIN_RESIDENT_LIMITS, settlementWallMs } from "./budgets.ts";
 import type { PluginNetEgress } from "./contract/net-egress.ts";
 import type { CpuSpanReport } from "./contract/port.ts";

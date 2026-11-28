@@ -187,9 +187,9 @@ test("an accepted native copy handoff rebases exact retained cohorts and signed 
   const actors = await seedCorpusActors(root);
   const nominee = await root.principalFor(actors.secondUserId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const chatId = await seedRecallRoom(caller);
+  const chatId = await seedRecallRoom(caller, INTENT);
   await caller.chat.setGroupConfig({ chatId, config: { output: "per-speaker", cardScope: "scoped", policy: "list" } });
-  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Record the paid ledger.", intent: INTENT });
+  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Record the paid ledger." });
   expect(turn.aborted).toBe(false);
   await root.settleBackground();
   const assistant = turn.messages.find((row) => row.role === "assistant");
@@ -252,9 +252,9 @@ test("a stale voice owner refuses canon even when accepted copying preserves the
   const actors = await seedCorpusActors(root);
   const nominee = await root.principalFor(actors.secondUserId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const chatId = await seedRecallRoom(caller);
+  const chatId = await seedRecallRoom(caller, INTENT);
   await caller.chat.setGroupConfig({ chatId, config: { output: "per-speaker", cardScope: "scoped", policy: "list" } });
-  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Retain the voice.", intent: INTENT });
+  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Retain the voice." });
   expect(turn.aborted).toBe(false);
   await root.settleBackground();
   const source = turn.messages.find((message) => message.role === "assistant");
@@ -325,9 +325,9 @@ for (const change of ["none", "source-variant"] as const) {
     const actors = await seedCorpusActors(root);
     const nominee = await root.principalFor(actors.secondUserId);
     const caller = await root.internalCallerFor(root.ownerId);
-    const chatId = await seedRecallRoom(caller);
+    const chatId = await seedRecallRoom(caller, INTENT);
     await caller.chat.setGroupConfig({ chatId, config: { output: "per-speaker", cardScope: "scoped", policy: "list" } });
-    const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Preserve the paid source.", intent: INTENT });
+    const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Preserve the paid source." });
     expect(turn.aborted).toBe(false);
     await root.settleBackground();
     const source = turn.messages.find((message) => message.role === "assistant");
@@ -344,7 +344,7 @@ for (const change of ["none", "source-variant"] as const) {
     const gate = held.hold(/^insert into "chats"/u);
     let pending: Promise<void> | undefined;
     try {
-      const continuation = root.services.chat.continueTurn({ principal: actors.owner, chatId, messageId: source.id, intent: INTENT });
+      const continuation = root.services.chat.continueTurn({ principal: actors.owner, chatId, messageId: source.id });
       pending = continuation.then(
         () => undefined,
         () => undefined,
@@ -389,9 +389,9 @@ test("native continuation settles before handoff rebases its retained cohort and
   const actors = await seedCorpusActors(root);
   const nominee = await root.principalFor(actors.secondUserId);
   const caller = await root.internalCallerFor(root.ownerId);
-  const chatId = await seedRecallRoom(caller);
+  const chatId = await seedRecallRoom(caller, INTENT);
   await caller.chat.setGroupConfig({ chatId, config: { output: "per-speaker", cardScope: "scoped", policy: "list" } });
-  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Preserve the paid source.", intent: INTENT });
+  const turn = await root.services.chat.send({ principal: actors.owner, chatId, content: "Preserve the paid source." });
   expect(turn.aborted).toBe(false);
   await root.settleBackground();
   const source = turn.messages.find((message) => message.role === "assistant");
@@ -409,7 +409,7 @@ test("native continuation settles before handoff rebases its retained cohort and
   let pending: Promise<void> | undefined;
   let handoffs = Promise.resolve<PromiseSettledResult<void>[]>([]);
   try {
-    const continuation = root.services.chat.continueTurn({ principal: actors.owner, chatId, messageId: source.id, intent: INTENT });
+    const continuation = root.services.chat.continueTurn({ principal: actors.owner, chatId, messageId: source.id });
     pending = continuation.then(
       () => undefined,
       () => undefined,

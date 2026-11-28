@@ -18,11 +18,11 @@ test("a holder of a real Principal cannot forge another one outside the entry mi
   // @ts-expect-error An unannotated spread carries no annotation for lint to see, so the brand alone refuses it at the call.
   actAs(unannotated);
   // @ts-expect-error A literal carrying every field and a real captured role is still not a minted Principal.
-  const literal: Principal = { userId: victim, role: caller.role, handle: caller.handle, externalId: null, via: "fallback" };
+  const literal: Principal = { userId: victim, role: caller.role, handle: caller.handle, via: "fallback" };
   // @ts-expect-error Spreading a minted Principal under another user id forges an identity, so the brand does not survive it.
   const respread: Principal = { ...caller, userId: victim };
   // @ts-expect-error `satisfies` cannot stand in for the mint either.
-  const satisfied = { userId: victim, role: caller.role, handle: caller.handle, externalId: null, via: "cookie" } satisfies Principal;
+  const satisfied = { userId: victim, role: caller.role, handle: caller.handle, via: "cookie" } satisfies Principal;
   const rebound = (): Principal => {
     // @ts-expect-error A return position is not a mint.
     return { ...caller, userId: victim };
