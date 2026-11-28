@@ -27,7 +27,7 @@ import { useState } from "react";
 import { ConfirmDialog, StatusChip } from "#components";
 import type { Trpc } from "#data";
 import { useInvalidation } from "#data";
-import { DIALOG_VERBS, timeLib } from "#lib";
+import { DIALOG_VERBS, stampWhen, timeLib } from "#lib";
 import { useWorkloadStream } from "../hooks/use-workload-stream.ts";
 import { friendlyWorkloadError } from "../lib/workloads-failure-copy.ts";
 import type { WorkloadChipStatus, WorkloadProgressView } from "../lib/workloads-model.ts";
@@ -100,7 +100,7 @@ function WorkloadRowBody({
   const chipStatus: WorkloadChipStatus = depFailed ? "dependency_failed" : workload.status;
   const resultSummary = workload.status === "succeeded" ? workloadResultSummary(workload.kind, workload.result) : null;
 
-  const subtitleParts = [timeLib.formatRelative(workload.createdAt)];
+  const subtitleParts = [stampWhen(timeLib, workload.createdAt)];
   if (ownerHandle !== null) {
     subtitleParts.push(workloadOwnerLabel(ownerHandle));
   }

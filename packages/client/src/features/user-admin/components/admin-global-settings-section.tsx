@@ -8,7 +8,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MutedLine, QueryBoundary, useFirstBootRows } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { testId, timeLib } from "#lib";
+import { stampWhen, testId, timeLib } from "#lib";
 import { ADMIN_GLOBAL_SETTINGS_SUBCATEGORY } from "../lib/admin-global-settings-nav.ts";
 import { ADMIN_GLOBAL_SETTINGS_EMPTY, ADMIN_GLOBAL_SETTINGS_NOTE, adminGlobalSettingsPartialNote } from "../lib/user-admin-names.ts";
 
@@ -48,7 +48,7 @@ function AdminGlobalSettingsBody({ anchorId }: { readonly anchorId: string }): R
               <ListRow
                 key={row.key}
                 title={row.key}
-                subtitle={`Updated ${timeLib.formatRelative(row.updatedAt)} · ${row.valuePreview}${row.valueTruncated ? ELLIPSIS : ""}`}
+                subtitle={`Updated ${stampWhen(timeLib, row.updatedAt)} · ${row.valuePreview}${row.valueTruncated ? ELLIPSIS : ""}`}
               />
             ))}
           </Stack>

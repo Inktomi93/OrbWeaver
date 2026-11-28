@@ -21,7 +21,7 @@ import type { ReactElement } from "react";
 import { useRef } from "react";
 import { ContentPane, DetailHeader, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { CORPUS_MODE_LABELS, sectionBackName, testId, timeLib, useFocusOnMount } from "#lib";
+import { CORPUS_MODE_LABELS, sectionBackName, stampWhen, testId, timeLib, useFocusOnMount } from "#lib";
 import { useMobileViewport } from "#state";
 import { AccountingCoverageNotice } from "../components/accounting-coverage-notice.tsx";
 import { ANALYTICS_CHARACTER_IDENTITY_TEXT } from "../lib/analytics-copy.ts";
@@ -120,7 +120,7 @@ function CharacterBody({ characterId, onBack }: { readonly characterId: Characte
         {stats.lastActivityAt === null ? null : (
           // Relative in the text — the one time vocabulary this column speaks — with the exact stamp a press away.
           <Row align="center" gap="field">
-            <Text voice="gloss">Last active {timeLib.formatRelative(stats.lastActivityAt)}</Text>
+            <Text voice="gloss">Last active {stampWhen(timeLib, stats.lastActivityAt)}</Text>
             <HintTrigger className="" hint={timeLib.formatDateTime(stats.lastActivityAt)} subject="the last activity time" />
           </Row>
         )}

@@ -2,8 +2,10 @@
 // A leaf over `@orb/kit/time` only, so a spec's node side reads the leads without loading the component graph. The caller passes the
 // display seam (`timeLib`), so the probe-mode freeze of `formatRelative` still applies.
 // The rule: under a minute reads "just now" (the bare `now` the Intl form gives reads as broken English after a lead word); past
-// that, `formatRelative`, which falls to an absolute date after its week horizon. A schedule keeps absolute `formatDateTime`, and an
-// entry row's mono meta column keeps `formatRelativeCompact` with no lead word.
+// that, `formatRelative`, which falls to an absolute date after its week horizon. One form per kind of time: a past instant of an
+// entity (made, edited, saved, computed, seen, requested) is `stampWhen`; an instant a person plans around (a schedule's next and last
+// run, a certificate's renewal, a limit's reset) keeps absolute `formatDateTime`; an entry row's mono meta column keeps
+// `formatRelativeCompact` with no lead word.
 
 import type { TimeLib } from "@orb/kit/time";
 import { MS_PER_MINUTE } from "@orb/kit/time";
