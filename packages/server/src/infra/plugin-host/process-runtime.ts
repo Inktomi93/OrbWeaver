@@ -24,6 +24,7 @@ import type {
   PluginHandlerRef,
   PluginInstance,
   PluginInvocationLiveness,
+  PluginInvocationScope,
   PluginInvokeArgs,
   PluginLogLevel,
   PluginLogView,
@@ -59,7 +60,14 @@ import { createBackgroundWork } from "#infra/tasks";
 import { createScopedTimers } from "#infra/timers";
 import { createAdmission } from "./admission.ts";
 import type { BridgeAuthority } from "./bridge-rpc.ts";
-import { authorizeBridgeCall, authorizeSyncCall, dispatchBridgeCall, dispatchSyncCall, MalformedBridgeArgumentsError } from "./bridge-rpc.ts";
+import {
+  authorizeBridgeCall,
+  authorizeSyncCall,
+  dispatchBridgeCall,
+  dispatchSyncCall,
+  MalformedBridgeArgumentsError,
+  StaleBridgeDepthError,
+} from "./bridge-rpc.ts";
 import {
   PLUGIN_AUTHORITY_TAIL_CALLS_MAX,
   PLUGIN_AUTHORITY_TAIL_MS,
@@ -86,7 +94,7 @@ import type {
   PluginInvokePhase,
   ProcessPluginHost,
 } from "./contract/port.ts";
-import type { BrokerParentMessage, ParentBrokerMessage, RpcError, RpcResult } from "./contract/process-protocol.ts";
+import type { BrokerParentMessage, ParentBrokerMessage, PluginBridgeOperation, RpcError, RpcResult } from "./contract/process-protocol.ts";
 import { createPluginNetEgress } from "./net-egress.ts";
 import { PluginIpcSender, PluginIpcShares, parsePluginIpcMessage } from "./process-channel.ts";
 import { pluginWatchdogExecArgv } from "./process-permission.ts";
@@ -112,6 +120,7 @@ import { WarmRuntimePool } from "./warm-runtime-pool.ts";
 const CONNECT_TIMEOUT_MS = 10_000;
 // How a halt record names a runtime that ran a snippet, which has no plugin slug.
 const SNIPPET_RUNNER = "a snippet";
+const PLUGIN_FORGED_DEPTH_LINE = "plugin host: a bridge call carried a forged cascade depth";
 
 /** One broker loss inside the window (D347): when, on the host's monotonic clock, and each owner's plugins whose runtimes
  *  the lost broker held. */
@@ -211,8 +220,15 @@ interface AuthorityCommand {
   readonly phase: BridgeAuthority["phase"];
   readonly chat: InvocationChat | null;
   readonly cascadeDepth: BridgeAuthority["cascadeDepth"];
+  readonly automationDepth: BridgeAuthority["automationDepth"];
   readonly value?: unknown;
+  /** The caller giving up on an invoke: the broker's Worker ends that invocation alone. */
+  readonly cancel: AbortSignal;
 }
+
+// Activation, a snippet and a dispose have no caller that can give up mid-command: the lifecycle lane stops an
+// activation by disposing it, a snippet's own wall bounds it, and a dispose must finish. Their cancel never fires.
+const LIFECYCLE_CANCEL = new AbortController().signal;
 
 type NewBindingInput = BindingLifetime & {
   readonly owner: UserId;
@@ -230,9 +246,10 @@ interface LeasedInvokeInput {
   readonly lease: WarmRuntimeLease;
   readonly handler: PluginHandlerRef;
   readonly argsJson: PluginInvokeArgs;
-  readonly chat: InvocationChat | null | undefined;
+  readonly scope: PluginInvocationScope;
   readonly phase: PluginInvokePhase;
   readonly cascadeDepth: number;
+  readonly cancel: AbortSignal;
 }
 
 function releaseBinding(binding: Binding): void {
@@ -383,6 +400,13 @@ function writeServerLog(binding: Binding, chars: number, write: (log: Logger) =>
     window.chars += chars;
   }
   write(getLog(binding.seams.log));
+}
+
+// A guest can provoke every other authorization refusal itself, so only a forged depth, which needs a forged frame,
+// reaches the operator. The line names the host's own slug and the closed operation, never a value the frame carried,
+// and draws on the plugin's fault share, so a Worker forging in a loop cannot flood the log.
+function reportForgedDepth(binding: Binding, operation: PluginBridgeOperation): void {
+  writeServerLog(binding, 0, (log) => log.warn({ plugin: binding.label ?? SNIPPET_RUNNER, operation }, PLUGIN_FORGED_DEPTH_LINE), "fault");
 }
 
 function closeServerLogWindow(binding: Binding, window: ServerLogWindow): void {
@@ -607,8 +631,9 @@ class BrokerClient {
     readonly value?: unknown;
     readonly onConnected?: () => void;
     readonly onRefusal?: PendingCommand["onRefusal"];
+    readonly cancel: AbortSignal;
   }): Promise<unknown> {
-    const { operation, runtimeId, authorityId, value, onConnected, onRefusal } = input;
+    const { operation, runtimeId, authorityId, value, onConnected, onRefusal, cancel } = input;
     await this.ensureConnected();
     onConnected?.();
     const generation = this.generation;
@@ -625,7 +650,7 @@ class BrokerClient {
       authorityId,
       value,
     });
-    return await new Promise((resolve, reject) => {
+    const answered = new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, runtimeId, operation, onRefusal, cancelBackstop: () => undefined });
       const outstanding = this.outstanding.get(runtimeId);
       if (outstanding === undefined) {
@@ -662,6 +687,34 @@ class BrokerClient {
         this.stopConnection(error instanceof Error ? error : unavailableError());
       }
     });
+    // The command still answers when its invocation ends, so the runtime's queue and backstop stay truthful.
+    const onCancel = (): void => this.cancelCommand(id);
+    if (cancel.aborted) {
+      onCancel();
+    } else {
+      cancel.addEventListener("abort", onCancel, { once: true });
+    }
+    try {
+      return await answered;
+    } finally {
+      cancel.removeEventListener("abort", onCancel);
+    }
+  }
+
+  // The caller stopped waiting for this command: the broker ends its invocation if its Worker still holds it.
+  private cancelCommand(id: string): void {
+    const pending = this.pending.get(id);
+    const sender = this.sender;
+    const generation = this.generation;
+    if (pending === undefined || sender === undefined || generation === undefined) {
+      return;
+    }
+    try {
+      sender.send({ kind: "frame", generation, frame: serializeMessage({ kind: "cancel-command", runtimeId: pending.runtimeId, commandId: id }) });
+      // a channel that cannot carry this frame cannot carry any: stopConnection ends it, as every other send failure does. Ends if the channel gains another failure owner.
+    } catch (error) {
+      this.stopConnection(error instanceof Error ? error : unavailableError());
+    }
   }
 
   // A runtime runs its commands one at a time, so only its oldest outstanding command is timed, from when it became the
@@ -1123,6 +1176,9 @@ class BrokerClient {
       try {
         authorizeBridgeCall(authority, message.operation, message.args);
       } catch (error) {
+        if (error instanceof StaleBridgeDepthError) {
+          reportForgedDepth(binding, message.operation);
+        }
         this.sendBridgeResult(message.runtimeId, message.id, { ok: false, error: rpcError(error) });
         return;
       }
@@ -1495,7 +1551,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
 
   // `seen` receives the host refusal recorded for this command's calls, for a caller whose command can end without a
   // rejection, such as a rebuild whose main.js failed.
-  const commandWithAuthority = async ({ binding, operation, phase, chat, cascadeDepth, value }: AuthorityCommand, seen?: SeenRefusal): Promise<unknown> => {
+  const commandWithAuthority = async (
+    { binding, operation, phase, chat, cascadeDepth, automationDepth, value, cancel }: AuthorityCommand,
+    seen?: SeenRefusal,
+  ): Promise<unknown> => {
     const runtimeId = binding.runtimeId;
     if (runtimeId === undefined) {
       throw new Error("plugin host: physical runtime is not active");
@@ -1505,7 +1564,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     // command returned still issues its own host calls under this id. The Worker reports `authority-released`
     // once the command has completed and every call posted under the id has settled; the tail armed below
     // ends it regardless; retire, crash and disconnect clear the whole map.
-    binding.authorities.set(authorityId, { grants: binding.grants, chat, phase, cascadeDepth });
+    binding.authorities.set(authorityId, { grants: binding.grants, chat, phase, cascadeDepth, automationDepth });
     binding.hostRefusals.set(authorityId, null);
     try {
       return await broker.command({
@@ -1517,6 +1576,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
           binding.dispatched = true;
         },
         onRefusal: (refusal): void => recordHostRefusal(binding, authorityId, new PluginHostUnavailableError(refusal.message)),
+        cancel,
       });
     } catch (error) {
       // A command that fails after the host refused one of its calls fails as that refusal, whatever the guest threw, a
@@ -1547,7 +1607,15 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     }
     const done = (async (): Promise<void> => {
       try {
-        await commandWithAuthority({ binding, operation: "dispose", phase: "lifecycle", chat: null, cascadeDepth: 0 });
+        await commandWithAuthority({
+          binding,
+          operation: "dispose",
+          phase: "lifecycle",
+          chat: null,
+          cascadeDepth: 0,
+          automationDepth: 0,
+          cancel: LIFECYCLE_CANCEL,
+        });
       } finally {
         bindings.delete(runtimeId);
         if (binding.runtimeId === runtimeId) {
@@ -1598,7 +1666,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     binding.suppressLogs = phase === "rehydration";
     try {
       return parseCreateOutcome(
-        await commandWithAuthority({ binding, operation: "create", phase, chat: serializable.chat, cascadeDepth: 0, value: serializable }, seen),
+        await commandWithAuthority(
+          { binding, operation: "create", phase, chat: serializable.chat, cascadeDepth: 0, automationDepth: 0, value: serializable, cancel: LIFECYCLE_CANCEL },
+          seen,
+        ),
         binding.grants,
       );
     } finally {
@@ -1714,7 +1785,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     lease.release();
   };
 
-  const invokeWithLease = async ({ binding, lease, handler, argsJson, chat, phase, cascadeDepth }: LeasedInvokeInput, generation: number): Promise<string> => {
+  const invokeWithLease = async (
+    { binding, lease, handler, argsJson, scope, phase, cascadeDepth, cancel }: LeasedInvokeInput,
+    generation: number,
+  ): Promise<string> => {
     let builderId: string | undefined;
     try {
       requireLifecycle(binding, generation);
@@ -1733,9 +1807,11 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
         binding,
         operation: "invoke",
         phase,
-        chat: chat ?? null,
+        chat: scope.chat,
         cascadeDepth,
-        value: { handler, argsJson: boundArgs.wireArgs, chat, cascadeDepth },
+        automationDepth: scope.automationDepth,
+        value: { handler, argsJson: boundArgs.wireArgs, chat: scope.chat, cascadeDepth, automationDepth: scope.automationDepth },
+        cancel,
       });
       if (typeof result !== "string") {
         throw new Error("plugin broker: malformed invoke response");
@@ -1825,7 +1901,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       }
     },
     invoke: async (...invokeParameters: Parameters<ProcessPluginHost["invoke"]>): Promise<string> => {
-      const [instance, handler, argsJson, chat, signal, phase = "invocation", cascadeDepth = 0] = invokeParameters;
+      const [instance, handler, argsJson, scope, signal, phase = "invocation", cascadeDepth = 0] = invokeParameters;
       const binding = instances.get(instance);
       if (binding === undefined || binding.disposed) {
         throw new Error("plugin host: invoke on an unknown/disposed instance");
@@ -1842,7 +1918,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       }
       const generation = binding.lifecycleGeneration;
       const lease = await pool.acquire(binding, { signal });
-      return await invokeWithLease({ binding, lease, handler, argsJson, chat, phase, cascadeDepth }, generation);
+      return await invokeWithLease({ binding, lease, handler, argsJson, scope, phase, cascadeDepth, cancel: signal }, generation);
     },
     runSnippet: async (input): Promise<SnippetResult> => {
       const releaseAdmission = acquireSnippetAdmission();
@@ -1869,7 +1945,10 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
               phase: "snippet",
               chat: input.chat,
               cascadeDepth: 0,
+              // A snippet is a human-run one-shot, a cascade root.
+              automationDepth: 0,
               value: { code: input.code, grants: input.grants, chat: input.chat },
+              cancel: LIFECYCLE_CANCEL,
             }),
           );
         } catch (error) {
@@ -1903,6 +1982,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       }
       writeServerLog(binding, failureLineChars(line), write);
     },
+    isInvocationEnded,
     dispose: (instance): void => {
       const binding = instances.get(instance);
       if (binding === undefined) {

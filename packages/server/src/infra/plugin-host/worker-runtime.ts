@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import process from "node:process";
 import type { MessagePort } from "node:worker_threads";
 import { parentPort, workerData } from "node:worker_threads";
-import type { PluginHandlerRef, PluginInstance, PluginInvocationLiveness, PluginInvokeArgs } from "@orb/contracts/plugin";
+import type { InvocationChat, PluginHandlerRef, PluginInstance, PluginInvocationLiveness, PluginInvokeArgs } from "@orb/contracts/plugin";
 import { z } from "zod";
 import { createRemoteBridge, createRemoteNetEgress } from "./bridge-rpc.ts";
 import { PLUGIN_AUTHORITY_TAIL_MS } from "./budgets.ts";
@@ -37,9 +37,11 @@ interface WorkerIdentity {
 interface InvokeCommandValue {
   readonly handler: PluginHandlerRef;
   readonly argsJson: string | { readonly builderId: string };
-  readonly chat?: Parameters<ReturnType<typeof createLocalPluginHost>["invoke"]>[3];
+  readonly chat: InvocationChat | null;
   /** How many cascade levels deep the invocation runs; every other command runs at 0. */
   readonly cascadeDepth: number;
+  /** The rule-cascade depth the invocation runs at; every other command is a root at 0. */
+  readonly automationDepth: number;
 }
 
 interface SnippetCommandValue {
@@ -120,8 +122,13 @@ interface AuthorityLease {
   refusal: RpcError | undefined;
   /** How many cascade levels deep the command runs, which every call posted under its authority answers for. */
   cascadeDepth: number;
+  /** The rule-cascade depth the command runs at, which every child write posted under its authority stamps + 1. */
+  automationDepth: number;
 }
 const authorityLeases = new Map<string, AuthorityLease>();
+// Each running or queued invoke command's cancel, keyed by command id: its caller's `cancel-command` ends that
+// invocation in the sandbox, or refuses it before the guest is touched when it is still queued behind another.
+const invokeCancels = new Map<string, AbortController>();
 
 function post(message: WorkerBrokerMessage): void {
   port.postMessage(message);
@@ -134,6 +141,7 @@ function openLease(authorityId: string): AuthorityLease {
     tail: undefined,
     refusal: undefined,
     cascadeDepth: 0,
+    automationDepth: 0,
   }));
   return lease;
 }
@@ -259,6 +267,15 @@ function callSync(operation: PluginSyncOperation, args: readonly unknown[]): unk
   return response.value;
 }
 
+// The lease of the command whose host call is running: a continuation answers for its own command, not the latest.
+function commandLease(): AuthorityLease {
+  const lease = authorityLeases.get(commandAuthority.getStore() ?? "");
+  if (lease === undefined) {
+    throw new Error("plugin broker worker: a host call escaped its command authority");
+  }
+  return lease;
+}
+
 const bridge = createRemoteBridge(callAsync);
 const host = createLocalPluginHost({
   nowEpochMs: () => syncNumberSchema.parse(callSync("seam.nowEpochMs", [])),
@@ -268,18 +285,13 @@ const host = createLocalPluginHost({
   netEgress: createRemoteNetEgress(callAsync),
   logLevel: identity.logLevel,
   spanReport,
-  currentCascadeDepth: () => {
-    const lease = authorityLeases.get(commandAuthority.getStore() ?? "");
-    if (lease === undefined) {
-      throw new Error("plugin broker worker: a host call escaped its command authority");
-    }
-    return lease.cascadeDepth;
-  },
+  currentCascadeDepth: () => commandLease().cascadeDepth,
+  currentAutomationDepth: () => commandLease().automationDepth,
 });
 
 let instance: PluginInstance | undefined;
 
-async function run(message: Extract<BrokerWorkerMessage, { readonly kind: "command" }>): Promise<unknown> {
+async function run(message: Extract<BrokerWorkerMessage, { readonly kind: "command" }>, cancel: AbortSignal): Promise<unknown> {
   if (message.operation === "create") {
     if (instance !== undefined) {
       throw new Error("plugin broker worker: runtime already activated");
@@ -299,7 +311,7 @@ async function run(message: Extract<BrokerWorkerMessage, { readonly kind: "comma
     const argsSource = input.argsJson;
     const argsJson: PluginInvokeArgs =
       typeof argsSource === "string" ? argsSource : (chatHandle): string => syncStringSchema.parse(callSync("invokeArgs", [argsSource.builderId, chatHandle]));
-    return await host.invoke(instance, input.handler, argsJson, input.chat);
+    return await host.invoke(instance, { handler: input.handler, argsJson, chat: input.chat, cancel });
   }
   if (message.operation === "snippet") {
     const input = message.value as SnippetCommandValue;
@@ -333,10 +345,22 @@ port.on("message", (message: BrokerWorkerMessage) => {
     }
     return;
   }
-  openLease(message.authorityId).cascadeDepth = message.operation === "invoke" ? (message.value as InvokeCommandValue).cascadeDepth : 0;
+  if (message.kind === "cancel-command") {
+    invokeCancels.get(message.id)?.abort();
+    return;
+  }
+  const lease = openLease(message.authorityId);
+  const invoked = message.operation === "invoke" ? (message.value as InvokeCommandValue) : undefined;
+  lease.cascadeDepth = invoked?.cascadeDepth ?? 0;
+  lease.automationDepth = invoked?.automationDepth ?? 0;
+  const cancel = new AbortController();
+  if (invoked !== undefined) {
+    invokeCancels.set(message.id, cancel);
+  }
   // a command rejection is posted to the broker as a response with the same command id and rpcError(error), which the parent rejects through handleResponse. Ends if the error response stops carrying the rejection.
   void commandAuthority
-    .run(message.authorityId, () => run(message))
+    .run(message.authorityId, () => run(message, cancel.signal))
+    .finally(() => invokeCancels.delete(message.id))
     .then(
       (value) => completeCommand(message.authorityId, { kind: "response", id: message.id, ok: true, value }),
       (error) => completeCommand(message.authorityId, { kind: "response", id: message.id, ok: false, error: rpcError(error) }),

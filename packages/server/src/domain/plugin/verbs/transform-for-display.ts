@@ -115,7 +115,7 @@ export function createTransformForDisplay(ctx: PluginContext, registry: PluginRe
           slug: row.slug,
           instance: resident.instance,
           transform,
-          invoke: (handler, json, signal) => resident.invokeForRead(handler, json, null, signal),
+          invoke: (handler, json, signal) => resident.invokeForRead(handler, json, { chat: null, automationDepth: 0 }, signal),
         });
       }
     }

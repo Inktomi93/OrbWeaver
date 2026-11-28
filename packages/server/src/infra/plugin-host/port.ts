@@ -65,6 +65,12 @@ function invocationEnded(message: string): Error {
   return ended;
 }
 
+// The failure an invocation its caller gave up on throws, whether the sandbox ended it or it never reached the guest.
+// It carries no ended mark: the guest did not run past a bound, so the crash policy never strikes it (D347).
+function invocationCancelled(): Error {
+  return new Error("plugin host: invocation cancelled — its caller stopped waiting");
+}
+
 /** Parse a `[level] message` ring line back into a structured log view; the stamp is the activation clock. */
 const LOG_LINE_RE = /^\[(info|warn|error)\]\s(.*)$/su;
 function toLog(lines: readonly string[], at: number): PluginLogView[] {
@@ -80,11 +86,9 @@ function toLog(lines: readonly string[], at: number): PluginLogView[] {
 // guest heap, and the host-call in-flight counter are ALL shared per instance. `invoke` mutates the shared
 // scope (`setInvocationChat`) and then AWAITS into the guest — so two concurrent `invoke`s on the SAME resident
 // interleave: A sets chatA and awaits, B then sets chatB while A's guest is mid-flight, and when A resumes and
-// reads `chat.current()` (via the membrane's `resolveChat`) it sees chatB — corrupting BOTH `chatId` AND
-// `automationDepth`. A clobbered `automationDepth` breaks the loop-prevention belt: a `chat.requestTurn` from an
-// event handler stamps `depth+1` (membrane.ts requestTurn), so a corrupted depth lets a plugin launder an
-// event→turn→event cascade past `AUTOMATION_DEPTH_HARD_CAP` on an UNTRUSTED boundary (cascade containment is the
-// stake). REACHABLE: a single turn bursts several bus events → concurrent `fanOutToPluginSubscribers` →
+// reads `chat.current()` (via the membrane's `resolveChat`) it sees chatB and writes into the wrong room. (The
+// automation depth a child write stamps is not on this scope: it is read from the command's own authority lease,
+// and the app re-checks it against the command it holds, so an interleave cannot re-base it.) REACHABLE: a single turn bursts several bus events → concurrent `fanOutToPluginSubscribers` →
 // concurrent `sub.deliver` on the SAME subscriber → concurrent `invoke` on the SAME resident. All three invoke
 // callers (tool-use, the D50 transform apply, the event fan-out) share the ONE resident sandbox, so ONE queue
 // per instance is the single correct home. `runSnippet` (fresh disposed sandbox per call) + `createInstance`
@@ -96,6 +100,9 @@ function toLog(lines: readonly string[], at: number): PluginLogView[] {
 // invokes the instance refused everything FOREVER while the row still said `enabled`. The bound that actually
 // holds is the Sandbox's INVOCATION SETTLEMENT deadline (`cpuDeadlineMs + settleGraceMs`), which ends a hung
 // invocation as `ok:false` → this `run` rejects → the `.finally` arms below advance the tail and decrement.
+// A caller with a shorter deadline (a macro's share of its turn's resolve deadline) ends the invocation sooner
+// through its cancel, the same way, so a stalled call holds its siblings only until its own caller gives up on it.
+// The guest is left as the settlement wall leaves it: its handle dropped and its host-call deferreds disposed.
 //
 // The queue is a per-instance tail-promise chain: each invoke's `setInvocationChat`→`invokeHandler` pair runs
 // to completion (fulfilment OR rejection OR deadline) before the next invoke on the SAME instance begins, so the
@@ -175,6 +182,50 @@ function retainLog(resident: Resident, lines: readonly string[], at: number): vo
   }
 }
 
+/** One resident invocation: its handler, its arguments, the chat it runs in, and its caller's cancel. */
+interface LocalInvocation {
+  readonly handler: PluginHandlerRef;
+  readonly argsJson: PluginInvokeArgs;
+  readonly chat: InvocationChat | null;
+  /** The caller giving up: it ends the guest call in the sandbox, or refuses it before the guest is touched while it
+   *  waits behind another invocation, so the next one in the queue runs at once. */
+  readonly cancel: AbortSignal;
+}
+
+// One invocation inside its serialized queue slot (see the SERIALIZATION note above).
+async function runInSlot(resident: Resident, nowEpochMs: () => number, { handler, argsJson, chat, cancel }: LocalInvocation): Promise<string> {
+  if (resident.disposing) {
+    throw new Error("plugin host: invocation refused because the instance is disposing");
+  }
+  if (cancel.aborted) {
+    throw invocationCancelled();
+  }
+  // The token is minted HERE, inside the serialized queue slot, and consumed on the very next line — so an
+  // args builder always sees the handle of the scope this invoke just set, never a neighbour's (the
+  // per-instance FIFO is what makes that true; see the SERIALIZATION note above).
+  // RESIDUE FIRST: whatever a floated continuation logged since the last pickup is retained BEFORE
+  // this invocation runs, so it reads in push order ahead of this run's own lines instead of being lost.
+  // Inside the serialized slot on purpose — the same ring the guest is about to push into.
+  // One clock read stamps both drains, taken before the guest runs, as activation does. A host call after the
+  // invocation ends can be refused, and that refusal would replace an ended outcome and its strike (D347).
+  const at = nowEpochMs();
+  retainLog(resident, resident.sandbox.drainLog(), at);
+  const chatHandle = resident.sandbox.setInvocationChat(chat);
+  const outcome = await resident.sandbox.invokeHandler(handler, typeof argsJson === "string" ? argsJson : argsJson(chatHandle), cancel);
+  // RETAIN this invocation's drained lines (both arms — a crashing handler's last words are the ones an
+  // operator most wants).
+  retainLog(resident, outcome.logs, at);
+  if (!outcome.ok && outcome.cancelled === true) {
+    throw invocationCancelled();
+  }
+  if (!outcome.ok) {
+    // A handler throw/deadline is contained data; the domain's crash policy classifies it. Re-throw
+    // so the registrar's run() catches it as `threw` (errors-as-data to the model).
+    throw outcome.ended === true ? invocationEnded(outcome.error.message) : new Error(outcome.error.message);
+  }
+  return outcome.value;
+}
+
 /** The push-time tap into the ONE pino stream (file log + the `/api/_debug/logs` ring) for a labelled instance:
  *  the guest's `info`/`warn`/`error` are pino's own level names, so the line lands at the level the guest chose,
  *  tagged `plugin` for `?q=` filtering. `getLog(log)` resolves the request-scoped child when the push happens inside
@@ -201,9 +252,9 @@ function residentSandboxOptions(
   seams: LocalPluginHostSeams,
   log: Logger,
 ): Parameters<typeof Sandbox.create>[1] {
-  const { mirrorLog, netEgress, spanReport, currentCascadeDepth } = seams;
+  const { mirrorLog, netEgress, spanReport, currentCascadeDepth, currentAutomationDepth } = seams;
   return {
-    membrane: { grants, bridge: input.bridge, netEgress, log, currentCascadeDepth },
+    membrane: { grants, bridge: input.bridge, netEgress, log, currentCascadeDepth, currentAutomationDepth },
     ...(input.label !== undefined || mirrorLog !== undefined ? { logMirror: centralLogMirror(input.label, mirrorLog, log) } : {}),
     ...(spanReport === undefined ? {} : { spanReport }),
   };
@@ -213,7 +264,7 @@ function residentSandboxOptions(
  *  assigns one guest to this Worker so terminating it reclaims the module's linear-memory high-water mark. */
 export function createLocalPluginHost(seams: LocalPluginHostSeams): {
   readonly createInstance: (input: CreateInstanceInputIn) => Promise<CreateInstanceOutcomeOut>;
-  readonly invoke: (instance: PluginInstance, handler: PluginHandlerRef, argsJson: PluginInvokeArgs, chat?: InvocationChat | null) => Promise<string>;
+  readonly invoke: (instance: PluginInstance, invocation: LocalInvocation) => Promise<string>;
   readonly runSnippet: (input: {
     readonly code: string;
     readonly grants: readonly PluginCapability[];
@@ -285,7 +336,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
       }
     },
 
-    invoke: async (instance, handler, argsJson, chat): Promise<string> => {
+    invoke: async (instance, invocation): Promise<string> => {
       const resident = runtimes.get(instance);
       if (resident === undefined) {
         throw new Error("plugin host: invoke on an unknown/disposed instance");
@@ -301,32 +352,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
       // mutates the shared scope while a prior guest is mid-flight. `.then` runs the pair whether the prior invoke
       // FULFILLED or REJECTED (the tail catches its own rejection below, so a prior failure never poisons the
       // chain). The result promise this call returns is the run's own settle, NOT the shared tail.
-      const run = resident.tail.then(async (): Promise<string> => {
-        if (resident.disposing) {
-          throw new Error("plugin host: invocation refused because the instance is disposing");
-        }
-        // The token is minted HERE, inside the serialized queue slot, and consumed on the very next line — so an
-        // args builder always sees the handle of the scope this invoke just set, never a neighbour's (the
-        // per-instance FIFO is what makes that true; see the SERIALIZATION note above).
-        // RESIDUE FIRST: whatever a floated continuation logged since the last pickup is retained BEFORE
-        // this invocation runs, so it reads in push order ahead of this run's own lines instead of being lost.
-        // Inside the serialized slot on purpose — the same ring the guest is about to push into.
-        // One clock read stamps both drains, taken before the guest runs, as activation does. A host call after the
-        // invocation ends can be refused, and that refusal would replace an ended outcome and its strike (D347).
-        const at = seams.nowEpochMs();
-        retainLog(resident, resident.sandbox.drainLog(), at);
-        const chatHandle = resident.sandbox.setInvocationChat(chat ?? null);
-        const outcome = await resident.sandbox.invokeHandler(handler, typeof argsJson === "string" ? argsJson : argsJson(chatHandle));
-        // RETAIN this invocation's drained lines (both arms — a crashing handler's last words are the ones an
-        // operator most wants).
-        retainLog(resident, outcome.logs, at);
-        if (!outcome.ok) {
-          // A handler throw/deadline is contained data; the domain's crash policy classifies it. Re-throw
-          // so the registrar's run() catches it as `threw` (errors-as-data to the model).
-          throw outcome.ended === true ? invocationEnded(outcome.error.message) : new Error(outcome.error.message);
-        }
-        return outcome.value;
-      });
+      const run = resident.tail.then(() => runInSlot(resident, seams.nowEpochMs, invocation));
       // Advance the tail on BOTH settle arms (a rejected/deadlined invoke cannot wedge the chain). The tail is a
       // `void`-typed barrier that never rejects — it swallows this run's outcome so the NEXT invoke's `.then`
       // always fires; the caller's own `run` promise still carries the real result/rejection.
@@ -374,7 +400,14 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
         // AFTER the context it accounts for is gone — never while a torn-down-but-not-yet-freed one lingers.
         using sandbox = await Sandbox.create(hostSeams, {
           // A snippet has no manifest, so its profile omits net.fetch; the forwarded egress is never reached.
-          membrane: { grants: new Set(input.grants), bridge: input.bridge, netEgress: seams.netEgress, log, currentCascadeDepth: seams.currentCascadeDepth },
+          membrane: {
+            grants: new Set(input.grants),
+            bridge: input.bridge,
+            netEgress: seams.netEgress,
+            log,
+            currentCascadeDepth: seams.currentCascadeDepth,
+            currentAutomationDepth: seams.currentAutomationDepth,
+          },
           limits: PLUGIN_SNIPPET_LIMITS,
           ...(seams.spanReport === undefined ? {} : { spanReport: seams.spanReport }),
         });

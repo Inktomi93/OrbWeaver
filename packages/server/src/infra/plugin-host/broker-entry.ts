@@ -613,6 +613,14 @@ function handleParentMessage(message: ParentBrokerMessage): void {
     dropShareHold(message.runtimeId, "parent");
     return;
   }
+  if (message.kind === "cancel-command") {
+    // A command the Worker already answered has nothing left to end; its answer is in flight.
+    const runtime = runtimes.get(message.runtimeId);
+    if (runtime?.pendingCommands.has(message.commandId) === true) {
+      runtime.worker.postMessage({ kind: "cancel-command", id: message.commandId } satisfies BrokerWorkerMessage);
+    }
+    return;
+  }
   if (message.kind === "end-runtime") {
     // A command the Worker already answered leaves the Worker alone: its answer is in flight, so it is not stuck.
     const runtime = runtimes.get(message.runtimeId);

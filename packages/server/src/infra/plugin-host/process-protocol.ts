@@ -265,9 +265,9 @@ export function parseParentBrokerMessage(message: unknown): ParentBrokerMessage 
   if (message["kind"] === "runtime-forgotten") {
     return typeof message["runtimeId"] === "string" ? { kind: "runtime-forgotten", runtimeId: message["runtimeId"] } : null;
   }
-  if (message["kind"] === "end-runtime") {
+  if (message["kind"] === "end-runtime" || message["kind"] === "cancel-command") {
     return typeof message["runtimeId"] === "string" && typeof message["commandId"] === "string"
-      ? { kind: "end-runtime", runtimeId: message["runtimeId"], commandId: message["commandId"] }
+      ? { kind: message["kind"], runtimeId: message["runtimeId"], commandId: message["commandId"] }
       : null;
   }
   return message["kind"] === "command" ? parseParentCommand(message) : null;

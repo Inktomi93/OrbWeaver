@@ -96,9 +96,11 @@ export interface PluginBridge {
   };
   readonly imagery: {
     /** SPEND-classed generation (`imagery.generatePicture`); returns the primary image's asset id. The
-     *  domain builder closes over the installer for connection + spend attribution. */
+     *  domain builder closes over the installer for connection + spend attribution. `automationDepth` is the CHILD
+     *  depth each new picture's `asset.created` carries (invocation depth + 1, as `requestTurn`'s). */
     readonly generatePicture: (
       chatId: ChatId,
+      automationDepth: number,
       args: GenerateImageActionArgs,
       liveness: PluginInvocationLiveness,
     ) => Promise<{
@@ -124,10 +126,12 @@ export interface PluginBridge {
      *  import), then hands the domain ONLY the validated bytes + the SNIFFED mime (never the remote
      *  Content-Type); the domain builder closes the INSTALLER over the store so the asset lands owner-scoped (a
      *  guest names no owner). The bytes cross the infra→domain seam but NEVER the guest realm — the guest
-     *  receives an assetId string only. Authority-agnostic like every bridge op — infra holds no principal. */
+     *  receives an assetId string only. Authority-agnostic like every bridge op — infra holds no principal.
+     *  `automationDepth` is the CHILD depth the stored asset's `asset.created` carries. */
     readonly storeFetched: (
       bytes: Uint8Array,
       mime: string,
+      automationDepth: number,
       liveness?: PluginInvocationLiveness,
     ) => Promise<{
       readonly assetId: SandboxWireId<AssetId>;
@@ -288,10 +292,12 @@ export interface PluginBridge {
    *  serializes the guest card to JSON bytes and runs the SAME `importCharacter` funnel a file upload takes (the
    *  ContentChanged-emitting path — the indexer auto-runs), returning the new character id + whether it was
    *  freshly created (a byte-identical re-ingest deduplicates). Same owner-scoped, no-chat, no-host posture as
-   *  `databank.ingest`. */
+   *  `databank.ingest`. Each op's `automationDepth` is the CHILD depth the import's `character.updated` and
+   *  `asset.created` carry: the invocation's own depth + 1, which a chat-less invocation has too. */
   readonly character: {
     readonly ingest: (
       card: Record<string, unknown>,
+      automationDepth: number,
       liveness?: PluginInvocationLiveness,
     ) => Promise<{
       readonly characterId: SandboxWireId<CharacterId>;
@@ -307,6 +313,7 @@ export interface PluginBridge {
      *  created (a byte-identical re-ingest deduplicates by importHash). */
     readonly ingestAsset: (
       assetId: SandboxWireId<AssetId>,
+      automationDepth: number,
       liveness?: PluginInvocationLiveness,
     ) => Promise<{
       readonly characterId: SandboxWireId<CharacterId>;
@@ -339,26 +346,43 @@ export interface PluginBridge {
    *  NEVER touches a domain/chat bus and the delivered payload is `{name, data}`, never a `TriggerFact` — the
    *  forgery wall. `on` is NOT a bridge op: a subscription is a RESIDENT registration collected at the membrane
    *  and wired through the registrar (the `events.on` pattern), not a runtime call. Authority-agnostic like every
-   *  bridge op — infra holds no pluginId, slug, or Principal. `depth` is the depth of the deliveries this emit opens: the
-   *  emitting invocation's own plus one, as `chat.requestTurn`'s `automationDepth` is. The membrane stamps it, the app
-   *  checks it against the command's authority, and the domain refuses one past `PLUGIN_CASCADE_DEPTH_MAX`. */
+   *  bridge op — infra holds no pluginId, slug, or Principal. The membrane stamps both {@link PluginEmitDepths}, the app
+   *  checks each against the command's authority, and the domain refuses a cascade depth past `PLUGIN_CASCADE_DEPTH_MAX`. */
   readonly pubsub: {
-    readonly emit: (name: string, data: Record<string, unknown>, depth: number, liveness?: PluginInvocationLiveness) => Promise<void>;
+    readonly emit: (name: string, data: Record<string, unknown>, depths: PluginEmitDepths, liveness?: PluginInvocationLiveness) => Promise<void>;
   };
+}
+
+/** Where the deliveries of one `pubsub.emit` run. */
+interface PluginEmitDepths {
+  /** The plugin cascade depth of the deliveries: the emitting invocation's own plus one, as `chat.requestTurn`'s
+   *  `automationDepth` is. */
+  readonly cascadeDepth: number;
+  /** The emitting invocation's own rule-cascade depth, which each delivery runs at: an emit is no write, so it neither
+   *  deepens nor resets the depth its subscribers' writes answer for. */
+  readonly automationDepth: number;
 }
 
 /** The admitted invocation chat + whether the acting principal is HOST of it (the write ceiling:
  *  variables.write / worldinfo.write / imagery.generate are host-gated). The domain sets it per-invocation
  *  (fixed for a snippet's single run; re-set before each resident tool handler call). `null` = no chat scope
- *  (an installed plugin's `activate` run — `chat.current()` throws). */
+ *  (an installed plugin's `activate` run — `chat.current()` throws).
+ *
+ *  @remarks The invocation's automation depth is NOT here: a chat-less invocation (an owner-global rule's
+ *  `run_tool`, a domain fact's delivery) has a depth too, and a write it causes must carry it. The depth rides
+ *  {@link PluginInvocationScope} beside this scope. */
 export interface InvocationChat {
   readonly chatId: ChatId;
   readonly canWrite: boolean;
-  /** The cascade depth of the CONTEXT this invocation runs in (the loop-prevention lever; mirrors
-   *  requestTurn's `automationDepth` param, the `messages.automationDepth` column, and the fact's
-   *  depth). A resident TOOL handler in a human turn = 0 (the human turn is the cascade root); an EVENT handler
-   *  = the resolved depth of the turn that triggered the fact. A guest `chat.requestTurn` stamps `+1` at the
-   *  membrane boundary — requestTurn refuses a child depth past the hard cap, so a plugin can never launder an
-   *  event→turn→event loop past the ceiling. */
+}
+
+/** Where one guest call runs: its chat scope, and the rule-cascade depth of the context it runs in, chat or not
+ *  (the loop-prevention lever; mirrors the `messages.automationDepth` column and a fact's depth). A tool handler in a
+ *  human turn and a human-run command are cascade roots at 0; a fact's delivery and a rule arm's call run at the
+ *  depth that caused them. Every write the guest causes carries this depth + 1, stamped at the membrane and
+ *  re-checked by the app against the command's own authority, so a plugin can never launder an event→write→event
+ *  loop past the hard cap. */
+export interface PluginInvocationScope {
+  readonly chat: InvocationChat | null;
   readonly automationDepth: number;
 }

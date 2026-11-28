@@ -3,7 +3,8 @@
 // `PluginPubsubDepthError` and a self-raised fact is not delivered. So a plugin that wakes itself, or two that wake each
 // other, stop at that depth through the composed root and a real broker, while the shipped one-hop composition, the
 // oracle deck announcing a draw to scene chips, still delivers. A floated emit answers for its own command's depth, not
-// for whichever invocation ran on the instance since.
+// for whichever invocation ran on the instance since. A plugin's library write is an automation child write, so the
+// fact it raises reaches only an opted-in handler, and a handler that ingests what it hears stops at the hard depth cap.
 // @subject packages/server/src/domain/plugin/substrate/bridge.ts
 // @subject packages/server/src/domain/plugin/substrate/plugin-event-bus.ts
 // @subject packages/server/src/domain/plugin/verbs/registrar-ops.ts
@@ -12,12 +13,15 @@
 
 import { spawn } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
+import type { AutomationFireOutcome } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
+import { AUTOMATION_DEPTH_HARD_CAP } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability } from "@orb/contracts/plugin";
 import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PluginPubsubDepthError, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { LogLevel } from "@orb/contracts/settings";
 import type { PluginId } from "@orb/kit/ids";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { parseBundle } from "@orb/server/domain/plugin";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -91,9 +95,10 @@ interface GuestSpec {
   readonly slug: string;
   readonly source: string;
   readonly capabilities: readonly PluginCapability[];
+  readonly matchAutomationEvents?: true;
 }
 
-function installGuest(root: ServerTestHarness, owner: Principal, { slug, source, capabilities }: GuestSpec): Promise<Installed> {
+function installGuest(root: ServerTestHarness, owner: Principal, { slug, source, capabilities, matchAutomationEvents }: GuestSpec): Promise<Installed> {
   const manifest = pluginManifestSchema.parse({
     id: slug,
     name: slug,
@@ -102,6 +107,7 @@ function installGuest(root: ServerTestHarness, owner: Principal, { slug, source,
     entry: PLUGIN_MAIN_ENTRY,
     description: "Answers what it hears with its own work.",
     capabilities,
+    ...(matchAutomationEvents === undefined ? {} : { matchAutomationEvents }),
   });
   return install(root, owner, makePluginBundle(manifest, source, root.clock.now()));
 }
@@ -243,30 +249,59 @@ h.ui.registerCommand({ name: ${JSON.stringify(START)}, describe: "Ingest once", 
 } });`;
 const INGESTER_CAPABILITIES = ["ui.surface", "storage.kv", "events.subscribe", "character.ingest"] as const satisfies readonly PluginCapability[];
 
-test("a trigger handler that raises the fact it hears stops at the cascade depth, the next fact not delivered", {
+const ECHO = "Echo";
+const WITNESS_KEY = "library-writes";
+const DEPTH_REFUSED = "depth_refused" satisfies AutomationFireOutcome;
+
+test("a trigger handler that raises the fact it hears stops at the automation depth cap, before the cascade bound", {
   tags: ["slow"],
   timeout: DEPTH_CASE_TIMEOUT_MS,
 }, async () => {
-  // The refusal is logged at warn, which the root writes to its ring only at that level or below.
+  // The cascade bound's refusal is logged at warn, which the root writes to its ring only at that level or below.
   await using root = await createServerHarness({ pluginSpawn: spawn, logLevel: REFUSAL_LOG_LEVEL });
   const owner = await root.principalFor(root.ownerId);
   const source = await root.services.character.create({
     principal: owner,
-    input: createCharacterSchema.parse({ handle: "echo-source", name: "Echo", description: "A card to copy." }),
+    input: createCharacterSchema.parse({ handle: "echo-source", name: ECHO, description: "A card to copy." }),
   });
   const exported = await root.app.exportService.exportCharacter({ principal: owner, characterId: source.id, format: "json", note: failOnExportNote });
   if (exported === null) {
     throw new Error("the owner's own character did not export");
   }
-  const ingester = await installGuest(root, owner, { slug: INGESTER, source: INGESTER_SOURCE, capabilities: INGESTER_CAPABILITIES });
-  // The refusal the delivery logs past the bound, the only trace a fact that reaches no handler leaves.
-  const refused = (): number =>
+  await root.settleBackground();
+  // A rule on the same facts records the depth each one arrived at: the guard both planes share refuses the one at the cap.
+  const witness = await root.services.automation.createRule({
+    principal: owner,
+    timeZone: UTC_TIME_ZONE,
+    chatId: null,
+    name: "Library witness",
+    trigger: { bus: "domain", type: "character.updated" },
+    matchAutomationEvents: true,
+    actions: [{ type: "set_variable", scope: "global", key: WITNESS_KEY, op: "inc" }],
+  });
+  await root.services.automation.setRuleEnabled({ principal: owner, ruleId: witness.id, enabled: true });
+  const ingester = await installGuest(root, owner, {
+    slug: INGESTER,
+    source: INGESTER_SOURCE,
+    capabilities: INGESTER_CAPABILITIES,
+    matchAutomationEvents: true,
+  });
+  const outcomes = async (): Promise<readonly string[]> =>
+    (await root.services.automation.listFires({ principal: owner, ruleId: witness.id })).map((fire) => fire.outcome);
+  const copies = async (): Promise<readonly string[]> =>
+    (await root.services.character.list({ principal: owner, limit: 50 })).items.map((item) => item.name).filter((name) => name.startsWith(`${ECHO} `));
+  const cascadeRefusals = (): number =>
     root.observability
       .logLines()
       .filter((line) => line.includes(`"pluginSlug":"${INGESTER}"`) && line.includes(`"cascadeDepth":${String(PLUGIN_CASCADE_DEPTH_MAX + 1)}`)).length;
 
-  // The command runs at depth 0; its ingest's fact runs the handler at depth 1, whose ingest's runs it at the deepest.
+  // The command runs at depth 0, so its ingest stamps 1; each delivery runs at its fact's depth and ingests one deeper.
   await ingester.run(START, new TextDecoder().decode(exported.bytes));
-  await expect.poll(refused, { timeout: POLL_TIMEOUT_MS }).toBe(1);
-  expect(await deliveriesOf(ingester)).toBe(PLUGIN_CASCADE_DEPTH_MAX);
+  await expect.poll(async () => (await outcomes()).includes(DEPTH_REFUSED), { timeout: POLL_TIMEOUT_MS }).toBe(true);
+  await root.settleBackground();
+  expect((await outcomes()).toSorted()).toEqual([...Array.from({ length: AUTOMATION_DEPTH_HARD_CAP - 1 }, () => "fired"), DEPTH_REFUSED].toSorted());
+  expect(await copies()).toHaveLength(AUTOMATION_DEPTH_HARD_CAP);
+  expect(await deliveriesOf(ingester)).toBe(AUTOMATION_DEPTH_HARD_CAP - 1);
+  // A write stamped at the root would climb only the plugin's own cascade, and that bound would refuse it instead.
+  expect(cascadeRefusals()).toBe(0);
 });

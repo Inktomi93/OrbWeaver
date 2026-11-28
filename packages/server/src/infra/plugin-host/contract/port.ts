@@ -6,6 +6,7 @@ import type {
   PluginHandlerRef,
   PluginInstance,
   PluginInstanceCreateData,
+  PluginInvocationScope,
   PluginInvokeArgs,
   PluginLogLevel,
   PluginLogView,
@@ -79,6 +80,8 @@ export type LocalPluginHostSeams = Omit<
   readonly spanReport?: CpuSpanReport;
   /** How many cascade levels deep the command whose host call is running runs, read from that command's authority. */
   readonly currentCascadeDepth: () => number;
+  /** The rule-cascade depth the command whose host call is running runs at, read from that command's authority. */
+  readonly currentAutomationDepth: () => number;
 };
 
 /** Where a thread reports each outermost span of guest work, for a watcher the span cannot block: one native call or one
@@ -107,12 +110,15 @@ export interface ProcessPluginHost extends AsyncDisposable {
   readonly createInstance: (input: CreateLogicalInstanceInputIn) => Promise<CreateInstanceOutcomeOut>;
   /** `phase` `display` runs a query's call: its bridge admits reads only, and it leaves an owed strike for the next
    *  write-path call to pay. `cascadeDepth` is how many cascade levels deep the call runs; only a delivery a plugin's
-   *  own command caused passes one, and every other call runs at 0. */
+   *  own command caused passes one, and every other call runs at 0. `scope.automationDepth` is the rule-cascade depth
+   *  the app holds every child write the call causes to, plus one. `signal` is the caller giving up: while the call
+   *  waits for a runtime it withdraws the request, and once the call is sent the runtime's Worker ends that invocation,
+   *  so a call queued behind it on the same plugin runs at once. */
   readonly invoke: (
     instance: PluginInstance,
     handler: PluginHandlerRef,
     argsJson: PluginInvokeArgs,
-    chat: InvocationChat | null,
+    scope: PluginInvocationScope,
     signal: AbortSignal,
     phase?: PluginInvokePhase,
     cascadeDepth?: number,
@@ -128,6 +134,10 @@ export interface ProcessPluginHost extends AsyncDisposable {
   readonly readLog: (instance: PluginInstance) => readonly PluginLogView[];
   /** Write a line the instance's own failure caused to the server log, on the window its guest log lines draw on. */
   readonly logFailure: (instance: PluginInstance, line: PluginFailureLine) => void;
+  /** Whether an invocation's rejection is the host ending it: at its settlement wall, its CPU window, its Worker's end
+   *  or the parent's backstop. A cancel never makes this true, so the crash policy strikes it even when its caller
+   *  had already given up (D347). */
+  readonly isInvocationEnded: (error: unknown) => boolean;
   readonly dispose: (instance: PluginInstance) => void;
 }
 

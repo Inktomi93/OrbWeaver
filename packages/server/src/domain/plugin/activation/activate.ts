@@ -11,7 +11,6 @@
 // a view of it; publishing the view first meant a rejected write left a live instance with live registrations
 // behind a row that said `disabled`, and the owner's retry then built a SECOND instance next to it.
 
-import { DEADLINE_ABORT_REASON } from "@orb/contracts/chat";
 import type { ProviderDef } from "@orb/contracts/inference";
 import type { PluginInstance } from "@orb/contracts/plugin";
 import { errorMessage } from "@orb/kit/error-message";
@@ -236,19 +235,24 @@ export function createActivate(
     }
 
     const { instance } = outcome;
+    // A call its caller gave up on is excused, running or still queued, unless the host ended it first. A Worker inside
+    // guest bytecode reads no cancel, so a spinning guest runs to its CPU window: the window, not the cancel, capped
+    // its cost, and that end strikes (D347).
+    const excusedCancel = (err: unknown, signal: AbortSignal): boolean => signal.aborted && !ctx.host.isInvocationEnded(err);
     // One guest call. A rejection that is not the host's own refusal is logged here, once, and rethrown. A caller
-    // that gave up on the call at its deadline already logged the overrun.
+    // that gave up on the call at its deadline already logged the overrun, and a cancel the host answered says only
+    // that.
     const callGuest = async (
-      ...[handler, argsJson, chat, signal, phase, cascadeDepth]: [
+      ...[handler, argsJson, invocationScope, signal, phase, cascadeDepth]: [
         ...Parameters<PluginInvokeHandler>,
         Parameters<PluginHostPort["invoke"]>[5]?,
         Parameters<PluginHostPort["invoke"]>[6]?,
       ]
     ): Promise<string> => {
       try {
-        return await ctx.host.invoke(instance, handler, argsJson, chat, signal, phase, cascadeDepth);
+        return await ctx.host.invoke(instance, handler, argsJson, invocationScope, signal, phase, cascadeDepth);
       } catch (err) {
-        if (!isHostAdmissionRefusal(err) && signal.reason !== DEADLINE_ABORT_REASON) {
+        if (!(isHostAdmissionRefusal(err) || excusedCancel(err, signal))) {
           ctx.host.logFailure(instance, pluginFailureLine(slug, invokeFailureKind(err), errorMessage(err)));
         }
         throw err;
@@ -258,31 +262,32 @@ export function createActivate(
     // `ctx.host.invoke` REJECTING → bump the consecutive-crash counter (auto-disable + owner-notify at the
     // threshold) and RE-THROW so the tool-use registrar catches it as `threw` (errors-as-data to the model); a
     // clean run resets the counter. `chat` is the registrar-resolved invocation scope (read admits, host writes).
-    const invokeAt = (...[handler, argsJson, chat, signal, cascadeDepth]: [...Parameters<PluginInvokeHandler>, number]): Promise<string> =>
+    const invokeAt = (...[handler, argsJson, invocationScope, signal, cascadeDepth]: [...Parameters<PluginInvokeHandler>, number]): Promise<string> =>
       ctx.invocations.run(async () => {
         try {
-          const result = await callGuest(handler, argsJson, chat, signal, "invocation", cascadeDepth);
+          const result = await callGuest(handler, argsJson, invocationScope, signal, "invocation", cascadeDepth);
           await crashPolicy.recordCleanRun(input.pluginId);
           return result;
         } catch (err) {
-          if (isHostAdmissionRefusal(err)) {
+          // A cancel the host answered caps the call's cost, so it is no strike. A hang no caller cancels meets its wall.
+          if (isHostAdmissionRefusal(err) || excusedCancel(err, signal)) {
             throw err;
           }
-          // A call its caller gave up on at a deadline still counts.
           await crashPolicy.recordCrash({ pluginId: input.pluginId, recipientUserId: input.caller.userId, error: errorMessage(err) });
           throw err;
         }
       });
-    const invoke: PluginInvokeHandler = (handler, argsJson, chat, signal) => invokeAt(handler, argsJson, chat, signal, 0);
+    const invoke: PluginInvokeHandler = (handler, argsJson, invocationScope, signal) => invokeAt(handler, argsJson, invocationScope, signal, 0);
     // A delivery, a pubsub event or a trigger fact, runs at the cascade depth its cause carried, so what its own command
     // causes reaches a handler one level deeper. It is detached from the emit or fact that caused it, so nothing above
     // can cancel it; the invocation budget bounds the handler.
-    const deliver: PluginCascadeInvoke = (handler, argsJson, chat, depth) => invokeAt(handler, argsJson, chat, new AbortController().signal, depth);
+    const deliver: PluginCascadeInvoke = (handler, argsJson, invocationScope, cascadeDepth) =>
+      invokeAt(handler, argsJson, invocationScope, new AbortController().signal, cascadeDepth);
     // A query's re-entry: the same call with no crash-policy write, because a query writes nothing. Its clean run
     // must not reset the count a write path built, or a plugin that crashes on every tool call stays enabled. It runs
     // in the display phase, so the guest's own host calls may only read too.
-    const invokeForRead: PluginInvokeHandler = (handler, argsJson, chat, signal) =>
-      ctx.invocations.run(() => callGuest(handler, argsJson, chat, signal, "display"));
+    const invokeForRead: PluginInvokeHandler = (handler, argsJson, invocationScope, signal) =>
+      ctx.invocations.run(() => callGuest(handler, argsJson, invocationScope, signal, "display"));
     const scope: PluginActivationScope = { pluginId: input.pluginId, slug, installer: input.caller, matchAutomationEvents };
     let handles: PluginRegistrationHandle[];
     try {

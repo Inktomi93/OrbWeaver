@@ -150,7 +150,7 @@ test("a broker whose stderr nobody reads still answers its parent after the beat
   // thread once the pipe is full, and a thread that cannot run answers nothing. Nothing here reads the pipe.
   await new Promise((resolve) => setTimeout(resolve, UNREAD_WINDOW_MS));
 
-  const chat: InvocationChat = { chatId: ids.typeId("chat"), canWrite: false, automationDepth: 0 };
+  const chat: InvocationChat = { chatId: ids.typeId("chat"), canWrite: false };
   const value: SnippetCommandValue = { code: "orb.host(1);", grants: [], chat };
   broker.send({
     kind: "frame",

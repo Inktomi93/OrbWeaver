@@ -21,7 +21,7 @@ import { listGlobalVariables } from "../persistence/queries.ts";
  *  `Object.prototype`, creating no own property. The row existed, `get`/`list` showed it, and CEL could not
  *  see it: a variable that reads as set everywhere except where it is used. `fromEntries` DEFINES each
  *  property, so every legal key survives the projection. */
-export async function authorGlobals(db: Db, authorUserId: UserId): Promise<Record<string, string>> {
+async function authorGlobals(db: Db, authorUserId: UserId): Promise<Record<string, string>> {
   const rows = await listGlobalVariables(db, authorUserId);
   return Object.fromEntries(rows.map((row) => [row.key, row.value]));
 }
@@ -35,24 +35,29 @@ export async function authorGlobals(db: Db, authorUserId: UserId): Promise<Recor
  *  never BOUND — the binding builders omit the three chat-keyed roots entirely for a chat-less frame
  *  (`substrate/dry-run.ts::toCelBindings`, `substrate/macro-render.ts`), so nothing can read these empties and
  *  mistake them for a real quiet room. The fields exist only because `AutomationCelEnv` keeps them REQUIRED,
- *  which is the ruling that leaves every existing preset predicate and the cel-goldens vector untouched. */
+ *  which is the ruling that leaves every existing preset predicate and the cel-goldens vector untouched.
+ *
+ *  A prompt transform builds its env here too, with no `fact` (it applies inside the turn pipeline, where no trigger
+ *  fact exists) and with the pipeline's own `vars` snapshot in place of the fold-cache read. */
 export async function buildCelEnv(args: {
   readonly ops: AutomationOps;
   readonly db: Db;
   readonly authorUserId: UserId;
   readonly chatId: ChatId | null;
-  readonly fact: TriggerFact;
+  readonly fact?: TriggerFact;
+  readonly vars?: Record<string, string>;
 }): Promise<AutomationCelPlanes> {
   const { ops, db, authorUserId, chatId, fact } = args;
+  const event = fact === undefined ? {} : { event: fact };
   if (chatId === null) {
     const global = await authorGlobals(db, authorUserId);
-    return { event: fact, vars: {}, choice: {}, global, chat: { id: "", messageCount: 0 } };
+    return { ...event, vars: {}, choice: {}, global, chat: { id: "", messageCount: 0 } };
   }
   const [vars, choice, global, messageCount] = await Promise.all([
-    ops.chat.readVariables(chatId),
+    args.vars ?? ops.chat.readVariables(chatId),
     ops.chat.readChoicePicks(chatId),
     authorGlobals(db, authorUserId),
     countChatMessages(db, chatId),
   ]);
-  return { event: fact, vars, choice, global, chat: { id: chatId, messageCount } };
+  return { ...event, vars, choice, global, chat: { id: chatId, messageCount } };
 }

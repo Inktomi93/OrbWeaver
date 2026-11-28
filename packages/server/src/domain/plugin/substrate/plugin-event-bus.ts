@@ -39,12 +39,12 @@ import { DomainConflictError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { Logger, TraceRing } from "#foundation/observability";
 import { createDetachedSupervision } from "#foundation/observability";
-import type { PluginEventBus, PluginRegistrationHandle } from "../contract/ops.ts";
+import type { PluginEventBus, PluginHostOps, PluginRegistrationHandle } from "../contract/ops.ts";
 
 /** One resident subscriber on a channel: the closure that re-enters its guest handler with the JSON payload,
  *  under that plugin's own invocation budget. */
 interface Subscriber {
-  readonly deliver: (payloadJson: string, depth: number) => void;
+  readonly deliver: (payloadJson: string, depth: number, automationDepth: number) => void;
 }
 
 /** The channel key — `${installer}:${emitterSlug}:${name}`. Colon-separated and unambiguous: a UserId is a
@@ -67,14 +67,14 @@ export function createPluginEventBus(logger: Logger, traces: TraceRing): PluginE
       for (const sub of subscriptions) {
         const key = channelKey(installer, sub.emitterSlug, sub.name);
         const entry: Subscriber = {
-          deliver: (payloadJson, depth): void => {
+          deliver: (payloadJson, depth, automationDepth): void => {
             // Fire-and-forget under the subscriber's OWN invocation budget (the port's `invoke` runs the guest
             // handler under the FIFO + CPU guard). A throwing/slow handler is contained to that plugin's crash
             // policy and never blocks the emitter or a sibling.
             // A rejection is already logged with its plugin and cause by the resident `invoke`, so it is settled
             // here rather than rethrown into a second "detached operation failed" line.
             superviseDetached(`plugin-pubsub:${sub.emitterSlug}:${sub.name}`, "plugin.pubsub.deliver", { emitterSlug: sub.emitterSlug, name: sub.name }, () =>
-              Promise.allSettled([invoke(sub.handler, payloadJson, null, depth)]),
+              Promise.allSettled([invoke(sub.handler, payloadJson, { chat: null, automationDepth }, depth)]),
             );
           },
         };
@@ -98,7 +98,7 @@ export function createPluginEventBus(logger: Logger, traces: TraceRing): PluginE
         },
       };
     },
-    emit: ({ installer, emitterSlug, name, data, depth }): void => {
+    emit: ({ installer, emitterSlug, name, data, depth, automationDepth }): void => {
       // THE PER-EMIT PAYLOAD CAP — enforced BEFORE any fan-out, so an over-cap emit is refused ENTIRELY (a
       // rejected guest promise upstream) rather than amplified across every subscriber. The membrane's inbound
       // arg cap already bounds the call, but a private-event plane's own bound is the fan-out DoS belt.
@@ -114,7 +114,7 @@ export function createPluginEventBus(logger: Logger, traces: TraceRing): PluginE
         return;
       }
       for (const subscriber of set) {
-        subscriber.deliver(payloadJson, depth);
+        subscriber.deliver(payloadJson, depth, automationDepth);
       }
     },
   };
@@ -124,11 +124,9 @@ export function createPluginEventBus(logger: Logger, traces: TraceRing): PluginE
  *  the factory, the surface-state-publisher precedent). A payload-cap throw in the sync `bus.emit` propagates when
  *  the closure is CALLED, and the membrane's async `pubsub.emit` impl catches it — so the guest sees the refusal
  *  as a rejected promise, matching every other membrane refusal, without this closure needing to be `async`. */
-export function createPluginEventEmitter(
-  bus: PluginEventBus,
-): (req: { installerUserId: UserId; emitterSlug: string; name: string; data: Record<string, unknown>; depth: number }) => Promise<void> {
-  return ({ installerUserId, emitterSlug, name, data, depth }): Promise<void> => {
-    bus.emit({ installer: installerUserId, emitterSlug, name, data, depth });
+export function createPluginEventEmitter(bus: PluginEventBus): PluginHostOps["pubsub"]["emit"] {
+  return ({ installerUserId, emitterSlug, name, data, depth, automationDepth }): Promise<void> => {
+    bus.emit({ installer: installerUserId, emitterSlug, name, data, depth, automationDepth });
     return Promise.resolve();
   };
 }

@@ -124,5 +124,6 @@ export function buildPromoteToCharacter(assembly: RpgRoundsAssemblyDeps): RpgCon
 // the source string is operational provenance, not a user-visible card field.
 function rpgPromotionProvenance(chatId: ChatId, sourceActorKey: string): CharacterImportProvenance {
   const importedFrom = `rpg-promotion:v1:${chatId}:${sourceActorKey}`;
-  return { importedFrom, importHash: sha256Hex(importedFrom) };
+  // Promotion is the host's own verb (`promoteActor`), a cascade root.
+  return { importedFrom, importHash: sha256Hex(importedFrom), automationDepth: 0 };
 }

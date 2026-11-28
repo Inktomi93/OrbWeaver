@@ -1,6 +1,6 @@
 import type { PluginSubscriberRegistry } from "@orb/contracts/automation";
 import type { RegisterPromptTransformOp, UnregisterPromptTransformOp } from "@orb/contracts/chat";
-import type { InvocationChat, ResolvePluginChatAuthority } from "@orb/contracts/plugin";
+import type { PluginInvocationScope, ResolvePluginChatAuthority } from "@orb/contracts/plugin";
 import type { PluginToolHandle, PluginToolSpecData } from "@orb/contracts/tool-use";
 import type { Logger, TraceRing } from "#foundation/observability";
 import type { PluginCascadeScope } from "#infra/plugin-host";
@@ -9,7 +9,7 @@ import type { PluginHostOps } from "./ops.ts";
 /** Insert a plugin-sourced tool at activation. `invoke` runs the guest handler, so it takes the abort signal; the
  *  rest of the registration is contracts data. */
 type RegisterPluginToolOp = (
-  spec: PluginToolSpecData & { readonly invoke: (argsJson: string, chat: InvocationChat | null, signal: AbortSignal) => Promise<string> },
+  spec: PluginToolSpecData & { readonly invoke: (argsJson: string, scope: PluginInvocationScope, signal: AbortSignal) => Promise<string> },
 ) => PluginToolHandle;
 
 /** The tool-use registry's runtime door, as the plugin registrar reaches it. */

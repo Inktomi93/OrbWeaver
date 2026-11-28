@@ -42,8 +42,8 @@ function cardImportService(deps: Omit<ProfileImportDeps, "files">): ReturnType<t
   return createImportService(
     buildImportContext({
       principal,
-      characterOps: createCharacterImportOps(principal, character),
-      storeAsset: createImportAvatarStore(principal, (args) => assets.store(args)),
+      characterOps: createCharacterImportOps(principal, character, 0),
+      storeAsset: createImportAvatarStore(principal, (args) => assets.store(args), 0),
       attachCardTag: createImportedCardTag(principal.userId, (args) => tag.attachCardTagByName(args)),
       exportCurrentCard,
       ...(worldInfo !== undefined

@@ -33,7 +33,7 @@ export function createPluginRuntimeOps(input: DbAssemblyInput<PluginRuntimeDeps>
         ...(guided !== undefined ? { guided: { action: "response", input: guided } } : {}),
       });
     },
-    generatePicture: async ({ authorUserId, chatId, args, signal }): ReturnType<PluginRuntimeOps["generatePicture"]> => {
+    generatePicture: async ({ authorUserId, chatId, args, automationDepth, signal }): ReturnType<PluginRuntimeOps["generatePicture"]> => {
       const p = generateImageActionArgsSchema.parse(args);
       const caller = await resolveOwnerPrincipal(authorUserId);
       const picture = await imagery.generatePicture({
@@ -43,9 +43,7 @@ export function createPluginRuntimeOps(input: DbAssemblyInput<PluginRuntimeDeps>
         n: p.n,
         useAvatarReference: p.useAvatarReference,
         reuse: p.reuse,
-        // Depth 0 is the gap, not a claim: the plugin-host RPC carries no verified cascade depth for this op, so a
-        // rule whose plugin tool generates a picture is not bounded by the cap here (item 4147).
-        automationDepth: 0,
+        automationDepth,
         ...(p.negative !== undefined ? { negative: p.negative } : {}),
         ...(p.size !== undefined ? { size: p.size } : {}),
         ...(p.subjectCharacterId !== undefined ? { subjectCharacterId: p.subjectCharacterId } : {}),
@@ -79,11 +77,9 @@ export function createPluginRuntimeOps(input: DbAssemblyInput<PluginRuntimeDeps>
       findCardData: ({ installerUserId, slug, values }): ReturnType<PluginRuntimeOps["cardState"]["findCardData"]> =>
         deps.findCardData({ ownerId: installerUserId, slug, values }),
     },
-    storeFetched: async ({ pluginId, installerUserId, bytes, mime }): ReturnType<PluginRuntimeOps["storeFetched"]> => {
+    storeFetched: async ({ pluginId, installerUserId, bytes, mime, automationDepth }): ReturnType<PluginRuntimeOps["storeFetched"]> => {
       const caller = await resolveOwnerPrincipal(installerUserId);
-      // Depth 0 is the gap, not a claim: the plugin-host RPC carries no verified cascade depth for this op, so a rule
-      // whose plugin tool fetches an asset is not bounded by the cap here (item 4147).
-      const stored = await assets.store({ principal: caller, bytes, kind: "generated", mime, enforceMagic: true, automationDepth: 0 });
+      const stored = await assets.store({ principal: caller, bytes, kind: "generated", mime, enforceMagic: true, automationDepth });
       await recordPluginFetchedAsset(db, pluginId, stored.assetId, now());
       return { assetId: stored.assetId };
     },

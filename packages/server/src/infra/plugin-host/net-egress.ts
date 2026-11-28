@@ -35,7 +35,7 @@ export function createPluginNetEgress(netHosts: readonly string[], bridge: Plugi
       const body = NET_TEXT_DECODER.decode(await res.bytes());
       return { status: res.status, body };
     },
-    fetchAsset: async (url, liveness): ReturnType<PluginNetEgress["fetchAsset"]> => {
+    fetchAsset: async (url, automationDepth, liveness): ReturnType<PluginNetEgress["fetchAsset"]> => {
       bridge.admitAssetEgress();
       using cancel = livenessSignal(liveness);
       const res = await fetchImpl(url, buildAssetFetchOptions(netHosts, cancel.signal));
@@ -47,7 +47,7 @@ export function createPluginNetEgress(netHosts: readonly string[], bridge: Plugi
       // Magic-byte sniff plus the dimension/pixel bomb caps; the remote Content-Type is never trusted, and the
       // SNIFFED mime is what the CAS write records. These bytes never enter the guest, so the asset cap applies.
       const sniffed = isAllowedImageBuffer(bytes, { maxBytes: PLUGIN_ASSET_MAX_BYTES });
-      return await bridge.assets.storeFetched(bytes, sniffed.mime, liveness);
+      return await bridge.assets.storeFetched(bytes, sniffed.mime, automationDepth, liveness);
     },
   };
 }

@@ -227,11 +227,12 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       // cost VISIBILITY rides the stats domain off the imagery write itself).
       generatePicture: (
         chatId,
+        automationDepth,
         args,
         liveness,
       ): Promise<{
         readonly assetId: SandboxWireId<AssetId>;
-      }> => underLiveness(liveness, (signal) => ops.imagery.generatePicture({ authorUserId: installerUserId, chatId, args, signal })),
+      }> => underLiveness(liveness, (signal) => ops.imagery.generatePicture({ authorUserId: installerUserId, chatId, args, automationDepth, signal })),
     },
     variables: {
       get: (key) => ops.variables.get(installerUserId, key),
@@ -253,7 +254,8 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       // retention unit is the install. It adds no refusal a live path can reach: this same call already claimed
       // `admitAssetEgress` above, which requires the identical durable identity (and a snippet holds neither the
       // capability nor an id).
-      storeFetched: (bytes, mime) => ops.assets.storeFetched({ pluginId: requirePluginId("net.fetchAsset"), installerUserId, bytes, mime }),
+      storeFetched: (bytes, mime, automationDepth) =>
+        ops.assets.storeFetched({ pluginId: requirePluginId("net.fetchAsset"), installerUserId, bytes, mime, automationDepth }),
     },
     // FIRST-PARTY RETRIEVAL. Closed over the INSTALLER only — the guest supplies the query text + the
     // (already host-clamped) limit and can name no owner, so the compose op's `scope: { ownerId: installer }`
@@ -380,14 +382,12 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       // belt on it (see the file-header note above this block), so it is the already-derived closure var,
       // never `requirePluginId` (which would newly refuse the — currently unreachable — transient-snippet
       // path this capability's fixed grant profile already excludes).
-      // `ingest` and `ingestAsset` write the card through the import funnel, whose `character.updated` stamps depth 0:
-      // the plugin-host RPC carries no verified cascade depth for these chat-less ops, so a rule whose plugin tool
-      // ingests a card is not bounded by the cap here (item 4147).
-      ingest: (card) => ops.character.ingest({ installerUserId, card, pluginId }),
+      // `automationDepth` is the child depth the import's events carry; the app checked it against the command's own.
+      ingest: (card, automationDepth) => ops.character.ingest({ installerUserId, card, pluginId, automationDepth }),
       // The remote-image "summon with art" arm. Closed over the INSTALLER only (a guest names no owner);
       // the compose op reads the PNG from the installer's OWN CAS (owner-gated, leak-free on foreign/absent) and
       // runs the SAME importCharacter funnel `ingest` does. Rides the SAME `character.ingest` grant.
-      ingestAsset: (assetId) => ops.character.ingestAsset({ installerUserId, assetId, pluginId }),
+      ingestAsset: (assetId, automationDepth) => ops.character.ingestAsset({ installerUserId, assetId, pluginId, automationDepth }),
       // The U8 D148 per-card state write/read. BOTH un-forgeable coordinates are closed over here: `installerUserId`
       // (the owner-scope predicate — a character the installer does not own is the leak-free NOT_FOUND, resolved at
       // compose) and the emitter's own manifest `slug` (`requirePlugin(…).slug` — a guest supplies only the
@@ -406,13 +406,13 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
     // An emit is a new invocation in each subscriber, the emitter's own included. The depth refusal ends a cascade
     // before it costs a floor slot; the hourly floor, claimed before the emit, bounds the total (plugin-event-bus.ts).
     pubsub: {
-      emit: async (name, data, depth): Promise<void> => {
+      emit: async (name, data, { cascadeDepth: depth, automationDepth }): Promise<void> => {
         const emitter = requirePlugin("pubsub.emit");
         if (depth > PLUGIN_CASCADE_DEPTH_MAX) {
           throw new PluginPubsubDepthError();
         }
         belts.pubsubEmit.admit(emitter.id);
-        await ops.pubsub.emit({ installerUserId, emitterSlug: emitter.slug, name, data, depth });
+        await ops.pubsub.emit({ installerUserId, emitterSlug: emitter.slug, name, data, depth, automationDepth });
       },
     },
   };

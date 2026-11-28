@@ -72,12 +72,16 @@ test("foreign malformed bytes and absence share the same refusal before import; 
     readOwnedAssetBytes: (actor, id) => services.assets.readOwnedAssetBytes(actor, id),
     importBytes,
   });
-  await expect(ingest({ installerUserId: own.userId, assetId: stored.assetId, pluginId: null })).rejects.toBeInstanceOf(DomainNotFoundError);
-  await expect(ingest({ installerUserId: own.userId, assetId: harness.ids.typeId(ID_PREFIX.asset), pluginId: null })).rejects.toBeInstanceOf(
+  await expect(ingest({ installerUserId: own.userId, assetId: stored.assetId, pluginId: null, automationDepth: 0 })).rejects.toBeInstanceOf(
     DomainNotFoundError,
   );
+  await expect(
+    ingest({ installerUserId: own.userId, assetId: harness.ids.typeId(ID_PREFIX.asset), pluginId: null, automationDepth: 0 }),
+  ).rejects.toBeInstanceOf(DomainNotFoundError);
   expect(importBytes).not.toHaveBeenCalled();
-  expect(Array.from(await ingest({ installerUserId: own.userId, assetId: ownStored.assetId, pluginId: null }))).toEqual(Array.from(ownBytes));
+  expect(Array.from(await ingest({ installerUserId: own.userId, assetId: ownStored.assetId, pluginId: null, automationDepth: 0 }))).toEqual(
+    Array.from(ownBytes),
+  );
   expect(nonEmpty(read.mock.calls).every(([actor]) => actor === own)).toBe(true);
   expect(importBytes.mock.calls[0]?.[0]).toBe(own.userId);
   expect(Array.from(importBytes.mock.calls[0]?.[1] ?? [])).toEqual(Array.from(ownBytes));
@@ -90,11 +94,11 @@ test("avatar policy retains the original Principal and false-magic flag while a 
   const actor = await principal(harness, (await harness.actor({ role: "admin" })).id);
   const bytes = avatarBytes("Already parsed avatar bytes");
   const stored = vi.spyOn(services.assets, "store");
-  const capped = createImportAvatarStore(actor, (params) => services.assets.store({ ...params, maxBytes: 1 }));
+  const capped = createImportAvatarStore(actor, (params) => services.assets.store({ ...params, maxBytes: 1 }), 0);
   await expect(capped({ bytes, mime: "image/png" })).rejects.toMatchObject({ code: ASSET_UPLOAD_REFUSAL_CODES.tooLarge });
   expect(stored.mock.calls[0]?.[0]).toMatchObject({ principal: actor, enforceMagic: false, kind: "avatar", maxBytes: 1 });
   expect(await services.assets.listOwned({ principal: actor, limit: ASSET_LIST_LIMIT_MAX })).toEqual([]);
-  const store = createImportAvatarStore(actor, (params) => services.assets.store(params));
+  const store = createImportAvatarStore(actor, (params) => services.assets.store(params), 0);
   const assetId = await store({ bytes, mime: "image/png" });
   expect(Array.from((await services.assets.readOwnedAssetBytes(actor, assetId)).bytes)).toEqual(Array.from(bytes));
   expect(stored.mock.calls[1]?.[0].principal).toBe(actor);

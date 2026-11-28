@@ -55,7 +55,7 @@ async function admitChat(ctx: PluginContext, caller: InvokeUiActionParams["calle
   if (!authority.canRead) {
     throw new DomainNotFoundError({ kind: "chat", id: chatId });
   }
-  return { chatId, canWrite: authority.canWrite, automationDepth: 0 };
+  return { chatId, canWrite: authority.canWrite };
 }
 
 export function createInvokeUiAction(ctx: PluginContext, registry: PluginRegistry): PluginService["invokeUiAction"] {
@@ -86,7 +86,7 @@ export function createInvokeUiAction(ctx: PluginContext, registry: PluginRegistr
     // with a sad toast.
     let outcome: PluginUiOutcome = { toasts: [] };
     try {
-      await resident.invoke(surface.onAction, (chatHandle) => JSON.stringify({ actionId, values, chat: chatHandle }), chat, signal);
+      await resident.invoke(surface.onAction, (chatHandle) => JSON.stringify({ actionId, values, chat: chatHandle }), { chat, automationDepth: 0 }, signal);
     } catch (error) {
       throw asPluginActionError(error);
     } finally {

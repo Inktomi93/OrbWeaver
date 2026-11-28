@@ -139,7 +139,7 @@ function expectToolHistory(body: z.infer<typeof messageBody>, depth: number, not
   }
 }
 
-test.for(cases)("Anthropic preserves the physical tool exchange with $name", async ({ model, intent, carries, display, warning }) => {
+test.for(cases)("Anthropic preserves the physical tool exchange with $name", { tags: ["slow"] }, async ({ model, intent, carries, display, warning }) => {
   const { answer, notes } = corpusExchange();
   const endpoint = builtinProvider("anthropic")?.baseUrl;
   if (endpoint === undefined) {

@@ -76,7 +76,7 @@ test("a runtime's last answer stays on its own share, and the share passes on on
   const send = (frame: Parameters<typeof serializeMessage>[0]): void => {
     broker.send({ kind: "frame", generation, frame: serializeMessage(frame) } satisfies Extract<IpcEnvelope, { readonly kind: "frame" }>);
   };
-  const chat: InvocationChat = { chatId: mintTypeId("chat", ids.next), canWrite: false, automationDepth: 0 };
+  const chat: InvocationChat = { chatId: mintTypeId("chat", ids.next), canWrite: false };
   const value: SnippetCommandValue = { code: "orb.host(1);", grants: [], chat };
   // One snippet on a fresh runtime: its answer and the share that answer was charged to.
   const snippet = async (runtimeId: string): Promise<{ readonly ok: boolean; readonly share: string | undefined }> => {

@@ -6,7 +6,6 @@ import type { ResolveViewerVisibility } from "@orb/contracts/chat";
 import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GenerateImageActionArgs } from "@orb/contracts/imagery";
 import type {
-  InvocationChat,
   PluginAssetReadOps,
   PluginBridge,
   PluginCardDataMatch,
@@ -14,6 +13,7 @@ import type {
   PluginDocumentReads,
   PluginEventSubscription,
   PluginHandlerRef,
+  PluginInvocationScope,
   PluginInvokeArgs,
   PluginMacroDefs,
   PluginMacroNames,
@@ -57,15 +57,13 @@ export interface PluginInvocationWork extends AsyncDisposable {
 }
 
 /** The per-handler invoker activation closes over: run the guest callback `handler` with JSON-encoded args
- *  under the invocation budget (the port's `invoke`, curried over the resident instance). `chat` sets the
- *  handler's invocation-chat scope — a resident tool runs in the chat it was called from, with the caller's
- *  read/host authority resolved into `canWrite` by the registrar (`null` = no chat scope). The string in/out is
- *  the JSON-safe membrane boundary; the closure also drives the crash counter. */
-export type PluginInvokeHandler = (handler: PluginHandlerRef, argsJson: PluginInvokeArgs, chat: InvocationChat | null, signal: AbortSignal) => Promise<string>;
+ *  under the invocation budget (the port's `invoke`, curried over the resident instance), in `scope`. The string
+ *  in/out is the JSON-safe membrane boundary; the closure also drives the crash counter. */
+export type PluginInvokeHandler = (handler: PluginHandlerRef, argsJson: PluginInvokeArgs, scope: PluginInvocationScope, signal: AbortSignal) => Promise<string>;
 
 /** The invoker a delivery runs through, a pubsub event or a trigger fact: the {@link PluginInvokeHandler} crash policy at
- *  `depth` cascade levels, so what the handler's own command causes reaches a handler one level deeper. */
-export type PluginCascadeInvoke = (handler: PluginHandlerRef, argsJson: string, chat: InvocationChat | null, depth: number) => Promise<string>;
+ *  `cascadeDepth` plugin cascade levels, so what the handler's own command causes reaches a handler one level deeper. */
+export type PluginCascadeInvoke = (handler: PluginHandlerRef, argsJson: string, scope: PluginInvocationScope, cascadeDepth: number) => Promise<string>;
 
 /** The deregistration handle a registrar returns — `deactivate`/`uninstall` calls `unregister` so no ghost
  *  tools/transforms/subscriptions survive a disabled/removed plugin. Every registrar returns the tool handle's shape. */
@@ -157,6 +155,8 @@ export interface PluginHostOps {
       readonly installerUserId: UserId;
       readonly bytes: Uint8Array;
       readonly mime: string;
+      /** The CHILD depth the stored asset's `asset.created` carries. */
+      readonly automationDepth: number;
     }) => Promise<{
       readonly assetId: SandboxWireId<AssetId>;
     }>;
@@ -221,6 +221,8 @@ export interface PluginHostOps {
       readonly authorUserId: UserId;
       readonly chatId: ChatId;
       readonly args: GenerateImageActionArgs;
+      /** The CHILD depth each new picture's `asset.created` carries. */
+      readonly automationDepth: number;
       readonly signal: AbortSignal;
     }) => Promise<{
       readonly assetId: SandboxWireId<AssetId>;
@@ -328,6 +330,8 @@ export interface PluginHostOps {
        *. `null` for the (currently unreachable — no snippet grant profile carries this capability)
        *  transient-snippet path. */
       readonly pluginId: PluginId | null;
+      /** The CHILD depth the import's `character.updated` and `asset.created` carry. */
+      readonly automationDepth: number;
     }) => Promise<{
       readonly characterId: SandboxWireId<CharacterId>;
       readonly created: boolean;
@@ -343,6 +347,8 @@ export interface PluginHostOps {
       readonly assetId: SandboxWireId<AssetId>;
       /** See `ingest`'s `pluginId` — the same provenance identity, for the PNG-carrying arm. */
       readonly pluginId: PluginId | null;
+      /** See `ingest`'s `automationDepth`. */
+      readonly automationDepth: number;
     }) => Promise<{
       readonly characterId: SandboxWireId<CharacterId>;
       readonly created: boolean;
@@ -398,6 +404,8 @@ export interface PluginHostOps {
       readonly data: Record<string, unknown>;
       /** The depth the deliveries run at, already within `PLUGIN_CASCADE_DEPTH_MAX`. */
       readonly depth: number;
+      /** The emitting invocation's rule-cascade depth, which each delivery runs at. */
+      readonly automationDepth: number;
     }) => Promise<void>;
   };
   /** The disabled-account read the bridge's `admitInstaller` asks per host call: the compose root's one enabled
@@ -494,6 +502,8 @@ export interface PluginEventBus {
     readonly name: string;
     readonly data: Record<string, unknown>;
     readonly depth: number;
+    /** The emitting invocation's rule-cascade depth, which each delivery runs at. */
+    readonly automationDepth: number;
   }) => void;
 }
 

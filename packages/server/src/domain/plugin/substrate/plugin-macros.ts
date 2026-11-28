@@ -20,7 +20,9 @@
 //      registry, which is chat-blind and therefore needs `isInstallerHost`).
 //   2. DEADLINE — the whole per-turn resolution races `PLUGIN_MACRO_RESOLVE_DEADLINE_MS`; a slow or throwing
 //      guest resolves to "" for that turn (degrade-never-throw, the law the entire macro plane obeys). A
-//      broken plugin macro renders empty; it never eats the turn.
+//      broken plugin macro renders empty; it never eats the turn. A plugin's macros run one at a time on its one
+//      runtime, so each has its own share of the deadline, the k-th of n ending at k/n of it: a stalled macro is
+//      given up on at its share, the host ends its invocation, and the next one runs on what is left.
 //   3. LAW 7 — the guest's answer is `neutralizeMacros`'d before it becomes a body. Plugin-authored text is
 //      entering a macro-EXECUTION plane (`ctx.resolve` runs over a user-macro body), and
 //       law 7 requires the house primitive at exactly that write boundary.
@@ -38,7 +40,8 @@ import type { Logger } from "#foundation/observability";
 import type { PluginInvokeHandler, PluginMacroRegistry, PluginRegistrationHandle } from "../contract/ops.ts";
 import { logPluginFailure } from "./failure-log.ts";
 
-/** The wall-clock bound on ONE turn's whole plugin-macro resolution (every registered macro, in parallel). It
+/** The wall-clock bound on ONE turn's whole plugin-macro resolution (every plugin in parallel, each plugin's macros
+ *  on their shares of it). It
  *  is the ASSEMBLY deadline the design names, and it is deliberately larger than the 250 ms per-transform
  *  `PROMPT_TRANSFORM_DEADLINE_MS`: this races the fan of a user's macros ONCE per turn rather than a single
  *  step in an ordered fold, and it is charged to the author's own turn latency. Overrun ⇒ every unresolved
@@ -97,12 +100,12 @@ export function pluginMacroLegacyName(slug: string, guestName: string): string |
   return `${PLUGIN_TOOL_NAME_PREFIX}${slug.replaceAll("-", "_")}_${guestName}`;
 }
 
-/** Race one guest resolution against the shared deadline. Resolves to `null` on ANY failure — a throw, a
+/** Race one guest resolution against its share of the deadline. Resolves to `null` on ANY failure — a throw, a
  *  rejected invoke, or the deadline — because every one of them means the same thing to a render: this macro
  *  has no value this turn. The caller turns `null` into an empty body rather than dropping the macro, so a
  *  reference to it still renders (as "") instead of re-emitting raw `{{…}}` bytes into the prompt. */
 async function resolveOne(macro: RegisteredMacro, chat: InvocationChat | null, deadline: Promise<null>, logger: Logger): Promise<string | null> {
-  // Aborted on the deadline so the orphaned invocation's later rejection counts a crash without a second log line.
+  // Aborted on the deadline: the host ends the invocation, whose rejection is no strike unless its CPU window ended it first.
   const orphan = new AbortController();
   try {
     const answer = await Promise.race([macro.resolve(chat, orphan.signal), deadline]);
@@ -146,8 +149,9 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
       legacyName: pluginMacroLegacyName(req.slug, macro.name),
       description: macro.description,
       // The guest receives an EMPTY args object (the single-arg host→guest seam, arity-stable) and the turn's
-      // chat scope, so `chat.current()` works inside a macro resolver exactly as it does inside a tool handler.
-      resolve: async (chat, signal): Promise<string> => req.invoke(macro.handler, "{}", chat, signal),
+      // chat scope, so `chat.current()` works inside a macro resolver exactly as it does inside a tool handler. Prompt
+      // assembly hands it no turn depth, so it runs as a cascade root.
+      resolve: async (chat, signal): Promise<string> => req.invoke(macro.handler, "{}", { chat, automationDepth: 0 }, signal),
     }));
     const forInstaller = byInstaller.get(req.installer) ?? new Map<string, readonly RegisteredMacro[]>();
     forInstaller.set(req.slug, entries);
@@ -186,13 +190,21 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
     }
     // A macro resolver READS; `canWrite:false` means an attempted room write inside one becomes the S4 ask (or
     // the flat refusal) it already is elsewhere, rather than a silent write from inside prompt assembly.
-    const chat: InvocationChat = { chatId, canWrite: false, automationDepth: 0 };
-    let cancelTimer: (() => void) | undefined;
-    const deadline = new Promise<null>((resolve) => {
-      cancelTimer = scheduleTimeout(() => resolve(null), PLUGIN_MACRO_RESOLVE_DEADLINE_MS);
-    });
+    const chat: InvocationChat = { chatId, canWrite: false };
+    const cancelTimers: (() => void)[] = [];
+    // The k-th of a plugin's n macros (from 1) is given up on at k/n of the deadline. Its runtime runs them in this
+    // order, so a stalled one holds the rest only until its own share ends; time one leaves unused passes to the next.
+    const shareOfDeadline = (k: number, n: number): Promise<null> =>
+      new Promise<null>((resolve) => {
+        cancelTimers.push(scheduleTimeout(() => resolve(null), (PLUGIN_MACRO_RESOLVE_DEADLINE_MS * k) / n));
+      });
+    const perPlugin = Map.groupBy(macros, (macro) => macro.pluginId);
+    const deadlineOf = (macro: RegisteredMacro): Promise<null> => {
+      const siblings = perPlugin.get(macro.pluginId) ?? [macro];
+      return shareOfDeadline(siblings.indexOf(macro) + 1, siblings.length);
+    };
     try {
-      const values = await Promise.all(macros.map((macro) => resolveOne(macro, chat, deadline, logger)));
+      const values = await Promise.all(macros.map((macro) => resolveOne(macro, chat, deadlineOf(macro), logger)));
       const groups = new Map<PluginId, { defs: UserMacroDef[]; aliases: PluginMacroAlias[] }>();
       const groupOf = (pluginId: PluginId): { defs: UserMacroDef[]; aliases: PluginMacroAlias[] } => {
         const existing = groups.get(pluginId);
@@ -213,7 +225,9 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
       }
       return [...groups].map(([pluginId, { defs, aliases }]) => ({ pluginId, defs, aliases }));
     } finally {
-      cancelTimer?.();
+      for (const cancelTimer of cancelTimers) {
+        cancelTimer();
+      }
     }
   };
 

@@ -3,9 +3,9 @@ import type { InstallerCharacterImportDeps, RunInstallerCharacterImport } from "
 import { createImportService } from "../service.ts";
 
 export function createInstallerCharacterImport(deps: InstallerCharacterImportDeps): RunInstallerCharacterImport {
-  return async (installerUserId, bytes, pluginId): ReturnType<RunInstallerCharacterImport> => {
+  return async (installerUserId, bytes, pluginId, automationDepth): ReturnType<RunInstallerCharacterImport> => {
     const principal = await deps.resolvePrincipal(installerUserId);
-    const { characterId, created } = await createImportService(deps.contextFor(principal)).importCharacter({
+    const { characterId, created } = await createImportService(deps.contextFor(principal, automationDepth)).importCharacter({
       card: { bytes, ...(pluginId === null ? {} : { pluginId }) },
     });
     return { characterId, created };

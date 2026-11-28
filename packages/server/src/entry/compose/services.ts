@@ -1267,11 +1267,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // which mints `importedFrom` from the plugin's OWN verified identity + the card's content hash — never from
   // guest-authored card content, which is unspoofable-or-bust the whole reason it lives at contracts
   // (`pluginImportedFrom`, `@orb/contracts/character`).
-  const installerImportContext = (principal: Principal): ReturnType<typeof buildImportContext> =>
+  // A plugin's ingest runs at its invocation's child depth, so the card's and its art's events carry that depth.
+  const installerImportContext = (principal: Principal, automationDepth: number): ReturnType<typeof buildImportContext> =>
     buildImportContext({
       principal,
-      characterOps: createCharacterImportOps(principal, character),
-      storeAsset: createImportAvatarStore(principal, (args) => assets.store(args)),
+      characterOps: createCharacterImportOps(principal, character, automationDepth),
+      storeAsset: createImportAvatarStore(principal, (args) => assets.store(args), automationDepth),
       attachCardTag: createImportedCardTag(principal.userId, (args) => tag.attachCardTagByName(args)),
       exportCurrentCard,
       importLorebook: (args) => importWorldInfo.importLorebook(args),
@@ -1326,7 +1327,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // own createFromText content-addresses + dedups + enqueues the ingest workload (the indexer).
     databankCreateFromText: databank.createFromText,
     // The guest JSON card serialized to bytes (no embedded avatar) through the shared funnel.
-    ingestCharacterCard: ({ installerUserId, card, pluginId }) => runInstallerCharacterImport(installerUserId, serializeImportCard(card), pluginId),
+    ingestCharacterCard: ({ installerUserId, card, pluginId, automationDepth }) =>
+      runInstallerCharacterImport(installerUserId, serializeImportCard(card), pluginId, automationDepth),
     // The remote-image "summon with art" arm. Read the PNG from the installer's OWN CAS through the
     // OWNER-GATED `readOwnedAssetBytes` (a foreign/absent id throws leak-free — `AssetNotFoundError` collapses
     // "not yours" and "absent", no existence oracle), then run the SAME funnel: a PNG carries its embedded

@@ -22,7 +22,7 @@ export function createPluginRegistrarOps(deps: PluginRegistrarDeps): PluginRegis
         description: reg.description,
         parameters: reg.parameters,
         installer: scope.installer,
-        invoke: (argsJson, chatScope, signal) => invoke(reg.handler, argsJson, chatScope, signal),
+        invoke: (argsJson, invocationScope, signal) => invoke(reg.handler, argsJson, invocationScope, signal),
         // PL-C captures the installer; the turn caller's seat grants this ceiling nothing.
         resolveInstallerAuthority: (chatId) => deps.resolveChatAuthority(scope.installer, chatId),
       }),
@@ -34,7 +34,8 @@ export function createPluginRegistrarOps(deps: PluginRegistrarDeps): PluginRegis
         slug: scope.slug,
         order: PLUGIN_TRANSFORM_ORDER_BASE + pluginTransformSeq,
         isInstallerHost: async (chatId) => (await deps.resolveChatAuthority(scope.installer, chatId)).canWrite,
-        invoke: (handler, argsJson, signal) => invoke(handler, argsJson, null, signal),
+        // A prompt transform's env carries no turn depth, so its guest call runs as a cascade root.
+        invoke: (handler, argsJson, signal) => invoke(handler, argsJson, { chat: null, automationDepth: 0 }, signal),
       });
       pluginTransformSeq += 1;
       deps.promptTransforms.register(transform);
@@ -82,11 +83,13 @@ export function createPluginRegistrarOps(deps: PluginRegistrarDeps): PluginRegis
               if (!authority.canRead) {
                 return;
               }
-              eventChat = { chatId: factChatId, canWrite: authority.canWrite, automationDepth };
+              eventChat = { chatId: factChatId, canWrite: authority.canWrite };
             }
+            // A chat-less fact (a library write) still runs at its own depth, so what the handler writes stamps one deeper.
+            const invocationScope = { chat: eventChat, automationDepth };
             // A rejected handler is already logged with its plugin and cause by the resident `invoke`, so it is
             // not rethrown here (that would log the same failure twice).
-            await Promise.allSettled(refs.map((handler) => invoke(handler, argsJson, eventChat, cascadeDepth)));
+            await Promise.allSettled(refs.map((handler) => invoke(handler, argsJson, invocationScope, cascadeDepth)));
           });
         },
       });
