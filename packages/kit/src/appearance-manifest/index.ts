@@ -78,7 +78,6 @@ export const appearanceMatrixContractRowSchema = z.strictObject({
   portal: z.enum(APPEARANCE_PORTAL_OBLIGATIONS),
   arms: z.array(z.unknown()).readonly().nullable(),
   dependsOn: stringList,
-  incompatibleWith: stringList,
   observable: appearanceCarrierObservableSchema.nullable(),
 });
 export type AppearanceMatrixContractRow = z.infer<typeof appearanceMatrixContractRowSchema>;
@@ -173,7 +172,6 @@ interface AppearanceManifestRowShape {
   readonly portal: AppearancePortalObligation;
   readonly requiredDistinctArms?: readonly [unknown, unknown];
   readonly dependsOn?: readonly string[];
-  readonly incompatibleWith?: readonly string[];
 }
 
 const APP_SHELL = { file: "packages/client/src/features/app-shell/surfaces/app-shell.tsx", symbol: "AppShell" } as const;
@@ -444,7 +442,6 @@ export function appearanceCarrierContract(): Omit<AppearanceMatrixContract, "his
       portal: row.portal,
       arms: row.requiredDistinctArms ?? null,
       dependsOn: row.dependsOn ?? [],
-      incompatibleWith: row.incompatibleWith ?? [],
       observable: observables[key] ?? null,
     };
   });

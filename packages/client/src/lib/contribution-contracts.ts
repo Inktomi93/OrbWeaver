@@ -89,7 +89,6 @@ export interface ChatSettingsSectionContribution {
   readonly kicker: string;
   /** Referenced controls may opt into discovery; a remembered user collapse still wins. */
   readonly defaultOpen?: boolean;
-  readonly when?: (state: ChatSettingsSectionState) => boolean;
   readonly body: (state: ChatSettingsSectionState) => ReactNode;
 }
 

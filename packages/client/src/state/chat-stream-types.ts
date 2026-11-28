@@ -1,4 +1,4 @@
-import type { ChatDeltaEvent, MemoryRecallPhase, ProviderStatusPhase, ProviderWaitPhase, TurnAbortReason, TurnIntent } from "@orb/contracts/chat";
+import type { ChatDeltaEvent, MemoryRecallPhase, ProviderStatusPhase, ProviderWaitPhase, TurnIntent } from "@orb/contracts/chat";
 import type { CharacterId, ChatId, ChatTurnId, MessageId } from "@orb/kit/ids";
 
 /** The per-chat turn slot — one phase at a time, fields per phase (never optional-field soup). A live slot belongs
@@ -35,13 +35,8 @@ export type TurnSlot =
       readonly text: string;
       readonly reasoning: string;
     }
-  | {
-      readonly phase: "completed";
-      readonly intent: TurnIntent;
-      readonly messageId: MessageId | null;
-      readonly handover: GhostHandover | null;
-    }
-  | { readonly phase: "aborted"; readonly intent: TurnIntent; readonly reason: TurnAbortReason; readonly handover: GhostHandover | null };
+  | { readonly phase: "completed"; readonly handover: GhostHandover | null }
+  | { readonly phase: "aborted"; readonly handover: GhostHandover | null };
 
 /**
  * A closed turn's ghost, held until the message list shows the row the turn committed. The turn's terminal closes
@@ -75,8 +70,8 @@ export interface ChatStreamApi {
   /** Close a live slot whose turn is not in the room's open set. */
   readonly closeDeadTurn: (chatId: ChatId, openTurnIds: readonly ChatTurnId[]) => void;
   readonly appendDelta: (turnId: ChatTurnId, delta: ChatDeltaEvent) => void;
-  readonly completeTurn: (chatId: ChatId, turnId: ChatTurnId, messageId: MessageId | null) => void;
-  readonly abortTurn: (chatId: ChatId, turnId: ChatTurnId, reason: TurnAbortReason) => void;
+  readonly completeTurn: (chatId: ChatId, turnId: ChatTurnId) => void;
+  readonly abortTurn: (chatId: ChatId, turnId: ChatTurnId) => void;
   readonly notifyUserMessageCommitted: (chatId: ChatId) => void;
   readonly markStopping: (chatId: ChatId) => "pending" | "streaming" | null;
   readonly recoverAfterStopFailure: (chatId: ChatId, previousPhase: "pending" | "streaming") => void;

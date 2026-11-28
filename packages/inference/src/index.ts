@@ -35,7 +35,6 @@ import type { DetectedServer, EndpointModel, MirrorWarm, SpawnIdentity } from ".
 import { detectedServerSchema, endpointModelsSchema } from "./contract/runtime.ts";
 import type { ResolverContext } from "./contract/task-resolution.ts";
 import type { InferenceDeps } from "./deps.ts";
-import { resolveChat } from "./funnel/resolve-chat.ts";
 import { resolveEmbed } from "./funnel/resolve-embed.ts";
 import { buildBackends } from "./registry/backends.ts";
 import { createProviderRegistry } from "./registry/providers.ts";
@@ -405,7 +404,6 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       },
     },
     funnel: {
-      chat: resolveChat,
       embed: resolveEmbed,
     },
     roleClientsFor,

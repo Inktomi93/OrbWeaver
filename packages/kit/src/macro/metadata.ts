@@ -91,8 +91,6 @@ export function checkMacroArgs(metadata: MacroMetadata, args: readonly string[],
     if (!coercesTo(value, def.type)) {
       out.push({
         kind: "bad-type",
-        argIndex: i,
-        argName: def.name,
         message: `{{${metadata.name}}} arg #${i + 1} (${def.name}) expects ${def.type}, got "${value}"`,
       });
     }

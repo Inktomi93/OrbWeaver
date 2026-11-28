@@ -1,6 +1,5 @@
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import type { VariantProps } from "tailwind-variants";
-import { HintTrigger } from "#primitives/hint-trigger";
 import { Separator } from "#primitives/separator";
 import { Heading } from "#primitives/text";
 import { sectionVariants } from "./variants.ts";
@@ -24,11 +23,11 @@ interface SectionBaseProps extends ComponentProps<"section">, Omit<VariantProps<
   level?: SectionLevel;
 }
 
-/** A stacked kicker can carry a trailing control beside its hairline. The heading arm owns the hint. */
+/** A stacked kicker can carry a trailing control beside its hairline. */
 type SectionHeading =
-  | { heading?: ReactNode; hint?: ReactNode; kicker?: never; kickerLayout?: never; trailing?: never }
-  | { heading?: never; hint?: never; kicker: ReactNode; kickerLayout?: "stacked"; trailing?: ReactNode }
-  | { heading?: never; hint?: never; kicker: ReactNode; kickerLayout: "inline"; trailing?: never };
+  | { heading?: ReactNode; kicker?: never; kickerLayout?: never; trailing?: never }
+  | { heading?: never; kicker: ReactNode; kickerLayout?: "stacked"; trailing?: ReactNode }
+  | { heading?: never; kicker: ReactNode; kickerLayout: "inline"; trailing?: never };
 
 export type SectionProps = SectionBaseProps & SectionHeading;
 
@@ -48,18 +47,15 @@ export function Section({
   width,
   height,
   hiddenAt,
-  hint,
   level = 3,
   trailing,
   children,
   ...props
 }: SectionProps): ReactElement {
   const slots = sectionVariants({ divider, kickerLayout, container, cap, width, height, hiddenAt, trails: trailing !== undefined });
-  const hasHint = hint !== undefined && hint !== null;
   // h3 by default, not h2: a Section is normally a SUB-heading of its hosting surface (a dialog's Title and a
   // drawer's Title render h2), so h2 here flattened e.g. the settings modal's whole hierarchy to one level.
   const HeadingTag = HEADING_TAGS[level];
-  const headingNode = <HeadingTag className={slots.heading()}>{heading}</HeadingTag>;
 
   let headingBlock: ReactNode = null;
   if (kicker !== undefined) {
@@ -82,18 +78,7 @@ export function Section({
       </div>
     );
   } else if (heading !== undefined) {
-    headingBlock = hasHint ? (
-      // The hint trigger is a SIBLING of the <h3>, never a descendant — nesting it would leak "More
-      // info" into the heading's accessible name (W3C accname subtree concatenation).
-      <span className={slots.headingRow()}>
-        {headingNode}
-        {/* size="md" here (vs. Field's "inline") is a pre-existing drift, not unified in this
-            consolidation — that's a rendered-height change belonging to its own reviewed pass. */}
-        <HintTrigger hint={hint} size="md" subject={heading} />
-      </span>
-    ) : (
-      headingNode
-    );
+    headingBlock = <HeadingTag className={slots.heading()}>{heading}</HeadingTag>;
   }
 
   return (

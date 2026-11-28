@@ -144,12 +144,12 @@ test("a list with no bounded height throws the unbounded-window tripwire at moun
   await mount<typeof UnboundedStory>(`${STORIES}/UnboundedStory`, { count: 1000 });
   const caught = page.locator('[data-slot="caught"]');
   await expect(caught).toHaveAttribute("data-tripwire", "true");
-  await expect(caught).toHaveAttribute("data-seal", "VirtualList");
+  await expect(caught).toHaveAttribute("data-message", /^VirtualList: /);
   await expect(page.locator(SCROLL)).toHaveCount(0);
 });
 
 test("a mount failure that is not the tripwire is told apart from it", async ({ mount, page }) => {
   await mount<typeof UnboundedStory>(`${STORIES}/UnboundedStory`, { count: 1000, unrelated: true });
   await expect(page.locator('[data-slot="caught"]')).toHaveAttribute("data-tripwire", "false");
-  await expect(page.locator('[data-slot="caught"]')).not.toHaveAttribute("data-seal", /.*/);
+  await expect(page.locator('[data-slot="caught"]')).not.toHaveAttribute("data-message", /.*/);
 });

@@ -440,8 +440,8 @@ function HostControls({
 
             THE SILENT-CONTRIBUTOR COLLAPSE, the section-anchor form of the property the flank column and the
             above-composer band already carry (chat-room-surface.tsx). A contributor whose applicability is
-            DATA — plugin panels: does this person have a plugin that registered one? — cannot answer in the
-            seam's SYNC `when` (it sees only `{chatId}`), so it mounts everywhere and renders null where it
+            DATA — plugin panels: does this person have a plugin that registered one? — cannot be answered from
+            the seam's state (it holds only `{chatId}`), so it mounts everywhere and renders null where it
             does not apply. Without this, every such contributor would spend a HEADING on every room: a
             "Plugin controls" kicker over nothing. The body rides a `display:contents` wrapper, so it adds no
             box of its own and this pane's spacing is unchanged, and the Section hides itself when that
@@ -456,22 +456,20 @@ function HostControls({
             opted into discovery: a contribution's body
             is data-driven (automation's Rules measured 704px desktop / 1,296px mobile with three rules —
             the §5-P3 term that becomes payable the moment it rises into the viewport). */}
-      {(sections?.list() ?? [])
-        .filter((section) => section.when?.(state) ?? true)
-        .map((section) => (
-          <DisclosureSection
-            hiddenAt="emptyBody"
-            defaultOpen={section.defaultOpen ?? CLOSED_BY_DEFAULT}
-            keepMounted={true}
-            key={section.id}
-            kicker={section.kicker}
-            sectionId={`graft:${section.id}`}
-          >
-            <Contents data-section-body={true} data-slot="chat-settings-graft-body">
-              {section.body(state)}
-            </Contents>
-          </DisclosureSection>
-        ))}
+      {(sections?.list() ?? []).map((section) => (
+        <DisclosureSection
+          hiddenAt="emptyBody"
+          defaultOpen={section.defaultOpen ?? CLOSED_BY_DEFAULT}
+          keepMounted={true}
+          key={section.id}
+          kicker={section.kicker}
+          sectionId={`graft:${section.id}`}
+        >
+          <Contents data-section-body={true} data-slot="chat-settings-graft-body">
+            {section.body(state)}
+          </Contents>
+        </DisclosureSection>
+      ))}
     </Stack>
   );
 }

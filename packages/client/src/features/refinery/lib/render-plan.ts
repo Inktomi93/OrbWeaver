@@ -50,7 +50,7 @@ type RenderWidget =
   | { readonly kind: "number-list" }
   | { readonly kind: "rows"; readonly row: RowPlan }
   | { readonly kind: "section"; readonly fields: readonly PlanField[] }
-  | { readonly kind: "const"; readonly value: string }
+  | { readonly kind: "const" }
   | {
       readonly kind: "union";
       /** Each arm's plan + its own membership test order — the view renders the FIRST arm whose shape
@@ -230,7 +230,7 @@ const WIDGET_BUILDERS = {
   number: numberWidget,
   boolean: (): RenderWidget => ({ kind: "boolean" }),
   enum: enumWidget,
-  const: ({ node }): RenderWidget => ({ kind: "const", value: String(node["const"]) }),
+  const: (): RenderWidget => ({ kind: "const" }),
   union: unionWidget,
 } satisfies Record<LiftableNodeKind, WidgetBuilder>;
 

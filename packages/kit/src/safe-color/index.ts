@@ -170,9 +170,7 @@ export interface ParsedSrgbColor {
   readonly inGamut: boolean;
 }
 
-type ColorParseOutcome = { readonly ok: true; readonly color: ParsedSrgbColor } | { readonly ok: false; readonly error: unknown };
-
-function parseStandardsColor(value: string): ColorParseOutcome {
+function parseStandardsColor(value: string): ParsedSrgbColor | null {
   try {
     const authored = new Color(value);
     const inGamut = authored.inGamut("srgb");
@@ -180,11 +178,15 @@ function parseStandardsColor(value: string): ColorParseOutcome {
     const [r, g, b] = color.coords;
     const alpha = color.alpha;
     if (r === null || g === null || b === null || ![r, g, b, alpha].every(Number.isFinite)) {
-      return { ok: false, error: new TypeError("ColorJS returned non-finite channels") };
+      return null;
     }
-    return { ok: true, color: { r: r * CHANNEL_MAX, g: g * CHANNEL_MAX, b: b * CHANNEL_MAX, alpha, inGamut } };
+    return { r: r * CHANNEL_MAX, g: g * CHANNEL_MAX, b: b * CHANNEL_MAX, alpha, inGamut };
   } catch (error) {
-    return { ok: false, error };
+    // colorjs refuses a string it cannot parse as a color with a TypeError; that is the same answer as a non-finite reading.
+    if (!(error instanceof TypeError)) {
+      throw error;
+    }
+    return null;
   }
 }
 
@@ -197,8 +199,7 @@ export function parseCssColorToSrgb(raw: string): ParsedSrgbColor | null {
   if (!isSafeColor(value)) {
     return null;
   }
-  const parsed = parseStandardsColor(value);
-  return parsed.ok ? parsed.color : null;
+  return parseStandardsColor(value);
 }
 
 /** The three `oklch(L C H)` components, in order — the only form this reader parses. */

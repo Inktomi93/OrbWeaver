@@ -4,9 +4,9 @@ import { hideActionName, revealActionName } from "#lib";
 import { Eye, EyeOff, Icon, Lock } from "#primitives/icons";
 import { revealGateVariants } from "./variants.ts";
 
-const DEFAULT_LABEL = "Reveal";
+const REVEAL_LABEL = "Reveal";
 
-interface RevealGateBaseProps extends Omit<ComponentProps<"div">, "children"> {
+export interface RevealGateProps extends Omit<ComponentProps<"div">, "children"> {
   /** The gated content. Conditionally MOUNTED, never `hidden`/`display:none` — a CSS-hidden secret is still in the DOM. */
   children: ReactNode;
   /** Controlled reveal state. Omit to run uncontrolled off `defaultRevealed`. */
@@ -19,14 +19,10 @@ interface RevealGateBaseProps extends Omit<ComponentProps<"div">, "children"> {
   hideable?: boolean;
   /** Disables both the Reveal and Hide triggers — the gate cannot be toggled while true. */
   disabled?: boolean;
+  /** Keeps the visible `Reveal`/`Hide` and names both triggers and the announcement after it, so several gates on
+   *  one screen stay distinguishable. */
+  subject?: string;
 }
-
-/** How the triggers are named. A custom `label` is the trigger's visible text and accessible name. A `subject`
- *  keeps the visible `Reveal`/`Hide` and names both triggers and the announcement after it, so several gates on
- *  one screen stay distinguishable. The two are exclusive, so the visible text always stays inside the name. */
-type RevealGateNaming = { readonly label?: string; readonly subject?: never } | { readonly subject: string; readonly label?: never };
-
-export type RevealGateProps = RevealGateBaseProps & RevealGateNaming;
 
 /**
  * Shared-screen PRIVACY primitive: content stays entirely unmounted until an explicit Reveal click,
@@ -34,7 +30,6 @@ export type RevealGateProps = RevealGateBaseProps & RevealGateNaming;
  */
 export function RevealGate({
   className,
-  label = DEFAULT_LABEL,
   subject,
   children,
   revealed: controlledRevealed,
@@ -56,7 +51,7 @@ export function RevealGate({
     if (!isControlled) {
       setUncontrolledRevealed(next);
     }
-    const noun = subject ?? label;
+    const noun = subject ?? REVEAL_LABEL;
     setAnnouncement(next ? `${noun} revealed` : `${noun} hidden`);
     onReveal?.(next);
   }
@@ -106,7 +101,7 @@ export function RevealGate({
             type="button"
           >
             <Icon icon={Eye} size="sm" />
-            {label}
+            {REVEAL_LABEL}
           </button>
         </div>
       )}
