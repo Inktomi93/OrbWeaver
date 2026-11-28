@@ -1,24 +1,23 @@
 // Live-only game events scope client invalidation to a chat; reconnects reconcile missed updates.
 // The discriminator tuple also validates bus events in the production trace parser.
-import type { ChatId, ChatTurnId, RpgJournalId, RpgSheetId, RpgSnapshotId } from "@orb/kit/ids";
+import type { ChatId, ChatTurnId } from "@orb/kit/ids";
 
 /** One rpg-game live event — a coarse "this plane changed, re-resolve" signal scoped to a game's `chatId`.
- *  The optional entity id is a targeting HINT; the client map is free to path-invalidate the whole panel
- *  regardless (a missed id costs one broader refetch; invalidation is idempotent). LIVE-ONLY — a dropped
+ *  The client map path-invalidates the whole panel. LIVE-ONLY — a dropped
  *  tick is healed by the client's reconnect blanket invalidate. */
 export type RpgBusEvent =
   /** The game row itself changed (create, config/knob write, mode) — the takeover + config reads refetch. */
   | { type: "gameChanged"; chatId: ChatId }
   /** A swipe-volatile snapshot was written (tool/extraction flush, hand edit, checkpoint restore) — the whole
    *  tracker panel re-resolves against the new resolved-current snapshot. */
-  | { type: "snapshotPatched"; chatId: ChatId; snapshotId: RpgSnapshotId }
+  | { type: "snapshotPatched"; chatId: ChatId }
   /** A per-actor identity sheet changed (`patchSheet`) — the Status/Sheet tabs refetch. */
-  | { type: "sheetChanged"; chatId: ChatId; sheetId: RpgSheetId }
+  | { type: "sheetChanged"; chatId: ChatId }
   /** The snapshot-resident quest plane changed (`upsertQuest`/`deleteQuest`, or a tool flip) — the Quests tab
    *  refetches. Rides `snapshotPatched` semantics but is a distinct signal so a quests-only surface can scope. */
   | { type: "questChanged"; chatId: ChatId }
   /** A journal entry landed/changed (`addJournalEntry`-family or a staged flush) — the paged Journal refetches. */
-  | { type: "journalChanged"; chatId: ChatId; journalId?: RpgJournalId }
+  | { type: "journalChanged"; chatId: ChatId }
   /** The asynchronous post-commit state vehicle started/settled. Unlike the durable plane events, these two
    *  carry no invalidation: they keep the freshness surface honest during the gap after narrative streaming
    *  ends but before the RPG flush writes and announces its rows. `turnId` makes overlapping rounds a set,

@@ -827,7 +827,7 @@ export const signupRequestSchema = z.strictObject({
 export type SignupRequest = z.infer<typeof signupRequestSchema>;
 
 /** D259 — the signup route's success body: the room the new account is seated in, so the client lands there. */
-export const signupResultSchema = z.strictObject({ ok: z.literal(true), chatId: typeIdSchema(ID_PREFIX.chat) });
+export const signupResultSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat) });
 
 /** D260 — the local sign-up form's invite preview body: the stashed token alone. STRICT, like the signup body. */
 export const signupPreviewRequestSchema = z.strictObject({ token: signupRequestSchema.shape.token });

@@ -295,7 +295,6 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     const editInput = {
       sourceAssetId: source.assetId,
       instruction: CORPUS_VARIANT_EDIT_INSTRUCTION,
-      n: 1,
       chatId: room.chat.id,
     } satisfies TrpcInput<"imagery.editImage">;
     await root.settleBackground();

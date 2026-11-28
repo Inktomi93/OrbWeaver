@@ -172,7 +172,7 @@ export interface ChatComposeInput {
   /** The per-FUNDER role-client binder (§8.5b): every chat-side side call — arbiter, digests, extract-quiet —
    *  spends the TRIGGER's rows; the vector writes and reads use the room HOST's (vector tasks are owner-scoped). */
   readonly roleClientsFor: ChatInferenceDeps["roleClientsFor"];
-  readonly connection: Pick<ConnectionService, "resolve" | "availability" | "getBoundConnection">;
+  readonly connection: Pick<ConnectionService, "resolve" | "availability">;
   readonly character: CharacterService;
   readonly persona: PersonaService;
   /** The persona domain's PRINCIPAL-LESS participants op (`domain/persona/contract/ops.ts`) — the ONE room-plane

@@ -28,7 +28,7 @@ export function createReplace(ctx: CredentialContext): CredentialsService["repla
       },
       now,
     );
-    ctx.emitUserEvent(ownerId, { type: "credentialsChanged", credentialId });
+    ctx.emitUserEvent(ownerId, { type: "credentialsChanged" });
     return reloadView(ctx, ownerId, credentialId);
   };
 }

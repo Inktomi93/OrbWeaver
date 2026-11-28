@@ -501,7 +501,7 @@ function buildBaseContext(
     // WHOSE `{{user}}` this is — SHAPE's null-stamp guard (see `AssembleContext.activePersonaUserId`). Absent ⇒
     // null ⇒ fail closed (no null-stamped row borrows the name).
     activePersonaUserId: input.personas.activeUserId ?? null,
-    speaker: { kind: "single", character },
+    speaker: { kind: "single" },
     variableValues: input.variableValues,
     // D46 runtime plane: ONE fresh op-log per assembly, threaded BY REFERENCE (like `variableValues`) into every
     // macro context so a `{{setvar}}` in ANY section / regex template / guided template this turn is recorded.
@@ -820,7 +820,7 @@ function characterDepthNoteCandidates(
     const memberCtx: AssembleContext = {
       ...ctx,
       character: member,
-      speaker: { kind: "single", character: member },
+      speaker: { kind: "single" },
     };
     const content = renderMacros(note.prompt, memberCtx, ctx.pinnedPersona, render);
     if (content.trim().length === 0) {

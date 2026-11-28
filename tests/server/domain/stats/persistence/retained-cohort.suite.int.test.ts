@@ -94,7 +94,13 @@ for (const change of ["seat", "canon", "copy-plan"] as const) {
     const other = await root.principalFor((await root.actor()).id);
     const source = await card(root, host, castId<CharacterHandle>("offered-ledger"));
     const room = await root.services.chat.startChat({ principal: host, characterIds: [source.id], opening: "none" });
-    const post = await root.app.chatRpgOps.postNarratorMessage(room.chat.id, "The original canon witness.");
+    await root.app.chatRpgOps.postNarratorMessage(room.chat.id, "The original canon witness.");
+    const post = (await root.services.chat.listMessages({ principal: host, chatId: room.chat.id })).messages.find(
+      ({ content }) => content === "The original canon witness.",
+    );
+    if (post === undefined) {
+      throw new Error("the narrator post did not land in canon");
+    }
     await invite(root, host, nominee, room.chat.id);
     await invite(root, host, other, room.chat.id);
     await root.services.chat.nominateHostHandoff({
@@ -113,14 +119,14 @@ for (const change of ["seat", "canon", "copy-plan"] as const) {
       if (change === "seat") {
         await root.services.chat.removeCharacterFromChat({ principal: host, chatId: room.chat.id, characterId: source.id });
       } else if (change === "canon") {
-        await root.services.chat.editMessage({ principal: host, chatId: room.chat.id, messageId: post.messageId, content: "The current canon witness." });
+        await root.services.chat.editMessage({ principal: host, chatId: room.chat.id, messageId: post.id, content: "The current canon witness." });
       } else {
         await root.services.chat.nominateHostHandoff({ principal: host, chatId: room.chat.id, userId: other.userId });
       }
       const expectedAccounting = await accounting(root);
       const expectedRoom = await root.db.select().from(chats).where(eq(chats.id, room.chat.id));
       const expectedSeats = await root.db.select().from(chatParticipants).where(eq(chatParticipants.chatId, room.chat.id)).orderBy(chatParticipants.id);
-      const expectedCanon = await root.db.select().from(messageVariants).where(eq(messageVariants.messageId, post.messageId));
+      const expectedCanon = await root.db.select().from(messageVariants).where(eq(messageVariants.messageId, post.id));
       gate.release();
       await expect(accept).rejects.toMatchObject({ code: TURN_ABORTED_OP_CODE });
       expect(await accounting(root)).toEqual(expectedAccounting);
@@ -128,7 +134,7 @@ for (const change of ["seat", "canon", "copy-plan"] as const) {
       expect(await root.db.select().from(chatParticipants).where(eq(chatParticipants.chatId, room.chat.id)).orderBy(chatParticipants.id)).toEqual(
         expectedSeats,
       );
-      expect(await root.db.select().from(messageVariants).where(eq(messageVariants.messageId, post.messageId))).toEqual(expectedCanon);
+      expect(await root.db.select().from(messageVariants).where(eq(messageVariants.messageId, post.id))).toEqual(expectedCanon);
     } finally {
       gate.release();
       await pending;

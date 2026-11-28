@@ -15,6 +15,6 @@ export function createClearRevoked(ctx: CredentialContext): CredentialsService["
     const now = ctx.now();
     await clearRevokedOwned(ctx.db, ownerId, credentialId, now);
     await ctx.audit({ actorUserId: ownerId, action: "credential.clearRevoked", entityType: "credential", entityId: credentialId }, now);
-    ctx.emitUserEvent(ownerId, { type: "credentialsChanged", credentialId });
+    ctx.emitUserEvent(ownerId, { type: "credentialsChanged" });
   };
 }

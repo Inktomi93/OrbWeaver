@@ -6,19 +6,15 @@
 import { DomainConflictError, DomainNotFoundError } from "@orb/kit/errors";
 
 export class ToolNameCollisionError extends DomainConflictError {
-  public readonly toolName: string;
   constructor(toolName: string) {
     super(`tool name already registered: ${toolName}`);
-    this.toolName = toolName;
     this.name = this.constructor.name;
   }
 }
 
 export class ToolNotFoundError extends DomainNotFoundError {
-  public readonly toolName: string;
   constructor(toolName: string) {
     super({ kind: "tool", key: toolName });
-    this.toolName = toolName;
     this.name = this.constructor.name;
   }
 }

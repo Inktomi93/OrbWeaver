@@ -29,7 +29,7 @@ export function createCreate(ctx: RegexContext): RegexService["createScript"] {
       at,
     );
 
-    ctx.emitUserEvent(ownerId, { type: "regexChanged", scriptId });
+    ctx.emitUserEvent(ownerId, { type: "regexChanged" });
     return { id: scriptId, name, enabled, updatedAt: at, ...behavior };
   };
 }

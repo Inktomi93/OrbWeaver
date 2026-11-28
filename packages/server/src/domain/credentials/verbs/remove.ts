@@ -25,6 +25,6 @@ export function createRemove(ctx: CredentialContext): CredentialsService["remove
       }
     }
     await ctx.audit({ actorUserId: ownerId, action: "credential.remove", entityType: "credential", entityId: credentialId }, ctx.now());
-    ctx.emitUserEvent(ownerId, { type: "credentialsChanged", credentialId });
+    ctx.emitUserEvent(ownerId, { type: "credentialsChanged" });
   };
 }

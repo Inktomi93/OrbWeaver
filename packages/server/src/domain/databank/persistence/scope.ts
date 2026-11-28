@@ -144,7 +144,7 @@ export async function attachIngestDestination(
     throw new DomainForbiddenError("The document destination is no longer available.");
   }
   await ctx.fanDatabankRoomsForDocument(row.id);
-  ctx.emitUserEvent(principal.userId, { type: "databankChanged", documentId: row.id });
+  ctx.emitUserEvent(principal.userId, { type: "databankChanged" });
 }
 
 /** Canon and the chosen consent junction share a write-only atomic unit. A lost parent standing creates neither. */

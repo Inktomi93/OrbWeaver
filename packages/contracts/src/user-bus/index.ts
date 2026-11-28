@@ -2,8 +2,8 @@
 // `staleTime: Infinity` — "the bus drives freshness" — but the per-CHAT stream (`ChatBusEvent`) reaches only
 // subscribers of the OPEN chat. Every non-chat domain read (characters, personas, presets, world-info, user
 // settings, themes, tags, credentials, the chat LIST) needs its own freshness driver, or device B's edit never
-// reaches device A. This union is that driver — one COARSE member per domain-noun, carrying an optional entity
-// id (a targeting hint; the client map may path-invalidate the whole domain regardless). It is LIVE-ONLY (no
+// reaches device A. This union is that driver — one COARSE member per domain-noun (the client
+// map path-invalidates the whole domain). It is LIVE-ONLY (no
 // durable table, no replay) — a subscriber attaches and goes live, and the client gap-heals on every
 // (re)connect with a blanket invalidate.
 //
@@ -13,7 +13,7 @@
 //     (domain/connection/verbs/connections.ts, bindings.ts), AFTER the write commits.
 //   • `themes` ride their own member though they live inside the `settings` domain (a distinct client read
 //     surface — the theme list — with its own emit sites in `settings/verbs/*-theme.ts`).
-//   • `settings` / `connection` carry NO id: a user has ONE settings blob, and the client path-invalidates
+//   • `settings` / `connection` are one blob and one store: the client path-invalidates
 //     the whole connection domain regardless of which row or binding changed.
 //   • `refinery` covers the refinery workspace's mutating verbs: at `staleTime: Infinity` a second tab/device
 //     would sit on the pre-write roster forever. Sessions and schemas are single-owned per-user rows — the
@@ -37,78 +37,53 @@
 //     is a workload, and so no mutation exists anywhere for a client to hang an `invalidates` on. One coarse
 //     member rather than one per pass: every discovery read maps to the domain root regardless.
 //
-// LAWS honored (mirrors the `ChatBusEvent` allowlist): every member is a closed object literal of a branded id
-// (optional) — no `unknown`/`Record`/index field a secret could ride in; no caller id (a subscriber only ever
+// LAWS honored (mirrors the `ChatBusEvent` allowlist): every member is a closed object literal with at most one
+// optional branded id (`chatsChanged.chatId`) — no `unknown`/`Record`/index field a secret could ride in; no caller id (a subscriber only ever
 // receives its OWN userId channel, derived server-side from the principal, never from client input).
 
-import type {
-  CharacterId,
-  ChatId,
-  DocumentId,
-  PersonaId,
-  PluginId,
-  PresetId,
-  RefinerySessionId,
-  RegexScriptId,
-  RosterPresetId,
-  TagId,
-  ThemeId,
-  UserCredentialId,
-  UserId,
-  WorldBookId,
-} from "@orb/kit/ids";
+import type { ChatId, UserId } from "@orb/kit/ids";
 
-/** One coarse "a thing you own in domain X changed" event. The optional id is a targeting hint — the client
- *  invalidation map is free to path-invalidate the whole domain regardless (a missed/omitted id costs one
- *  broader refetch; invalidation is idempotent). */
+/** One coarse "a thing you own in domain X changed" event. The client invalidation map path-invalidates the whole
+ *  domain regardless of which entity moved; only `chatsChanged` names its chat, because the chat-detail read keys on it. */
 export type UserBusEvent =
-  | { type: "charactersChanged"; characterId?: CharacterId }
-  | { type: "personasChanged"; personaId?: PersonaId }
-  | { type: "presetsChanged"; presetId?: PresetId }
-  | { type: "worldInfoChanged"; bookId?: WorldBookId }
-  | { type: "regexChanged"; scriptId?: RegexScriptId }
-  | { type: "tagsChanged"; tagId?: TagId }
-  | { type: "themesChanged"; themeId?: ThemeId }
+  | { type: "charactersChanged" }
+  | { type: "personasChanged" }
+  | { type: "presetsChanged" }
+  | { type: "worldInfoChanged" }
+  | { type: "regexChanged" }
+  | { type: "tagsChanged" }
+  | { type: "themesChanged" }
   | { type: "settingsChanged" }
-  | { type: "credentialsChanged"; credentialId?: UserCredentialId }
+  | { type: "credentialsChanged" }
   | { type: "chatsChanged"; chatId?: ChatId }
   // The saved-party library (D61 — roster presets): single-owned per-user rows in the exact "an entity
   // you own changed" posture (the refinery/databank reasoning verbatim). Every roster-preset CRUD verb
   // emits it; `applyToChat` does NOT (an apply mutates the CHAT's roster, which fans `chatUpdated` on the
   // chat bus through the injected chat verbs — the library rows are untouched).
-  | { type: "rosterPresetsChanged"; rosterPresetId?: RosterPresetId }
+  | { type: "rosterPresetsChanged" }
   // The refinery workspace: sessions · runs · accepts · the custom-schema library. ONE coarse member for the
-  // whole domain (the client path-invalidates `trpc.refinery`), so the SCHEMA-library writes carry no id at
-  // all — a second optional `schemaId` would buy nothing the root invalidate does not already do, and the
-  // grammar here is one hint per member, not one per noun.
-  | { type: "refineryChanged"; sessionId?: RefinerySessionId }
+  // whole domain (the client path-invalidates `trpc.refinery`).
+  | { type: "refineryChanged" }
   // The document bank: the library list · one document's detail · the global id set · the attachment chips.
-  // ONE coarse member (the client path-invalidates `trpc.databank`); the `documentId` hint is carried by the
-  // per-document writes (rename/remove/attach/detach/ingest) and omitted by the owner-wide reindex sweep,
-  // which touched too many to name one.
-  | { type: "databankChanged"; documentId?: DocumentId }
-  // The background library-semantics passes. NO id: the grain is "your corpus analytics were
-  // recomputed", the client maps it to the discovery root + `search.similarArt`, and a per-pass or per-card
-  // hint would be a targeting promise none of these passes can keep (they rewrite whole derived tables).
+  // ONE coarse member (the client path-invalidates `trpc.databank`).
+  | { type: "databankChanged" }
+  // The background library-semantics passes: "your corpus analytics were recomputed". The client maps it to
+  // the discovery root + `search.similarArt`.
   | { type: "corpusRecomputed" }
   // The VIEWER'S OWN identity changed: a role grant/revoke, an enable/disable, or an
-  // SSO login that renamed the handle / re-derived the role. NO id — the channel key IS the affected user
-  // (see the MEMBERSHIP note), so there is no sub-entity to hint at and nothing for a hint to target.
+  // SSO login that renamed the handle / re-derived the role. The channel key IS the affected user
+  // (see the MEMBERSHIP note), so there is no sub-entity to name.
   | { type: "identityChanged" }
   // A plugin UI surface's published STATE changed — `host.ui.setState` writes the
   // in-memory state plane and fires this so the installer's own client refetches `plugin.getSurfaceState`. The
   // per-person bus is exactly right: a v1 surface renders ONLY for its installer, so the state's one viewer IS
-  // this channel's user. COARSE with a `pluginId` hint, following every member here: the client path-invalidates
-  // the surface-state read regardless, so a finer `surfaceId`/`chatId` would buy the
-  // coarse map nothing AND a raw plugin-local `surfaceId` string is not a branded id — the shape law this file
-  // opens with. The blast radius is a handful of the installer's own surfaces.
-  | { type: "pluginSurfaceStateChanged"; pluginId?: PluginId }
-  // The per-user connection store: `user_connections` CRUD and `connection_bindings` changes. NO id (see the
-  // MEMBERSHIP note) — the client path-invalidates the whole connection
-  // domain regardless of which row or binding moved.
+  // this channel's user.
+  | { type: "pluginSurfaceStateChanged" }
+  // The per-user connection store: `user_connections` CRUD and `connection_bindings` changes (see the
+  // MEMBERSHIP note) — the client path-invalidates the whole connection domain.
   | { type: "connectionsChanged" }
   // A job you own was queued by the SYSTEM (an embed re-point's rebuild, a seed's sweep) rather than by a request
-  // of yours: no client mutation exists to refresh the job list, so the start verb announces it. NO id — the
+  // of yours: no client mutation exists to refresh the job list, so the start verb announces it. The
   // client path-invalidates `workloads.list`, and a run's own lifecycle rides its `workloads` room.
   | { type: "workloadsChanged" };
 
@@ -136,10 +111,9 @@ export const USER_BUS_EVENT_TYPES = {
 } satisfies Record<UserBusEvent["type"], true>;
 
 /**
- * The COARSE (hint-less) form of every member — what a bulk run's TERMINAL fan publishes when the per-item
- * emits have been coalesced (`withQuietBulkFanout`). A bulk gesture touched too many entities for any
- * one id to be an honest hint, which is the same reasoning the owner-wide `databank` reindex sweep already
- * follows by omitting `documentId`; the client map path-invalidates the domain root regardless.
+ * The COARSE (chat-less) form of every member — what a bulk run's TERMINAL fan publishes when the per-item
+ * emits have been coalesced (`withQuietBulkFanout`). A bulk gesture touched too many chats for any one
+ * id to be an honest hint.
  *
  * It lives HERE, beside the union and the belt: "the id-less form of member X" is
  * a fact about the union, not about whichever consumer needs it.

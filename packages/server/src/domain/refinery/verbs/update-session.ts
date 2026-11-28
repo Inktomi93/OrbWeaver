@@ -45,7 +45,7 @@ export function createUpdateSession(ctx: RefineryContext): RefineryService["upda
     if (updated === undefined) {
       throw new DomainNotFoundError({ kind: "refinery_session", id: sessionId });
     }
-    ctx.emitUserEvent(ownerId, { type: "refineryChanged", sessionId });
+    ctx.emitUserEvent(ownerId, { type: "refineryChanged" });
     return sessionViewOf(updated);
   };
 }

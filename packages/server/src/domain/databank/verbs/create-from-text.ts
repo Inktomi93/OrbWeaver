@@ -63,7 +63,7 @@ export function createCreateFromText(ctx: DatabankContext): DatabankService["cre
     // The bank announces itself (survey H3). The DUPLICATE arm above returns early and stays silent — nothing
     // was written, so there is nothing for a second tab to re-read. The ingest that was just queued announces
     // AGAIN at its own terminal, when the chunk counts this row projects actually move.
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId: id });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
 
     const document = toDocumentView(await requireOwnedMeta(ctx.db, ownerId, id), 0);
     return { document, outcome: "created", ingest: queued.ingest };

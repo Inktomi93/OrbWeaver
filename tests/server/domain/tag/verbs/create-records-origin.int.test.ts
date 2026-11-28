@@ -20,8 +20,3 @@ test("a tag created through the router and a tag created by attaching a name bot
   ]);
   expect(created.source).toBe("manual");
 });
-
-test("a source the caller names on create is kept, so a default never overwrites an explicit origin", async ({ ownerCaller }) => {
-  const adopted = await ownerCaller.tag.createTag({ input: { name: "origin-adopted", source: "card" } });
-  expect(adopted.source).toBe("card");
-});

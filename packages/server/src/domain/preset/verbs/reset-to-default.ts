@@ -47,7 +47,7 @@ export function createResetToDefault(ctx: PresetContext): Pick<PresetService, "r
       },
       now,
     );
-    ctx.emitUserEvent(params.userId, { type: "presetsChanged", presetId: params.id });
+    ctx.emitUserEvent(params.userId, { type: "presetsChanged" });
     return toPresetDetail(row);
   }
   return { resetToDefault };

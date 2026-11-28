@@ -491,8 +491,8 @@ async function resolvePreviewInputs(
   opts: PreviewInputsOpts & { readonly signal: AbortSignal },
 ): Promise<PreviewInputs> {
   const hostUserId = await requireConsentingHost(ctx, chatId);
-  const connection = await deps.resolveConnection({ funderUserId: hostUserId, chatId, signal: opts.signal });
-  const room = await resolveRoomInputs(ctx, deps, chatId, { ...opts, model: connection.model });
+  const connection = await deps.resolveConnection({ funderUserId: hostUserId, signal: opts.signal });
+  const room = await resolveRoomInputs(ctx, deps, chatId, opts);
   return {
     ...room,
     hostUserId,
@@ -520,15 +520,9 @@ interface PreviewInputsOpts {
   readonly presetOverride?: PresetId | undefined;
 }
 
-/** The room half of the preview inputs. `model` is the resolved connection's, or absent for a read that needs no
- *  model (the foreign-inputs op ignores it either way). */
-async function resolveRoomInputs(
-  ctx: ChatContext,
-  deps: ReadDeps,
-  chatId: ChatId,
-  opts: PreviewInputsOpts & { readonly model?: ModelId | undefined },
-): Promise<RoomInputs> {
-  const { anchorPersonaId, speakerCharacterId, model } = opts;
+/** The room half of the preview inputs. */
+async function resolveRoomInputs(ctx: ChatContext, deps: ReadDeps, chatId: ChatId, opts: PreviewInputsOpts): Promise<RoomInputs> {
+  const { anchorPersonaId, speakerCharacterId } = opts;
   const participants = await loadParticipants(ctx.db, chatId);
   const hostUserId = hostUserIdOf(participants);
   if (hostUserId === null) {
@@ -572,7 +566,6 @@ async function resolveRoomInputs(
   const foreign = await deps.resolveForeignInputs({
     chatId,
     runAsUserId: hostUserId,
-    ...(model !== undefined ? { model } : {}),
     anchorPersonaId,
     presentHumanUserIds: previewPresentHumanUserIds,
     humanSeats,
@@ -900,7 +893,7 @@ function createCheckSendAvailability(ctx: ChatContext, deps: ReadDeps): ChatServ
     if (consent.kind === "withheld") {
       return HOST_UNAVAILABLE;
     }
-    const verdict = await deps.checkSendAvailability({ funderUserId: consent.hostUserId, chatId, signal });
+    const verdict = await deps.checkSendAvailability({ funderUserId: consent.hostUserId, signal });
     if (verdict.available || principal.userId === consent.hostUserId) {
       return verdict;
     }
@@ -952,7 +945,7 @@ function cardRenderContext(
   return {
     character,
     characters: [character],
-    speaker: { kind: "single", character },
+    speaker: { kind: "single" },
     pinnedPersona: anchor,
     activePersona: anchor,
     // Required on the ctx type, but the macro option mapper never reads it (card fields render off
@@ -1676,7 +1669,7 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
     // Consent first: a disabled host's connection is neither probed nor reflected back as "unbound".
     const hostUserId = await requireConsentingHost(ctx, chatId);
     // The same verdict the composer's send gate reads, so the fit and the send button agree on "unbound".
-    const availability = await deps.checkSendAvailability({ funderUserId: hostUserId, chatId, signal });
+    const availability = await deps.checkSendAvailability({ funderUserId: hostUserId, signal });
     if (!availability.available && availability.cause === NO_CONNECTION) {
       return CONTEXT_FIT_UNBOUND;
     }

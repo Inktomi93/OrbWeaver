@@ -26,7 +26,7 @@ export function createCreate(ctx: TagContext): TagService["createTag"] {
           id: ctx.newTagId(),
           ownerId,
           name,
-          source: input.source ?? "manual",
+          source: "manual",
           createdAt: ctx.now(),
         })
         .returning();
@@ -41,7 +41,7 @@ export function createCreate(ctx: TagContext): TagService["createTag"] {
         entityId: row.id,
         metadata: { name },
       });
-      ctx.emitUserEvent(ownerId, { type: "tagsChanged", tagId: row.id });
+      ctx.emitUserEvent(ownerId, { type: "tagsChanged" });
       return toTagView(row);
     } catch (err) {
       if (isConstraintViolation(err)?.kind === "unique") {

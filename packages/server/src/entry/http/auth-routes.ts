@@ -864,7 +864,7 @@ function registerSignupRoute(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, sign
     writeMintedSession(c, deps, session);
     await signup.seedUserConnections(outcome.userId);
     await signup.invites.announceJoined(outcome.chatId);
-    return c.json(signupResultSchema.parse({ ok: true, chatId: outcome.chatId }));
+    return c.json(signupResultSchema.parse({ chatId: outcome.chatId }));
   });
   registerSignupPreviewRoute(app, signup, addressLimiter, deps);
 }

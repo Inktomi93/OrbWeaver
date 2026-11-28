@@ -87,7 +87,7 @@ export function createPostNarratorMessage(input: ChatAssemblyContext, deps: Post
     // concurrent canon writer may have taken this seq, in which case the whole attempt — ids included — is
     // discarded and re-minted against the new head. Every id is minted INSIDE the attempt for that reason.
     const scope = await ctx.resolveRetainedChatAccountingScope(chatId, group.characterId);
-    const { view, messageId, variantId } = await commitCanonAppend(ctx.db, claim, (seq) => {
+    const { view, messageId } = await commitCanonAppend(ctx.db, claim, (seq) => {
       const now = ctx.now();
       const attemptMessageId = ctx.newMessageId();
       const params = {
@@ -128,15 +128,14 @@ export function createPostNarratorMessage(input: ChatAssemblyContext, deps: Post
       // The only caller is RPG checkpoint restore. Build AFTER ids exist, append LAST: a chat-side failure keeps
       // the RPG row absent, and an RPG-side failure rolls every preceding marker statement back.
       if (options !== undefined && "rpgRestoreStatement" in options) {
-        statements.push(statementForOwner(options.rpgRestoreStatement({ messageId: attemptMessageId, variantId: params.variantId })));
+        statements.push(statementForOwner(options.rpgRestoreStatement({ messageId: attemptMessageId })));
       }
-      return { statements, result: { view: buildCommittedMessageView(params), messageId: attemptMessageId, variantId: params.variantId } };
+      return { statements, result: { view: buildCommittedMessageView(params), messageId: attemptMessageId } };
     });
 
     await deps.emit({ type: "messageCommitted", chatId, messageId, view });
     // A new narrator message moved chat-list recency → fan `chatsChanged` (list-only) to present human members.
     await ctx.emitChatChanged(chatId);
-    return { messageId, variantId };
   };
   return postNarratorMessage;
 }

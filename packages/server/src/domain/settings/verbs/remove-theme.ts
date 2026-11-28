@@ -26,7 +26,7 @@ export function createRemoveTheme(ctx: SettingsContext): Pick<SettingsService, "
       },
       ctx.now(),
     );
-    ctx.emitUserEvent(ownerId, { type: "themesChanged", themeId: params.id });
+    ctx.emitUserEvent(ownerId, { type: "themesChanged" });
   }
   return { removeTheme };
 }

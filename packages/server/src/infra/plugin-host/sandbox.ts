@@ -375,11 +375,6 @@ export class Sandbox implements Disposable {
     return this.log.drain();
   }
 
-  /** True while the underlying context is alive (false after dispose). */
-  get alive(): boolean {
-    return this.ctx.alive;
-  }
-
   /** The tool registrations `main.js` collected at activation — the domain hands each to its registrar. */
   get collectedTools(): readonly PluginToolRegistration[] {
     return this.state.tools;

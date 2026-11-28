@@ -249,7 +249,7 @@ function createCompact(ctx: ChatContext, deps: CompactionDeps, runCompaction: En
     if (consent.kind === "withheld") {
       throw new ChatHostWithoutConsentError(chatId);
     }
-    const connection = await deps.resolveConnection({ funderUserId: consent.hostUserId, chatId, signal });
+    const connection = await deps.resolveConnection({ funderUserId: consent.hostUserId, signal });
     const result = await runCompaction({ chatId, connection, ownerId: principal.userId, signal, ...(instructions !== undefined ? { instructions } : {}) });
     await deps.emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     return result;

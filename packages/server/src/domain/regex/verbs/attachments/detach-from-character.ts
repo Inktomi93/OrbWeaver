@@ -24,7 +24,7 @@ export function createDetachFromCharacter(ctx: RegexContext): RegexService["deta
         { actorUserId: ownerId, action: "regex.detachFromCharacter", entityType: "regex_script", entityId: scriptId, metadata: { characterId } },
         at,
       );
-      ctx.emitUserEvent(ownerId, { type: "regexChanged", scriptId });
+      ctx.emitUserEvent(ownerId, { type: "regexChanged" });
       announce([scriptId]);
     }
   };

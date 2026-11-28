@@ -199,12 +199,8 @@ export interface PluginProviderLifecycle {
 export interface CrashPolicy {
   /** Record one guest-invocation crash: bump the counter + the detail; at the threshold auto-disable +
    *  deactivate + notify the installing OWNER (`recipientUserId` — the `plugin-disabled` NotificationEvent,
-   *  ids-only, deep-links the owner's plugin surface). Returns whether the plugin was disabled + the new count. */
-  readonly recordCrash: (args: {
-    readonly pluginId: PluginId;
-    readonly recipientUserId: UserId;
-    readonly error: string;
-  }) => Promise<{ readonly disabled: boolean; readonly count: number }>;
+   *  ids-only, deep-links the owner's plugin surface). */
+  readonly recordCrash: (args: { readonly pluginId: PluginId; readonly recipientUserId: UserId; readonly error: string }) => Promise<void>;
   /** A clean invocation resets the consecutive-crash counter. */
   readonly recordCleanRun: (pluginId: PluginId) => Promise<void>;
 }

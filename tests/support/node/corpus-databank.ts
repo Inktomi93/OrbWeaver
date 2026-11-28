@@ -21,7 +21,6 @@ interface CorpusDatabank {
   readonly memberGlobal: SeededCreatedDocument;
   readonly memberPrivate: SeededCreatedDocument;
   readonly renamed: Awaited<ReturnType<Caller["databank"]["rename"]>>;
-  readonly reindex: Awaited<ReturnType<Caller["databank"]["reindex"]>>;
   readonly admitted: Awaited<ReturnType<Caller["workloads"]["list"]>>;
   readonly jobs: Awaited<ReturnType<Caller["workloads"]["list"]>>;
   readonly views: CapturedDatabankViews;
@@ -79,8 +78,8 @@ export async function seedCorpusDatabank(root: ServerTestHarness): Promise<Corpu
   // The queued ingests settle on their lane before the reindex admits sweep work.
   await settleDocumentIntake(root, caller, [created.row.id, hidden.row.id]);
   await settleDocumentIntake(root, memberCaller, [memberGlobal.row.id, memberPrivate.row.id]);
-  const reindex = await caller.databank.reindex({ scope: { kind: "document", documentId: created.row.id } });
-  const admitted = (await caller.workloads.list()).filter((job) => job.id === reindex.workloadId);
+  await caller.databank.reindex({ scope: { kind: "document", documentId: created.row.id } });
+  const admitted = (await caller.workloads.list()).filter((job) => job.kind === "databank-reindex");
   if (admitted.length !== 1) {
     throw new Error("native databank reindex left no admitted workload identity");
   }
@@ -105,7 +104,6 @@ export async function seedCorpusDatabank(root: ServerTestHarness): Promise<Corpu
     memberGlobal,
     memberPrivate,
     renamed,
-    reindex,
     admitted,
     jobs,
     views,

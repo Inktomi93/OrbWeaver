@@ -714,12 +714,9 @@ export interface AssembleContext {
    *  of one binds that one name. Solo is always `single`. PRODUCED by the card shape
    *  (`assembly/speaker-card`), which dispatches on the round's `output` axis — a narrator round's authoring
    *  speaker is the SYNTHETIC group character and is deliberately NOT in `speakerRefs`, so this arm can never
-   *  be derived from the ref. `active` is the member whose card fills the character section (the primary);
-   *  the rest ride as `coSpeakers`. */
-  speaker?:
-    | { kind: "single"; character: AssembleCharacter }
-    | { kind: "multi-voice"; members: AssembleCharacter[]; active: AssembleCharacter }
-    | { kind: "roster"; members: AssembleCharacter[]; active: AssembleCharacter };
+   *  be derived from the ref. The member whose card fills the character section is `character`; the rest ride
+   *  as `coSpeakers`. */
+  speaker?: { kind: "single" } | { kind: "multi-voice"; members: AssembleCharacter[] } | { kind: "roster"; members: AssembleCharacter[] };
   /** Other present characters whose cards merge into THIS turn's character section — every non-primary member
    *  under a `roster` or NARRATOR layout, in roster order. Each block opens with the `chat.group.characterHeading`
    *  frame. */

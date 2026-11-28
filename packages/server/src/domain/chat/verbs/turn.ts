@@ -433,9 +433,9 @@ async function transcriptLines(ctx: ChatContext, rows: readonly MessageView[]): 
   }));
 }
 
-/** The ban-last speaker ref for the last assistant row: its characterId or its authorUserId; null when there
- *  is no prior assistant turn. */
-function lastSpeakerRef(row: { readonly characterId: CharacterId | null; readonly authorUserId: UserId | null } | undefined): SpeakerRef | null {
+/** The ban-last speaker ref for the last assistant row: its characterId; null when there is no prior assistant
+ *  turn or the row carries no character. */
+function lastSpeakerRef(row: { readonly characterId: CharacterId | null } | undefined): SpeakerRef | null {
   if (row === undefined) {
     return null;
   }
@@ -784,7 +784,6 @@ async function buildTurnContext(
   const foreign = await deps.resolveForeignInputs({
     chatId: args.chatId,
     runAsUserId: args.runAsUserId,
-    model: args.model,
     anchorPersonaId: args.anchorPersonaId,
     presentHumanUserIds: args.presentHumanUserIds,
     humanSeats: args.humanSeats,
@@ -1845,7 +1844,7 @@ async function commitUserTurn(
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const group = membership.chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
 
   // Built with the pending user text in the WI haystack before the user row commits; the engine reloads
@@ -2075,7 +2074,7 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
       deps,
       { chatId, turnId, kind: "force", speakerCharacterId: characterId, targetMessageId: null },
       async () => {
-        const resolved = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId });
+        const resolved = await deps.resolveConnection({ funderUserId: identity.funderUserId });
         return {
           connection: resolved,
           built: await buildTurnContext(ctx, deps, {
@@ -2240,7 +2239,7 @@ async function resolveTurnBase(
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const {
     assembleContext,
     memoryConfig,
@@ -3033,7 +3032,7 @@ async function runDeferredRound(
   const room = await loadRoom(ctx, row.chatId, chat.anchorPersonaId, row.runAsUserId); // hostless/gone → chat-gone drop; frozen host disabled or left → consent drop
   // The consent read proved the row's frozen host, so the triple funds that same id with its proof attached.
   const identity = { triggeredBy: row.triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, chatId: row.chatId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const group = chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
   const built = await buildTurnContext(ctx, deps, {
     chatId: row.chatId,
@@ -3347,7 +3346,6 @@ async function resolveRequestTurn(ctx: ChatContext, deps: TurnDeps, params: Requ
   const identity = { triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
   const connection = await deps.resolveConnection({
     funderUserId: identity.funderUserId,
-    chatId,
     ...(params.actor !== undefined ? { actor: params.actor } : {}),
   });
   return { chat, room, connection, identity };

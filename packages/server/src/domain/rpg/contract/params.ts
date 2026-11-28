@@ -246,10 +246,6 @@ export interface UpdateConfigParams {
         // The game half of the two-home macro rule (D345): the GAME's authored user macros — the whole set in ONE
         // write (whole-list replace, the `trackers` semantics); omit keeps the current set.
         readonly userMacros?: readonly UserMacroSpec[] | undefined;
-        // D132 — the per-GAME model-facing prose overrides (`slotId → {text, baseVersion}`);
-        // whole-record replace, omit keeps (the `userMacros` semantics). Threaded to the reminder as
-        // `LiteReminderInput.prose`.
-        readonly prose?: ProseOverrides | undefined;
       }
     | undefined;
   readonly gmPresetId?: PresetId | null | undefined;

@@ -15,7 +15,6 @@ import type {
   ConnectionView,
   CredentialOwned,
   EmbedSpaceChangePreview,
-  GetBoundConnectionOp,
   ModelListing,
   ProviderId,
   ResolveChatCapabilityOp,
@@ -136,8 +135,6 @@ export interface ConnectionService {
 
   // ── Model roles (`connection_bindings`)
   readonly listBindings: (params: ListBindingsParams) => Promise<readonly BindingView[]>;
-  /** One indexed binding read and one owner-scoped row read; no runtime resolution or secret projection. */
-  readonly getBoundConnection: GetBoundConnectionOp;
   readonly setBinding: (params: SetBindingParams) => Promise<ConnectionBinding>;
   readonly useForEverything: (params: UseForEverythingParams) => Promise<readonly ConnectionBinding[]>;
   /** Would this pending change move the caller to a new embedding generation, and how much would it rebuild?

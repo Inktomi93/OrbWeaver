@@ -126,7 +126,6 @@ const sendSchema = z
 const commitMessageSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   content: messageTextSchema,
-  personaId: typeIdSchema(ID_PREFIX.persona).nullish(),
   attachmentAssetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX).optional(),
   timeZone: reportedTimeZoneSchema,
 });
@@ -166,7 +165,6 @@ const restoreContinueSchema = z.strictObject({
 
 const impersonateStreamSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
-  personaId: typeIdSchema(ID_PREFIX.persona).nullish(),
   guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
   // A one-shot operation: the resolver refuses a supplied resume token before generation.
@@ -552,7 +550,6 @@ const getGroupConfigSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.cha
 const forceCharacterTurnSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   characterId: typeIdSchema(ID_PREFIX.character),
-  guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
 });
 
