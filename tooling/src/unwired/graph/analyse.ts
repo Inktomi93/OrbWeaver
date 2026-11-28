@@ -13,6 +13,8 @@
 // - A module outside production runs its top-level initializers when it loads, so the unit `export const x = unit()`
 //   calls in the testkit is the testkit's. A production module's unread effect reports as `unused-effect` with its
 //   callee dead, and a pin outside production keeps nothing.
+// - A testkit self-test is a consumer root, yet a unit only self-tests reach, with no test, tool or script outside the
+//   testkit reaching it, is `testkit-self-only` and names those self-tests: it exists to keep the testkit's tests alive.
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
 // - A doc link keeps nothing alive; a `{@link}` to a name declared outside the file's scope is legal and listed as
 //   information (.claude/rules/comments.md cite grammar), and one declared nowhere is stale.
@@ -31,6 +33,7 @@ import { STAMPED_VARIANT_AXES } from "@orb/ui/lib";
 import { TONES } from "@orb/ui/tokens";
 import { SyntaxKind } from "@typescript/native/ast";
 import { placementOf } from "../../eslint/index.ts";
+import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import { PLUGIN_CONTRACT, PUBLISHED_SDK, publishedAt } from "../plugin-surface.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
@@ -53,6 +56,7 @@ export const BUCKETS = [
   "operator-only",
   "consumer-only",
   "testkit-only",
+  "testkit-self-only",
   "tooling-only",
   "test-direct-only",
   "unused-effect",
@@ -284,6 +288,7 @@ class Analyser {
       "operator-only": result("operator-only"),
       "consumer-only": result("consumer-only"),
       "testkit-only": result("testkit-only"),
+      "testkit-self-only": result("testkit-self-only"),
       "tooling-only": result("tooling-only"),
       "test-direct-only": result("test-direct-only"),
       "unused-effect": result("unused-effect"),
@@ -411,16 +416,24 @@ class Analyser {
     const product = [...this.#modules(["product", "published"]), ...snap];
     const kept = [...product, ...this.#why.keys()];
     const outside = this.#graph.files.filter((file) => !productReader(file));
+    const selfTests = new Set(outside.filter(isTestkitSelfTest).map(moduleKey));
+    const selfTest = reach(selfTests, [...run, typ]);
     return {
       live: reach(product, run, rooted),
       liveKept: reach(kept, run, rooted),
       liveTyped: reach(kept, [...run, typ], rooted),
       productTyped: reach(product, [...run, typ], rooted),
       operator: reach(this.#modules(["operator"]), [...run, typ]),
-      consumer: reach(this.#modules(["consumer"]), [...run, typ]),
+      consumer: reach(
+        this.#modules(["consumer"]).filter((key) => !selfTests.has(key)),
+        [...run, typ],
+      ),
       any: reach(outside.map(moduleKey), [...run, typ]),
-      testkit: reach(outside.filter((file) => TESTKIT_HOMES.some((home) => file.startsWith(home))).map(moduleKey), [...run, typ]),
-      tooling: reach(outside.filter((file) => !(testSource(file) || TESTKIT_HOMES.some((home) => file.startsWith(home)))).map(moduleKey), [...run, typ]),
+      testkit: reach(outside.filter(inTestkit).map(moduleKey), [...run, typ]),
+      tooling: reach(outside.filter((file) => !(testSource(file) || inTestkit(file))).map(moduleKey), [...run, typ]),
+      selfTest,
+      besidesTestkit: reach(outside.filter((file) => !inTestkit(file)).map(moduleKey), [...run, typ]),
+      selfTestsOf: (key): readonly string[] => reachingStarts(key, { starts: selfTests, within: selfTest, maps: [...run, typ] }),
     };
   }
 
@@ -440,9 +453,20 @@ class Analyser {
       }
       const bucket = livenessBucket(key, { isType, effect: info.effect }, reached, this.#why.has(key));
       const label = `${info.file}:${info.name}${isType ? " (type)" : ""}`;
-      const note = bucket === "kept-by-ruling" ? (this.#why.get(key) ?? "reached from a ruled keep") : this.#docLinksTo(key);
-      this.#push(bucket, { label, key, note });
+      this.#push(bucket, { label, key, note: this.#livenessNote(key, bucket, reached) });
     }
+  }
+
+  // Why a unit sits in its bucket: a ruling's reason, the self-tests that alone reach it, and the docs that link it.
+  #livenessNote(key: DeclKey, bucket: Bucket, reached: Reached): string | null {
+    if (bucket === "kept-by-ruling") {
+      return this.#why.get(key) ?? "reached from a ruled keep";
+    }
+    const notes = [
+      ...(bucket === "testkit-self-only" ? [`reached only from testkit self-tests: ${reached.selfTestsOf(key).join(", ")}`] : []),
+      ...(this.#docLinksTo(key) ?? []),
+    ];
+    return notes.length === 0 ? null : notes.join("; ");
   }
 
   // A delete must fix every doc that points at what it removes.
@@ -633,11 +657,56 @@ function stampedValues(axes: readonly VariantAxis[]): ReadonlyMap<string, Readon
 const NO_CREDITS: ReadonlyMap<DeclKey, ReadCredit> = new Map<DeclKey, ReadCredit>();
 const ignoreCarry: CarrySink = () => undefined;
 
-type Reached = Readonly<Record<"liveKept" | "liveTyped" | "productTyped" | "operator" | "consumer" | "any" | "testkit" | "tooling", ReadonlySet<GraphKey>>>;
+type Reached = Readonly<
+  Record<
+    "liveKept" | "liveTyped" | "productTyped" | "operator" | "consumer" | "any" | "testkit" | "tooling" | "selfTest" | "besidesTestkit",
+    ReadonlySet<GraphKey>
+  >
+> & {
+  /** The testkit self-tests that reach a unit, by file. */
+  readonly selfTestsOf: (key: GraphKey) => readonly string[];
+};
 
 // The testkit's homes: its world subpaths and the component-test mount harness. A unit only they reach is a helper a
 // test reaches through the kit, apart from one a test file names itself.
 const TESTKIT_HOMES = ["tests/support/", "playwright/"] as const;
+
+const inTestkit = (file: string): boolean => TESTKIT_HOMES.some((home) => file.startsWith(home));
+
+// A test of the testkit itself: knip roots it as a consumer, but it exists to prove the testkit, not to use the product.
+const isTestkitSelfTest = (file: string): boolean => inTestkit(file) && looksLikeTestFilename(file);
+
+// Each node's predecessors along the maps, from a node in `within` only.
+function backEdges(maps: readonly ReadonlyEdges[], within: ReadonlySet<GraphKey>): ReadonlyMap<GraphKey, readonly GraphKey[]> {
+  const back = new Map<GraphKey, GraphKey[]>();
+  for (const map of maps) {
+    for (const [from, targets] of map) {
+      for (const target of within.has(from) ? targets : []) {
+        back.getOrInsert(target, []).push(from);
+      }
+    }
+  }
+  return back;
+}
+
+// The starts some path inside `within` reaches `key` from, by file, sorted: a walk back along the maps.
+function reachingStarts(
+  key: GraphKey,
+  { starts, within, maps }: { readonly starts: ReadonlySet<GraphKey>; readonly within: ReadonlySet<GraphKey>; readonly maps: readonly ReadonlyEdges[] },
+): readonly string[] {
+  const back = backEdges(maps, within);
+  const seen = new Set<GraphKey>([key]);
+  const queue: GraphKey[] = [key];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    for (const from of back.get(at) ?? []) {
+      if (!seen.has(from)) {
+        seen.add(from);
+        queue.push(from);
+      }
+    }
+  }
+  return [...seen].flatMap((node) => (starts.has(node) && !isDeclKey(node) ? [moduleFile(node)] : [])).sort();
+}
 
 // Where the product first wrote a member, what another world does to it, and where it is first read there.
 function memberNote(role: MemberRoles | undefined): string | null {
@@ -680,6 +749,10 @@ function livenessBucket(key: GraphKey, info: { readonly isType: boolean; readonl
 }
 
 function outsideBucket(key: GraphKey, reached: Reached): Bucket {
+  // a unit only the testkit's own tests reach, through the testkit alone, exists to keep those tests alive
+  if (reached.selfTest.has(key) && !reached.besidesTestkit.has(key)) {
+    return "testkit-self-only";
+  }
   if (reached.testkit.has(key)) {
     return "testkit-only";
   }

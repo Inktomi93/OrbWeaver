@@ -169,6 +169,48 @@ test("a unit a testkit top-level initializer calls is testkit-only; a product ef
   });
 });
 
+// The testkit's own tests are consumer roots, yet a unit only they reach exists to keep those tests alive: it reports
+// apart, naming the self-test. A unit a product test also reaches through the same helper is testkit-only, and one a
+// testkit kernel entry runs stays consumer-only.
+const SELF_TEST = "tests/support/iso/helper.int.test.ts";
+const SELF_KNIP = plantedKnip({
+  workspaces: {
+    "packages/a": { entry: ["src/main.ts!"], project: ["src/**/*.ts!"] },
+    "tests/support": { entry: ["iso/kernel.ts", "iso/**/*.int.test.ts"], ignore: ["**"] },
+    ".": { project: ["tests/**/*.ts", "tooling/**/*.ts"] },
+  },
+});
+
+test("a unit only a testkit self-test reaches reports testkit-self-only, naming the self-test", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
+    "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
+    "knip.ts": SELF_KNIP,
+    [MAIN]: 'import { used } from "./units.ts";\nused();',
+    [UNITS]: [
+      "export const used = (): number => 1;",
+      "export const selfOnly = (): number => 2;",
+      "export const sharedOnly = (): number => 3;",
+      "export const kernelOnly = (): number => 4;",
+    ].join("\n"),
+    "tests/support/iso/helper.ts": 'import { selfOnly } from "../../../packages/a/src/units.ts";\nexport const helper = (): number => selfOnly();',
+    [SELF_TEST]: 'import { helper } from "./helper.ts";\nhelper();',
+    "tests/support/iso/shared.ts": 'import { sharedOnly } from "../../../packages/a/src/units.ts";\nexport const shared = (): number => sharedOnly();',
+    "tests/support/iso/shared.int.test.ts": 'import { shared } from "./shared.ts";\nshared();',
+    "tests/a/shared.test.ts": 'import { shared } from "../support/iso/shared.ts";\nshared();',
+    "tests/support/iso/kernel.ts": 'import { kernelOnly } from "../../../packages/a/src/units.ts";\nkernelOnly();',
+  });
+  expect({
+    self: scan.analysis["testkit-self-only"].map(({ label, note }) => [label, note]),
+    kit: labels(scan, "testkit-only"),
+    consumer: labels(scan, "consumer-only"),
+  }).toEqual({
+    self: [[`${UNITS}:selfOnly`, `reached only from testkit self-tests: ${SELF_TEST}`]],
+    kit: [`${UNITS}:sharedOnly`],
+    consumer: [`${UNITS}:kernelOnly`],
+  });
+});
+
 // A leading underscore pins a top-level binding unread on purpose (noUnusedLocals' convention), so what it reaches is
 // kept. Only a product file's pin is a ruling: a pin in a test keeps nothing.
 test("a product pin keeps what it reaches; a test's pin keeps nothing", { timeout: 120_000 }, async ({ plantedTree }) => {
