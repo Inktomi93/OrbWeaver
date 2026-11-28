@@ -239,6 +239,7 @@ export function createGeneratePicture(ctx: ImageryContext, deps: { readonly reso
         prompt,
         negativePrompt,
         edited: reference.edit !== undefined,
+        automationDepth: p.automationDepth ?? 0,
       },
     );
     return await curate(ctx, runAs, target, {

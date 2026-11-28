@@ -1556,7 +1556,7 @@ async function absorbInlineReplyImages(
   for (const image of result.replyImages) {
     // The HOST owns the bytes (§6.7): `GET /api/blob/:hash` is owner-gated (D21), so a picture stored under a
     // member funder would render for that member alone in a shared room.
-    const stored = await ctx.storeInlineReplyImage(prep.runAsUserId, image, prep.signal);
+    const stored = await ctx.storeInlineReplyImage(prep.runAsUserId, image, prep.signal, turnCascadeDepth(prep));
     if (stored === null) {
       refused += 1;
       continue;

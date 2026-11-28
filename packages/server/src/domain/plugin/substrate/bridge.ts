@@ -380,6 +380,9 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       // belt on it (see the file-header note above this block), so it is the already-derived closure var,
       // never `requirePluginId` (which would newly refuse the — currently unreachable — transient-snippet
       // path this capability's fixed grant profile already excludes).
+      // `ingest` and `ingestAsset` write the card through the import funnel, whose `character.updated` stamps depth 0:
+      // the plugin-host RPC carries no verified cascade depth for these chat-less ops, so a rule whose plugin tool
+      // ingests a card is not bounded by the cap here (item 4147).
       ingest: (card) => ops.character.ingest({ installerUserId, card, pluginId }),
       // The remote-image "summon with art" arm. Closed over the INSTALLER only (a guest names no owner);
       // the compose op reads the PNG from the installer's OWN CAS (owner-gated, leak-free on foreign/absent) and

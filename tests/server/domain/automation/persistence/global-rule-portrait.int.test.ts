@@ -20,7 +20,7 @@ portraitTest("a global rule fires on its character import with no room open and 
     predicateCel: "has(event.character) && event.character.contentChanged",
     actions: [{ type: "generate_image", mode: "character_multimodal", n: 1, useAvatarReference: false, reuse: "prefer", quiet: true }],
   });
-  await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: true });
+  await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: true, automationDepth: 0 });
   const generations = await root.db.select().from(imageryGenerations).innerJoin(assets, eq(imageryGenerations.assetId, assets.id));
   expect(generations).toHaveLength(1);
   expect(generations[0]).toMatchObject({
