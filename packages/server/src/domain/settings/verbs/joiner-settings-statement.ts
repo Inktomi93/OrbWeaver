@@ -12,5 +12,5 @@ export function createJoinerSettingsStatement(
   ctx: DbAssemblyInput<Pick<SettingsContext, "db">>,
 ): (params: JoinerSettingsStatementParams) => AwaitableStatementToken<{ userId: UserId }[]> {
   const db = databaseForOwner(ctx.db);
-  return ({ ownerId, personaId, at }) => awaitableStatementToken(insertJoinerSettingsStatement(db, { ownerId, personaId, at }));
+  return ({ ownerId, personaId }) => awaitableStatementToken(insertJoinerSettingsStatement(db, { ownerId, personaId }));
 }

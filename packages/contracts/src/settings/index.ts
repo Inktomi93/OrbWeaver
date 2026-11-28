@@ -695,7 +695,6 @@ export type UserSettings = z.infer<typeof userSettingsSchema>;
 export interface JoinerSettingsStatementParams {
   readonly ownerId: UserId;
   readonly personaId: PersonaId;
-  readonly at: number;
 }
 
 /** Read one user's stored settings, defaults filled. */
@@ -1123,6 +1122,7 @@ export const themeViewSchema = z.strictObject({
   css: z.string().nullable(),
   isSeed: z.boolean(),
   isDefault: z.boolean(),
+  updatedAt: z.number(),
 }) satisfies z.ZodType<Theme>;
 
 export type { ImportedAppearance, ImportedAppearanceOutcome, ImportedThemeLanding, SettingsImportOutcome } from "./import-results.ts";

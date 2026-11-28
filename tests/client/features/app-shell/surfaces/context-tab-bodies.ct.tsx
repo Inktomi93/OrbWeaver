@@ -5,7 +5,7 @@
 // on the inline axis in none, and holds no box past its inline edge, so no body nests a second scroller or pushes a row out of the pane.
 
 import { contextToggleLabel, TRAIL_OVERFLOW_LABEL } from "@orb/client/lib";
-import { MS_PER_HOUR } from "@orb/kit/time";
+import { createTimeLib, MS_PER_DAY, UTC_TIME_ZONE } from "@orb/kit/time";
 import { seedShellState, setPlatformTextSize, sidewaysReach } from "@orb/testkit/browser/spec";
 import { ROOM_PROCEDURES, SECTION_PROCEDURES } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -242,6 +242,9 @@ test("the character Overview tab keeps the CONTEXT column's inset while its read
   expect({ pending, failed }).toEqual({ pending: settled, failed: settled });
 });
 
+// The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
+const VIEWER_TIME = createTimeLib({ timeZone: UTC_TIME_ZONE });
+
 for (const edited of [false, true]) {
   test(`the character Overview tab says when the card was added, and ${edited ? "also" : "never"} says when it was edited for a card ${edited ? "" : "not "}edited after it was added`, async ({
     corpus,
@@ -255,7 +258,8 @@ for (const edited of [false, true]) {
       throw new Error("The corpus has no character");
     }
     if (edited) {
-      root.clock.advance(MS_PER_HOUR);
+      // Far enough on that the edit lands on another calendar day, so the two stamps differ and a swapped column shows.
+      root.clock.advance(MS_PER_DAY * 30);
       await caller.character.update({ characterId: character.id, input: { description: "An edited card." } });
     }
     await routeShell(page, corpus, caller, SERVED);
@@ -263,7 +267,14 @@ for (const edited of [false, true]) {
     await mount<typeof AppShellCharacterStory>(`${SHELL_STORIES}/AppShellCharacterStory`, { characterId: character.id });
     const context = page.locator(CONTEXT);
     await context.getByRole("tab", { name: CHARACTER_OVERVIEW_TAB_LABEL, exact: true }).click();
-    await expect(context.getByRole("group", { name: CHARACTER_ADDED_LABEL, exact: true })).toBeVisible();
-    await expect(context.getByRole("group", { name: CHARACTER_EDITED_LABEL, exact: true })).toHaveCount(edited ? 1 : 0);
+    const card = await caller.character.get({ characterId: character.id });
+    expect(card.updatedAt > card.createdAt).toBe(edited);
+    const added = context.getByRole("group", { name: CHARACTER_ADDED_LABEL, exact: true });
+    await expect(added).toContainText(VIEWER_TIME.formatRelative(card.createdAt));
+    const editedRow = context.getByRole("group", { name: CHARACTER_EDITED_LABEL, exact: true });
+    await expect(editedRow).toHaveCount(edited ? 1 : 0);
+    // The Edited row carries the edit's own time and never the added time: a row that read the wrong column would show the other.
+    await expect(editedRow.filter({ hasText: VIEWER_TIME.formatRelative(card.updatedAt) })).toHaveCount(edited ? 1 : 0);
+    await expect(editedRow.filter({ hasText: VIEWER_TIME.formatRelative(card.createdAt) })).toHaveCount(0);
   });
 }

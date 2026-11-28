@@ -20,7 +20,7 @@ export function createAdoptImportedDefaultPersona(input: SettingsAssemblyContext
         return false;
       }
       const at = ctx.now();
-      await writeUserConfig(ctx.db, ownerId, { ...current, seeds: { ...current.seeds, defaultPersonaId: personaId } }, at);
+      await writeUserConfig(ctx.db, ownerId, { ...current, seeds: { ...current.seeds, defaultPersonaId: personaId } });
       await ctx.audit({ actorUserId: ownerId, action: DEFAULT_PERSONA_IMPORT, entityType: SETTINGS_ENTITY, entityId: ownerId, metadata: { personaId } }, at);
       ctx.emitUserEvent(ownerId, { type: "settingsChanged" });
       return true;

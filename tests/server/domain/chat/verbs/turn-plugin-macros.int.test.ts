@@ -79,7 +79,7 @@ test("two plugins resolve to their own values in the turn, and the stored slice 
   expect(slice?.registered).toEqual(
     expect.arrayContaining([
       { name: omen, source: { kind: "plugin", id: oracle } },
-      { name: legacyOmen, source: { kind: "plugin", id: oracle } },
+      { name: legacyOmen, source: { kind: "plugin", id: oracle }, aliasOf: omen },
       { name: tally, source: { kind: "plugin", id: ledger } },
     ]),
   );

@@ -9,7 +9,7 @@ import type { ConnectionRefusalTarget } from "#lib";
 import { ADD_CONNECTION_PATH, ALLOW_BACKGROUND_SETTING } from "#lib";
 import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE } from "./credentials-names.ts";
 import { clauseOf, MODEL_REQUIRED_MESSAGE } from "./model-picker-model.ts";
-import { parseHeaders } from "./pasted-fields.ts";
+import { headerLinesRefusal, parseHeaders, unreadableHeaderLines } from "./pasted-fields.ts";
 
 /** A selected credential disappeared or was revoked while authoring. */
 export const SAVED_KEY_UNAVAILABLE = "This saved key is no longer available. Choose another key or paste a new one.";
@@ -177,6 +177,11 @@ export function validateAddConnection(value: AddConnectionFormValues): { fields:
   }
   if (value.auth === "endpoint" && value.baseUrl.trim() === "") {
     fields["baseUrl"] = "Your server's base URL is required.";
+  }
+  // Headers ride endpoint rows only; a line the request cannot carry is refused here, never saved without its header.
+  const unreadable = value.auth === "endpoint" ? unreadableHeaderLines(value.headers) : [];
+  if (unreadable.length > 0) {
+    fields["headers"] = headerLinesRefusal(unreadable);
   }
   if (value.model.trim() === "") {
     fields["model"] = MODEL_REQUIRED_MESSAGE;

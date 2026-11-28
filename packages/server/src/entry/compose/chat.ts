@@ -571,7 +571,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     // The D50 PromptTransform apply op — the registry's `apply`. Zero registrants ⇒ byte-identical.
     promptTransforms: promptTransformRegistry.apply,
     // The per-user global plane (D46) is automation's table: the turn's read cache, and the upserts the reply batch places.
-    ...createTurnGlobalVariableOps({ db, now }),
+    ...createTurnGlobalVariableOps({ db }),
     // The per-turn plugin-macro resolve (U6). Null ⇒ no plugin host wired (byte-identical no-op).
     pluginMacros: input.pluginMacros ?? null,
     listPluginMacros: input.listPluginMacros ?? null,

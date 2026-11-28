@@ -4,7 +4,7 @@
 // ids (the cache dedupes across panes); the Runs tab's actions drive CONTENT's walker through the state
 // commons (`refinery-view-store` — the feature's Content↔Context channel).
 
-import type { RefinerySchemaStage, RefineryStageConfig } from "@orb/contracts/refinery";
+import type { RefinerySchemaStage, RefineryStageConfig, RefineryStageConfigPatch } from "@orb/contracts/refinery";
 import type { RefinerySchemaId } from "@orb/kit/ids";
 // The masthead chips' OWN label derivation (`lib/render-plan.ts`) — see `scopeLineOf`: the two readouts of
 // one selection share this or they drift back into two vocabularies.
@@ -78,12 +78,13 @@ function editingRowOf(config: RefineryStageConfig["score"] | RefineryStageConfig
   return row === undefined ? null : { id: row.id, name: row.name, description: row.description, schema: row.schema, version: row.version };
 }
 
-/** Point a stage's config at a newly-saved custom schema. Literal-key branch (not a computed `[stage]`),
+/** Point a stage's config at a newly-saved custom schema. The delta names only that stage (the verb merges it), so a pick made
+ *  in the same round trip is not undone from this view's stale copy. Literal-key branch (not a computed `[stage]`),
  *  the shell-store `patchPanels` precedent — a computed key widens to a string index that won't assign to
  *  the discriminated stage-config record. */
-function stageCustomPatch(stageConfig: RefineryStageConfig, stage: RefinerySchemaStage, schemaId: RefinerySchemaId): RefineryStageConfig {
+function stageCustomPatch(stage: RefinerySchemaStage, schemaId: RefinerySchemaId): RefineryStageConfigPatch {
   const custom = { kind: "custom", schemaId } as const;
-  return stage === "score" ? { ...stageConfig, score: custom } : { ...stageConfig, analyze: custom };
+  return stage === "score" ? { score: custom } : { analyze: custom };
 }
 
 function scoreModeLineOf(view: SessionView): string {
@@ -161,12 +162,8 @@ export function SetupTabBody({ state }: { state: RefineryContextState }): ReactE
         scoreModeLine={scoreModeLineOf(view)}
         rewriteMode={view.stageConfig.rewrite.mode}
         analyzeMode={view.stageConfig.analyze.kind === "fixed" ? view.stageConfig.analyze.mode : null}
-        onPickRewriteMode={(mode): void =>
-          updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: { ...view.stageConfig, rewrite: { kind: "fixed", mode } } } })
-        }
-        onPickAnalyzeMode={(mode): void =>
-          updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: { ...view.stageConfig, analyze: { kind: "fixed", mode } } } })
-        }
+        onPickRewriteMode={(mode): void => updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: { rewrite: { kind: "fixed", mode } } } })}
+        onPickAnalyzeMode={(mode): void => updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: { analyze: { kind: "fixed", mode } } } })}
       />
       {originalOpen ? <OriginalCardDialog card={view.originalCard} onOpenChange={setOriginalOpen} /> : null}
       {/* THE SECOND SCOPE EDITOR LEFT WITH ITS ROW (#158 item 1). This body used to mount its OWN
@@ -183,7 +180,7 @@ export function SetupTabBody({ state }: { state: RefineryContextState }): ReactE
             }
           }}
           onSaved={(schemaId): void => {
-            updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: stageCustomPatch(view.stageConfig, schemaEditor.stage, schemaId) } });
+            updateSession.mutate({ sessionId: state.sessionId, patch: { stageConfig: stageCustomPatch(schemaEditor.stage, schemaId) } });
           }}
           open={true}
           stage={schemaEditor.stage}

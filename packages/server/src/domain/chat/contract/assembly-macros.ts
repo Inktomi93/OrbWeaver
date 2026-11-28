@@ -4,7 +4,7 @@
 // `assembly/user-macros.ts` (the `contract/macro-ids.ts` precedent — the same §7.4 move).
 
 import type { AssembleContext, MacroSlice, MacroSliceRejection, UserMacroDraws } from "@orb/contracts/chat";
-import type { PluginMacroNames } from "@orb/contracts/plugin";
+import type { PluginMacroAlias, PluginMacroNames } from "@orb/contracts/plugin";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import type { CelEvalErrorCode } from "@orb/kit/cel";
 import type { ChatId, ModelId } from "@orb/kit/ids";
@@ -78,6 +78,9 @@ export interface FreezeVolatileMacrosArgs {
 export interface UserMacroDefGroup<K extends MacroSourceKind> {
   readonly source: MacroSourceOf<K>;
   readonly defs: readonly UserMacroDef[];
+  /** The defs that are second names for another def of the group (a plugin macro's legacy spelling), so the trace
+   *  attributes them to it. Absent on a group whose defs are all macros of their own. */
+  readonly aliases?: readonly PluginMacroAlias[] | undefined;
 }
 
 /** The inputs to `buildTurnUserMacros` — the per-turn user-macro registry build (WAVE MU delivery). The two

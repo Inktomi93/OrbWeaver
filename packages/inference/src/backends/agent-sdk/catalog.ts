@@ -4,11 +4,11 @@
 // `finally` under its OWN short deadline. Normalizes the SDK's `ModelInfo[]` into the SDK-free `AgentSdkModel[]`.
 // Also the `verifyAuth` diagnostic — ONE trivial prompt through the SAME firewall a real turn uses.
 
-import type { ModelInfo, Query } from "@anthropic-ai/claude-agent-sdk";
+import type { AccountInfo, ApiKeySource, ModelInfo, Query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel } from "@orb/contracts/inference";
 import { agentSdkModelSchema } from "@orb/contracts/inference";
 import type { VerifyAuthAccount, VerifyAuthResult } from "@orb/contracts/providers";
-import { verifyAuthAccountSchema } from "@orb/contracts/providers";
+import { FIRST_PARTY_API_PROVIDER, SUBSCRIPTION_KEY_SOURCES, verifyAuthAccountSchema } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import type { AgentSdkQueryLease, DiagnosticRequestCommon, ProviderScrubSet, SpawnIdentity } from "#contract";
 import { ProviderError } from "#contract";
@@ -23,6 +23,12 @@ const DISCOVERY_TIMEOUT_MS = 15_000;
 const INTERRUPT_TIMEOUT_MS = 2000;
 const VERIFY_PROMPT = "Reply with exactly the two characters: ok";
 const ACCOUNT_INFO_PROBE_TIMEOUT_MS = 2000;
+
+// The client reads a sign-in as healthy by these two contract values, over strings it cannot type against the SDK. Typing them
+// here, where the SDK's unions are visible, makes an SDK rename fail the typecheck instead of marking every healthy sign-in
+// "not through the subscription".
+const SUBSCRIPTION_API_PROVIDER: AccountInfo["apiProvider"] = FIRST_PARTY_API_PROVIDER;
+const SUBSCRIPTION_API_KEY_SOURCES: readonly ApiKeySource[] = SUBSCRIPTION_KEY_SOURCES;
 
 // An empty async generator IS the held-open no-turn prompt.
 async function* heldOpenPrompt(): AsyncGenerator<never> {
@@ -168,6 +174,13 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
     account = await probeAccountInfo(stream, deps);
   } catch (error) {
     throw queryError(error, scrub, lease.safeErrorMessage, "verification");
+  }
+  // The canary the client's verdict reads: a probe that reached another backend, or used an API key, is not the subscription login.
+  const throughSubscription =
+    SUBSCRIPTION_API_KEY_SOURCES.some((source) => source === apiKeySource) &&
+    (account?.apiProvider === undefined || account.apiProvider === SUBSCRIPTION_API_PROVIDER);
+  if (!throughSubscription) {
+    deps.log.warn({ apiKeySource, apiProvider: account?.apiProvider }, "agent-sdk: the verify turn did not run through a subscription login");
   }
   return { ok, apiKeySource, reply: reply.trim(), costUsd, ...(account !== undefined ? { account } : {}) };
 }

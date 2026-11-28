@@ -34,7 +34,7 @@ export async function ensureSeedThemes(handle: BootDatabaseHandle, now: () => nu
   await upsertSeedThemes(db, at);
   // ORDER IS LOAD-BEARING: heal the pointers BEFORE dropping the rows they point at, so a crash between
   // the two leaves a dangling-but-degrading selection rather than a healed pointer with the row still live.
-  const healed = await clearSelectedThemeIds(db, RETIRED_SEED_THEME_IDS, at);
+  const healed = await clearSelectedThemeIds(db, RETIRED_SEED_THEME_IDS);
   const retired = await deleteSeedThemes(db);
   getLog(logger).info({ themeIds: SEED_THEMES.map((t) => t.id), retired, healed }, "settings: converged theme palettes to the shipped set");
 }

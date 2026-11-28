@@ -26,7 +26,7 @@
 //       law 7 requires the house primitive at exactly that write boundary.
 
 import { DEADLINE_ABORT_REASON } from "@orb/contracts/chat";
-import type { InvocationChat, PluginMacroDefs, PluginMacroNames, PluginMacroRegistration } from "@orb/contracts/plugin";
+import type { InvocationChat, PluginMacroAlias, PluginMacroDefs, PluginMacroNames, PluginMacroRegistration } from "@orb/contracts/plugin";
 import { PLUGIN_TOOL_NAME_PREFIX, pluginToolWireName } from "@orb/contracts/plugin";
 import { errorMessage } from "@orb/kit/error-message";
 import { DomainConflictError } from "@orb/kit/errors";
@@ -193,17 +193,25 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
     });
     try {
       const values = await Promise.all(macros.map((macro) => resolveOne(macro, chat, deadline, logger)));
-      const defsByPlugin = new Map<PluginId, UserMacroDef[]>();
-      const add = (pluginId: PluginId, def: UserMacroDef): void => {
-        defsByPlugin.set(pluginId, [...(defsByPlugin.get(pluginId) ?? []), def]);
+      const groups = new Map<PluginId, { defs: UserMacroDef[]; aliases: PluginMacroAlias[] }>();
+      const groupOf = (pluginId: PluginId): { defs: UserMacroDef[]; aliases: PluginMacroAlias[] } => {
+        const existing = groups.get(pluginId);
+        if (existing !== undefined) {
+          return existing;
+        }
+        const created = { defs: [], aliases: [] };
+        groups.set(pluginId, created);
+        return created;
       };
       for (const [index, macro] of macros.entries()) {
-        add(macro.pluginId, toDef(macro.name, macro, values[index] ?? null));
+        groupOf(macro.pluginId).defs.push(toDef(macro.name, macro, values[index] ?? null));
       }
       for (const alias of legacyAliases(macros)) {
-        add(alias.macro.pluginId, toDef(alias.name, alias.macro, values[macros.indexOf(alias.macro)] ?? null));
+        const group = groupOf(alias.macro.pluginId);
+        group.defs.push(toDef(alias.name, alias.macro, values[macros.indexOf(alias.macro)] ?? null));
+        group.aliases.push({ name: alias.name, of: alias.macro.name });
       }
-      return [...defsByPlugin].map(([pluginId, defs]) => ({ pluginId, defs }));
+      return [...groups].map(([pluginId, { defs, aliases }]) => ({ pluginId, defs, aliases }));
     } finally {
       cancelTimer?.();
     }
@@ -211,17 +219,23 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
 
   const listNames = (authorUserId: UserId): readonly PluginMacroNames[] => {
     const macros = [...(byInstaller.get(authorUserId)?.values() ?? [])].flat();
-    const namesByPlugin = new Map<PluginId, string[]>();
-    const add = (pluginId: PluginId, name: string): void => {
-      namesByPlugin.set(pluginId, [...(namesByPlugin.get(pluginId) ?? []), name]);
+    const byPlugin = new Map<PluginId, { names: string[]; aliases: PluginMacroAlias[] }>();
+    const groupOf = (pluginId: PluginId): { names: string[]; aliases: PluginMacroAlias[] } => {
+      const existing = byPlugin.get(pluginId);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const created = { names: [], aliases: [] };
+      byPlugin.set(pluginId, created);
+      return created;
     };
     for (const macro of macros) {
-      add(macro.pluginId, macro.name);
+      groupOf(macro.pluginId).names.push(macro.name);
     }
     for (const alias of legacyAliases(macros)) {
-      add(alias.macro.pluginId, alias.name);
+      groupOf(alias.macro.pluginId).aliases.push({ name: alias.name, of: alias.macro.name });
     }
-    return [...namesByPlugin].map(([pluginId, names]) => ({ pluginId, names }));
+    return [...byPlugin].map(([pluginId, { names, aliases }]) => ({ pluginId, names, aliases }));
   };
 
   return { register, resolveForTurn, listNames };

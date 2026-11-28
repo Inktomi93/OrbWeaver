@@ -27,7 +27,7 @@ export function createSeedBackgroundRewriter(input: DbAssemblyInput<SeedBackgrou
   const deps: SeedBackgroundRewriteDeps = { ...input, db: databaseForOwner(input.db) };
   return async (userId, resolve): Promise<number> => {
     const at = deps.now();
-    const picks = await migrateSeededBackgroundPicks(deps.db, userId, resolve, at);
+    const picks = await migrateSeededBackgroundPicks(deps.db, userId, resolve);
     const cards = await deps.migrateCards(userId, resolve, at);
     const rooms = await deps.migrateRooms(userId, resolve, at);
     return picks + cards + rooms;

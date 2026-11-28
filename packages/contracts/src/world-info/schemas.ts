@@ -181,6 +181,8 @@ export interface EntryView {
   /** When true, this entry bypasses the per-turn WI token budget (must-have lore). */
   ignoreBudget: boolean;
   metadata: ParsedEntryMetadata | null;
+  /** When the entry was made. */
+  createdAt: number;
   /** The last time the entry was edited. */
   updatedAt: number;
 }
@@ -234,6 +236,7 @@ export const entryViewSchema = z.strictObject({
   priority: z.number(),
   ignoreBudget: z.boolean(),
   metadata: entryMetadataSchema.nullable(),
+  createdAt: z.number(),
   updatedAt: z.number(),
 }) satisfies z.ZodType<EntryView>;
 export const bookAttachmentViewSchema = bookViewSchema.extend({ role: worldBookRoleSchema.nullable() }) satisfies z.ZodType<BookAttachmentView>;

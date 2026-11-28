@@ -2408,6 +2408,7 @@
           "priority": 2,
           "ignoreBudget": false,
           "metadata": null,
+          "createdAt": 1750003797001,
           "updatedAt": 1750003797001
         },
         {
@@ -2421,6 +2422,7 @@
           "priority": 1,
           "ignoreBudget": false,
           "metadata": null,
+          "createdAt": 1750003797001,
           "updatedAt": 1750003797001
         }
       ],
@@ -7066,7 +7068,8 @@
           },
           "css": null,
           "isSeed": true,
-          "isDefault": true
+          "isDefault": true,
+          "updatedAt": 1750000000000
         },
         {
           "id": "theme_00000000000000000000000003",
@@ -7086,7 +7089,8 @@
           },
           "css": null,
           "isSeed": true,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750000000000
         },
         {
           "id": "theme_00000000000000000000000002",
@@ -7106,7 +7110,8 @@
           },
           "css": null,
           "isSeed": true,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750000000000
         }
       ],
       "appSettings": {
@@ -10016,7 +10021,8 @@
           },
           "css": null,
           "isSeed": true,
-          "isDefault": true
+          "isDefault": true,
+          "updatedAt": 1750000000000
         },
         {
           "id": "theme_00000000000000000000000003",
@@ -10036,7 +10042,8 @@
           },
           "css": null,
           "isSeed": true,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750000000000
         },
         {
           "id": "theme_00000000000000000000000002",
@@ -10056,7 +10063,8 @@
           },
           "css": null,
           "isSeed": true,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750000000000
         },
         {
           "id": "theme_000000000000000000000007er",
@@ -10064,7 +10072,8 @@
           "override": { "bodyColor": "oklch(0.9249 0.0000 0.00)", "background": "oklch(0.2076 0.0135 258.37)" },
           "css": null,
           "isSeed": false,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750003801001
         },
         {
           "id": "theme_000000000000000000000007e0",
@@ -10072,7 +10081,8 @@
           "override": { "accent": "#bbccdd" },
           "css": null,
           "isSeed": false,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750003801001
         },
         {
           "id": "theme_000000000000000000000007dy",
@@ -10080,7 +10090,8 @@
           "override": { "accent": "#aabbcc", "background": "#202830" },
           "css": ".corpus-witness { color: #aabbcc; }",
           "isSeed": false,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750003801001
         },
         {
           "id": "theme_000000000000000000000007ek",
@@ -10088,7 +10099,8 @@
           "override": { "accent": "#112233" },
           "css": null,
           "isSeed": false,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750003801001
         },
         {
           "id": "theme_000000000000000000000007e6",
@@ -10108,7 +10120,8 @@
           },
           "css": null,
           "isSeed": false,
-          "isDefault": false
+          "isDefault": false,
+          "updatedAt": 1750003801001
         }
       ]
     ],

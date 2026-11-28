@@ -4,9 +4,9 @@
 // (`contextBoundaryMessageId`) remain PROVENANCE, not the line's source. Two pins, in one flow:
 //
 //   P1 — a STALE canon stamp must NOT resurrect a divider (the #6 bug class, present-tense edition):
-//        a turn driven with a tiny per-send `intent.maxContextTokens` stamps a real mid-transcript
-//        boundary onto canon, but the NEXT send carries no such override — the preview (current preset,
-//        full window) says "everything fits", so the API boundary is null and NO divider renders.
+//        a turn run under a throwaway preset with a tiny `maxContextTokens` stamps a real mid-transcript
+//        boundary onto canon, but once that preset is restored the preview (current preset, full window)
+//        says "everything fits", so the API boundary is null and NO divider renders.
 //   P2 — moving the PRESET knob moves the line WITHOUT any model turn (the whole point of previewContextFit):
 //        a throwaway preset with params.maxContextTokens=200 becomes the user's default → the preview
 //        recomputes (settingsChanged/presetsChanged invalidation) → the API reports a mid-transcript

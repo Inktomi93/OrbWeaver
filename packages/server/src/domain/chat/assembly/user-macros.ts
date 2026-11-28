@@ -57,9 +57,14 @@ function registerGroup<K extends MacroSourceKind>(
   const opts = { source: group.source, inputBindings };
   const { accepted, rejected } = registerUserMacros(registries.render, group.defs, opts);
   registerUserMacros(registries.freeze, group.defs, opts);
+  const aliasOf = new Map((group.aliases ?? []).map((alias) => [alias.name, alias.of]));
+  const entry = (name: string): MacroSliceEntry => {
+    const of = aliasOf.get(name);
+    return of === undefined ? { name, source: group.source } : { name, source: group.source, aliasOf: of };
+  };
   return {
-    registered: accepted.map((def) => ({ name: def.name, source: group.source })),
-    refused: rejected.map((refusal) => ({ ...refusal, source: group.source })),
+    registered: accepted.map((def) => entry(def.name)),
+    refused: rejected.map((refusal) => ({ ...entry(refusal.name), ...refusal, source: group.source })),
   };
 }
 
@@ -135,16 +140,17 @@ function listDeferred(registry: MacroRegistry, groups: readonly PluginMacroNames
   const claimed = new Set(registry.names());
   const registered: MacroSliceEntry[] = [];
   const refused: MacroSliceRejection[] = [];
-  for (const { pluginId, names } of groups) {
+  for (const { pluginId, names, aliases } of groups) {
     const source = { kind: "plugin", id: pluginId } as const;
-    for (const name of names) {
+    const listed = [...names.map((name) => ({ name })), ...aliases.map((alias) => ({ name: alias.name, aliasOf: alias.of }))];
+    for (const { name, ...alias } of listed) {
       const key = name.toLowerCase();
       if (claimed.has(key)) {
-        refused.push({ name, reason: USER_MACRO_NAME_COLLISION_REASON, source });
+        refused.push({ name, reason: USER_MACRO_NAME_COLLISION_REASON, source, ...alias });
         continue;
       }
       claimed.add(key);
-      registered.push({ name, source, deferred: true });
+      registered.push({ name, source, deferred: true, ...alias });
     }
   }
   return { registered, refused };

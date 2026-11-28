@@ -115,7 +115,7 @@ test("a preview names a plugin's macros, hyphen alias included, without a value 
   expect(shown.trace.macros?.registered).toEqual(
     expect.arrayContaining([
       { name: live, source: { kind: "plugin", id: deck }, deferred: true },
-      { name: legacy, source: { kind: "plugin", id: deck }, deferred: true },
+      { name: legacy, source: { kind: "plugin", id: deck }, deferred: true, aliasOf: live },
     ]),
   );
   // The guest has not run, so the render leaves the call as it always did.

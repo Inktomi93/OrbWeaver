@@ -12,7 +12,6 @@ import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
 import { databaseForOwner, statementToken } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
 import { writeOwnKey } from "@orb/kit/objects";
-import type { Clock } from "@orb/kit/time";
 import { globalVariableRefusal, listGlobalVariables, loadGlobalVariableHoldings, upsertGlobalVariableStatement } from "../persistence/queries.ts";
 
 interface WriteStatements {
@@ -38,7 +37,7 @@ function storableTurnWrites(writes: readonly { readonly key: string; readonly va
   return { storable, droppedCount: latest.size - storable.length };
 }
 
-export function createTurnGlobalVariableOps(input: DbAssemblyInput<{ readonly db: Db; readonly now: Clock }>): TurnGlobalVariableOps {
+export function createTurnGlobalVariableOps(input: DbAssemblyInput<{ readonly db: Db }>): TurnGlobalVariableOps {
   const db = databaseForOwner(input.db);
   return {
     loadGlobalVariables: async (ownerId): Promise<Record<string, string>> => {
@@ -56,7 +55,6 @@ export function createTurnGlobalVariableOps(input: DbAssemblyInput<{ readonly db
         storable.map(([key]) => key),
       );
       let room = Math.max(0, GLOBAL_VARIABLE_MACRO_KEYS_MAX - holdings.count);
-      const updatedAt = input.now();
       const statements: StatementToken[] = [];
       for (const [key, value] of storable) {
         const isNew = !holdings.held.has(key);
@@ -64,7 +62,7 @@ export function createTurnGlobalVariableOps(input: DbAssemblyInput<{ readonly db
           continue;
         }
         room -= isNew ? 1 : 0;
-        statements.push(statementToken(upsertGlobalVariableStatement(db, { ownerId, key, value, updatedAt })));
+        statements.push(statementToken(upsertGlobalVariableStatement(db, { ownerId, key, value })));
       }
       return { statements, droppedCount: droppedCount + storable.length - statements.length };
     },

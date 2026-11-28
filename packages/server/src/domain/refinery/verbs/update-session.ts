@@ -9,9 +9,18 @@
 // next write. The patch now speaks a DELTA (`refinerySelectionPatchSchema`, three-state greetings:
 // absent = keep · null = every greeting · array = exactly these) which is merged key-wise onto the stored
 // value — the `mergeSheet` (rpg `patchSheet`) precedent. Do not "simplify" it back to a replace.
+//
+// `stageConfig` IS A DELTA TOO (`refineryStageConfigPatchSchema`): a Setup pick names only its stage, and the verb merges it onto the
+// stored config, so two picks inside one round trip both land instead of the second restoring the first's stage from a stale view.
 
-import type { RefinerySelection, RefinerySelectionPatch } from "@orb/contracts/refinery";
-import { refineryGuidanceSchema, refinerySelectionPatchSchema, refinerySelectionSchema, refineryStageConfigSchema } from "@orb/contracts/refinery";
+import type { RefinerySelection, RefinerySelectionPatch, RefinerySessionView, RefineryStageConfig, RefineryStageConfigPatch } from "@orb/contracts/refinery";
+import {
+  refineryGuidanceSchema,
+  refinerySelectionPatchSchema,
+  refinerySelectionSchema,
+  refineryStageConfigPatchSchema,
+  refineryStageConfigSchema,
+} from "@orb/contracts/refinery";
 import { refinerySessions } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { eq } from "drizzle-orm";
@@ -30,7 +39,7 @@ export function createUpdateSession(ctx: RefineryContext): RefineryService["upda
       .update(refinerySessions)
       // The merge basis is the HEALED selection (`sessionViewOf` — the ONE read seam), never the raw
       // column: a corrupt stored value must heal exactly as a read of it would, not throw a save.
-      .set({ ...parsePatch(patch, sessionViewOf(row).selection), updatedAt: ctx.now() })
+      .set({ ...parsePatch(patch, sessionViewOf(row)), updatedAt: ctx.now() })
       .where(eq(refinerySessions.id, sessionId));
     const updated = await loadOwnedSessionRow(ctx.db, ownerId, sessionId);
     if (updated === undefined) {
@@ -55,17 +64,23 @@ function mergeSelection(current: RefinerySelection, patch: RefinerySelectionPatc
   });
 }
 
+/** The stage-config merge: each stage the delta names replaces that stage, the others keep their stored value, so a pick that raced
+ *  another write cannot undo it. The merged whole goes back through `refineryStageConfigSchema`. */
+function mergeStageConfig(current: RefineryStageConfig, patch: RefineryStageConfigPatch): RefineryStageConfig {
+  return refineryStageConfigSchema.parse({ ...current, ...patch });
+}
+
 /** The per-member re-parse (header): each present member through its contracts schema; `null` clears. */
-function parsePatch(patch: UpdateSessionPatch, current: RefinerySelection): Partial<typeof refinerySessions.$inferInsert> {
+function parsePatch(patch: UpdateSessionPatch, current: RefinerySessionView): Partial<typeof refinerySessions.$inferInsert> {
   const set: Partial<typeof refinerySessions.$inferInsert> = {};
   if (patch.guidance !== undefined) {
     set.guidance = patch.guidance === null ? null : refineryGuidanceSchema.parse(patch.guidance);
   }
   if (patch.selection !== undefined) {
-    set.selection = mergeSelection(current, refinerySelectionPatchSchema.parse(patch.selection));
+    set.selection = mergeSelection(current.selection, refinerySelectionPatchSchema.parse(patch.selection));
   }
   if (patch.stageConfig !== undefined) {
-    set.stageConfig = refineryStageConfigSchema.parse(patch.stageConfig);
+    set.stageConfig = mergeStageConfig(current.stageConfig, refineryStageConfigPatchSchema.parse(patch.stageConfig));
   }
   return set;
 }

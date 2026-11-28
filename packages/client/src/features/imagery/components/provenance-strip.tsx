@@ -11,7 +11,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { IMAGE_MODE_LABELS, timeLib } from "#lib";
+import { IMAGE_MODE_LABELS, stampWhen, timeLib } from "#lib";
 // One cost voice for the whole feature (#623) — the imagine modal's read receipt writes a spend the same way.
 import { formatCost } from "../lib/format-cost.ts";
 import {
@@ -73,7 +73,7 @@ function LoadedProvenance({ assetId }: { readonly assetId: AssetId }): ReactElem
         </Row>
       )}
       <Text voice="gloss" data-slot="provenance-created">
-        {timeLib.formatRelative(data.createdAt)}
+        {stampWhen(timeLib, data.createdAt)}
       </Text>
     </Stack>
   );

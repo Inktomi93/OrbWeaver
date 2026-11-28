@@ -289,6 +289,7 @@ export {
   macroTextDiagnostics,
   pluginMacroPlanes,
   presetNamesPlane,
+  RULE_MACRO_SUGGESTIONS,
 } from "./prompt-macros.ts";
 export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {

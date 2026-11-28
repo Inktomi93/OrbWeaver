@@ -22,14 +22,29 @@ function useSourceLabel(): (entry: MacroSliceEntry) => string {
   };
 }
 
+/** The legacy spellings a macro still answers to, by the live name they point at. */
+function aliasNamesByTarget(entries: readonly MacroSliceEntry[]): ReadonlyMap<string, readonly string[]> {
+  const byTarget = new Map<string, string[]>();
+  for (const { name, aliasOf } of entries) {
+    if (aliasOf !== undefined) {
+      byTarget.set(aliasOf, [...(byTarget.get(aliasOf) ?? []), name]);
+    }
+  }
+  return byTarget;
+}
+
 /** `undefined` ⇒ no home offered a user macro this turn, and the section is omitted. */
 export function MacroSliceDetail({ macros }: { readonly macros: MacroSlice | undefined }): ReactElement | null {
+  return macros === undefined ? null : <MacroSliceSection macros={macros} />;
+}
+
+// Its own component so the plugin names are read only where there is a slice to label.
+function MacroSliceSection({ macros }: { readonly macros: MacroSlice }): ReactElement {
   const sourceLabel = useSourceLabel();
-  if (macros === undefined) {
-    return null;
-  }
+  const aliases = aliasNamesByTarget(macros.registered);
+  const own = macros.registered.filter((entry) => entry.aliasOf === undefined);
   return (
-    <Section heading={<Text voice="kicker">{`Macros: ${macros.registered.length} registered, ${macros.rejected.length} rejected`}</Text>}>
+    <Section heading={<Text voice="kicker">{`Macros: ${own.length} registered, ${macros.rejected.length} rejected`}</Text>}>
       <Stack gap="field">
         {macros.rejected.map((entry) => (
           <Stack key={`${entry.source.kind}:${entry.source.id}:${entry.name}:${entry.reason}`} gap="row" data-slot="macro-rejected">
@@ -42,7 +57,7 @@ export function MacroSliceDetail({ macros }: { readonly macros: MacroSlice | und
             <Text voice="gloss">{`Rejected: ${entry.reason}.`}</Text>
           </Stack>
         ))}
-        {macros.registered.map((entry) => (
+        {own.map((entry) => (
           <Stack
             key={`${entry.source.kind}:${entry.source.id}:${entry.name}`}
             gap="row"
@@ -53,6 +68,12 @@ export function MacroSliceDetail({ macros }: { readonly macros: MacroSlice | und
               <Text voice="datum">{`{{${entry.name}}}`}</Text>
               <Text voice="gloss">{sourceLabel(entry)}</Text>
             </Row>
+            {(aliases.get(entry.name) ?? []).length === 0 ? null : (
+              <Text
+                voice="gloss"
+                data-slot="macro-aliases"
+              >{`Also answers to ${(aliases.get(entry.name) ?? []).map((alias) => `{{${alias}}}`).join(", ")}`}</Text>
+            )}
             {entry.deferred === true ? <Text voice="gloss">{DEFERRED_NOTE}</Text> : null}
           </Stack>
         ))}

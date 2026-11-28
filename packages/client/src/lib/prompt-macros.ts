@@ -294,6 +294,31 @@ const BUILTIN_CATALOG = composeCatalog([]);
 /** The builtin macros alone, for a field that renders where no preset, game or plugin macro is registered. */
 export const BUILTIN_MACRO_SUGGESTIONS = BUILTIN_CATALOG.suggestions;
 
+/** Which categories resolve in an automation rule's template. A rule renders with no character, persona, card or chat message in
+ *  scope and no user or plugin macro registered, so the identity, card, conversation and system-context macros render empty there;
+ *  a total `Record`, so a new category fails `tsc` until it is placed. */
+const RULE_RESOLVES_CATEGORY: Record<MacroCategory, boolean> = {
+  identity: false,
+  card: false,
+  conversation: false,
+  variables: false,
+  time: true,
+  random: true,
+  expression: true,
+  system: false,
+  user: false,
+};
+
+/** The macros outside those categories that still resolve in a rule: reads of the rule's own variables and the owner's globals (a
+ *  write has no turn to land in), and the block forms, which are pure text. */
+const RULE_RESOLVES_NAMES = new Set(["getvar", "hasvar", "getglobalvar", ...Object.keys(BLOCK_INSERTIONS)].map((name) => name.toLowerCase()));
+
+/** The `{{` completion rows for an automation rule's template fields: only the builtins that resolve there. A module-level constant for
+ *  the same reason as {@link BUILTIN_MACRO_SUGGESTIONS}: one array, one shared fuzzy index. */
+export const RULE_MACRO_SUGGESTIONS = curate(
+  BUILTIN_CATALOG.macros.filter(({ meta }) => RULE_RESOLVES_CATEGORY[meta.category] || RULE_RESOLVES_NAMES.has(meta.name.toLowerCase())),
+);
+
 /** Keyed by the AUTHORED defs array's identity (a form's `userMacros`, a query's preset config), then by the rest
  *  of the composition — the memo `<MacroTextarea>`'s identity-keyed fuzzy index needs to pay off: a fresh array
  *  every render would rebuild the whole MiniSearch index on every keystroke. */

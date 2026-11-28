@@ -281,6 +281,16 @@ export const refineryStageConfigSchema = z
   .strip();
 export type RefineryStageConfig = z.infer<typeof refineryStageConfigSchema>;
 
+/** The update delta for the stage config: only the stages the caller is addressing. Merged stage-wise onto the stored config, so two
+ *  quick picks on different stages each keep the other (the {@link refinerySelectionPatchSchema} posture). The verb re-parses the merged
+ *  whole through {@link refineryStageConfigSchema}. */
+export const refineryStageConfigPatchSchema = z.strictObject({
+  score: refineryScoreConfigSchema.optional(),
+  rewrite: refineryRewriteConfigSchema.optional(),
+  analyze: refineryAnalyzeConfigSchema.optional(),
+});
+export type RefineryStageConfigPatch = z.infer<typeof refineryStageConfigPatchSchema>;
+
 /** A session's born configuration (score full · rewrite balanced · analyze full — the default presets
  *  under the mode names). */
 export const DEFAULT_REFINERY_STAGE_CONFIG = {

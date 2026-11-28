@@ -23,7 +23,7 @@ import {
   refinerySelectionPatchSchema,
   refinerySessionSummarySchema,
   refinerySessionViewSchema,
-  refineryStageConfigSchema,
+  refineryStageConfigPatchSchema,
   refineryStageSchema,
   refineryTestResultSchema,
   schemaForgeResultSchema,
@@ -78,7 +78,8 @@ export const refineryRouter = t.router({
             // A DELTA, not the value shape — `selection` has a second writer (`applyFields`' greeting remap),
             // so the wire carries only what the caller is addressing (three-state greetings; see the schema).
             selection: refinerySelectionPatchSchema.optional(),
-            stageConfig: refineryStageConfigSchema.optional(),
+            // A DELTA like `selection`: only the stages the caller picked, merged stage-wise so two picks in one round trip both land.
+            stageConfig: refineryStageConfigPatchSchema.optional(),
           }),
         }),
       ),

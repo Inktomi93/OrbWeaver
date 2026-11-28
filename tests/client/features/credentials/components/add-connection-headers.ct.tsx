@@ -117,3 +117,26 @@ test("a gateway that wants a header lists its models and is saved with that head
     .poll(async () => (await caller.connection.list()).find((row) => row.providerId === GATEWAY_PROVIDER)?.transport)
     .toEqual({ headers: { [TOKEN_HEADER]: TOKEN } });
 });
+
+test("a header line with no colon is refused on the field and nothing is saved until it is fixed", async ({ mount, page }) => {
+  const seen: { listed: boolean[] } = { listed: [] };
+  await using root = await createServerHarness(gatewayRootOptions(gatewayServers(seen)));
+  const dialog = await openGatewayDialog(root, page, mount);
+  const headers = dialog.getByLabel(EXTRA_HEADERS_NAME, { exact: true });
+  const add = dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true });
+  const caller = await root.internalCallerFor(root.ownerId);
+
+  await headers.fill(`${TOKEN_HEADER} ${TOKEN}`);
+  await add.click();
+  await expect(headers).toHaveAttribute("aria-invalid", "true");
+  expect((await caller.connection.list()).filter((row) => row.providerId === GATEWAY_PROVIDER)).toEqual([]);
+
+  // Positive control: the same header written as `Name: value` is accepted, lists the gateway's model and is saved.
+  await headers.fill(`${TOKEN_HEADER}: ${TOKEN}`);
+  await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+  await dialog.getByRole("option", { name: new RegExp(GATEWAY_MODEL, "u") }).click();
+  await add.click();
+  await expect
+    .poll(async () => (await caller.connection.list()).find((row) => row.providerId === GATEWAY_PROVIDER)?.transport)
+    .toEqual({ headers: { [TOKEN_HEADER]: TOKEN } });
+});

@@ -52,6 +52,7 @@ import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data"
 import { sentInjectionLabel, testId, trpcErrorCode } from "#lib";
 import { WIRE_AUTHORED_TEXT_HEADING, WIRE_NO_PROMPT_TITLE, WIRE_STATIC_PREFIX_HEADING } from "../lib/chat-surface-names.ts";
 import { VARIANT_WIRE_GONE_TITLE, VARIANT_WIRE_READ } from "../lib/message-action-names.ts";
+import { MacroSliceDetail } from "./macro-slice-detail.tsx";
 
 export interface VariantWireViewerProps {
   readonly chatId: ChatId;
@@ -210,6 +211,7 @@ function WireBody({ wire }: { readonly wire: VariantWireView }): ReactElement {
           )}
         </Section>
       )}
+      <MacroSliceDetail macros={wire.macros ?? undefined} />
       <WireProvenance wire={wire} />
     </Stack>
   );

@@ -26,7 +26,7 @@ export function createResetUserConfig(ctx: SettingsContext): SettingsService["re
     const ownerId = params.principal.userId;
     return ctx.serializeUserWrite(ownerId, async () => {
       const at = ctx.now();
-      await replaceUserConfig(ctx.db, ownerId, DEFAULT_USER_SETTINGS, at);
+      await replaceUserConfig(ctx.db, ownerId, DEFAULT_USER_SETTINGS);
       await ctx.audit(
         {
           actorUserId: ownerId,
