@@ -7590,18 +7590,7 @@
         }
       ],
       "credentials": [],
-      "users": [
-        {
-          "id": "00000000000000000000000001",
-          "handle": "owner",
-          "externalId": null,
-          "role": "owner",
-          "enabled": true,
-          "kind": "human",
-          "ownerHandle": null,
-          "createdAt": 1750000000000
-        }
-      ],
+      "users": [{ "id": "00000000000000000000000001", "handle": "owner", "externalId": null, "role": "owner", "enabled": true, "createdAt": 1750000000000 }],
       "schedules": [],
       "signInMode": {
         "mode": "single-user",
