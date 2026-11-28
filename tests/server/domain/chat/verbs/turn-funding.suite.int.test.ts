@@ -75,6 +75,6 @@ test("real two-party host handoff transfers subsequent native route and liabilit
   expect(physical.map((r) => r.headers.get("authorization"))).toEqual([`Bearer ${B_HOST_KEY}`, `Bearer ${NEXT_HOST_KEY}`]);
   expect(await funding(h, nextHost, before)).toEqual([{ connectionId: room.connection.id, tokensIn: 4, tokensOut: 2 }]);
   expect(await funding(h, nextHost, after)).toEqual([{ connectionId: nextConnection.id, tokensIn: 4, tokensOut: 2 }]);
-  const actualSeats = await h.root.services.chat.listParticipants({ principal: nextHost, chatId: h.chatId });
+  const actualSeats = (await h.root.services.chat.getChat({ principal: nextHost, chatId: h.chatId })).participants;
   expect(actualSeats.some((s) => s.characterId === after.messages.find((m) => m.role === "assistant")?.characterId && s.leftSeq === null)).toBe(true);
 });

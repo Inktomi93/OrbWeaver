@@ -7,7 +7,7 @@ import { expectTypeOf, test } from "vitest";
 import type { loadPresentRole } from "#server/domain/chat/persistence/participants-read.ts";
 
 type MembershipRole = NonNullable<Awaited<ReturnType<typeof loadPresentRole>>>;
-type RosterSeat = Awaited<ReturnType<ChatService["listParticipants"]>>[number];
+type RosterSeat = Awaited<ReturnType<ChatService["getChat"]>>["participants"][number];
 type Caller = ReturnType<typeof createCaller>;
 declare const seat: RosterSeat;
 declare const member: { readonly role: MembershipRole };

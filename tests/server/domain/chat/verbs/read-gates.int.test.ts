@@ -58,7 +58,6 @@ const READ_GATES = {
   listMessages: "room-read",
   getMessageWindow: "elsewhere",
   listMessageVariants: "room-read",
-  listParticipants: "room-read",
   resolveAuthorRenderPolicy: "room-read",
   replayLiveTurn: "room-read",
   replayChatEvents: "room-read",
@@ -230,7 +229,6 @@ test("a non-participant gets a leak-free not-found on every room read, while the
     listMessages: (principal: Principal): Promise<unknown> => h.root.services.chat.listMessages({ principal, chatId: h.chatId }),
     listMessageVariants: (principal: Principal): Promise<unknown> =>
       h.root.services.chat.listMessageVariants({ principal, chatId: h.chatId, messageId: line.id }),
-    listParticipants: (principal: Principal): Promise<unknown> => h.root.services.chat.listParticipants({ principal, chatId: h.chatId }),
     resolveAuthorRenderPolicy: (principal: Principal): Promise<unknown> =>
       h.root.services.chat.resolveAuthorRenderPolicy({ principal, chatId: h.chatId, characterId }),
     listForks: (principal: Principal): Promise<unknown> => h.root.services.chat.listForks({ principal, chatId: h.chatId }),
