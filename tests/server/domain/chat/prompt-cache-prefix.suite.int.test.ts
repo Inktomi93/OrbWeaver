@@ -11,7 +11,7 @@ import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { connectDevice, isOnline } from "@orb/testkit/node/composed";
+import { connectDevice, isOnline, seedChatInvite } from "@orb/testkit/node/composed";
 import {
   attachPersonaLore,
   inputMessages,
@@ -234,8 +234,8 @@ test("Alice to Bob to Alice preserves the actual cached history and anchor-bound
   });
   const bobPersona = await h.root.services.persona.create({ principal: bob, input: createPersonaSchema.parse({ name: "Bob", description: "BOB-DESC" }) });
   await h.root.services.persona.setActivePersona({ principal: h.owner, chatId: h.chatId, personaId: alicePersona.id });
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: bob.handle } });
-  await h.root.services.chat.acceptInvite({ principal: bob, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: bob.handle } });
+  await h.root.services.chat.acceptInvite({ principal: bob, inviteId: invite.inviteId });
   await h.root.services.persona.setActivePersona({ principal: bob, chatId: h.chatId, personaId: bobPersona.id });
   await h.root.services.chat.setChatAnchorPersona({ principal: h.owner, chatId: h.chatId, personaId: alicePersona.id });
   const online = new AbortController();

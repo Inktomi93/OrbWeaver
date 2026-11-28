@@ -291,7 +291,7 @@ function planFormats(formats: readonly ResponseFormat[], turn: PlanningTurn): St
           downgrades,
         };
       }
-      violations.push(...attempt.violations.map((violation) => ({ ...violation, shape, vehicle })));
+      violations.push(...attempt.violations.map((violation) => ({ ...violation, vehicle })));
     }
   }
   return { ok: false, violations };

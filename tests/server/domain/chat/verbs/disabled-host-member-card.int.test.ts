@@ -8,7 +8,7 @@ import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed";
 
 const DESCRIPTION = "disabled-host-card-sheet-description";
 const STEERING = "disabled-host-card-steering";
@@ -38,8 +38,8 @@ test("a member's card read in a disabled host's room answers as a hostless room 
   });
   const seatMember = async (): Promise<ChatId> => {
     const chatId = (await hostCaller.chat.startChat({ characterIds: [card.id], opening: "none" })).chat.id;
-    const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-    await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
+    const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+    await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
     return chatId;
   };
   const chatId = await seatMember();

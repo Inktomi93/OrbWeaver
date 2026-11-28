@@ -25,7 +25,7 @@ export function createDuplicate(ctx: RegexContext): RegexService["duplicateScrip
       { actorUserId: ownerId, action: "regex.duplicateScript", entityType: "regex_script", entityId: copyId, metadata: { sourceScriptId: scriptId } },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "regexChanged", scriptId: copyId });
+    ctx.emitUserEvent(ownerId, { type: "regexChanged" });
     return { id: copyId, name, enabled: record.enabled, updatedAt: at, ...behavior };
   };
 }

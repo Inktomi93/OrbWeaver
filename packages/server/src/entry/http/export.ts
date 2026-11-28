@@ -20,8 +20,7 @@
 // cannot carry as stored is named in the zip's export report (`PORTABLE_EXPORT_REPORT_FILE`), never a broken stream.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { StExportRefusal } from "@orb/contracts/import";
-import { ST_EXPORT_DRY_RUN_QUERY, ST_EXPORT_FORMAT, ST_EXPORT_RUNNING_CODE } from "@orb/contracts/import";
+import { ST_EXPORT_DRY_RUN_QUERY, ST_EXPORT_FORMAT } from "@orb/contracts/import";
 import type { ExportPersonaOp, ListPersonasOp } from "@orb/contracts/persona";
 import type { PortabilityRegistry, PortableExportNote, PortableExportReport, PortableFile, PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_KINDS, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
@@ -50,7 +49,6 @@ const KINDS_QUERY = "kinds";
 const LIBRARY_FILENAME = "orbweaver-library.zip";
 const ST_PROFILE_FILENAME = "orbweaver-sillytavern.zip";
 const DRY_RUN_VALUE = "1";
-const ST_EXPORT_RUNNING_ERROR = "an export is already running";
 const JSON_REPORT_INDENT = 2;
 const HEAD_METHOD = "HEAD";
 const DRY_RUN_HEADERS = { "Content-Type": JSON_MIME } as const;
@@ -221,8 +219,7 @@ async function* heldZip(files: AsyncIterable<ZipEntry>, release: () => void): As
 async function serveStProfile(deps: ExportDeps, holds: ExportHolds, principal: Principal, dryRun: boolean): Promise<Response> {
   const release = holds.take(principal.userId);
   if (release === null) {
-    const refusal: StExportRefusal = { code: ST_EXPORT_RUNNING_CODE, error: ST_EXPORT_RUNNING_ERROR };
-    return Response.json(refusal, { status: CONFLICT });
+    return new Response(null, { status: CONFLICT });
   }
   const source = stProfileSource(deps, principal);
   if (dryRun) {

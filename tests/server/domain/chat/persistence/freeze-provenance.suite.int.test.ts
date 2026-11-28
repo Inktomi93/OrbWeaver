@@ -15,6 +15,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  seedChatInvite,
   seedCorpusActors,
 } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
@@ -107,8 +108,8 @@ test("composed host copies retain provenance while member forks strip both host-
   }
   expect(await body(root, copied.selectedVariantId)).toEqual(original);
   const member = await root.principalFor((await root.actor()).id);
-  const invite = await root.services.chat.createInvite({ principal, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   await expect(root.services.chat.forkChat({ principal: member, chatId })).rejects.toMatchObject({ code: CHAT_OP_CODES.notHost });
   await root.services.chat.selfLeave({ principal, chatId });
   const fork = await root.services.chat.forkChat({ principal: member, chatId });

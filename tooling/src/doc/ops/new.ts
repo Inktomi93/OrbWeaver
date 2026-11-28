@@ -1,19 +1,21 @@
 // `pnpm doc new adr|plan|law`: mint a file from its kind's template at the next free id (ADR), under its
 // own folder (plan) or by its slug (law), with any section text the caller supplied. A target that exists is a refusal, never
-// an overwrite; so is a file the docs check would red, which writes nothing and names the findings.
+// an overwrite; so is a file the docs check would red, which writes nothing and names the findings. `pnpm doc edit-plan`
+// rewrites a plan design's sections and rank under the same check.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
-import type { AdrSectionFlag, NewDocInput, NewPlanInput } from "../contract/types.ts";
+import type { AdrSectionFlag, NewDocInput, NewPlanInput, PlanEditInput } from "../contract/types.ts";
 import { DOC_TOOL_TREES } from "../contract/vocab.ts";
 import { DESIGN_FILE } from "../lib/indexes.ts";
 import { basenameOf, numberedName, parseNumberedName } from "../lib/names.ts";
 import { nextFreeRulingId } from "../lib/rules.ts";
-import { adrTemplate, lawTemplate, planTemplate } from "../lib/templates.ts";
+import { adrTemplate, blankPlanFlags, lawTemplate, PLAN_SECTIONS, planTemplate } from "../lib/templates.ts";
 import { pendingDocProblems } from "./check.ts";
 import { regenerateIndexes } from "./indexes.ts";
 import type { WriteOutcome } from "./items.ts";
-import { formattedDoc, governedPaths, highestHistoricId, root, today, writeDoc } from "./tree.ts";
+import { editSections } from "./items.ts";
+import { formattedDoc, governedPaths, highestHistoricId, readDoc, root, today, writeDoc } from "./tree.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm doc new <adr|plan|law> <slug>");
 
@@ -71,6 +73,21 @@ export function newPlan({ slug, title, rank, content = {} }: NewPlanInput, repoR
     };
   }
   return mint(path, planTemplate(titleFrom(slug, title), date, rank, content), repoRoot);
+}
+
+/** `edit-plan`: replace the named design sections of one plan and set its rank. The task list is generated from
+ *  the items that carry the plan's slug, so it changes through `set --plan`, never here. */
+export function editPlan({ slug, sections, rank }: PlanEditInput, repoRoot = root, date = today()): WriteOutcome {
+  const path = `${DOC_TOOL_TREES.plans}${slug}/${DESIGN_FILE}`;
+  if (!existsSync(join(repoRoot, path))) {
+    return { written: [], created: [], refusals: [`${path}: no such plan — mint it with pnpm doc new plan ${slug} --rank <n>`] };
+  }
+  return editSections(
+    readDoc(path, repoRoot),
+    { catalog: PLAN_SECTIONS, sections, unwritten: blankPlanFlags(sections), fields: rank === null ? {} : { rank: String(rank) } },
+    repoRoot,
+    date,
+  );
 }
 
 /** A law doc is `docs/law/<slug>.md`. A doc of the same name in any letter case is a twin: the law tree's

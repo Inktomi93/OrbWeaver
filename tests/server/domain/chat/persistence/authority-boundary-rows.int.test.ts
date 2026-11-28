@@ -20,6 +20,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   SUMMARIZE_TRANSCRIPT_MARKER,
+  seedChatInvite,
   seedCorpusActors,
   summaryReply,
 } from "@orb/testkit/node/composed";
@@ -120,8 +121,8 @@ test("a member's actual turn uses the frozen host connection while keeping the m
     input: createCharacterSchema.parse({ handle: "engine-authority-host", name: "Ledger keeper", description: "An orbital witness." }),
   });
   const room = await root.services.chat.startChat({ principal: owner, characterIds: [card.id], opening: "none" });
-  const invite = await root.services.chat.createInvite({ principal: owner, chatId: room.chat.id, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: owner, chatId: room.chat.id, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const hostOnline = new AbortController();
   await connectDevice(root, owner.userId, hostOnline.signal);
   try {
@@ -163,8 +164,8 @@ test("bound memory ports retain shared buckets and enforce real join, leave and 
   const room = await caller.chat.startChat({ characterIds: [first.id], opening: "none" });
   const chatId = room.chat.id;
   await caller.chat.setGroupConfig({ chatId, config: { output: "per-speaker", cardScope: "scoped", policy: "list" } });
-  const invite = await root.services.chat.createInvite({ principal: owner, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const hostOnline = new AbortController();
   await connectDevice(root, owner.userId, hostOnline.signal);
   const send = async (content: string): Promise<void> => {

@@ -1176,7 +1176,6 @@ export interface PluginSubscriberRegistry {
  *  lazy-parsed arm list; `trigger` recomposes the stored `{bus, type}` pair. */
 export interface RuleView {
   readonly id: AutomationRuleId;
-  readonly chatId: ChatId | null;
   readonly name: string;
   readonly description: string | null;
   readonly enabled: boolean;
@@ -1292,7 +1291,6 @@ export interface RunRuleNowResult {
 
 export const ruleViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.automationRule),
-  chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
   name: z.string(),
   description: z.string().nullable(),
   enabled: z.boolean(),

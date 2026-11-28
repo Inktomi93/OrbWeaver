@@ -10,7 +10,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, ChatRootOptions } from "@orb/testkit/node/composed";
-import { connectDevice, createChatRoot, freshHeldDb, readRoomCanon } from "@orb/testkit/node/composed";
+import { connectDevice, createChatRoot, freshHeldDb, readRoomCanon, seedChatInvite } from "@orb/testkit/node/composed";
 import { CHAT_COMPLETIONS_PATH, quietOf, textProvider, wireOf } from "../scenario-physical.ts";
 
 const DRAIN_TIMEOUT_MS = 10_000;
@@ -58,8 +58,8 @@ async function sharedRoom(
     }),
   );
   const member = await h.root.principalFor((await h.root.actor()).id);
-  const invite = await h.root.services.chat.createInvite({ principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
-  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
+  await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   if (hostOnline) {
     const online = new AbortController();
     construction.defer(() => online.abort());

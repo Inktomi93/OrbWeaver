@@ -13,7 +13,6 @@ import type { ImpersonateStreamDelta } from "@orb/contracts/chat";
 import {
   actionTemplatesPreviewSchema,
   assemblyPreviewSchema,
-  CHAT_MESSAGE_LIST_MAX_LIMIT,
   chatCensusInputSchema,
   chatIdInputSchema,
   chatInjectionInputSchema,
@@ -45,7 +44,6 @@ import {
   roomSendAvailabilitySchema,
   saveCorrectionInputSchema,
   seatKnobsSchema,
-  sendContentBlocksSchema,
   shapeTraceSchema,
   startChatSchema,
   strikeMemoryInputSchema,
@@ -101,31 +99,20 @@ const listMessageVariantsSchema = z.strictObject({
 // which macros and regex can grow past what was sent.
 const messageTextSchema = z.string().max(MESSAGE_TEXT_MAX_CHARS);
 
-const sendSchema = z
-  .strictObject({
-    chatId: typeIdSchema(ID_PREFIX.chat),
-    content: messageTextSchema,
-    personaId: typeIdSchema(ID_PREFIX.persona).nullish(),
-    blocks: sendContentBlocksSchema.optional(),
-    // Inline images the user attached (asset ids). The send verb TRUST-BOUNDARY-checks each is the
-    // actor's own asset (rejecting a foreign/gone id), then persists a `message_assets` row + a body ref per id.
-    attachmentAssetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX).optional(),
-    guided: guidedSteerSchema.optional(),
-    timeZone: reportedTimeZoneSchema,
-  })
-  // Refused rather than merged: `blocks` replaces `content`, so text beside it would vanish silently.
-  .refine(({ content, blocks }) => blocks === undefined || content.length === 0, { path: ["content"], error: "content must be empty when blocks are sent" })
-  .refine(
-    ({ blocks = [], attachmentAssetIds = [] }) => blocks.filter(({ kind }) => kind === "media").length + attachmentAssetIds.length <= ASSET_LIST_LIMIT_MAX,
-    { path: ["blocks"], error: "too many pictures in one send" },
-  );
+const sendSchema = z.strictObject({
+  chatId: typeIdSchema(ID_PREFIX.chat),
+  content: messageTextSchema,
+  // Inline images the user attached (asset ids). The send verb TRUST-BOUNDARY-checks each is the
+  // actor's own asset (rejecting a foreign/gone id), then persists a `message_assets` row + a body ref per id.
+  attachmentAssetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX).optional(),
+  timeZone: reportedTimeZoneSchema,
+});
 
-// `commitMessage` — the D56 "Simple Send" / post-without-generate lever: `sendSchema` MINUS intent/guided (no
+// `commitMessage` — the D56 "Simple Send" / post-without-generate lever: `sendSchema` without a generation round (no
 // generation ⇒ no gen-config, no steer). The verb runs `send`'s trust boundaries + persist; no AI round.
 const commitMessageSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   content: messageTextSchema,
-  personaId: typeIdSchema(ID_PREFIX.persona).nullish(),
   attachmentAssetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX).optional(),
   timeZone: reportedTimeZoneSchema,
 });
@@ -165,7 +152,6 @@ const restoreContinueSchema = z.strictObject({
 
 const impersonateStreamSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
-  personaId: typeIdSchema(ID_PREFIX.persona).nullish(),
   guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
   // A one-shot operation: the resolver refuses a supplied resume token before generation.
@@ -297,12 +283,11 @@ const reattributeMessagesSchema = z.strictObject({
   characterId: typeIdSchema(ID_PREFIX.character),
 });
 
-// `throughSeq`/`title` mirror `ForkChatParams` (D27 deep copy — throughSeq truncates the copy to a
+// `throughSeq` mirrors `ForkChatParams` (D27 deep copy — throughSeq truncates the copy to a
 // message's `seq`, the "fork at this point" affordance the actions row's Fork button drives).
 const forkChatSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   throughSeq: z.number().optional(),
-  title: z.string().nullish(),
 });
 
 // The CONTEXT-panel cluster (the chat right-region: room-overrides · preview-request ·
@@ -386,16 +371,12 @@ const toggleReactionSchema = z.strictObject({
 });
 const listReactionsSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat) });
 
-// speakerCharacterId/guided mirror `PreviewAssemblyParams` (a hypothetical per-speaker turn); `guided`
-// rides the DERIVED `guidedSteerSchema` (F6 — the same wire boundary as `send`/`generate` above).
 // `presetOverride` (D121-G) is the preset editor's BOUND Prompt readout:
 // assemble this room as if that preset were active, so its rack rows can be priced for real. It is resolved
 // owned-or-system under the HOST by the landed `presetOverride` seam (the `previewActionTemplates` rule), so
 // it cannot reach outside the host's library; the host gate itself is `requireHost` INSIDE the verb.
 const previewAssemblySchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
-  speakerCharacterId: typeIdSchema(ID_PREFIX.character).nullish(),
-  guided: guidedSteerSchema.optional(),
   presetOverride: typeIdSchema(ID_PREFIX.preset).optional(),
   timeZone: reportedTimeZoneSchema,
 });
@@ -412,12 +393,10 @@ const previewActionTemplatesSchema = z.strictObject({
   timeZone: reportedTimeZoneSchema,
 });
 
-// `getShapeTrace` — the content-free SHAPE trace for the next-turn shaping of the current canon.
-// `speakerCharacterId` picks the primary speaker the peek shapes for (mirrors `previewAssembly`); host-gated
+// `getShapeTrace` — the content-free SHAPE trace for the next-turn shaping of the current canon; host-gated
 // (`requireHost`) INSIDE the verb.
 const getShapeTraceSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
-  speakerCharacterId: typeIdSchema(ID_PREFIX.character).nullish(),
 });
 
 // `getVariantWire` — the per-variant WIRE RECORD: what ONE PAST generation actually sent (`promptSnapshot` +
@@ -440,7 +419,6 @@ const getVariantWireSchema = z.strictObject({
 // reads tenant canon by chatId, so the cross-tenant sweep classifies it PROBED.
 const previewContextFitSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
-  speakerCharacterId: typeIdSchema(ID_PREFIX.character).nullish(),
 });
 
 // `setChatInjection` upserts (id present ⇒ update, absent ⇒ create); the contracts schema owns the
@@ -551,7 +529,6 @@ const getGroupConfigSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.cha
 const forceCharacterTurnSchema = z.strictObject({
   chatId: typeIdSchema(ID_PREFIX.chat),
   characterId: typeIdSchema(ID_PREFIX.character),
-  guided: guidedSteerSchema.optional(),
   timeZone: reportedTimeZoneSchema,
 });
 
@@ -640,7 +617,6 @@ export const chatRouter = t.router({
         chatId: typeIdSchema(ID_PREFIX.chat),
         target: messageWindowTargetSchema,
         cursor: messageWindowCursorSchema.nullish(),
-        limit: z.int().min(1).max(CHAT_MESSAGE_LIST_MAX_LIMIT).optional(),
         ...pageDirectionShape,
       }),
     )

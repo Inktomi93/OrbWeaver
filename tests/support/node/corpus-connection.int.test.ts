@@ -144,7 +144,6 @@ test("native connection catalog, capability and account outputs retain real task
   expect(result.diagnostics.repeatedTokens).toEqual(result.diagnostics.tokens);
   expect(result.diagnostics.requestsAfterRepeatedTokens).toBe(result.diagnostics.requestsBeforeRepeatedTokens);
   expect(result.diagnostics.malformedTokens).toMatchObject({ available: true, words: [{ ok: false, word: "malformed" }] });
-  expect(result.diagnostics.unsupportedTokens).toEqual({ available: false, words: [] });
   expect(result.account.catalog).toMatchObject({
     listed: true,
     models: [

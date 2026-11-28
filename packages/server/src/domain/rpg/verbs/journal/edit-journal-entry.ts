@@ -16,7 +16,7 @@ export function createEditJournalEntry(ctx: RpgContext): Pick<RpgService, "editJ
       throw new DomainNotFoundError({ kind: "rpg_journal", id: params.entryId });
     }
     // The paged Journal refetches (§4.9).
-    ctx.emitBus({ type: "journalChanged", chatId: params.chatId, journalId: params.entryId });
+    ctx.emitBus({ type: "journalChanged", chatId: params.chatId });
   }
   return { editJournalEntry };
 }

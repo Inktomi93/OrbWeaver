@@ -43,7 +43,6 @@ test("native notification corpus retains real recipient lifecycle and bounded ph
   }
   expect(result.inbox.raised.items.map((view) => view.seq)).toEqual([2, 1]);
   expect(nonEmpty(result.inbox.raised.items).every((view) => view.actionable && view.payload.recipientUserId === result.reader.userId)).toBe(true);
-  expect(result.inbox.pages.flatMap((page) => page.items)).toEqual(result.inbox.raised.items);
   expect(result.inbox.foreignBefore.items).toHaveLength(1);
   expect(result.inbox.foreignAfter).toEqual(result.inbox.foreignBefore);
   expect(result.inbox.foreignDismiss).toMatchObject({ code: "NOT_FOUND" });

@@ -7,16 +7,9 @@
 import { DomainNotFoundError, DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
 
-const DATABANK_ENTITY_KINDS = ["document"] as const;
-export type DatabankEntityKind = (typeof DATABANK_ENTITY_KINDS)[number];
-
 export class DocumentNotFoundError extends DomainNotFoundError {
-  public readonly entityKind: DatabankEntityKind;
-  public readonly entityId: DocumentId;
   constructor(entityId: DocumentId) {
     super({ kind: "document", id: entityId });
-    this.entityKind = "document";
-    this.entityId = entityId;
     this.name = this.constructor.name;
   }
 }
@@ -50,10 +43,8 @@ export class ScrapeFailedError extends DomainOperationError {
  *  no existence oracle. Named distinctly from domain/character's own CharacterNotFoundError — two domains
  *  can't share an error class (the persona precedent: a same-named class would let instanceof match wrong). */
 export class DatabankCharacterNotFoundError extends DomainNotFoundError {
-  public readonly characterId: CharacterId;
   constructor(characterId: CharacterId) {
     super({ kind: "character", id: characterId });
-    this.characterId = characterId;
     this.name = this.constructor.name;
   }
 }

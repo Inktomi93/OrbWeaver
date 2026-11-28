@@ -365,7 +365,7 @@ test("a co-member's quote keeps nothing once the owner's own attachment message 
     chatId: room,
     input: { invitedHandle: member.handle },
   });
-  await seedInvitedChatParticipant(box.root, { principal: member, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(box.root, { principal: member, inviteId: invite.inviteId });
   const attached = await store(box, "attachment");
   const posted = await attach(box, room, attached);
   await say(box, room, { content: `Quoting the host. ${inlineImage(attached)}`, as: member });

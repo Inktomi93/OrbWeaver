@@ -65,7 +65,7 @@ export function createUpdateTheme(ctx: SettingsContext): Pick<SettingsService, "
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "themesChanged", themeId: params.id });
+    ctx.emitUserEvent(ownerId, { type: "themesChanged" });
     return toThemeView(row);
   }
   return { updateTheme };

@@ -45,7 +45,7 @@ export function createCreateFromCharacter(ctx: PersonaContext): PersonaService["
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "personasChanged", personaId });
+    ctx.emitUserEvent(ownerId, { type: "personasChanged" });
 
     const row = await loadOwnedPersonaWithAvatar(ctx.db, ownerId, personaId);
     if (row === undefined) {

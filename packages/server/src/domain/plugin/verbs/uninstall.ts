@@ -10,12 +10,17 @@
 import { PluginNotFoundError } from "../contract/errors.ts";
 import type { PluginConsentPrompt } from "../contract/ops.ts";
 import type { UninstallPluginParams } from "../contract/params.ts";
-import type { ActivationDeps, PluginContext, PluginService } from "../contract/service.ts";
+import type { ActivationDeps, PluginContext, PluginFailedActivationLogs, PluginService } from "../contract/service.ts";
 import { listPluginFetchedAssetIds } from "../persistence/plugin-assets.ts";
 import { deletePlugin, getById } from "../persistence/plugins.ts";
 import { reapReleasedAssets } from "../substrate/reap-released.ts";
 
-export function createUninstall(ctx: PluginContext, deps: Pick<ActivationDeps, "deactivate">, consentPrompt: PluginConsentPrompt): PluginService["uninstall"] {
+export function createUninstall(
+  ctx: PluginContext,
+  deps: Pick<ActivationDeps, "deactivate">,
+  consentPrompt: PluginConsentPrompt,
+  failedActivationLogs: PluginFailedActivationLogs,
+): PluginService["uninstall"] {
   return async ({ caller, pluginId }: UninstallPluginParams): Promise<void> => {
     const existing = await getById(ctx.db, caller.userId, pluginId);
     if (existing === undefined) {
@@ -23,6 +28,7 @@ export function createUninstall(ctx: PluginContext, deps: Pick<ActivationDeps, "
     }
 
     await deps.deactivate(pluginId);
+    failedActivationLogs.delete(pluginId);
     // READ BEFORE THE DELETE: the `plugin_assets` links CASCADE away with the row, so after `deletePlugin`
     // there is nothing left to name — the ids would survive only as blobs waiting for the scheduled sweep.
     const fetched = await listPluginFetchedAssetIds(ctx.db, pluginId);

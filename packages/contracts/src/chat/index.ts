@@ -152,18 +152,8 @@ export {
   cardFrameMintResponseSchema,
   cardFrameUrl,
 } from "./card-frame.ts";
-export type { CardTrust, ContentSpansToBlocksOptions, MessageContentBlock, SendContentBlock } from "./content-blocks.ts";
-export {
-  composeSendBody,
-  contentSpansToBlocks,
-  fillSendPictures,
-  picturesPlaceExactlyOnce,
-  placeSendPictures,
-  sendBlockDraft,
-  sendBlockText,
-  sendContentBlocksSchema,
-  stripSendPlaceholders,
-} from "./content-blocks.ts";
+export type { CardTrust, ContentSpansToBlocksOptions, MessageContentBlock } from "./content-blocks.ts";
+export { contentSpansToBlocks } from "./content-blocks.ts";
 export type { AnchorState, ChatDetail, RedeemInviteResult } from "./detail.ts";
 export { chatDetailSchema, redeemInviteResultSchema, viewerGalleryCharacter } from "./detail.ts";
 export type { BeginGenerationObservationOp, GenerationObservationParent } from "./generation-observation.ts";

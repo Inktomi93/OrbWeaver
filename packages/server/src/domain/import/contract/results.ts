@@ -29,7 +29,6 @@ export interface ImportCharacterResult {
   readonly created: boolean;
   /** The library row's name: the held character's current name, else the written character's. Not clipped. */
   readonly name: string;
-  readonly importHash: string;
   /** The carried book references that linked no book: an id that names none this owner holds. Zero for a card carrying
    *  no references and for an unwired link op. */
   readonly attachedBooksSkipped: number;

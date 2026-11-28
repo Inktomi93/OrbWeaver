@@ -31,6 +31,6 @@ export function createRemove(ctx: DatabankContext): DatabankService["remove"] {
     // so it re-reads the list and finds the document absent. D50 bans a per-entity DELETION member; this is
     // the same coarse `databankChanged` every other write sends, carrying the departed id as a hint.
     fanRooms();
-    ctx.emitUserEvent(ownerId, { type: "databankChanged", documentId: id });
+    ctx.emitUserEvent(ownerId, { type: "databankChanged" });
   };
 }

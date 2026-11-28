@@ -2,7 +2,7 @@
 // companions of the states left behind.
 
 import { expect, test } from "@orb/testkit/tooling";
-import { applyPatch, itemTemplate, parseBlocker, parseItem } from "../../../../tooling/src/doc/index.ts";
+import { applyPatch, itemShapeProblems, itemTemplate, parseBlocker, parseItem } from "../../../../tooling/src/doc/index.ts";
 
 const PATH = "docs/work/0007-ledger-split.md";
 const SOURCE = itemTemplate({ kind: "work", status: "doing", updated: "2026-09-23", lane: "cb-x", priority: "P1", plan: "doc-migration" }, "Ledger split");
@@ -42,6 +42,21 @@ test("the blocker grammar is closed: owner, on <id>, wake path|gone <repo path>;
   expect(parseBlocker("wake path ../outside")).toBeNull();
   expect(parseBlocker("wake path /etc/passwd")).toBeNull();
   expect(parseBlocker("waiting on alex")).toBeNull();
+});
+
+test("a live item with no rank is a shape problem only when refusal is on; a ranked or done item never is", () => {
+  const item = (fields: Record<string, string>): NonNullable<ReturnType<typeof parseItem>> =>
+    parseItem(PATH, itemTemplate({ kind: "work", status: "open", updated: "2026-09-23", ...fields }, "Ledger split")) as NonNullable<
+      ReturnType<typeof parseItem>
+    >;
+  const known = new Set([7]);
+  expect(itemShapeProblems(item({}), known, false)).toEqual([]);
+  const refused = itemShapeProblems(item({}), known, true);
+  expect(refused).toHaveLength(1);
+  expect(refused[0]).toContain(`${PATH}: has no challenge rank`);
+  expect(refused[0]).toContain("pnpm doc set 7 --challenge <rank>");
+  expect(itemShapeProblems(item({ challenge: "B" }), known, true)).toEqual([]);
+  expect(itemShapeProblems(item({ status: "done", evidence: "abc1234" }), known, true)).toEqual([]);
 });
 
 test("a transition clears the companions of the states it leaves and keeps the fields it does not name", () => {

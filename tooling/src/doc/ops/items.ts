@@ -23,12 +23,13 @@ import type {
   WorkItem,
   WrittenPaths,
 } from "../contract/types.ts";
-import { DOC_TOOL_TREES } from "../contract/vocab.ts";
+import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DOC_TOOL_TREES } from "../contract/vocab.ts";
 import { sectionsOf, splitDocument, structuralHeadings, withFields, withSectionText } from "../lib/frontmatter-write.ts";
 import { allItems } from "../lib/generated.ts";
 import { DESIGN_FILE } from "../lib/indexes.ts";
-import { applyPatch, isItemPath, itemEditCommand, nextItemId, parseItemBatch, workCommitMessage } from "../lib/items.ts";
+import { applyPatch, challengeRankCommand, isItemPath, itemEditCommand, nextItemId, parseItemBatch, workCommitMessage } from "../lib/items.ts";
 import { basenameOf, folderOf, numberedName, parseNumberedName, referencePatterns, slugify } from "../lib/names.ts";
+import type { Section } from "../lib/templates.ts";
 import { ITEM_SECTIONS, itemTemplate, templateItemFlags, unwrittenItemFlags } from "../lib/templates.ts";
 import { introducedDocProblems, pendingDocProblems } from "./check.ts";
 import { ROLLED_BACK, regenerateIndexes, rollBack } from "./indexes.ts";
@@ -162,7 +163,7 @@ function planExists(slug: string, repoRoot: string): boolean {
 }
 
 /** The refusals an input earns before it has a path: an unknown plan, an empty title, two states, an
- *  authored section left blank or at its prompt. */
+ *  authored section left blank or at its prompt, no challenge rank. */
 function inputProblems(input: NewItemInput, repoRoot: string): readonly string[] {
   const problems: string[] = [];
   if (input.plan !== null && !planExists(input.plan, repoRoot)) {
@@ -176,6 +177,11 @@ function inputProblems(input: NewItemInput, repoRoot: string): readonly string[]
   }
   for (const flag of unwrittenItemFlags(input.content)) {
     problems.push(`"${input.title}": --${flag} (key \`${flag}\` in an --from file) needs real text, not a blank or the template prompt`);
+  }
+  if (input.challenge === null) {
+    problems.push(
+      `"${input.title}": no challenge rank — rate it by ${CHALLENGE_RUBRIC}, then pass --challenge ${CHALLENGE_RANKS.join("|")} (key \`challenge\` in an --from file)`,
+    );
   }
   return problems;
 }
@@ -192,7 +198,7 @@ function itemSource(input: NewItemInput, date: string): string {
   const fields: Record<string, string> = { kind: input.kind, status: mintedState(input), updated: date };
   for (const [key, value] of [
     ["priority", input.priority],
-    ["challenge", input.challenge ?? null],
+    ["challenge", input.challenge],
     ["area", input.area],
     ["plan", input.plan],
     ["lane", input.lane],
@@ -231,16 +237,20 @@ export function newItem(input: NewItemInput, repoRoot = root, date = today()): W
   return newItems([input], repoRoot, date);
 }
 
+/** The `--from` value that reads the batch from standard input. */
+export const STDIN_BATCH = "-";
+
 /** `item --from <file>`: the batch file is an argument, so an unreadable or malformed one is misuse (exit
- *  3); a relative path resolves from the repository root, where `pnpm doc` runs. */
-export function newItemsFrom(from: string, repoRoot = root, date = today()): WriteOutcome {
+ *  3); a relative path resolves from the repository root, where `pnpm doc` runs. `--from -` reads the batch
+ *  from `readStdin`, standard input by default. */
+export function newItemsFrom(from: string, repoRoot = root, date = today(), readStdin = (): string => readFileSync(0, "utf8")): WriteOutcome {
   const abs = isAbsolute(from) ? from : join(repoRoot, from);
-  if (!existsSync(abs)) {
+  if (from !== STDIN_BATCH && !existsSync(abs)) {
     throw new UsageError(`item --from ${from}: no such file`);
   }
   let json: unknown;
   try {
-    json = JSON.parse(readFileSync(abs, "utf8"));
+    json = JSON.parse(from === STDIN_BATCH ? readStdin() : readFileSync(abs, "utf8"));
   } catch (error) {
     throw new UsageError(`item --from ${from}: not JSON — ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
@@ -280,15 +290,19 @@ function itemEdit(item: WorkItem, patch: ItemPatch, repoRoot: string, date: stri
   return { from: item.path, doc: { path, source } };
 }
 
-/** An item with no written What, Why and Done when carries no work a lane could take, so `doing` and
- *  `--lane` refuse it; `open` and `blocked` stay available, which keeps the board writable. */
+/** An item with no written What, Why and Done when carries no work a lane could take, and neither does one
+ *  with no challenge rank, so `doing` and `--lane` refuse both; `open` and `blocked` stay available, which
+ *  keeps the board writable. The rank is read after the patch, so one `set` may rank and assign. */
 function laneRefusals(items: readonly WorkItem[], patch: ItemPatch, repoRoot: string): readonly string[] {
   if (patch.state !== "doing" && typeof patch.lane !== "string") {
     return [];
   }
   return items.flatMap((item) => {
     const unwritten = templateItemFlags(splitDocument(readDoc(item.path, repoRoot).source).body);
-    return unwritten.length === 0 ? [] : [`${String(item.id)}: still holds template text, so it cannot go to a lane — ${itemEditCommand(item.id, unwritten)}`];
+    const refusals =
+      unwritten.length === 0 ? [] : [`${String(item.id)}: still holds template text, so it cannot go to a lane — ${itemEditCommand(item.id, unwritten)}`];
+    const rank = patch.challenge === undefined ? item.challenge : patch.challenge;
+    return rank === null ? [...refusals, `${String(item.id)}: has no challenge rank, so it cannot go to a lane — ${challengeRankCommand(item.id)}`] : refusals;
   });
 }
 
@@ -367,22 +381,22 @@ function headingList(source: string): string {
   return structuralHeadings(splitDocument(source).body).join(" | ");
 }
 
-/** `source` with each given section body replaced, or the refusals: an item whose required sections do not
- *  all parse, or a text carrying a `#` or `##` heading. */
-function replaceSections(
-  path: string,
-  source: string,
-  sections: SectionContent<ItemEditFlag>,
+/** `source` with each given section body replaced, or the refusals: a doc whose required sections (`catalog`) do
+ *  not all parse, a text in `unwritten` (blank or its prompt), or a text carrying a `#` or `##` heading. */
+function replaceSections<F extends string>(
+  { path, source }: GovernedDoc,
+  catalog: readonly Section<F>[],
+  sections: SectionContent<F>,
+  unwritten: readonly F[],
 ): { readonly source: string } | { readonly refusals: readonly string[] } {
   const found = sectionsOf(splitDocument(source).body);
-  const missing = ITEM_SECTIONS.filter((section) => !found.includes(section.name));
+  const missing = catalog.filter((section) => !found.includes(section.name));
   if (missing.length > 0) {
-    return { refusals: missing.map((section) => `${path}: has no ## ${section.name} section — every item carries one; restore it by hand`) };
+    return { refusals: missing.map((section) => `${path}: has no ## ${section.name} section — every doc of its kind carries one; restore it by hand`) };
   }
   let next = source;
   const refusals: string[] = [];
-  const unwritten = unwrittenItemFlags(sections);
-  for (const section of ITEM_SECTIONS) {
+  for (const section of catalog) {
     const text = section.flag === null ? undefined : sections[section.flag];
     if (text === undefined) {
       continue;
@@ -413,27 +427,42 @@ export function editItem(id: number, sections: SectionContent<ItemEditFlag>, rep
   if (item === undefined) {
     return { written: [], created: [], refusals: [`${String(id)}: no such item under ${DOC_TOOL_TREES.work} — pnpm doc overview lists them`] };
   }
-  const original = readDoc(item.path, repoRoot).source;
-  const replaced = replaceSections(item.path, original, sections);
+  return editSections(readDoc(item.path, repoRoot), { catalog: ITEM_SECTIONS, sections, unwritten: unwrittenItemFlags(sections), fields: {} }, repoRoot, date);
+}
+
+/** One section rewrite of one doc: its section catalog, the new texts, the texts that are blank or a prompt, and the
+ *  frontmatter fields to set beside `updated`. */
+export interface SectionEdit<F extends string> {
+  readonly catalog: readonly Section<F>[];
+  readonly sections: SectionContent<F>;
+  readonly unwritten: readonly F[];
+  readonly fields: Readonly<Record<string, string>>;
+}
+
+/** Replace the named sections of one governed doc and judge the result as {@link editItem} describes: every
+ *  required section parses first, the headings come out as they went in, and the docs check sees the result. */
+export function editSections<F extends string>(original: GovernedDoc, edit: SectionEdit<F>, repoRoot = root, date = today()): WriteOutcome {
+  const replaced = replaceSections(original, edit.catalog, edit.sections, edit.unwritten);
   if ("refusals" in replaced) {
     return { written: [], created: [], refusals: replaced.refusals };
   }
-  const edit: DocEdit = { from: item.path, doc: { path: item.path, source: formattedDoc(withFields(replaced.source, { updated: date })) } };
-  if (headingList(edit.doc.source) !== headingList(original)) {
+  const { path } = original;
+  const next: DocEdit = { from: path, doc: { path, source: formattedDoc(withFields(replaced.source, { ...edit.fields, updated: date })) } };
+  if (headingList(next.doc.source) !== headingList(original.source)) {
     return {
       written: [],
       created: [],
       refusals: [
-        `${item.path}: the edit would change its sections from [${headingList(original)}] to [${headingList(edit.doc.source)}] — check the text for an unclosed code fence`,
+        `${path}: the edit would change its sections from [${headingList(original.source)}] to [${headingList(next.doc.source)}] — check the text for an unclosed code fence`,
       ],
     };
   }
-  const problems = introducedDocProblems([edit], repoRoot);
+  const problems = introducedDocProblems([next], repoRoot);
   if (problems.length > 0) {
     return { written: [], created: [], refusals: problems };
   }
-  writeDoc(edit.doc.path, edit.doc.source, repoRoot);
-  return { written: [item.path, ...regenerateIndexes(repoRoot)], created: [], refusals: [] };
+  writeDoc(path, next.doc.source, repoRoot);
+  return { written: [path, ...regenerateIndexes(repoRoot)], created: [], refusals: [] };
 }
 
 /** What `show` found: the item files by id in the order given, and a refusal per id with no item. */

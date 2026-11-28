@@ -7,6 +7,7 @@ import { InlineToken } from "@orb/ui/inline-token";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import type { StoppedDisplayScript } from "#lib";
+import { displayStopWhat } from "#lib";
 import type { RegexStopControl } from "../lib/regex-stop-copy.ts";
 import { REGEX_BROWSER_STOPPED_MARK, REGEX_NOT_APPLIED_MARK, regexBrowserStoppedReason, regexNotAppliedReason } from "../lib/regex-stop-copy.ts";
 
@@ -15,7 +16,8 @@ import { REGEX_BROWSER_STOPPED_MARK, REGEX_NOT_APPLIED_MARK, regexBrowserStopped
 /** Under the row: the stop's mark, then why the script stopped and what to do about it, in full. */
 export function RegexStopReason({ stop, control }: { readonly stop: StoppedDisplayScript; readonly control: RegexStopControl }): ReactElement {
   const mark = stop.side === "browser" ? REGEX_BROWSER_STOPPED_MARK : REGEX_NOT_APPLIED_MARK;
-  const reason = stop.side === "browser" ? regexBrowserStoppedReason(control) : regexNotAppliedReason(stop.cause, stop.pass, control);
+  const reason =
+    stop.side === "browser" ? regexBrowserStoppedReason(displayStopWhat(stop.reason), control) : regexNotAppliedReason(stop.cause, stop.pass, control);
   return (
     <Text data-slot="regex-stop-reason" voice="gloss">
       <InlineToken leads={true} tone="warning">

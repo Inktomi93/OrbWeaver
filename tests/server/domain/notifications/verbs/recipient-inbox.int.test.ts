@@ -1,9 +1,10 @@
 // @subject packages/server/src/domain/notifications/verbs/list.ts
 // @subject packages/server/src/domain/notifications/persistence/queries.ts
-import { NOTIFICATIONS_LIST_MAX_LIMIT } from "@orb/contracts/notifications";
+
 import { present } from "@orb/testkit/iso";
+import { seedChatInvite } from "@orb/testkit/node/composed";
 import { describe } from "vitest";
-import { expect, test } from "../_fixtures.ts";
+import { expect, listEveryPage, recordPastOnePage, test } from "../_fixtures.ts";
 
 describe("list — recipient-scope", () => {
   test("returns only the caller's own notifications", async ({ harness, notificationActors: actors }) => {
@@ -26,37 +27,34 @@ describe("list — ordering + paging", () => {
     const svc = harness.services.notifications;
     await svc.record({ event: actors.aliceInvite });
     await svc.record({ event: actors.aliceInvite });
-    const active = await svc.list({ principal: actors.alice, limit: 2 });
+    const active = await svc.list({ principal: actors.alice });
     expect(active.items).toHaveLength(2);
     expect(active.nextCursor).toBeNull();
     for (const { id } of active.items) {
       await svc.dismiss({ principal: actors.alice, notificationId: id });
     }
-    // Counted, because the actors fixture may already hold dismissed rows of its own.
-    const { length } = (await svc.list({ principal: actors.alice, state: "dismissed", limit: NOTIFICATIONS_LIST_MAX_LIMIT })).items;
-    const dismissed = await svc.list({ principal: actors.alice, state: "dismissed", limit: length });
-    expect(dismissed.items).toHaveLength(length);
+    const dismissed = await svc.list({ principal: actors.alice, state: "dismissed" });
+    expect(dismissed.items.map((item) => item.id)).toEqual([...active.items.map((item) => item.id), actors.aliceRaised.id]);
     expect(dismissed.nextCursor).toBeNull();
-    expect((await svc.list({ principal: actors.alice, state: "dismissed", limit: length - 1 })).nextCursor).not.toBeNull();
   });
 
-  test("newest-first by seq; nextCursor pages the remainder, then null", async ({ harness, notificationActors: actors }) => {
+  test("newest-first by seq; each cursor pages the remainder, then null", async ({ harness, notificationActors: actors }) => {
     const svc = harness.services.notifications;
-    const a = await svc.record({ event: actors.aliceInvite });
-    const b = await svc.record({ event: actors.aliceInvite });
-    const c = await svc.record({ event: actors.aliceInvite });
+    const recorded = await recordPastOnePage(harness, actors.alice, actors.aliceInvite);
 
-    const first = await svc.list({ principal: actors.alice, limit: 2 });
-    expect(first.items.map((i) => i.seq)).toEqual([c.seq, b.seq]);
-    expect(first.nextCursor).toBe(b.seq);
-
-    const cursor = first.nextCursor;
-    if (cursor === null) {
-      throw new Error("expected a page cursor");
+    const pages = await listEveryPage(harness, actors.alice);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.flatMap((page) => page.items.map((item) => item.seq))).toEqual(recorded.map((row) => row.seq).reverse());
+    for (const page of pages.slice(0, -1)) {
+      expect(page.nextCursor).toBe(page.items.at(-1)?.seq);
     }
-    const second = await svc.list({ principal: actors.alice, limit: 2, cursor });
-    expect(second.items.map((i) => i.seq)).toEqual([a.seq]);
-    expect(second.nextCursor).toBeNull();
+    expect(pages.at(-1)?.nextCursor).toBeNull();
+    // The cursor is a position, not a snapshot: a row recorded after the first page lands above it and changes no later page.
+    const [first] = pages;
+    const late = await svc.record({ event: actors.aliceInvite });
+    const again = await svc.list({ principal: actors.alice, cursor: first?.nextCursor ?? 0 });
+    expect(again.items.map((item) => item.seq)).toEqual(pages[1]?.items.map((item) => item.seq));
+    expect(again.items.map((item) => item.seq)).not.toContain(late.seq);
   });
 
   test("dismissed notifications are excluded", async ({ harness, notificationActors: actors }) => {
@@ -82,19 +80,13 @@ describe("list — dismissed state", () => {
     await svc.dismiss({ principal: actors.alice, notificationId: older.id });
     await svc.dismiss({ principal: actors.alice, notificationId: newer.id });
 
-    const first = await svc.list({ principal: actors.alice, state: "dismissed", limit: 2 });
-    expect(first.items.map((item) => item.id)).toEqual([newer.id, older.id]);
-    expect(first.items.map((item) => [item.actionable, item.dismissedAt])).toEqual([
-      [false, harness.clock.now()],
-      [false, harness.clock.now()],
-    ]);
-    const cursor = first.nextCursor;
-    if (cursor === null) {
-      throw new Error("expected a page cursor");
+    const pages = await listEveryPage(harness, actors.alice, "dismissed");
+    const items = pages.flatMap((page) => page.items);
+    expect(items.map((item) => item.id)).toEqual([newer.id, older.id, actors.aliceRaised.id]);
+    for (const item of items.slice(0, 2)) {
+      expect([item.actionable, item.dismissedAt]).toEqual([false, harness.clock.now()]);
     }
-    const second = await svc.list({ principal: actors.alice, state: "dismissed", limit: 2, cursor });
-    expect(second.items.map((item) => item.id)).toEqual([actors.aliceRaised.id]);
-    expect(second.nextCursor).toBeNull();
+    expect(pages.at(-1)?.nextCursor).toBeNull();
 
     const bob = await svc.list({ principal: actors.bob, state: "dismissed" });
     expect(bob.items.map((item) => item.id)).toEqual([actors.bobRaised.id]);
@@ -110,7 +102,7 @@ describe("list — dismissed state", () => {
     await svc.record({ event: consent.small, supersedeActiveOfSameType: true });
     await svc.record({ event: consent.large, supersedeActiveOfSameType: true });
     await svc.retract({ recipientUserId: actors.alice.userId, type: consent.large.type });
-    const page = await svc.list({ principal: actors.alice, state: "dismissed", limit: NOTIFICATIONS_LIST_MAX_LIMIT });
+    const page = await svc.list({ principal: actors.alice, state: "dismissed" });
     expect(page.items.filter((item) => item.type === consent.large.type)).toEqual([]);
     expect(page.items.length).toBeGreaterThan(0);
   });
@@ -123,13 +115,13 @@ describe("list — actionable (#1799)", () => {
   }) => {
     const svc = harness.services.notifications;
     const host = actors.host;
-    const settled = await harness.services.chat.createInvite({ principal: host, chatId: actors.room.id, input: { invitedHandle: actors.alice.handle } });
+    const settled = await seedChatInvite(harness, { principal: host, chatId: actors.room.id, input: { invitedHandle: actors.alice.handle } });
     const settledPage = await svc.list({ principal: actors.alice });
-    const [settledView] = settledPage.items.filter((item) => item.payload.type === "invite" && item.payload.inviteId === settled.invite.id);
+    const [settledView] = settledPage.items.filter((item) => item.payload.type === "invite" && item.payload.inviteId === settled.inviteId);
     if (settledView === undefined) {
       throw new Error("actual settled invite has no delivery");
     }
-    await harness.services.chat.declineInvite({ principal: actors.alice, inviteId: settled.invite.id });
+    await harness.services.chat.declineInvite({ principal: actors.alice, inviteId: settled.inviteId });
     await svc.record({ event: actors.aliceInvite });
 
     const page = await svc.list({ principal: actors.alice });

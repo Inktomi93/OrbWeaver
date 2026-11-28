@@ -80,7 +80,6 @@ test("a stored URL upgrade previews the new version and the reach it widens, and
 
   const preview = await owner.plugin.previewStoredUpgrade({ pluginId });
   expect(preview).toMatchObject({
-    pluginId,
     fromVersion: "1.0.0",
     toVersion: "1.1.0",
     shipsUiScript: { before: false, after: true },
@@ -126,7 +125,7 @@ test("a stranger's preview of another owner's plugin is refused before the serve
   expect(source.requests).toBe(sent);
 
   const owner = await root.internalCallerFor(root.ownerId);
-  expect(await owner.plugin.previewStoredUpgrade({ pluginId })).toMatchObject({ pluginId, toVersion: "1.1.0" });
+  expect(await owner.plugin.previewStoredUpgrade({ pluginId })).toMatchObject({ toVersion: "1.1.0" });
   expect(source.requests).toBe(sent + 1);
 });
 
@@ -184,7 +183,6 @@ test("a stored Git upgrade previews through the repository, refuses a commit tha
   const reviewed = await remote.advance();
   const preview = await owner.plugin.previewStoredUpgrade({ pluginId: installed.id });
   expect(preview).toMatchObject({
-    pluginId: installed.id,
     fromVersion: first.manifest.version,
     toVersion: first.manifest.version,
     widening: { netHosts: [], providerIds: [], matchAutomationEvents: false },

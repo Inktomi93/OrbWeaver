@@ -45,7 +45,7 @@ import { createAutosaveEntityForm } from "#forms/editor";
 import { DIALOG_VERBS, MESSAGE_ROLE_ITEMS, MESSAGE_ROLE_LABELS } from "#lib";
 import { useDeleteChatInjection, useSetChatInjection } from "../hooks/use-context-panel-mutations.ts";
 import { CHAT_ADD_INJECTION_NAME, CHAT_REMOVE_INJECTION_NAME, CHAT_REMOVE_INJECTION_TITLE, injectionRowLabel } from "../lib/chat-settings-names.ts";
-import { CHAT_INJECTION_CONTENT_NAME } from "../lib/chat-surface-names.ts";
+import { CHAT_INJECTION_CONTENT_NAME, CHAT_INJECTION_ORDER_GLOSS, CHAT_INJECTION_ORDER_NAME } from "../lib/chat-surface-names.ts";
 import type { InjectionFormValues } from "../lib/injection-row-model.ts";
 import { DEFAULT_INJECTION_FORM, fromInjectionForm, toInjectionForm } from "../lib/injection-row-model.ts";
 import { NEW_INJECTION } from "../lib/injection-seed.ts";
@@ -60,7 +60,7 @@ const InjectionRowBoundary = createAutosaveEntityForm<InjectionFormValues>({
   defaultValues: DEFAULT_INJECTION_FORM,
 });
 
-type InjectionFields = Pick<ChatInjection, "position" | "role" | "depth" | "content">;
+type InjectionFields = Pick<ChatInjection, "position" | "role" | "depth" | "content" | "order">;
 
 function positionLabel(position: ChatInjection["position"]): string {
   switch (position) {
@@ -216,17 +216,24 @@ function InjectionRow({ row, ordinal, isHost, onSave, onDelete, rowFocus }: Inje
                       <form.Subscribe selector={(state): string => state.values.position}>
                         {(position): ReactElement | null =>
                           position === "in_chat" ? (
-                            <form.AppField name="depth">
-                              {(field): ReactElement => (
-                                <field.NumberField
-                                  label="Depth"
-                                  description="0 = at the tail (just before the new turn); higher = further back."
-                                  min={0}
-                                  max={100}
-                                  disabled={!isHost}
-                                />
-                              )}
-                            </form.AppField>
+                            <>
+                              <form.AppField name="depth">
+                                {(field): ReactElement => (
+                                  <field.NumberField
+                                    label="Depth"
+                                    description="0 = at the tail (just before the new turn); higher = further back."
+                                    min={0}
+                                    max={100}
+                                    disabled={!isHost}
+                                  />
+                                )}
+                              </form.AppField>
+                              <form.AppField name="order">
+                                {(field): ReactElement => (
+                                  <field.NumberField label={CHAT_INJECTION_ORDER_NAME} description={CHAT_INJECTION_ORDER_GLOSS} disabled={!isHost} />
+                                )}
+                              </form.AppField>
+                            </>
                           ) : null
                         }
                       </form.Subscribe>

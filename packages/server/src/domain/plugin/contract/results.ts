@@ -135,7 +135,6 @@ const pluginStandingRefusalSchema = z.strictObject({
  *  refusal the owner has not answered yet, and `providers` names the next version's providers as the consent
  *  card does, so a review reads a label where the wire carries an id. */
 export interface PluginStoredUpgradePreview {
-  readonly pluginId: PluginId;
   readonly fromVersion: string;
   readonly toVersion: string;
   readonly shipsUiScript: { readonly before: boolean; readonly after: boolean };
@@ -146,7 +145,6 @@ export interface PluginStoredUpgradePreview {
 }
 
 export const pluginStoredUpgradePreviewSchema = z.strictObject({
-  pluginId: pluginIdSchema,
   fromVersion: z.string(),
   toVersion: z.string(),
   shipsUiScript: z.strictObject({ before: z.boolean(), after: z.boolean() }),

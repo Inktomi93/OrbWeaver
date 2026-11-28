@@ -64,16 +64,8 @@ export type ComputeChatDuplicatesOptions = WorkloadRunScope & {
 };
 
 // ── read option bags ──────────────────────────────────────────────────────────
-/** Options for the owner-scoped `duplicateCharacters` read, CSLS-ranked. */
-export interface DuplicateCharactersOptions {
-  readonly limit?: number;
-  readonly minScore?: number;
-}
-
 /** Options for the owner-scoped `duplicateChats` read. `relation` narrows to `forked` or `duplicate`. */
 export interface DuplicateChatsOptions {
-  readonly limit?: number;
-  readonly minScore?: number;
   readonly relation?: DuplicateRelation;
 }
 
@@ -148,9 +140,3 @@ export type ComputeCooccurrenceOptions = WorkloadRunScope & {
   readonly hubFraction?: number;
   readonly signal: AbortSignal;
 };
-
-/** Options for the owner-scoped `topKeywords` read, count-descending. */
-export interface TopKeywordsOptions {
-  readonly limit?: number;
-  readonly minCount?: number;
-}

@@ -41,7 +41,7 @@ async function openRoom(): Promise<Room> {
 async function admit(room: Room, handle: string, visibility: JoinHistoryVisibility): Promise<Principal> {
   const guest = await room.root.principalFor((await signedInMember(room.root, castId<Handle>(handle))).id);
   const invite = await seedChatInvite(room.root, { principal: room.host, chatId: room.chatId, input: { invitedHandle: guest.handle } });
-  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.invite.id });
+  await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.inviteId });
   await room.root.services.chat.setMemberHistoryVisibility({ principal: room.host, chatId: room.chatId, userId: guest.userId, visibility });
   return guest;
 }

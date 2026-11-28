@@ -115,12 +115,8 @@ export class PluginNotShowcaseError extends DomainOperationError {
 /** The manifest pins a `hostVersion` this build does not serve. Separate from a generic manifest
  *  fault so the caller can be told to rebuild against the served major, not "fix your manifest". */
 export class HostVersionUnservedError extends DomainOperationError {
-  readonly requested: number;
-  readonly served: readonly number[];
   constructor(requested: number, served: readonly number[]) {
     super("plugin_host_version_unserved", `plugin host version ${requested} not served (served: ${served.join(", ")})`);
-    this.requested = requested;
-    this.served = served;
   }
 }
 

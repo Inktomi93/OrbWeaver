@@ -8,7 +8,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { seedRecallRoom, seedRpgGame } from "@orb/testkit/node/composed";
+import { seedChatInvite, seedRecallRoom, seedRpgGame } from "@orb/testkit/node/composed";
 import { RPG_OP_CODES } from "#server/domain/rpg/contract/op-codes.ts";
 
 type RpgService = ServerTestHarness["services"]["rpg"];
@@ -24,8 +24,8 @@ interface Grid {
 
 async function memberOf(root: ServerTestHarness, host: Principal, chatId: ChatId): Promise<Principal> {
   const member = await root.principalFor((await root.actor()).id);
-  const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   return member;
 }
 

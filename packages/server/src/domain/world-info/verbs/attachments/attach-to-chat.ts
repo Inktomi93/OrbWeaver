@@ -39,6 +39,6 @@ export function createAttachToChat(ctx: WorldInfoContext): WorldInfoService["att
       },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
+    ctx.emitUserEvent(ownerId, { type: "worldInfoChanged" });
   };
 }

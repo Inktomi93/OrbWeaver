@@ -213,12 +213,10 @@ const NAME_CLAMP_ELLIPSIS = "…";
  *  surrogate/combining-mark pair) with a trailing ellipsis marking the cut as lossy. This is a PURE function,
  *  not a schema transform: `rpgActorIdentitySchema.name` stays unbounded (an identity's display name is not
  *  itself a card — only a PROMOTED one becomes one, so the bound belongs on the
- *  RECEIVING side's terms, applied at the mint, not baked into every npc's stored identity), and the
- *  caller (`promoteActor`) is the one place that both knows it is minting a card AND can report the
- *  truncation back to the host as data (`PromoteActorResult.issues`) instead of it vanishing silently. */
-export function clampActorCardName(name: string): { readonly value: string; readonly truncated: boolean } {
+ *  RECEIVING side's terms, applied at the mint by `promoteActor`, not baked into every npc's stored identity). */
+export function clampActorCardName(name: string): string {
   if (name.length <= CARD_FACE_LIMITS.nameMax) {
-    return { value: name, truncated: false };
+    return name;
   }
   const budget = CARD_FACE_LIMITS.nameMax - NAME_CLAMP_ELLIPSIS.length;
   let out = "";
@@ -228,7 +226,7 @@ export function clampActorCardName(name: string): { readonly value: string; read
     }
     out += segment;
   }
-  return { value: `${out}${NAME_CLAMP_ELLIPSIS}`, truncated: true };
+  return `${out}${NAME_CLAMP_ELLIPSIS}`;
 }
 
 // Strip mode: also reads imported files, model output and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).

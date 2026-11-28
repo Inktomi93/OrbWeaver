@@ -10,12 +10,8 @@ export type WorldInfoEntityKind = (typeof WORLD_INFO_ENTITY_KINDS)[number];
 type WorldInfoEntity = { [Kind in WorldInfoEntityKind]: [kind: Kind, id: TypeIdOf<Kind>] }[WorldInfoEntityKind];
 
 export class WorldInfoNotFoundError extends DomainNotFoundError {
-  public readonly entityKind: WorldInfoEntityKind;
-  public readonly entityId: WorldInfoEntity[1];
   constructor(...entity: WorldInfoEntity) {
     super(notFoundIdRef(...entity));
-    this.entityKind = entity[0];
-    this.entityId = entity[1];
     this.name = this.constructor.name;
   }
 }

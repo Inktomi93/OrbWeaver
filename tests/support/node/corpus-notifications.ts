@@ -19,6 +19,7 @@ import type { CorpusNotificationInbox } from "../iso/corpus.ts";
 import { corpusReadInput } from "../iso/corpus.ts";
 import { captureCorpusCookieIdentity, seedCorpusAccount } from "./corpus-auth.ts";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "./corpus-provider.ts";
+import { seedChatInvite } from "./factories/chat.ts";
 import { makePluginBundle } from "./factories/plugin.ts";
 import { seedAutomationRunRows } from "./factories/rows/automation.ts";
 import { captureChatReplayRows } from "./factories/rows/chat.ts";
@@ -33,7 +34,7 @@ const NOTICE_TOOL_NAME = "witness";
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Principal = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
 type Page = Awaited<ReturnType<Caller["notifications"]["list"]>>;
-type Invite = Awaited<ReturnType<ServerTestHarness["services"]["chat"]["createInvite"]>>;
+type Invite = Awaited<ReturnType<typeof seedChatInvite>>;
 interface NotificationStream extends AsyncDisposable {
   readonly socketId: ReturnType<typeof streamConnectInputSchema.parse>["socketId"];
   readonly bytes: () => string;
@@ -58,7 +59,6 @@ interface InboxCapture {
   readonly raised: Page;
   readonly foreignBefore: Page;
   readonly foreignAfter: Page;
-  readonly pages: readonly Page[];
   readonly foreignDismiss: Error;
   readonly beforeRefusal: Page;
   readonly afterRefusal: Page;
@@ -280,15 +280,13 @@ async function openStream(
 async function inboxFor(root: ServerTestHarness, actors: NotificationActors): Promise<InboxCapture> {
   const room = await root.services.chat.startChat({ principal: actors.host, characterIds: [], opening: "none" });
   const invite = (principal: Principal): Promise<Invite> =>
-    root.services.chat.createInvite({ principal: actors.host, chatId: room.chat.id, input: { invitedHandle: principal.handle } });
+    seedChatInvite(root, { principal: actors.host, chatId: room.chat.id, input: { invitedHandle: principal.handle } });
   const invites = [await invite(actors.reader), await invite(actors.reader), await invite(actors.foreign)];
   const raised = await actors.caller.notifications.list(corpusReadInput.notificationInbox());
   const foreignBefore = await actors.foreignCaller.notifications.list(corpusReadInput.notificationInbox());
-  const first = await actors.caller.notifications.list({ limit: 1 });
-  if (first.nextCursor === null || raised.items[0] === undefined) {
-    throw new Error("native notification producers omitted their required cursor population");
+  if (raised.items[0] === undefined) {
+    throw new Error("native notification producers omitted their required population");
   }
-  const pages = [first, await actors.caller.notifications.list({ limit: 1, cursor: first.nextCursor })];
   const beforeRefusal = await actors.caller.notifications.list(corpusReadInput.notificationInbox());
   const foreignDismiss = await actors.foreignCaller.notifications.dismiss({ notificationId: raised.items[0].id }).then(
     () => {
@@ -306,7 +304,6 @@ async function inboxFor(root: ServerTestHarness, actors: NotificationActors): Pr
     raised,
     foreignBefore,
     foreignAfter: await actors.foreignCaller.notifications.list(corpusReadInput.notificationInbox()),
-    pages,
     foreignDismiss,
     beforeRefusal,
     afterRefusal,
@@ -530,8 +527,8 @@ async function droppedFor(root: ServerTestHarness, actors: NotificationActors, s
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });
   const started = await root.services.chat.startChat({ principal, characterIds: [], opening: "none" });
   const room = started.chat.id;
-  const invite = await root.services.chat.createInvite({ principal, chatId: room, input: { invitedHandle: actors.reader.handle } });
-  await root.services.chat.acceptInvite({ principal: actors.reader, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(root, { principal, chatId: room, input: { invitedHandle: actors.reader.handle } });
+  await root.services.chat.acceptInvite({ principal: actors.reader, inviteId: invite.inviteId });
   const submitted = await root.services.chat.send({
     principal: actors.reader,
     chatId: room,
@@ -574,7 +571,7 @@ export async function seedCorpusNotifications(root: ServerTestHarness): Promise<
     replay = await stream.readThrough(delivered.id);
   }
   const kickRoom = await root.services.chat.startChat({ principal: actors.host, characterIds: [], opening: "none" });
-  const late = await root.services.chat.createInvite({ principal: actors.host, chatId: kickRoom.chat.id, input: { invitedHandle: actors.reader.handle } });
+  const late = await seedChatInvite(root, { principal: actors.host, chatId: kickRoom.chat.id, input: { invitedHandle: actors.reader.handle } });
   const lateView = await requiredView(actors.caller, "invite");
   const watermark = delivered.seq;
   if (inbox.invites[0] === undefined || inbox.invites[1] === undefined) {
@@ -593,15 +590,15 @@ export async function seedCorpusNotifications(root: ServerTestHarness): Promise<
     await using stream = await openStream(root, actors.caller, { origin, cookie }, watermark);
     streams.push(stream);
     resumed = await stream.readThrough(lateView.id);
-    await root.services.chat.acceptInvite({ principal: actors.reader, inviteId: inbox.invites[0].invite.id });
-    await root.services.chat.declineInvite({ principal: actors.reader, inviteId: inbox.invites[1].invite.id });
+    await root.services.chat.acceptInvite({ principal: actors.reader, inviteId: inbox.invites[0].inviteId });
+    await root.services.chat.declineInvite({ principal: actors.reader, inviteId: inbox.invites[1].inviteId });
     settled = await actors.caller.notifications.list(corpusReadInput.notificationInbox());
     await root.services.chat.nominateHostHandoff({ principal: actors.host, chatId: inbox.room.chat.id, userId: actors.reader.userId });
     nomination = await requiredView(actors.caller, "handoff-nominated");
     await stream.readThrough(nomination.id);
     await root.services.chat.acceptHostHandoff({ principal: actors.reader, chatId: inbox.room.chat.id });
     accepted = await (await root.internalCallerFor(actors.host.userId)).notifications.list(corpusReadInput.notificationInbox());
-    await root.services.chat.acceptInvite({ principal: actors.reader, inviteId: late.invite.id });
+    await root.services.chat.acceptInvite({ principal: actors.reader, inviteId: late.inviteId });
     await root.services.chat.kick({ principal: actors.host, chatId: kickRoom.chat.id, userId: actors.reader.userId });
     kicked = await requiredView(actors.caller, "kicked");
     await stream.readThrough(kicked.id);

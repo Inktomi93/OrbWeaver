@@ -28,7 +28,7 @@ export function createRemove(ctx: RegexContext): RegexService["removeScript"] {
       { actorUserId: ownerId, action: "regex.removeScript", entityType: "regex_script", entityId: scriptId, metadata: { name: record.name } },
       at,
     );
-    ctx.emitUserEvent(ownerId, { type: "regexChanged", scriptId });
+    ctx.emitUserEvent(ownerId, { type: "regexChanged" });
     // A competing remover can win after the ownership read; only a returned row authorizes the captured fan.
     fanReach(deleted.map((row) => row.id));
   };

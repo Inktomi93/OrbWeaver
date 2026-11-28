@@ -506,7 +506,6 @@ export interface CharacterEconomics {
    *  only resolve as a bug. A genuine 0 (the provider reported it) still sums to 0 and stays distinguishable. */
   readonly tokensOut: number | null;
   readonly tokensOutProvenance: TokenProvenance;
-  readonly costUsd: number | null;
 }
 
 /** Per-(character, model) economics rollup. `genTimeMs` is the sum of wall-clock durations over

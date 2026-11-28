@@ -28,7 +28,7 @@ export function createDisconnect(ctx: PersonaContext): PersonaService["disconnec
         },
         ctx.now(),
       );
-      ctx.emitUserEvent(ownerId, { type: "personasChanged", personaId });
+      ctx.emitUserEvent(ownerId, { type: "personasChanged" });
     }
     return { disconnected };
   };

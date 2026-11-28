@@ -4,7 +4,7 @@ import type { StartChatResult } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { makeAssetBytes } from "@orb/testkit/node/composed";
+import { makeAssetBytes, seedChatInvite } from "@orb/testkit/node/composed";
 
 type StoredAsset = Awaited<ReturnType<ServerTestHarness["services"]["assets"]["store"]>>;
 export interface HandoffActors {
@@ -37,7 +37,7 @@ export async function handoffActors(harness: ServerTestHarness, withAvatar = fal
     input: createCharacterSchema.parse({ name: "Second gift", handle: "second-gift", description: "" }),
   });
   const started = await (await harness.internalCallerFor(host.userId)).chat.startChat({ characterIds: [first.id, second.id], opening: "none" });
-  const invitation = await harness.services.chat.createInvite({ principal: host, chatId: started.chat.id, input: { invitedHandle: nominee.handle } });
-  await harness.services.chat.acceptInvite({ principal: nominee, inviteId: invitation.invite.id });
+  const invitation = await seedChatInvite(harness, { principal: host, chatId: started.chat.id, input: { invitedHandle: nominee.handle } });
+  await harness.services.chat.acceptInvite({ principal: nominee, inviteId: invitation.inviteId });
   return { host, nominee, chat: started.chat, cards: [first, second], avatar };
 }

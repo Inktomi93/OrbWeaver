@@ -36,8 +36,8 @@ for (const viewport of VIEWPORTS) {
         input: { kind: CREATED_SCHEDULE.kind, params: {} },
         mode: "singular",
         cadence: CREATED_SCHEDULE.cadence,
-        enabled: false,
       });
+      await caller.workloads.setScheduleEnabled({ id: created.id, enabled: false });
       const schedulesBefore = await caller.workloads.listSchedules({});
       await routeTrpc(
         page,

@@ -9,7 +9,7 @@ import type { MessageId, MessageVariantId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { seedCorpusConnections, seedPreset } from "@orb/testkit/node/composed";
+import { seedChatInvite, seedCorpusConnections, seedPreset } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import { invitePerson, personaRoom } from "../persona-cache-physical.ts";
 import { textRoom } from "../scenario-physical.ts";
@@ -277,8 +277,8 @@ test("the library lists only the caller's rooms, hides archived and temporary on
   const foreign = await start(other);
   await h.root.services.chat.archive({ principal: h.owner, chatId: archived, archived: true });
   const guested = await start(other);
-  const invite = await h.root.services.chat.createInvite({ principal: other, chatId: guested, input: { invitedHandle: h.owner.handle } });
-  await h.root.services.chat.acceptInvite({ principal: h.owner, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: other, chatId: guested, input: { invitedHandle: h.owner.handle } });
+  await h.root.services.chat.acceptInvite({ principal: h.owner, inviteId: invite.inviteId });
 
   const listed = async (lens: { readonly includeArchived?: boolean } = {}): Promise<readonly string[]> =>
     (await h.root.services.chat.listChats({ principal: h.owner, ...lens })).items.map(({ id }) => id);
@@ -350,8 +350,8 @@ test("a joiner reads the whole history by default, a promoted host is never clam
   await h.root.services.chat.setMemberHistoryVisibility({ principal: joiner, chatId: h.chatId, userId: h.owner.userId, visibility: "from-join" });
   await h.root.services.chat.selfLeave({ principal: h.owner, chatId: h.chatId });
   const later = await commit(h, joiner, "while the founder was away");
-  const invite = await h.root.services.chat.createInvite({ principal: joiner, chatId: h.chatId, input: { invitedHandle: h.owner.handle } });
-  await h.root.services.chat.acceptInvite({ principal: h.owner, inviteId: invite.invite.id });
+  const invite = await seedChatInvite(h.root, { principal: joiner, chatId: h.chatId, input: { invitedHandle: h.owner.handle } });
+  await h.root.services.chat.acceptInvite({ principal: h.owner, inviteId: invite.inviteId });
   expect(await seqsFor(h, h.owner)).toEqual([later.seq]);
 });
 
