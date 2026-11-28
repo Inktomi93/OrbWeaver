@@ -220,8 +220,8 @@ jobs:
     # A full runner: setup's install compiles the router declarations, and the slim runner's memory kills that compiler,
     # which leaves a built image behind a draft release.
     runs-on: ubuntu-24.04
-    # Setup installs cold here (cache: "false").
-    timeout-minutes: 15
+    # Setup installs cold here (cache: "false"), and the client bundle builds here too.
+    timeout-minutes: 25
     permissions:
       contents: write
     env:
@@ -243,6 +243,12 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           cache: "false"
+      # Before the publish below: a published release is immutable and refuses new assets.
+      - name: Attach the prebuilt client bundle a source install runs on
+        run: |
+          pnpm build
+          pnpm bundle:pack "$RUNNER_TEMP/client-bundle"
+          gh release upload "$TAG" "$RUNNER_TEMP/client-bundle/$(cat scripts/launcher/client-bundle-asset.txt)" --repo "$GITHUB_REPOSITORY" --clobber
       - name: Add the upgrade steps to the release notes
         run: |
           pnpm exec node scripts/ci/release-promotion.ts
@@ -264,7 +270,7 @@ jobs:
           **From source**, on the \`release\` branch: stop the app, then
 
           \`\`\`bash
-          git pull && pnpm install && pnpm start
+          ./update.sh    # update.cmd on Windows: fetches this release and its prebuilt client bundle
           \`\`\`
 
           ## Image

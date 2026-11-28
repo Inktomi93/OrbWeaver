@@ -94,7 +94,7 @@ main() {
       orb_ok "Stopped cleanly."
     fi
     orb_spin "Updating $before → $(git rev-parse --short "origin/$branch")" fast_forward "$branch"
-    orb_spin "Installing dependencies" pnpm install --frozen-lockfile
+    orb_spin "Installing dependencies" orb_install_deps
     orb_ok "Updated to $(git describe --tags --match 'v[0-9]*' --always)."
   fi
 

@@ -57,8 +57,16 @@ cd /d "%ORB_DIR%"
 echo %G%+%X% Cloned.
 if "%MODE%"=="docker" goto :docker
 
-echo %E%^>%X% Installing dependencies
+rem The clone's scripts\launcher\ui.cmd holds the same install; this copy also runs over a release older than its :deps.
+call :fetchbundle
+if errorlevel 1 goto :fullinstall
+echo %E%^>%X% Installing production dependencies, with the release's prebuilt client bundle
+call pnpm install --frozen-lockfile --prod || goto :failed
+goto :installdone
+:fullinstall
+echo %E%^>%X% Installing dependencies and the build tools, as this release has no prebuilt client bundle
 call pnpm install --frozen-lockfile || goto :failed
+:installdone
 if "%ORB_START%"=="0" goto :installed
 echo %G%+%X% Installed. From now on: start.cmd runs it, update.cmd updates it.
 call start.cmd
@@ -81,6 +89,22 @@ exit /b 0
 :installeddocker
 echo %G%+%X% Installed in %ORB_DIR%. Start it with: docker compose up -d
 exit /b 0
+
+rem The release's prebuilt client bundle, unpacked at the checkout root (tooling\src\stack\lib\client-bundle.ts), so the
+rem install needs production dependencies only. A release that predates it has no asset name file and no asset.
+:fetchbundle
+set "ASSET_FILE=scripts\launcher\client-bundle-asset.txt"
+if not exist "%ASSET_FILE%" exit /b 1
+for /f "usebackq delims=" %%a in ("%ASSET_FILE%") do set "ASSET=%%a"
+set "TAG="
+for /f %%t in ('git describe --tags --exact-match --match "v[0-9]*" HEAD 2^>nul') do set "TAG=%%t"
+if not defined TAG exit /b 1
+set "ARCHIVE=%TEMP%\orbweaver-client-bundle.tar.gz"
+curl.exe -fsL "%REPO_URL:~0,-4%/releases/download/%TAG%/%ASSET%" -o "%ARCHIVE%" || exit /b 1
+tar.exe -xzf "%ARCHIVE%"
+set "TAR_CODE=%errorlevel%"
+del /q "%ARCHIVE%"
+exit /b %TAR_CODE%
 
 rem :wingetinstall <winget id> <name> <folder its command lands in>. A fresh install is not on this window's PATH
 rem until a new console opens, so the folder is added here.

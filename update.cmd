@@ -53,7 +53,7 @@ call :stopfirst
 call "%UI%" :step "Updating from %BEFORE%"
 call :fastforward || goto :pullfailed
 call "%UI%" :step "Installing dependencies"
-call pnpm install --frozen-lockfile || goto :failed
+call "%UI%" :deps || goto :failed
 for /f %%h in ('git describe --tags --match v[0-9]* --always') do call "%UI%" :ok "Updated to %%h."
 
 :launch

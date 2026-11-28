@@ -35,7 +35,7 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   source:
     needs: [head]
-    name: source (${{ matrix.os }})
+    name: source ${{ matrix.variant }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -45,6 +45,11 @@ jobs:
           - ubuntu-24.04
           - macos-latest
           - windows-latest
+        # `full` is the README's pnpm install; `lean` is what an installer leaves: a prebuilt client bundle stamped with
+        # this commit and production dependencies only, so the start below has no build tools to fall back on.
+        variant:
+          - full
+          - lean
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,6 +92,17 @@ jobs:
         run: |
           node --version || echo "no node on PATH"
           pnpm exec node -e "console.log('pnpm scripts run node', process.version, 'from', process.execPath)"
+      - name: Unpack a prebuilt client bundle and keep production dependencies only (lean)
+        if: matrix.variant == 'lean'
+        shell: bash
+        run: |
+          pnpm build
+          pnpm bundle:pack "$RUNNER_TEMP/client-bundle"
+          rm -rf packages/client/dist packages/showcase-plugins/dist packages/client/bundle-stamp.json
+          tar -xzf - < "$RUNNER_TEMP/client-bundle/$(cat scripts/launcher/client-bundle-asset.txt)"
+          pnpm install --frozen-lockfile --prod
+          test ! -e packages/client/node_modules/vite || { echo "::error title=Lean install::the client build tools are still installed"; exit 1; }
+          pnpm exec node -e "console.log('a production install runs node', process.version)"
       - name: Start, wait for /healthz, stop (Linux and macOS)
         if: runner.os != 'Windows'
         run: |
@@ -160,7 +176,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: install-source-${{ matrix.os }}
+          name: install-source-${{ matrix.variant }}-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/start*.log
             reports/

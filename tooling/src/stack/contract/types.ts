@@ -378,6 +378,22 @@ export interface StartBuildDecision {
   readonly reason: string;
 }
 
+/** What `pnpm start` reads about a release's prebuilt client bundle (tooling/src/stack/lib/client-bundle.ts). */
+export interface PrebuiltBundleFacts {
+  /** The commit the unpacked bundle's stamp names, or `null` when no readable stamp is present. */
+  readonly stampCommit: string | null;
+  /** The commit this checkout is on (`readCheckoutCommit`). */
+  readonly checkoutCommit: string;
+  /** Whether the client's build tools are installed, so a build could run at all. */
+  readonly buildTools: boolean;
+}
+
+/** `prebuilt` skips every build step; `build` hands over to the build decisions; `refused` stops the launch. */
+export type StartBundleDecision =
+  | { readonly kind: "prebuilt"; readonly reason: string }
+  | { readonly kind: "build" }
+  | { readonly kind: "refused"; readonly reason: string };
+
 // ── `pnpm start` setup — the questions that write `.env` (lib/setup-plan.ts, ops/setup.ts) ───────────
 
 /** Who uses the box: `just-me` is single-user (no login, this machine only); `network` is a login mode. */

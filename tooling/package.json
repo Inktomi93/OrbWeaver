@@ -109,6 +109,7 @@
     "./seed": "./src/seed/index.ts",
     "./snap": "./src/snap/index.ts",
     "./stack": "./src/stack/index.ts",
+    "./stack/client-bundle": "./src/stack/lib/client-bundle.ts",
     "./ui-audit": "./src/ui-audit/index.ts",
     "./wire-tap": "./src/wire-tap/index.ts",
     "./doc": "./src/doc/index.ts",

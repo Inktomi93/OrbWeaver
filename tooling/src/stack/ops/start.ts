@@ -14,9 +14,10 @@
 // A server that exits with `RESTART_EXIT_CODE` (@orb/kit/supervisor) is spawned again from a re-read `.env`
 // (lib/supervisor.ts); the setup pass and the build run once per invocation, never per respawn.
 //
-// THE AUDIENCE IS A STRANGER on macOS, Windows or Linux with node 26, pnpm and a clone: it builds the
-// client when needed, asks the setup questions once, and fills the single-user fallback so the banner can
-// say who can log in (the schema resolves the same value; the fill only makes the posture legible).
+// THE AUDIENCE IS A STRANGER on macOS, Windows or Linux with node 26, pnpm and a clone: it runs the release's
+// prebuilt client bundle when the installer fetched one for this commit (lib/start-plan.ts `decideStartBundle`),
+// else builds the client when needed, asks the setup questions once, and fills the single-user fallback so the
+// banner can say who can log in (the schema resolves the same value; the fill only makes the posture legible).
 //
 // PORTABILITY IS THE CONTRACT, so nothing here may reach for a POSIX-ism:
 //   • every spawn is `shell: false` with an argv array (no shell string, no quoting, no injection door);
@@ -30,10 +31,15 @@
 // FULL PRIORITY, deliberately: the child spawned here IS the application serving the
 // operator's requests. The niced doors are also structurally unavailable — they exec the POSIX `nice`
 // binary, which does not exist on Windows.
+import { existsSync, readFileSync } from "node:fs";
 import { hostname, networkInterfaces } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { SETUP_COMMAND } from "@orb/contracts/identity";
+import { parseJsonText } from "@orb/kit/json";
+import { versionStampSchema } from "@orb/kit/version-identity";
+import { readCheckoutCommit } from "@orb/server/foundation/version";
 import { print, REPO_ROOT } from "../../floor/artifacts/artifacts.ts";
 import { buildShowcaseArtifacts, showcaseArtifactsAreCurrent } from "../../floor/artifacts/showcase-artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -42,10 +48,11 @@ import { warn } from "../../floor/cli/log.ts";
 import { isWsl2, openUrl, pnpmInvocation } from "../../floor/host/platform.ts";
 import { httpOk } from "../../floor/http/http-probe.ts";
 import { spawnFullPriorityChild, spawnFullPrioritySync } from "../../floor/process/proc.ts";
-import type { SetupMachine, SetupResult, StartInvocation, StartLaunch, StartSpawn } from "../contract/types.ts";
+import type { PrebuiltBundleFacts, SetupMachine, SetupResult, StartInvocation, StartLaunch, StartSpawn } from "../contract/types.ts";
+import { CLIENT_BUILD_TOOL_REL, CLIENT_BUNDLE_STAMP_REL } from "../lib/client-bundle.ts";
 import { CLIENT_DIST_INDEX_REL } from "../lib/spawn-plan.ts";
 import { healthzUrl } from "../lib/stack-plan.ts";
-import { decideStartBuild, parseStartArgv, START_USAGE, startBannerLines, startBrowser, startLaunch } from "../lib/start-plan.ts";
+import { decideStartBuild, decideStartBundle, parseStartArgv, START_USAGE, startBannerLines, startBrowser, startLaunch } from "../lib/start-plan.ts";
 import { superviseStart } from "../lib/supervisor.ts";
 import { AMBIENT, ENV_FILE_PATH, LOG_PATH, MS_PER_SECOND, readEnvFile, resolvePort } from "./prod-state.ts";
 import { distVerdict } from "./prod-support.ts";
@@ -85,6 +92,18 @@ function runBuild(): number | null {
     return EXIT.violations;
   }
   return null;
+}
+
+/** The prebuilt bundle's stamp, the checkout's commit and whether the build tools are installed. A stamp that is not a
+ *  version stamp reads as no stamp, which only ever leads to a build or a named refusal. */
+function prebuiltBundleFacts(): PrebuiltBundleFacts {
+  const stampPath = join(REPO_ROOT, CLIENT_BUNDLE_STAMP_REL);
+  const stamp = existsSync(stampPath) ? versionStampSchema.safeParse(parseJsonText(readFileSync(stampPath, "utf8"))) : null;
+  return {
+    stampCommit: stamp?.success === true ? stamp.data.commit : null,
+    checkoutCommit: readCheckoutCommit(REPO_ROOT),
+    buildTools: existsSync(join(REPO_ROOT, CLIENT_BUILD_TOOL_REL)),
+  };
 }
 
 function thisMachine(): SetupMachine {
@@ -142,6 +161,15 @@ async function prepareLaunch(invocation: StartInvocation): Promise<number | null
   if (launch.kind === "refused") {
     warn(`start: ${launch.reason}`);
     return EXIT.misuse;
+  }
+  const bundle = decideStartBundle(prebuiltBundleFacts(), invocation.build);
+  if (bundle.kind === "refused") {
+    warn(`start: ${bundle.reason}`);
+    return EXIT.violations;
+  }
+  if (bundle.kind === "prebuilt") {
+    log(bundle.reason);
+    return null;
   }
   const decision = decideStartBuild(distVerdict(), invocation.build);
   log(decision.reason);

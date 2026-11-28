@@ -34,6 +34,8 @@ node_modules/
 
 # --- build output ---
 dist/
+# The prebuilt client bundle's stamp (tooling/src/stack/lib/client-bundle.ts).
+/packages/client/bundle-stamp.json
 build/
 out/
 *.tsbuildinfo

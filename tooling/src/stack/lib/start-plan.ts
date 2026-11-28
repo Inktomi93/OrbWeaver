@@ -8,15 +8,18 @@
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, SETUP_COMMAND, SHARE_MODE_REFUSAL } from "@orb/contracts/identity";
 import { ENV_FROM_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
 import { START_SUPERVISOR, SUPERVISOR_ENV_KEY } from "@orb/kit/supervisor";
+import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
 import type { EnvKey } from "@orb/server/foundation/env/record";
 import { MAX_TCP_PORT } from "../../floor/host/ports.ts";
 import type {
   AnswerParse,
   DistVerdict,
+  PrebuiltBundleFacts,
   ProdSpawnPlan,
   StartBrowser,
   StartBuildDecision,
   StartBuildMode,
+  StartBundleDecision,
   StartInvocation,
   StartLaunch,
   StartParse,
@@ -106,6 +109,36 @@ export function decideStartBuild(dist: DistVerdict, mode: StartBuildMode): Start
     return { run: true, reason: "building the client bundle — it is older than client/ui source" };
   }
   return { run: false, reason: "client bundle is up to date — skipping the build (--build forces one)" };
+}
+
+/** Whether a release's prebuilt client bundle serves this launch, and if not, whether this install can build one.
+ *
+ *  The bundle is trusted only when its stamp names the checkout's own commit: the checkout's source is what a build
+ *  would read, so a bundle from any other commit could serve a client that disagrees with the server. Its file times
+ *  prove nothing, since an unpacked archive keeps the times it was packed with. `--build` still builds when the tools
+ *  are there. A lean install (`pnpm install --prod`) has no build tools, so it refuses by name instead of starting a
+ *  build that fails deep inside vite. */
+export function decideStartBundle(facts: PrebuiltBundleFacts, mode: StartBuildMode): StartBundleDecision {
+  const prebuilt = facts.checkoutCommit !== UNKNOWN_COMMIT && facts.stampCommit === facts.checkoutCommit;
+  if (prebuilt && mode !== "force") {
+    return { kind: "prebuilt", reason: `client bundle is this release's prebuilt bundle (${shortCommit(facts.checkoutCommit)}) — skipping the build` };
+  }
+  if (facts.buildTools) {
+    return { kind: "build" };
+  }
+  return { kind: "refused", reason: `${lacksBundle(facts, mode)}, and this install has no build tools to make one. ${LEAN_INSTALL_REMEDY}` };
+}
+
+const LEAN_INSTALL_REMEDY = "Run ./update.sh (update.cmd on Windows) to download this release's bundle, or run `pnpm install` to add the build tools.";
+
+function lacksBundle(facts: PrebuiltBundleFacts, mode: StartBuildMode): string {
+  if (mode === "force") {
+    return "--build asks for a client build";
+  }
+  if (facts.stampCommit === null) {
+    return "there is no prebuilt client bundle";
+  }
+  return `the prebuilt client bundle is for ${shortCommit(facts.stampCommit)}, and this checkout is ${shortCommit(facts.checkoutCommit)}`;
 }
 
 /** The single-user fallback the container entrypoint also states (docker/entrypoint.sh job 2), stated the

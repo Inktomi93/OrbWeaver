@@ -28,8 +28,24 @@ ask() {
   printf '%s' "${answer:-$2}"
 }
 
+# The release's prebuilt client bundle, unpacked at the checkout root (tooling/src/stack/lib/client-bundle.ts), so the
+# install needs production dependencies only. A release that predates it has no asset name file and no asset.
+fetch_bundle() {
+  local asset_file=scripts/launcher/client-bundle-asset.txt asset tag archive
+  [ -f "$asset_file" ] || return 1
+  asset=$(cat "$asset_file")
+  tag=$(git describe --tags --exact-match --match 'v[0-9]*' HEAD 2> /dev/null) || return 1
+  archive=$(mktemp "${TMPDIR:-/tmp}/orbweaver-bundle.XXXXXX")
+  if ! curl -fsL "${REPO_URL%.git}/releases/download/$tag/$asset" -o "$archive"; then
+    rm -f "$archive"
+    return 1
+  fi
+  tar -xzf "$archive" || { rm -f "$archive"; return 1; }
+  rm -f "$archive"
+}
+
 main() {
-  printf '\n%s            ╲    │    ╱%s\n' "$E" "$X"
+  printf '\n%s           ╲    │    ╱%s\n' "$E" "$X"
   printf '%s        ·    ╲   │   ╱    ·%s\n' "$E" "$X"
   printf '%s     ─────────( ◉ )─────────%s     %s%sO R B W E A V E R%s\n' "$E" "$X" "$B" "$C" "$X"
   printf '%s        ·    ╱   │   ╲    ·%s     %sroleplay with your friends, live%s\n' "$E" "$X" "$D" "$X"
@@ -91,8 +107,15 @@ main() {
     return 0
   fi
 
-  step "Installing dependencies"
-  pnpm install --frozen-lockfile
+  # The clone's scripts/launcher/ui.sh holds the same install; this copy also runs over a release older than that file.
+  if fetch_bundle; then
+    ok "Downloaded the prebuilt client bundle"
+    step "Installing production dependencies"
+    pnpm install --frozen-lockfile --prod
+  else
+    step "Installing dependencies and the build tools (this release has no prebuilt client bundle)"
+    pnpm install --frozen-lockfile
+  fi
   if [ "$start" = 0 ]; then
     ok "Installed in $PWD. Start it with ./start.sh, update it with ./update.sh."
     return 0
