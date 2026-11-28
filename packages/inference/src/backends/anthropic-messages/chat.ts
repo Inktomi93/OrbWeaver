@@ -30,6 +30,7 @@ import { requireStructuredPlan, structuredChatResult } from "#structured";
 import { providerErrorFromHttp, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
+import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import { cachePolicyContextOf } from "../http/response-cache.ts";
@@ -372,6 +373,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // local-light wires surface `ProviderError{kind:"aborted"}`, and `entry/compose/chat.ts` hands the rejection
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
   // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
+  const live = createLiveEvents(req.onEvent, deps.now);
   const drain = await runWithPreCommitRetry(
     (markCommitted) =>
       streamOnce({
@@ -386,6 +388,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
         },
         onResponse: (headers) => {
           response.rateLimit = rateLimitFromHeaders(headers, deps.now());
+          live.onResponse();
         },
       }),
     classify,
@@ -394,6 +397,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
       now: deps.now,
       scheduleTimeout: deps.scheduleTimeout,
       random: deps.random,
+      onRetry: live.onRetry,
       ...(deps.addSpanEvent !== undefined ? { addSpanEvent: deps.addSpanEvent } : {}),
     },
   ).catch((err: unknown): never => {
@@ -463,10 +467,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
       writeTokens: turn.usage.cacheWriteTokens,
     },
   });
-  for (const event of turn.events) {
-    req.onEvent?.(event);
-  }
-  return turn;
+  return live.settle(turn);
 }
 
 export type { AnthropicChatDeps } from "#src/contract/anthropic-backend.ts";

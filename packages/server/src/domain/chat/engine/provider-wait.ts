@@ -10,7 +10,8 @@
 //
 // A status holds the row until its own end or the request's first chunk, whichever comes first. A runner event that
 // arrives after a request's first chunk says nothing about why it was late, so it is ignored: the HTTP runners report
-// their events when the turn settles, which would otherwise name a retry after the reply streamed.
+// the events their result folds (a refusal, a rate-limit warning) when the turn settles, which would otherwise name a
+// status after the reply streamed.
 import type { ProviderStatusPhase, ProviderWaitPhase } from "@orb/contracts/chat";
 import type { ChatRunnerEvent } from "@orb/inference";
 import type { ScheduleOp } from "@orb/kit/time";

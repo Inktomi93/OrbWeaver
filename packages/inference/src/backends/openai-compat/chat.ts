@@ -26,6 +26,7 @@ import { requireStructuredPlan, structuredChatResult } from "#structured";
 import { extractHttpErrorDiagnostic, forbiddenAsRefusal, providerErrorFromHttp, refusalWords, withSchemaRejection } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { turnAbortSignal } from "../http/idle-timeout.ts";
+import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import { cachePolicyContextOf, effectiveDialectOf, implicitPromptCacheFields, responseCacheOf } from "../http/response-cache.ts";
@@ -664,7 +665,9 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     }
     return templateRoleRefusal(err, label, classified) ?? forbiddenAsRefusal({ error: err, classified, label, secrets, forbiddenIsNotCredentialVerdict });
   };
+  const live = createLiveEvents(req.onEvent, deps.now);
   const retryOpts = {
+    onRetry: live.onRetry,
     scheduleTimeout: deps.scheduleTimeout,
     signal: req.signal,
     now: deps.now,
@@ -750,6 +753,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           },
           onResponse: (headers) => {
             attempt.rateLimit = rateLimitFromHeaders(headers, deps.now());
+            live.onResponse();
             attempt.responseCache = dialect === "openrouter" ? responseCacheOf(headers, secrets) : undefined;
           },
         });
@@ -837,10 +841,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
       writeTokens: turn.usage.cacheWriteTokens,
     },
   });
-  for (const event of turn.events) {
-    req.onEvent?.(event);
-  }
-  return turn;
+  return live.settle(turn);
 }
 
 export type { OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
