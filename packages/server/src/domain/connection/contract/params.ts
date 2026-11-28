@@ -1,11 +1,13 @@
 import type { Principal } from "@orb/contracts/identity";
 import type {
+  AdminProviderPatch,
   ConnectionApi,
   ConnectionExtrasDoc,
   ConnectionTransportDoc,
   DeclaredCapability,
   ModelCheck,
   PromptCacheSettings,
+  ProviderDef,
   ProviderGenerationId,
   ProviderId,
   ResolveTaskParams as ResolveAuthority,
@@ -154,6 +156,21 @@ export interface RegisterPluginProvidersParams {
 
 export interface DropPluginProvidersParams {
   readonly pluginId: PluginId;
+}
+
+export interface ListAdminProvidersParams extends ActorParams {}
+
+export interface CreateAdminProviderParams extends ActorParams {
+  readonly provider: ProviderDef;
+}
+
+export interface UpdateAdminProviderParams extends ActorParams {
+  readonly providerId: ProviderId;
+  readonly patch: AdminProviderPatch;
+}
+
+export interface RemoveAdminProviderParams extends ActorParams {
+  readonly providerId: ProviderId;
 }
 
 /** The local-light convenience seed's deps (inference program §7.2) — the db + clock + the two id minters. */

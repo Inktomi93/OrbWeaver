@@ -6,9 +6,11 @@
 // cross-feature dep arrives as an injected op, wired at the composition root; connection sideways-imports no
 // sibling runtime.
 
+import type { RequireAdmin } from "@orb/contracts/admin";
 import type { RecordProbeOutcomeOp, RelabelCredentialOp } from "@orb/contracts/credentials";
 import type { PreviewTargetMoveOp, SyncTargetGenerationsOp, VectorScope } from "@orb/contracts/embeddings";
 import type {
+  AdminProviderView,
   ConnectionBinding,
   ConnectionView,
   CredentialOwned,
@@ -39,21 +41,25 @@ import type {
   CatalogModelsParams,
   ConnectionCapabilitiesParams,
   ConnectionDiagnosticParams,
+  CreateAdminProviderParams,
   CreateConnectionParams,
   DraftCatalogModelsParams,
   DropPluginProvidersParams,
   GenerationCostParams,
   GetConnectionParams,
+  ListAdminProvidersParams,
   ListBindingsParams,
   ListConnectionsParams,
   PreviewEmbedSpaceChangeParams,
   ProvidersAvailableParams,
   RefreshCatalogParams,
   RegisterPluginProvidersParams,
+  RemoveAdminProviderParams,
   RemoveConnectionParams,
   ResolveTaskParams,
   SetBindingParams,
   TokenizeWordsParams,
+  UpdateAdminProviderParams,
   UpdateConnectionParams,
   UseForEverythingParams,
 } from "./params.ts";
@@ -72,6 +78,9 @@ export interface ConnectionContext {
   readonly credentialOwned: CredentialOwned;
   /** Rename the caller's key from `from` to `to` when it still carries `from`. Bound to the credentials domain. */
   readonly relabelCredential: RelabelCredentialOp;
+  /** Does any user's saved key, across every owner, still name this provider id? Bound to the credentials domain. Only
+   *  the admin provider create asks, and only the yes or no leaves the credentials table. */
+  readonly providerKeysHeld: (providerId: ProviderId) => Promise<boolean>;
   /** Is this rule the caller's (its author)? Bound to the automation domain. */
   readonly ruleOwnedBy: RuleOwnedBy;
   /** The tasks this plugin routes through its own grant (`pluginGrantTasks` of its declared capabilities),
@@ -96,6 +105,9 @@ export interface ConnectionContext {
    *  its durable write commits, which is what makes a second tab/device's Connections pane reconcile at all
    *  (docs/work/0121). Fire-and-forget, `void`-returning and non-throwing by construction. */
   readonly emitUserEvent: EmitUserEvent;
+  /** The admin kernel's gate (`domain/admin` guard), injected: the admin provider verbs' layer-2 check, whose
+   *  answer is the acting admin a created row records as its origin. */
+  readonly requireAdmin: RequireAdmin;
 }
 
 export type ConnectionAssemblyContext = DbAssemblyInput<ConnectionContext>;
@@ -148,6 +160,13 @@ export interface ConnectionService {
   readonly providersAvailable: (params: ProvidersAvailableParams) => Promise<readonly ProviderAvailability[]>;
   readonly registerPluginProviders: (params: RegisterPluginProvidersParams) => Promise<void>;
   readonly dropPluginProviders: (params: DropPluginProvidersParams) => Promise<void>;
+
+  // ── admin provider rows (deployment-wide definitions; every verb gates on `requireAdmin`)
+  readonly listAdminProviders: (params: ListAdminProvidersParams) => Promise<readonly AdminProviderView[]>;
+  readonly createAdminProvider: (params: CreateAdminProviderParams) => Promise<AdminProviderView>;
+  readonly updateAdminProvider: (params: UpdateAdminProviderParams) => Promise<AdminProviderView>;
+  /** Connections on a removed row stay, reading `no-connection` with the list's "Provider unavailable" state. */
+  readonly removeAdminProvider: (params: RemoveAdminProviderParams) => Promise<void>;
 }
 
 /** Runtime persistence ports; the snapshot adapter delegates storage to the settings owner. */

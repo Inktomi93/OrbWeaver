@@ -73,6 +73,7 @@ test.describe("the Share card", () => {
         "settings.getAppSettingsWithOverrides",
         "settings.listGlobalSettings",
         "admin.listUsers",
+        "connection.adminProviders",
         "share.status",
         "share.signInMode",
         "admin.revokeUserSessions",

@@ -2,17 +2,17 @@
 // deployment-wide; a plugin row is content a user reaches only through their OWN claim (D147, D265), so one
 // user's plugin can never fix, shadow or block a provider id for another. Claim owners come from `plugins`.
 
-import type { ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
+import type { AdminProviderView, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
 import { storedProviderDefSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
-import { pluginProviderClaims, plugins, providerRows } from "@orb/db";
+import { pluginProviderClaims, plugins, providerRows, userConnections } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
 import type { BootDatabaseHandle } from "@orb/db/wiring";
 import { bootDatabaseForOwner } from "@orb/db/wiring-owner";
 import type { ProviderSnapshot } from "@orb/inference";
 import type { PluginId, UserId } from "@orb/kit/ids";
-import { and, eq, inArray, isNotNull, notExists, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, notExists, notInArray, sql } from "drizzle-orm";
 import { conflictingProviderDefinition, providerDefinitionHash } from "../substrate/provider-definitions.ts";
 
 type ProviderRow = typeof providerRows.$inferSelect;
@@ -35,14 +35,8 @@ function toProviderDef(row: ProviderRow): ProviderDef {
   });
 }
 
-function valuesOf(args: {
-  readonly row: ProviderDef;
-  readonly hash: string;
-  readonly origin: ProviderRow["originKind"];
-  readonly admin: UserId | null;
-  readonly now: number;
-}): ProviderRowInsert {
-  const { row, hash, origin, admin, now } = args;
+// The columns a definition's fields fill; the hash and provenance (origin, author, stamp) are the writer's.
+function definitionColumns(row: ProviderDef): Omit<ProviderRowInsert, "definitionHash" | "originKind" | "originUserId" | "createdAt"> {
   return {
     id: row.id,
     label: row.label,
@@ -56,11 +50,18 @@ function valuesOf(args: {
     metered: row.metered,
     docsUrl: row.docsUrl ?? null,
     features: row.features ?? null,
-    definitionHash: hash,
-    originKind: origin,
-    originUserId: admin,
-    createdAt: now,
-  } as const;
+  };
+}
+
+function valuesOf(args: {
+  readonly row: ProviderDef;
+  readonly hash: string;
+  readonly origin: ProviderRow["originKind"];
+  readonly admin: UserId | null;
+  readonly now: number;
+}): ProviderRowInsert {
+  const { row, hash, origin, admin, now } = args;
+  return { ...definitionColumns(row), definitionHash: hash, originKind: origin, originUserId: admin, createdAt: now };
 }
 
 /** Unlink every claim whose install is no longer enabled, then reap the plugin definitions no claim holds. The
@@ -99,15 +100,75 @@ export async function listProviderRows(db: Db): Promise<ProviderSnapshot> {
   return { rows: rows.map(toProviderDef), installs: served.map(({ ownerId, row }) => ({ ownerId, row: toProviderDef(row) })) };
 }
 
-/** Create or replace the deployment's one admin definition of `row.id`. The namespace CHECK keeps a plugin id
- *  out of this table's admin rows, so an admin write can never touch a user's claim. */
-export async function putAdminProviderRow(db: Db, row: ProviderDef, admin: UserId, now: number): Promise<void> {
-  await db.batch(
-    batchMany([
-      db.delete(providerRows).where(and(eq(providerRows.id, row.id), eq(providerRows.originKind, "admin"))),
-      db.insert(providerRows).values(valuesOf({ row, hash: providerDefinitionHash(row), origin: "admin", admin, now })),
-    ]),
-  );
+/** Insert the deployment's one admin definition of `row.id`; `false` when the id already has one. The namespace
+ *  CHECK keeps a plugin id out of this table's admin rows, so an admin write can never touch a user's claim. */
+export async function createAdminProviderRow(db: Db, row: ProviderDef, admin: UserId, now: number): Promise<boolean> {
+  const inserted = await db
+    .insert(providerRows)
+    .values(valuesOf({ row, hash: providerDefinitionHash(row), origin: "admin", admin, now }))
+    .onConflictDoNothing()
+    .returning({ id: providerRows.id });
+  return inserted.length > 0;
+}
+
+/** Replace an admin definition in place. Who added it and when stay as they were. The endpoint columns are part
+ *  of the predicate: users' sealed credentials ride this id to its base URL, so an edit never moves them (D17). */
+export async function updateAdminProviderRow(db: Db, row: ProviderDef): Promise<boolean> {
+  const updated = await db
+    .update(providerRows)
+    .set({ ...definitionColumns(row), definitionHash: providerDefinitionHash(row) })
+    .where(
+      and(
+        eq(providerRows.id, row.id),
+        eq(providerRows.originKind, "admin"),
+        eq(providerRows.wire, row.wire),
+        eq(providerRows.auth, row.auth),
+        row.dialect === undefined ? isNull(providerRows.dialect) : eq(providerRows.dialect, row.dialect),
+        row.baseUrl === undefined ? isNull(providerRows.baseUrl) : eq(providerRows.baseUrl, row.baseUrl),
+      ),
+    )
+    .returning({ id: providerRows.id });
+  return updated.length > 0;
+}
+
+// the admin surface counts every owner's connections on a deployment-wide row; only the count leaves this
+// query, never a connection or its owner. Ends if a non-admin door calls this.
+async function adminProviderViews(db: Db, id?: ProviderId): Promise<AdminProviderView[]> {
+  const rows = await db
+    .select({
+      row: providerRows,
+      // Qualified by hand: drizzle renders a column inside `sql` unqualified, and a bare `id` would bind to the
+      // subquery's own table.
+      connectionCount: sql<number>`(select count(*) from ${userConnections} where ${userConnections}.${sql.identifier("provider_id")} = ${providerRows}.${sql.identifier("id")})`,
+    })
+    .from(providerRows)
+    .where(and(eq(providerRows.originKind, "admin"), id === undefined ? undefined : eq(providerRows.id, id)))
+    .orderBy(providerRows.createdAt, providerRows.id);
+  return rows.map(({ row, connectionCount }) => ({
+    provider: toProviderDef(row),
+    originUserId: row.originUserId,
+    createdAt: row.createdAt,
+    connectionCount,
+  }));
+}
+
+/** Every admin row with who added it and how many connections, across every user, name it. */
+export async function listAdminProviderRows(db: Db): Promise<readonly AdminProviderView[]> {
+  return await adminProviderViews(db);
+}
+
+/** One admin row as {@link listAdminProviderRows} reads it, or `null` when the id names no admin row. */
+export async function fetchAdminProviderRow(db: Db, id: ProviderId): Promise<AdminProviderView | null> {
+  const [view] = await adminProviderViews(db, id);
+  return view ?? null;
+}
+
+/** Whether any owner's connection still names this provider id. */
+// an admin provider create asks whether any owner's connection still rides this id; only the boolean leaves, never a
+// row, an owner or a count. Ends if a non-admin door calls this or the answer starts carrying a row.
+export async function anyConnectionNamesProvider(db: Db, id: ProviderId): Promise<boolean> {
+  const rows = await db.select({ id: userConnections.id }).from(userConnections).where(eq(userConnections.providerId, id)).limit(1);
+  return rows.length > 0;
 }
 
 export async function deleteAdminProviderRow(db: Db, id: ProviderId): Promise<boolean> {

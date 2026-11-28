@@ -87,7 +87,7 @@ import {
 } from "#domain/chat";
 import type { ConnectionAssemblyContext } from "#domain/connection";
 import { createConnectionPorts, createConnectionService, createSessionEntryWriter } from "#domain/connection";
-import { createCredentialHealthThrottle, createCredentialOwned, createCredentialsService } from "#domain/credentials";
+import { createCredentialHealthThrottle, createCredentialOwned, createCredentialsService, createProviderKeysHeld } from "#domain/credentials";
 import type { DatabankIngest } from "#domain/databank";
 import { createGatherDatabankForTurn } from "#domain/databank";
 import type { EmbeddingReindexTriggers, EmbeddingsIndexer, EmbeddingsService } from "#domain/embeddings";
@@ -762,7 +762,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // The connection domain — selection's thin front door over the runtime (§3.3). The four ownership /
   // admission reads it needs are wired here rather than derived inside the domain: a credential row is the
   // credentials domain's, a rule row automation's, a plugin row plugin's, and the allowlist verdict lives on
-  // the egress guard. Owner-scoped reads by construction (the id AND the owner are the predicate).
+  // the egress guard. Owner-scoped reads by construction (the id AND the owner are the predicate), except
+  // `providerKeysHeld`, which answers the admin provider create yes or no across every owner's keys.
   const connectionCtx: ConnectionAssemblyContext = {
     db,
     now,
@@ -772,6 +773,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     audit,
     credentialOwned: createCredentialOwned(db),
     relabelCredential: credentials.relabel,
+    providerKeysHeld: createProviderKeysHeld(db),
     ruleOwnedBy: createRuleOwnedBy(db),
     pluginGrantTasksOf: createPluginGrantTasksOf(db),
     endpointAdmission: egress.resolvedEndpointAdmission,
@@ -781,6 +783,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     syncEmbedTargets: (ownerId) => embedTargets.syncTargetGenerations(ownerId),
     previewTargetMove: (args) => embedTargets.previewTargetMove(args),
     emitUserEvent: publishUserEvent,
+    requireAdmin,
   };
   const connection = createConnectionService(connectionCtx);
 

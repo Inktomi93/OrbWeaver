@@ -8,11 +8,12 @@ import { createSnapshotStore } from "./catalog-snapshot.ts";
 import { fetchConnectionById } from "./connections.ts";
 import {
   claimedProviderWire,
+  createAdminProviderRow,
   deleteAdminProviderRow,
   listProviderRows,
-  putAdminProviderRow,
   releasePluginProviderClaims,
   replacePluginProviderRows,
+  updateAdminProviderRow,
 } from "./provider-rows.ts";
 
 export function createConnectionPorts(input: DbAssemblyInput<ConnectionPortsDeps>): ConnectionPorts {
@@ -27,7 +28,8 @@ export function createConnectionPorts(input: DbAssemblyInput<ConnectionPortsDeps
     },
     providerStore: {
       list: () => listProviderRows(db),
-      putAdmin: (row, admin) => putAdminProviderRow(db, row, admin, now()),
+      createAdmin: (row, admin) => createAdminProviderRow(db, row, admin, now()),
+      updateAdmin: (row) => updateAdminProviderRow(db, row),
       removeAdmin: (id) => deleteAdminProviderRow(db, id),
       replacePlugin: (rows, pluginId) => replacePluginProviderRows(db, rows, pluginId, now()),
       removePlugin: (pluginId) => releasePluginProviderClaims(db, pluginId),

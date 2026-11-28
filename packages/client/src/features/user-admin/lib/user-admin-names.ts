@@ -45,6 +45,70 @@ export const ADMIN_SESSIONS_NAME = "Sessions…";
 export const ADMIN_CHARACTER_ID_NAME = "Character id";
 export const ADMIN_EMBED_CARD_NAME = "Embed card";
 
+/** The Providers section's lead, its empty line and its door to a new row. */
+export const ADMIN_PROVIDERS_NOTE = "Providers you add here appear in every user's connection picker. A provider holds no key: each user adds their own.";
+export const ADMIN_PROVIDERS_EMPTY = "No providers added yet. Built-in providers and plugin providers are not listed here.";
+export const ADMIN_ADD_PROVIDER_NAME = "Add provider";
+
+/** The provider dialog's title and its submit press by mode and whether the write is in flight. */
+export const ADMIN_EDIT_PROVIDER_NAME = "Edit provider";
+export function adminProviderSubmitLabel(mode: "create" | "edit", saving: boolean): string {
+  if (saving) {
+    return "Saving…";
+  }
+  return mode === "create" ? ADMIN_ADD_PROVIDER_NAME : "Save";
+}
+
+/** The note over the fields an edit cannot change. */
+export const ADMIN_PROVIDER_ENDPOINT_FIXED_NOTE =
+  "The id, wire, dialect, sign-in and base URL are fixed once a provider exists, because users' keys are sent to that server. Add a new provider to use another server.";
+
+/** The provider dialog's field names. */
+export const ADMIN_PROVIDER_ID_NAME = "Provider id";
+export const ADMIN_PROVIDER_LABEL_NAME = "Name";
+export const ADMIN_PROVIDER_WIRE_NAME = "Wire";
+export const ADMIN_PROVIDER_DIALECT_NAME = "Dialect";
+export const ADMIN_PROVIDER_AUTH_NAME = "Sign-in";
+export const ADMIN_PROVIDER_BASE_URL_NAME = "Base URL";
+export const ADMIN_PROVIDER_APIS_NAME = "Chat APIs";
+export const ADMIN_PROVIDER_SERVES_NAME = "Tasks";
+export const ADMIN_PROVIDER_CATALOG_NAME = "Model list";
+export const ADMIN_PROVIDER_METERED_NAME = "Metered";
+export const ADMIN_PROVIDER_DOCS_URL_NAME = "Docs URL";
+
+/** Who added a provider row; the account can be gone, which leaves the row and drops the name. */
+export function adminProviderOriginText(handle: string | null): string {
+  return handle === null ? "Added by an account that no longer exists" : `Added by ${handle}`;
+}
+
+/** How many connections, across every user, name a provider row. */
+export function adminProviderUseText(count: number): string {
+  return count === 0 ? "No connections use it" : `${count} ${count === 1 ? "connection uses" : "connections use"} it`;
+}
+
+/** What a refused provider write says in its dialog, by refusal. */
+export const ADMIN_PROVIDER_REFUSAL_TEXT = {
+  idTaken: "A provider with that id already exists. Pick another id.",
+  idInUse: "Users still have connections or keys saved under that id, and they would be sent to this provider. Pick another id.",
+  idReserved: "That id belongs to a built-in provider or the plugin: namespace. Pick another id.",
+  gone: "That provider is gone. Close this dialog to see the current list.",
+  invalid: "The chat APIs or tasks do not fit this wire.",
+  baseUrlInvalid: "The base URL is not an http(s) URL.",
+  baseUrlRefused: "The base URL is a private address this deployment does not admit.",
+  other: "Couldn't save the provider.",
+} as const;
+
+/** One provider row's ⋯ trigger. */
+export function adminProviderActionsName(label: string): string {
+  return `${label} actions`;
+}
+
+/** The remove confirm's text: a connection on a removed provider stays, and stops working. */
+export function adminProviderRemoveText(label: string, count: number): string {
+  const lead = `Remove "${label}" from every user's picker.`;
+  return count === 0 ? lead : `${lead} ${adminProviderUseText(count)}; ${count === 1 ? "it" : "they"} will stop working and show "Provider unavailable".`;
+}
+
 /** An override section's reset press, and its name once it carries the section it resets. */
 export const ADMIN_RESET_DEFAULTS_NAME = "Reset to defaults";
 export function adminResetSectionName(sectionLabel: string): string {

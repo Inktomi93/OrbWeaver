@@ -63,6 +63,7 @@ const SERVED = [
   "workloads.listSchedules",
   "credentials.list",
   "admin.listUsers",
+  "connection.adminProviders",
   "automation.listOwnerRules",
   "notifications.markAllRead",
 ] as const;

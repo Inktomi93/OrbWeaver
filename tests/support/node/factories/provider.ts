@@ -2,7 +2,6 @@
 
 import type { ProviderDef } from "@orb/contracts/inference";
 import type { pluginProviderClaims, providerRows } from "@orb/db";
-import type { ProviderRegistry } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ServerProducerRoot } from "../server.ts";
 
@@ -14,11 +13,12 @@ export interface SeededPluginProvider {
   readonly claim: PluginProviderClaimRow;
 }
 
-/** Run the admin registration; the registered definition it returns is the seed's result. */
-export async function seedAdminProvider(
-  root: ServerProducerRoot,
-  definition: ProviderDef,
-  origin: Extract<Parameters<ProviderRegistry["register"]>[1], { readonly admin: UserId }>,
-): Promise<Awaited<ReturnType<ProviderRegistry["register"]>>> {
-  return await root.app.runtime.providers.registry.register(definition, origin);
+/** Run the registry's admin-row creation; the registered definition it returns is the seed's result. A taken id
+ *  throws, because a seed that silently kept another definition would test the wrong row. */
+export async function seedAdminProvider(root: ServerProducerRoot, definition: ProviderDef, admin: UserId): Promise<ProviderDef> {
+  const created = await root.app.runtime.providers.registry.createAdmin(definition, admin);
+  if (created === null) {
+    throw new Error(`seedAdminProvider: the admin provider id "${definition.id}" is already taken`);
+  }
+  return created;
 }

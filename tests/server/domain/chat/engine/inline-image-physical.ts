@@ -157,7 +157,7 @@ export async function imageRoom(
       },
     }),
   );
-  await seedAdminProvider(h.root, definition, { admin: h.owner.userId });
+  await seedAdminProvider(h.root, definition, h.owner.userId);
   const credential = await h.root.services.credentials.add({ principal: h.owner, provider: definition.id, key: "controlled-native-image-key" });
   const connection = await h.root.services.connection.create({
     principal: h.owner,

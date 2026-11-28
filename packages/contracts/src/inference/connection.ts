@@ -16,7 +16,8 @@ import { BINDING_ACTOR_KINDS } from "./connection-ref.ts";
 import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
-import { providerDisplayLabel } from "./provider-schema.ts";
+import type { ProviderDef } from "./provider-schema.ts";
+import { providerDisplayLabel } from "./providers.ts";
 import { routableTaskSchema } from "./tasks.ts";
 
 /** A custom endpoint's REQUEST/RESPONSE transforms — a CLOSED object (four fields), one owner, never queried
@@ -68,7 +69,7 @@ export const CONNECTION_LABEL_SEPARATOR = " · ";
 /** The label a new connection is filed under: the typed one, else `<provider label> · <model>`, suffixed ` (2)`,
  *  ` (3)`… until it collides with none of the owner's `taken` labels. */
 export function mintConnectionLabel(
-  provider: { readonly id: string; readonly label: string },
+  provider: Pick<ProviderDef, "id" | "label" | "baseUrl">,
   model: ModelId,
   taken: readonly string[],
   explicit: string | undefined,
@@ -172,6 +173,17 @@ export const CONNECTION_OP_CODES = {
   embedAuth: "connection_embed_auth",
   /** A role read found no usable connection: none is bound for the role, or the bound row is gone. */
   roleModelUnset: "connection_role_model_unset",
+  /** An admin provider id is a built-in's, or sits in the `plugin:` namespace plugin manifests own. */
+  providerIdReserved: "connection_provider_id_reserved",
+  /** The deployment already has an admin provider row with this id. */
+  providerIdTaken: "connection_provider_id_taken",
+  /** A user's connection or saved key still names this id. Both carry only the id, so they would follow it to the new
+   *  definition's base URL (Tier-3b-Providers §11.12). */
+  providerIdInUse: "connection_provider_id_in_use",
+  /** The id names no admin provider row: it is missing, built-in, or a plugin's. */
+  providerNotAdminRow: "connection_provider_not_admin_row",
+  /** An edited admin provider row fails the provider schema (an api or task its wire does not serve). */
+  providerRowInvalid: "connection_provider_row_invalid",
 } as const;
 
 /** The two widths an `embedWidthUnmakeable` refusal names: what the connection states, and what the model made. */

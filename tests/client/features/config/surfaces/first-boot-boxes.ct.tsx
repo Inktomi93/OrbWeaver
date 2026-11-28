@@ -54,6 +54,7 @@ const FIRST_BOOT_READS = [
   "connection.providersAvailable",
   "credentials.list",
   "admin.listUsers",
+  "connection.adminProviders",
   "workloads.list",
   "workloads.listSchedules",
   "share.signInMode",

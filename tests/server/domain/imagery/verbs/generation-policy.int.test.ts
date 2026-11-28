@@ -434,7 +434,7 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
     catalog: "url",
     metered: true,
   });
-  await seedAdminProvider(root, provider, { admin: principal.userId });
+  await seedAdminProvider(root, provider, principal.userId);
   const credential = await root.services.credentials.add({ principal, provider: provider.id, key: HOST_KEY });
   const connection = await root.services.connection.create({
     principal,

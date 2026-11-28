@@ -1,0 +1,152 @@
+// @subject packages/server/src/domain/connection/verbs/admin-providers.ts
+// Admin provider rows through the composed root: only an admin lists, creates, edits or removes one, at the router and
+// again at the domain; the admin who creates a row is its origin and an edit by another admin keeps it; the endpoint is
+// fixed once created and a fixed base URL passes the egress admission; a removed row leaves its users' connections
+// listed with no provider the picker offers, and their roles read no connection.
+
+import type { ProviderDef } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { DomainForbiddenError } from "@orb/kit/errors";
+import { makeProviderRow, nonEmpty, pluginProviderId } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { createServerHarness } from "@orb/testkit/node/composed";
+
+const PUBLIC_HOST = "api.acme.test";
+const PRIVATE_HOST = "intranet.acme.test";
+const BOX_HOST = "box.acme.test";
+const PUBLIC_ADDRESS = "93.184.215.14";
+const PRIVATE_ADDRESS = "10.0.0.9";
+const MODEL = "acme-model";
+
+const HOSTED = makeProviderRow("acme-hosted", { label: "Acme", auth: "apiKey", baseUrl: `https://${PUBLIC_HOST}/v1` });
+const ENDPOINT = makeProviderRow("acme-endpoint", { label: "Acme box" });
+
+const refusal = (code: string): object => ({ code: "BAD_REQUEST", cause: { code } });
+
+/** A root whose scripted resolver puts the two Acme hosts on a public address and the intranet host on a private one,
+ *  and whose every model list names {@link MODEL}. */
+async function newRoot(): Promise<ServerTestHarness> {
+  const scripted: typeof fetch = () => Promise.resolve(Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] }));
+  const addresses = new Map([
+    [PUBLIC_HOST, PUBLIC_ADDRESS],
+    [BOX_HOST, PUBLIC_ADDRESS],
+    [PRIVATE_HOST, PRIVATE_ADDRESS],
+  ]);
+  return await createServerHarness({
+    startJobs: false,
+    providerFetch: scripted,
+    networkExecution: {
+      fetch: scripted,
+      resolver: (hostname: string): Promise<string[]> => {
+        const address = addresses.get(hostname);
+        return address === undefined ? Promise.reject(new Error(`Unscripted address: ${hostname}`)) : Promise.resolve([address]);
+      },
+    },
+  });
+}
+
+test("a member is refused every admin provider verb at the router and at the domain, and an admin's create is the control", async () => {
+  await using root = await newRoot();
+  const member = await root.actor();
+  const memberCaller = await root.internalCallerFor(member.id);
+  const memberPrincipal = await root.principalFor(member.id);
+  const ownerCaller = await root.internalCallerFor(root.ownerId);
+  const forbidden = { code: "FORBIDDEN" };
+
+  await expect(memberCaller.connection.adminProviders()).rejects.toMatchObject(forbidden);
+  await expect(memberCaller.connection.createAdminProvider({ provider: HOSTED })).rejects.toMatchObject(forbidden);
+  await expect(memberCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Mine" } })).rejects.toMatchObject(forbidden);
+  await expect(memberCaller.connection.removeAdminProvider({ providerId: HOSTED.id })).rejects.toMatchObject(forbidden);
+  // The domain's own gate, behind the router's: the same member reaching the service directly.
+  const service = root.services.connection;
+  await expect(service.listAdminProviders({ principal: memberPrincipal })).rejects.toBeInstanceOf(DomainForbiddenError);
+  await expect(service.createAdminProvider({ principal: memberPrincipal, provider: HOSTED })).rejects.toBeInstanceOf(DomainForbiddenError);
+  await expect(service.updateAdminProvider({ principal: memberPrincipal, providerId: HOSTED.id, patch: {} })).rejects.toBeInstanceOf(DomainForbiddenError);
+  await expect(service.removeAdminProvider({ principal: memberPrincipal, providerId: HOSTED.id })).rejects.toBeInstanceOf(DomainForbiddenError);
+  expect(await ownerCaller.connection.adminProviders()).toEqual([]);
+
+  await ownerCaller.connection.createAdminProvider({ provider: HOSTED });
+  expect((await ownerCaller.connection.adminProviders()).map((view) => view.provider.id)).toEqual([HOSTED.id]);
+});
+
+test("the creating admin is the row's origin, a second admin's edit keeps it, and every user's picker offers the row", async () => {
+  await using root = await newRoot();
+  const delegate = await root.actor({ role: "admin" });
+  const member = await root.actor();
+  const delegateCaller = await root.internalCallerFor(delegate.id);
+  const ownerCaller = await root.internalCallerFor(root.ownerId);
+
+  const created = await delegateCaller.connection.createAdminProvider({ provider: HOSTED });
+  expect(created).toMatchObject({ provider: { id: HOSTED.id, label: "Acme" }, originUserId: delegate.id, connectionCount: 0 });
+
+  const edited = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme Cloud", docsUrl: "https://docs.acme.test" } });
+  expect(edited).toMatchObject({ provider: { label: "Acme Cloud", docsUrl: "https://docs.acme.test", baseUrl: HOSTED.baseUrl }, originUserId: delegate.id });
+  expect(edited.createdAt).toBe(created.createdAt);
+  expect(await ownerCaller.connection.adminProviders()).toEqual([edited]);
+
+  // An absent key keeps the stored value, a set one replaces it, and `null` clears it back to the schema's absence.
+  const narrowed = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { serves: ["chat"] } });
+  expect(narrowed.provider).toMatchObject({ serves: ["chat"], docsUrl: "https://docs.acme.test", label: "Acme Cloud" });
+  const relabelled = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme" } });
+  expect(relabelled.provider).toMatchObject({ serves: ["chat"], docsUrl: "https://docs.acme.test", label: "Acme" });
+  const cleared = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { docsUrl: null, serves: null, label: "Acme Cloud" } });
+  expect(cleared.provider).not.toHaveProperty("docsUrl");
+  expect(cleared.provider).not.toHaveProperty("serves");
+  expect(cleared.provider).toMatchObject({ label: "Acme Cloud", apis: HOSTED.apis });
+
+  const offered = await (await root.internalCallerFor(member.id)).connection.providersAvailable();
+  expect(offered.find((entry) => entry.provider.id === HOSTED.id)?.provider).toMatchObject({ label: "Acme Cloud" });
+});
+
+test("an edit cannot move the endpoint and must still fit the wire; create refuses reserved, taken and private ids and hosts", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.createAdminProvider({ provider: HOSTED });
+
+  // The endpoint fields are not in the patch shape (`tests/contracts/inference/admin-provider.contract.test.ts`); a
+  // changed api the wire does not speak is the domain's refusal.
+  await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { apis: ["anthropic-messages"] } })).rejects.toMatchObject(
+    refusal(CONNECTION_OP_CODES.providerRowInvalid),
+  );
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider).toEqual(HOSTED);
+
+  const builtin = nonEmpty([...BUILTIN_PROVIDERS])[0];
+  const reserved: readonly ProviderDef[] = [makeProviderRow(builtin.id), makeProviderRow(pluginProviderId("acme-plugin", "acme"))];
+  for (const provider of reserved) {
+    await expect(caller.connection.createAdminProvider({ provider }), provider.id).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerIdReserved));
+  }
+  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label: "Squat" } })).rejects.toMatchObject(
+    refusal(CONNECTION_OP_CODES.providerIdTaken),
+  );
+  const intranet = makeProviderRow("acme-intranet", { auth: "apiKey", baseUrl: `https://${PRIVATE_HOST}/v1` });
+  await expect(caller.connection.createAdminProvider({ provider: intranet })).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.baseUrlRefused));
+  await expect(caller.connection.updateAdminProvider({ providerId: builtin.id, patch: { label: "Mine" } })).rejects.toMatchObject(
+    refusal(CONNECTION_OP_CODES.providerNotAdminRow),
+  );
+  expect(await caller.connection.adminProviders()).toEqual([expect.objectContaining({ provider: HOSTED })]);
+});
+
+test("a removed row leaves a member's connection listed, the picker stops offering it, and the member's chat role reads no connection", async () => {
+  await using root = await newRoot();
+  const member = await root.actor();
+  const ownerCaller = await root.internalCallerFor(root.ownerId);
+  const memberCaller = await root.internalCallerFor(member.id);
+  await ownerCaller.connection.createAdminProvider({ provider: ENDPOINT });
+  const connection = await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
+  await memberCaller.connection.setBinding({ task: "chat", connectionId: connection.id });
+  expect(nonEmpty(await ownerCaller.connection.adminProviders())[0].connectionCount).toBe(1);
+  await expect(memberCaller.connection.resolveChatCapability()).resolves.toMatchObject({ providerId: ENDPOINT.id });
+
+  await ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id });
+
+  expect(await ownerCaller.connection.adminProviders()).toEqual([]);
+  // The row stays the member's, labelled by its bare provider id now that no registry row names it.
+  expect(await memberCaller.connection.get({ connectionId: connection.id })).toMatchObject({ id: connection.id, providerLabel: ENDPOINT.id });
+  expect((await memberCaller.connection.list()).map((row) => row.id)).toContain(connection.id);
+  const offered = (await memberCaller.connection.providersAvailable()).map((entry) => entry.provider.id);
+  expect(offered).not.toContain(ENDPOINT.id);
+  expect(offered).toContain(nonEmpty([...BUILTIN_PROVIDERS])[0].id);
+  await expect(memberCaller.connection.resolveChatCapability()).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.roleModelUnset));
+  await expect(ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id })).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerNotAdminRow));
+});

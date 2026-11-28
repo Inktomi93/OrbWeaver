@@ -1,4 +1,5 @@
-// The write-seam refusals a connection row AND a draft of one both pass before anything is stored or dialed:
+// The write-seam refusals a connection row AND a draft of one both pass before anything is stored or dialed
+// (an admin provider row's fixed base URL passes the same egress admission):
 // the provider is one the caller may use, an endpoint row names an admitted http(s) server (a hosted one
 // names none), and a named credential is the caller's. One home, so `create`/`update` and the draft catalog
 // reads cannot disagree about what a legal draft is — a draft that lists models is a draft that saves.
@@ -37,6 +38,12 @@ export async function requireBaseUrl(ctx: ConnectionContext, provider: ProviderD
   if (baseUrl === null) {
     throw new DomainOperationError(CONNECTION_OP_CODES.baseUrlShape, `${provider.label} is your own server — a base URL is required.`);
   }
+  await requireAdmittedUrl(ctx, baseUrl);
+}
+
+/** The F12 egress admission of a URL the server will dial, refused with the exact authority the owner's Admit
+ *  writes down. A connection's base URL and an admin provider row's fixed base URL both pass it. */
+export async function requireAdmittedUrl(ctx: ConnectionContext, baseUrl: string): Promise<void> {
   const admission = await ctx.endpointAdmission(baseUrl);
   if (admission === "invalid") {
     throw new DomainOperationError(CONNECTION_OP_CODES.baseUrlInvalid, `"${baseUrl}" is not an http(s) URL.`);

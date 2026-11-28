@@ -57,6 +57,7 @@ for (const regime of REGIMES) {
           "settings.listGlobalSettings",
           "settings.updateAppSettings",
           "admin.listUsers",
+          "connection.adminProviders",
           "share.status",
           "share.signInMode",
         ]),

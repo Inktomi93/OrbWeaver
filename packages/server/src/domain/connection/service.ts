@@ -6,6 +6,7 @@ import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ConnectionContext, ConnectionService } from "./contract/service.ts";
 import { createOwnerWriteQueue } from "./substrate/owner-queue.ts";
+import { createAdminProviders } from "./verbs/admin-providers.ts";
 import { createBindings } from "./verbs/bindings.ts";
 import { createCatalogs } from "./verbs/catalogs.ts";
 import { createConnections } from "./verbs/connections.ts";
@@ -39,5 +40,6 @@ export function createConnectionService(input: DbAssemblyInput<ConnectionContext
     ...createCatalogs(ctx),
     ...createDiagnostics(ctx),
     ...createProviders(ctx),
+    ...createAdminProviders(ctx),
   };
 }
