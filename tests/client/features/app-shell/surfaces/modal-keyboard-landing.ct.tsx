@@ -64,6 +64,7 @@ const ROOM_READS = [
   "plugin.list",
   "plugin.listSurfaces",
   "assets.resolveChatBlobRefs",
+  "assets.listOwned",
   "imagery.readProvenance",
 ] as const;
 

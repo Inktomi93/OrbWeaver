@@ -25,6 +25,7 @@ const SERVED = [
   "regex.countScripts",
   "automation.getOwnerBudgets",
   "imagery.readProvenance",
+  "assets.listOwned",
   "plugin.getSurfaceState",
   "preset.list",
   "preset.get",
