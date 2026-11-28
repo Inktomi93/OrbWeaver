@@ -17,6 +17,7 @@ test("an entry reaches what it runs; a typeof-only unit is type-only, a tagged o
       [MAIN]: ['import { run, type Shape } from "./lib.ts";', "const shape: Shape = { a: 1 };", "run(shape);"].join("\n"),
       [LIB]: [
         "const helper = (): number => 1;",
+        "/** Replaces {@link orphan}. */",
         "export const run = (_: object): number => helper();",
         "export const DEFAULTS = { a: 1 };",
         "export type Shape = typeof DEFAULTS;",
@@ -27,7 +28,10 @@ test("an entry reaches what it runs; a typeof-only unit is type-only, a tagged o
     },
     { entries: [MAIN], tags: [KEEP_TAG] },
   );
-  expect(labels(scan, "dead")).toEqual([`${LIB}:orphan`]);
+  // a dead unit's note names the docs that link it, so a delete fixes them too
+  expect(scan.analysis.dead.map(({ label, note }) => [label, note])).toEqual([
+    [`${LIB}:orphan`, expect.stringMatching(new RegExp(`^doc links from \\S*${LIB}$`, "u"))],
+  ]);
   expect(labels(scan, "type-only")).toEqual([`${LIB}:DEFAULTS`]);
   expect(labels(scan, "kept-by-ruling")).toContain(`${LIB}:tagged`);
 });

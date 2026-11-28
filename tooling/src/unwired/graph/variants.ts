@@ -3,8 +3,11 @@
 // - A table is confirmed by the call's resolved signature declaration in tailwind-variants, so a wrapped `tv` (the ui
 //   package's Proxy typed `TV`) is still a table.
 // - A value reaches an axis as a literal, a typed value (a literal union, a boolean's two), a default, or through a
-//   forward: a parameter, or a binding inside a parameter's pattern, handing a prop on to the axis. A wide value makes
-//   the axis dynamic, and a dynamic axis is never reported.
+//   forward: a parameter, or a binding inside a parameter's pattern, handing a prop on to the axis. A forward also
+//   takes the binding's default, and a forward from a plugin contract member takes its type's literals, since guests
+//   write it. A value that is no literal, written into a member that feeds an axis, takes its type's literals once every
+//   file is walked. A wide value written straight into an axis makes the axis dynamic, and a dynamic axis is never
+//   reported.
 // - tailwind-variants selects `values[key || "false"]` (dist getVariantValue): an axis a call omits, with no default,
 //   takes its `false` arm, so that arm is live wherever the table is applied.
 
@@ -86,6 +89,8 @@ export class Variants {
   readonly #memberValues = new Map<DeclKey, Set<string>>();
   /** A write can meet an axis before its table is read (the table's file comes later), so uses wait for the end. */
   readonly #pending: (readonly [DeclKey, AxisValue])[] = [];
+  /** Values that are no literal, written into members that are no axis: settled only for a member that feeds one. */
+  readonly #opaque = new Map<DeclKey, Node[]>();
 
   constructor({ options, log }: BuildSession) {
     this.#log = log;
@@ -186,6 +191,31 @@ export class Variants {
 
   defer(key: DeclKey, value: AxisValue): void {
     this.#pending.push([key, value]);
+  }
+
+  /** A value that is no literal, written into a member that is no axis: its literals are asked only if the member feeds
+   *  an axis once every file is walked (./slots.ts settleOpaqueWrites). */
+  opaque(key: DeclKey, value: Node): void {
+    this.#opaque.getOrInsert(key, []).push(value);
+  }
+
+  /** The opaque writes into members that feed an axis now, through the forwards, each handed out once. */
+  opaqueFeeding(): readonly { readonly key: DeclKey; readonly value: Node }[] {
+    const feeding = new Set<DeclKey>();
+    const queue = [...this.#axes.keys()];
+    for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+      for (const source of this.#feeds.get(at) ?? []) {
+        if (!feeding.has(source)) {
+          feeding.add(source);
+          queue.push(source);
+        }
+      }
+    }
+    const due = [...feeding].flatMap((key) => (this.#opaque.get(key) ?? []).map((value) => ({ key, value })));
+    for (const key of feeding) {
+      this.#opaque.delete(key);
+    }
+    return due;
   }
 
   feed(target: DeclKey, source: DeclKey): void {
