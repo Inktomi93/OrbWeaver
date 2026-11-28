@@ -133,14 +133,22 @@ export const verifyAuthAccountSchema = z
     organization: z.string().optional(),
     /** The plan tier the account is on (SDK `subscriptionType`). */
     subscriptionType: z.string().optional(),
+    /** The backend the runtime reached (SDK `apiProvider`); an open string so a backend the SDK adds still reads. */
+    apiProvider: z.string().optional(),
   })
   .strip();
 export type VerifyAuthAccount = z.infer<typeof verifyAuthAccountSchema>;
 
+/** The `apiProvider` of Anthropic's own API, the only backend a subscription sign-in applies to. */
+export const FIRST_PARTY_API_PROVIDER = "firstParty";
+
+/** The `apiKeySource` values a subscription sign-in reports: the token login names no API key. */
+export const SUBSCRIPTION_KEY_SOURCES: readonly string[] = ["none", "oauth"];
+
 export const verifyAuthResultSchema = z.strictObject({
   ok: z.boolean(),
-  /** Which credential the spawned runtime used (`"none"` = the host login was active — the healthy
-   *  Max-sub answer; an unexpected key name means an env leak reached the spawn). */
+  /** Which credential the spawned runtime used: a member of {@link SUBSCRIPTION_KEY_SOURCES} is the healthy
+   *  subscription answer; any other name means an API key reached the spawn. */
   apiKeySource: z.string(),
   /** The trimmed probe reply (expected `"ok"`). */
   reply: z.string(),

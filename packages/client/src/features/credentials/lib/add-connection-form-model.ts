@@ -8,6 +8,7 @@ import type { UserCredentialId } from "@orb/kit/ids";
 import { ADD_CONNECTION_PATH, ALLOW_BACKGROUND_SETTING } from "#lib";
 import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE } from "./credentials-names.ts";
 import { clauseOf, MODEL_REQUIRED_MESSAGE } from "./model-picker-model.ts";
+import { parseHeaders } from "./pasted-fields.ts";
 
 /** A selected credential disappeared or was revoked while authoring. */
 export const SAVED_KEY_UNAVAILABLE = "This saved key is no longer available. Choose another key or paste a new one.";
@@ -56,6 +57,8 @@ export interface AddConnectionFormValues {
   readonly credentialId: UserCredentialId | null;
   /** `endpoint` rows only. */
   readonly baseUrl: string;
+  /** `endpoint` rows only: the extra request headers as `Name: value` lines, sent when the draft lists models and kept on the saved connection. */
+  readonly headers: string;
   readonly model: string;
   /** `"auto"` unless the provider lists more than one api (`showsApiControl`). */
   readonly api: string;
@@ -71,6 +74,7 @@ export const ADD_CONNECTION_DEFAULTS: AddConnectionFormValues = {
   keyHeld: false,
   credentialId: null,
   baseUrl: "",
+  headers: "",
   model: "",
   api: "auto",
   allowBackground: false,
@@ -183,6 +187,7 @@ export function validateAddConnection(value: AddConnectionFormValues): { fields:
  *  fields and the same switch the same way. */
 export const CONNECTION_FORM_COPY = {
   labelHint: "Optional. Defaults to “provider · model”.",
+  headersHint: "Optional. One per line, as `Name: value`. Sent when we list your server's models and on every request this connection makes.",
   backgroundLabel: ALLOW_BACKGROUND_SETTING,
   backgroundDescription: "Let summaries, captions and memory digests run on this connection unattended.",
   submit: ADD_CONNECTION_PATH.leaf,
@@ -205,9 +210,14 @@ export const ADD_DIALOG_COPY: Record<(typeof ADD_DIALOG_STEPS)[number], { readon
  *  edited provider, URL or key retires it in the same commit). The provider is part of it because the list is
  *  read under that provider, and a saved key opens only under the provider it was saved for. */
 export function draftKeyOf(
-  draft: Pick<AddConnectionFormValues, "providerId" | "baseUrl" | "key"> & { readonly credentialId?: UserCredentialId | null },
+  draft: Pick<AddConnectionFormValues, "providerId" | "baseUrl" | "key"> & { readonly credentialId?: UserCredentialId | null; readonly headers?: string },
 ): string {
-  return JSON.stringify([draft.providerId, draft.baseUrl.trim(), draft.key.trim(), draft.credentialId ?? null]);
+  return JSON.stringify([draft.providerId, draft.baseUrl.trim(), draft.key.trim(), draft.credentialId ?? null, headerLinesOf(draft.headers ?? "")]);
+}
+
+/** The headers a draft names, as the request carries them: the draft is the same draft however its lines are spaced. */
+function headerLinesOf(raw: string): readonly (readonly [string, string])[] {
+  return Object.entries(parseHeaders(raw));
 }
 
 /** Whether two drafts are the same, field for field — a failure statement stands only for the draft it failed. */
@@ -243,12 +253,13 @@ export function listsInDialog(provider: ProviderDef): boolean {
  *  list is read under it. A list read on pick depends on the provider alone. */
 export function listingKeyFor(
   provider: ProviderDef,
-  values: Pick<AddConnectionFormValues, "baseUrl" | "key"> & { readonly credentialId?: UserCredentialId | null },
+  values: Pick<AddConnectionFormValues, "baseUrl" | "key"> & { readonly credentialId?: UserCredentialId | null; readonly headers?: string },
 ): string {
   const onPick = listsOnPick(provider);
   return draftKeyOf({
     providerId: provider.id,
     baseUrl: needsBaseUrl(provider) ? values.baseUrl : "",
+    headers: needsBaseUrl(provider) ? (values.headers ?? "") : "",
     key: onPick ? "" : values.key,
     credentialId: onPick ? null : (values.credentialId ?? null),
   });

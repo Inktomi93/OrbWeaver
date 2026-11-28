@@ -344,7 +344,7 @@ const REPLY_MEDIA = ["text", "text+image"] as const;
 //                      property).
 //   • `conversation` — additionally replay prior TURNS' thinking, materialized onto their assistant rows.
 // GLOBAL and preset-owned like every gen setting (D154).
-const CARRY_REASONING_MODES = ["off", "tool-chain", "conversation"] as const;
+export const CARRY_REASONING_MODES = ["off", "tool-chain", "conversation"] as const;
 export type CarryReasoning = (typeof CARRY_REASONING_MODES)[number];
 
 /** The rung an absent `carryReasoning` reads as — stated once so the funnel and the panel agree. */
