@@ -243,13 +243,13 @@ catalogs:
       specifier: ^4.3.1
       version: 4.3.1
     '@jitl/quickjs-ng-wasmfile-release-sync':
-      specifier: ^0.32.0
+      specifier: 0.32.0
       version: 0.32.0
     '@jssg/utils':
       specifier: 0.0.11
       version: 0.0.11
     '@marcbachmann/cel-js':
-      specifier: ^8.0.0
+      specifier: 8.0.0
       version: 8.0.0
     '@mdn/browser-compat-data':
       specifier: 8.1.7
@@ -531,7 +531,7 @@ catalogs:
       specifier: 25.15.0
       version: 25.15.0
     quickjs-emscripten-core:
-      specifier: ^0.32.0
+      specifier: 0.32.0
       version: 0.32.0
     react:
       specifier: ^19.3.1

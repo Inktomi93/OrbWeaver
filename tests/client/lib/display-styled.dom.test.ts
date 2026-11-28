@@ -1,6 +1,7 @@
 // The display pass reports a row as styled only when a display script's OWN template drew markup into it:
 // model-written markup, a capture that echoes it, a text-only template and a script that never matched all leave
-// the row unstyled. Runs `renderStyledMessageForDisplay`, the display pipeline the Worker's per-script step shares.
+// the row unstyled. Runs `renderStyledMessageForDisplay`, the display pipeline the Worker's per-script step shares. The
+// same pipeline keeps a display template's names out of code bodies and its CEL under the kit's cost meter.
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import { escapeHtmlData, rawTextElements } from "@orb/kit/content";
 import type { CharacterId, PersonaId } from "@orb/kit/ids";
@@ -141,5 +142,19 @@ describe("the display pass splices no name into a style or script body", () => {
 
     expect(bodiesOf(text)).toEqual(['.a::after{content:"*"}']);
     expect(text).not.toBe(body);
+  });
+});
+
+// The browser runs `{{expr::…}}` too: a display template renders its macros, and an imported card or preset can carry
+// that script. The kit's CEL cost meter bounds it here exactly as on the server.
+describe("a display template's CEL is bounded in the browser", () => {
+  const cardList = `"${"a".repeat(200)}".split("")`;
+  const marked = (template: string): string =>
+    renderMessageForDisplay("Before [mark] after.", context([displayScript(String.raw`/\[mark\]/g`, template)]), REPLY);
+
+  test("a runaway expression renders as a refused macro, and a backtracking-shaped match as its answer", () => {
+    expect(marked(`<{{expr::cel.bind(l, ${cardList}, l.map(a, l.map(b, l.map(c, a+b+c))).size())}}>`)).toBe("Before <> after.");
+    expect(marked('<{{expr::"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".matches("^(a+)+$")}}>')).toBe("Before <false> after.");
+    expect(marked(`<{{expr::cel.bind(l, ${cardList}, l.map(a, l.map(b, a+b)).size())}}>`)).toBe("Before <200> after.");
   });
 });

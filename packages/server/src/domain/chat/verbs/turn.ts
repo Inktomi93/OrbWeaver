@@ -82,6 +82,7 @@ import { composeProse, legacyProseOverrides, resolveProseText } from "@orb/contr
 import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { Resolved, WireTool } from "@orb/inference";
 import { ProviderError, resolveSideGenSampling } from "@orb/inference";
+import { createCelMeter } from "@orb/kit/cel";
 import type { HiddenSpanStreamScrubber } from "@orb/kit/content";
 import { tokenizeContent } from "@orb/kit/content";
 import { DomainError, DomainInternalFaultError } from "@orb/kit/errors";
@@ -370,8 +371,9 @@ async function loadRoom(ctx: ChatContext, chatId: ChatId, anchorPersonaId: Perso
     name: cards[i]?.name ?? "",
   }));
   const candidates: ArbiterCandidate[] = [...charCandidates];
+  const rosterMeter = createCelMeter();
   const characterLines = new Map(
-    charRows.map((r, i) => [r.characterId, characterLineVia(cards[i] ?? null, distillates.get(r.characterId), ctx.now())] as const),
+    charRows.map((r, i) => [r.characterId, characterLineVia(cards[i] ?? null, distillates.get(r.characterId), ctx.now(), rosterMeter)] as const),
   );
   return {
     hostUserId,

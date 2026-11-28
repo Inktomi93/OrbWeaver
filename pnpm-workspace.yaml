@@ -128,8 +128,10 @@ catalog:
   luxon: ^3.7.2
   "@types/luxon": ^3.7.6
   # @marcbachmann/cel-js: the CEL expression evaluator (isomorphic, pure — no node:*) behind the
-  # @orb/kit/cel seam; automation predicates + {{expr}}. Bundled types.
-  "@marcbachmann/cel-js": ^8.0.0
+  # @orb/kit/cel seam; automation predicates + {{expr}}. Bundled types. Pinned exact: the seam's cost
+  # meter shadows the lib evaluator's `run` and relies on every child evaluation dispatching through it.
+  # A bump owes a re-run of tests/kit/cel/ and tests/kit/macro/expr-cost-bound.test.ts.
+  "@marcbachmann/cel-js": 8.0.0
   # --- db ---
   drizzle-orm: ^0.45.4
   drizzle-kit: ^0.31.11
@@ -224,8 +226,13 @@ catalog:
   html-to-text: ^10.0.1
   "@types/html-to-text": ^9.0.4
   # --- infra/plugin-host (P1 — the QuickJS-ng WASM sandbox) ---
-  quickjs-emscripten-core: ^0.32.0
-  "@jitl/quickjs-ng-wasmfile-release-sync": ^0.32.0
+  # Pinned exact, the two together: the plugin boundary's memory and stack ceilings were measured on this
+  # build (packages/server/src/infra/plugin-host/README.md, "Runtime pin"). A bump owes a re-run of
+  # tests/server/infra/plugin-host/worker-escape-containment.int.test.ts (its heap-ceiling bomb case is the
+  # memory-bomb proof), tests/server/infra/plugin-host/cpu-guard.test.ts and
+  # tests/server/infra/plugin-host/heap-growth.int.test.ts (guest WASM growth on the real module).
+  quickjs-emscripten-core: 0.32.0
+  "@jitl/quickjs-ng-wasmfile-release-sync": 0.32.0
   fflate: ^0.8.3
   # --- client ---
   react: ^19.3.1

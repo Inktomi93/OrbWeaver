@@ -25,6 +25,7 @@ import { DEFAULT_GUIDED_ACTIONS, PRESET_FORMAT_SLOT_IDS, REWRITE_TOGGLES } from 
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, legacyProseOverrides, resolveProseText, resolveSteerFragments } from "@orb/contracts/prose";
 import type { RegexScriptRow } from "@orb/contracts/regex";
+import { createCelMeter } from "@orb/kit/cel";
 import { composeRewriteSteer, GUIDED_GAME_STEERS } from "@orb/kit/guided";
 import type { CharacterId, ChatId, PersonaId, UserId, WorldEntryId } from "@orb/kit/ids";
 import type { MacroContext, MacroFreeze, MacroRegistry, RandomSource } from "@orb/kit/macro";
@@ -506,6 +507,9 @@ function buildBaseContext(
     // macro context so a `{{setvar}}` in ANY section / regex template / guided template this turn is recorded.
     // After the turn the engine flushes it to the produced variant's `variable_delta`.
     opLog: [],
+    // One CEL budget per assembly, threaded by reference the same way, so no count of sections or lore entries
+    // multiplies what a card's `{{expr::…}}` may spend on one build.
+    celMeter: createCelMeter(),
     generationType: input.generationType ?? "normal",
     timezone: input.timezone,
   };

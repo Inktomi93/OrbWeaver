@@ -390,7 +390,7 @@ const exprHandler: MacroHandler = (args, ctx) => {
   // documented — macros never throw into assembly;
   // a CEL eval failure renders "" + a diagnostic via pushExprError. Ends if pushExprError stops being called.
   try {
-    return coerceExprResult(evalCel(parsed, ctx.celBindings ?? {}));
+    return coerceExprResult(evalCel(parsed, ctx.celBindings ?? {}, ctx.celMeter));
   } catch (err) {
     pushExprError(ctx, err instanceof Error ? err.message : String(err));
     return "";
