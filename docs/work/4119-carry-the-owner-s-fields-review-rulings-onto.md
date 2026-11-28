@@ -1,10 +1,9 @@
 ---
 kind: tooling
-status: doing
+status: open
 updated: 2026-11-28
 priority: P3
 area: tooling
-lane: wt/agent-ae8c47c6a6f6e206a
 plan: unwired-code
 ---
 
