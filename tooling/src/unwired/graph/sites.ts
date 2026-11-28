@@ -174,7 +174,7 @@ import {
   ZOD_TYPE,
   ZOD_UNION_BUILDERS,
 } from "./library-names.ts";
-import { keyText, unparenType, unwrapExpression } from "./resolve.ts";
+import { keyText, unparenType, unwrap, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { accessRoles, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
 
@@ -1891,10 +1891,7 @@ function computedText(name: Node | undefined): string | undefined {
 
 // An initializer that does work when it runs: a call, a construction or an await, through parentheses and assertions.
 function runsOnLoad(initializer: Node | undefined): boolean {
-  let at = initializer;
-  while (at !== undefined && (isParenthesizedExpression(at) || isAsExpression(at) || isSatisfiesExpression(at))) {
-    at = at.expression;
-  }
+  const at = unwrap(initializer);
   return at !== undefined && (isCallExpression(at) || isNewExpression(at) || isAwaitExpression(at));
 }
 

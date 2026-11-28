@@ -1520,10 +1520,7 @@ const CONST_HOP_DEPTH = 4;
 
 // The annotations of the declaration an operand reads: a name, or a member access.
 function* operandSpellings(world: NativeWorld, operand: Node, hops = 0): APIRequestGenerator<Declared> {
-  let node = operand;
-  while (isParenthesizedExpression(node) || isNonNullExpression(node)) {
-    node = node.expression;
-  }
+  const node = unwrapExpression(operand);
   if (isAsExpression(node) || isSatisfiesExpression(node)) {
     return [unbound(node.type)];
   }

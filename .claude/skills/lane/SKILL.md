@@ -115,7 +115,7 @@ The `docs` MCP server indexes the catalog's current documentation (Node, TypeScr
 
 ### Real-tree unwired runs
 
-A lane runs scoped `pnpm unwired` runs in its own worktree: a graph verb with `--files=<prefix>`, `hits`, `removed-keys` and `deliberate-stale`. An unscoped graph build and the whole-tree scans are the orchestrator's. Every brief, merge recipe and done note that names a run follows this section.
+A lane runs scoped `pnpm unwired` runs in its own worktree: a graph verb with `--files=<prefix>[,<prefix>]`, `hits`, `removed-keys` and `deliberate-stale`. An unscoped graph build and the whole-tree scans are the orchestrator's. Every brief, merge recipe and done note that names a run follows this section.
 
 - Run each graph verb with `--profile=wall,heap`. Add `cpu` when the run is slow.
 - Report the phase times from the `profile phases` line.

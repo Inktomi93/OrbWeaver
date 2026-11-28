@@ -32,7 +32,7 @@ A key an `.extend({ key })` call re-declares is the base schema's key, so its re
 
 ## Member rows on the graph
 
-The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Home.member` key, so one judged list and one deliberate list serve both. A judged entry is stale when no row carries its key or its item has closed (tooling/src/unwired/judged.ts `sortJudged`). A `--files` build walks only its prefix and misses readers outside it, so it reports only the entries under its prefix whose item has closed. `pnpm unwired fields` reports those rows (tooling/src/unwired/graph/fields.ts). This table holds the ruling for each class of row a reader could judge either way.
+The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Home.member` key, so one judged list and one deliberate list serve both. A judged entry is stale when no row carries its key or its item has closed (tooling/src/unwired/judged.ts `sortJudged`). A `--files` build walks only its comma-listed prefixes and misses readers outside them, so it reports only the entries under one of them whose item has closed. `pnpm unwired fields` reports those rows (tooling/src/unwired/graph/fields.ts). This table holds the ruling for each class of row a reader could judge either way.
 
 | Class | Graph | Ruling |
 | - | - | - |

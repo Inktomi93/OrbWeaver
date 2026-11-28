@@ -14,6 +14,28 @@ export type Ablation = (typeof ABLATIONS)[number];
 export const PROFILES = ["wall", "cpu", "heap"] as const;
 export type ProfileKind = (typeof PROFILES)[number];
 
+/** The prefixes a `--files` build walks, null for the whole tree. */
+export type WalkScope = readonly string[] | null;
+
+/** Whether a repository path sits under one of a scoped build's prefixes; every path does under the whole tree. */
+export const inScope = (scope: WalkScope, path: string): boolean => scope === null || scope.some((prefix) => path.startsWith(prefix));
+
+// `--files` takes a comma-separated list of prefixes, so a member and its readers in other packages walk together.
+const FILES_SEPARATOR = ",";
+
+/** A `--files` value read as the prefixes it names, each once; null when the flag was not given.
+ *  @throws {@link UsageError} When a prefix is empty. */
+export function walkScope(value: string | null): WalkScope {
+  if (value === null) {
+    return null;
+  }
+  const prefixes = value.split(FILES_SEPARATOR);
+  if (prefixes.includes("")) {
+    throw new UsageError(`--files=${value}: every comma-separated prefix needs text`);
+  }
+  return [...new Set(prefixes)];
+}
+
 // `--profile` takes a comma-separated list of kinds, each one of the PROFILES tuple, in every verb that profiles.
 const PROFILE_SEPARATOR = ",";
 
@@ -60,8 +82,8 @@ interface GraphProfileOption {
 export interface GraphOptions {
   readonly profile: GraphProfileOption | null;
   readonly why: readonly WhyTarget[];
-  /** A repository-relative prefix: the build walks only the files under it. */
-  readonly files: string | null;
+  /** Repository-relative prefixes: the build walks only the files under one of them. */
+  readonly files: WalkScope;
   readonly traces: readonly Trace[];
   readonly ablate: ReadonlySet<Ablation>;
   /** Where the built graph is written for a later `from`. */

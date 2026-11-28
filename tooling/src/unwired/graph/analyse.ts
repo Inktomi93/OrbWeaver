@@ -32,7 +32,7 @@ import type { StampedVariantAxis } from "@orb/ui/lib";
 import { STAMPED_VARIANT_AXES } from "@orb/ui/lib";
 import { TONES } from "@orb/ui/tokens";
 import { SyntaxKind } from "@typescript/native/ast";
-import { placementOf } from "../../eslint/index.ts";
+import { placementOf } from "../../floor/shared-facts/placement.ts";
 import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import { PLUGIN_CONTRACT, PUBLISHED_SDK, publishedAt } from "../plugin-surface.ts";
 import { isProduction } from "../worlds.ts";

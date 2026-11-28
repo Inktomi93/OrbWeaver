@@ -1,12 +1,12 @@
-// The unwired scans and the restated-port matcher: `pnpm unwired` reports callable members no production code calls, its
+// The unwired scans: `pnpm unwired` reports callable members no production code calls, its
 // `fields`, `params`, `unions` and `shapes` verbs what is dead inside live code, `codes` the error and refusal codes nothing
 // throws or no client branch names, `procedures` the tRPC procedures and HTTP routes no production code calls, `columns`
 // the Drizzle columns production never reads or writes, `ports` the port members that hand-restate another member,
 // `removed-keys` the removed contract keys a sender still writes, and `coverage` the production code no test run
-// executed. Never in CI, never a gate.
+// executed. Never in CI, never a gate. The door loads no TypeScript 6 module, so the CLI imports it: the port census
+// and the lint rules' matcher load only inside the ports verb (D357).
 
 export type { Restatement } from "../eslint/index.ts";
-export { memberLabel, passesDbHandle, RELATION, restatementsAt, runtimeTypes } from "../eslint/index.ts";
 export type { Analysis, Bucket, Finding, MemberBucket } from "./graph/analyse.ts";
 export { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 export type { CensusReport, CensusShape, SiteClass } from "./graph/census.ts";
@@ -72,7 +72,6 @@ export {
 export type { PluginSources } from "./plugin-surface.ts";
 export { isPluginProduction, pluginAuthorWorlds, pluginSources, publishedSdkSources } from "./plugin-surface.ts";
 export type { PortCensus } from "./port-census.ts";
-export { portCensus } from "./port-census.ts";
 export type { PortTarget, TargetKind } from "./port-targets.ts";
 export { runUnwired } from "./run.ts";
 export { isProduction, packageWorlds } from "./worlds.ts";

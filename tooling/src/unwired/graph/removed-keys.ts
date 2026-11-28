@@ -587,13 +587,15 @@ const keyIn = (key: DeclKey, spans: ReturnType<typeof homeSpans>): boolean => {
   return spans.some((span) => span.file === file && pos >= span.pos && end <= span.end);
 };
 
-// Each candidate's verdict: placed on the removed home, placed elsewhere, loose into our server, or unplaced.
+// Each candidate's verdict: placed on the removed home, placed elsewhere, loose into our server, or unplaced. A key
+// placed on a kept shape's member is still sent to the removed home when that home is another of its holders, as a
+// variable handed to both shapes is.
 function* placedOn(world: NativeWorld, resolution: KeyResolution | null, span: ReturnType<typeof homeSpans>): APIRequestGenerator<boolean> {
   if (resolution === null || resolution.outcome === "open") {
     return false;
   }
-  if (resolution.outcome === "members") {
-    return resolution.decls.some((key) => keyIn(key, span));
+  if (resolution.outcome === "members" && resolution.decls.some((key) => keyIn(key, span))) {
+    return true;
   }
   return (yield* all(...resolution.holders.map((holder) => holdsHome(world, holder, span)))).some(Boolean);
 }

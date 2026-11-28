@@ -247,7 +247,7 @@ test("a narrowed walk judges only the files under its prefix", { timeout: 120_00
   const root = await plantedTree(graphTree({ [FILE]: SESSION, [OTHER]: OTHER_SOURCE }));
   const whole = await scanGraph(root, quiet);
   expect(labelsIn(whole, "member-write-only", OTHER)).toEqual(["Note.text"]);
-  const narrowed = await scanGraph(root, quiet, options({ files: FILE }));
+  const narrowed = await scanGraph(root, quiet, options({ files: [FILE] }));
   expect(narrowed.files).toBe(1);
   expect(labelsIn(narrowed, "member-write-only", OTHER)).toEqual([]);
   expect(labelsIn(narrowed, "member-sent-only", FILE)).toEqual(["Tag.name", "Tag.color"]);

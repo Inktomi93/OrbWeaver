@@ -36,6 +36,9 @@ test("a unit the testkit, tooling or a test file alone reaches is split by its r
       "const start = (): number => 5;",
       "export const started = start();",
       "export const plain = 6;",
+      "const maybe = (): number | undefined => 8;",
+      // a non-null assertion still runs its call on load
+      "export const asserted = maybe()!;",
     ].join("\n"),
     [KIT]: 'import { kitOnly } from "../../packages/a/src/units.ts";\nkitOnly();',
     [TOOL]: 'import { toolOnly } from "../../packages/a/src/units.ts";\ntoolOnly();',
@@ -52,8 +55,8 @@ test("a unit the testkit, tooling or a test file alone reaches is split by its r
     kit: [`${UNITS}:kitOnly`],
     tool: [`${UNITS}:toolOnly`],
     direct: [`${UNITS}:testOnly`],
-    effect: [`${UNITS}:started`],
-    dead: [`${UNITS}:start`, `${UNITS}:plain`],
+    effect: [`${UNITS}:started`, `${UNITS}:asserted`],
+    dead: [`${UNITS}:start`, `${UNITS}:plain`, `${UNITS}:maybe`],
   });
 });
 

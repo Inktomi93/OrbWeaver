@@ -7,6 +7,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ItemState } from "../doc/index.ts";
 import { parseItem } from "../doc/index.ts";
+import type { WalkScope } from "./graph/options.ts";
+import { inScope } from "./graph/options.ts";
 
 const JUDGED_TIES = ["member", "home"] as const;
 /** What the evidence named: the row's member with its file or home, or its home as a unit with every row it had. */
@@ -57,8 +59,8 @@ function openItems(root: string): ReadonlySet<number> {
 }
 
 /** Split a report's unexcused `findings` by its judged list, reading which items are open from `root`'s docs/work.
- *  @remarks `scope` is the prefix a build walked, null for the whole tree. A scoped build misses every reader outside
- *  its prefix, so a row it does not report may still hold: it names only the entries under its prefix whose item
+ *  @remarks `scope` is the prefixes a build walked, null for the whole tree. A scoped build misses every reader outside
+ *  its prefixes, so a row it does not report may still hold: it names only the entries under one of them whose item
  *  closed, and never a row gone. */
 export function sortJudged<Finding extends { readonly key: string }>(
   findings: readonly Finding[],
@@ -66,7 +68,7 @@ export function sortJudged<Finding extends { readonly key: string }>(
     root,
     judged: entries = [],
     scope = null,
-  }: { readonly root: string; readonly judged?: readonly JudgedEntry[] | undefined; readonly scope?: string | null | undefined },
+  }: { readonly root: string; readonly judged?: readonly JudgedEntry[] | undefined; readonly scope?: WalkScope | undefined },
 ): JudgedSplit<Finding> {
   if (entries.length === 0) {
     return { unwired: findings, judged: [], staleJudged: [] };
@@ -85,7 +87,7 @@ export function sortJudged<Finding extends { readonly key: string }>(
     }
   }
   const staleJudged = entries.flatMap((entry): StaleJudged[] => {
-    if (scope !== null && !entry.key.startsWith(scope)) {
+    if (!inScope(scope, entry.key)) {
       return [];
     }
     if (scope === null && !reported.has(entry.key)) {

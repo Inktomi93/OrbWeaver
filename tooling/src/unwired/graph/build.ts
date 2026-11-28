@@ -57,6 +57,7 @@ import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, Z
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
+import { inScope } from "./options.ts";
 import { addAll, allOf, answer, keyText } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
@@ -216,7 +217,7 @@ function judgedFiles(state: GraphState): readonly string[] {
   const { files: only } = state.session.options;
   return world.files
     .map((source) => world.fileOfSource(source))
-    .filter((file) => (roots.inProject(file) || roots.modules.has(file) || dirname(file) === ".") && (only === null || file.startsWith(only)));
+    .filter((file) => (roots.inProject(file) || roots.modules.has(file) || dirname(file) === ".") && inScope(only, file));
 }
 
 // A world the merge cannot hold (worlds.ts WORLDS_APART), walked as its own program into the same facts: only the files

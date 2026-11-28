@@ -3,13 +3,13 @@
 // `directory` entry covers every home of every file under it.
 //
 // - An entry is stale when its file, home or member is gone from the tree (staleDeliberate, which every consuming scan
-//   reports), or when it excuses no finding in any consuming scan (excusedNothing). That check reads each consumer's
+//   reports and fails on in the tree that holds this list), or when it excuses no finding in any consuming scan (excusedNothing). That check reads each consumer's
 //   report and judges those one root wrote, at HEAD or at a commit only prose separates from it. A skipped consumer may
 //   be the one scan that applies an entry, so with any report skipped an entry no judged report applied is unjudged,
 //   never stale. Each reason's cites resolve through the comment cite grammar
 //   (tests/tooling/doc/comment-path-citations.repo.int.test.ts).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { Declaration, Node, SourceFile } from "@typescript/native/ast";
 import {
   getNameOfDeclaration,
@@ -121,6 +121,16 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/client/src/state/device-local-registry.ts", home: "DeviceLocalClassification", member: "why", reason: STATED_REASON },
   { file: "packages/client/src/state/config-section-partition.ts", home: "UnclaimedSettingsKey", member: "reason", reason: STATED_REASON },
 ];
+
+/** The list's own module, repository-relative. Its entries name files of the tree that holds it, so a scan judges them
+ *  stale only in a root that holds this module. */
+export const DELIBERATE_MODULE = relative(join(import.meta.dirname, "../../.."), import.meta.filename);
+
+/** Whether `root` is the tree the deliberate list describes: it holds the list's own module. */
+export const describesTree = (root: string): boolean => existsSync(join(root, DELIBERATE_MODULE));
+
+/** The path an entry names: its directory or its file. */
+export const deliberatePath = (entry: DeliberateEntry): string => ("directory" in entry ? entry.directory : entry.file);
 
 /** The label an entry is reported under: its directory, or its file, home and member (`*` for every member). */
 export const deliberateLabel = (entry: DeliberateEntry): string =>

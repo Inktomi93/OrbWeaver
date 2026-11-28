@@ -3,7 +3,7 @@
 // lands in the cluster of the concept it is about.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { portCensus } from "../../../tooling/src/unwired/index.ts";
+import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
 
 const S = "packages/server/src";
 

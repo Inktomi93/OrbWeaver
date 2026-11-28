@@ -93,10 +93,12 @@ interface TypePair {
 }
 
 /** A slot and value pair, with the position of the code that made it: the roles the pair gives are recorded there.
- *  `whole` marks a pair whose value is the site's own value, not a part the walk reached below it. */
+ *  `whole` marks a pair whose value is the site's own value, not a part the walk reached below it; `elements` marks one
+ *  whose value is the site's own value's elements that many lists down, as a list's arm is still that list. */
 export interface FlowPair extends TypePair {
   readonly site: number;
   readonly whole?: boolean;
+  readonly elements?: number;
   /** The declarations of the binding the slot is: the parameter an argument lands in, the variable an initializer fills,
    *  the member a member pair fills. */
   readonly holder?: readonly DeclKey[];
@@ -992,9 +994,9 @@ export class Flows {
   // type key never repeats, while its declarations do.
   *#operands({ slot, value, site, whole, holder }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
     const { checker } = this.#state.world;
-    // a step that keeps the value (an arm of the slot or of the value) leaves it the site's own; any other step reaches a
-    // part of it
-    const own = new Set(whole === true ? [((yield* checker.getAwaitedType.gen(value)) ?? value).id] : []);
+    // a step that keeps the value (an arm of the slot or of the value) leaves it the site's own, and a list element step
+    // reaches its elements, one list deeper; any other step reaches a part of it
+    const own = new Map<number, number>(whole === true ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
     const seen = new Set<string>();
     const visits = new Map<string, number>();
     const out: FlowPair[] = [];
@@ -1022,7 +1024,7 @@ export class Flows {
       // member is held by something else
       const inner = yield* this.#innerOperands(a, b, heldBy(next.at.kind, holder));
       if (inner === null) {
-        out.push({ slot: a, value: b, site, whole: own.has(b.id) });
+        out.push(ownPair({ slot: a, value: b }, site, own.get(b.id)));
       } else {
         keepOwn(own, b, inner);
         work.push(...this.#walked(inner, site, file));
@@ -1510,20 +1512,25 @@ export class Flows {
     this.#settleCrossings();
   }
 
-  // A whole hand-off whose slot names members of ours its value's type lacks: the value's trace may still carry them.
+  // A whole hand-off whose slot names members of ours its value's type lacks, or a list's whose element slot does: the
+  // value's trace may still carry them, as an array literal's element type drops a member a subtype of another element
+  // holds.
   #recordTraces(missing: readonly { readonly pair: FlowPair; readonly member: NativeSymbol }[], file: string): void {
     if (!this.#walking) {
       return;
     }
-    const ours = missing.filter(({ pair, member }) => pair.whole === true && member.declarations.some((handle) => this.#state.resolver.ours(handle)));
+    const ours = missing.filter(
+      ({ pair, member }) => (pair.whole === true || pair.elements !== undefined) && member.declarations.some((handle) => this.#state.resolver.ours(handle)),
+    );
     for (const [key, group] of Map.groupBy(ours, ({ pair }) => `${file}|${String(pair.site)}|${String(pair.slot.id)}`)) {
       const pair = group[0]?.pair;
       const node = pair === undefined ? undefined : this.#siteNodes.get(pair.site);
-      if (pair === undefined || node === undefined || !isTraceable(node) || this.#traced.has(key)) {
+      const elements = pair?.elements ?? 0;
+      if (pair === undefined || node === undefined || !isTraceable(node, elements) || this.#traced.has(key)) {
         continue;
       }
       this.#traced.add(key);
-      this.#traceRequests.push({ node, slot: pair.slot, missing: [...new Set(group.map(({ member }) => member.name))], file, site: pair.site });
+      this.#traceRequests.push({ node, slot: pair.slot, missing: [...new Set(group.map(({ member }) => member.name))], file, site: pair.site, elements });
     }
   }
 
@@ -1634,9 +1641,16 @@ function* parameterOf(state: GraphState, call: CallExpression | NewExpression, i
   return (yield* ((yield* signature.getTarget.gen()) ?? signature).getParameters.gen())[index];
 }
 
-// A value a trace can lead back from: a literal or a function is its own origin.
-const isTraceable = (node: Node): node is Expression =>
-  !(isObjectLiteralExpression(node) || isArrayLiteralExpression(node) || isArrowFunction(node) || isFunctionExpression(node) || isLiteralExpression(node));
+// A value a trace can lead back from: a literal or a function is its own origin, though an array literal's elements are
+// not, so a trace of its elements leads back from it.
+const isTraceable = (node: Node, elements: number): node is Expression =>
+  !(
+    isObjectLiteralExpression(node) ||
+    (isArrayLiteralExpression(node) && elements === 0) ||
+    isArrowFunction(node) ||
+    isFunctionExpression(node) ||
+    isLiteralExpression(node)
+  );
 
 // The steps that keep the value itself, so the binding that holds it still holds what they reach.
 const KEEPS_VALUE: ReadonlySet<StepKind> = new Set<StepKind>(["root", "arm"]);
@@ -1659,11 +1673,22 @@ function signaturePairs(slot: readonly Signature[], value: readonly Signature[])
   return value.length === 1 ? slot.map((signature) => [signature, first] as const) : [[slot[0] ?? first, first] as const];
 }
 
-// An arm of the site's own value is still that value, narrowed, so a step that keeps the value keeps it the site's own.
-function keepOwn(own: Set<number>, value: Type, steps: readonly Step[]): void {
-  for (const step of own.has(value.id) ? steps : []) {
+// A leaf pair, marked by how many lists down from the site's own value its value sits, when it is part of that value.
+const ownPair = (pair: TypePair, site: number, depth: number | undefined): FlowPair =>
+  depth === undefined || depth === 0 ? { ...pair, site, whole: depth === 0 } : { ...pair, site, whole: false, elements: depth };
+
+// An arm of the site's own value is still that value, narrowed, so a step that keeps the value keeps it the site's own;
+// a list element step reaches its elements, one list deeper.
+function keepOwn(own: Map<number, number>, value: Type, steps: readonly Step[]): void {
+  const depth = own.get(value.id);
+  if (depth === undefined) {
+    return;
+  }
+  for (const step of steps) {
     if (KEEPS_VALUE.has(step.at.kind)) {
-      own.add(step.value.id);
+      own.set(step.value.id, depth);
+    } else if (step.at.kind === "element" && !own.has(step.value.id)) {
+      own.set(step.value.id, depth + 1);
     }
   }
 }
