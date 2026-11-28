@@ -20,6 +20,8 @@
 //   so the builder's call there is the request; the client's own fetch of that opaque string folds to nothing.
 // - A route or procedure called from outside the repository sits in {@link OUTSIDE_CALLERS}, one reason per row, and is
 //   printed so the owner can rule on each row.
+// - Every route is listed with the product sites that request it and its test-call count; a route an outside-caller row
+//   covers carries the row's reason as `received`.
 import type { CallExpression, Expression, Node, PropertyAssignment, ShorthandPropertyAssignment, SourceFile } from "@typescript/native/ast";
 import {
   isCallExpression,
@@ -159,6 +161,19 @@ interface OutsideRow {
   readonly calls: number;
 }
 
+/** One registered route and who requests it. */
+interface RouteCalls {
+  /** The route's `route METHOD path` key. */
+  readonly key: string;
+  readonly file: string;
+  readonly line: number;
+  /** Each product site that requests the route, by `file:line`. */
+  readonly callers: readonly string[];
+  readonly tests: number;
+  /** The outside-caller row's reason when a client outside the repository requests the route, else null. */
+  readonly received: string | null;
+}
+
 /** A request whose URL folds to no path on our origin, so it is matched to no route. */
 interface UnplacedRequest {
   readonly file: string;
@@ -170,6 +185,8 @@ export interface ProceduresReport {
   readonly scanned: number;
   readonly procedures: number;
   readonly routes: number;
+  /** Every route with its callers, in registration order. */
+  readonly routeCalls: readonly RouteCalls[];
   readonly unwired: readonly SurfaceFinding[];
   readonly deliberate: readonly (SurfaceFinding & DeliberateMark)[];
   /** Rows a board item owns, with the item. */
@@ -509,7 +526,8 @@ function tallyProcedures(
 // --- Route callers --------------------------------------------------------------------------------------------------
 
 interface Credit {
-  readonly production: number;
+  /** The product requests that reach the route, each counted once per site. */
+  readonly production: readonly Request[];
   readonly test: number;
 }
 
@@ -529,7 +547,7 @@ function routeCredits(
   routes: readonly RouteRecord[],
   requests: readonly Request[],
 ): { readonly credits: ReadonlyMap<RouteRecord, Credit>; readonly unplaced: readonly Request[] } {
-  const sites: Record<CallerTree, Map<RouteRecord, Set<string>>> = { production: new Map(), test: new Map() };
+  const sites: Record<CallerTree, Map<RouteRecord, Map<string, Request>>> = { production: new Map(), test: new Map() };
   const unplaced: Request[] = [];
   for (const request of requests) {
     const tree = callerTree(request.site.file);
@@ -543,11 +561,13 @@ function routeCredits(
     }
     const into = sites[tree];
     for (const route of paths.flatMap((path) => routesFor(request, path, routes))) {
-      into.set(route, (into.get(route) ?? new Set<string>()).add(`${request.site.file}:${String(request.site.position)}`));
+      into.set(route, (into.get(route) ?? new Map<string, Request>()).set(`${request.site.file}:${String(request.site.position)}`, request));
     }
   }
   return {
-    credits: new Map(routes.map((route) => [route, { production: sites.production.get(route)?.size ?? 0, test: sites.test.get(route)?.size ?? 0 }] as const)),
+    credits: new Map(
+      routes.map((route) => [route, { production: [...(sites.production.get(route)?.values() ?? [])], test: sites.test.get(route)?.size ?? 0 }] as const),
+    ),
     unplaced,
   };
 }
@@ -587,15 +607,37 @@ function judgeProcedures(tallies: ReadonlyMap<ProcedureRecord, Tally>, outside: 
   return findings;
 }
 
+const NO_CREDIT: Credit = { production: [], test: 0 };
+
+// Each route with the product sites that request it. A route an outside-caller row covers names that row's reason as
+// `received`: a client outside the repository requests it, whatever the tree's own calls are.
+function routeCallsOf(
+  routes: readonly RouteRecord[],
+  credits: ReadonlyMap<RouteRecord, Credit>,
+  { outside, lineAt }: { readonly outside: OutsideIndex; readonly lineAt: (request: Request) => number },
+): readonly RouteCalls[] {
+  return routes.map((route) => {
+    const credit = credits.get(route) ?? NO_CREDIT;
+    return {
+      key: routeKey(route),
+      file: route.file,
+      line: route.line,
+      callers: [...new Set(credit.production.map((request) => `${request.site.file}:${String(lineAt(request))}`))].sort(),
+      tests: credit.test,
+      received: outside.get(routeKey(route))?.row.reason ?? null,
+    };
+  });
+}
+
 function judgeRoutes(routes: readonly RouteRecord[], credits: ReadonlyMap<RouteRecord, Credit>, outside: OutsideIndex): readonly SurfaceFinding[] {
   const findings: SurfaceFinding[] = [];
   for (const route of routes) {
-    const credit = credits.get(route) ?? { production: 0, test: 0 };
+    const credit = credits.get(route) ?? NO_CREDIT;
     const row = outside.get(routeKey(route));
     if (row !== undefined) {
       row.at.push(`${route.file}:${String(route.line)}`);
-      row.calls += credit.production;
-    } else if (credit.production === 0) {
+      row.calls += credit.production.length;
+    } else if (credit.production.length === 0) {
       findings.push({
         key: routeKey(route),
         kind: credit.test > 0 ? "test-only-route" : "uncalled-route",
@@ -643,6 +685,7 @@ export function proceduresOf(graph: Graph, world: NativeWorld, options: Procedur
     scanned: procedures.length + routes.length,
     procedures: procedures.length,
     routes: routes.length,
+    routeCalls: routeCallsOf(routes, credits, { outside, lineAt }),
     unwired,
     deliberate,
     judged,

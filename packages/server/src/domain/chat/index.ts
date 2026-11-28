@@ -15,7 +15,7 @@ export type {
   PromptTransformRegistry,
   ResolveChatPresetParamsOp,
 } from "./contract/context.ts";
-export type { EmitDurableChatEventOp, PromptCacheMinDepthOp } from "./contract/engine-context.ts";
+export type { EmitDurableChatEventOp, PromptCacheMinDepthOp, PublishChatChangedOp } from "./contract/engine-context.ts";
 export { ChatOperationError } from "./contract/errors.ts";
 export type { BeginGenerationObservation } from "./contract/generation-observation.ts";
 export type { ImageryRoomAccessDeps } from "./contract/imagery-access.ts";
