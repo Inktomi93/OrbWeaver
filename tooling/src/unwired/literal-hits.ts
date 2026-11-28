@@ -529,9 +529,10 @@ export function searchLiterals(root: string, world: NativeWorld, names: readonly
   if (!existsSync(join(root, ".git"))) {
     return null;
   }
-  const files = execGit(root, ["ls-files", "-z"]).split("\0").filter(Boolean).length;
+  const tracked = execGit(root, ["ls-files", "-z"]).split("\0").filter(Boolean);
+  const files = tracked.length;
   const ignored = execGit(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]).split("\0").filter(Boolean).length;
-  const byFile = grepNames(root, wanted);
+  const byFile = heldTextHits(root, world, wanted, { tracked: new Set(tracked), grepped: grepNames(root, wanted) });
   const { classified, alone } = classifyHeld(root, world, byFile);
   for (let at = 0; at < alone.length; at += PARSE_PAGE) {
     parsePage(world, alone.slice(at, at + PARSE_PAGE), (file, source) => {
@@ -964,6 +965,45 @@ function grepNames(root: string, names: readonly string[]): ReadonlyMap<string, 
       const found = byFile.get(line.file) ?? [];
       byFile.set(line.file, found);
       found.push(...[...line.text.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
+    }
+  }
+  return byFile;
+}
+
+// The text a tracked file holds on disk, without the byte-order mark the program's text drops; null when it is gone.
+function diskText(root: string, file: string): string | null {
+  const path = join(root, file);
+  if (!existsSync(path)) {
+    return null;
+  }
+  const text = readFileSync(path, "utf8");
+  return text.startsWith(BYTE_ORDER_MARK) ? text.slice(BYTE_ORDER_MARK.length) : text;
+}
+
+// git grep reads the disk, but a held file's hits are placed on the program's text. A whole-tree run lasts hours while
+// the worktree changes under it, so each tracked file the program holds whose disk text differs is searched in the
+// program's text instead, by LF lines as git counts them.
+function heldTextHits(
+  root: string,
+  world: NativeWorld,
+  names: readonly string[],
+  { tracked, grepped }: { readonly tracked: ReadonlySet<string>; readonly grepped: ReadonlyMap<string, readonly Found[]> },
+): ReadonlyMap<string, readonly Found[]> {
+  const byFile = new Map(grepped);
+  const patterns = patternParts(names).map(wordsOf);
+  for (const source of world.files) {
+    const file = world.fileOfSource(source);
+    if (!tracked.has(file) || diskText(root, file) === source.text) {
+      continue;
+    }
+    const found = source.text.split("\n").flatMap((text, at) => {
+      const line = { file, line: at + 1, text };
+      return patterns.flatMap((words) => [...text.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
+    });
+    if (found.length === 0) {
+      byFile.delete(file);
+    } else {
+      byFile.set(file, found);
     }
   }
   return byFile;

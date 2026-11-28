@@ -36,6 +36,44 @@ const NOMINATE = [
   'export const fire = (): void => useNominate({ chatId: "c", offer: "o" });',
 ];
 
+// The backfill's `medianAt(byChat.get(chatId))` in packages/server/src/domain/discovery/themes/backfill.ts: a union
+// value fills the slot arm by arm, so a list arm reaches the list arm of a `readonly Row[] | undefined` slot and its
+// elements pair. `spare` is written and read by nobody.
+test.for([
+  {
+    value: "a library map's lookup",
+    lines: [
+      "export function run(): number | null {",
+      "  const byChat = new Map<string, { seq: number; at: number; spare: number }[]>();",
+      "  byChat.set('c', [{ seq: 1, at: 2, spare: 3 }]);",
+      "  return medianAt(byChat.get('c'));",
+      "}",
+    ],
+    rows: ["member-write-only run.byChat.spare"],
+  },
+  {
+    value: "a call answering a list or undefined",
+    lines: [
+      "function read(): { seq: number; at: number; spare: number }[] | undefined {",
+      "  return [{ seq: 1, at: 2, spare: 3 }];",
+      "}",
+      "export const run = (): number | null => medianAt(read());",
+    ],
+    rows: ["member-write-only read.spare"],
+  },
+])("a union value fills each slot arm it lands in: $value", { timeout: 120_000 }, async ({ lines, rows }, { plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "function medianAt(list: readonly { seq: number; at: number }[] | undefined): number | null {",
+      "  return list?.filter((m) => m.seq > 0)[0]?.at ?? null;",
+      "}",
+      ...lines,
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual(rows);
+});
+
 test("a callback written as a method takes its argument into the generic", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, source(["interface Options<V> { mutationFn?(vars: V): Promise<unknown> }", ...NOMINATE]));
   expect(bucketsIn(scan)).toEqual(["member-untouched NominateVars.stale"]);
@@ -230,6 +268,40 @@ test("an object value filling a union of a type parameter and an object arm fill
     ]),
   );
   expect(bucketsIn(scan)).toEqual(["member-write-only row.spare"]);
+});
+
+// injections.ts `spliceInChatInjections` as it stands: the spliced row lands in a local list whose object option differs
+// from the return type's, so the list's union element crosses into another `T | Row` union, and the caller reads
+// `content` through a generic constraint. Each option fills the slot option it fits instead of the union escaping
+// whole into the type parameter. `anchored` is written and read by nobody, and `speakerless` is written by nobody.
+test("a spliced row reaches a reader through a second union list and a generic constraint", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "interface Injection { readonly depth: number; readonly content: string }",
+      "function splicedRow(inj: Injection, content: string): { role: string; content: string; anchored?: true } {",
+      '  return { role: "system", content, ...(inj.depth === 0 ? { anchored: true as const } : {}) };',
+      "}",
+      "export function splice<T extends { role: string; content: string }>(",
+      "  history: readonly T[],",
+      "  injections: readonly Injection[],",
+      "): (T | { role: string; content: string; anchored?: true })[] {",
+      "  const result: (T | { role: string; content: string; speakerless?: true; anchored?: true })[] = [...history];",
+      "  for (const inj of injections) {",
+      "    result.splice(result.length - inj.depth, 0, splicedRow(inj, inj.content));",
+      "  }",
+      "  return result;",
+      "}",
+      "const squash = <T extends { role: string; content: string }>(rows: readonly T[]): T[] => rows.filter((r) => r.content !== r.role);",
+      'export const prompt = (injections: readonly Injection[]): number => squash(splice([{ role: "user", content: "c" }], injections)).length;',
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual([
+    "member-write-only splicedRow.anchored",
+    "member-write-only splice.anchored",
+    "member-write-only splice.result.anchored",
+    "member-untouched splice.result.speakerless",
+  ]);
 });
 
 test("a push through an optional list member writes the list the caller handed in", { timeout: 120_000 }, async ({ plantedTree }) => {

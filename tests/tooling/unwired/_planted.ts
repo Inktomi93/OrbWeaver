@@ -401,7 +401,8 @@ export const STORES = libraryModule(
     "type Needed<C> = { [K in keyof C as C[K] extends { readonly notNull: true } ? K & string : never]: unknown };",
     "type Optional<C> = { [K in keyof C as C[K] extends { readonly notNull: true } ? never : K & string]?: unknown };",
     'export type Insert<T> = T extends Table<infer Config> ? Optional<Config["columns"]> & Needed<Config["columns"]> : never;',
-    "export declare const db: { insert<T>(table: T): { values(value: Insert<T>): Promise<void> } };",
+    // drizzle's insert builder takes one row or a list of rows
+    "export declare const db: { insert<T>(table: T): { values(value: Insert<T>): Promise<void>; values(values: Insert<T>[]): Promise<void> } };",
   ],
   STORE_PACKAGE,
 );

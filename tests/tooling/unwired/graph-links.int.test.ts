@@ -23,6 +23,26 @@ test("a member typed by another member's indexed type reads that member where it
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["IndexedPort.viaDeadIndex"]);
 });
 
+// Snap's map contract (tooling/src/snap/contract/map.ts) brands the bridge's id lists: each member holds the owner's
+// elements through `readonly (Owner["m"][number] & Brand)[]`, written out or through a generic alias whose key the
+// member binds. A read of the branded member reads the owner's; the unread branded sibling credits nothing.
+test("a member typed by a branded list of another member's elements, directly or through an alias, reads that member", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Caps { readonly sections: readonly string[]; readonly tabs: readonly string[]; readonly slots: readonly string[] }",
+      'export const caps = (): Caps => ({ sections: ["s"], tabs: ["t"], slots: ["m"] });',
+      'type Ids<Key extends "sections" | "slots", Brand extends string> = readonly (Caps[Key][number] & Brand)[];',
+      'export interface Seen { readonly sections: Ids<"sections", "S">; readonly tabs: readonly (Caps["tabs"][number] & "T")[]; readonly slots: Ids<"slots", "M"> }',
+      "export const count = (seen: Seen): number => seen.sections.length + seen.tabs.length;",
+    ]),
+  );
+  expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["Caps.slots"]);
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Seen.slots"]);
+});
+
 // A composition root builds a verb once, puts it in the service and hands it to a sibling through a parameter typed
 // by the member. The annotation alone credits nothing: a binding handed an unrelated value reads no member.
 test("a binding typed by a member reads it only when the value it holds is the member's", { timeout: 120_000 }, async ({ plantedTree }) => {
@@ -78,6 +98,49 @@ test("an overload's parameter members pair with the implementation's", { timeout
     ]),
   );
   expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["ImplProps.spare", "PublicProps.spare"]);
+});
+
+// import-write.ts `createImportStandaloneLorebooks`: an overloaded function fills a port with as many call signatures,
+// so each port signature pairs with the overload at its place, and the implementation's read of `dryRun` reads both
+// signatures' members. `spare` is written by callers and read by nobody.
+test("a port with several call signatures pairs each with the overload at its place", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface ImportBooks {",
+      "  (args: { readonly dryRun: true; readonly spare: string }): number;",
+      "  (args: { readonly dryRun: false; readonly spare: string }): string;",
+      "}",
+      "function make(): ImportBooks {",
+      "  function run(args: { readonly dryRun: true; readonly spare: string }): number;",
+      "  function run(args: { readonly dryRun: false; readonly spare: string }): string;",
+      "  function run({ dryRun }: { readonly dryRun: boolean }): number | string {",
+      '    return dryRun ? 1 : "done";',
+      "  }",
+      "  return run;",
+      "}",
+      'export const planned = make()({ dryRun: true, spare: "s" });',
+      'export const written = make()({ dryRun: false, spare: "s" });',
+    ]),
+  );
+  expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["ImportBooks.spare", "ImportBooks.spare", "make.run.spare", "make.run.spare"]);
+});
+
+// A plain function has one call signature and fills each signature of the port, so a member read only through the
+// port's second signature is still read.
+test("a value with one call signature fills every signature of a port", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Runner {",
+      "  (args: { readonly first: string }): number;",
+      "  (args: { readonly second: string }): string;",
+      "}",
+      "export const run: Runner = (args: { readonly first?: string; readonly second?: string }) => args.second ?? args.first ?? 1;",
+      'export const used = run({ second: "b" });',
+    ]),
+  );
+  expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual([]);
 });
 
 test("a class member that implements an interface member supplies it", { timeout: 120_000 }, async ({ plantedTree }) => {
