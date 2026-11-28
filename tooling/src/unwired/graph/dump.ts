@@ -10,7 +10,7 @@ import { NO_ROLES, withRoles } from "./roles.ts";
 import type { GraphFacts } from "./state.ts";
 
 /** The dump format this build writes and reads. Raise it with any change to {@link Graph} or {@link GraphFacts}. */
-export const GRAPH_DUMP_FORMAT = 16;
+export const GRAPH_DUMP_FORMAT = 17;
 
 /** When and from which commit a dump was built; `head` is null outside a git checkout. */
 export interface DumpStamp {
@@ -87,7 +87,8 @@ export function readDump(path: string): { readonly graph: Graph; readonly stamp:
   }
   const roles = new Map(
     [...graph.facts.roles].map(
-      ([key, { product, other, write }]) => [key, { product: withRoles(NO_ROLES, product), other: withRoles(NO_ROLES, other), write }] as const,
+      ([key, { product, other, write, outsideRead }]) =>
+        [key, { product: withRoles(NO_ROLES, product), other: withRoles(NO_ROLES, other), write, outsideRead }] as const,
     ),
   );
   return { graph: { ...graph, facts: { ...graph.facts, roles } }, stamp: { builtAt, head } };
