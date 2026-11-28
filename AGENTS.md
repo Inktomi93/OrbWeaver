@@ -41,7 +41,7 @@ You: Then it asserts nothing about replay; a length check passes when every row 
 
 ## Package direction
 
-Each `packages/*/package.json` declares its workspace deps, and an undeclared import does not resolve. The allowed imports:
+Each `packages/*/package.json` declares its workspace deps, and Biome's `lint/correctness/noUndeclaredDependencies` refuses an import its nearest manifest does not declare. The allowed imports:
 
 - `kit`: no workspace package.
 - `contracts`: `kit`.
@@ -69,7 +69,7 @@ that needs an upward import is in the wrong place. Move the code; never force th
 
 - An engine lives in `kit`. The data it runs on lives in a domain.
 - A cross-feature need is an injected op. Type it in the domain's `contract/` and wire it at the composition root. Never import sideways from another feature.
-- Every placement names the check that fails when it breaks: a package dependency, a type, a dep-cruiser rule, a retained lint rule or a test.
+- A placement's check, where it has one, is a package dependency, a type, a dep-cruiser rule, a retained lint rule or a test. A rule with no check says so, as the type homes and test layout below do.
 - The domain folder template is in `Core-0-Architecture-and-Structure.md` §4.
 - Identity, config, serialization, types and testing each have one `Spine-*` doc. Check a change against it; never decide the thread locally.
 - Scope is inherited through the FK chain from the Principal. Walk the chain before you call a table unscoped.
