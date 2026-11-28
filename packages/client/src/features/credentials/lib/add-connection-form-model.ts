@@ -9,7 +9,7 @@ import type { ConnectionRefusalTarget } from "#lib";
 import { ADD_CONNECTION_PATH, ALLOW_BACKGROUND_SETTING } from "#lib";
 import { CONNECTION_LIMITS_DESCRIPTION, CONNECTION_LIMITS_TITLE } from "./credentials-names.ts";
 import { clauseOf, MODEL_REQUIRED_MESSAGE } from "./model-picker-model.ts";
-import { parseHeaders, unreadableHeaderLines } from "./pasted-fields.ts";
+import { headerLinesRefusal, parseHeaders, unreadableHeaderLines } from "./pasted-fields.ts";
 
 /** A selected credential disappeared or was revoked while authoring. */
 export const SAVED_KEY_UNAVAILABLE = "This saved key is no longer available. Choose another key or paste a new one.";
@@ -163,11 +163,6 @@ export function modelIdExample(provider: Pick<ProviderDef, "auth" | "dialect" | 
     return "e.g. Qwen/Qwen3-32B";
   }
   return `e.g. ${provider.dialect === "openrouter" ? "anthropic/claude-opus-5" : WIRE_MODEL_EXAMPLES[provider.wire]}`;
-}
-
-/** Why the Extra headers field refuses: each unreadable line is named so the fix is one edit. */
-function headerLinesRefusal(lines: readonly string[]): string {
-  return `Write each header as Name: value. This line has no name and colon: ${lines.map((line) => `"${line.trim()}"`).join(", ")}.`;
 }
 
 /** The plain-function field validator — provider picked, secret present where the auth kind needs one, a

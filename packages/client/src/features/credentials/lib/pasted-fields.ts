@@ -16,6 +16,11 @@ export function parseHeaders(raw: string): Record<string, string> {
   return out;
 }
 
+/** Why a headers field refuses: each unreadable line is named so the fix is one edit. */
+export function headerLinesRefusal(lines: readonly string[]): string {
+  return `Write each header as Name: value. This line has no name and colon: ${lines.map((line) => `"${line.trim()}"`).join(", ")}.`;
+}
+
 /** The non-blank lines {@link parseHeaders} drops, so a form can refuse them instead of saving a connection without the header. */
 export function unreadableHeaderLines(raw: string): readonly string[] {
   return raw.split(LINE_BREAK).filter((line) => line.trim() !== "" && line.indexOf(":") <= 0);

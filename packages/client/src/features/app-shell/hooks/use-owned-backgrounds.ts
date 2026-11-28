@@ -25,7 +25,8 @@ export const useOwnedBackgrounds = createCollectionSurface({
 });
 
 /** Record an owned image as a background use. The library entry lands through the appearance autosave patch, which owns that
- *  write; this refetches the owned list, whose kinds it just changed. */
+ *  write; this refetches the owned list, whose kinds it just changed. A pick is two writes on purpose: the settings write refuses a
+ *  background entry whose asset is not already used as one (D350), so the use lands first. */
 export const useAdoptAsBackground = createEntityMutation<inferInput<Trpc["assets"]["adoptAsBackground"]>, inferOutput<Trpc["assets"]["adoptAsBackground"]>>({
   options: (trpc) => trpc.assets.adoptAsBackground.mutationOptions(),
   invalidates: (trpc) => [trpc.assets.listOwned.pathFilter()],
