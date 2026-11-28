@@ -429,12 +429,12 @@ async function worldSession<T>(
   return await running.runOnWorld(use);
 }
 
-const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings): GraphScan => {
+const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings, scope: string | null): GraphScan => {
   const analysis = time("analyse", () => analyse(graph, carried));
   return {
     files: graph.files.length,
     analysis,
-    members: time("analyse", () => judgeMembers({ root, graph, analysis, world: world() }, rulings)),
+    members: time("analyse", () => judgeMembers({ root, graph, analysis, world: world(), scope }, rulings)),
     counts: [...graph.facts.counts].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, count })),
     lostReads: graph.facts.lostReads,
     rowRefusals: graph.facts.rowRefusals,
@@ -448,12 +448,14 @@ export function scanGraph(
   options: GraphOptions = FRESH_BUILD,
   rulings: MemberRulings = NO_RULINGS,
 ): Promise<WithSession<GraphScan>> {
-  return session(root, log, { options, ...MEMBER_SITES }, (work) => scanOf(root, work, rulings));
+  return session(root, log, { options, ...MEMBER_SITES }, (work) => scanOf(root, work, rulings, options.files));
 }
 
 /** Build and analyse the graph, then report its judged member rows as the fields report: dead data split by `rulings`. */
 export function fieldsGraph(root: string, rulings: MemberRulings, log: GraphLog): Promise<WithSession<FieldsReport>> {
-  return session(root, log, { options: FRESH_BUILD, ...MEMBER_SITES }, (work) => fieldsOf(work.graph.facts, scanOf(root, work, rulings).members));
+  return session(root, log, { options: FRESH_BUILD, ...MEMBER_SITES }, (work) =>
+    fieldsOf(work.graph.facts, scanOf(root, work, rulings, FRESH_BUILD.files).members),
+  );
 }
 
 /** Build the graph, then read the optional fields production supplies at separate constructions (`pnpm brand-flow`). */
@@ -469,7 +471,7 @@ export function optionalPairsGraph(
 /** Build and analyse the graph, then report its judged rows of callable members as the member scan, split by `rulings`. */
 export function memberScanGraph(root: string, rulings: MemberRulings, log: GraphLog): Promise<WithSession<MemberScanReport>> {
   return session(root, log, { options: FRESH_BUILD, ...MEMBER_SITES }, (work) =>
-    memberScanOf(work.world(), work.graph.facts, scanOf(root, work, rulings).members),
+    memberScanOf(work.world(), work.graph.facts, scanOf(root, work, rulings, FRESH_BUILD.files).members),
   );
 }
 
@@ -482,7 +484,7 @@ export function verifyGraph(
 ): Promise<WithSession<{ readonly scan: GraphScan; readonly verification: GraphVerification }>> {
   const { bucket, sample } = check;
   return session(root, log, { options, ...MEMBER_SITES }, (work) => {
-    const scan = scanOf(root, work, NO_RULINGS);
+    const scan = scanOf(root, work, NO_RULINGS, options.files);
     const findings = scan.analysis[bucket];
     const chains = tracing(options, "verify-chain") !== undefined;
     const entries = work.time("verify", () => verifyFindings(work.world(), evenSample(findings, sample), chains));

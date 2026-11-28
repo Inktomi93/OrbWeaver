@@ -56,10 +56,17 @@ function openItems(root: string): ReadonlySet<number> {
   return open;
 }
 
-/** Split a report's unexcused `findings` by its judged list, reading which items are open from `root`'s docs/work. */
+/** Split a report's unexcused `findings` by its judged list, reading which items are open from `root`'s docs/work.
+ *  @remarks `scope` is the prefix a build walked, null for the whole tree. A scoped build misses every reader outside
+ *  its prefix, so a row it does not report may still hold: it names only the entries under its prefix whose item
+ *  closed, and never a row gone. */
 export function sortJudged<Finding extends { readonly key: string }>(
   findings: readonly Finding[],
-  { root, judged: entries = [] }: { readonly root: string; readonly judged?: readonly JudgedEntry[] | undefined },
+  {
+    root,
+    judged: entries = [],
+    scope = null,
+  }: { readonly root: string; readonly judged?: readonly JudgedEntry[] | undefined; readonly scope?: string | null | undefined },
 ): JudgedSplit<Finding> {
   if (entries.length === 0) {
     return { unwired: findings, judged: [], staleJudged: [] };
@@ -78,7 +85,10 @@ export function sortJudged<Finding extends { readonly key: string }>(
     }
   }
   const staleJudged = entries.flatMap((entry): StaleJudged[] => {
-    if (!reported.has(entry.key)) {
+    if (scope !== null && !entry.key.startsWith(scope)) {
+      return [];
+    }
+    if (scope === null && !reported.has(entry.key)) {
       return [{ ...entry, stale: "row-gone" }];
     }
     return open.has(entry.item) ? [] : [{ ...entry, stale: "item-closed" }];

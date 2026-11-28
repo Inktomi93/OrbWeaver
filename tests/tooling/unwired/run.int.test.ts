@@ -58,24 +58,29 @@ test("unwired fields fails on a judged entry whose row is gone, and names it", S
   expectEveryBucket(run, out);
 });
 
-// A `--files` build reports only the rows under its prefix, so only a judged entry under it can be judged gone.
-test("unwired graph fails on a stale judged entry inside its --files prefix and passes over one outside it", { timeout: 300_000 }, async ({
-  runCli,
-  scratch,
-  plantedTree,
-}) => {
+// A `--files` build walks only the files under its prefix, so a row whose readers sit outside it reports as part of a
+// dead home or not at all: a scoped run cannot call a judged row gone. It still names an entry under its prefix whose
+// item has closed, which the planted tree's empty docs/work makes of every entry.
+const CLOSED_JUDGED_ROW = `stale-judged\titem-closed\t${JUDGED_ROW.key}\t${String(JUDGED_ROW.item)}\n`;
+
+test("unwired graph calls a judged row gone only on a whole-tree build, and names a closed item's row under its --files prefix", {
+  timeout: 300_000,
+}, async ({ runCli, scratch, plantedTree }) => {
   const root = await plantedTree(graphTree({ "packages/a/src/kept.ts": "export const kept = 1;\n" }));
   const outside = "packages/a/";
   expect(JUDGED_FIELDS.filter(({ key }) => key.startsWith(outside))).toEqual([]);
   const graph = (...flags: string[]): ReturnType<typeof runCli> =>
     runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, ...flags]);
-  const scoped = await graph(`--files=${outside}`);
-  await expect(scoped).toExitWith(EXIT.clean);
-  expect(scoped.stdout).not.toContain("stale-judged\t");
-  for (const run of [await graph(), await graph("--files=packages/")]) {
-    await expect(run).toExitWith(EXIT.violations);
-    expect(run.stdout).toContain(STALE_JUDGED_ROW);
-  }
+  const elsewhere = await graph(`--files=${outside}`);
+  await expect(elsewhere).toExitWith(EXIT.clean);
+  expect(elsewhere.stdout).not.toContain("stale-judged\t");
+  const scoped = await graph("--files=packages/");
+  await expect(scoped).toExitWith(EXIT.violations);
+  expect(scoped.stdout).not.toContain("stale-judged\trow-gone\t");
+  expect(scoped.stdout).toContain(CLOSED_JUDGED_ROW);
+  const whole = await graph();
+  await expect(whole).toExitWith(EXIT.violations);
+  expect(whole.stdout).toContain(STALE_JUDGED_ROW);
 });
 
 test.for(["scan", "params", "shapes", "procedures", "columns"])(

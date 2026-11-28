@@ -752,9 +752,7 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
   for (const row of members.judged) {
     process.stdout.write(`judged\t${row.bucket}\t${row.key}\t${String(row.item)}\n`);
   }
-  // A `--files` build reports only the rows under its prefix, so an entry outside it is not judged at all.
-  const { files } = args.options;
-  const staleJudged = members.staleJudged.filter(({ key }) => files === null || key.startsWith(files));
+  const { staleJudged } = members;
   writeStaleJudged(staleJudged);
   for (const row of members.acknowledged) {
     process.stdout.write(`acknowledged\t${row.bucket}\t${row.key}\n`);
