@@ -5,7 +5,7 @@
 // network stay findings.
 import { expect, test } from "@orb/testkit/tooling";
 import type { FieldsReport } from "../../../tooling/src/unwired/index.ts";
-import { fieldsScan, libraryModule, NODE_TYPES } from "./_planted.ts";
+import { fieldsScan, JUDGED_WORK, judgedExpected, judgedOutcome, libraryModule, NODE_TYPES, plantJudged } from "./_planted.ts";
 
 const HOME = "packages/server/src/foundation/observability";
 
@@ -100,4 +100,16 @@ test("a member sent only to a resolved observability sink is observed, and a loo
   for (const finding of ["Stashed.zqStashed unclassified", "Spilled.zqSpilled file", "Echoed.zqEchoed unclassified", "Beacon.zqBeacon wire"]) {
     expect(reported).toContain(finding);
   }
+});
+
+// The judged list outranks the observed split as the deliberate list does: an observed row an open item owns reports
+// as judged with its item, never as a row gone, and the row of a done item's entry is observed again.
+test("a judged entry on an observed row reports as judged, and a done item's observed row is observed again", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const files = { ...LIBRARIES, ...JUDGED_WORK, "packages/inference/src/ports.ts": PORTS };
+  const first = await fieldsScan(plantedTree, files);
+  const judged = plantJudged({ unwired: first.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens");
+  const report = await fieldsScan(plantedTree, files, {}, { deliberate: [], judged });
+  expect(judgedOutcome({ ...report, unwired: report.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens")).toEqual(
+    judgedExpected("TurnLog.zqTurnId", "TurnLog.zqTokens"),
+  );
 });
