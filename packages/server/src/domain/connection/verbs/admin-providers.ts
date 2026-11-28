@@ -8,7 +8,9 @@
 //   credentials ride the id to its base URL (`packages/contracts/src/inference/admin-provider.ts`).
 // - A fixed base URL passes the same egress admission a connection's does.
 // - Removing a row leaves the connections on it: they resolve `no-connection`, and the user's list shows them
-//   as "Provider unavailable", the same state a disabled plugin's provider leaves.
+//   as "Provider unavailable", the same state a disabled plugin's provider leaves. The removal announces
+//   `connectionsChanged` to the acting admin and to every owner holding a connection on the id, so their pickers
+//   drop the row without a reload. This domain never reads the users table, so a user with no connection on the id is not announced to.
 // - A connection and a saved key carry only the provider id, and the id is half of the key's AAD, so a retained row
 //   follows the id to whatever definition the registry holds for it next. Create therefore refuses an id that any
 //   user's connection or key still names, whichever admin removed the old row (Tier-3b-Providers §11.12, D17).
@@ -19,7 +21,7 @@ import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
-import { anyConnectionNamesProvider, fetchAdminProviderRow, listAdminProviderRows } from "../persistence/provider-rows.ts";
+import { anyConnectionNamesProvider, connectionOwnersOfProvider, fetchAdminProviderRow, listAdminProviderRows } from "../persistence/provider-rows.ts";
 import { requireAdmittedUrl } from "../substrate/admission.ts";
 
 type AdminProviderVerbs = Pick<ConnectionService, "listAdminProviders" | "createAdminProvider" | "updateAdminProvider" | "removeAdminProvider">;
@@ -136,8 +138,13 @@ function createRemove(ctx: ConnectionContext): ConnectionService["removeAdminPro
   return async ({ principal, providerId }): Promise<void> => {
     const admin = ctx.requireAdmin(principal);
     requireAdminRow(ctx, providerId);
+    // Read before the drop so the emit below is total: nothing after the durable write can reject.
+    const holders = await connectionOwnersOfProvider(ctx.db, providerId);
     await ctx.runtime.providers.drop(providerId);
     await audit(ctx, admin, "provider.remove", providerId);
+    for (const owner of new Set([admin, ...holders])) {
+      ctx.emitUserEvent(owner, { type: "connectionsChanged" });
+    }
   };
 }
 

@@ -2,11 +2,14 @@
 // Admin provider rows through the composed root: only an admin lists, creates, edits or removes one, at the router and
 // again at the domain; the admin who creates a row is its origin and an edit by another admin keeps it; the endpoint is
 // fixed once created and a fixed base URL passes the egress admission; a removed row leaves its users' connections
-// listed with no provider the picker offers, and their roles read no connection.
+// listed with no provider the picker offers, and their roles read no connection; the removal reaches those users' and
+// the admin's user bus as connectionsChanged.
 
 import type { ProviderDef } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import type { UserBusEvent } from "@orb/contracts/user-bus";
 import { DomainForbiddenError } from "@orb/kit/errors";
+import type { UserId } from "@orb/kit/ids";
 import { makeProviderRow, nonEmpty, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -149,4 +152,39 @@ test("a removed row leaves a member's connection listed, the picker stops offeri
   expect(offered).toContain(nonEmpty([...BUILTIN_PROVIDERS])[0].id);
   await expect(memberCaller.connection.resolveChatCapability()).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.roleModelUnset));
   await expect(ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id })).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerNotAdminRow));
+});
+
+test("removing a row announces connectionsChanged to a second user holding a connection on it, and to the acting admin", async () => {
+  await using root = await newRoot();
+  await using watching = new AsyncDisposableStack();
+  const member = await root.actor();
+  const ownerCaller = await root.internalCallerFor(root.ownerId);
+  const memberCaller = await root.internalCallerFor(member.id);
+  await ownerCaller.connection.createAdminProvider({ provider: ENDPOINT });
+  await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
+
+  // Opened after the member's own create, so every event read below is the removal's.
+  const stop = new AbortController();
+  const traces = new Map<UserId, UserBusEvent[]>([
+    [member.id, []],
+    [root.ownerId, []],
+  ]);
+  const loops = [...traces].map(async ([userId, seen]) => {
+    for await (const event of root.app.liveBuses.user.subscribeUserEvents(userId, stop.signal)) {
+      seen.push(event);
+    }
+  });
+  watching.defer(async () => {
+    stop.abort();
+    await Promise.allSettled(loops);
+  });
+  // The control: the second user's picker offers the row until the admin removes it.
+  expect((await memberCaller.connection.providersAvailable()).map((entry) => entry.provider.id)).toContain(ENDPOINT.id);
+
+  await ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id });
+
+  const announced = { type: "connectionsChanged" } satisfies UserBusEvent;
+  await expect.poll(() => traces.get(member.id)).toEqual([announced]);
+  await expect.poll(() => traces.get(root.ownerId)).toEqual([announced]);
+  expect((await memberCaller.connection.providersAvailable()).map((entry) => entry.provider.id)).not.toContain(ENDPOINT.id);
 });
