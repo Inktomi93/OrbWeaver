@@ -66,7 +66,7 @@ export function createSignupInvite(
     }
     const { leading, account, userId } = attempt.build(signupAccountAdmission({ tokenHash, now: at, mode }));
     const persona = deps.signupPersonaStatement({ ownerId: userId, persona: attempt.persona, at });
-    const pointers = deps.signupPersonaPointersStatement({ ownerId: userId, personaId: persona.personaId, at });
+    const pointers = deps.signupPersonaPointersStatement({ ownerId: userId, personaId: persona.personaId });
     const audit = deps.auditStatementAfterWrite(
       {
         actorUserId: userId,

@@ -132,7 +132,7 @@ async function writeArmVariable(
   // The plane's write guard refuses what it cannot store whole (a NUL a plugin tool returned, an over-cap value)
   // before writing; that refusal is this arm's typed `arm_error`, like every other unrunnable write here.
   try {
-    await upsertGlobalVariable(deps.db, { ownerId: frame.authorUserId, key, value, updatedAt: frame.now });
+    await upsertGlobalVariable(deps.db, { ownerId: frame.authorUserId, key, value });
   } catch (error) {
     if (error instanceof GlobalVariableInvalidError) {
       return armError(error.message);

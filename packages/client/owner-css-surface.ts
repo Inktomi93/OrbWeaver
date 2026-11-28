@@ -769,6 +769,7 @@ export const OWNER_CSS_SLOTS = [
   "setting-track-row",
   "setup-token-command",
   "sheet-level",
+  "sheet-saved",
   "sheet-wallet-chip",
   "skeleton",
   "slider-control",

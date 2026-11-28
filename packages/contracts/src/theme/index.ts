@@ -59,6 +59,8 @@ const themeSchema = z.strictObject({
   css: z.string().max(THEME_CSS_MAX).nullable(),
   isSeed: z.boolean(),
   isDefault: z.boolean(),
+  /** When the palette was last saved, so the library says which look changed most recently. */
+  updatedAt: z.number(),
 });
 export type Theme = z.infer<typeof themeSchema>;
 

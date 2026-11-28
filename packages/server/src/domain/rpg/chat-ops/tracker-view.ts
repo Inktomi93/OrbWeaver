@@ -90,6 +90,7 @@ function actorView(args: Omit<RpgActorView, "sheet" | "avatar"> & { readonly she
       trackerGrants: sheet.trackerGrants,
       trackerRevokes: sheet.trackerRevokes,
     },
+    sheetSavedAt: args.sheetSavedAt,
     volatile: args.volatile,
     trackers: args.trackers,
   };
@@ -150,10 +151,12 @@ export async function buildTrackerView(ctx: RpgContext, game: RpgGameRow, tracke
   const defs = game.config.trackers;
 
   const sheetByKey = new Map<string, RpgSheet>();
+  const savedAtByKey = new Map<string, number>();
   for (const row of sheetRows) {
     const ref = sheetRef(row);
     if (ref !== null) {
       sheetByKey.set(actorRefKey(ref), row.sheet);
+      savedAtByKey.set(actorRefKey(ref), row.updatedAt);
     }
   }
   const entryByKey = new Map<string, RpgActorEntry>();
@@ -176,6 +179,7 @@ export async function buildTrackerView(ctx: RpgContext, game: RpgGameRow, tracke
       presence: present.has(key),
       identity: null,
       sheet,
+      sheetSavedAt: savedAtByKey.get(key) ?? null,
       volatile: entryByKey.get(key)?.volatile ?? null,
       trackers: trackersForCarrier(defs, actorCarrier(r.actorRef, r.name, sheet)),
     });
@@ -194,6 +198,7 @@ export async function buildTrackerView(ctx: RpgContext, game: RpgGameRow, tracke
         presence: present.has(key),
         identity: entry.identity ?? null,
         sheet: defaultSheet(),
+        sheetSavedAt: null,
         volatile: entry.volatile,
         trackers: trackersForCarrier(defs, actorCarrier(entry.actorRef, name, undefined)),
       });

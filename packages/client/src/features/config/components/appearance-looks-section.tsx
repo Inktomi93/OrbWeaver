@@ -52,7 +52,7 @@ import type { ReactElement } from "react";
 import { useId, useRef, useState } from "react";
 import { ConfigTeachScope, QueryBoundary, returnFocusToRow, SettingRow, SettingRowGroup, Tip, useFirstBootRows, useRowDeleteFocus } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { downloadTextFile, notify, readTextWithin, useFocusOnSwap } from "#lib";
+import { downloadTextFile, notify, readTextWithin, savedStamp, timeLib, useFocusOnSwap } from "#lib";
 import { useCreateTheme, useDuplicateTheme, useImportThemeFile, useRemoveTheme, useSelectTheme } from "../hooks/use-theme-mutations.ts";
 import { APPEARANCE_LOOKS_SUBCATEGORY } from "../lib/appearance-looks-nav.ts";
 import { CONFIG_BACK_TO_LOOKS_NAME, CONFIG_IMPORT_THEME_FILE_NAME, CONFIG_THEME_GROUP_NAME, newThemeName } from "../lib/config-control-names.ts";
@@ -78,7 +78,7 @@ interface EditorSession {
 /** A not-yet-existing theme, shaped as the entity the editor seeds from. */
 function draftFromValues(id: Theme["id"], values: ThemeFormValues): Theme {
   const input = themeInputFromForm(values);
-  return { id, name: input.name, override: input.override, css: input.css ?? null, isSeed: false, isDefault: false };
+  return { id, name: input.name, override: input.override, css: input.css ?? null, isSeed: false, isDefault: false, updatedAt: timeLib.now() };
 }
 
 /** The exported file's shape — the row's own bytes, so an export→import round-trip is identity. */
@@ -277,6 +277,8 @@ function LooksBody(): ReactElement {
                         label={theme.name}
                         ref={rowFocus.bodyRef(theme.id)}
                         {...(isActive(theme) ? { meta: "current" } : {})}
+                        // A shipped palette's row is rewritten at every boot, so its stamp would read "just now" and say nothing about the look.
+                        {...(theme.isSeed ? {} : { description: savedStamp(timeLib, theme.updatedAt) })}
                         value={theme.id}
                         {...declaresOverlay("theme-menu-over-cell")}
                       />

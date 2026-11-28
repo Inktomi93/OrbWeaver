@@ -66,6 +66,7 @@ export function createCreateEntry(ctx: WorldInfoContext): WorldInfoService["crea
       priority: 0,
       ignoreBudget: false,
       metadata: null,
+      createdAt: at,
       updatedAt: at,
     };
   };

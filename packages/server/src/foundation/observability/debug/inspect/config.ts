@@ -55,7 +55,7 @@ export async function userSettingsRows(db: ReadOnlyDb, userId?: UserId): Promise
   // Two explicit awaits rather than awaiting a conditional: drizzle's `.where()` returns a different builder
   // type, and the union is not uniformly thenable to the linter.
   const rows = userId === undefined ? await db.select().from(userSettings) : await db.select().from(userSettings).where(eq(userSettings.userId, userId));
-  return rows.map((r) => ({ userId: r.userId, schemaVersion: r.schemaVersion, config: storedJsonView(r.config), updatedAt: r.updatedAt }));
+  return rows.map((r) => ({ userId: r.userId, schemaVersion: r.schemaVersion, config: storedJsonView(r.config) }));
 }
 
 /** Every preset, or one owner's. Config blobs ride whole — a preset's section ORDER is the thing being

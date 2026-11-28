@@ -29,7 +29,7 @@ export interface UnreadableStoredJsonView {
   readonly storedText: string;
 }
 
-export interface UserSettingsRow extends Pick<typeof userSettings.$inferSelect, "userId" | "schemaVersion" | "updatedAt"> {
+export interface UserSettingsRow extends Pick<typeof userSettings.$inferSelect, "userId" | "schemaVersion"> {
   config: unknown;
 }
 

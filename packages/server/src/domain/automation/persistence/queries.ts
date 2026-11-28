@@ -64,7 +64,6 @@ interface GlobalVariableWrite {
   readonly ownerId: UserId;
   readonly key: string;
   readonly value: string;
-  readonly updatedAt: number;
 }
 
 /** The upsert of one owner-scoped global, unexecuted (last-write-wins on the (owner_id, key) natural key).
@@ -77,7 +76,7 @@ export function upsertGlobalVariableStatement(db: Db, row: GlobalVariableWrite):
   return db
     .insert(globalVariables)
     .values(row)
-    .onConflictDoUpdate({ target: [globalVariables.ownerId, globalVariables.key], set: { value: row.value, updatedAt: row.updatedAt } });
+    .onConflictDoUpdate({ target: [globalVariables.ownerId, globalVariables.key], set: { value: row.value } });
 }
 
 /** Upsert an owner-scoped global.

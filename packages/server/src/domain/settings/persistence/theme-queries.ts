@@ -113,14 +113,14 @@ export function isThemeNameConflict(err: unknown): boolean {
  *  blob, so the WHERE is a `json_extract` probe (the `asset-refs` precedent) and the SET is a `json_set`.
  *  A blob that names nothing, or names something else, is not touched at all; nor is one whose text is not JSON,
  *  which stays as stored for the settings read to report unreadable. Returns the healed count. */
-export async function clearSelectedThemeIds(db: Db, ids: readonly ThemeId[], at: number): Promise<number> {
+export async function clearSelectedThemeIds(db: Db, ids: readonly ThemeId[]): Promise<number> {
   if (ids.length === 0) {
     return 0;
   }
   const selected = sql`json_extract(${readableJson(userSettings.config)}, '$.theme.selectedThemeId')`;
   const healed = await db
     .update(userSettings)
-    .set({ config: sql`json_set(${userSettings.config}, '$.theme.selectedThemeId', json('null'))`, updatedAt: at })
+    .set({ config: sql`json_set(${userSettings.config}, '$.theme.selectedThemeId', json('null'))` })
     .where(inArray(selected, [...ids]))
     .returning({ userId: userSettings.userId });
   return healed.length;

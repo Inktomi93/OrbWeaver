@@ -1,14 +1,16 @@
 // @subject packages/client/src/features/world-info/components/world-info-collection-rows.tsx
 // @subject packages/client/src/features/world-info/surfaces/world-info-member-surface.tsx
-// A book row in the library says when the book or any entry in it last changed, and each entry row inside a book says when that entry was edited.
-import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
+// A book row in the library says when the book or any entry in it last changed, each entry row inside a book says when that entry was edited,
+// and an open entry says when it was made.
+import { createBookSchema, createEntrySchema } from "@orb/contracts/world-info";
+import { createTimeLib, MS_PER_DAY, UTC_TIME_ZONE } from "@orb/kit/time";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { WORLD_INFO_GROUP_LABEL } from "#client/features/world-info/lib/world-info-names.ts";
-import { EDITED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
+import { CREATED_STAMP_LEAD, EDITED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
 import type { WorldInfoMemberStory } from "./_member-stories.tsx";
 
 const SHELL_STORY = "tests/support/browser/ct-shell-reads-stories/ShellAmbientStory";
@@ -79,4 +81,21 @@ test("every entry row inside a book carries its own compact edit stamp in the me
     await expect(stamp).toHaveText(/^\S+$/u);
     await expect(stamp).not.toContainText(EDITED_STAMP_LEAD);
   }
+});
+
+test("an open entry says when it was made and, once it has been edited since, when", async ({ mount, page }) => {
+  await using root = await createCorpusHarness();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const book = await caller.worldInfo.createBook({ input: createBookSchema.parse({ name: "Ledger" }) });
+  const made = await caller.worldInfo.createEntry({ bookId: book.id, input: createEntrySchema.parse({ title: "Harbor", content: "A harbor." }) });
+  root.clock.advance(MS_PER_DAY * 3);
+  const edited = await caller.worldInfo.updateEntry({ entryId: made.id, input: { content: "A loud harbor." } });
+  expect(edited.createdAt).toBe(made.createdAt);
+  expect(edited.updatedAt).toBeGreaterThan(edited.createdAt);
+  await routeTrpc(page, serveCorpusProcedures(caller, MEMBER_PROCEDURES));
+  const component = await mount<typeof WorldInfoMemberStory>(MEMBER_STORY, { bookId: book.id, entryId: made.id, context: false });
+
+  const header = component.locator('[data-slot="world-info-member-editor"]');
+  await expect(header).toContainText(`${CREATED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(edited.createdAt)}`);
+  await expect(header).toContainText(`${EDITED_STAMP_LEAD} ${VIEWER_TIME.formatRelative(edited.updatedAt)}`);
 });
