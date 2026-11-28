@@ -3,15 +3,33 @@
 // `directory` entry covers every home of every file under it.
 //
 // - An entry is stale when its file, home or member is gone from the tree (staleDeliberate, which every consuming scan
-//   reports), or when it excuses no finding in any consuming scan (excusedNothing, which reads every consumer's report
-//   and judges only when all were written from one root, at HEAD or at a commit only prose separates from it). Each
-//   reason's cites resolve through the comment cite grammar (tests/tooling/doc/comment-path-citations.repo.int.test.ts).
+//   reports), or when it excuses no finding in any consuming scan (excusedNothing). That check reads each consumer's
+//   report and judges those one root wrote, at HEAD or at a commit only prose separates from it. A skipped consumer may
+//   be the one scan that applies an entry, so with any report skipped an entry no judged report applied is unjudged,
+//   never stale. Each reason's cites resolve through the comment cite grammar
+//   (tests/tooling/doc/comment-path-citations.repo.int.test.ts).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
+import type { Declaration, Node, SourceFile } from "@typescript/native/ast";
+import {
+  getNameOfDeclaration,
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isObjectLiteralExpression,
+  isPrivateIdentifier,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeReferenceNode,
+  isVariableStatement,
+} from "@typescript/native/ast";
 import { runGit } from "../floor/git/git.ts";
 import type { JudgedEntry, JudgedSplit } from "./judged.ts";
 import { sortJudged } from "./judged.ts";
+import { NativeWorld } from "./native.ts";
 
 /** One home's members, or with `member: null` all of them; or every home under a `directory`. */
 export type DeliberateEntry =
@@ -172,47 +190,48 @@ const holdsFile = (path: string): boolean =>
   existsSync(path) && statSync(path).isDirectory() && readdirSync(path, { recursive: true, withFileTypes: true }).some((item) => item.isFile());
 
 // The top-level declarations of a file under a name, as written: an interface, type, class, function, enum or variable.
-function declarationsNamed(source: ts.SourceFile, name: string): readonly ts.Node[] {
-  return source.statements.flatMap((statement): ts.Node[] => {
-    if (ts.isVariableStatement(statement)) {
-      return statement.declarationList.declarations.filter((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name);
+function declarationsNamed(source: SourceFile, name: string): readonly Node[] {
+  return source.statements.flatMap((statement): Node[] => {
+    if (isVariableStatement(statement)) {
+      return statement.declarationList.declarations.filter((declaration) => isIdentifier(declaration.name) && declaration.name.text === name);
     }
     const named =
-      ts.isInterfaceDeclaration(statement) ||
-      ts.isTypeAliasDeclaration(statement) ||
-      ts.isClassDeclaration(statement) ||
-      ts.isFunctionDeclaration(statement) ||
-      ts.isEnumDeclaration(statement);
+      isInterfaceDeclaration(statement) ||
+      isTypeAliasDeclaration(statement) ||
+      isClassDeclaration(statement) ||
+      isFunctionDeclaration(statement) ||
+      isEnumDeclaration(statement);
     return named && statement.name?.text === name ? [statement] : [];
   });
 }
 
 // The member names a home's own declaration spells, or null when its members come from a type it only refers to (an
 // alias of `Omit<…>`, a function's return): those the checker would have to read, so no member is judged gone.
-function spelledMembers(declaration: ts.Node): ReadonlySet<string> | null {
+function spelledMembers(declaration: Node): ReadonlySet<string> | null {
   const names = new Set<string>();
-  const keyOf = (name: ts.PropertyName | undefined): void => {
-    if (name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name))) {
+  const keyOf = (member: Declaration): void => {
+    const name = getNameOfDeclaration(member);
+    if (name !== undefined && (isIdentifier(name) || isStringLiteral(name) || isPrivateIdentifier(name))) {
       names.add(name.text);
     }
   };
   // True when this node or one below it spells a member list.
-  const visit = (node: ts.Node): boolean => {
+  const visit = (node: Node): boolean => {
     let readable = false;
-    if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node)) {
+    if (isTypeLiteralNode(node) || isInterfaceDeclaration(node) || isClassDeclaration(node) || isEnumDeclaration(node)) {
       readable = true;
       for (const member of node.members) {
-        keyOf(member.name);
+        keyOf(member);
       }
-    } else if (ts.isObjectLiteralExpression(node)) {
+    } else if (isObjectLiteralExpression(node)) {
       readable = true;
       for (const property of node.properties) {
-        keyOf(property.name);
+        keyOf(property);
       }
     }
-    if (!ts.isTypeReferenceNode(node)) {
+    if (!isTypeReferenceNode(node)) {
       // Block body: a truthy callback result stops forEachChild.
-      ts.forEachChild(node, (child) => {
+      node.forEachChild((child) => {
         readable = visit(child) || readable;
       });
     }
@@ -221,31 +240,34 @@ function spelledMembers(declaration: ts.Node): ReadonlySet<string> | null {
   return visit(declaration) ? names : null;
 }
 
-/** The entries whose file, home or member the tree at `root` no longer declares. */
+// Each listed home's declarations in one parsed file, as the member names each spells (null where it spells none).
+type HomeMembers = ReadonlyMap<string, readonly (ReadonlySet<string> | null)[]>;
+
+/** The entries whose file, home or member the tree at `root` no longer declares. Every listed file is parsed alone
+ *  through the TypeScript 7 compiler in one batch. */
 export function staleDeliberate(root: string, entries: readonly DeliberateEntry[]): readonly StaleDeliberate[] {
-  const sources = new Map<string, ts.SourceFile | null>();
-  const sourceOf = (file: string): ts.SourceFile | null => {
-    if (!sources.has(file)) {
-      const path = join(root, file);
-      sources.set(file, existsSync(path) ? ts.createSourceFile(file, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true) : null);
-    }
-    return sources.get(file) ?? null;
-  };
+  const files = entries.flatMap((entry) => ("directory" in entry ? [] : [entry.file]));
+  // Each parse answers for every listed home name: the read runs before its lease ends, without the file's name.
+  const homes = new Set(entries.flatMap((entry) => ("directory" in entry ? [] : [entry.home])));
+  const texts = new Map(files.flatMap((file) => (existsSync(join(root, file)) ? [[file, readFileSync(join(root, file), "utf8")] as const] : [])));
+  const parsed: ReadonlyMap<string, HomeMembers> =
+    texts.size === 0
+      ? new Map()
+      : NativeWorld.readTexts(root, texts, (source) => new Map([...homes].map((home) => [home, declarationsNamed(source, home).map(spelledMembers)] as const)));
   return entries.flatMap((entry): StaleDeliberate[] => {
     const label = deliberateLabel(entry);
     if ("directory" in entry) {
       return holdsFile(join(root, entry.directory)) ? [] : [{ entry: label, stale: "file-gone" }];
     }
-    const source = sourceOf(entry.file);
-    if (source === null) {
+    const declared = parsed.get(entry.file);
+    if (declared === undefined) {
       return [{ entry: label, stale: "file-gone" }];
     }
-    const declarations = declarationsNamed(source, entry.home);
-    if (declarations.length === 0) {
+    const spelled = declared.get(entry.home) ?? [];
+    if (spelled.length === 0) {
       return [{ entry: label, stale: "home-gone" }];
     }
     const { member } = entry;
-    const spelled = declarations.map(spelledMembers);
     const gone = member !== null && spelled.every((names) => names !== null && !names.has(member));
     return gone ? [{ entry: label, stale: "member-gone" }] : [];
   });
@@ -274,24 +296,49 @@ function onlyProseBetween(root: string, from: string, to: string): boolean {
   return diff.status === 0 && diff.stdout.split("\n").every((file) => file === "" || file.startsWith(PROSE_DIRECTORY) || file.endsWith(PROSE_EXTENSION));
 }
 
-/** The entries no consumer applied, or the reports that keep the check from judging: a missing report, one with no run
- *  block, one another root wrote, or one whose HEAD differs from the current one by more than prose. */
+const SKIP_REASONS = ["no-run", "other-root", "head-moved"] as const;
+/** Why a consumer report is not judged. `no-run`: the report is missing or carries no run block. `other-root`: another
+ *  root wrote it. `head-moved`: its HEAD differs from the current one by more than prose. */
+type SkipReason = (typeof SKIP_REASONS)[number];
+
+/** A consumer report the excused-nothing check did not judge, and why. */
+export interface SkippedReport {
+  readonly path: string;
+  readonly why: SkipReason;
+}
+
+/** Judge the reports that qualify. With every report judged, an entry none applied is stale; with any skipped, it is
+ *  `unjudged` instead, and `skipped` names each report left out. */
 export function excusedNothing(
   entries: readonly DeliberateEntry[],
   reports: readonly ConsumerReport[],
   current: { readonly root: string; readonly head: string },
-): { readonly stale: readonly StaleDeliberate[]; readonly unjudged: readonly string[] } {
-  const judged = (run: DeliberateRun | null): boolean =>
-    run !== null && run.root === current.root && (run.head === current.head || onlyProseBetween(current.root, run.head, current.head));
-  const unjudged = reports.filter(({ run }) => !judged(run)).map(({ path }) => path);
-  if (unjudged.length > 0) {
-    return { stale: [], unjudged };
-  }
-  const applied = new Set(reports.flatMap(({ run }) => run?.applied ?? []));
-  return {
-    stale: entries.map(deliberateLabel).flatMap((entry): StaleDeliberate[] => (applied.has(entry) ? [] : [{ entry, stale: "excuses-nothing" }])),
-    unjudged: [],
+): { readonly stale: readonly StaleDeliberate[]; readonly unjudged: readonly string[]; readonly skipped: readonly SkippedReport[] } {
+  const skipOf = (run: DeliberateRun | null): SkipReason | null => {
+    if (run === null) {
+      return "no-run";
+    }
+    if (run.root !== current.root) {
+      return "other-root";
+    }
+    return run.head === current.head || onlyProseBetween(current.root, run.head, current.head) ? null : "head-moved";
   };
+  const skipped: SkippedReport[] = [];
+  const applied = new Set<string>();
+  for (const { path, run } of reports) {
+    const why = skipOf(run);
+    if (why === null) {
+      for (const entry of run?.applied ?? []) {
+        applied.add(entry);
+      }
+    } else {
+      skipped.push({ path, why });
+    }
+  }
+  const idle = entries.map(deliberateLabel).filter((entry) => !applied.has(entry));
+  return skipped.length === 0
+    ? { stale: idle.map((entry) => ({ entry, stale: "excuses-nothing" })), unjudged: [], skipped }
+    : { stale: [], unjudged: idle, skipped };
 }
 
 /** {@link sortDeliberate}, then the judged list over what it leaves: every bucket a report without rulings of its own

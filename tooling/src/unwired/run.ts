@@ -299,19 +299,25 @@ function consumerReport(root: string, path: string): ConsumerReport {
 function runDeliberateStale(args: Args): number {
   const structural = writeStaleDeliberate(args.root);
   const reports = (args.reports ?? DELIBERATE_CONSUMERS).map((path) => consumerReport(args.root, path));
-  const { stale, unjudged } = excusedNothing(DELIBERATE, reports, { root: args.root, head: headOf(args.root) });
+  const { stale, unjudged, skipped } = excusedNothing(DELIBERATE, reports, { root: args.root, head: headOf(args.root) });
   for (const { stale: kind, entry } of stale) {
     process.stdout.write(`stale-deliberate\t${kind}\t${entry}\n`);
   }
-  for (const path of unjudged) {
-    process.stdout.write(`unjudged\t${path}\n`);
+  for (const entry of unjudged) {
+    process.stdout.write(`unjudged\t${entry}\n`);
   }
+  for (const { why, path } of skipped) {
+    process.stdout.write(`skipped\t${why}\t${path}\n`);
+  }
+  const judged = reports.length - skipped.length;
   log(
-    unjudged.length > 0
-      ? `stale-deliberate=${String(structural)} excuses-nothing unjudged: ${String(unjudged.length)} of ${String(reports.length)} consumer reports are missing, carry no run block, or came from another root or from a commit more than prose away from HEAD`
-      : `stale-deliberate=${String(structural + stale.length)} over ${String(reports.length)} consumer reports`,
+    `stale-deliberate=${String(structural + stale.length)} unjudged=${String(unjudged.length)} over ${String(judged)} of ${String(reports.length)} consumer reports; skipped=${String(skipped.length)}`,
   );
-  return EXIT.clean;
+  // A stale row is certain; an unjudged entry may be applied by a skipped scan, so that run is no verdict.
+  if (structural + stale.length > 0) {
+    return EXIT.violations;
+  }
+  return unjudged.length > 0 ? EXIT.toolError : EXIT.clean;
 }
 
 async function runRemovedKeys(args: Args): Promise<number> {
