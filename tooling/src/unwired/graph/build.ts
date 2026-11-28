@@ -306,7 +306,7 @@ class Builder {
       this.#doors.settle(this.#flows);
       state.unpairedReceivers.push(...this.#doors.unpaired);
       this.#settleClasses();
-      this.#keys.finish(this.#flows);
+      this.#keys.finish();
       this.#settleTwins();
       this.#links.settle();
       this.#flows.settle();
