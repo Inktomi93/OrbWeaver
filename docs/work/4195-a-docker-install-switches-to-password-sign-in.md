@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 challenge: S
 area: security
+lane: wt/agent-a63cbd61eabffde49
 ---
 
 # A Docker install switches to password sign-in by setting AUTH_MODE alone
