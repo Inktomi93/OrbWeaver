@@ -416,11 +416,6 @@ async function obsoleteUiOutput(sourceDirectory: string, outputDirectory: string
   return [join(outputDirectory, "ui.js")];
 }
 
-interface ManifestFile {
-  readonly bytes: Uint8Array;
-  readonly manifest: PluginManifest | undefined;
-}
-
 // The install funnel refuses a bundle whose `ui.js` and `uiEntry` disagree, in both directions.
 function uiEntryDiagnostics(manifestPath: string, manifest: PluginManifest, authoredUi: boolean): readonly PluginAuthorDiagnostic[] {
   const uiSource = sourceEntry("ui");
@@ -436,7 +431,7 @@ function uiEntryDiagnostics(manifestPath: string, manifest: PluginManifest, auth
 
 async function compileWithManifest(
   project: PluginAuthorProject,
-): Promise<{ readonly result: PluginAuthorResult; readonly manifestFile: ManifestFile | undefined }> {
+): Promise<{ readonly result: PluginAuthorResult; readonly manifestBytes: Uint8Array | undefined }> {
   const { pluginDirectory, sdkDirectory } = project;
   const sourceDirectory = project.sourceDirectory ?? pluginDirectory;
   const outputDirectory = project.outputDirectory ?? join(pluginDirectory, ".orb-plugin", "build");
@@ -476,7 +471,7 @@ async function compileWithManifest(
       diagnostics,
       obsoleteOutputPaths: await obsoleteUiOutput(sourceDirectory, outputDirectory),
     },
-    manifestFile: manifestBytes === undefined ? undefined : { bytes: manifestBytes, manifest },
+    manifestBytes,
   };
 }
 
@@ -559,8 +554,8 @@ async function optionalAssetEntries(pluginDirectory: string): Promise<ReadonlyAr
  * install-funnel validation over these bytes; this function owns artifact construction for first- and
  * third-party authors so templates never copy a private packer. */
 export async function packPluginDirectory(project: PluginAuthorProject): Promise<PluginAuthorBundleResult> {
-  const { result, manifestFile } = await compileWithManifest(project);
-  if (manifestFile === undefined) {
+  const { result, manifestBytes } = await compileWithManifest(project);
+  if (manifestBytes === undefined) {
     const file = join(project.pluginDirectory, PLUGIN_MANIFEST_ENTRY);
     return { ...result, diagnostics: [...result.diagnostics, { file, line: 1, column: 1, message: `${PLUGIN_MANIFEST_ENTRY} is required` }], bundle: null };
   }
@@ -572,7 +567,7 @@ export async function packPluginDirectory(project: PluginAuthorProject): Promise
     throw new Error("plugin author compiler produced no main artifact");
   }
   const entries: Record<string, [Uint8Array, { readonly mtime: number }]> = {
-    [PLUGIN_MANIFEST_ENTRY]: [manifestFile.bytes, { mtime: BUNDLE_MTIME_MS }],
+    [PLUGIN_MANIFEST_ENTRY]: [manifestBytes, { mtime: BUNDLE_MTIME_MS }],
     "main.js": [main.bytes, { mtime: BUNDLE_MTIME_MS }],
   };
   const ui = result.artifacts.find((artifact) => artifact.runtime === "ui");
