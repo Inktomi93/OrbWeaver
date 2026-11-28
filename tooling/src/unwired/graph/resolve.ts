@@ -76,12 +76,12 @@ import {
   isVariableDeclaration,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
+import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all, ObjectFlags, SymbolFlags } from "@typescript/native/sync";
 import type { RowTable } from "../drizzle-rows.ts";
 import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { hasFlag } from "../native.ts";
+import { constituents, hasFlag, propertyNamed } from "../native.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { KEY_TRANSPARENT, libraryNames, PLATFORM, ZOD_ENUM, ZOD_ENUM_DOORS, ZOD_INFERS, ZOD_PACKAGE } from "./library-names.ts";
 
@@ -206,13 +206,16 @@ function chainRoot(node: TypeNode): Node | undefined {
 }
 
 /** An expression with its parentheses and non-null assertions removed. */
-export const unwrapExpression = (node: Node | undefined): Node | undefined => {
+export function unwrapExpression(node: Expression): Expression;
+export function unwrapExpression(node: Node): Node;
+export function unwrapExpression(node: Node | undefined): Node | undefined;
+export function unwrapExpression(node: Node | undefined): Node | undefined {
   let at = node;
   while (at !== undefined && (isParenthesizedExpression(at) || isNonNullExpression(at))) {
     at = at.expression;
   }
   return at;
-};
+}
 
 // A declaration's own type annotation: a variable's, a member's, a parameter's, an alias's, a function's return.
 function annotationOf(node: Node): TypeNode | undefined {
@@ -235,9 +238,12 @@ function annotationOf(node: Node): TypeNode | undefined {
 }
 
 /** An expression through its parentheses, non-null assertions, `as` and `satisfies`: the value the wrappers hold. */
-export function unwrap(node: Expression): Expression {
+export function unwrap(node: Expression): Expression;
+export function unwrap(node: Node): Node;
+export function unwrap(node: Node | undefined): Node | undefined;
+export function unwrap(node: Node | undefined): Node | undefined {
   let at = node;
-  while (isParenthesizedExpression(at) || isAsExpression(at) || isSatisfiesExpression(at) || isNonNullExpression(at)) {
+  while (at !== undefined && (isParenthesizedExpression(at) || isAsExpression(at) || isSatisfiesExpression(at) || isNonNullExpression(at))) {
     at = at.expression;
   }
   return at;
@@ -319,11 +325,7 @@ function enumArgumentOf(declaration: Node, names: LibraryNames): readonly Node[]
   }
   const callee = unwrapExpression(call.expression);
   const [tuple] = call.arguments;
-  return callee !== undefined &&
-    isPropertyAccessExpression(callee) &&
-    callee.name.text === ZOD_ENUM &&
-    names.declaredBy(callee.name, ZOD_PACKAGE) &&
-    tuple !== undefined
+  return isPropertyAccessExpression(callee) && callee.name.text === ZOD_ENUM && names.declaredBy(callee.name, ZOD_PACKAGE) && tuple !== undefined
     ? [tuple]
     : [];
 }
@@ -375,25 +377,6 @@ function containerTypeParameters(member: Node): readonly string[] {
     at = at.parent;
   }
   return isTypeAliasDeclaration(at) ? typeParametersOf(at) : [];
-}
-
-const SYMBOL_MEMBER_PREFIX = "__@";
-
-/** The checker's name for a member declared under a unique symbol: `__@` and the symbol's name and id. The API reports
- *  that name but `getPropertyOfType` finds no member by it, so a lookup lists the members and matches the name
- *  ({@link isSymbolMemberName}). */
-export const symbolMemberName = (symbol: NativeSymbol): string => `${SYMBOL_MEMBER_PREFIX}${symbol.name}@${String(symbol.id)}`;
-
-/** Whether a member name is the checker's spelling of a unique symbol key, as {@link symbolMemberName} builds it. */
-const isSymbolMemberName = (name: string): boolean => name.startsWith(SYMBOL_MEMBER_PREFIX);
-
-/** A type's member by the name the checker reports for it: `getPropertyOfType`, else, for a unique symbol's name, which
- *  that request cannot find, the listed member of that name. */
-export function* propertyNamed(checker: Checker, type: Type, name: string): APIRequestGenerator<NativeSymbol | undefined> {
-  if (!isSymbolMemberName(name)) {
-    return yield* checker.getPropertyOfType.gen(type, name);
-  }
-  return (yield* checker.getPropertiesOfType.gen(type)).find((member) => member.name === name);
 }
 
 /** A literal key's text: an identifier, a string or numeric literal, or a computed key holding a string. */
@@ -694,7 +677,7 @@ export class Resolver {
     const symbols = yield* checker.getSymbolAtLocation.gen(names.flatMap((name) => (name === undefined ? [] : [name])));
     const found: SpelledTuple[] = [];
     for (const [at, yielded] of yields.entries()) {
-      const members = yield* constituentsOf(yielded);
+      const members = yield* constituents(yielded);
       const keys = new Set(members.flatMap((member) => (member.isStringLiteralType() ? [member.value] : [])));
       const homes = (yield* allOf((symbols[at]?.declarations ?? []).map((handle) => this.handleKey(handle)))).flatMap((home) => (home === null ? [] : [home]));
       if (keys.size > 0 && homes.length > 0) {
@@ -918,17 +901,13 @@ export class Resolver {
     const { checker } = this.#world;
     const unwrapped = unwrapExpression(receiver);
     const door =
-      unwrapped !== undefined &&
-      isPropertyAccessExpression(unwrapped) &&
-      ZOD_ENUM_DOORS.has(unwrapped.name.text) &&
-      libraryNames(this.#world).declaredBy(unwrapped.name, ZOD_PACKAGE)
+      isPropertyAccessExpression(unwrapped) && ZOD_ENUM_DOORS.has(unwrapped.name.text) && libraryNames(this.#world).declaredBy(unwrapped.name, ZOD_PACKAGE)
         ? unwrapExpression(unwrapped.expression)
         : undefined;
     const nameNode = receiverName(door ?? unwrapped);
     if (nameNode === undefined) {
       // a receiver that is itself a value expression (`(await rows()).k`) is answered by what it spells
-      const owner = unwrapped === undefined ? null : this.keyOf(unwrapped);
-      const spelled = owner === null ? NO_VALUE_SPELLING : yield* this.#valueSpelling(owner, unwrapped, new Set());
+      const spelled = yield* this.#valueSpelling(this.keyOf(unwrapped), unwrapped, new Set());
       return yield* this.#spelledHome(spelled.roots, name, spelled.tuples);
     }
     const symbol = yield* this.#unaliased(yield* checker.getSymbolAtLocation.gen(nameNode));
@@ -1252,7 +1231,7 @@ export class Resolver {
       }
     }
     if (name === TUPLE_LENGTH) {
-      const members = yield* constituentsOf(type);
+      const members = yield* constituents(type);
       const targets = yield* allOf(members.map((member) => (member.isTypeReference() ? member.getTarget.gen() : answer<Type | undefined>(undefined))));
       if (targets.length > 0 && targets.every((target) => target?.isObjectType() === true && hasFlag(target.objectFlags, ObjectFlags.Tuple))) {
         return "synthetic";
@@ -1266,13 +1245,8 @@ const TUPLE_LENGTH = "length";
 
 // A type's string-literal members, or null when it holds none.
 function* literalStrings(type: Type): APIRequestGenerator<readonly string[] | null> {
-  const members = (yield* constituentsOf(type)).flatMap((member) => (member.isStringLiteralType() ? [member.value] : []));
+  const members = (yield* constituents(type)).flatMap((member) => (member.isStringLiteralType() ? [member.value] : []));
   return members.length > 0 ? members : null;
-}
-
-/** A union's member types, or the type itself. */
-export function* constituentsOf(type: Type): APIRequestGenerator<readonly Type[]> {
-  return type.isUnionType() ? yield* type.getTypes.gen() : [type];
 }
 
 // A type that composes other types: its members are its parts', so a walk always expands it.

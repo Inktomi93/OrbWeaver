@@ -28,7 +28,7 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle } from "@typescript/native/sync";
 import { all, SymbolFlags } from "@typescript/native/sync";
 import type { NativeWorld } from "../native.ts";
-import { hasFlag, isPlatform, propertiesNamed } from "../native.ts";
+import { hasFlag, isPlatform, propertiesNamed, sameNode } from "../native.ts";
 
 /** The package whose declarations make a call a validator, a builder a schema and a `satisfies` reference a twin. */
 export const ZOD_PACKAGE = "zod";
@@ -265,9 +265,6 @@ export interface LibraryNames {
    *  @throws When `name` sits at no collected position, or spells no name an asked library's table lists. */
   readonly declaredBy: (name: Node, libraries: Library | readonly Library[]) => boolean;
 }
-
-// This module sits below the walk and the role readers, so it compares remote nodes by span itself (roles.ts sameNode).
-const sameNode = (a: Node | undefined, b: Node): boolean => a !== undefined && a.pos === b.pos && a.end === b.end && a.kind === b.kind;
 
 /** How a collected name's declaration is found: the symbol at the node, or for an object literal's key the member its
  *  contextual type declares under that name. */

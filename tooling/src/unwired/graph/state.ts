@@ -12,13 +12,13 @@ import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescr
 import { TypeFlags } from "@typescript/native/sync";
 import { takeRowTally } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { hasFlag } from "../native.ts";
+import { constituents, hasFlag, slotProperties, symbolMemberName } from "../native.ts";
 import type { Destination } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
 import type { GraphOptions } from "./options.ts";
 import type { GraphProfile } from "./profile.ts";
 import type { DeclKey, OriginWalk } from "./resolve.ts";
-import { answer, constituentsOf, declKeyParts, EXHAUSTED, propertyNamed, Resolver, symbolMemberName } from "./resolve.ts";
+import { answer, declKeyParts, EXHAUSTED, Resolver } from "./resolve.ts";
 import type { Role, RoleSet } from "./roles.ts";
 import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { Roots } from "./roots.ts";
@@ -530,26 +530,9 @@ export class GraphState implements GraphFacts {
     return this.slotTypes(this.batch(nodes.map((node) => checker.getContextualType.gen(node))));
   }
 
-  /** The properties named `name` on a slot type: the whole type's, else each union arm's. */
-  *propsOnSlot(type: Type, name: string): APIRequestGenerator<readonly NativeSymbol[]> {
-    const { checker } = this.world;
-    const whole = yield* propertyNamed(checker, type, name);
-    if (whole !== undefined || !type.isUnionType()) {
-      return whole === undefined ? [] : [whole];
-    }
-    const found: NativeSymbol[] = [];
-    for (const arm of yield* type.getTypes.gen()) {
-      const property = yield* propertyNamed(checker, arm, name);
-      if (property !== undefined) {
-        found.push(property);
-      }
-    }
-    return found;
-  }
-
   /** The declarations each `(type, name)` reaches as a slot member. */
   slotMembers(asks: readonly { readonly type: Type; readonly name: string }[]): DeclKey[][] {
-    const hits = this.batch(asks.map(({ type, name }) => this.propsOnSlot(type, name)));
+    const hits = this.batch(asks.map(({ type, name }) => slotProperties(this.world.checker, type, name)));
     const flat = this.declarations(hits.flat());
     let at = 0;
     return hits.map((symbols) => {
@@ -563,7 +546,7 @@ export class GraphState implements GraphFacts {
   *membersOf(type: Type): APIRequestGenerator<readonly NativeSymbol[]> {
     const { checker } = this.world;
     const out: NativeSymbol[] = [];
-    for (const arm of yield* constituentsOf(type)) {
+    for (const arm of yield* constituents(type)) {
       if (!isPrimitive(arm)) {
         out.push(...(yield* checker.getPropertiesOfType.gen(arm)));
       }
@@ -622,7 +605,7 @@ export function* literalValues(type: Type | undefined): APIRequestGenerator<read
     return null;
   }
   const out: string[] = [];
-  for (const arm of yield* constituentsOf(type)) {
+  for (const arm of yield* constituents(type)) {
     if (hasFlag(arm.flags, TypeFlags.Undefined) || hasFlag(arm.flags, TypeFlags.Null)) {
       continue;
     }

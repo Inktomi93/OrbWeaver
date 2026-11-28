@@ -27,7 +27,6 @@ import type { Node, ObjectLiteralExpression, PropertyAssignment } from "@typescr
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
-  isAsExpression,
   isBindingElement,
   isCallExpression,
   isGetAccessorDeclaration,
@@ -38,7 +37,6 @@ import {
   isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isSatisfiesExpression,
   isSetAccessorDeclaration,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
@@ -46,11 +44,10 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
-import { hasFlag } from "../native.ts";
+import { hasFlag, sameNode, slotProperties } from "../native.ts";
 import { libraryNames, ZOD_PACKAGE } from "./library-names.ts";
 import type { DeclKey } from "./resolve.ts";
-import { answer, declKeyParts, keyText, unwrapExpression } from "./resolve.ts";
-import { sameNode } from "./roles.ts";
+import { answer, declKeyParts, keyText, unwrap } from "./resolve.ts";
 import type { ComputedKeyProperty, FileSites, LiteralProperty } from "./sites.ts";
 import { declarationNameOf, isZodShapeKey, PAGE_CURSOR } from "./sites.ts";
 import type { GraphState } from "./state.ts";
@@ -78,15 +75,6 @@ interface LiteralKeys {
 // zod's validators, each taking the schema's input, and the member that declares that input's type.
 const ZOD_VALIDATORS: ReadonlySet<string> = new Set(["parse", "safeParse", "parseAsync", "safeParseAsync"]);
 const ZOD_INPUT = "_input";
-
-/** The value with its parentheses, non-null and type assertions removed. */
-export function unwrapValue(node: Node | undefined): Node | undefined {
-  let at = unwrapExpression(node);
-  while (at !== undefined && (isAsExpression(at) || isSatisfiesExpression(at))) {
-    at = unwrapExpression(at.expression);
-  }
-  return at;
-}
 
 const isLiteralWrite = (value: Node | undefined): boolean => writtenLiterals(value) !== null;
 
@@ -144,7 +132,7 @@ function spreadWrites(state: GraphState, { file, properties }: LiteralKeys, slot
     const spreads = literal.properties.filter(isSpreadAssignment);
     return type !== undefined && spreads.length > 0 && hasFlag(type.flags, TypeFlags.Object) ? [{ type, name, at, value, literal, spreads }] : [];
   });
-  const own = state.batch(candidates.map(({ type, name }) => state.propsOnSlot(type, name)));
+  const own = state.batch(candidates.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
   // A slot the checker inferred from the literal itself names the literal's own key, which declares no member.
   const declared = own.map((symbols) => state.declarations(symbols).flat());
   const sources = candidates.flatMap((candidate, at) =>
@@ -221,7 +209,7 @@ function slotWrites(state: GraphState, variants: Variants, sites: FileSites, wri
   if (writes.length === 0) {
     return;
   }
-  const hits = state.batch(writes.map(({ type, name }) => state.propsOnSlot(type, name)));
+  const hits = state.batch(writes.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
   const { resolved, keyed } = slotHits(state, sites, writes, hits);
   // the origin walk recovers a member a mapping left with no declaration; only a product write can decide a bucket
   const bare = sites.product
@@ -303,7 +291,7 @@ function forwardedWrites(
   found: { readonly writes: readonly SlotWrite[]; readonly resolved: readonly Set<DeclKey>[]; readonly axisAt: ReadonlySet<number> },
 ): ReadonlySet<number> {
   const named = [...found.axisAt].flatMap((x): { readonly x: number; readonly value: Node; readonly head: Node }[] => {
-    const value = unwrapValue(found.writes[x]?.value);
+    const value = unwrap(found.writes[x]?.value);
     if (value !== undefined && isIdentifier(value)) {
       return [{ x, value, head: value }];
     }
@@ -535,9 +523,9 @@ function* keyInput(
 ): APIRequestGenerator<{ readonly literals: readonly ObjectLiteralExpression[]; readonly type: Type } | undefined> {
   const { checker } = state.world;
   const name = keyText(property.name);
-  const value = unwrapValue(property.initializer);
+  const value = unwrap(property.initializer);
   const member = name === undefined ? undefined : yield* checker.getPropertyOfType.gen(yield* checker.getNonNullableType.gen(input), name);
-  if (member === undefined || value === undefined) {
+  if (member === undefined) {
     return undefined;
   }
   const type = yield* checker.getNonNullableType.gen(yield* checker.getTypeOfSymbol.gen(member));
@@ -548,7 +536,7 @@ function* keyInput(
   if (element === undefined || !isArrayLiteralExpression(value)) {
     return undefined;
   }
-  const literals = value.elements.map(unwrapValue).filter((item): item is ObjectLiteralExpression => item !== undefined && isObjectLiteralExpression(item));
+  const literals = value.elements.map((item) => unwrap(item)).filter((item) => isObjectLiteralExpression(item));
   return { literals, type: yield* checker.getNonNullableType.gen(element) };
 }
 

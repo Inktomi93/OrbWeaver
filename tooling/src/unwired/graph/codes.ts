@@ -45,18 +45,18 @@ import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
 import { sortRows } from "../deliberate.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag, platformMember, resolvedSymbol } from "../native.ts";
+import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, platformMember, resolvedSymbol, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
 import type { LiteralRole } from "./roles.ts";
-import { sameNode, valueRole, valueUse } from "./roles.ts";
+import { valueRole, valueUse } from "./roles.ts";
 import { productReader } from "./state.ts";
-import { boundParameter, declarationsOf, isConstAssertion, nodeKey } from "./union-slots.ts";
+import { boundParameter, constOperand, declarationsOf } from "./union-slots.ts";
 import type { UnionLiteral, UnionReading, UnionTuple } from "./unions.ts";
-import { lineOf, readUnionsOnGraph } from "./unions.ts";
+import { readUnionsOnGraph } from "./unions.ts";
 
 const CODE_KINDS = ["unthrown", "unhandled"] as const;
 /** `unthrown`: nothing throws the code, and in a returned vocabulary nothing builds it either. `unhandled`: a live code
@@ -207,14 +207,6 @@ function handedValue(node: Node): Node {
   return at;
 }
 
-function walk(root: Node, visit: (node: Node) => void): void {
-  const step = (node: Node): void => {
-    visit(node);
-    node.forEachChild(step);
-  };
-  root.forEachChild(step);
-}
-
 /** One codes run: the merged world, the node keys and the files it reads. */
 class CodesRun {
   readonly world: NativeWorld;
@@ -287,11 +279,7 @@ function objectVocabulary(file: string, node: Node): Vocabulary | null {
   if (!(isVariableDeclaration(node) && isIdentifier(node.name) && node.initializer !== undefined)) {
     return null;
   }
-  let value: Node = node.initializer;
-  while (isParenthesizedExpression(value) || isSatisfiesExpression(value)) {
-    value = value.expression;
-  }
-  const object = isConstAssertion(value) ? value.expression : null;
+  const object = constOperand(node.initializer);
   if (object === null || !isObjectLiteralExpression(object) || object.properties.length === 0) {
     return null;
   }
@@ -308,7 +296,7 @@ function objectVocabulary(file: string, node: Node): Vocabulary | null {
 function objectVocabularies(run: CodesRun): readonly Vocabulary[] {
   const found: Vocabulary[] = [];
   for (const { file, source } of run.sources.filter(({ file: path }) => inContracts(path))) {
-    walk(source, (node) => {
+    eachDescendant([source], (node) => {
       const vocabulary = objectVocabulary(file, node);
       if (vocabulary !== null) {
         found.push(vocabulary);
@@ -728,7 +716,7 @@ interface SendCall {
 function sendCalls(run: CodesRun): readonly SendCall[] {
   const calls: SendCall[] = [];
   for (const { source } of run.sources) {
-    walk(source, (node) => {
+    eachDescendant([source], (node) => {
       if (!(isCallExpression(node) && isPropertyAccessExpression(node.expression))) {
         return;
       }
@@ -798,7 +786,7 @@ function* completeLookup(world: NativeWorld, access: ElementAccessExpression): A
 function gatherLookups(run: CodesRun): ReadonlyMap<string, readonly string[]> {
   const accesses: ElementAccessExpression[] = [];
   for (const { source } of run.sources.filter(({ file }) => inClient(file))) {
-    walk(source, (node) => {
+    eachDescendant([source], (node) => {
       if (isElementAccessExpression(node)) {
         accesses.push(node);
       }

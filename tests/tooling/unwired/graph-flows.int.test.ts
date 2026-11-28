@@ -462,6 +462,40 @@ test("a cycle in the variance walk answers with the declared modifier", { timeou
   expect(bucketsIn(scan)).toEqual(["member-untouched Shown.spare"]);
 });
 
+// `Wrap` hands `T` to `Pong`, which walked on its own meets `Ping`, whose `take` takes `T` in: `Pong` takes `T` both
+// ways, and a write of `Shown` through `Wrap<Shown>` fills `Leaf`. When `Warm` walks first, `Pong` is met while `Ping`
+// is still walking and reads `Ping`'s answer so far; that answer must not stand as `Pong`'s own.
+const PING_PONG = [
+  "export interface Ping<T> { readonly pong: Pong<T>; readonly take?: (value: T) => void; held: T }",
+  "export interface Pong<T> { readonly ping?: Ping<T> }",
+];
+const PONG_USE = [
+  'import type { Pong } from "./a-warm.ts";',
+  "export interface Leaf { readonly label?: string; readonly kept: string }",
+  "export interface Shown { readonly label?: string; readonly kept: string; readonly spare?: string }",
+  "export interface Wrap<T> { readonly pong: Pong<T> }",
+  'const one: Leaf = { kept: "k" };',
+  "declare const wrapped: Wrap<Leaf>;",
+  'const fill = (wrap: Wrap<Shown>): void => { if (wrap.pong.ping !== undefined) { wrap.pong.ping.held = { label: "s", kept: "k" }; } };',
+  'export const shown = (): string => { fill(wrapped); return (wrapped.pong.ping?.held.label ?? "") + one.kept; };',
+];
+
+test("a generic walked inside another generic's cycle answers as it does walked on its own", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const alone = await graphScan(plantedTree, { [`${GRAPH_SOURCE}/a-warm.ts`]: PING_PONG.join("\n"), ...source(PONG_USE) });
+  expect(bucketsIn(alone)).toEqual(["member-untouched Shown.spare"]);
+  const warmed = await graphScan(plantedTree, {
+    [`${GRAPH_SOURCE}/a-warm.ts`]: [
+      ...PING_PONG,
+      "export interface Warm<T> { readonly ping: Ping<T> }",
+      "declare const warm: Warm<string>;",
+      "const look = (value: Warm<number | string>): boolean => value.ping.take === undefined;",
+      "export const looked = look(warm);",
+    ].join("\n"),
+    ...source(PONG_USE),
+  });
+  expect(bucketsIn(warmed)).toEqual(bucketsIn(alone));
+});
+
 // An interface declared inside a generic function takes the function's type parameter as a leading type argument, so
 // its own `V` sits after it: the router's reads still reach the client's vars.
 test("a generic declared inside a generic function pairs its own type arguments by their variance", { timeout: 120_000 }, async ({ plantedTree }) => {

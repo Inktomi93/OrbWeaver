@@ -825,3 +825,22 @@ test("graph-dom refuses --from before any world loads, since a dump carries no s
   // another graph verb passes the flag check on the same dump and fails only on the missing file
   expect((await onDump("graph")).stderr).not.toContain("a dump does not carry");
 });
+
+test("graph-dom refuses the flags that shape a build before any world loads, since it builds none", TIMEOUT, async ({ runCli, scratch }) => {
+  for (const [flag, name] of [
+    ["--files=packages/kit/", "--files"],
+    ["--why=Shown.label", "--why"],
+    ["--ablate=escape", "--ablate"],
+    ["--dump=graph.dump", "--dump"],
+    ["--trace=verify-chain", "--trace"],
+    ["--explain-lost", "--explain-lost"],
+  ] as const) {
+    const refused = await runCli("unwired", ["graph-dom", `--root=${scratch}`, flag]);
+    await expect(refused).toExitWith(EXIT.misuse);
+    expect(refused.stderr).toContain(`graph-dom reads the merged program and builds no graph; drop ${name}`);
+  }
+  // a wall profile and --from pass this check and meet only the dump refusal
+  const passed = await runCli("unwired", ["graph-dom", `--root=${scratch}`, "--profile=wall", `--from=${join(scratch, "graph.dump")}`]);
+  expect(passed.stderr).toContain("a dump does not carry");
+  expect(passed.stderr).not.toContain("builds no graph");
+});

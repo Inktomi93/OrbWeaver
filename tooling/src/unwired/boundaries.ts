@@ -5,22 +5,19 @@ import type { CallExpression, Expression, Node, ObjectLiteralExpression, Propert
 import {
   isArrayLiteralExpression,
   isArrowFunction,
-  isAsExpression,
   isBinaryExpression,
   isBlock,
   isCallExpression,
   isConditionalExpression,
   isIdentifier,
-  isNonNullExpression,
   isObjectLiteralExpression,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isSatisfiesExpression,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { LibraryNames } from "./graph/library-names.ts";
 import { DRIZZLE_CONFLICT, DRIZZLE_INSERT, DRIZZLE_OPENERS, DRIZZLE_PACKAGE, DRIZZLE_SELECTS, DRIZZLE_STORES } from "./graph/library-names.ts";
+import { unwrap } from "./graph/resolve.ts";
 
 const SEND_DESTINATIONS = ["wire", "http", "log", "observability", "file", "error", "stored", "column", "provider", "dependency", "unclassified"] as const;
 /** Where a serialized value goes. `wire`: a request body or a message to another realm. `http`: a server response.
@@ -80,18 +77,10 @@ function tableOf(call: CallExpression, names: LibraryNames): { readonly table: E
   return null;
 }
 
-const unwrapValue = (node: Expression): Expression => {
-  let at = node;
-  while (isParenthesizedExpression(at) || isAsExpression(at) || isSatisfiesExpression(at) || isNonNullExpression(at)) {
-    at = at.expression;
-  }
-  return at;
-};
-
 // A stored literal through its parentheses and assertions, whose keys name the columns; any other value as written,
 // since an assertion's type, not its operand's, is what the store carries.
 function storedValue(node: Expression): Expression {
-  const at = unwrapValue(node);
+  const at = unwrap(node);
   return isObjectLiteralExpression(at) || isArrayLiteralExpression(at) ? at : node;
 }
 
@@ -127,9 +116,9 @@ export function storeWritesAt(node: Node, names: LibraryNames): readonly StoreWr
 
 // The field object of a select chain, `db.select({ ... }).from(t).where(c)`, or of the chain a builder callback returns.
 function selectedFields(query: Expression, names: LibraryNames): ObjectLiteralExpression | null {
-  let at: Node = unwrapValue(query);
+  let at: Node = unwrap(query);
   if (isArrowFunction(at) && !isBlock(at.body)) {
-    at = unwrapValue(at.body);
+    at = unwrap(at.body);
   }
   while (isCallExpression(at) && isPropertyAccessExpression(at.expression)) {
     const [fields] = at.arguments;
@@ -159,7 +148,7 @@ export function insertSelectWritesAt(node: Node, names: LibraryNames): readonly 
 /** The property read a stored key's value copies, through `??`, `||`, a conditional's branches and assertions: the
  *  read hands the value to the column and is no read of its own. */
 export function copiedReads(value: Expression): readonly Node[] {
-  const at = unwrapValue(value);
+  const at = unwrap(value);
   if (isPropertyAccessExpression(at)) {
     return [at.name];
   }

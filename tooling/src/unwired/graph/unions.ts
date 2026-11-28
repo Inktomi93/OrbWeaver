@@ -24,11 +24,9 @@ import {
   isImportSpecifier,
   isMethodDeclaration,
   isObjectLiteralExpression,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isQualifiedName,
-  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isStringLiteral,
   isSwitchStatement,
@@ -45,26 +43,25 @@ import { sortDeliberate } from "../deliberate.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import { sortJudged } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag } from "../native.ts";
+import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
 import type { DeclKey } from "./resolve.ts";
-import { Resolver } from "./resolve.ts";
+import { Resolver, unwrap } from "./resolve.ts";
 import type { LiteralRole, ValueUse } from "./roles.ts";
-import { literalRole, sameNode, valueUse } from "./roles.ts";
+import { literalRole, valueUse } from "./roles.ts";
 import { declarationNameOf } from "./sites.ts";
 import { productReader } from "./state.ts";
 import type { Origins, Spelled } from "./union-slots.ts";
 import {
   constantDepth,
+  constOperand,
   declaredSites,
-  isConstAssertion,
   isKeyTypeName,
   keyListTuples,
   NOTHING_SPELLED,
-  nodeKey,
   predicateTuples,
   respelledProperty,
   satisfiedOrigins,
@@ -73,12 +70,6 @@ import {
   switchPassThroughs,
   valueSlotOrigins,
 } from "./union-slots.ts";
-
-/** A 1-based line of a node's own text. */
-export const lineOf = (node: Node): number => {
-  const source = node.getSourceFile();
-  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-};
 
 const UNION_KINDS = ["unbuilt", "parsed"] as const;
 /** `unbuilt`: no production literal builds the member into a slot of its union. `parsed`: no production literal
@@ -229,14 +220,6 @@ const belongsTo = (origins: Origins, vocabulary: Vocabulary): boolean =>
 
 const buildsMember = (built: Built, vocabulary: Vocabulary, text: string): boolean => (built.get(text) ?? []).some((origins) => belongsTo(origins, vocabulary));
 
-function unwrap(node: Expression): Expression {
-  let current = node;
-  while (isParenthesizedExpression(current) || isSatisfiesExpression(current)) {
-    current = current.expression;
-  }
-  return current;
-}
-
 interface ConstArray {
   readonly name: Identifier;
   readonly elements: readonly Expression[];
@@ -247,8 +230,8 @@ function constArrayOf(node: Node): ConstArray | null {
   if (!(isVariableDeclaration(node) && isIdentifier(node.name) && node.initializer !== undefined)) {
     return null;
   }
-  const value = unwrap(node.initializer);
-  const array = isConstAssertion(value) ? unwrap(value.expression) : null;
+  const operand = constOperand(node.initializer);
+  const array = operand === null ? null : unwrap(operand);
   if (array === null || !isArrayLiteralExpression(array) || array.elements.length === 0) {
     return null;
   }
@@ -283,16 +266,6 @@ function stringTuples(world: NativeWorld, arrays: readonly ConstArray[]): readon
 
 const productSources = (world: NativeWorld): readonly Node[] => world.files.filter((source) => productReader(world.fileOfSource(source)));
 
-function eachProductionNode(world: NativeWorld, visit: (node: Node) => void): void {
-  const step = (node: Node): void => {
-    visit(node);
-    node.forEachChild(step);
-  };
-  for (const source of productSources(world)) {
-    source.forEachChild(step);
-  }
-}
-
 // A module namespace's member (`ns.X` after `import * as ns`) reads the module's declaration of `X`.
 const MODULE_MEMBERS: readonly SymbolFlags[] = [SymbolFlags.Variable, SymbolFlags.Function, SymbolFlags.Class, SymbolFlags.Alias];
 
@@ -316,7 +289,7 @@ function tuples(world: NativeWorld, resolver: Resolver): readonly UnionTuple[] {
   const plain: Identifier[] = [];
   const accessed: Identifier[] = [];
   const shorthand: Node[] = [];
-  eachProductionNode(world, (node) => {
+  eachDescendant(productSources(world), (node) => {
     const array = constArrayOf(node);
     // snap uses the product and credits its members, but its own tuples are never judged
     if (array !== null && isProduction(world.fileOfSource(node.getSourceFile()))) {
@@ -396,7 +369,7 @@ function elementConstructions(world: NativeWorld, resolver: Resolver, local: rea
   }
   const spellings = new Set(elements.map(({ name }) => name.text));
   const reads: Identifier[] = [];
-  eachProductionNode(world, (node) => {
+  eachDescendant(productSources(world), (node) => {
     if (!(isIdentifier(node) && spellings.has(node.text)) || own.has(nodeKey(node))) {
       return;
     }
@@ -482,7 +455,7 @@ function literalSites(world: NativeWorld, local: readonly UnionTuple[]): FirstWa
   const keys: (Found & { readonly literal: ObjectLiteralExpression })[] = [];
   const values: (Found & { readonly node: StringLiteral; readonly role: LiteralRole })[] = [];
   const into = { switches: [] as Node[], selections: [] as Node[], guards: [] as Node[] };
-  eachProductionNode(world, (node) => {
+  eachDescendant(productSources(world), (node) => {
     startSite(node, into);
     if (!((isIdentifier(node) || isStringLiteral(node)) && texts.has(node.text)) || own.has(nodeKey(node))) {
       return;
@@ -529,7 +502,7 @@ function literalSites(world: NativeWorld, local: readonly UnionTuple[]): FirstWa
 // Member reads named by one of `names`: `x.name` and `x["name"]`, each by its name.
 function memberReads(world: NativeWorld, names: ReadonlySet<string>): readonly (Identifier | StringLiteral)[] {
   const found: (Identifier | StringLiteral)[] = [];
-  eachProductionNode(world, (node) => {
+  eachDescendant(productSources(world), (node) => {
     const { parent } = node;
     const named =
       (isIdentifier(node) && isPropertyAccessExpression(parent) && sameNode(parent.name, node)) ||

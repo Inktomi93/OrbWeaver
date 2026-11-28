@@ -6,8 +6,7 @@
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all, CheckFlags, TypeFlags } from "@typescript/native/sync";
 import type { NativeWorld } from "../native.ts";
-import { DEFAULT_LIBRARY, hasFlag } from "../native.ts";
-import { constituentsOf } from "./resolve.ts";
+import { constituents, DEFAULT_LIBRARY, hasFlag } from "../native.ts";
 import type { GraphFacts, GraphState, LibraryLanding, LostCause, LostKey, LostSlot } from "./state.ts";
 
 /** A lost read whose key no literal union spells. */
@@ -66,7 +65,7 @@ function* keyRelations(state: GraphState, type: Type): APIRequestGenerator<reado
 // A union's string-literal members when every member that is not undefined is one; null otherwise.
 function* literalMembers(type: Type): APIRequestGenerator<readonly string[] | null> {
   const out: string[] = [];
-  for (const member of yield* constituentsOf(type)) {
+  for (const member of yield* constituents(type)) {
     if (member.isStringLiteralType()) {
       out.push(member.value);
     }
@@ -85,7 +84,7 @@ const SLOT_FLAGS: readonly (readonly [LostSlot, CheckFlags])[] = [
 /** The slot a lost read lands in, from its symbol and its receiver's type (the order is {@link LOST_SLOTS}'s). */
 export function* lostSlot(world: NativeWorld, symbol: NativeSymbol, receiver: Type): APIRequestGenerator<Pick<LostCause, "slot" | "detail" | "receiver">> {
   const [detail, named] = yield* all(packagesOf(world, symbol.declarations), receiverName(world, receiver));
-  const parts = yield* constituentsOf(receiver);
+  const parts = yield* constituents(receiver);
   const flagged = SLOT_FLAGS.find(([, flag]) => hasFlag(symbol.checkFlags, flag))?.[0];
   const indexed = flagged === undefined && symbol.declarations.length === 0 ? (yield* receiver.getIndexInfos.gen()).length > 0 : false;
   const slot =

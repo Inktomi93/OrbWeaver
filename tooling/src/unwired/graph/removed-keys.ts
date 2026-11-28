@@ -70,6 +70,7 @@ import type { PropertyName } from "../native.ts";
 import { callsPlatform, constituents, declarationKeys, isPropertyName, NativeWorld } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
 import { libraryNames, MUTATE_CALLS, MUTATION_OPTIONS, QUERY_CORE, REACT_QUERY, TRPC_CLIENT, TRPC_QUERY, TRPC_SENDS } from "./library-names.ts";
+import { unwrap } from "./resolve.ts";
 import { callerPath, patternText, platformCall } from "./urls.ts";
 
 /** Where a removed key is declared: the contracts and the server's transport. */
@@ -187,10 +188,7 @@ const addKey = (into: Map<string, Map<string, number>>, home: string, key: strin
 
 // The string a constant's initializer spells, through `as const` and parentheses.
 function stringOf(value: Node | undefined): string | null {
-  let at = value;
-  while (at !== undefined && (isAsExpression(at) || isSatisfiesExpression(at) || isParenthesizedExpression(at))) {
-    at = at.expression;
-  }
+  const at = unwrap(value);
   return at !== undefined && (isStringLiteral(at) || isNoSubstitutionTemplateLiteral(at)) ? at.text : null;
 }
 

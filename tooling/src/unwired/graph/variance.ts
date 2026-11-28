@@ -22,7 +22,8 @@
 //   drops a pairing.
 // - The walk is keyed by the declaring symbol. A generic reached again while its own walk runs on the same stack (a
 //   tree node holding `Node<T>[]`, two mutually recursive aliases) answers the polarity seen so far, its declared
-//   modifiers applied, so every walk ends. Another walk running beside it never reads that partial answer.
+//   modifiers applied, so every walk ends. Another walk running beside it never reads that partial answer, and a
+//   generic whose answer rode on one is not kept: asked again outside that cycle, it answers as it does on its own.
 // - A type reference names the generic's parameter by the symbol it resolves to, never by its text: a signature that
 //   declares its own `T` (`map<T>(fn: (x: T) => T)`) uses another type.
 // - A parameter the declaration never uses is `none`.
@@ -80,6 +81,8 @@ interface Walk {
   readonly result: Variance[];
   readonly stack: ReadonlyMap<string, Running>;
   readonly methods: boolean;
+  /** The generics running on the stack whose partial answers the walk read. */
+  readonly partials: Set<string>;
 }
 
 // The cache mark of a walk whose methods count for nothing.
@@ -150,16 +153,21 @@ export class Variances {
 
   /** Each type parameter's variance, in declaration order; empty for a symbol no generic declaration of which is found. */
   *of(symbol: NativeSymbol): APIRequestGenerator<readonly Variance[]> {
-    return yield* this.#of(symbol, new Map(), true);
+    return yield* this.#of(symbol, new Map(), true, new Set());
   }
 
-  // A generic already on `stack` is a cycle of this walk, answered with what it has seen so far.
-  *#of(symbol: NativeSymbol, stack: ReadonlyMap<string, Running>, methods: boolean): APIRequestGenerator<readonly Variance[]> {
+  // A generic already on `stack` is a cycle of this walk, answered with what it has seen so far; `partials` takes its
+  // key, so every walk between it and the asker knows its answer rode on a partial one.
+  *#of(symbol: NativeSymbol, stack: ReadonlyMap<string, Running>, methods: boolean, partials: Set<string>): APIRequestGenerator<readonly Variance[]> {
     const key = `${declarationKeys(symbol).join(",")}${methods ? "" : HELD_MARK}`;
-    const running = stack.get(key);
-    const known = this.#done.get(key) ?? (running === undefined ? undefined : settle(running));
+    const known = this.#done.get(key);
     if (known !== undefined) {
       return known;
+    }
+    const running = stack.get(key);
+    if (running !== undefined) {
+      partials.add(key);
+      return settle(running);
     }
     const declarations: Node[] = [];
     for (const handle of symbol.declarations) {
@@ -183,6 +191,7 @@ export class Variances {
       result,
       stack: new Map([...stack, [key, { result, fixed }]]),
       methods,
+      partials: new Set(),
     };
     for (const node of declarations) {
       for (const child of childrenOf(node)) {
@@ -190,7 +199,14 @@ export class Variances {
       }
     }
     const settled = settle({ result, fixed });
-    this.#done.set(key, settled);
+    // its own partial answer closes its own cycle; an asker's still running means this answer holds only in that walk
+    walk.partials.delete(key);
+    if (walk.partials.size === 0) {
+      this.#done.set(key, settled);
+    }
+    for (const below of walk.partials) {
+      partials.add(below);
+    }
     return settled;
   }
 
@@ -294,7 +310,7 @@ export class Variances {
     const name = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
     const found = yield* checker.getSymbolAtLocation.gen(name);
     const symbol = found !== undefined && hasFlag(found.flags, SymbolFlags.Alias) ? yield* checker.getAliasedSymbol.gen(found) : found;
-    const variances = symbol === undefined ? [] : yield* this.#of(symbol, walk.stack, false);
+    const variances = symbol === undefined ? [] : yield* this.#of(symbol, walk.stack, false, walk.partials);
     for (const [at, argument] of typeArguments.entries()) {
       // a position the referenced generic does not use, or one it is still walking, moves forward
       const variance = variances[at] ?? "none";

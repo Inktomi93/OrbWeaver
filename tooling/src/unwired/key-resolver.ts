@@ -63,9 +63,10 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type } from "@typescript/native/sync";
 import { all, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { Site, SyntaxRole } from "./classify.ts";
+import type { Site } from "./classify.ts";
 import { rowColumns } from "./drizzle-rows.ts";
 import { ARRAY_TYPES, FORM_CORE, FORM_FIELDS, FORM_NAME, FORM_WRITES } from "./graph/library-names.ts";
+import type { SyntaxRole } from "./graph/roles.ts";
 import type { NativeWorld, PropertyName } from "./native.ts";
 import { constituents, hasFlag, isNamedMember, isPlatform, isPropertyName, propertiesNamed, resolvedSymbol } from "./native.ts";
 import { isOpenType } from "./open-sends.ts";

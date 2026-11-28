@@ -137,10 +137,10 @@ import { showcaseSourceDirectory } from "../plugin-author-showcase/index.ts";
 import type { Verdict } from "./field-sort.ts";
 import { openGraphWorld } from "./graph/build.ts";
 import type { Role } from "./graph/roles.ts";
-import { occurrenceRoles, sameNode } from "./graph/roles.ts";
+import { occurrenceRoles } from "./graph/roles.ts";
 import { SNAP_SOURCE } from "./graph/state.ts";
 import type { NativeWorld } from "./native.ts";
-import { constituents, declarationKeys, deepestAt, hasFlag, nameAt, nodePlace, propertiesNamed } from "./native.ts";
+import { constituents, declarationKeys, deepestAt, hasFlag, nameAt, nodePlace, propertiesNamed, sameNode } from "./native.ts";
 import type { PluginSources } from "./plugin-surface.ts";
 import { isPluginProduction as isProduction, readPluginSources } from "./plugin-surface.ts";
 
