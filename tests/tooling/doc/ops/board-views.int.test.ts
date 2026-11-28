@@ -4,7 +4,17 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { OverviewGroup, WorkItem } from "../../../../tooling/src/doc/index.ts";
-import { newItem, newItemsFrom, newPlan, OVERVIEW_GROUPS, overviewBy, parseDocCommand, STDIN_BATCH, searchItems } from "../../../../tooling/src/doc/index.ts";
+import {
+  newItem,
+  newItemsFrom,
+  newPlan,
+  OVERVIEW_GROUPS,
+  overviewBy,
+  parseDocCommand,
+  STDIN_BATCH,
+  searchItems,
+  setItems,
+} from "../../../../tooling/src/doc/index.ts";
 import { UsageError } from "../../../../tooling/src/floor/cli/run-tool.ts";
 import { WRITTEN_CONTENT, written } from "../_written-item.ts";
 
@@ -26,6 +36,8 @@ async function board(plantedTree: (files: Readonly<Record<string, string>>) => P
   newItem(written({ ...BASE, title: "Pane refresh", kind: "bug", area: "ui", plan: "zeta", lane: "wt/pane" }), root, TODAY);
   newItem(written({ ...BASE, title: "Waiting", priority: "P2", blocked: "on 1", content: { what: "Carries the Quokka word." } }), root, TODAY);
   newItem(written({ ...BASE, title: "Second lane", kind: "bug", lane: "wt/pane", priority: "P1" }), root, TODAY);
+  // A mint needs a rank; clearing one on a blocked item leaves an unranked item for the tail group.
+  setItems([3], { challenge: null }, root, TODAY);
   return root;
 }
 
@@ -59,13 +71,13 @@ test("overview --by groups live items by each field, plans in work order, the em
     lane: ["wt/pane (2)", "none (2)"],
     challenge: [
       "D mechanical (0)",
-      "C contained (0)",
+      "C contained (2)",
       "B standard build (1)",
       "A hard build (0)",
       "S high risk (0)",
       "SS design fork first (0)",
       "SSS owner ruling first (0)",
-      "unranked (3)",
+      "unranked (1)",
     ],
   };
   for (const by of OVERVIEW_GROUPS) {

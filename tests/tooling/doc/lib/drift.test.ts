@@ -3,7 +3,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { DriftFacts, PlanState, WorkItem } from "../../../../tooling/src/doc/index.ts";
-import { closesTrailer, driftLines, planWakeConditions, wakeConditions } from "../../../../tooling/src/doc/index.ts";
+import { CHALLENGE_RUBRIC, closesTrailer, driftLines, planWakeConditions, wakeConditions } from "../../../../tooling/src/doc/index.ts";
 
 function item(overrides: Partial<WorkItem>): WorkItem {
   return {
@@ -14,7 +14,7 @@ function item(overrides: Partial<WorkItem>): WorkItem {
     state: "open",
     updated: "2026-09-23",
     priority: null,
-    challenge: null,
+    challenge: "C",
     area: null,
     lane: null,
     blocked: null,
@@ -111,6 +111,23 @@ test("an item holding template text is named once with the sections it still owe
     "4 holds template text in --what, --done — pnpm doc edit 4 --what <text> --done <text>",
     "9 holds template text in --what, --why, --done — pnpm doc edit 9 --what <text> --why <text> --done <text>",
   ]);
+});
+
+test("an open, doing or blocked item with no rank is named with the command that ranks it; a ranked or done item is silent", () => {
+  const unranked = facts({
+    items: [
+      item({ id: 1, challenge: null }),
+      item({ id: 2, challenge: null, state: "doing", lane: "wt/agent-cb-x" }),
+      item({ id: 3, challenge: null, state: "blocked", blocked: "owner" }),
+      item({ id: 4, challenge: null, state: "done", evidence: "abc" }),
+      item({ id: 5 }),
+    ],
+    worktreeBranches: ["wt/agent-cb-x"],
+    closedOnMain: [{ sha: "abc", ids: [4] }],
+  });
+  expect(driftLines(unranked)).toEqual(
+    [1, 2, 3].map((id) => `${String(id)} has no challenge rank — rate it by ${CHALLENGE_RUBRIC}, then pnpm doc set ${String(id)} --challenge <rank>`),
+  );
 });
 
 test("wake conditions are collected from blocked items only, and the Closes trailer parses ids", () => {

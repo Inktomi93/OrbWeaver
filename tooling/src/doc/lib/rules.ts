@@ -44,6 +44,11 @@ interface KindRule {
   readonly keys: readonly string[];
 }
 
+/** Whether a live item with no challenge rank fails the docs check. Off until the backfill of the existing
+ *  board lands; until then `pnpm doc drift` lists each one (`lib/drift.ts`). Flip it to `true` in the
+ *  backfill's commit: the check then names every unranked item and the minting verbs already refuse one. */
+const UNRANKED_ITEMS_FAIL_CHECK = false;
+
 const ITEM_KEYS = ["priority", "challenge", "area", "lane", "blocked", "plan", "evidence", "reviewed"];
 const SUPERSESSION_KEYS = ["supersedes", "superseded-by"];
 
@@ -301,7 +306,7 @@ function itemProblems(items: readonly WorkItem[], tree: DocTree): readonly strin
       problems.push(`${item.path}: id ${String(item.id)} is already ${twin} — two lanes minted the same next id; renumber one with git mv and pnpm doc index`);
     }
     seen.set(item.id, item.path);
-    problems.push(...itemShapeProblems(item, known));
+    problems.push(...itemShapeProblems(item, known, UNRANKED_ITEMS_FAIL_CHECK));
     if (item.state === "done" && item.evidence !== null && !tree.evidenceOnMain.has(item.evidence)) {
       problems.push(`${item.path}: evidence ${item.evidence} is not a commit on main — pnpm doc land <id> --evidence <sha> names one`);
     }

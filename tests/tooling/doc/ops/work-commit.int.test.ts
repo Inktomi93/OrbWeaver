@@ -98,8 +98,8 @@ test("item --commit commits the minted items, from flags and from a batch file",
   writeFileSync(
     batch,
     JSON.stringify([
-      { title: "E", kind: "work", ...WRITTEN_CONTENT },
-      { title: "F", kind: "bug", ...WRITTEN_CONTENT },
+      { title: "E", kind: "work", challenge: "C", ...WRITTEN_CONTENT },
+      { title: "F", kind: "bug", challenge: "C", ...WRITTEN_CONTENT },
     ]),
   );
   const many = runWrite(true, root, () => newItemsFrom(batch, root, TODAY));
