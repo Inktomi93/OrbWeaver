@@ -36,6 +36,7 @@ const SERVED = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "settings.getVersion",
+  "settings.listGlobalSettings",
   "settings.getAppSettingsWithOverrides",
   "share.signInMode",
   "share.status",
