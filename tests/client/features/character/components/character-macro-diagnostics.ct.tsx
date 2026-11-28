@@ -10,6 +10,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { CHARACTER_DESCRIPTION_FACET_NAME, CHARACTER_FACET_LABELS } from "#client/features/character/lib/character-names.ts";
+import { MACRO_DIAGNOSTIC_SLOT, macroPositionWords } from "#client/lib/macro-diagnostic-names.ts";
 import type { CharacterMacroCompletionStory } from "./_macro-completion-stories.tsx";
 
 const PRESET_MACRO = "house_rule";
@@ -49,7 +50,7 @@ test("the description field lists an unknown macro and an expression that does n
   });
   await page.getByRole("button", { name: CHARACTER_FACET_LABELS.description }).click();
   const field = page.getByRole("textbox", { name: CHARACTER_DESCRIPTION_FACET_NAME, exact: true });
-  const entries = page.locator('[data-slot="macro-diagnostic"]');
+  const entries = page.locator(`[data-slot="${MACRO_DIAGNOSTIC_SLOT}"]`);
 
   await field.fill("Hello {{house_rule}} {{char}}");
   // The positive control below proves the list is wired: only after a flagged text does an entry appear.
@@ -58,8 +59,8 @@ test("the description field lists an unknown macro and an expression that does n
   await field.fill(`Hello ${UNKNOWN}\nthen ${BAD_EXPR} and {{house_rule}}`);
   await expect(entries).toHaveCount(2);
   await expect(entries.nth(0)).toContainText(UNKNOWN);
-  await expect(entries.nth(0)).toContainText("line 1, column 7");
+  await expect(entries.nth(0)).toContainText(macroPositionWords(1, 7));
   await expect(entries.nth(1)).toContainText(BAD_EXPR);
-  await expect(entries.nth(1)).toContainText("line 2, column 6");
+  await expect(entries.nth(1)).toContainText(macroPositionWords(2, 6));
   await expect(entries.nth(1)).toHaveAttribute("data-severity", "error");
 });

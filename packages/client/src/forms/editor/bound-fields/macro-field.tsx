@@ -8,8 +8,8 @@ import type { MacroSuggestion } from "@orb/ui/macro-textarea";
 import { MacroTextarea } from "@orb/ui/macro-textarea";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { macroTextDiagnostics } from "#lib";
-import { macroDiagnosticLine, macroTokenCountLine } from "./macro-field-names.ts";
+import { macroFieldHelper } from "./macro-field-helper.tsx";
+import { macroTokenCountLine } from "./macro-field-names.ts";
 import type { BoundFieldShellProps } from "./use-bound-field.ts";
 import { useBoundField } from "./use-bound-field.ts";
 
@@ -35,7 +35,6 @@ export interface MacroFieldProps extends BoundFieldShellProps {
 export function MacroField(props: MacroFieldProps): ReactElement {
   const { minHeight } = props;
   const { field, fieldProps } = useBoundField<string>(props);
-  const flagged = macroTextDiagnostics(field.state.value, props.suggestions);
   return (
     <Field {...fieldProps}>
       <MacroTextarea
@@ -46,30 +45,15 @@ export function MacroField(props: MacroFieldProps): ReactElement {
         onBlur={field.handleBlur}
         suggestions={props.suggestions}
         disabled={props.disabled ?? false}
-        helper={
-          props.showTokenCount === true || flagged.length > 0 ? (
-            <>
-              {flagged.map((entry) => (
-                <Text
-                  key={`${entry.line}:${entry.col}:${entry.message}`}
-                  as="span"
-                  flow="block"
-                  voice="gloss"
-                  tone={entry.severity === "error" ? "destructive" : "warning"}
-                  data-slot="macro-diagnostic"
-                  data-severity={entry.severity}
-                >
-                  {macroDiagnosticLine(entry)}
-                </Text>
-              ))}
-              {props.showTokenCount === true ? (
-                <Text as="span" flow="block" textAlign="end" ink="muted" voice="datum">
-                  {macroTokenCountLine(estimateTokens(field.state.value))}
-                </Text>
-              ) : null}
-            </>
-          ) : undefined
-        }
+        helper={macroFieldHelper(
+          field.state.value,
+          props.suggestions,
+          props.showTokenCount === true ? (
+            <Text as="span" flow="block" textAlign="end" ink="muted" voice="datum">
+              {macroTokenCountLine(estimateTokens(field.state.value))}
+            </Text>
+          ) : undefined,
+        )}
         // A GHOST IS WHAT AN EMPTY FIELD SHOWS (side-eye F-3's second half). The browser never paints a
         // placeholder over a non-empty value, but the ATTRIBUTE stays in the a11y tree — so a template
         // field whose stored value happens to equal its own factory default carried the identical

@@ -258,6 +258,7 @@ export { BAND_NEW_LABEL } from "./list-band-names.ts";
 export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header-view.ts";
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
 export {} from "./log-clock.ts";
+export { MACRO_DIAGNOSTIC_SLOT, macroDiagnosticLine } from "./macro-diagnostic-names.ts";
 export type { DisplayRowCall, MessageRenderContext } from "./message-render.ts";
 export { MESSAGE_ROLE_ITEMS, MESSAGE_ROLE_LABELS } from "./message-role-labels.ts";
 export type { NonEmptyLabel } from "./non-empty-label.ts";

@@ -7,5 +7,7 @@ export const pluginMacroViewSchema = z.strictObject({
   pluginName: z.string(),
   name: z.string(),
   description: z.string(),
+  /** The legacy spellings the turn still resolves to this macro, which an author may have written into prose before the rename. */
+  aliases: z.array(z.string()),
 });
 export type PluginMacroView = z.output<typeof pluginMacroViewSchema>;

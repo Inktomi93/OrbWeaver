@@ -90,7 +90,7 @@ export function pluginMacroName(slug: string, guestName: string): string {
  *  of the author's own macros, and ONLY when it does not shadow a live name (see the alias fold below). An
  *  ambiguous legacy name — which is precisely the legacy mint's defect — stays unresolved, i.e.
  *  exactly today's behaviour. Returns `null` when the slug has no hyphen and the two spellings coincide. */
-function pluginMacroLegacyName(slug: string, guestName: string): string | null {
+export function pluginMacroLegacyName(slug: string, guestName: string): string | null {
   if (!slug.includes("-")) {
     return null;
   }
@@ -268,7 +268,9 @@ function toDef(name: string, macro: RegisteredMacro, value: string | null): User
  *      alias plane may never take a name the current mint hands out.
  *  An alias is a second NAME for the macro's one resolution, so it costs no second guest invoke, and the claims
  *  are known without running a guest: `listNames` reads the same set. */
-function legacyAliases(macros: readonly RegisteredMacro[]): readonly { readonly macro: RegisteredMacro; readonly name: string }[] {
+export function legacyAliases<T extends Pick<RegisteredMacro, "name" | "legacyName">>(
+  macros: readonly T[],
+): readonly { readonly macro: T; readonly name: string }[] {
   const live = new Set(macros.map((macro) => macro.name));
   const claims = new Map<string, number>();
   for (const macro of macros) {

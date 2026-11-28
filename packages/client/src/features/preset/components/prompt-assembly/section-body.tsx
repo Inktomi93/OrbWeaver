@@ -28,6 +28,7 @@ import type { ReactElement } from "react";
 import { useId, useState } from "react";
 import { Notice } from "#components";
 import type { AppFormInstance } from "#forms/editor";
+import { macroFieldHelper } from "#forms/editor";
 import { isPlainMarkerSection, isTemplatedMarkerSection } from "#src/features/preset/lib/assembly-model.ts";
 import type { PresetEditorValues } from "#src/features/preset/lib/preset-editor-values.ts";
 import { openConfigTo } from "#state";
@@ -101,6 +102,7 @@ function TemplatedMarkerBody({ form, section, index, presetId }: SectionBodyProp
             placeholder={factoryDefault === "" ? copy.oneLiner : factoryDefault}
             rows={BODY_ROWS}
             suggestions={suggestions}
+            helper={macroFieldHelper(template ?? "", suggestions)}
             value={template ?? ""}
           />
         )}

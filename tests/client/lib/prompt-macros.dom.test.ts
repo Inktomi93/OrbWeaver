@@ -3,7 +3,7 @@
 // <MacroTextarea> indexes by identity survives a re-render, and a game's editor learns the preset by name only.
 
 import type { MacroPlane } from "@orb/client/lib";
-import { macroCatalog, macroSourceLabel, pluginMacroPlanes, presetNamesPlane } from "@orb/client/lib";
+import { macroCatalog, macroSourceLabel, macroTextDiagnostics, pluginMacroPlanes, presetNamesPlane } from "@orb/client/lib";
 import type { PluginMacroView } from "@orb/contracts/plugin";
 import { userMacroSchema } from "@orb/contracts/preset";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
@@ -23,8 +23,8 @@ function def(name: string, description = ""): UserMacroDef {
   return userMacroSchema.parse({ name, description, body: `${name} body` });
 }
 
-function pluginView(pluginId: typeof oracleId, pluginName: string, name: string): PluginMacroView {
-  return { pluginId, pluginName, name, description: `${name} from ${pluginName}` };
+function pluginView(pluginId: typeof oracleId, pluginName: string, name: string, aliases: readonly string[] = []): PluginMacroView {
+  return { pluginId, pluginName, name, description: `${name} from ${pluginName}`, aliases: [...aliases] };
 }
 
 function presetPlane(defs: readonly UserMacroDef[]): MacroPlane {
@@ -114,4 +114,12 @@ test("a name that collides with a builtin is refused and absent, for the reason 
   const catalog = macroCatalog(presetPlane([def("char")]));
   expect(catalog.rejected.map((r) => r.name)).toEqual(["char"]);
   expect(catalog.macros.find((entry) => entry.meta.name === "char")?.plane).toBeUndefined();
+});
+
+test("a plugin macro's legacy spelling is known to a field's diagnostics but never offered, and another unknown name is still flagged", () => {
+  const plugins = pluginMacroPlanes([pluginView(oracleId, "Oracle Deck", "plugin_oracle_deck_omen", ["plugin_oracle_deck_omen_legacy"])]);
+  const { suggestions } = macroCatalog(presetPlane([def("house_rule")]), plugins);
+  const text = "{{plugin_oracle_deck_omen}} {{plugin_oracle_deck_omen_legacy}} {{house_rule}} {{nosuchmacro}}";
+  expect(macroTextDiagnostics(text, suggestions).map((entry) => entry.macro)).toEqual(["{{nosuchmacro}}"]);
+  expect(suggestions.map((row) => row.name)).not.toContain("plugin_oracle_deck_omen_legacy");
 });

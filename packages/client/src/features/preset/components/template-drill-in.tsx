@@ -32,7 +32,7 @@ import { useRef } from "react";
 import { Notice } from "#components";
 import { CAPPED_FIELD_MAX_ROWS, showsCappedFieldCounter } from "#forms";
 import type { AppFormInstance } from "#forms/editor";
-import { CappedFieldCounter } from "#forms/editor";
+import { CappedFieldCounter, macroFieldHelper } from "#forms/editor";
 import { useFocusOnSwap } from "#lib";
 import { GUIDED_INPUT_TOKEN, guidedFooterState } from "../lib/assembly-model.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
@@ -225,6 +225,7 @@ function ProseTemplateBody({
             placeholder={placeholder}
             rows={4}
             suggestions={suggestions}
+            helper={macroFieldHelper(value, suggestions)}
             value={value}
           />
           <ProseFooter footer={proseFooterState(slotId, value, form.state.values.prose[slotId])} length={value.length} />
