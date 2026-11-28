@@ -226,8 +226,13 @@ catalog:
   html-to-text: ^10.0.1
   "@types/html-to-text": ^9.0.4
   # --- infra/plugin-host (P1 — the QuickJS-ng WASM sandbox) ---
-  quickjs-emscripten-core: ^0.32.0
-  "@jitl/quickjs-ng-wasmfile-release-sync": ^0.32.0
+  # Pinned exact, the two together: the plugin boundary's memory and stack ceilings were measured on this
+  # build (packages/server/src/infra/plugin-host/README.md, "Runtime pin"). A bump owes a re-run of
+  # tests/server/infra/plugin-host/worker-escape-containment.int.test.ts (its heap-ceiling bomb case is the
+  # memory-bomb proof), tests/server/infra/plugin-host/cpu-guard.test.ts and
+  # tests/server/infra/plugin-host/heap-growth.int.test.ts (guest WASM growth on the real module).
+  quickjs-emscripten-core: 0.32.0
+  "@jitl/quickjs-ng-wasmfile-release-sync": 0.32.0
   fflate: ^0.8.3
   # --- client ---
   react: ^19.3.1
