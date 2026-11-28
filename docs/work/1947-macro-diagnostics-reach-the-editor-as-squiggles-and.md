@@ -20,7 +20,7 @@ An unknown macro, a wrong argument or an unclosed block fails with nothing shown
 
 ## Done when
 
-Typing an unknown macro shows a squiggle at its position in the editor, and the assembly trace lists it, with a CT and a test at the production entry.
+Assembly collects macro diagnostics onto the assembly trace and logs refusals once per assembly without expression text, and each macro text field lists its diagnostics as helper text under the field, naming the macro and its position, proven by a CT.
 
 ## Evidence
 
