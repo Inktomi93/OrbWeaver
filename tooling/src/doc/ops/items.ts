@@ -264,10 +264,6 @@ export function duplicateWarnings(inputs: readonly NewItemInput[], repoRoot = ro
   });
 }
 
-export function newItem(input: NewItemInput, repoRoot = root, date = today()): WriteOutcome {
-  return newItems([input], repoRoot, date);
-}
-
 /** The `--from` value that reads the batch from standard input. */
 export const STDIN_BATCH = "-";
 
@@ -290,11 +286,6 @@ export function readBatch(from: string, repoRoot = root, readStdin = (): string 
     throw new UsageError(`item --from ${from}: not an item batch (a non-empty array of items)\n${batch.error}`);
   }
   return batch.items;
-}
-
-/** `item --from` as one call: the batch {@link readBatch} reads, minted. */
-export function newItemsFrom(from: string, repoRoot = root, date = today(), readStdin = (): string => readFileSync(0, "utf8")): WriteOutcome {
-  return newItems(readBatch(from, repoRoot, readStdin), repoRoot, date);
 }
 
 /** Point every reference to the doc at `from` at `to` instead: the folder-qualified name anywhere, the

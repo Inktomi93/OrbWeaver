@@ -8,10 +8,10 @@ import {
   docLayerProblems,
   editItem,
   landStaged,
-  newItem,
-  newItemsFrom,
+  newItems,
   newPlan,
   parseDocCommand,
+  readBatch,
   runDocCommand,
   runWrite,
   setItems,
@@ -54,7 +54,7 @@ async function repoWithItems(plantedTree: (files: Readonly<Record<string, string
   configureFixtureGitIdentity(root);
   commitAll(root, "chore: base");
   for (const title of ["A", "B", "C"]) {
-    newItem(written({ ...MINT, title }), root, TODAY);
+    newItems([written({ ...MINT, title })], root, TODAY);
   }
   commitAll(root, "chore(work): items");
   return root;
@@ -90,7 +90,7 @@ test("set --commit leaves a staged and an unstaged file outside docs/work/ out o
 
 test("item --commit commits the minted items, from flags and from a batch file", TIMEOUT, async ({ plantedTree, scratch }) => {
   const root = await repoWithItems(plantedTree);
-  const single = runWrite(true, root, () => newItem(written({ ...MINT, title: "D" }), root, TODAY));
+  const single = runWrite(true, root, () => newItems([written({ ...MINT, title: "D" })], root, TODAY));
   expect(single.refusals).toEqual([]);
   expect(git(root, "log", "-1", "--format=%s")).toBe("chore(work): update 4");
   expect(committedNames(root)).toEqual(expect.arrayContaining(["docs/work/0004-d.md"]));
@@ -102,7 +102,7 @@ test("item --commit commits the minted items, from flags and from a batch file",
       { title: "F", kind: "bug", challenge: "C", ...WRITTEN_CONTENT },
     ]),
   );
-  const many = runWrite(true, root, () => newItemsFrom(batch, root, TODAY));
+  const many = runWrite(true, root, () => newItems(readBatch(batch, root), root, TODAY));
   expect(many.refusals).toEqual([]);
   expect(git(root, "log", "-1", "--format=%s")).toBe("chore(work): update 5, 6");
   expect(git(root, "status", "--porcelain")).toBe("");
@@ -173,7 +173,7 @@ test(
     // list the plan no longer has an item for.
     const before = checkoutState(root);
     writeFileSync(refLock, "");
-    const alone = runWrite(true, root, () => newItem(written({ ...MINT, plan: "foo", title: "D" }), root, TODAY));
+    const alone = runWrite(true, root, () => newItems([written({ ...MINT, plan: "foo", title: "D" })], root, TODAY));
     expect(alone.refusals).toHaveLength(1);
     rmSync(refLock);
     expect(checkoutState(root)).toBe(before);
@@ -182,10 +182,10 @@ test(
     writeFileSync(refLock, "");
     let theirs = "";
     const raced = runWrite(true, root, () => {
-      const other = newItem(written({ ...MINT, plan: "foo", title: "Other" }), root, TODAY);
+      const other = newItems([written({ ...MINT, plan: "foo", title: "Other" })], root, TODAY);
       expect(other.created).toEqual(["docs/work/0004-other.md"]);
       theirs = readFileSync(tasks, "utf8");
-      return newItem(written({ ...MINT, plan: "foo", title: "D" }), root, TODAY);
+      return newItems([written({ ...MINT, plan: "foo", title: "D" })], root, TODAY);
     });
     rmSync(refLock);
     expect(raced.refusals).toHaveLength(1);

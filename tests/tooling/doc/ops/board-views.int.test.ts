@@ -5,12 +5,12 @@
 import { expect, test } from "@orb/testkit/tooling";
 import type { OverviewGroup, WorkItem } from "../../../../tooling/src/doc/index.ts";
 import {
-  newItem,
-  newItemsFrom,
+  newItems,
   newPlan,
   OVERVIEW_GROUPS,
   overviewBy,
   parseDocCommand,
+  readBatch,
   STDIN_BATCH,
   searchItems,
   setItems,
@@ -32,10 +32,10 @@ async function board(plantedTree: (files: Readonly<Record<string, string>>) => P
   const root = await plantedTree({});
   newPlan({ slug: "alpha", title: "Alpha", rank: 2 }, root, TODAY);
   newPlan({ slug: "zeta", title: "Zeta", rank: 1 }, root, TODAY);
-  newItem(written({ ...BASE, title: "Ledger split", priority: "P1", area: "docs", plan: "alpha", challenge: "B" }), root, TODAY);
-  newItem(written({ ...BASE, title: "Pane refresh", kind: "bug", area: "ui", plan: "zeta", lane: "wt/pane" }), root, TODAY);
-  newItem(written({ ...BASE, title: "Waiting", priority: "P2", blocked: "on 1", content: { what: "Carries the Quokka word." } }), root, TODAY);
-  newItem(written({ ...BASE, title: "Second lane", kind: "bug", lane: "wt/pane", priority: "P1" }), root, TODAY);
+  newItems([written({ ...BASE, title: "Ledger split", priority: "P1", area: "docs", plan: "alpha", challenge: "B" })], root, TODAY);
+  newItems([written({ ...BASE, title: "Pane refresh", kind: "bug", area: "ui", plan: "zeta", lane: "wt/pane" })], root, TODAY);
+  newItems([written({ ...BASE, title: "Waiting", priority: "P2", blocked: "on 1", content: { what: "Carries the Quokka word." } })], root, TODAY);
+  newItems([written({ ...BASE, title: "Second lane", kind: "bug", lane: "wt/pane", priority: "P1" })], root, TODAY);
   // A mint needs a rank; clearing one on a blocked item leaves an unranked item for the tail group.
   setItems([3], { challenge: null }, root, TODAY);
   return root;
@@ -116,9 +116,19 @@ test("item --from - mints the batch standard input carries, and a batch that is 
     from: STDIN_BATCH,
     output: { commit: true, check: false, dupCheck: true, json: false },
   });
-  const minted = newItemsFrom(STDIN_BATCH, root, TODAY, () => JSON.stringify(batch));
+  const minted = newItems(
+    readBatch(STDIN_BATCH, root, () => JSON.stringify(batch)),
+    root,
+    TODAY,
+  );
   expect(minted.refusals).toEqual([]);
   expect(minted.created).toEqual(["docs/work/0001-from-stdin.md"]);
   expect(searchItems(root, ALL)[0]).toMatchObject({ id: 1, title: "From stdin", kind: "tooling", challenge: "C", state: "open" });
-  expect(() => newItemsFrom(STDIN_BATCH, root, TODAY, () => "not json")).toThrow(UsageError);
+  expect(() =>
+    newItems(
+      readBatch(STDIN_BATCH, root, () => "not json"),
+      root,
+      TODAY,
+    ),
+  ).toThrow(UsageError);
 });

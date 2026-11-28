@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { boardStats, checkItems, landStaged, newItem, newItemsFrom, newPlan, readBatch, setItems, setStatus } from "../../../../tooling/src/doc/index.ts";
+import { boardStats, checkItems, landStaged, newItems, newPlan, readBatch, setItems, setStatus } from "../../../../tooling/src/doc/index.ts";
 import { configureFixtureGitIdentity, execFixtureGit } from "../../../../tooling/src/floor/git/git-fixture.ts";
 import { runDoc } from "../_capture.ts";
 import { WRITTEN_CONTENT, written } from "../_written-item.ts";
@@ -46,7 +46,7 @@ function lineIds(lines: readonly string[]): readonly number[] {
 test("--ids keeps the named ids on overview, search and show, as a range and a list together", async ({ plantedTree }) => {
   const root = await plantedTree({});
   for (const title of ["Alpha", "Bravo", "Charlie", "Delta"]) {
-    newItem(written({ ...MINT, title }), root, TODAY);
+    newItems([written({ ...MINT, title })], root, TODAY);
   }
   expect(lineIds(runDoc(root, ["search", "--ids", "2-3"]).out)).toEqual([2, 3]);
   expect(lineIds(runDoc(root, ["overview", "--ids", "1,4"]).out)).toEqual([1, 4]);
@@ -57,8 +57,8 @@ test("--ids keeps the named ids on overview, search and show, as a range and a l
 test("show --brief prints one line per item with every field; --sections prints only the sections it names", async ({ plantedTree }) => {
   const root = await plantedTree({});
   newPlan({ slug: "alpha", title: "Alpha", rank: 1 }, root, TODAY);
-  newItem(written({ ...MINT, title: "Split the ledger", priority: "P1", area: "docs", plan: "alpha", lane: "wt/x", challenge: "B" }), root, TODAY);
-  newItem(written({ ...MINT, title: "Bare item" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Split the ledger", priority: "P1", area: "docs", plan: "alpha", lane: "wt/x", challenge: "B" })], root, TODAY);
+  newItems([written({ ...MINT, title: "Bare item" })], root, TODAY);
   const brief = runDoc(root, ["show", "1", "2", "99", "--brief"]);
   expect(brief.out).toEqual(["0001 doing P1 B area=docs lane=wt/x plan=alpha | Split the ledger", "0002 open triage C area=- lane=- plan=- | Bare item"]);
   expect(brief.code).toBe(1);
@@ -74,8 +74,8 @@ test("show --brief prints one line per item with every field; --sections prints 
 
 test("path prints each item's file path, one per line, and refuses an unknown id while the others still print", async ({ plantedTree }) => {
   const root = await plantedTree({});
-  newItem(written({ ...MINT, title: "Alpha" }), root, TODAY);
-  newItem(written({ ...MINT, title: "Bravo" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Alpha" })], root, TODAY);
+  newItems([written({ ...MINT, title: "Bravo" })], root, TODAY);
   const printed = runDoc(root, ["path", "2", "1", "7"]);
   expect(printed.out).toEqual(["docs/work/0002-bravo.md", "docs/work/0001-alpha.md"]);
   expect(printed.code).toBe(1);
@@ -88,7 +88,7 @@ test("item and land print the ids on one summary line, --json an object, and nei
   const minted = runDoc(root, ["item", "Alpha work", "--kind", "work", "--challenge", "C", ...TEXT_FLAGS]);
   expect(minted).toMatchObject({ code: 0, out: ["doc item — minted 1"], err: [] });
   // A doing item whose lane has no branch is drift the landing must not print.
-  newItem(written({ ...MINT, title: "Stale lane", lane: "no-such-branch" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Stale lane", lane: "no-such-branch" })], root, TODAY);
   const asJson = runDoc(root, ["item", "Third piece", "--kind", "work", "--challenge", "C", "--json", ...TEXT_FLAGS]);
   expect(JSON.parse(asJson.out[0] ?? "")).toMatchObject({ verb: "item", ids: [3], committed: null, refusals: [], warnings: [] });
   commitAll(root, "feat(x): work");
@@ -102,7 +102,7 @@ test("item and land print the ids on one summary line, --json an object, and nei
 
 test("a staged land prints the landed ids, then the record and Closes: line the commit message takes", async ({ plantedTree }) => {
   const root = await repo(plantedTree);
-  newItem(written({ ...MINT, title: "Alpha work" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Alpha work" })], root, TODAY);
   commitAll(root, "chore(work): items");
   const staged = runDoc(root, ["land", "1", "--stage"]);
   expect(staged.code).toBe(0);
@@ -115,7 +115,7 @@ test("a staged land prints the landed ids, then the record and Closes: line the 
 test("--evidence takes any git ref and records its short sha; a ref that names no commit refuses and writes nothing", async ({ plantedTree }) => {
   const root = await repo(plantedTree);
   for (const title of ["Alpha", "Bravo", "Charlie"]) {
-    newItem(written({ ...MINT, title }), root, TODAY);
+    newItems([written({ ...MINT, title })], root, TODAY);
   }
   const head = commitAll(root, "feat(x): work");
   const landedBranch = runDoc(root, ["land", "1", "--evidence", "main"]);
@@ -150,7 +150,7 @@ test("item --check judges every text rule the mint applies, hints each fix, and 
   expect(refusals).toContain("fix: drop the date (git holds history)");
   expect(existsSync(join(root, "docs/work"))).toBe(false);
   // The dry run reports what the mint reports, with a hint on each text-rule line.
-  const mint = newItemsFrom("bad.json", root, TODAY).refusals;
+  const mint = newItems(readBatch("bad.json", root), root, TODAY).refusals;
   const checked = checkItems(readBatch("bad.json", root), root, TODAY).refusals;
   expect(mint.length).toBeGreaterThan(0);
   expect(checked.map((line) => line.split(" — fix:")[0])).toEqual(mint);
@@ -163,7 +163,7 @@ test("item --check judges every text rule the mint applies, hints each fix, and 
 
 test("a new title that shares most words with a live item warns and still mints; --no-dup-check and an unrelated title stay quiet", async ({ plantedTree }) => {
   const root = await plantedTree({});
-  newItem(written({ ...MINT, title: "Split the ledger into one file per decision" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Split the ledger into one file per decision" })], root, TODAY);
   const similar = runDoc(root, ["item", "Split ledger files per decisions", "--kind", "work", "--challenge", "C", ...TEXT_FLAGS]);
   expect(similar.code).toBe(0);
   expect(similar.out).toEqual(["doc item — minted 2"]);
@@ -183,7 +183,7 @@ test("next lists open ranked items in plan order, then priority, then id; parked
   newPlan({ slug: "beta", title: "Beta", rank: 1 }, root, TODAY);
   newPlan({ slug: "held", title: "Held", rank: 3 }, root, TODAY);
   const mint = (title: string, rest: Partial<Parameters<typeof written>[0]>): void => {
-    newItem(written({ ...MINT, title, ...rest }), root, TODAY);
+    newItems([written({ ...MINT, title, ...rest })], root, TODAY);
   };
   mint("One", { priority: "P2", plan: "alpha" });
   mint("Two", { priority: "P1", plan: "alpha" });
@@ -210,10 +210,10 @@ test("stats reads item age and landings from git history: the first add is the a
   plantedTree,
 }) => {
   const root = await repo(plantedTree);
-  newItem(written({ ...MINT, title: "Alpha", priority: "P1" }), root, TODAY);
-  newItem(written({ ...MINT, title: "Bravo", priority: "P1" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Alpha", priority: "P1" })], root, TODAY);
+  newItems([written({ ...MINT, title: "Bravo", priority: "P1" })], root, TODAY);
   commitAll(root, "chore(work): two items", "2026-09-01");
-  newItem(written({ ...MINT, title: "Charlie", priority: "P2" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Charlie", priority: "P2" })], root, TODAY);
   commitAll(root, "chore(work): a third", "2026-09-10");
   expect(setItems([2], { title: "Bravo renamed" }, root, TODAY).refusals).toEqual([]);
   commitAll(root, "chore(work): retitle", "2026-09-11");
@@ -242,7 +242,7 @@ test("stats reads item age and landings from git history: the first add is the a
 
 test("drift --summary counts each kind, --summary --full adds the lines behind them, and drift alone prints the lines", async ({ plantedTree }) => {
   const root = await repo(plantedTree);
-  newItem(written({ ...MINT, title: "Stale lane", lane: "no-such-branch" }), root, TODAY);
+  newItems([written({ ...MINT, title: "Stale lane", lane: "no-such-branch" })], root, TODAY);
   const lines = runDoc(root, ["drift"]).out;
   expect(lines).toHaveLength(1);
   expect(lines[0]).toContain("1 is doing under lane no-such-branch");

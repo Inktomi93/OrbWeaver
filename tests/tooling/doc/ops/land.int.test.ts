@@ -7,7 +7,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-import { landItems, newAdr, newItem, nextAdrId } from "../../../../tooling/src/doc/index.ts";
+import { landItems, newAdr, newItems, nextAdrId } from "../../../../tooling/src/doc/index.ts";
 import { commitPaths } from "../../../../tooling/src/doc/ops/tree.ts";
 import { REPO_ROOT } from "../../../../tooling/src/floor/artifacts/artifacts.ts";
 import { configureFixtureGitIdentity, execFixtureGit, runFixtureGit } from "../../../../tooling/src/floor/git/git-fixture.ts";
@@ -35,7 +35,7 @@ async function repoWithItem(plantedTree: (files: Readonly<Record<string, string>
   git(root, "init", "-q", "-b", "main");
   configureFixtureGitIdentity(root);
   commitAll(root, "chore: base");
-  newItem(written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null }), root, TODAY);
+  newItems([written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null })], root, TODAY);
   commitAll(root, "chore(work): items");
   return root;
 }
@@ -102,7 +102,11 @@ test("a landing whose commit git refuses prints git's own message and puts every
 
 test("a landing refused for a doc that still cites the item changes nothing", { timeout: GIT_ARM_TIMEOUT_MS }, async ({ plantedTree }) => {
   const root = await repoWithItem(plantedTree);
-  newItem(written({ title: "C", kind: "work", priority: null, area: null, plan: null, lane: null, content: { what: "After [A](0001-a.md)." } }), root, TODAY);
+  newItems(
+    [written({ title: "C", kind: "work", priority: null, area: null, plan: null, lane: null, content: { what: "After [A](0001-a.md)." } })],
+    root,
+    TODAY,
+  );
   const head = commitAll(root, "chore(work): c");
   const before = checkoutState(root);
   const outcome = landItems([1], head, root, TODAY);
@@ -164,7 +168,7 @@ test("a mint after a landing never reuses the landed id — the next id is one p
   const landed = landItems([1], git(root, "rev-parse", "HEAD"), root, TODAY);
   expect(landed.refusals).toEqual([]);
   expect(existsSync(join(root, "docs/work/0001-a.md"))).toBe(false);
-  const minted = newItem(written({ title: "B", kind: "work", priority: null, area: null, plan: null, lane: null }), root, TODAY);
+  const minted = newItems([written({ title: "B", kind: "work", priority: null, area: null, plan: null, lane: null })], root, TODAY);
   expect(minted.refusals).toEqual([]);
   expect(minted.written[0]).toBe("docs/work/0002-b.md");
 });

@@ -10,12 +10,12 @@ import {
   CHALLENGE_RUBRIC,
   docLayerProblems,
   drift,
-  newItem,
-  newItemsFrom,
+  newItems,
   newPlan,
   overview,
   overviewBy,
   parseDocCommand,
+  readBatch,
   setItems,
 } from "../../../../tooling/src/doc/index.ts";
 import { UsageError } from "../../../../tooling/src/floor/cli/run-tool.ts";
@@ -51,7 +51,7 @@ test("--challenge on item writes the rank, set changes it, and --challenge - or 
   const root = await plantedTree({ "docs/Mission.md": MISSION });
   const item = itemCommand(["item", "A", "--kind", "work", "--challenge", "B", ...TEXT_FLAGS]);
   expect(item.input.challenge).toBe("B");
-  expect(newItem(item.input, root, TODAY).refusals).toEqual([]);
+  expect(newItems([item.input], root, TODAY).refusals).toEqual([]);
   expect(read(root, ITEM)).toContain("\nchallenge: B\n");
   const raise = setCommand(["set", "1", "--challenge", "SS"]);
   expect(raise.patch).toEqual({ challenge: "SS" });
@@ -73,7 +73,7 @@ test("the batch key challenge writes the rank", async ({ plantedTree }) => {
     "docs/Mission.md": MISSION,
     "items.json": JSON.stringify([{ title: "Ranked", kind: "work", challenge: "SSS", ...WRITTEN_CONTENT }]),
   });
-  expect(newItemsFrom("items.json", root, TODAY).refusals).toEqual([]);
+  expect(newItems(readBatch("items.json", root), root, TODAY).refusals).toEqual([]);
   expect(read(root, "docs/work/0001-ranked.md")).toContain("\nchallenge: SSS\n");
   expect(docLayerProblems(root)).toEqual([]);
 });
@@ -92,9 +92,9 @@ test("a rank off the scale is refused at the flag, in a batch and by the check, 
     "docs/Mission.md": MISSION,
     "bad.json": JSON.stringify([{ title: "Bad", kind: "work", challenge: "X", ...WRITTEN_CONTENT }]),
   });
-  expect(() => newItemsFrom("bad.json", root, TODAY)).toThrow(UsageError);
-  expect(() => newItemsFrom("bad.json", root, TODAY)).toThrow(/challenge/u);
-  newItem(written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null, challenge: "S" }), root, TODAY);
+  expect(() => newItems(readBatch("bad.json", root), root, TODAY)).toThrow(UsageError);
+  expect(() => newItems(readBatch("bad.json", root), root, TODAY)).toThrow(/challenge/u);
+  newItems([written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null, challenge: "S" })], root, TODAY);
   expect(docLayerProblems(root)).toEqual([]);
   writeFileSync(join(root, ITEM), read(root, ITEM).replace("challenge: S\n", "challenge: Z\n"));
   const problems = docLayerProblems(root);
@@ -108,14 +108,14 @@ test("the challenge overview groups open, doing and blocked items by rank with c
   const root = await plantedTree({ "docs/Mission.md": MISSION });
   newPlan({ slug: "p", title: "P", rank: 1 }, root, TODAY);
   const base = { kind: "work", priority: null, area: null, plan: null, lane: null } as const;
-  newItem(written({ ...base, title: "A", challenge: "B" }), root, TODAY);
-  newItem(written({ ...base, title: "B", challenge: "S", lane: "cb-b" }), root, TODAY);
-  newItem(written({ ...base, title: "C", challenge: "B", blocked: "on 1" }), root, TODAY);
-  newItem(written({ ...base, title: "D" }), root, TODAY);
+  newItems([written({ ...base, title: "A", challenge: "B" })], root, TODAY);
+  newItems([written({ ...base, title: "B", challenge: "S", lane: "cb-b" })], root, TODAY);
+  newItems([written({ ...base, title: "C", challenge: "B", blocked: "on 1" })], root, TODAY);
+  newItems([written({ ...base, title: "D" })], root, TODAY);
   // No verb mints an unranked item; clearing the rank is the only way to leave one on the board.
   setItems([4], { challenge: null }, root, TODAY);
-  newItem(written({ ...base, title: "E", challenge: "B", priority: "P1", area: "ui", plan: "p" }), root, TODAY);
-  newItem(written({ ...base, title: "F", challenge: "B", lane: "cb-f" }), root, TODAY);
+  newItems([written({ ...base, title: "E", challenge: "B", priority: "P1", area: "ui", plan: "p" })], root, TODAY);
+  newItems([written({ ...base, title: "F", challenge: "B", lane: "cb-f" })], root, TODAY);
   const all = { ids: [], states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
   // A header is `<rank> <gist> (<count>)`; the gist is copy, so a case reads only the rank and the count.
   const groups = (lines: readonly string[]): readonly (readonly [string | undefined, string | undefined])[] =>
@@ -166,13 +166,13 @@ const MISSING_RANK = new RegExp(`${CHALLENGE_RUBRIC}.*--challenge|--challenge.*$
 
 test("a mint with no challenge is refused naming the rubric and the flag, and writes nothing", async ({ plantedTree }) => {
   const root = await plantedTree({ "docs/Mission.md": MISSION });
-  const refused = newItem(itemCommand(["item", "A", ...MINT_FLAGS]).input, root, TODAY);
+  const refused = newItems([itemCommand(["item", "A", ...MINT_FLAGS]).input], root, TODAY);
   expect(refused.written).toEqual([]);
   expect(refused.created).toEqual([]);
   expect(refused.refusals).toHaveLength(1);
   expect(refused.refusals[0]).toMatch(MISSING_RANK);
   expect(existsSync(join(root, ITEM))).toBe(false);
-  const ranked = newItem(itemCommand(["item", "A", ...MINT_FLAGS, "--challenge", "C"]).input, root, TODAY);
+  const ranked = newItems([itemCommand(["item", "A", ...MINT_FLAGS, "--challenge", "C"]).input], root, TODAY);
   expect(ranked.refusals).toEqual([]);
   expect(existsSync(join(root, ITEM))).toBe(true);
 });
@@ -190,20 +190,20 @@ test("a batch with one entry missing its challenge writes none of its entries", 
       { title: "Also ranked", ...ranked },
     ]),
   });
-  const refused = newItemsFrom("short.json", root, TODAY);
+  const refused = newItems(readBatch("short.json", root), root, TODAY);
   expect(refused.written).toEqual([]);
   expect(refused.refusals).toHaveLength(1);
   expect(refused.refusals[0]).toContain("Bare");
   expect(refused.refusals[0]).toMatch(MISSING_RANK);
   expect(existsSync(join(root, "docs/work/0001-ranked.md"))).toBe(false);
   expect(existsSync(join(root, "docs/work/0002-bare.md"))).toBe(false);
-  expect(newItemsFrom("full.json", root, TODAY).refusals).toEqual([]);
+  expect(newItems(readBatch("full.json", root), root, TODAY).refusals).toEqual([]);
   expect(existsSync(join(root, "docs/work/0002-also-ranked.md"))).toBe(true);
 });
 
 test("set doing and --lane refuse an item with no rank, unless the same patch ranks it", async ({ plantedTree }) => {
   const root = await plantedTree({ "docs/Mission.md": MISSION });
-  newItem(written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null, challenge: "B" }), root, TODAY);
+  newItems([written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null, challenge: "B" })], root, TODAY);
   expect(setItems([1], { challenge: null }, root, TODAY).refusals).toEqual([]);
   const before = read(root, ITEM);
   for (const patch of [{ state: "doing", lane: "cb-x" }, { state: "doing" }, { lane: "cb-x" }] as const) {
@@ -222,8 +222,8 @@ test("set doing and --lane refuse an item with no rank, unless the same patch ra
 test("drift lists every open, doing or blocked item with no rank and the command that ranks it", async ({ plantedTree }) => {
   const root = await plantedTree({ "docs/Mission.md": MISSION });
   const base = { kind: "work", priority: null, area: null, plan: null, lane: null, challenge: "B" } as const;
-  newItem(written({ ...base, title: "A" }), root, TODAY);
-  newItem(written({ ...base, title: "B" }), root, TODAY);
+  newItems([written({ ...base, title: "A" })], root, TODAY);
+  newItems([written({ ...base, title: "B" })], root, TODAY);
   expect(drift(root)).toEqual([]);
   expect(setItems([2], { challenge: null }, root, TODAY).refusals).toEqual([]);
   const lines = drift(root);
