@@ -8,6 +8,7 @@
 //   published plugin SDK's declarations are its own surface and are read as a door (plugin-surface.ts) instead.
 // - A role comes from what an occurrence's syntax does (roles.ts referenceRoles); roles.ts states the escape and bump
 //   rulings, and analyse.ts the test-read ruling.
+
 import { existsSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import process from "node:process";
@@ -41,11 +42,13 @@ import { copiedReads } from "../boundaries.ts";
 import { tableCalls } from "../drizzle-rows.ts";
 import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
-import { hasFlag, isPropertyName, NativeWorld, resolvedSymbol } from "../native.ts";
+import { constituents, hasFlag, isPropertyName, NativeWorld, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
 import { Constraints } from "./constraints.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
 import { Flows, insideGlobalScope } from "./flows.ts";
 import { Keys } from "./keys.ts";
@@ -54,9 +57,8 @@ import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, Z
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
-import type { DeclKey } from "./resolve.ts";
-import { addAll, allOf, answer, constituentsOf, declKeyParts, keyText } from "./resolve.ts";
-import { READS, sameNode } from "./roles.ts";
+import { addAll, allOf, answer, keyText } from "./resolve.ts";
+import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
 import type { ValueSelector } from "./selectors.ts";
@@ -820,7 +822,7 @@ class Builder {
         return;
       }
       for (const member of yield* state.membersOf(to)) {
-        for (const filled of yield* state.propsOnSlot(from, member.name)) {
+        for (const filled of yield* slotProperties(state.world.checker, from, member.name)) {
           out.push([filled, member]);
           yield* walk(yield* checker.getTypeOfSymbol.gen(filled), yield* checker.getTypeOfSymbol.gen(member), depth + 1);
         }
@@ -952,7 +954,7 @@ class Builder {
       const computed = site.computed.flatMap(() => keyNames[keyAt++] ?? []);
       return type === undefined ? [] : [...site.names, ...computed].map((name) => ({ site, type, name }));
     });
-    const hits = state.batch(asks.map(({ type, name }) => state.propsOnSlot(type, name)));
+    const hits = state.batch(asks.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
     const decls = hits.map((symbols) => state.declarations(symbols).flat());
     const bare = asks.filter((_, y) => (hits[y]?.length ?? 0) > 0 && (decls[y]?.length ?? 0) === 0);
     const walks = state.origins(bare);
@@ -1260,7 +1262,7 @@ function* storedMembers(
   const type = yield* checker.getNonNullableType.gen(value);
   const element = (yield* checker.isArrayType.gen(type)) && type.isTypeReference() ? (yield* checker.getTypeArguments.gen(type))[0] : undefined;
   const out: { readonly member: NativeSymbol; readonly column: NativeSymbol }[] = [];
-  for (const arm of yield* constituentsOf(element ?? type)) {
+  for (const arm of yield* constituents(element ?? type)) {
     for (const member of yield* state.membersOf(arm)) {
       const column = yield* checker.getPropertyOfType.gen(table, member.name);
       if (column !== undefined) {

@@ -95,15 +95,15 @@ test("a renamed function's hit lands on its own source function and its same-nam
     join(runDir, COVERAGE_LAYOUT.browser, "1-0.json"),
     JSON.stringify({ specs: ["tests/demo/stores.ct.tsx"], lost: [], scripts: [{ url, source: sourceFileName(url), segments }] }),
   );
-  const browser = await convertBrowserRun(runDir);
+  const [chunk = {}] = (await convertBrowserRun(runDir)).maps;
   // Control: the build renamed one store's `migrate`, so its browser copy carries a name its source lacks.
-  const names = STORES.map((rel) => functionNames(browser.map, join(root, rel)));
+  const names = STORES.map((rel) => functionNames(chunk, join(root, rel)));
   expect(names.toSorted((a, b) => String(a).localeCompare(String(b)))).toEqual([["migrate"], ["migrate$1"]]);
   const twin = STORES.find((_, index) => names[index]?.[0] === "migrate");
 
   const merged = mergeCoverage(root, [
     { suite: "node", map: { ...(await universe(root, STORES[0])), ...(await universe(root, STORES[1])) } },
-    { suite: "ct", map: browser.map },
+    { suite: "ct", map: chunk },
   ]);
   expect(merged.unexecuted).toEqual([{ file: twin, functions: [{ name: "migrate", line: 1 }], branches: [] }]);
   expect(merged.projections.ct).toMatchObject({ unmatchedFunctions: 0, functionMatchRate: 1 });

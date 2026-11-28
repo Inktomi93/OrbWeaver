@@ -1,5 +1,6 @@
 // A deliberate entry goes stale when its file, home or member leaves the tree, or when no consuming scan applies it;
-// the excused-nothing check judges only reports one root wrote, at HEAD or at a commit only prose separates from it.
+// the excused-nothing check judges the reports one root wrote, at HEAD or at a commit only prose separates from it,
+// and skips the rest by name.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
@@ -9,6 +10,7 @@ import { deliberateLabel, excusedNothing, staleDeliberate } from "../../../tooli
 
 const KEPT = "packages/a/src/kept.ts";
 const REASON = "D266: a planted reason";
+const CURRENT = { root: "/tree", head: "abc" };
 
 test("an entry whose file, home or member is gone is stale by that kind; one the tree still declares is not", { timeout: 60_000 }, async ({ plantedTree }) => {
   const root = await plantedTree({
@@ -47,19 +49,43 @@ test("an entry whose file, home or member is gone is stale by that kind; one the
   ]);
 });
 
-test("an entry no consumer applied excuses nothing; a missing, unmarked or other-HEAD report leaves the list unjudged", () => {
+test("an entry no consumer applied excuses nothing once every report qualifies", () => {
   const applied: DeliberateEntry = { file: KEPT, home: "Kept", member: "here", reason: REASON };
   const idle: DeliberateEntry = { file: KEPT, home: "Kept", member: "spare", reason: REASON };
-  const current = { root: "/tree", head: "abc" };
   const reports: readonly ConsumerReport[] = [
-    { path: "reports/unwired/graph.json", run: { ...current, applied: [deliberateLabel(applied)] } },
-    { path: "reports/unwired/codes.json", run: { ...current, applied: [] } },
+    { path: "reports/unwired/graph.json", run: { ...CURRENT, applied: [deliberateLabel(applied)] } },
+    { path: "reports/unwired/codes.json", run: { ...CURRENT, applied: [] } },
   ];
-  expect(excusedNothing([applied, idle], reports, current)).toEqual({ stale: [{ entry: `${KEPT}:Kept.spare`, stale: "excuses-nothing" }], unjudged: [] });
-  const missing = [...reports, { path: "reports/unwired/params.json", run: null }];
-  expect(excusedNothing([applied, idle], missing, current)).toEqual({ stale: [], unjudged: ["reports/unwired/params.json"] });
-  const moved = [...reports, { path: "out/shapes.json", run: { root: "/tree", head: "def", applied: [] } }];
-  expect(excusedNothing([applied, idle], moved, current)).toEqual({ stale: [], unjudged: ["out/shapes.json"] });
+  expect(excusedNothing([applied, idle], reports, CURRENT)).toEqual({
+    stale: [{ entry: `${KEPT}:Kept.spare`, stale: "excuses-nothing" }],
+    unjudged: [],
+    skipped: [],
+  });
+});
+
+// A skipped consumer might be the one scan that applies an entry, so a partial run proves the entries a qualifying
+// report applied and leaves every other entry unjudged, never stale.
+test("a partial run judges the reports it has: an applied entry is live, an unapplied one is unjudged beside each skipped report", () => {
+  const applied: DeliberateEntry = { file: KEPT, home: "Kept", member: "here", reason: REASON };
+  const idle: DeliberateEntry = { file: KEPT, home: "Kept", member: "spare", reason: REASON };
+  const graph: ConsumerReport = { path: "reports/unwired/graph.json", run: { ...CURRENT, applied: [deliberateLabel(applied)] } };
+  const skipped: readonly ConsumerReport[] = [
+    { path: "reports/unwired/params.json", run: null },
+    { path: "out/shapes.json", run: { ...CURRENT, head: "def", applied: [] } },
+    { path: "/elsewhere/codes.json", run: { ...CURRENT, root: "/elsewhere", applied: [] } },
+  ];
+  expect(excusedNothing([applied, idle], [graph, ...skipped], CURRENT)).toEqual({
+    stale: [],
+    unjudged: [`${KEPT}:Kept.spare`],
+    skipped: [
+      { path: "reports/unwired/params.json", why: "no-run" },
+      { path: "out/shapes.json", why: "head-moved" },
+      { path: "/elsewhere/codes.json", why: "other-root" },
+    ],
+  });
+  // the control: once the qualifying report applies every entry, the skipped ones leave nothing unjudged
+  const both: ConsumerReport = { path: graph.path, run: { ...CURRENT, applied: [applied, idle].map(deliberateLabel) } };
+  expect(excusedNothing([applied, idle], [both, ...skipped], CURRENT)).toMatchObject({ stale: [], unjudged: [] });
 });
 
 test("a report from a commit only prose separates from HEAD is judged; one a scanned file changed since is not", { timeout: 60_000 }, async ({
@@ -84,8 +110,12 @@ test("a report from a commit only prose separates from HEAD is judged; one a sca
   writeFileSync(join(root, "docs/notes.md"), "# Notes\n\nMore.\n");
   writeFileSync(join(root, "README.md"), "# Readme\n");
   const prose = commit("docs");
-  expect(excusedNothing([applied], reports, { root, head: prose })).toEqual({ stale: [], unjudged: [] });
+  expect(excusedNothing([applied], reports, { root, head: prose })).toEqual({ stale: [], unjudged: [], skipped: [] });
   writeFileSync(join(root, KEPT), "export interface Kept { readonly here: string; readonly there: string }\n");
   const source = commit("source");
-  expect(excusedNothing([applied], reports, { root, head: source })).toEqual({ stale: [], unjudged: ["reports/unwired/graph.json"] });
+  expect(excusedNothing([applied], reports, { root, head: source })).toEqual({
+    stale: [],
+    unjudged: [deliberateLabel(applied)],
+    skipped: [{ path: "reports/unwired/graph.json", why: "head-moved" }],
+  });
 });

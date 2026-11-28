@@ -25,7 +25,7 @@ import type { NativeWorld, PropertyName } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { settleRoles } from "./analyse.ts";
 import type { Graph } from "./build.ts";
-import type { DeclKey } from "./resolve.ts";
+import type { DeclKey } from "./decl-key.ts";
 import { READS } from "./roles.ts";
 import type { MemberRoles, RoleSite } from "./state.ts";
 import { productReader } from "./state.ts";

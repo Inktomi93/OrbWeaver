@@ -168,6 +168,27 @@ test("a write of the key on a same-file shape that kept it is another member, an
   expect(report.failed).toBe(false);
 });
 
+// A literal with no slot of its own takes the slots its variable is handed to: the variable is the sender, `as const` or
+// not, and a variable handed to a shape that kept the key is another member's write.
+test("a variable that holds the literal is a sender where it is handed to the shape that dropped the key", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const repo = await deletionBranch(plantedTree, {
+    "packages/client/src/send.ts": [
+      'import type { EditInput, SendInput } from "../../contracts/src/chat/send.ts";',
+      "declare function send(input: SendInput): void;",
+      "declare function edit(input: EditInput): void;",
+      "const asserted = { chatId: 'c', guidedPick: 'g' } as const;",
+      "send(asserted);",
+      "const held = { chatId: 'c', guidedPick: 'g' };",
+      "send(held);",
+      "const kept = { guidedPick: 'g' };",
+      "edit(kept);",
+    ].join("\n"),
+  });
+  const guidedPick = entry(await check(repo), "guidedPick");
+  expect(guidedPick?.senders.map(({ at }) => at)).toEqual(["packages/client/src/send.ts:4", "packages/client/src/send.ts:6"]);
+  expect(guidedPick?.other).toBe(1);
+});
+
 test("a key moved to another declaration fails a sender of its old home only", { timeout: 120_000 }, async ({ plantedTree }) => {
   const repo = await deletionBranch(plantedTree, {
     "packages/client/src/send.ts": [

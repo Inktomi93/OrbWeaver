@@ -6,6 +6,7 @@
 //   an insert-select's field object): a read it copies into a key
 //   gets no role and the stored value is not handed whole, so build.ts flows each member into its column instead. A
 //   property read inside a table definition defines an index or a foreign key and reads no stored value.
+
 import type {
   AsExpression,
   BindingElement,
@@ -149,7 +150,8 @@ import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads, insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { isParseCall } from "../handoffs.ts";
-import { hasFlag } from "../native.ts";
+import { hasFlag, sameNode } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
   CREATE_REQUIRE,
@@ -172,10 +174,9 @@ import {
   ZOD_TYPE,
   ZOD_UNION_BUILDERS,
 } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
 import { keyText, unparenType, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
-import { accessRoles, inAssignmentPattern, referenceRoles, sameNode, typeQueryRoles } from "./roles.ts";
+import { accessRoles, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
 
 /** A module's node in the graph: a use of it runs the module. */
 export type ModuleKey = `M:${string}`;
@@ -414,18 +415,10 @@ function isRequirementGate(holder: Node): boolean {
   if (!isConditionalTypeNode(conditional)) {
     return false;
   }
-  const isUnknown = (type: TypeNode): boolean => unparenthesized(type).kind === SyntaxKind.UnknownKeyword;
+  const isUnknown = (type: TypeNode): boolean => unparenType(type).kind === SyntaxKind.UnknownKeyword;
   return (
     (sameNode(conditional.trueType, branch) && isUnknown(conditional.falseType)) || (sameNode(conditional.falseType, branch) && isUnknown(conditional.trueType))
   );
-}
-
-function unparenthesized(type: TypeNode): TypeNode {
-  let at = type;
-  while (isParenthesizedTypeNode(at)) {
-    at = at.type;
-  }
-  return at;
 }
 
 // `declare class Mint { private mint(): void }`: a private member makes a type nominal, and an ambient class has no
@@ -926,8 +919,8 @@ function zodShapesOf(expression: Node, names: LibraryNames): readonly ObjectLite
     return [one];
   }
   const shapes: ObjectLiteralExpression[] = [];
-  for (let at: Node | undefined = unwrapExpression(expression); at !== undefined && isCallExpression(at); ) {
-    const callee = at.expression;
+  for (let at: Node = unwrapExpression(expression); isCallExpression(at); ) {
+    const callee: Node = at.expression;
     if (!isPropertyAccessExpression(callee)) {
       return shapes;
     }
@@ -975,7 +968,7 @@ function isZodShape(literal: ObjectLiteralExpression, names: LibraryNames): bool
 
 // `z.string().optional()`: a builder method that makes a key optional or defaulted, anywhere on its initializer's chain.
 function isOptionalSchema(node: Node, names: LibraryNames): boolean {
-  for (let at: Node | undefined = unwrapExpression(node); at !== undefined && isCallExpression(at) && isPropertyAccessExpression(at.expression); ) {
+  for (let at: Node = unwrapExpression(node); isCallExpression(at) && isPropertyAccessExpression(at.expression); ) {
     if (zodCallee(at, ZOD_OPTIONAL, names)) {
       return true;
     }
@@ -986,7 +979,7 @@ function isOptionalSchema(node: Node, names: LibraryNames): boolean {
 
 function zodShapeOf(expression: Node, names: LibraryNames): ObjectLiteralExpression | undefined {
   for (let at: Node | undefined = unwrapExpression(expression); at !== undefined && isCallExpression(at); ) {
-    const callee = at.expression;
+    const callee: Node = at.expression;
     const [shape] = at.arguments;
     if (zodCallee(at, ZOD_OBJECT_BUILDERS, names) && shape !== undefined && isObjectLiteralExpression(shape)) {
       return shape;

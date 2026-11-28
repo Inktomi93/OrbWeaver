@@ -24,16 +24,13 @@ import {
   isAsExpression,
   isBinaryExpression,
   isBindingElement,
-  isBlock,
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
   isEnumMember,
   isForOfStatement,
-  isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
-  isMethodDeclaration,
   isNewExpression,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
@@ -43,7 +40,6 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isReturnStatement,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
@@ -56,11 +52,10 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import { SymbolFlags } from "@typescript/native/sync";
-import type { NativeWorld } from "../native.ts";
-import { hasFlag } from "../native.ts";
+import type { FunctionLike, NativeWorld } from "../native.ts";
+import { hasFlag, isFunctionLike, nodeKey, returnsOf, sameNode } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
 import { ELEMENT_CALLBACKS, IN_PAGE, libraryNames, MAP, OBJECT, PLATFORM, PLAYWRIGHT_CORE } from "./library-names.ts";
-import { sameNode } from "./roles.ts";
 import { literalValues } from "./state.ts";
 
 /** A text a string expression can take: one name; a head, `open`, when a span past it is wide; or a template whose
@@ -114,13 +109,6 @@ const OBJECT_VALUES: ReadonlyMap<string, Path> = new Map([
 const SAME_ELEMENTS: ReadonlySet<string> = new Set(["filter", "slice", "toSorted", "toReversed", "sort", "reverse", "concat"]);
 /** The list methods that return one of the receiver's elements. */
 const ONE_ELEMENT: ReadonlySet<string> = new Set(["find", "findLast", "at"]);
-
-type FunctionLike = Node & { readonly parameters: NodeArray<Node>; readonly body?: Node | undefined };
-
-const isFunctionLike = (node: Node): node is FunctionLike =>
-  isFunctionDeclaration(node) || isMethodDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node);
-
-const keyOf = (world: NativeWorld, node: Node): string => `${world.fileOfSource(node.getSourceFile())}:${String(node.pos)}`;
 
 // The text of a name a property, binding or key spells, when it is a plain one.
 function nameText(node: Node | undefined): string | null {
@@ -228,29 +216,6 @@ function union(parts: readonly Texts[]): Texts {
   return [...seen.values()];
 }
 
-// The expressions a function returns: a concise body, or each return its own body holds outside nested functions.
-function returnsOf(fn: FunctionLike): readonly Expression[] {
-  if (isArrowFunction(fn) && !isBlock(fn.body)) {
-    return [fn.body];
-  }
-  const { body } = fn;
-  if (body === undefined) {
-    return [];
-  }
-  const out: Expression[] = [];
-  const visit = (node: Node): void => {
-    if (isFunctionLike(node)) {
-      return;
-    }
-    if (isReturnStatement(node) && node.expression !== undefined) {
-      out.push(node.expression);
-    }
-    node.forEachChild(visit);
-  };
-  body.forEachChild(visit);
-  return out;
-}
-
 /** The texts the expressions of one world can take, and the literals the asks reached. */
 export class HeldTexts {
   readonly #world: NativeWorld;
@@ -268,7 +233,7 @@ export class HeldTexts {
 
   /** Whether an ask reached this literal. */
   reached(node: Node): boolean {
-    return this.#reached.has(keyOf(this.#world, node));
+    return this.#reached.has(nodeKey(node));
   }
 
   /** The texts `node` can take. */
@@ -323,7 +288,7 @@ export class HeldTexts {
   // are walked even when the type answered, so the literals they hold are reached.
   *#whole(node: Node, walk: Walk): APIRequestGenerator<Texts> {
     if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
-      this.#reached.add(keyOf(this.#world, node));
+      this.#reached.add(nodeKey(node));
       return [{ text: node.text, open: false }];
     }
     if (isTemplateExpression(node)) {
@@ -434,7 +399,7 @@ export class HeldTexts {
   //
   // A walk ends on its seen-set, never on a depth: a cycle adds no text the walk's other branches do not already hold.
   *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
-    const at = `${keyOf(this.#world, node)}:${String(node.end)}:${String(node.kind)}`;
+    const at = nodeKey(node);
     const key = `${at}|${JSON.stringify(path)}`;
     const known = walk.answers.get(key);
     if (known !== undefined) {

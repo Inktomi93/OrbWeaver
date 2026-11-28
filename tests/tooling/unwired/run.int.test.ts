@@ -4,8 +4,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import type { TestOptions } from "vitest";
 import { z } from "zod";
+import { JUDGED_FIELDS } from "../../../tooling/src/unwired/judged-fields.ts";
 import { graphTree } from "./_planted.ts";
 
 const MEMBER_REPORT = "reports/unwired/unwired.json";
@@ -43,7 +45,40 @@ function expectEveryBucket(run: { readonly stderr: string }, out: string): void 
   expect(buckets.filter((bucket) => !summary.split(" ").includes(bucket))).toEqual([]);
 }
 
-test.for(["scan", "fields", "params", "shapes", "procedures", "columns"])(
+// A judged entry whose row the tree no longer reports is stale: the verb names it and fails. The planted tree reports
+// none of the fields list's rows, so every entry is stale there.
+const [JUDGED_ROW = { key: "", item: 0 }] = JUDGED_FIELDS;
+const STALE_JUDGED_ROW = `stale-judged\trow-gone\t${JUDGED_ROW.key}\t${String(JUDGED_ROW.item)}\n`;
+
+test("unwired fields fails on a judged entry whose row is gone, and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
+  const out = join(scratch, "report.json");
+  const run = await runCli("unwired", ["fields", `--root=${await plantedTree(graphTree({}))}`, `--out=${out}`]);
+  await expect(run).toExitWith(EXIT.violations);
+  expect(run.stdout).toContain(STALE_JUDGED_ROW);
+  expectEveryBucket(run, out);
+});
+
+// A `--files` build reports only the rows under its prefix, so only a judged entry under it can be judged gone.
+test("unwired graph fails on a stale judged entry inside its --files prefix and passes over one outside it", { timeout: 300_000 }, async ({
+  runCli,
+  scratch,
+  plantedTree,
+}) => {
+  const root = await plantedTree(graphTree({ "packages/a/src/kept.ts": "export const kept = 1;\n" }));
+  const outside = "packages/a/";
+  expect(JUDGED_FIELDS.filter(({ key }) => key.startsWith(outside))).toEqual([]);
+  const graph = (...flags: string[]): ReturnType<typeof runCli> =>
+    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, ...flags]);
+  const scoped = await graph(`--files=${outside}`);
+  await expect(scoped).toExitWith(EXIT.clean);
+  expect(scoped.stdout).not.toContain("stale-judged\t");
+  for (const run of [await graph(), await graph("--files=packages/")]) {
+    await expect(run).toExitWith(EXIT.violations);
+    expect(run.stdout).toContain(STALE_JUDGED_ROW);
+  }
+});
+
+test.for(["scan", "params", "shapes", "procedures", "columns"])(
   "unwired %s prints every bucket its report writes",
   SPAWNS_CLI,
   async (verb, { runCli, scratch, plantedTree }) => {

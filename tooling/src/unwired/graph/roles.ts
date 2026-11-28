@@ -87,9 +87,10 @@ import {
   isVoidExpression,
   SyntaxKind,
 } from "@typescript/native/ast";
+import { sameNode } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { MEMBERSHIP_METHODS, PLATFORM, REQUIRE, ZOD_ENUM, ZOD_PACKAGE } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
 
 // What an occurrence does: reads, stores, calls, deletes, hands the value whole to an opaque receiver, or names the
 // member as a key (a type selector, a mapped key) without touching its data.
@@ -139,10 +140,6 @@ const LOGICAL_ASSIGNMENTS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.BarBarEqualsToken,
   SyntaxKind.AmpersandAmpersandEqualsToken,
 ]);
-
-/** Remote nodes are materialised per request, so two wrappers of one node compare by span and kind, never by identity. */
-export const sameNode = (a: Node | undefined, b: Node | undefined): boolean =>
-  a !== undefined && b !== undefined && a.pos === b.pos && a.end === b.end && a.kind === b.kind;
 
 // The expression a store's value lands in, through parentheses and a non-null assertion.
 function outermost(node: Node): Node {
@@ -454,7 +451,7 @@ const SYNTAX_ROLES = ["read", "write", "store", "type"] as const;
 // Whether a name reads the value it names, gives it a value where it is written (a key, a member declaration), stores
 // into it, or only labels a type or declaration. A store is every form storeRoles names, and a compound store's or a
 // bump's read is the store's own.
-type SyntaxRole = (typeof SYNTAX_ROLES)[number];
+export type SyntaxRole = (typeof SYNTAX_ROLES)[number];
 
 const accessRole = (access: Node): SyntaxRole => (storeRoles(outermost(access)) === null ? "read" : "store");
 

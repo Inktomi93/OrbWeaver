@@ -8,11 +8,26 @@
 import type { ChildProcess } from "node:child_process";
 import { channel, subscribe, unsubscribe } from "node:diagnostics_channel";
 import { relative, resolve } from "node:path";
-import type { ComputedPropertyName, Expression, Identifier, Node, NoSubstitutionTemplateLiteral, SourceFile, StringLiteral } from "@typescript/native/ast";
+import type {
+  ArrowFunction,
+  ComputedPropertyName,
+  Expression,
+  FunctionDeclaration,
+  FunctionExpression,
+  Identifier,
+  MethodDeclaration,
+  Node,
+  NoSubstitutionTemplateLiteral,
+  SourceFile,
+  StringLiteral,
+} from "@typescript/native/ast";
 import {
   isArrowFunction,
+  isBlock,
   isClassDeclaration,
+  isClassExpression,
   isComputedPropertyName,
+  isConstructorDeclaration,
   isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
@@ -24,6 +39,7 @@ import {
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertyDeclaration,
+  isReturnStatement,
   isSetAccessorDeclaration,
   isShorthandPropertyAssignment,
   isSourceFile,
@@ -49,6 +65,7 @@ import type {
 import { API, all, isRemoteNode, SymbolFlags } from "@typescript/native/sync";
 import { isLibrarySource, packageNameOf } from "../brand-names/index.ts";
 import { spawnedChild } from "../floor/process/proc.ts";
+import { editorLineOf } from "../floor/typescript/editor-lines.ts";
 import { workspacePackageRoots } from "../package-effects/index.ts";
 import type { Site } from "./classify.ts";
 import { bridgedConfigText, MERGED_CONFIG, mergedConfigText, WorldConfigs } from "./worlds.ts";
@@ -689,10 +706,38 @@ export function* constituents(type: Type): APIRequestGenerator<readonly Type[]> 
   return type.isUnionType() ? yield* type.getTypes.gen() : [type];
 }
 
-/** The properties named `name` on `type`, one per union member when the type is a union. */
+const SYMBOL_MEMBER_PREFIX = "__@";
+
+/** The checker's name for a member declared under a unique symbol: `__@` and the symbol's name and id. The API reports
+ *  that name but `getPropertyOfType` finds no member by it, so a lookup lists the members and matches the name
+ *  ({@link isSymbolMemberName}). */
+export const symbolMemberName = (symbol: NativeSymbol): string => `${SYMBOL_MEMBER_PREFIX}${symbol.name}@${String(symbol.id)}`;
+
+/** Whether a member name is the checker's spelling of a unique symbol key, as {@link symbolMemberName} builds it. */
+const isSymbolMemberName = (name: string): boolean => name.startsWith(SYMBOL_MEMBER_PREFIX);
+
+/** A type's member by the name the checker reports for it: `getPropertyOfType`, else, for a unique symbol's name, which
+ *  that request cannot find, the listed member of that name. */
+export function* propertyNamed(checker: Checker, type: Type, name: string): APIRequestGenerator<NativeSymbol | undefined> {
+  if (!isSymbolMemberName(name)) {
+    return yield* checker.getPropertyOfType.gen(type, name);
+  }
+  return (yield* checker.getPropertiesOfType.gen(type)).find((member) => member.name === name);
+}
+
+/** The properties named `name` on `type`, one per union member when the type is a union, each by {@link propertyNamed}. */
 export function* propertiesNamed(checker: Checker, type: Type, name: string): APIRequestGenerator<(NativeSymbol | undefined)[]> {
   const members = yield* constituents(type);
-  return yield* all(...members.map((member) => checker.getPropertyOfType.gen(member, name)));
+  return yield* all(...members.map((member) => propertyNamed(checker, member, name)));
+}
+
+/** The properties named `name` on a slot type: the whole type's, else each union arm's. */
+export function* slotProperties(checker: Checker, type: Type, name: string): APIRequestGenerator<readonly NativeSymbol[]> {
+  const whole = yield* propertyNamed(checker, type, name);
+  if (whole !== undefined || !type.isUnionType()) {
+    return whole === undefined ? [] : [whole];
+  }
+  return (yield* propertiesNamed(checker, type, name)).filter((property) => property !== undefined);
 }
 
 /** The keys a symbol's declarations go by: one occurrence counts toward every declaration it resolves to. */
@@ -708,10 +753,64 @@ export type PropertyName = Identifier | StringLiteral | NoSubstitutionTemplateLi
 export const isPropertyName = (node: Node): node is PropertyName => isIdentifier(node) || isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node);
 
 /** A function a declaration, an expression, an arrow or a method spells: its parameters and its body. */
-export type FunctionLike = Node & { readonly parameters: readonly Node[]; readonly body?: Node | undefined };
+export type FunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration | MethodDeclaration;
 
 export const isFunctionLike = (node: Node): node is FunctionLike =>
   isFunctionDeclaration(node) || isFunctionExpression(node) || isArrowFunction(node) || isMethodDeclaration(node);
+
+// A node whose body's `return`s are its own, never the function around it.
+const ownsReturns = (node: Node): boolean =>
+  isFunctionLike(node) ||
+  isGetAccessorDeclaration(node) ||
+  isSetAccessorDeclaration(node) ||
+  isConstructorDeclaration(node) ||
+  isClassDeclaration(node) ||
+  isClassExpression(node);
+
+/** The values a function gives back: an arrow's expression body, else each `return` of its own body. A nested function's,
+ *  accessor's, constructor's or class's returns are its own. A node with no body returns nothing. */
+export function returnsOf(fn: Node): readonly Expression[] {
+  const body = isFunctionLike(fn) || isGetAccessorDeclaration(fn) || isSetAccessorDeclaration(fn) || isConstructorDeclaration(fn) ? fn.body : undefined;
+  if (body !== undefined && !isBlock(body)) {
+    return [body];
+  }
+  const found: Expression[] = [];
+  const visit = (node: Node): void => {
+    if (isReturnStatement(node) && node.expression !== undefined) {
+      found.push(node.expression);
+    }
+    if (!ownsReturns(node)) {
+      node.forEachChild(visit);
+    }
+  };
+  body?.forEachChild(visit);
+  return found;
+}
+
+/** Remote nodes are materialised per request, so two wrappers of one node compare by span, kind and file, never by
+ *  identity. */
+export const sameNode = (a: Node | undefined, b: Node | undefined): boolean =>
+  a !== undefined && b !== undefined && a.pos === b.pos && a.end === b.end && a.kind === b.kind && a.getSourceFile().fileName === b.getSourceFile().fileName;
+
+/** The key a walk records a node under: the file, span and kind {@link sameNode} compares. */
+export const nodeKey = (node: Node): string => `${node.getSourceFile().fileName}:${String(node.pos)}:${String(node.end)}:${String(node.kind)}`;
+
+/** The editor line, from 1, a node's own text starts on. */
+export const lineOf = (node: Node): number => {
+  const source = node.getSourceFile();
+  return editorLineOf(source, node.getStart(source));
+};
+
+/** Each node under each of `roots`, parents first; the roots themselves are not visited. */
+export function eachDescendant(roots: readonly Node[], visit: (node: Node) => void): void {
+  const step = (node: Node): void => {
+    visit(node);
+    node.forEachChild(step);
+  };
+  for (const root of roots) {
+    root.forEachChild(step);
+  }
+}
 
 /** Whether `node` is the name a member declares: an object literal key or shorthand, a method, a property or an accessor. */
 export const isNamedMember = (parent: Node, node: Node): boolean =>

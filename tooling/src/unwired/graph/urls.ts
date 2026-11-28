@@ -64,12 +64,23 @@ import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescr
 import { all, SymbolFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationHome, declarationKeys, hasFlag, isFunctionLike, isPlatform, platformMember, propertiesNamed } from "../native.ts";
+import {
+  declarationHome,
+  declarationKeys,
+  eachDescendant,
+  hasFlag,
+  isFunctionLike,
+  isPlatform,
+  nodeKey,
+  platformMember,
+  propertiesNamed,
+  returnsOf,
+  sameNode,
+} from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { URL_MEMBERS } from "./library-names.ts";
 import { HONO_PACKAGE, NAVIGATION_MEMBER, REACT_ROUTER, ROUTER_CORE, TRPC_CLIENT, TRPC_LINK_URL, URL_CONSTRUCTOR } from "./library-names.ts";
 import { unwrap } from "./resolve.ts";
-import { sameNode } from "./roles.ts";
 
 const ROUTE_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "ALL"] as const;
 /** A request method, or `ALL` for a route that takes every method and for a caller whose method the scan cannot read. */
@@ -119,9 +130,6 @@ const UNKNOWN: readonly Pattern[] = [[null]];
 type FoldPath = ReadonlySet<string>;
 const NO_HOPS: FoldPath = new Set();
 
-// A node's identity across the program's node handles: its file, span and kind.
-const nodeKey = (world: NativeWorld, node: Node): string => `${world.siteOf(node).file}#${String(node.pos)}-${String(node.end)}.${String(node.kind)}`;
-
 // One pattern per distinct spelling, so alternatives that agree never multiply a cross.
 function distinct(patterns: readonly Pattern[]): readonly Pattern[] {
   return [...new Map(patterns.map((pattern) => [JSON.stringify(pattern), pattern] as const)).values()];
@@ -170,26 +178,6 @@ function* declarationOf(world: NativeWorld, symbol: NativeSymbol | undefined): A
   return handle === undefined || more.length > 0 || world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
 }
 
-// The expressions a function returns, not counting nested functions' returns.
-function returnsOf(fn: Node): readonly Expression[] {
-  if (isArrowFunction(fn) && !isBlockBody(fn.body)) {
-    return [fn.body as Expression];
-  }
-  const found: Expression[] = [];
-  const visit = (node: Node): void => {
-    if (isReturnStatement(node) && node.expression !== undefined) {
-      found.push(node.expression);
-    }
-    if (!isFunctionLike(node)) {
-      node.forEachChild(visit);
-    }
-  };
-  (fn as { readonly body?: Node }).body?.forEachChild(visit);
-  return found;
-}
-
-const isBlockBody = (body: Node): boolean => body.kind === SyntaxKind.Block;
-
 // The function a declaration names: itself, or a variable's function initializer.
 function functionOf(declaration: Node | undefined): Node | null {
   if (declaration === undefined) {
@@ -234,8 +222,8 @@ export function* fold(world: NativeWorld, node: Expression, path: FoldPath = NO_
 }
 
 // The path a fold takes into a declaration, or null when the fold is already inside it.
-function enter(world: NativeWorld, path: FoldPath, declaration: Node): FoldPath | null {
-  const key = nodeKey(world, declaration);
+function enter(path: FoldPath, declaration: Node): FoldPath | null {
+  const key = nodeKey(declaration);
   return path.has(key) ? null : new Set([...path, key]);
 }
 
@@ -256,7 +244,7 @@ function* foldValue(world: NativeWorld, expression: Expression, path: FoldPath):
     declaration !== undefined && (isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isParameterDeclaration(declaration))
       ? declaration.initializer
       : undefined;
-  const inside = initializer === undefined || declaration === undefined ? null : enter(world, path, declaration);
+  const inside = initializer === undefined || declaration === undefined ? null : enter(path, declaration);
   return initializer === undefined || inside === null ? UNKNOWN : yield* fold(world, initializer, inside);
 }
 
@@ -311,7 +299,7 @@ function* foldCall(world: NativeWorld, call: CallExpression, path: FoldPath): AP
   if (fn === null) {
     return null;
   }
-  const inside = enter(world, path, fn);
+  const inside = enter(path, fn);
   if (inside === null) {
     return UNKNOWN;
   }
@@ -392,17 +380,6 @@ export function callerPath(pattern: Pattern): CallerPath | null {
 }
 
 export const asMethod = (text: string): RouteMethod => ROUTE_METHODS.find((method) => method === text.toUpperCase()) ?? ANY_METHOD;
-
-/** Each node of each file, parents first. */
-export function walkFiles(files: readonly SourceFile[], visit: (node: Node) => void): void {
-  const step = (node: Node): void => {
-    visit(node);
-    node.forEachChild(step);
-  };
-  for (const file of files) {
-    file.forEachChild(step);
-  }
-}
 
 /** One request the tree sends: where, the method, the paths its URL can be, and the argument that carries its body. */
 export interface Request {
@@ -556,7 +533,7 @@ function buildsString(value: Expression): boolean {
 // Every in-tree function whose return builds one of our URLs, from the product's files.
 function builders(world: NativeWorld, files: readonly SourceFile[]): ReadonlyMap<string, Builder> {
   const functions: { readonly name: Node; readonly fn: Node }[] = [];
-  walkFiles(
+  eachDescendant(
     files.filter((source) => isProduction(world.fileOfSource(source))),
     (node) => {
       const fn = functionOf(node);
@@ -700,7 +677,7 @@ function* reaches(flow: Flow, value: Node): APIRequestGenerator<boolean> {
   }
   const { parent } = at;
   if (isVariableDeclaration(parent) && sameNode(parent.initializer, at) && isIdentifier(parent.name)) {
-    return yield* readsReach(flow, parent.name, nodeKey(world, parent.name));
+    return yield* readsReach(flow, parent.name, nodeKey(parent.name));
   }
   if (isReturnStatement(parent) || (isArrowFunction(parent) && sameNode(parent.body, at))) {
     const named = functionName(isReturnStatement(parent) ? enclosingFunction(parent) : parent);
@@ -742,7 +719,7 @@ function* argumentReaches(flow: Flow, call: CallExpression | NewExpression, at: 
     parameter !== undefined &&
     parameter.dotDotDotToken === undefined &&
     isIdentifier(parameter.name) &&
-    (yield* readsReach(flow, parameter.name, nodeKey(world, parameter.name)))
+    (yield* readsReach(flow, parameter.name, nodeKey(parameter.name)))
   );
 }
 
@@ -817,7 +794,7 @@ function* readsReach(flow: Flow, name: Identifier, key: string): APIRequestGener
     const { parent } = reference;
     let found = false;
     if (isBindingElement(parent) && sameNode(parent.name, reference) && isIdentifier(reference)) {
-      found = yield* readsReach(flow, reference, nodeKey(world, reference));
+      found = yield* readsReach(flow, reference, nodeKey(reference));
     } else if (!namesNoValue(reference)) {
       found = yield* reaches(flow, isPropertyAccessExpression(parent) && sameNode(parent.name, reference) ? parent : reference);
     }
@@ -841,7 +818,7 @@ function* membersReach(flow: Flow, name: Identifier): APIRequestGenerator<boolea
 // Whether a call of the function `name` names reaches a request with the value the function returns.
 function* callsReach(flow: Flow, name: Identifier): APIRequestGenerator<boolean> {
   const { world } = flow;
-  const key = `${nodeKey(world, name)}()`;
+  const key = `${nodeKey(name)}()`;
   if (flow.followed.has(key)) {
     return false;
   }
@@ -996,7 +973,7 @@ export function requestsOf(world: NativeWorld, files: readonly SourceFile[], sen
     const sending = sends(world.fileOfSource(source));
     const renamed = importedAs(source);
     const spelled = (name: Identifier, names: ReadonlySet<string>): boolean => names.has(renamed.get(name.text) ?? name.text);
-    walkFiles([source], (node) => {
+    eachDescendant([source], (node) => {
       collectSite(node, sending, sites, {
         request: (name) => spelled(name, REQUEST_NAMES),
         builder: (name) => spelled(name, builderNames) && !insideBuilder(node),

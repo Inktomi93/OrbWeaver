@@ -22,6 +22,7 @@
 //   printed so the owner can rule on each row.
 // - Every route is listed with the product sites that request it and its test-call count; a route an outside-caller row
 //   covers carries the row's reason as `received`.
+
 import type { CallExpression, Expression, Node, PropertyAssignment, ShorthandPropertyAssignment, SourceFile } from "@typescript/native/ast";
 import {
   isCallExpression,
@@ -40,17 +41,18 @@ import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
 import { sortRows } from "../deliberate.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, isPropertyName } from "../native.ts";
+import { declarationKeys, eachDescendant, isPropertyName, lineOf, sameNode } from "../native.ts";
 import { browserFiles, isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import { TRPC_KEY_VERBS, TRPC_QUERY } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
-import { declKeyParts, unwrap } from "./resolve.ts";
-import { READS, sameNode } from "./roles.ts";
+import { unwrap } from "./resolve.ts";
+import { READS } from "./roles.ts";
 import type { RoleSite } from "./state.ts";
 import { productReader, SNAP_SOURCE } from "./state.ts";
 import type { CallerPath, Pattern, Request, RouteMethod } from "./urls.ts";
-import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsOf, walkFiles } from "./urls.ts";
+import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsOf } from "./urls.ts";
 
 // --- What the query reads -------------------------------------------------------------------------------------------
 
@@ -260,11 +262,6 @@ interface RouteRecord {
 }
 
 /** The 1-based line of a node in the world's parse of its file. */
-function lineOf(node: Node): number {
-  const source = node.getSourceFile();
-  return editorLineOf(source, node.getStart(source));
-}
-
 // Whether a symbol is declared, every declaration of it, in a package the program loaded as a library.
 function* fromPackage(world: NativeWorld, symbol: NativeSymbol | undefined, owns: (name: string) => boolean): APIRequestGenerator<boolean> {
   if (symbol === undefined || symbol.declarations.length === 0) {
@@ -306,7 +303,7 @@ function* procedureType(world: NativeWorld, value: Expression): APIRequestGenera
 // Every procedure in the router files, with the path its routers mount it under.
 function procedureInventory(world: NativeWorld, files: readonly SourceFile[]): readonly ProcedureRecord[] {
   const members: RecordMember[] = [];
-  walkFiles(files, (node) => {
+  eachDescendant(files, (node) => {
     const member = recordMember(node);
     if (member !== null) {
       members.push(member);
@@ -330,7 +327,7 @@ function procedureInventory(world: NativeWorld, files: readonly SourceFile[]): r
     }
   }
   const variables: Node[] = [];
-  walkFiles(files, (node) => {
+  eachDescendant(files, (node) => {
     if (isVariableDeclaration(node) && isIdentifier(node.name)) {
       variables.push(node.name);
     }
@@ -392,7 +389,7 @@ function* methodsOf(world: NativeWorld, fixed: RouteMethod | null, first: Expres
 // class declares, wherever the registrar sits. A member access names its member, so only a verb's name can be one.
 function routeInventory(world: NativeWorld, files: readonly SourceFile[]): readonly RouteRecord[] {
   const calls: CallExpression[] = [];
-  walkFiles(files, (node) => {
+  eachDescendant(files, (node) => {
     if (isCallExpression(node) && isPropertyAccessExpression(node.expression) && Object.hasOwn(HONO_VERBS, node.expression.name.text)) {
       calls.push(node);
     }

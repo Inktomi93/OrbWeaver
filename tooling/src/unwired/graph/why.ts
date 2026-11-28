@@ -1,14 +1,15 @@
 // The `--why` record: every role the build gives a named member, the site that gave it, and the build code that
 // recorded it. A role can land before its declaration's file is walked, so a role is kept on a superset test (the
 // declaration's span holds the name, or covers the line) and judged exactly against the walked declarations at the end.
+
 import { basename } from "node:path";
 import { getCallSites } from "node:util";
 import { skipTrivia } from "@typescript/native/ast";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { NativeWorld } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
+import { declKeyParts } from "./decl-key.ts";
 import type { WhyTarget } from "./options.ts";
-import type { DeclKey } from "./resolve.ts";
-import { declKeyParts } from "./resolve.ts";
 import type { CarryStep, Role } from "./roles.ts";
 import { READS } from "./roles.ts";
 import type { DeclInfo } from "./sites.ts";

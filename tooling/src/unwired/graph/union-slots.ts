@@ -152,9 +152,9 @@ import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, 
 import { all, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag, resolvedSymbol } from "../native.ts";
+import { constituents, hasFlag, nodeKey, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
+import { unparenType, unwrapExpression } from "./resolve.ts";
 import type { LiteralRole } from "./roles.ts";
-import { sameNode } from "./roles.ts";
 import { productReader } from "./state.ts";
 
 /** What a slot's spellings reach: the tuples, as `file:NAME` keys, and the string literal types written on the way,
@@ -236,9 +236,6 @@ function nodeAt(world: NativeWorld, site: Site): Node | undefined {
   const quoted = found !== undefined && (isStringLiteral(found) || isNoSubstitutionTemplateLiteral(found)) && start === site.position - 1;
   return start === site.position || quoted ? found : undefined;
 }
-
-/** The key a walk records a node under: remote nodes compare by span and kind, never by identity. */
-export const nodeKey = (node: Node): string => `${node.getSourceFile().fileName}:${String(node.pos)}:${String(node.end)}:${String(node.kind)}`;
 
 // A declaration with a signature: what a `return` reads its slot from, and what a type guard binds its parameter in.
 type Signed =
@@ -339,7 +336,7 @@ interface Template {
 }
 
 function* propertyOn(world: NativeWorld, types: readonly Type[], name: string): APIRequestGenerator<FoundProperty> {
-  const properties = yield* all(...types.map((type) => world.checker.getPropertyOfType.gen(type, name)));
+  const properties = yield* all(...types.map((type) => propertyNamed(world.checker, type, name)));
   const owners = types.filter((_, at) => properties[at] !== undefined);
   const mapped = yield* all(...types.map((type, at) => mappedTemplate(world, type, properties[at], name)));
   const sites = yield* all(...properties.map((property, at) => symbolSites(world, mapped[at] === undefined ? property : undefined)));
@@ -652,7 +649,7 @@ function* settledTypes(checker: Checker, types: readonly Type[]): APIRequestGene
 function* propertyTypes(checker: Checker, types: readonly Type[], name: string): APIRequestGenerator<readonly Type[]> {
   const next: Type[] = [];
   for (const type of yield* settledTypes(checker, types)) {
-    const property = yield* checker.getPropertyOfType.gen(type, name);
+    const property = yield* propertyNamed(checker, type, name);
     if (property === undefined) {
       const indexes = yield* checker.getIndexInfosOfType.gen(type);
       next.push(...indexes.filter((info) => hasFlag(info.keyType.flags, TypeFlags.String)).map((info) => info.valueType));
@@ -688,8 +685,18 @@ const SPELLING_LIMIT = 2000;
 // `as const`'s type.
 const isConstType = (type: TypeNode): boolean => isTypeReferenceNode(type) && isIdentifier(type.typeName) && type.typeName.text === CONST_ASSERTION;
 
-/** `x as const`. */
-export const isConstAssertion = (node: Node): node is AsExpression => isAsExpression(node) && isConstType(node.type);
+// `x as const`.
+const isConstAssertion = (node: Node): node is AsExpression => isAsExpression(node) && isConstType(node.type);
+
+/** The operand of the `as const` an expression is, through parentheses and `satisfies`, which keep its literal types;
+ *  null for any other expression. */
+export function constOperand(node: Expression): Expression | null {
+  let at = node;
+  while (isParenthesizedExpression(at) || isSatisfiesExpression(at)) {
+    at = at.expression;
+  }
+  return isConstAssertion(at) ? at.expression : null;
+}
 
 const PASSING_OPERATORS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken, SyntaxKind.AmpersandAmpersandToken]);
 
@@ -900,7 +907,7 @@ function* ownBinding(world: NativeWorld, own: OwnParameter, declaration: TypePar
     return bindingOf([unbound(explicit)]);
   }
   const argument = yield* inferringArgument(world, own);
-  const literal = argument === undefined ? undefined : unwrappedExpression(argument);
+  const literal = argument === undefined ? undefined : unwrapExpression(argument);
   const inferred = argument === undefined ? null : yield* argumentSpellings(world, argument);
   const index = literal !== undefined && isStringLiteral(literal) ? [literal.text] : yield* declaredKeys(world, inferred);
   if (inferred !== null) {
@@ -947,18 +954,10 @@ function* inferringArgument(world: NativeWorld, { call, signature, parameter }: 
   return undefined;
 }
 
-function unwrappedExpression(node: Expression): Expression {
-  let at = node;
-  while (isParenthesizedExpression(at) || isNonNullExpression(at)) {
-    at = at.expression;
-  }
-  return at;
-}
-
 // What the declaration of an argument's value spells: a name's or a member's annotation, an assertion's type, or the
 // return type a called function declares; null for a literal or a value no declaration annotates.
 function* argumentSpellings(world: NativeWorld, argument: Expression): APIRequestGenerator<Declared> {
-  const value = unwrappedExpression(argument);
+  const value = unwrapExpression(argument);
   if (isCallExpression(value)) {
     return yield* calleeReturnSpellings(world, value);
   }
@@ -1159,8 +1158,7 @@ function* destructuredCallee(world: NativeWorld, call: CallExpression | NewExpre
   const declaration = (yield* declaredSites(world, call.expression)).map((site) => declarationAt(world, site)).find((node) => node !== null);
   const element = declaration !== undefined && isBindingElement(declaration) ? declaration : undefined;
   const pattern = element?.parent.parent;
-  const made =
-    pattern !== undefined && isVariableDeclaration(pattern) && pattern.initializer !== undefined ? unwrappedExpression(pattern.initializer) : undefined;
+  const made = pattern !== undefined && isVariableDeclaration(pattern) && pattern.initializer !== undefined ? unwrapExpression(pattern.initializer) : undefined;
   if (element === undefined || made === undefined || !isCallExpression(made)) {
     return NOT_DESTRUCTURED;
   }
@@ -1215,12 +1213,12 @@ function* receiverBindings(world: NativeWorld, expression: Expression): APIReque
 // A receiver that is an unannotated constant made by a call (`const shown = useRef<Presence>(...)`): the made call's
 // return type is the receiver's own generic, and its type arguments are spelled by the call's type parameters.
 function* madeReceiverBindings(world: NativeWorld, expression: Expression, receiver: TypeReference): APIRequestGenerator<TypeBindings> {
-  const value = unwrappedExpression(expression);
+  const value = unwrapExpression(expression);
   const declaration = isIdentifier(value)
     ? (yield* declaredSites(world, value)).map((site) => declarationAt(world, site)).find((found) => found !== null)
     : undefined;
   const made = declaration !== undefined && isVariableDeclaration(declaration) && declaration.type === undefined ? declaration.initializer : undefined;
-  const call = made === undefined ? undefined : unwrappedExpression(made);
+  const call = made === undefined ? undefined : unwrapExpression(made);
   const signature = call !== undefined && isCallExpression(call) ? yield* (yield* world.checker.getResolvedSignature.gen(call)).getTarget.gen() : undefined;
   const returned = signature === undefined ? undefined : yield* signature.getReturnType.gen();
   if (call === undefined || !isCallExpression(call) || signature === undefined || returned === undefined || !returned.isTypeReference()) {
@@ -1554,7 +1552,7 @@ function* operandSpellings(world: NativeWorld, operand: Node, hops = 0): APIRequ
 // parameters bound to what its annotation or the call that made it spells.
 function* libraryMemberSpellings(world: NativeWorld, access: PropertyAccessExpression): APIRequestGenerator<Declared> {
   const receiver = yield* world.checker.getTypeAtLocation.gen(access.expression);
-  const property = receiver.isTypeReference() ? yield* world.checker.getPropertyOfType.gen(yield* receiver.getTarget.gen(), access.name.text) : undefined;
+  const property = receiver.isTypeReference() ? yield* propertyNamed(world.checker, yield* receiver.getTarget.gen(), access.name.text) : undefined;
   if (property === undefined) {
     return null;
   }
@@ -1709,14 +1707,11 @@ function expansion(site: Site, declaration: Node | null): Expansion {
 // The spread elements' operands of an `as const` array literal, through parentheses and `satisfies`; null for any other
 // value.
 function tupleSpreads(node: Expression | undefined): readonly Expression[] | null {
-  let at = node;
-  while (at !== undefined && (isParenthesizedExpression(at) || isSatisfiesExpression(at))) {
-    at = at.expression;
-  }
-  if (at === undefined || !isConstAssertion(at) || !isArrayLiteralExpression(at.expression)) {
+  const operand = node === undefined ? null : constOperand(node);
+  if (operand === null || !isArrayLiteralExpression(operand)) {
     return null;
   }
-  return at.expression.elements.flatMap((element) => (isSpreadElement(element) ? [element.expression] : []));
+  return operand.elements.flatMap((element) => (isSpreadElement(element) ? [element.expression] : []));
 }
 
 // What a type declaration adds: an alias its type, a type parameter its constraint, an interface what it extends and
@@ -2614,17 +2609,9 @@ function* aliasedTypes(world: NativeWorld, name: Identifier): APIRequestGenerato
   return aliases;
 }
 
-function unparenthesized(node: TypeNode): TypeNode {
-  let at = node;
-  while (isParenthesizedTypeNode(at)) {
-    at = at.type;
-  }
-  return at;
-}
-
 // One key-position node: the tuples `(typeof T)[number]` names, added to `tuples`, or the nodes it reads through.
 function* keyStep(world: NativeWorld, node: TypeNode, tuples: Set<string>): APIRequestGenerator<readonly TypeNode[]> {
-  const queried = isIndexedAccessTypeNode(node) ? unparenthesized(node.objectType) : undefined;
+  const queried = isIndexedAccessTypeNode(node) ? unparenType(node.objectType) : undefined;
   if (queried !== undefined && isTypeQueryNode(queried) && isIdentifier(queried.exprName)) {
     for (const tuple of yield* queriedTuples(world, queried.exprName)) {
       tuples.add(tuple);

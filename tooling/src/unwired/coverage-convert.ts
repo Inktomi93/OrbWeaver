@@ -57,10 +57,17 @@ export async function istanbulOf(url: string, code: string, segments: HitSegment
   return istanbulMapSchema.parse(JSON.parse(JSON.stringify(map)));
 }
 
-/** The browser inputs of one suite: every worker's hits summed per script, then mapped to sources by the inline map. */
-export async function convertBrowserRun(
-  runDir: string,
-): Promise<{ readonly map: IstanbulMap; readonly specs: readonly string[]; readonly unmapped: readonly string[]; readonly lost: readonly string[] }> {
+/**
+ * The browser inputs of one suite: every worker's hits summed per script, then mapped to sources by the inline map.
+ *
+ * @remarks One map per chunk: two chunks can bundle the same source, and each one's hits count.
+ */
+export async function convertBrowserRun(runDir: string): Promise<{
+  readonly maps: readonly IstanbulMap[];
+  readonly specs: readonly string[];
+  readonly unmapped: readonly string[];
+  readonly lost: readonly string[];
+}> {
   const hits = new Map<string, { readonly source: string; segments: HitSegments }>();
   const specs = new Set<string>();
   const lost: string[] = [];
@@ -75,7 +82,7 @@ export async function convertBrowserRun(
       hits.set(script.url, { source: script.source, segments: held === undefined ? script.segments : addHits(held.segments, script.segments) });
     }
   }
-  const map: IstanbulMap = {};
+  const maps: IstanbulMap[] = [];
   const unmapped: string[] = [];
   for (const [url, { source, segments }] of hits) {
     const path = join(runDir, COVERAGE_LAYOUT.sources, source);
@@ -84,20 +91,21 @@ export async function convertBrowserRun(
     // A chunk with no inline map was not built under the command, so no position in it names a source file.
     if (inline !== undefined) {
       const sourceMap = sourceMapSchema.parse(JSON.parse(Buffer.from(inline, "base64").toString("utf8")));
-      Object.assign(map, await istanbulOf(pathToFileURL(path).href, code, segments, sourceMap));
+      maps.push(await istanbulOf(pathToFileURL(path).href, code, segments, sourceMap));
     } else {
       unmapped.push(url);
     }
   }
-  return { map, specs: [...specs].sort(), unmapped: unmapped.sort(), lost };
+  return { maps, specs: [...specs].sort(), unmapped: unmapped.sort(), lost };
 }
 
 /**
- * The Node process inputs of one suite: harness processes dropped, each product script's hits summed over processes.
+ * The Node process inputs of one suite, one map per product script: harness processes dropped, each script's hits
+ * summed over processes.
  *
  * @remarks Node strips types by replacing them with blanks, so the stripped text keeps every offset V8 reported.
  */
-export async function convertNodeRun(root: string, runDir: string): Promise<IstanbulMap> {
+export async function convertNodeRun(root: string, runDir: string): Promise<readonly IstanbulMap[]> {
   const hits = new Map<string, HitSegments>();
   for (const raw of readJsonFiles(join(runDir, COVERAGE_LAYOUT.node))) {
     const scripts = nodeDumpSchema.parse(raw).result.filter((script) => script.url.startsWith("file:"));
@@ -115,13 +123,13 @@ export async function convertNodeRun(root: string, runDir: string): Promise<Ista
       hits.set(script.url, held === undefined ? segments : addHits(held, segments));
     }
   }
-  const map: IstanbulMap = {};
+  const maps: IstanbulMap[] = [];
   for (const [url, segments] of hits) {
     const path = fileURLToPath(url);
     if (!path.includes("/node_modules/")) {
       const source = readFileSync(path, "utf8");
-      Object.assign(map, await istanbulOf(url, path.endsWith(".ts") ? stripTypeScriptTypes(source, { mode: "strip" }) : source, segments));
+      maps.push(await istanbulOf(url, path.endsWith(".ts") ? stripTypeScriptTypes(source, { mode: "strip" }) : source, segments));
     }
   }
-  return map;
+  return maps;
 }

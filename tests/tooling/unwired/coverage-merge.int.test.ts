@@ -7,11 +7,13 @@ import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
+import { runFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { transformWithOxc } from "vite";
 import { z } from "zod";
 import type { CoverageRange } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
+import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
+import { runCoverage } from "../../../tooling/src/unwired/coverage.ts";
 import { convertBrowserRun, convertNodeRun, istanbulOf } from "../../../tooling/src/unwired/coverage-convert.ts";
 import { isProductionSource, istanbulMapSchema, mergeCoverage } from "../../../tooling/src/unwired/coverage-merge.ts";
 
@@ -102,7 +104,10 @@ test("a process that loaded harness code contributes no hits, a product process 
     JSON.stringify({ result: [script("tooling/src/stack/cli.ts", [{ startOffset: 0, endOffset: 10, count: 1 }]), script(SOURCE, everything)] }),
   );
   writeFileSync(join(dumps, "coverage-2.json"), JSON.stringify({ result: [script(SOURCE, run({ positive: true, spare: false }))] }));
-  const merged = mergeCoverage(root, [{ suite: "e2e", map: await convertNodeRun(root, runDir) }]);
+  const merged = mergeCoverage(
+    root,
+    (await convertNodeRun(root, runDir)).map((map) => ({ suite: "e2e" as const, map })),
+  );
   expect(merged.unexecuted.flatMap((file) => file.functions)).toEqual([{ name: "spare", line: 7 }]);
 });
 
@@ -120,7 +125,10 @@ test("real Node dumps keep the product process and drop the harness process", { 
       env: inheritedProcessEnv(Object.fromEntries([["NODE_V8_COVERAGE", join(runDir, COVERAGE_LAYOUT.node)]])),
     });
   }
-  const merged = mergeCoverage(root, [{ suite: "e2e", map: await convertNodeRun(root, runDir) }]);
+  const merged = mergeCoverage(
+    root,
+    (await convertNodeRun(root, runDir)).map((map) => ({ suite: "e2e" as const, map })),
+  );
   expect(merged.unexecuted).toEqual([{ file: SOURCE, functions: [{ name: "spare", line: 7 }], branches: [{ type: "if", line: 2, arm: 1 }] }]);
   // The product entry is listed in scope and fully ran; the harness entry is outside scope either way.
   expect(merged.totals.files).toBe(2);
@@ -156,10 +164,7 @@ test("a browser chunk's hits land on the Node suite's entries through its inline
   const browser = await convertBrowserRun(runDir);
   expect(browser.specs).toEqual(["tests/demo/pick.ct.tsx"]);
   const node = await converted(root, run({ positive: true, spare: false }));
-  const merged = mergeCoverage(root, [
-    { suite: "node", map: node },
-    { suite: "ct", map: browser.map },
-  ]);
+  const merged = mergeCoverage(root, [{ suite: "node", map: node }, ...browser.maps.map((chunk) => ({ suite: "ct" as const, map: chunk }))]);
   expect(merged.unexecuted.flatMap((file) => file.functions)).toEqual([]);
   expect(merged.projections.ct?.unmatchedFunctions).toBe(0);
 });
@@ -468,4 +473,76 @@ test("a branch whose start moved lands by where it ends, and only with the same 
     expect(armsOf(spans(path, [["cond-expr", [2, 20], [4, 40], [1, 0]]]))).toEqual({ unexecuted: [0, 1], unmatchedArms: 1 });
     expect(armsOf(spans(path, [["cond-expr", [2, 20], [3, 40], [1, 0, 0]]]))).toEqual({ unexecuted: [0, 1], unmatchedArms: 1 });
   });
+});
+
+// The report fields the suite-input case reads.
+const coverageReportSchema = z.object({
+  totals: z.object({ functions: z.number() }),
+  files: z.array(z.object({ functions: z.array(z.object({ name: z.string(), line: z.number() })) })),
+});
+
+// One suite's coverage is one istanbul map per converted script: two browser chunks and a server dump that each hold
+// the same source are three views of it, so each one's hits count, and none replaces another's.
+test("a file two browser chunks and the server of one suite hold counts what each of them ran", { timeout: 60_000 }, async ({ plantedTree }) => {
+  const prepared = "prepared";
+  const root = await plantedTree({
+    [SOURCE]: TEXT,
+    "package.json": JSON.stringify({ name: "planted", private: true, scripts: { "test:ct": "node fake-ct.mjs" } }),
+    // The stand-in CT suite leaves the coverage this case prepared where the command reads a suite's run.
+    "fake-ct.mjs": `import { cpSync } from "node:fs";\ncpSync(${JSON.stringify(prepared)}, process.env[${JSON.stringify(COVERAGE_DIR_ENV)}], { recursive: true });\n`,
+  });
+  expect(runFixtureGit(root, ["init", "--quiet"]).status).toBe(0);
+  expect(runFixtureGit(root, ["add", "--all"]).status).toBe(0);
+  const path = join(root, SOURCE);
+  const built = await transformWithOxc(TEXT, path, { sourcemap: true });
+  const code = `${built.code}\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify({ ...built.map, sources: [path] })).toString("base64")}\n`;
+  const spareAt = code.indexOf("function spare");
+  const pickAt = code.indexOf("function pick");
+  const pick = { startOffset: pickAt, endOffset: code.lastIndexOf("}", spareAt) + 1 };
+  const spare = { startOffset: spareAt, endOffset: code.indexOf("}", spareAt) + 1 };
+  // Each chunk ran one of the two functions; the whole script range counts once, so the other reads as not run.
+  const chunk = (url: string, ran: "pick" | "spare"): object => ({
+    url,
+    source: sourceFileName(url),
+    segments: flattenHits([
+      {
+        functionName: "",
+        isBlockCoverage: true,
+        ranges: [
+          { startOffset: 0, endOffset: code.length, count: 1 },
+          { ...pick, count: ran === "pick" ? 1 : 0 },
+          { ...spare, count: ran === "spare" ? 1 : 0 },
+        ],
+      },
+    ]),
+  });
+  const urls = ["http://127.0.0.1:5173/assets/pick-a.js", "http://127.0.0.1:5173/assets/pick-b.js"] as const;
+  const dir = join(root, prepared);
+  mkdirSync(join(dir, COVERAGE_LAYOUT.browser), { recursive: true });
+  mkdirSync(join(dir, COVERAGE_LAYOUT.sources), { recursive: true });
+  mkdirSync(join(dir, COVERAGE_LAYOUT.node), { recursive: true });
+  for (const url of urls) {
+    writeFileSync(join(dir, COVERAGE_LAYOUT.sources, sourceFileName(url)), code);
+  }
+  writeFileSync(
+    join(dir, COVERAGE_LAYOUT.browser, "1-0.json"),
+    JSON.stringify({ specs: ["tests/demo/pick.ct.tsx"], lost: [], scripts: [chunk(urls[0], "spare"), chunk(urls[1], "pick")] }),
+  );
+  // The server loaded the file and ran neither function.
+  const loadedOnly: readonly CoverageRange[] = [
+    { startOffset: 0, endOffset: TEXT.length, count: 1 },
+    { startOffset: TEXT.indexOf("function pick"), endOffset: TEXT.indexOf("}\nexport function spare") + 1, count: 0 },
+    { startOffset: TEXT.indexOf("function spare"), endOffset: TEXT.length - 1, count: 0 },
+  ];
+  writeFileSync(
+    join(dir, COVERAGE_LAYOUT.node, "coverage-1.json"),
+    JSON.stringify({
+      result: [{ scriptId: "1", url: pathToFileURL(path).href, functions: [{ functionName: "", isBlockCoverage: true, ranges: loadedOnly }] }],
+    }),
+  );
+  expect(await runCoverage([`--root=${root}`, "--suites=ct", "--out=report.json"], () => undefined)).toBe(0);
+  const report = coverageReportSchema.parse(JSON.parse(readFileSync(join(root, "report.json"), "utf8")));
+  // Control: both functions are in the universe, so an empty unexecuted list is the hits landing, not a missing file.
+  expect(report.totals.functions).toBe(2);
+  expect(report.files.flatMap((file) => file.functions)).toEqual([]);
 });

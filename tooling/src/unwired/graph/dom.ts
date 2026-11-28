@@ -79,7 +79,7 @@ import { all } from "@typescript/native/sync";
 import { kebab, SEALED_NAME } from "../../eslint/index.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { NativeWorld } from "../native.ts";
-import { platformMember, resolvedSymbol } from "../native.ts";
+import { platformMember, resolvedSymbol, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { OWNER_CSS_SURFACE, STRING } from "./css.ts";
 import type { Text, Texts } from "./held.ts";
@@ -87,7 +87,6 @@ import { HeldTexts } from "./held.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "./library-names.ts";
 import { holds, meets, nameCount, selects } from "./patterns.ts";
-import { sameNode } from "./roles.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
 import { productReader, testSource } from "./state.ts";
 

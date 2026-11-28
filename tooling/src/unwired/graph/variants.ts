@@ -7,13 +7,14 @@
 //   the axis dynamic, and a dynamic axis is never reported.
 // - tailwind-variants selects `values[key || "false"]` (dist getVariantValue): an axis a call omits, with no default,
 //   takes its `false` arm, so that arm is live wherever the table is applied.
+
 import type { CallExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
 import { isIdentifier, isObjectLiteralExpression, isPropertyAssignment, isSpreadAssignment, isVariableDeclaration, SyntaxKind } from "@typescript/native/ast";
 import type { Signature } from "@typescript/native/sync";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
+import type { DeclKey } from "./decl-key.ts";
 import { VARIANTS_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
-import type { DeclKey } from "./resolve.ts";
 import { keyText } from "./resolve.ts";
 import { keyLiterals, UNNAMED } from "./sites.ts";
 import type { BuildSession, GraphState } from "./state.ts";

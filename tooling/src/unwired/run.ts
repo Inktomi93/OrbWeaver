@@ -1,7 +1,8 @@
 // The `pnpm unwired` verbs. `graph`, `graph-verify`, `graph-css`, `graph-dom` and `codes` run the reference graph over
 // the one merged program (./graph/scan.ts) and write its buckets, a member bucket's find-references verdicts, the custom
 // properties nothing reads, the class and data-* hooks with no partner, or the error codes nothing throws or handles;
-// `graph-dom` reads source, so it refuses `--from`. `graph-worlds-check` proves the merged program against each world's
+// `graph-dom` reads source, so it refuses `--from`, and reads the merged program alone, so it refuses every flag that
+// shapes or dumps a build. `graph-worlds-check` proves the merged program against each world's
 // own (./graph/worlds-check.ts) and exits 1 while a merged-program error is unexplained. `ports` writes the
 // restated-port targets the derive codemod reads; the member scan (`scan`, also the bare verb) and the dead-inside-live
 // verbs `fields`, `unions`, `params`, `shapes`, `procedures` and `columns` query the graph, and each writes one report
@@ -115,7 +116,7 @@ const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "wh
 // What a session that builds its graph takes; one that may read a dump takes `--from` too.
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|graph-dom|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -284,6 +285,16 @@ function writeStaleDeliberate(root: string): number {
   return stale.length;
 }
 
+// Each judged entry whose row is gone or whose item closed, one line each.
+function writeStaleJudged(stale: readonly StaleJudged[]): void {
+  for (const { stale: kind, key, item } of stale) {
+    process.stdout.write(`stale-judged\t${kind}\t${key}\t${String(item)}\n`);
+  }
+}
+
+// A scan fails while its judged list holds a stale entry.
+const judgedExit = (stale: readonly StaleJudged[]): number => (stale.length > 0 ? EXIT.violations : EXIT.clean);
+
 const deliberateRunSchema = z.object({ deliberateRun: z.object({ root: z.string(), head: z.string(), applied: z.array(z.string()) }).optional() });
 
 // A consumer report's run block, or null when the report is missing, unreadable or carries none.
@@ -299,19 +310,25 @@ function consumerReport(root: string, path: string): ConsumerReport {
 function runDeliberateStale(args: Args): number {
   const structural = writeStaleDeliberate(args.root);
   const reports = (args.reports ?? DELIBERATE_CONSUMERS).map((path) => consumerReport(args.root, path));
-  const { stale, unjudged } = excusedNothing(DELIBERATE, reports, { root: args.root, head: headOf(args.root) });
+  const { stale, unjudged, skipped } = excusedNothing(DELIBERATE, reports, { root: args.root, head: headOf(args.root) });
   for (const { stale: kind, entry } of stale) {
     process.stdout.write(`stale-deliberate\t${kind}\t${entry}\n`);
   }
-  for (const path of unjudged) {
-    process.stdout.write(`unjudged\t${path}\n`);
+  for (const entry of unjudged) {
+    process.stdout.write(`unjudged\t${entry}\n`);
   }
+  for (const { why, path } of skipped) {
+    process.stdout.write(`skipped\t${why}\t${path}\n`);
+  }
+  const judged = reports.length - skipped.length;
   log(
-    unjudged.length > 0
-      ? `stale-deliberate=${String(structural)} excuses-nothing unjudged: ${String(unjudged.length)} of ${String(reports.length)} consumer reports are missing, carry no run block, or came from another root or from a commit more than prose away from HEAD`
-      : `stale-deliberate=${String(structural + stale.length)} over ${String(reports.length)} consumer reports`,
+    `stale-deliberate=${String(structural + stale.length)} unjudged=${String(unjudged.length)} over ${String(judged)} of ${String(reports.length)} consumer reports; skipped=${String(skipped.length)}`,
   );
-  return EXIT.clean;
+  // A stale row is certain; an unjudged entry may be applied by a skipped scan, so that run is no verdict.
+  if (structural + stale.length > 0) {
+    return EXIT.violations;
+  }
+  return unjudged.length > 0 ? EXIT.toolError : EXIT.clean;
 }
 
 async function runRemovedKeys(args: Args): Promise<number> {
@@ -445,6 +462,9 @@ const SOURCE_VERBS: Readonly<Partial<Record<GraphVerb, string>>> = {
   "graph-dom": "reads the program's source, which a dump does not carry",
   "graph-census": "reads the role sites of its own build, which a dump may not hold",
 };
+// A verb that reads the merged program alone builds no graph: it takes these flags and refuses the rest.
+const WORLD_VERBS: ReadonlySet<GraphVerb> = new Set<GraphVerb>(["graph-dom"]);
+const WORLD_FLAGS: ReadonlySet<string> = new Set(["root", "out", "profile", "from"]);
 // The flags a run may repeat; every other flag takes one value.
 const REPEATED_FLAGS: ReadonlySet<string> = new Set(["why", "trace", "ablate"]);
 const PROFILE_FLAG = "profile";
@@ -528,6 +548,10 @@ function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir:
 
 function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
   const { flags, names } = graphFlags(verb, argv);
+  const unbuilt = WORLD_VERBS.has(verb) ? [...flags.keys()].filter((name) => !WORLD_FLAGS.has(name)) : [];
+  if (unbuilt.length > 0) {
+    throw new UsageError(`${verb} reads the merged program and builds no graph; drop --${unbuilt.join(", --")}\n${USAGE}`);
+  }
   const source = SOURCE_VERBS[verb];
   if (source !== undefined && flags.has("from")) {
     throw new UsageError(`${verb} ${source}; drop --from\n${USAGE}`);
@@ -728,9 +752,10 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
   for (const row of members.judged) {
     process.stdout.write(`judged\t${row.bucket}\t${row.key}\t${String(row.item)}\n`);
   }
-  for (const entry of members.staleJudged) {
-    process.stdout.write(`stale-judged\t${entry.stale}\t${entry.key}\t${String(entry.item)}\n`);
-  }
+  // A `--files` build reports only the rows under its prefix, so an entry outside it is not judged at all.
+  const { files } = args.options;
+  const staleJudged = members.staleJudged.filter(({ key }) => files === null || key.startsWith(files));
+  writeStaleJudged(staleJudged);
   for (const row of members.acknowledged) {
     process.stdout.write(`acknowledged\t${row.bucket}\t${row.key}\n`);
   }
@@ -746,12 +771,12 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
   logSession(graph.session);
   log(literalLine(members.literalStage));
   const staleDeliberateRows = writeStaleDeliberate(args.root);
-  const ruled = `deliberate=${String(members.deliberate.length)} judged=${String(members.judged.length)} stale-judged=${String(members.staleJudged.length)} stale-deliberate=${String(staleDeliberateRows)}`;
+  const ruled = `deliberate=${String(members.deliberate.length)} judged=${String(members.judged.length)} stale-judged=${String(staleJudged.length)} stale-deliberate=${String(staleDeliberateRows)}`;
   const apart = `acknowledged=${String(members.acknowledged.length)} observed=${String(members.observed.length)} received=${String(members.received.length)}`;
   log(
     `files=${String(graph.files)} ${BUCKETS.map((bucket) => `${bucket}=${String(shown(bucket).length)}`).join(" ")} ${ruled} ${apart} lost-reads=${String(graph.lostReads.length)} row-refused=${String(graph.rowRefusals.length)} written to ${path}`,
   );
-  return EXIT.clean;
+  return judgedExit(staleJudged);
 }
 
 async function runGraphCodes(args: GraphArgs): Promise<number> {
@@ -760,14 +785,12 @@ async function runGraphCodes(args: GraphArgs): Promise<number> {
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
-  for (const entry of report.staleJudged) {
-    process.stdout.write(`stale-judged\t${entry.stale}\t${entry.key}\t${String(entry.item)}\n`);
-  }
+  writeStaleJudged(report.staleJudged);
   const stale = writeStaleDeliberate(args.root);
   logSession(report.session);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)} written to ${path}`);
   logLimits(report.limits);
-  return EXIT.clean;
+  return judgedExit(report.staleJudged);
 }
 
 // A world's differences, one row each; the libraries only the merged program loads are one row per package, and the
@@ -1041,13 +1064,11 @@ async function runScan(args: Args, verb: ScanVerb): Promise<number> {
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
-  for (const entry of report.staleJudged) {
-    process.stdout.write(`stale-judged\t${entry.stale}\t${entry.key}\t${String(entry.item)}\n`);
-  }
+  writeStaleJudged(report.staleJudged);
   const stale = writeStaleDeliberate(args.root);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)}${counts} written to ${path}`);
   if (report.limits !== undefined) {
     logLimits(report.limits);
   }
-  return EXIT.clean;
+  return judgedExit(report.staleJudged);
 }

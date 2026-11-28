@@ -1,7 +1,10 @@
 // One graph session: the roots, the merged program and the build (or a dump's graph), then the analysis, the
-// find-references check of a member bucket, the delete trial of named buckets, the custom-property pass, the DOM-hook
-// pass, the unions scan, the codes scan, the removed-keys check, the shapes scan, the fields report, the member scan, the columns scan or the reference census over it. Every result carries what
+// find-references check of a member bucket, the delete trial of named buckets, the custom-property pass, the codes
+// scan, the fields report, the member scan, the columns scan or the reference census over it. Every result carries what
 // the session ran under, so a narrowed, ablated or dumped run is never read as a fresh build of the whole tree.
+//
+// The DOM-hook pass, the unions scan, the removed-keys check and the shapes scan read the merged program alone, so
+// their session loads no roots and builds no graph; only the profile option applies to them.
 //
 // A session watches every compiler process its worlds start (../native.ts COMPILER_CHANNEL). When the run fails and a
 // compiler had ended on its own, never closed by its world, the session logs its exit code or signal, when the run
@@ -49,7 +52,7 @@ import { PARAMS_HOMES, paramsPass } from "./params.ts";
 import { readPprof } from "./pprof.ts";
 import type { ProceduresOptions, ProceduresReport } from "./procedures.ts";
 import { PROCEDURE_HOMES, proceduresOf } from "./procedures.ts";
-import type { CompilerProfile, GraphProfileReport, NodeHeapProfile, ProfilePhase } from "./profile.ts";
+import type { BuildMeasures, CompilerProfile, GraphProfileReport, NodeHeapProfile, ProfilePhase } from "./profile.ts";
 import { GraphProfile, summarizeNodeHeap } from "./profile.ts";
 import type { Query, QueryAnswer } from "./query.ts";
 import { GraphQueries } from "./query.ts";
@@ -117,6 +120,12 @@ interface SessionWork {
   readonly world: () => NativeWorld;
   readonly time: <R>(phase: ProfilePhase, work: () => R) => R;
 }
+
+// What the work of a verb that reads only the merged program is handed: no graph is built for it.
+type WorldWork = Pick<SessionWork, "world" | "time">;
+
+// What a session without a build measured: no graph counted anything.
+const NO_MEASURES: BuildMeasures = { counts: new Map(), peaks: new Map(), dynamicAxes: [] };
 
 // Where a session's graph came from: a build (with its why roles and the dump it wrote) or a dump.
 interface GraphSource {
@@ -199,8 +208,17 @@ class Session implements Disposable {
   }
 
   async run<T>(use: (work: SessionWork) => T | Promise<T>): Promise<WithSession<T>> {
+    return await this.#guarded(() => this.#run(use));
+  }
+
+  /** The verb's work over the merged program alone: no roots are loaded and no graph is built. */
+  async runOnWorld<T>(use: (work: WorldWork) => T | Promise<T>): Promise<WithSession<T>> {
+    return await this.#guarded(() => this.#runOnWorld(use));
+  }
+
+  async #guarded<T>(run: () => Promise<T>): Promise<T> {
     try {
-      return await this.#run(use);
+      return await run();
     } catch (error) {
       const failedAt = new Date();
       await this.#compilerWatch.noteEnds(failedAt, this.#failedIn ?? this.#profile?.failedIn ?? this.#step(), this.#log);
@@ -269,7 +287,6 @@ class Session implements Disposable {
       peaks: graph.facts.peaks,
       dynamicAxes: graph.variants.filter(({ dynamic }) => dynamic).map(({ name, file, causes }) => ({ axis: name, file, causes })),
     };
-    const world = this.#world;
     const report: GraphSessionReport = {
       ablated: [...options.ablate],
       files: options.files,
@@ -280,13 +297,30 @@ class Session implements Disposable {
         ...carriedEntries(options.why, graph.facts.decls, steps, { sites: graph.facts.roleSites, product: productReader, world: this.#world }),
       ],
       lost: options.explainLost ? explainLost(graph.facts) : null,
-      profile:
-        this.#profile?.report(measures, world === null ? null : { stats: world.stats, timing: world.timing() }, {
-          compilers: this.#compilers,
-          nodeHeap: this.#nodeHeap,
-        }) ?? null,
+      profile: this.#profileReport(measures),
     };
     return { ...value, session: report };
+  }
+
+  // The heap profiles cover the work itself here, since no build runs before it.
+  async #runOnWorld<T>(use: (work: WorldWork) => T | Promise<T>): Promise<WithSession<T>> {
+    const heap = await this.#startHeap();
+    const world = this.world();
+    const value = await this.#working(() => use({ world: () => world, time: (phase, work) => this.time(phase, work) }));
+    await this.#saveHeap(heap, world);
+    this.#stopCpu();
+    const report: GraphSessionReport = { ablated: [], files: null, from: null, dumped: null, why: [], lost: null, profile: this.#profileReport(NO_MEASURES) };
+    return { ...value, session: report };
+  }
+
+  #profileReport(measures: BuildMeasures): GraphProfileReport | null {
+    const world = this.#world;
+    return (
+      this.#profile?.report(measures, world === null ? null : { stats: world.stats, timing: world.timing() }, {
+        compilers: this.#compilers,
+        nodeHeap: this.#nodeHeap,
+      }) ?? null
+    );
   }
 
   #read(path: string): GraphSource {
@@ -297,25 +331,37 @@ class Session implements Disposable {
 
   async #build(): Promise<GraphSource> {
     const options = this.#options;
+    const heap = await this.#startHeap();
+    const roots = this.#profile === null ? await loadRoots(this.#root) : await this.#profile.timeAsync("open", () => loadRoots(this.#root));
+    const world = this.world();
+    const { graph, why } = this.#within(BUILD_STEP, () =>
+      buildGraph(this.#root, world, roots, { options, log: this.#log, profile: this.#profile, ...this.#sites }),
+    );
+    await this.#saveHeap(heap, world);
+    const dumped = options.dump === null ? null : writeDump(options.dump, this.#root, graph, new Date());
+    return { graph, why, dumped, from: null };
+  }
+
+  // Starts Node's heap sampling when the run profiles the heap, and names the folder its profiles go to.
+  async #startHeap(): Promise<string | null> {
+    const options = this.#options;
     const heap = options.profile !== null && profiling(options, "heap") ? options.profile.dir : null;
     if (heap !== null) {
       this.#inspector = new InspectorSession();
       this.#inspector.connect();
       await this.#inspector.post("HeapProfiler.startSampling", { samplingInterval: NODE_HEAP_INTERVAL });
     }
-    const roots = this.#profile === null ? await loadRoots(this.#root) : await this.#profile.timeAsync("open", () => loadRoots(this.#root));
-    const world = this.world();
-    const { graph, why } = this.#within(BUILD_STEP, () =>
-      buildGraph(this.#root, world, roots, { options, log: this.#log, profile: this.#profile, ...this.#sites }),
-    );
-    if (heap !== null) {
-      mkdirSync(heap, { recursive: true });
-      const path = String(world.debug.saveHeapProfile(heap));
-      this.#compilers.push({ kind: "heap", path, summary: readPprof(path, HEAP_SAMPLES) });
-      this.#nodeHeap = await this.#saveNodeHeap(heap);
+    return heap;
+  }
+
+  async #saveHeap(heap: string | null, world: NativeWorld): Promise<void> {
+    if (heap === null) {
+      return;
     }
-    const dumped = options.dump === null ? null : writeDump(options.dump, this.#root, graph, new Date());
-    return { graph, why, dumped, from: null };
+    mkdirSync(heap, { recursive: true });
+    const path = String(world.debug.saveHeapProfile(heap));
+    this.#compilers.push({ kind: "heap", path, summary: readPprof(path, HEAP_SAMPLES) });
+    this.#nodeHeap = await this.#saveNodeHeap(heap);
   }
 
   // Node's live heap by allocating function, saved as a .heapprofile DevTools opens.
@@ -369,6 +415,18 @@ const MEMBER_SITES: SitePlan = { ...NO_SITES, memberSites: true };
 async function session<T>(root: string, log: GraphLog, plan: SessionPlan, use: (work: SessionWork) => T | Promise<T>): Promise<WithSession<T>> {
   using running = new Session(root, log, plan);
   return await running.run(use);
+}
+
+// A session for a verb that reads the merged program alone. Only the profile option applies: no walk is narrowed,
+// ablated, dumped or asked why.
+async function worldSession<T>(
+  root: string,
+  log: GraphLog,
+  profile: Pick<GraphOptions, "profile">,
+  use: (work: WorldWork) => T | Promise<T>,
+): Promise<WithSession<T>> {
+  using running = new Session(root, log, { options: { ...FRESH_BUILD, profile: profile.profile }, ...NO_SITES });
+  return await running.runOnWorld(use);
 }
 
 const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings): GraphScan => {
@@ -444,14 +502,14 @@ export function queryGraph(
   }));
 }
 
-/** Build the graph, then report the string-union members nothing builds over the session's program (./unions.ts). */
+/** Report the string-union members nothing builds over the session's merged program (./unions.ts); no graph is built. */
 export function unionsGraph(
   root: string,
   lists: Pick<UnionsOptions, "deliberate" | "judged">,
   log: GraphLog,
-  options: GraphOptions = FRESH_BUILD,
+  options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
 ): Promise<WithSession<UnionsReport>> {
-  return session(root, log, { options, ...NO_SITES }, ({ world, time }) => time("analyse", () => scanUnionsOnGraph(world(), { ...lists, root, log })));
+  return worldSession(root, log, options, ({ world, time }) => time("analyse", () => scanUnionsOnGraph(world(), { ...lists, root, log })));
 }
 
 /** Build the graph, then report the custom properties nothing reads. */
@@ -471,10 +529,9 @@ export function codesGraph(root: string, judging: CodesJudging, log: GraphLog, o
   return session(root, log, { options, ...NO_SITES }, ({ graph, world, time }) => time("analyse", () => codesPass(graph, world(), judging, log)));
 }
 
-/** Build the graph, then report the class and data-* hooks with no partner. The pass reads the program's source, which a
- *  dump does not carry, so it takes no `from`. */
-export function domGraph(root: string, log: GraphLog, options: Omit<GraphOptions, "from"> = FRESH_BUILD): Promise<WithSession<DomReport>> {
-  return session(root, log, { options: { ...options, from: null }, ...NO_SITES }, ({ world, time }) => time("analyse", () => domPass(root, world())));
+/** Report the class and data-* hooks with no partner over the merged program's source; no graph is built. */
+export function domGraph(root: string, log: GraphLog, options: Pick<GraphOptions, "profile"> = FRESH_BUILD): Promise<WithSession<DomReport>> {
+  return worldSession(root, log, options, ({ world, time }) => time("analyse", () => domPass(root, world())));
 }
 
 /** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot and run the
@@ -527,8 +584,8 @@ export function censusGraph(
   });
 }
 
-/** Check a deletion branch, then resolve every receiver site of a key it removes over the session's merged program. A
- *  branch that removes no key builds no session.
+/** Check a deletion branch, then resolve every receiver site of a key it removes over the session's merged program; no
+ *  graph is built. A branch that removes no key opens no session.
  *  @throws When `head` is not the clean checked-out commit. */
 export async function removedKeysGraph(
   options: RemovedKeysOptions,
@@ -538,12 +595,12 @@ export async function removedKeysGraph(
   if (plan.removed.size === 0) {
     return { ...nothingRemoved(plan), session: null };
   }
-  return await session(options.root, log, { options: FRESH_BUILD, ...NO_SITES }, ({ world, time }) => time("analyse", () => removedKeysPass(world(), plan)));
+  return await worldSession(options.root, log, FRESH_BUILD, ({ world, time }) => time("analyse", () => removedKeysPass(world(), plan)));
 }
 
-/** Build the graph, then report the second homes, synonyms and re-export chains of the session's program. */
+/** Report the second homes, synonyms and re-export chains of the session's merged program; no graph is built. */
 export function shapesGraph(options: ShapesOptions, log: GraphLog): Promise<WithSession<ShapesReport>> {
-  return session(options.root, log, { options: FRESH_BUILD, ...NO_SITES }, ({ world, time }) => time("analyse", () => shapesPass(world(), options)));
+  return worldSession(options.root, log, FRESH_BUILD, ({ world, time }) => time("analyse", () => shapesPass(world(), options)));
 }
 
 /** Build the graph, then judge every product callable's parameters against its calls. The calls come from the merged

@@ -10,6 +10,7 @@
 // - The walk goes through unions, intersections, index signatures (an array's elements) and each member's type, and
 //   stops at a member declared outside the tree's own files: a library's or the standard library's members persist
 //   nothing a cleanup could delete.
+
 import type { Node } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
@@ -17,8 +18,8 @@ import { insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { schemaTables } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
 import { isProduction } from "../worlds.ts";
+import type { DeclKey } from "./decl-key.ts";
 import { libraryNames } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
 import { Resolver } from "./resolve.ts";
 
 // Drizzle's column metadata member and the two facts read off it.

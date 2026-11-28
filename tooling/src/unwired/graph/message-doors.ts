@@ -22,27 +22,13 @@
 // - A send chase (open-sends.ts) that reaches a door's send crosses it here, through these pairs and no other door
 //   reader: the chase goes on in each paired listener from the path the sent value held the data at, and a send no
 //   listener pairs with is the wire. A crossing reached twice at one argument and path adds nothing.
-import type {
-  ArrowFunction,
-  CallExpression,
-  FunctionDeclaration,
-  FunctionExpression,
-  MethodDeclaration,
-  NewExpression,
-  Node,
-  ParameterDeclaration,
-  PropertyAccessExpression,
-} from "@typescript/native/ast";
+
+import type { CallExpression, NewExpression, Node, ParameterDeclaration, PropertyAccessExpression } from "@typescript/native/ast";
 import {
-  isArrowFunction,
   isAsExpression,
   isBinaryExpression,
-  isBlock,
   isCallExpression,
-  isFunctionDeclaration,
-  isFunctionExpression,
   isIdentifier,
-  isMethodDeclaration,
   isNewExpression,
   isNonNullExpression,
   isObjectLiteralExpression,
@@ -50,7 +36,6 @@ import {
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertyDeclaration,
-  isReturnStatement,
   isSatisfiesExpression,
   isStringLiteral,
   isVariableDeclaration,
@@ -58,14 +43,15 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { SymbolFlags } from "@typescript/native/sync";
-import { declarationHome, hasFlag, NODE_TYPES, resolvedSymbol } from "../native.ts";
+import type { FunctionLike } from "../native.ts";
+import { declarationHome, hasFlag, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, Listener } from "../open-sends.ts";
 import { joinChases, pathText, receivedChase, sentChase } from "../open-sends.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { FlowPair, Flows, HeldSends } from "./flows.ts";
 import { opaqueSlot } from "./flows.ts";
 import { EVENT_DATA, libraryNames, PLATFORM } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
-import { allOf, answer } from "./resolve.ts";
+import { allOf, answer, unwrapExpression } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import type { GraphState, MessageDoor, MessageReceiver } from "./state.ts";
 import { isPrimitive } from "./state.ts";
@@ -180,8 +166,6 @@ interface DoorSite {
   readonly node: Node;
 }
 
-const unwrap = (node: Node): Node => (isParenthesizedExpression(node) || isNonNullExpression(node) ? unwrap(node.expression) : node);
-
 // The expression a name's value stands in once parentheses and `!` are off: `(x)` is x.
 function outer(node: Node): Node {
   let at = node;
@@ -199,12 +183,6 @@ function calleeCall(name: Node): CallExpression | undefined {
 }
 
 const receiverOf = (call: CallExpression): Node | undefined => (isPropertyAccessExpression(call.expression) ? call.expression.expression : undefined);
-
-// A function-like node a listener argument names: the function itself, or our declaration of the name.
-type FunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration | MethodDeclaration;
-
-const isFunctionLike = (node: Node): node is FunctionLike =>
-  isArrowFunction(node) || isFunctionExpression(node) || isFunctionDeclaration(node) || isMethodDeclaration(node);
 
 export class MessageDoors implements DoorCrossings {
   readonly #state: GraphState;
@@ -452,7 +430,7 @@ export class MessageDoors implements DoorCrossings {
 
   // The function a listener argument is: an inline function, or the declaration our name for it resolves to.
   *#functionOf(argument: Node | undefined): APIRequestGenerator<FunctionLike | undefined> {
-    const node = argument === undefined ? undefined : unwrap(argument);
+    const node = argument === undefined ? undefined : unwrapExpression(argument);
     if (node === undefined || isFunctionLike(node)) {
       return node;
     }
@@ -460,7 +438,7 @@ export class MessageDoors implements DoorCrossings {
     for (const handle of (symbol?.declarations ?? []).filter((declaration) => this.#state.resolver.ours(declaration))) {
       const declared = yield* handle.resolve.gen();
       const value = declared !== undefined && (isVariableDeclaration(declared) || isPropertyDeclaration(declared)) ? declared.initializer : declared;
-      const fn = value === undefined ? undefined : unwrap(value);
+      const fn = value === undefined ? undefined : unwrapExpression(value);
       if (fn !== undefined && isFunctionLike(fn)) {
         return fn;
       }
@@ -566,7 +544,7 @@ export class MessageDoors implements DoorCrossings {
   // The name a channel value was opened with: a `new BroadcastChannel(name)` or diagnostics `channel(name)` its
   // expression reaches through our variables, fields and function returns.
   *#channelName(expression: Node | undefined, door: MessageDoor, seen: Set<Node>): APIRequestGenerator<string | null> {
-    const node = expression === undefined ? undefined : unwrap(expression);
+    const node = expression === undefined ? undefined : unwrapExpression(expression);
     if (node === undefined || seen.has(node)) {
       return null;
     }
@@ -631,7 +609,7 @@ export class MessageDoors implements DoorCrossings {
     const assignments: { readonly target: Node; readonly value: Node }[] = [];
     const visit = (node: Node): void => {
       if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
-        const target = namePart(unwrap(node.left));
+        const target = namePart(unwrapExpression(node.left));
         if (isIdentifier(target) && target.text === symbol.name) {
           assignments.push({ target, value: node.right });
         }
@@ -706,28 +684,6 @@ const nodeId = (file: string, node: Node): string => `${file}#${String(node.pos)
 const namePart = (node: Node): Node => (isPropertyAccessExpression(node) ? node.name : node);
 
 const functionParameters = (fn: FunctionLike): readonly ParameterDeclaration[] => fn.parameters;
-
-// A function's returned expressions, its own and not a nested function's; an expression body is its one return.
-function returnsOf(fn: FunctionLike): readonly Node[] {
-  const { body } = fn;
-  if (body === undefined) {
-    return [];
-  }
-  if (!isBlock(body)) {
-    return [body];
-  }
-  const out: Node[] = [];
-  const visit = (node: Node): void => {
-    if (isReturnStatement(node) && node.expression !== undefined) {
-      out.push(node.expression);
-    }
-    if (!isFunctionLike(node)) {
-      node.forEachChild(visit);
-    }
-  };
-  body.forEachChild(visit);
-  return out;
-}
 
 // The door origin of a Node module, by the bare name the shared declaration home reads (../native.ts).
 const nodeModule = (module: string | null): Origin | null => NODE_MODULES.find((known) => known === module) ?? null;

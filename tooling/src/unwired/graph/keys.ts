@@ -57,14 +57,12 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import { formPath } from "../key-resolver.ts";
-import { hasFlag, isFunctionLike } from "../native.ts";
+import { constituents, hasFlag, isFunctionLike, sameNode, symbolMemberName } from "../native.ts";
 import type { Flows } from "./flows.ts";
 import { FORM_NAME, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
-import { answer, constituentsOf, symbolMemberName, unwrap } from "./resolve.ts";
+import { answer, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
-import { sameNode } from "./roles.ts";
 import type { FileSites, ScriptGlobalRead } from "./sites.ts";
 import { keyLiterals } from "./sites.ts";
 import type { GraphState } from "./state.ts";
@@ -220,7 +218,7 @@ export class Keys {
       return;
     }
     const receivers = state.world.typedAt(literal, ({ receiver }) => receiver);
-    const arms = state.batch(receivers.map(({ type }) => constituentsOf(type)));
+    const arms = state.batch(receivers.map(({ type }) => constituents(type)));
     const asks = receivers.flatMap(({ item: { keys, receiver, roles } }, y) => {
       const values = flows.sunkInto(
         sites.file,
@@ -239,7 +237,7 @@ export class Keys {
   // A TanStack Form field path, `form.setFieldValue("params.seed", v)`, `<form.Field name="title">` or a field bound by
   // a template over an index, `<form.AppField name={`items[${i}].title`}>`: each segment's member is written by a form
   // write method, read by any other path, and both read and written by a field component, which binds the member's
-  // input (../key-resolver.ts formPath).
+  // input (./resolve.ts {@link Resolver.formPath}).
   #formPaths(sites: FileSites): void {
     const state = this.#state;
     const keys = [
@@ -247,7 +245,7 @@ export class Keys {
       ...sites.templatePaths,
       ...sites.jsxAttributes.flatMap(({ name, value }) => (name === FORM_NAME && value !== undefined ? [value] : [])),
     ].filter((key) => isStringLiteral(key) || isNoSubstitutionTemplateLiteral(key) || isTemplateExpression(key));
-    const paths = state.batch(keys.map((key) => formPath(state.world, key)));
+    const paths = state.batch(keys.map((key) => state.resolver.formPath(key)));
     for (const [y, key] of keys.entries()) {
       const path = paths[y];
       if (path !== null && path !== undefined) {
@@ -270,12 +268,12 @@ export class Keys {
       const next: Type[] = [];
       for (const type of level.filter((candidate) => !(isPrimitive(candidate) || seen.has(candidate.id)))) {
         seen.add(type.id);
-        const members = (yield* state.membersOf(type)).filter((member) => member.declarations.some((handle) => state.resolver.ours(handle)));
-        found.push(...members.filter((member) => member.name === name));
-        for (const member of members) {
+        const ours = (member: NativeSymbol): boolean => member.declarations.some((handle) => state.resolver.ours(handle));
+        found.push(...(yield* state.resolver.named(type, name)).filter(ours));
+        for (const member of (yield* state.membersOf(type)).filter(ours)) {
           next.push(yield* checker.getTypeOfSymbol.gen(member));
         }
-        for (const arm of yield* constituentsOf(type)) {
+        for (const arm of yield* constituents(type)) {
           if (arm.isTypeReference() && (yield* checker.isArrayLikeType.gen(arm))) {
             next.push(...(yield* checker.getTypeArguments.gen(arm)));
           }
@@ -290,7 +288,7 @@ export class Keys {
   // binding destructured from it, `const { key } = args`), that function, the parameter's index and the path.
   #parameterKeys(arguments_: readonly Node[]): readonly (ParameterPath | undefined)[] {
     const state = this.#state;
-    const roots = arguments_.map((argument) => accessRoot(unwrapped(argument)));
+    const roots = arguments_.map((argument) => accessRoot(unwrap(argument)));
     const identifiers = roots.map(({ root }) => (isIdentifier(root) ? root : undefined));
     const symbols = state.world.symbolsAt(identifiers.flatMap((identifier) => (identifier === undefined ? [] : [identifier])));
     let at = 0;
@@ -358,10 +356,10 @@ export class Keys {
       const index = optionsLiteral.parent;
       const [document] = isNewExpression(index) ? state.batch([this.#typeArgument(state.world.typesAt([index])[0], 0)]) : [];
       const spelled = group.flatMap(({ value, at }) => {
-        const names = value === undefined ? null : spelledKeys(unwrapped(value));
+        const names = value === undefined ? null : spelledKeys(unwrap(value));
         return names === null ? [] : [{ names, at }];
       });
-      const handed = group.flatMap(({ value }) => (value === undefined || spelledKeys(unwrapped(value)) !== null ? [] : this.#handedFieldReads(value)));
+      const handed = group.flatMap(({ value }) => (value === undefined || spelledKeys(unwrap(value)) !== null ? [] : this.#handedFieldReads(value)));
       state.roleNamed(handed, "read", sites.file);
       // a generic index's document is each type its handed key lists resolved to at their callers
       const documents = document === undefined || document.isTypeParameter() ? [...new Map(handed.map(({ type }) => [type.id, type])).values()] : [document];
@@ -393,7 +391,7 @@ export class Keys {
       return undefined;
     }
     const parent = yield* this.#typeAtPath(yield* this.#state.world.checker.getContextualType.gen(anchor), path.slice(0, -1));
-    const [member] = parent === undefined ? [] : yield* this.#state.propsOnSlot(parent, last);
+    const [member] = parent === undefined ? [] : yield* this.#state.resolver.named(parent, last);
     const [handle] = member?.declarations ?? [];
     const declaration = handle === undefined ? undefined : yield* handle.resolve.gen();
     const index = declaration === undefined ? undefined : keyofParameterIndex(declaration);
@@ -404,7 +402,7 @@ export class Keys {
   *#typeAtPath(start: Type | undefined, path: readonly string[]): APIRequestGenerator<Type | undefined> {
     let at = start;
     for (const step of path) {
-      const [member] = at === undefined ? [] : yield* this.#state.propsOnSlot(at, step);
+      const [member] = at === undefined ? [] : yield* this.#state.resolver.named(at, step);
       at = member === undefined ? undefined : yield* this.#state.world.checker.getTypeOfSymbol.gen(member);
     }
     return at;
@@ -528,7 +526,7 @@ export class Keys {
   // the literals its type allows. A key list the source does not spell is wide: its declared type names every key.
   #argumentKeys(argument: Node, path: readonly string[], anchor: { readonly anchor: Node; readonly path: readonly string[] }): CallerKeys {
     const state = this.#state;
-    const at = unwrapped(argument);
+    const at = unwrap(argument);
     const [parameter] = this.#parameterKeys([at]);
     if (parameter !== undefined) {
       return this.#keysOf(parameter.fn, parameter.index, [...parameter.path, ...path]);
@@ -560,7 +558,7 @@ export class Keys {
     const [declaration] = this.#state.batch([handle === undefined ? answer(undefined) : handle.resolve.gen()]);
     const list = declaration?.parent;
     const initializer = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : undefined;
-    const literal = initializer === undefined ? undefined : unwrapped(initializer);
+    const literal = initializer === undefined ? undefined : unwrap(initializer);
     return list !== undefined && isVariableDeclarationList(list) && hasFlag(list.flags, NodeFlags.Const) && literal !== undefined && isLiteralKeyValue(literal)
       ? literal
       : undefined;
@@ -599,7 +597,7 @@ export class Keys {
       if (at === undefined) {
         return undefined;
       }
-      const [members = []] = state.batch([state.propsOnSlot(at, step)]);
+      const [members = []] = state.batch([state.resolver.named(at, step)]);
       const stepped = state.declarations(members).flat();
       state.roleAll(stepped, "read", read.file, read.at);
       state.doorRead(stepped, read.file);
@@ -634,7 +632,6 @@ export class Keys {
 }
 
 // A value through its parentheses and assertions (resolve.ts unwrap): `fields as string[]` hands on `fields`.
-const unwrapped = (node: Node): Node => (isExpression(node) ? unwrap(node) : node);
 
 // A member access chain's root and the member names down it: `args.options.fields` gives `args` and its path.
 function accessRoot(node: Node): { readonly root: Node; readonly steps: readonly string[] } {
@@ -642,7 +639,7 @@ function accessRoot(node: Node): { readonly root: Node; readonly steps: readonly
   let at = node;
   while (isPropertyAccessExpression(at)) {
     steps.unshift(at.name.text);
-    at = unwrapped(at.expression);
+    at = unwrap(at.expression);
   }
   return { root: at, steps };
 }
@@ -674,7 +671,7 @@ function destructuredFrom(declaration: Node): { readonly source: Node; readonly 
   const holder = declaration.parent.parent;
   const key = declaration.propertyName ?? declaration.name;
   return isVariableDeclaration(holder) && holder.initializer !== undefined && key !== undefined && isIdentifier(key)
-    ? { source: unwrapped(holder.initializer), key: key.text }
+    ? { source: unwrap(holder.initializer), key: key.text }
     : undefined;
 }
 
