@@ -365,24 +365,16 @@ const writeSites = (scope: Scope, keys: readonly DeclKey[], plugin: ReadonlyMap<
   ]);
 
 // The member each key of a plugin construction writes: the graph walks only knip's project files, so a bundle's
-// literals are read here, their contextual types and the members they name each one batch.
+// literals are read here, each key placed by the resolver in one batch.
 function pluginWrites(scope: Scope, resolver: Resolver, containers: readonly Container[]): ReadonlyMap<DeclKey, readonly Site[]> {
   const { world } = scope;
-  const contextual = world.contextualTypes(containers);
-  const named = containers.flatMap((literal, at) => {
-    const type = contextual[at];
-    return type === undefined ? [] : namesOf(literal).map((entry) => ({ ...entry, type }));
-  });
-  const members = world.batch(named.map(({ type, name }) => world.checker.getPropertyOfType.gen(type, name)));
-  const found = named.flatMap((entry, at) => {
-    const member = members[at];
-    return member === undefined ? [] : [{ site: world.siteOf(entry.node), member }];
-  });
-  const keys = resolver.declarations(found.map(({ member }) => member));
+  const named = containers.flatMap((literal) => namesOf(literal));
+  const placed = resolver.keys(named.map(({ node }) => ({ node })));
   const out = new Map<DeclKey, Site[]>();
-  for (const [at, { site }] of found.entries()) {
-    for (const key of keys[at] ?? []) {
-      out.getOrInsert(key, []).push(site);
+  for (const [at, { node }] of named.entries()) {
+    const resolution = placed[at];
+    for (const key of resolution?.outcome === "members" ? resolution.decls : []) {
+      out.getOrInsert(key, []).push(world.siteOf(node));
     }
   }
   return out;
@@ -432,8 +424,10 @@ interface ContextWrite {
   readonly writer: Site;
 }
 
+// The optional member one key of a construction writes on its one contextual arm, a non-union type, so the resolver
+// answers that type's own member.
 function* contextWrite(
-  scope: Scope,
+  { scope, resolver }: { readonly scope: Scope; readonly resolver: Resolver },
   type: Type,
   context: ContextIdentity,
   { node, name: field }: { readonly node: Node; readonly name: string },
@@ -442,7 +436,7 @@ function* contextWrite(
   if (!context.optionalNames.has(field)) {
     return;
   }
-  const prop = yield* world.checker.getPropertyOfType.gen(type, field);
+  const [prop] = yield* resolver.named(type, field);
   if (prop === undefined || !hasFlag(prop.flags, SymbolFlags.Optional)) {
     return;
   }
@@ -513,7 +507,7 @@ function contextWrites(scope: Scope, resolver: Resolver, containers: readonly Co
         unknown.push({ id: context.id, site: world.siteOf(literal) });
       }
       if (held.length === 1) {
-        requests.push(...namesOf(literal).map((named) => contextWrite(scope, type, context, named)));
+        requests.push(...namesOf(literal).map((named) => contextWrite({ scope, resolver }, type, context, named)));
       }
     }
   }
@@ -646,11 +640,10 @@ function readersOf(scope: Scope, resolver: Resolver, values: readonly Node[]): R
     const binding = bindings[at];
     const key =
       binding !== undefined && isBindingElement(binding) && isObjectBindingPattern(binding.parent) ? (binding.propertyName ?? binding.name) : undefined;
-    return binding === undefined || key === undefined ? [] : [{ name, pattern: binding.parent, key: key.getText() }];
+    return binding === undefined || key === undefined ? [] : [{ name, pattern: binding.parent, key }];
   });
   const owners = world.typesAt(patterns.map(({ pattern }) => pattern));
-  const named = world.batch(owners.map((owner, at) => world.checker.getPropertyOfType.gen(owner, patterns[at]?.key ?? "")));
-  const namedKeys = resolver.declarations(named);
+  const namedKeys = resolver.keys(patterns.map(({ key }) => ({ node: key }))).map((resolution) => (resolution?.outcome === "members" ? resolution.decls : []));
   const contexts = world.batch([...receiverTypes, ...owners].map((type) => contextIdentity(scope, type)));
   for (const [at, access] of accesses.entries()) {
     const receiver = receivers[at];

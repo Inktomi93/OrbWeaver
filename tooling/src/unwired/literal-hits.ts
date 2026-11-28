@@ -20,7 +20,8 @@
 // - A generated file is the house markers' call alone (tooling/src/floor/paths/generated-file.ts).
 // - A code hit (a read, write or call) in a file the program holds that the checker resolves to a declaration other
 //   than the row's is another member of the same name, so it is no evidence for the row; an unresolved one stays. An
-//   object literal key, a shorthand's included, also resolves to the member its contextual type names, which it writes.
+//   object literal key, a shorthand's included, also resolves to each member the key resolver (./graph/resolve.ts)
+//   places it on, which it writes.
 // - A hit holds a row only when it names the row's own declaration. A code hit names it when the checker resolves it
 //   there (an object literal key its slot names). A read names it when the receiver, with casts, `satisfies`, `!` and
 //   parentheses taken off, has a type with a property of that name that resolves to the declaration, a union's or
@@ -124,7 +125,7 @@ import {
   SyntaxKind,
   skipTrivia,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
+import type { APIRequestGenerator, Checker, Type } from "@typescript/native/sync";
 import { isRemoteNode, SymbolFlags } from "@typescript/native/sync";
 import { EXIT } from "../floor/cli/exit-contract.ts";
 import { UsageError } from "../floor/cli/run-tool.ts";
@@ -136,11 +137,12 @@ import { moduleSpecifiers } from "../floor/typescript/import-graph.ts";
 import { showcaseSourceDirectory } from "../plugin-author-showcase/index.ts";
 import type { Verdict } from "./field-sort.ts";
 import { openGraphWorld } from "./graph/build.ts";
+import { Resolver } from "./graph/resolve.ts";
 import type { Role } from "./graph/roles.ts";
 import { occurrenceRoles, sameNode } from "./graph/roles.ts";
 import { SNAP_SOURCE } from "./graph/state.ts";
 import type { NativeWorld } from "./native.ts";
-import { constituents, declarationKeys, deepestAt, hasFlag, nameAt, nodePlace, propertiesNamed } from "./native.ts";
+import { constituents, declarationKeys, deepestAt, hasFlag, nameAt, nodePlace } from "./native.ts";
 import type { PluginSources } from "./plugin-surface.ts";
 import { isPluginProduction as isProduction, readPluginSources } from "./plugin-surface.ts";
 
@@ -548,7 +550,8 @@ export function searchLiterals(root: string, world: NativeWorld, names: readonly
   const all = [...hits.values()].flat();
   const plugins = readPluginSources(root);
   const manifests = bundleManifests(root);
-  const resolved = resolvedHits(world, all);
+  const resolver = new Resolver(world);
+  const resolved = resolvedHits(world, resolver, all);
   return {
     files,
     ignored,
@@ -556,7 +559,7 @@ export function searchLiterals(root: string, world: NativeWorld, names: readonly
     productData: loadedData(root, world, all, { plugins, manifests }),
     resolved,
     keyed: keyedHits(world, all, plugins),
-    owned: new Map([...ownedHits(world, all, resolved), ...manifestOwned(root, world, all, manifests)]),
+    owned: new Map([...ownedHits(world, resolver, all, resolved), ...manifestOwned({ root, world, resolver }, all, manifests)]),
     plugins,
   };
 }
@@ -659,12 +662,12 @@ function pathOf(key: PropertyAssignment): DataStep[] {
   }
 }
 
-// The types one step below `types`: an array's element type, or the type of each member of the step's name, a union's
-// arms each taken (propertiesNamed splits them).
-function* stepTypes(checker: Checker, types: readonly Type[], step: DataStep): APIRequestGenerator<readonly Type[]> {
+// The types one step below `types`: an array's element type, or the type of each member the resolver names by the
+// step on each type.
+function* stepTypes(resolver: Resolver, checker: Checker, types: readonly Type[], step: DataStep): APIRequestGenerator<readonly Type[]> {
   const next: Type[] = [];
   for (const type of types) {
-    next.push(...(step === ITEM ? yield* elementTypes(checker, type) : yield* memberTypes(checker, type, step)));
+    next.push(...(step === ITEM ? yield* elementTypes(checker, type) : yield* memberTypes(resolver, checker, type, step)));
   }
   return next;
 }
@@ -679,26 +682,29 @@ function* elementTypes(checker: Checker, type: Type): APIRequestGenerator<readon
   return elements;
 }
 
-function* memberTypes(checker: Checker, type: Type, name: string): APIRequestGenerator<readonly Type[]> {
+function* memberTypes(resolver: Resolver, checker: Checker, type: Type, name: string): APIRequestGenerator<readonly Type[]> {
   const types: Type[] = [];
-  for (const member of yield* propertiesNamed(checker, type, name)) {
-    if (member !== undefined) {
-      types.push(yield* checker.getTypeOfSymbol.gen(member));
-    }
+  for (const member of yield* resolver.named(type, name)) {
+    types.push(yield* checker.getTypeOfSymbol.gen(member));
   }
   return types;
 }
 
 // The declaration keys of the members a data key names on `type`, along its path.
-function* dataMembers(checker: Checker, type: Type, paths: readonly (readonly DataStep[])[], name: string): APIRequestGenerator<readonly string[]> {
+function* dataMembers(
+  resolver: Resolver,
+  checker: Checker,
+  type: Type,
+  { paths, name }: { readonly paths: readonly (readonly DataStep[])[]; readonly name: string },
+): APIRequestGenerator<readonly string[]> {
   const keys: string[] = [];
   for (const path of paths) {
     let types: readonly Type[] = [type];
     for (const step of path) {
-      types = yield* stepTypes(checker, types, step);
+      types = yield* stepTypes(resolver, checker, types, step);
     }
     for (const owner of types) {
-      keys.push(...(yield* propertiesNamed(checker, owner, name)).flatMap((member) => (member === undefined ? [] : declarationKeys(member))));
+      keys.push(...(yield* resolver.named(owner, name)).flatMap((member) => declarationKeys(member)));
     }
   }
   return keys;
@@ -706,8 +712,7 @@ function* dataMembers(checker: Checker, type: Type, paths: readonly (readonly Da
 
 // What each bundle manifest key names on the host's manifest type, along its path.
 function manifestOwned(
-  root: string,
-  world: NativeWorld,
+  { root, world, resolver }: { readonly root: string; readonly world: NativeWorld; readonly resolver: Resolver },
   hits: readonly LiteralHit[],
   manifests: ReadonlySet<string>,
 ): ReadonlyMap<LiteralHit, readonly string[]> {
@@ -721,7 +726,9 @@ function manifestOwned(
     paths.set(file, dataPaths(source));
   });
   const { checker } = world;
-  const members = world.batch(keys.map((hit) => dataMembers(checker, type, paths.get(hit.file)?.get(`${String(hit.line)}:${hit.name}`) ?? [], hit.name)));
+  const members = world.batch(
+    keys.map((hit) => dataMembers(resolver, checker, type, { paths: paths.get(hit.file)?.get(`${String(hit.line)}:${hit.name}`) ?? [], name: hit.name })),
+  );
   return new Map(keys.map((hit, at) => [hit, members[at] ?? []] as const));
 }
 
@@ -803,7 +810,7 @@ function sendable(query: string, asked: readonly { readonly node: Node; readonly
 
 // What each code hit in a held file resolves to, in one batched lookup. A shorthand destructuring element resolves to
 // the local it declares, never the member it reads, so it stays unresolved for the receiver test.
-function resolvedHits(world: NativeWorld, hits: readonly LiteralHit[]): ReadonlyMap<LiteralHit, readonly string[]> {
+function resolvedHits(world: NativeWorld, resolver: Resolver, hits: readonly LiteralHit[]): ReadonlyMap<LiteralHit, readonly string[]> {
   const asked = hits.flatMap((hit) => {
     const node = hit.graph && hit.offset !== null && CODE_KINDS.has(hit.kind) ? heldNodeAt(world, hit.file, hit.offset) : undefined;
     return node === undefined || isShorthandBinding(node) ? [] : [{ hit, node }];
@@ -813,10 +820,15 @@ function resolvedHits(world: NativeWorld, hits: readonly LiteralHit[]): Readonly
     asked.map(({ hit, node }) => ({ node, what: `hit ${hit.at} ${hit.kind} of ${hit.name}, node from getTokenAtPosition at ${String(hit.offset)}` })),
   );
   const symbols = world.symbolsAt(asked.map(({ node }) => node));
-  const slots = world.batch(asked.map(({ hit, node }) => slotMembers(world, node, hit.name)));
+  const keyed = asked.map(({ node }) => isLiteralKeyName(node));
+  // A hit keys rows by its members' own declarations, so it asks for the members and no home.
+  const placed = resolver.keyMembers(asked.flatMap(({ node }, at) => (keyed[at] === true ? [{ node }] : [])));
+  let next = 0;
   return new Map(
     asked.flatMap(({ hit }, at) => {
-      const keys = [symbols[at], ...(slots[at] ?? [])].flatMap((symbol) => (symbol === undefined ? [] : declarationKeys(symbol)));
+      const resolution = keyed[at] === true ? placed[next++] : null;
+      const slots = resolution?.outcome === "members" ? resolution.members : [];
+      const keys = [...new Set([symbols[at], ...slots].flatMap((symbol) => (symbol === undefined ? [] : declarationKeys(symbol))))];
       return keys.length === 0 ? [] : [[hit, keys] as const];
     }),
   );
@@ -832,6 +844,7 @@ const isShorthandBinding = (token: Node): boolean =>
 // unresolved property or element read, a destructuring element, and a whole-key string as an `in` operand.
 function ownedHits(
   world: NativeWorld,
+  resolver: Resolver,
   hits: readonly LiteralHit[],
   resolved: ReadonlyMap<LiteralHit, readonly string[]>,
 ): ReadonlyMap<LiteralHit, readonly string[]> {
@@ -848,10 +861,10 @@ function ownedHits(
   const { checker } = world;
   const members = world.batch(
     reads.map(function* ({ hit, receiver }) {
-      return yield* propertiesNamed(checker, yield* checker.getTypeAtLocation.gen(receiver), hit.name);
+      return yield* resolver.named(yield* checker.getTypeAtLocation.gen(receiver), hit.name);
     }),
   );
-  return new Map(reads.map(({ hit }, at) => [hit, (members[at] ?? []).flatMap((symbol) => (symbol === undefined ? [] : declarationKeys(symbol)))] as const));
+  return new Map(reads.map(({ hit }, at) => [hit, (members[at] ?? []).flatMap((symbol) => declarationKeys(symbol))] as const));
 }
 
 // The value a read names a member off, with parentheses, casts, `satisfies` and non-null assertions taken off: a
@@ -892,22 +905,16 @@ function boundFrom(token: Node, whole: boolean): Expression | undefined {
   return (whole || isIdentifier(token)) && isVariableDeclaration(declaration) ? declaration.initializer : undefined;
 }
 
-// An object literal key, a shorthand's included, writes the member its contextual type names, while the checker's
-// symbol for the key is the literal's own property (and a shorthand's value the local it reads): the key also goes to
-// each member of that name the slot's arms declare.
-function* slotMembers(world: NativeWorld, node: Node, name: string): APIRequestGenerator<readonly (NativeSymbol | undefined)[]> {
+// An object literal key, a shorthand's included, writes the member its slot names, while the checker's symbol for the
+// key is the literal's own property (and a shorthand's value the local it reads): the key also goes to each member the
+// resolver places it on.
+function isLiteralKeyName(node: Node): boolean {
   const key = node.parent;
-  if (
-    !(
-      (isPropertyAssignment(key) || isShorthandPropertyAssignment(key) || isMethodDeclaration(key)) &&
-      sameNode(key.name, node) &&
-      isObjectLiteralExpression(key.parent)
-    )
-  ) {
-    return [];
-  }
-  const slot = yield* world.checker.getContextualType.gen(key.parent);
-  return slot === undefined ? [] : yield* propertiesNamed(world.checker, slot, name);
+  return (
+    (isPropertyAssignment(key) || isShorthandPropertyAssignment(key) || isMethodDeclaration(key)) &&
+    sameNode(key.name, node) &&
+    isObjectLiteralExpression(key.parent)
+  );
 }
 
 // The declaration keys each row's known sites resolve to in the held files: the row's own member, however many

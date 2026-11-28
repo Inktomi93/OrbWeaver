@@ -84,16 +84,18 @@ A tuple a lib key selection names is a key list: `Pick<T, K>`, `Omit<T, K>`, `Ex
 
 ## Key resolver
 
-`tooling/src/unwired/key-resolver.ts` is the one place that maps a property read or a string key to the members it names. Every scan that asks "which member does this key reach" calls it, and none keeps its own name match.
+The `Resolver` in `tooling/src/unwired/graph/resolve.ts` is the one place that maps a property read or a string key to the members it names. `Resolver.keys` places a name or key in the tree, and `Resolver.named` names the members of a holder type. Every scan that asks "which member does this key reach" calls one of them, and none keeps its own name match. The same class turns a symbol into its declarations, so a placed key carries its members' declarations in the tree.
 
 It tries these steps in order, and a later step sees only what earlier steps left:
 
 1. The checker's symbol, when it has declarations.
 2. Find-references, for a string-literal key with no symbol: it follows a homomorphic mapped type and an element-access key.
-3. The mapped-template walk, for a symbol with no declarations: a non-homomorphic mapped type creates its properties without declarations.
+3. The origin walk, for a symbol with no declarations: a non-homomorphic mapped type creates its properties without declarations. The walk follows each holder part to the declaration the member came from, a Drizzle row's column included. A walk that ends at a library's declaration leaves the member the library's.
 4. A contextual `keyof X` type, which names `X`.
 5. A generic call: the target signature's `K extends keyof T` names the parameter whose argument type gives `T`.
 6. A TanStack form path: the form's `state.values` type is the data type, read from the form's members so a project alias over the hook's return or an `Omit` of it resolves, and the dotted path walks it segment by segment. An object is a form only when its `setFieldValue` and `getFieldValue` are the ones TanStack's form core declares; a store that holds `state.values` alone, or a local type with methods of those names, takes no path.
+
+An object literal with no contextual type takes its holders from where its value goes. When it initializes an unannotated variable, through `as const`, `satisfies` or parentheses, each use of the variable gives the contextual type of the slot it is handed to. So `const input = { gone: 1 } as const; mutate(input)` looks `gone` up on the parameter of `mutate`.
 
 A key it cannot place is `unresolved` and reports in its own list. A key that lands in an index signature is `open`. An open object that flows into a tRPC procedure input or one of the server's HTTP routes is a loose sender, so removed-keys checks its keys. Only a body sent outside the repository is exempt.
 

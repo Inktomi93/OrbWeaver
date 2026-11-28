@@ -2,7 +2,7 @@
 // outside the server still writes. `z.object` strips an unknown key silently and an `as const` writer passes the compiler,
 // so the check reads every sender the key resolver places on the session's one merged program.
 //
-// - A sender is a write the resolver (../key-resolver.ts) places on the shape the key was removed from, or a key of a loose
+// - A sender is a write the resolver (./resolve.ts) places on the shape the key was removed from, or a key of a loose
 //   object (`Record<string, unknown>`) that flows into one of our tRPC procedures or our own HTTP routes. A key on another
 //   declared member is someone else's field; a key the resolver cannot place is listed, never failed on.
 // - The senders are the receivers in {@link RECEIVER_PATHS}, where a stripped key fails silently: the client, the plugins
@@ -63,13 +63,13 @@ import type { APIRequestGenerator, NodeHandle, Type } from "@typescript/native/s
 import { all } from "@typescript/native/sync";
 import { catBlobs, execGit } from "../../floor/git/git.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { KeyResolution } from "../key-resolver.ts";
-import { resolveKeys } from "../key-resolver.ts";
 import { gitGrep } from "../literal-hits.ts";
 import type { PropertyName } from "../native.ts";
 import { callsPlatform, constituents, declarationKeys, isPropertyName, NativeWorld } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
 import { libraryNames, MUTATE_CALLS, MUTATION_OPTIONS, QUERY_CORE, REACT_QUERY, TRPC_CLIENT, TRPC_QUERY, TRPC_SENDS } from "./library-names.ts";
+import type { DeclKey, KeyResolution } from "./resolve.ts";
+import { declKeyParts, Resolver } from "./resolve.ts";
 import { callerPath, patternText, platformCall } from "./urls.ts";
 
 /** Where a removed key is declared: the contracts and the server's transport. */
@@ -582,17 +582,19 @@ function identifiersNamed(source: SourceFile, text: string): readonly Node[] {
 
 // --- The check ----------------------------------------------------------------------------------------------------
 
+// Whether a declaration lies inside one of the spans.
+const keyIn = (key: DeclKey, spans: ReturnType<typeof homeSpans>): boolean => {
+  const { file, pos, end } = declKeyParts(key);
+  return spans.some((span) => span.file === file && pos >= span.pos && end <= span.end);
+};
+
 // Each candidate's verdict: placed on the removed home, placed elsewhere, loose into our server, or unplaced.
 function* placedOn(world: NativeWorld, resolution: KeyResolution | null, span: ReturnType<typeof homeSpans>): APIRequestGenerator<boolean> {
   if (resolution === null || resolution.outcome === "open") {
     return false;
   }
   if (resolution.outcome === "members") {
-    return yield* declaredIn(
-      world,
-      resolution.members.flatMap((member) => member.declarations),
-      span,
-    );
+    return resolution.decls.some((key) => keyIn(key, span));
   }
   return (yield* all(...resolution.holders.map((holder) => holdsHome(world, holder, span)))).some(Boolean);
 }
@@ -602,10 +604,7 @@ function verdicts<Candidate extends Node>(
   candidates: readonly Candidate[],
   homesOf: (node: Candidate) => readonly Home[],
 ): readonly Verdict[] {
-  const resolutions = resolveKeys(
-    world,
-    candidates.map((node) => ({ node })),
-  );
+  const resolutions = new Resolver(world).keys(candidates.map((node) => ({ node })));
   const sites = candidates.map((node, at) => ({ node, span: homeSpans(world, homesOf(node)), resolution: resolutions[at] ?? null }));
   const placed = world.batch(
     sites.map(function* (site): APIRequestGenerator<{ readonly site: (typeof sites)[number]; readonly placed: boolean }> {

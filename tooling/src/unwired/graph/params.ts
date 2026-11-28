@@ -8,6 +8,8 @@
 // - A usage counts for a callable only where the checker resolves its name to that callable's own declaration, so a
 //   sibling or base member find-references groups with it neither calls nor escapes it.
 // - A shorthand key (`{ listed }`) hands on the binding it names, so it is resolved through that binding.
+// - An argument sets a prop only where the key resolver (./resolve.ts) places one of its keys or attributes on the
+//   prop's declaration: a same-named key of another shape sets nothing.
 // - A prop belongs to its declaration, not to one callable: a product construction anywhere in find-references' own
 //   group for the prop (a sibling callee's argument, a spread a pipeline adds) supplies it for every callable whose
 //   parameter carries it. Find-references does not search a literal whose slot is a generic parameter, so every product
@@ -33,6 +35,7 @@ import {
   isCallExpression,
   isClassDeclaration,
   isClassExpression,
+  isComputedPropertyName,
   isConditionalExpression,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -81,7 +84,7 @@ import type { Graph } from "./build.ts";
 import { nodeAt } from "./declared.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
-import type { DeclKey } from "./resolve.ts";
+import type { DeclKey, KeyRequest } from "./resolve.ts";
 import { answer, declKeyParts, keyText, Resolver } from "./resolve.ts";
 import type { ValueUse } from "./roles.ts";
 import { occurrenceRoles, sameNode, valueUse } from "./roles.ts";
@@ -165,6 +168,8 @@ interface Prop {
   readonly keys: readonly string[];
   /** The product declarations, the first of which find-references is asked at. */
   readonly declarations: readonly NodeHandle[];
+  /** The product declarations as the resolver keys them: a key the resolver places on one of them sets the prop. */
+  readonly decls: readonly DeclKey[];
 }
 
 interface Parameter {
@@ -177,11 +182,12 @@ interface Parameter {
   readonly props: readonly Prop[];
 }
 
-/** One argument a call passes: its literal text, and the keys it supplies when it is an object literal or a JSX
- *  element's attributes. `keys` is null when a spread or a non-literal may supply any key. */
+/** One argument a call passes: its literal text, and the members it sets when it is an object literal or a JSX
+ *  element's attributes, as the resolver places its keys. `supplied` is null when a spread or a non-literal may supply
+ *  any key. */
 interface ArgumentShape {
   readonly literal: string | null;
-  readonly keys: readonly string[] | null;
+  readonly supplied: ReadonlySet<DeclKey> | null;
   /** The argument when it is a name, whose `const` object literal may set props for every callable of their type. */
   readonly named: Identifier | null;
 }
@@ -189,6 +195,14 @@ interface ArgumentShape {
 /** A call, `new` or JSX element that invokes the callable. `arguments` is null when a spread hides them. */
 interface CallShape {
   readonly arguments: readonly ArgumentShape[] | null;
+}
+
+/** An argument as its syntax reads, before the resolver places its keys. */
+type ArgumentSyntax = Omit<ArgumentShape, "supplied"> & { readonly keys: readonly KeyRequest[] | null };
+
+/** A call as its syntax reads. */
+interface CallSyntax {
+  readonly arguments: readonly ArgumentSyntax[] | null;
 }
 
 /** A callable as written: its declarations (overloads and merged declarations share one row) and their syntax. */
@@ -302,15 +316,15 @@ function writtenCallables(graph: Graph, world: NativeWorld): readonly Written[] 
 // A destructured parameter has no name of its own; its position stands in.
 const parameterName = (parameter: ParameterDeclaration, index: number): string => (isIdentifier(parameter.name) ? parameter.name.text : `#${String(index)}`);
 
-function callables(world: NativeWorld, written: readonly Written[]): readonly Callable[] {
+function callables(world: NativeWorld, resolver: Resolver, written: readonly Written[]): readonly Callable[] {
   const { checker } = world;
   const product = (handle: NodeHandle): boolean => {
     const file = world.fileOf(handle);
     return file !== null && isProduction(file);
   };
-  const facts = world.batch(
+  const found = world.batch(
     written.map(function* ({ declared }) {
-      const out: { readonly unit: boolean; readonly props: readonly Prop[] }[] = [];
+      const out: { readonly unit: boolean; readonly props: readonly Omit<Prop, "decls">[] }[] = [];
       for (const parameter of declared) {
         const type = yield* checker.getNonNullableType.gen(yield* checker.getTypeAtLocation.gen(parameter));
         const members = yield* checker.getPropertiesOfType.gen(type);
@@ -326,6 +340,9 @@ function callables(world: NativeWorld, written: readonly Written[]): readonly Ca
       }
       return out;
     }),
+  );
+  const facts = found.map((parameters) =>
+    parameters.map(({ unit, props }) => ({ unit, props: props.map((prop): Prop => ({ ...prop, decls: resolver.handleKeys(prop.declarations) })) })),
   );
   return written.map(({ declared, ...callable }, at) => ({
     ...callable,
@@ -351,23 +368,31 @@ function literalText(node: Expression): string | null {
   return isPrefixUnaryExpression(node) && node.operator === SyntaxKind.MinusToken && isNumericLiteral(node.operand) ? node.getText() : null;
 }
 
+// The key node the resolver places for a literal's property name: a computed name's string, else the name itself.
+function keyNode(name: Node): Node | undefined {
+  if (isComputedPropertyName(name)) {
+    return isStringLiteral(name.expression) || isNoSubstitutionTemplateLiteral(name.expression) ? name.expression : undefined;
+  }
+  return keyText(name) === undefined ? undefined : name;
+}
+
 // An object literal's keys, or null when a spread or a computed key may supply any.
-function literalKeys(node: Expression): readonly string[] | null {
+function literalKeys(node: Expression): readonly KeyRequest[] | null {
   if (!isObjectLiteralExpression(node)) {
     return null;
   }
-  const keys: string[] = [];
+  const keys: KeyRequest[] = [];
   for (const property of node.properties) {
-    const name = isSpreadAssignment(property) ? undefined : keyText(property.name);
-    if (name === undefined) {
+    const key = isSpreadAssignment(property) ? undefined : keyNode(property.name);
+    if (key === undefined) {
       return null;
     }
-    keys.push(name);
+    keys.push({ node: key });
   }
   return keys;
 }
 
-function callShape(call: Node): CallShape | null {
+function callShape(call: Node): CallSyntax | null {
   if (!(isCallExpression(call) || isNewExpression(call))) {
     return null;
   }
@@ -379,22 +404,25 @@ function callShape(call: Node): CallShape | null {
   };
 }
 
+// The children prop, which the element's content sets with no attribute that names it.
+const CHILDREN = "children";
+
 // A JSX element whose tag is the name: its attributes are one props argument, children between the tags included.
-function jsxShape(name: Node): CallShape | null {
+function jsxShape(name: Node): CallSyntax | null {
   const tag = isPropertyAccessExpression(name.parent) && sameNode(name.parent.name, name) ? name.parent : name;
   const element = tag.parent;
   if (!((isJsxOpeningElement(element) || isJsxSelfClosingElement(element)) && sameNode(element.tagName, tag))) {
     return null;
   }
-  const keys: string[] = [];
+  const keys: KeyRequest[] = [];
   for (const attribute of element.attributes.properties) {
     if (isJsxSpreadAttribute(attribute)) {
       return { arguments: [{ literal: null, keys: null, named: null }] };
     }
-    keys.push(attribute.name.getText());
+    keys.push({ node: attribute.name });
   }
   if (isJsxOpeningElement(element) && isJsxElement(element.parent) && element.parent.children.length > 0) {
-    keys.push("children");
+    keys.push({ key: CHILDREN, holder: element.attributes, at: element });
   }
   return { arguments: [{ literal: null, keys, named: null }] };
 }
@@ -412,9 +440,12 @@ function* noNode(): APIRequestGenerator<Node | undefined> {
 }
 
 // What one usage does: a call or JSX element with its shape, a product reference that hands the value on, or nothing.
-type Usage = { readonly kind: "call"; readonly shape: CallShape; readonly product: boolean } | { readonly kind: "escape" } | { readonly kind: "none" };
+type Usage<Shape = CallShape> =
+  | { readonly kind: "call"; readonly shape: Shape; readonly product: boolean }
+  | { readonly kind: "escape" }
+  | { readonly kind: "none" };
 
-function usageOf(world: NativeWorld, name: Node, call: Node | undefined): Usage {
+function usageOf(world: NativeWorld, name: Node, call: Node | undefined): Usage<CallSyntax> {
   const product = isProduction(world.fileOfSource(name.getSourceFile()));
   const names = libraryNames(world);
   const shape = valueUse(name, names) === "call" ? ((call === undefined ? null : callShape(call)) ?? jsxShape(name)) : null;
@@ -457,7 +488,7 @@ function callsOf(world: NativeWorld, resolver: Resolver, written: readonly Pick<
   const owners = resolver.declarations(
     present.map(({ name }, y) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? values[next++] : symbols[y])),
   );
-  const byCallable = written.map(() => new Map<string, Usage>());
+  const byCallable = written.map(() => new Map<string, Usage<CallSyntax>>());
   for (const [y, { name, call, x }] of present.entries()) {
     const callable = written[x];
     const site = `${world.fileOfSource(name.getSourceFile())}:${String(name.pos)}`;
@@ -466,17 +497,44 @@ function callsOf(world: NativeWorld, resolver: Resolver, written: readonly Pick<
       seen.set(site, usageOf(world, name, call));
     }
   }
-  return byCallable.map((seen) => tally([...seen.values()]));
+  const placed = placedShapes(
+    resolver,
+    byCallable.map((seen) => [...seen.values()]),
+  );
+  return placed.map((list) => tally(list));
+}
+
+// Each call's argument keys placed by the resolver in one batch: an argument sets the members its keys resolve to.
+function placedShapes(resolver: Resolver, usages: readonly (readonly Usage<CallSyntax>[])[]): readonly (readonly Usage[])[] {
+  const requests = usages.flat().flatMap((usage) => (usage.kind === "call" ? (usage.shape.arguments ?? []).flatMap((argument) => argument.keys ?? []) : []));
+  const resolved = resolver.keys(requests);
+  let next = 0;
+  const place = ({ keys, ...argument }: ArgumentSyntax): ArgumentShape => {
+    if (keys === null) {
+      return { ...argument, supplied: null };
+    }
+    const supplied = new Set<DeclKey>();
+    for (const _ of keys) {
+      const resolution = resolved[next++];
+      for (const key of resolution?.outcome === "members" ? resolution.decls : []) {
+        supplied.add(key);
+      }
+    }
+    return { ...argument, supplied };
+  };
+  return usages.map((list) =>
+    list.map((usage): Usage => (usage.kind === "call" ? { ...usage, shape: { arguments: usage.shape.arguments?.map(place) ?? null } } : usage)),
+  );
 }
 
 const passes = (call: CallShape, index: number): boolean => call.arguments === null || call.arguments.length > index;
 
-function setsProp(call: CallShape, index: number, prop: string): boolean {
+function setsProp(call: CallShape, index: number, prop: Prop): boolean {
   if (call.arguments === null) {
     return true;
   }
   const argument = call.arguments[index];
-  return argument !== undefined && (argument.keys === null || argument.keys.includes(prop));
+  return argument !== undefined && (argument.supplied === null || prop.decls.some((key) => argument.supplied?.has(key) === true));
 }
 
 function sameLiteral(calls: readonly CallShape[], index: number): string | null {
@@ -621,7 +679,7 @@ const unsetProps = (callable: Callable, calls: Calls): readonly Prop[] =>
     : callable.parameters.flatMap((parameter, index) =>
         parameter.rest || (parameter.optional && !calls.production.some((call) => passes(call, index)))
           ? []
-          : parameter.props.filter((prop) => !calls.production.some((call) => setsProp(call, index, prop.name))),
+          : parameter.props.filter((prop) => !calls.production.some((call) => setsProp(call, index, prop))),
       );
 
 // The object literal a `const` holds, through parentheses and assertions; null for a `let`, a `var` or any other value.
@@ -657,8 +715,8 @@ function relaysOwnName(property: ObjectLiteralElementLike, name: string): boolea
 // The props a `const` object literal sets where a product call hands the constant by name to a callable, for every
 // callable whose parameter carries the prop's declaration: `fuzzySearch(items, terms, SEARCH_OPTIONS)` sets `boost` on
 // the options type `useFuzzySearch` shares. find-references does not reach an unannotated literal's keys, so the
-// constant is read at the call.
-function handedConstants(world: NativeWorld, found: readonly Callable[], calls: readonly Calls[]): ReadonlySet<string> {
+// constant is read at the call, and the resolver places each of its keys on the members the constant's uses hand it to.
+function handedConstants(world: NativeWorld, resolver: Resolver, found: readonly Callable[], calls: readonly Calls[]): ReadonlySet<string> {
   const handed = found.flatMap((callable, at) =>
     (calls[at]?.production ?? []).flatMap((call) =>
       (call.arguments ?? []).flatMap((argument, index) => {
@@ -669,14 +727,25 @@ function handedConstants(world: NativeWorld, found: readonly Callable[], calls: 
   );
   const symbols = world.symbolsAt(handed.map(({ name }) => name));
   const declarations = world.batch(symbols.map((symbol) => (symbol?.declarations[0] === undefined ? noNode() : symbol.declarations[0].resolve.gen())));
-  const supplied = new Set<string>();
-  for (const [at, { props }] of handed.entries()) {
-    const literal = constantLiteral(declarations[at]);
-    const sets = (literal?.properties ?? []).flatMap((property) => {
+  const sets = handed.map((_, at) =>
+    (constantLiteral(declarations[at])?.properties ?? []).flatMap((property) => {
       const name = isSpreadAssignment(property) ? undefined : keyText(property.name);
-      return name === undefined || relaysOwnName(property, name) ? [] : [name];
-    });
-    for (const prop of props.filter(({ name }) => sets.includes(name))) {
+      const key = isSpreadAssignment(property) ? undefined : keyNode(property.name);
+      return name === undefined || key === undefined || relaysOwnName(property, name) ? [] : [key];
+    }),
+  );
+  const resolved = resolver.keys(sets.flat().map((node) => ({ node })));
+  const supplied = new Set<string>();
+  let next = 0;
+  for (const [at, { props }] of handed.entries()) {
+    const set = new Set<DeclKey>();
+    for (const _ of sets[at] ?? []) {
+      const resolution = resolved[next++];
+      for (const key of resolution?.outcome === "members" ? resolution.decls : []) {
+        set.add(key);
+      }
+    }
+    for (const prop of props.filter(({ decls }) => decls.some((key) => set.has(key)))) {
       supplied.add(prop.keys.join(","));
     }
   }
@@ -709,8 +778,8 @@ function judge(callable: Callable, calls: Calls, supplied: ReadonlySet<string>):
     const literal = parameter.unit ? null : sameLiteral(calls.production, index);
     const same = literal === null ? [] : [finding(parameter.name, "same-literal", literal, 0)];
     const props = parameter.props
-      .filter((prop) => !(calls.production.some((call) => setsProp(call, index, prop.name)) || supplied.has(prop.keys.join(","))))
-      .map((prop) => finding(`${parameter.name}.${prop.name}`, "unsupplied-prop", null, calls.tests.filter((call) => setsProp(call, index, prop.name)).length));
+      .filter((prop) => !(calls.production.some((call) => setsProp(call, index, prop)) || supplied.has(prop.keys.join(","))))
+      .map((prop) => finding(`${parameter.name}.${prop.name}`, "unsupplied-prop", null, calls.tests.filter((call) => setsProp(call, index, prop)).length));
     return [...same, ...props];
   });
 }
@@ -718,7 +787,7 @@ function judge(callable: Callable, calls: Calls, supplied: ReadonlySet<string>):
 /** Judge every product callable the graph declares against its calls in the session's merged program. */
 export function paramsPass(graph: Graph, world: NativeWorld, rows: ParamsLists): ParamsReport {
   const resolver = new Resolver(world);
-  const found = callables(world, writtenCallables(graph, world));
+  const found = callables(world, resolver, writtenCallables(graph, world));
   const calls = callsOf(world, resolver, found);
   const supplied = new Set([
     ...constructed(
@@ -730,7 +799,7 @@ export function paramsPass(graph: Graph, world: NativeWorld, rows: ParamsLists):
         return own === undefined ? [] : unsetProps(callable, own);
       }),
     ),
-    ...handedConstants(world, found, calls),
+    ...handedConstants(world, resolver, found, calls),
   ]);
   const findings = found.flatMap((callable, at) => {
     const own = calls[at];

@@ -58,7 +58,7 @@
 //   reports them as errors), against the graph's dead non-exported units and dead private class members. The graph
 //   judges no local, parameter or import, so TypeScript's findings on those list as graph-unjudged.
 import { relative } from "node:path";
-import type { Declaration, Expression, Node, SourceFile, VariableDeclaration } from "@typescript/native/ast";
+import type { Declaration, Node, SourceFile, VariableDeclaration } from "@typescript/native/ast";
 import {
   getCombinedModifierFlags,
   isArrayLiteralExpression,
@@ -109,7 +109,7 @@ import type { Verdict } from "../field-sort.ts";
 import type { LiteralEvidence, LiteralSearch } from "../literal-hits.ts";
 import { isLiteralName, ownSiteKey, rowsEvidence, searchedWord, searchLiterals } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, hasFlag, nameAt, propertiesNamed, TRIAL_STEPS } from "../native.ts";
+import { declarationKeys, hasFlag, nameAt, TRIAL_STEPS } from "../native.ts";
 import type { Analysis, Bucket, Finding } from "./analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -118,7 +118,7 @@ import { judgeMembers, NO_RULINGS, verdictsByDecl } from "./judge.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { DeclKey } from "./resolve.ts";
-import { declKeyParts, keyText, Resolver } from "./resolve.ts";
+import { declKeyParts, Resolver } from "./resolve.ts";
 import { READS, referenceRoles } from "./roles.ts";
 import type { GraphKey } from "./sites.ts";
 import { declarationNameOf, handedToColumn, isDeclKey } from "./sites.ts";
@@ -635,14 +635,11 @@ function mergeEdits(all: readonly Edits[]): Edits {
   );
 }
 
-// An object literal's key a site names, with the literal, so the key's member is found through the literal's
-// contextual type.
-function literalKey(site: Node): { readonly literal: Expression; readonly name: string } | undefined {
+// Whether a site is an object literal's key, which the resolver places on the member its slot names.
+function isLiteralKey(site: Node): boolean {
   const { parent } = site;
-  const holder = parent.parent;
-  const name = keyText(site);
   const isKey = (isPropertyAssignment(parent) || isShorthandPropertyAssignment(parent) || isMethodDeclaration(parent)) && sameSpan(parent.name, site);
-  return isKey && name !== undefined && isObjectLiteralExpression(holder) ? { literal: holder, name } : undefined;
+  return isKey && isObjectLiteralExpression(parent.parent);
 }
 
 // A declaration a module can export: a statement of its file, or a variable of one.
@@ -915,37 +912,26 @@ class Trials {
     return byReference.map((owner) => (owner === UNOWNED ? (bySymbol[next++] ?? UNOWNED) : owner));
   }
 
-  // The owner by the base symbol at each error's site, through an import alias or, for an object literal's key, through
-  // the literal's contextual type.
+  // The owner by the base symbol at each error's site, through an import alias or, for an object literal's key, the
+  // member the resolver places it on.
   #symbolOwners(items: readonly Candidate[], added: readonly AddedError[]): readonly number[] {
     const world = this.#world;
-    const { checker } = world;
     const sites = added.map(({ diagnostic, pos }) => {
       const source = world.source(this.#relative(diagnostic));
       return source === undefined ? undefined : touching(source, pos);
     });
     const named = world.symbolsAt(sites.flatMap((site) => (site === undefined ? [] : [site])));
-    const literal = sites.map((site) => (site === undefined ? undefined : literalKey(site)));
-    const keyed = world.batch(
-      literal.map(function* (key) {
-        if (key === undefined) {
-          return [];
-        }
-        const type = yield* checker.getContextualType.gen(key.literal);
-        return type === undefined ? [] : yield* propertiesNamed(checker, type, key.name);
-      }),
-    );
     this.#resolver ??= new Resolver(world);
+    const literal = sites.map((site) => site !== undefined && isLiteralKey(site));
+    const placed = this.#resolver.keys(sites.flatMap((site, at) => (site !== undefined && literal[at] === true ? [{ node: site }] : [])));
     const namedKeys = this.#resolver.declarations(named);
-    const keyedKeys = this.#resolver.declarations(keyed.flat());
     let n = 0;
     let k = 0;
     return sites.map((site, at) => {
       const own = new Set<DeclKey>(site === undefined ? [] : (namedKeys[n++] ?? []));
-      for (const _ of keyed[at] ?? []) {
-        for (const key of keyedKeys[k++] ?? []) {
-          own.add(key);
-        }
+      const resolution = literal[at] === true ? placed[k++] : null;
+      for (const key of resolution?.outcome === "members" ? resolution.decls : []) {
+        own.add(key);
       }
       const matches = items.flatMap((item, x) => (own.has(item.key) ? [x] : []));
       return matches.length === 1 ? (matches[0] ?? UNOWNED) : UNOWNED;

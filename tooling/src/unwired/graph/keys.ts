@@ -57,7 +57,6 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import { formPath } from "../key-resolver.ts";
 import { hasFlag, isFunctionLike } from "../native.ts";
 import type { Flows } from "./flows.ts";
 import { FORM_NAME, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
@@ -239,7 +238,7 @@ export class Keys {
   // A TanStack Form field path, `form.setFieldValue("params.seed", v)`, `<form.Field name="title">` or a field bound by
   // a template over an index, `<form.AppField name={`items[${i}].title`}>`: each segment's member is written by a form
   // write method, read by any other path, and both read and written by a field component, which binds the member's
-  // input (../key-resolver.ts formPath).
+  // input (./resolve.ts {@link Resolver.formPath}).
   #formPaths(sites: FileSites): void {
     const state = this.#state;
     const keys = [
@@ -247,7 +246,7 @@ export class Keys {
       ...sites.templatePaths,
       ...sites.jsxAttributes.flatMap(({ name, value }) => (name === FORM_NAME && value !== undefined ? [value] : [])),
     ].filter((key) => isStringLiteral(key) || isNoSubstitutionTemplateLiteral(key) || isTemplateExpression(key));
-    const paths = state.batch(keys.map((key) => formPath(state.world, key)));
+    const paths = state.batch(keys.map((key) => state.resolver.formPath(key)));
     for (const [y, key] of keys.entries()) {
       const path = paths[y];
       if (path !== null && path !== undefined) {
@@ -270,9 +269,9 @@ export class Keys {
       const next: Type[] = [];
       for (const type of level.filter((candidate) => !(isPrimitive(candidate) || seen.has(candidate.id)))) {
         seen.add(type.id);
-        const members = (yield* state.membersOf(type)).filter((member) => member.declarations.some((handle) => state.resolver.ours(handle)));
-        found.push(...members.filter((member) => member.name === name));
-        for (const member of members) {
+        const ours = (member: NativeSymbol): boolean => member.declarations.some((handle) => state.resolver.ours(handle));
+        found.push(...(yield* state.resolver.named(type, name)).filter(ours));
+        for (const member of (yield* state.membersOf(type)).filter(ours)) {
           next.push(yield* checker.getTypeOfSymbol.gen(member));
         }
         for (const arm of yield* constituentsOf(type)) {
@@ -393,7 +392,7 @@ export class Keys {
       return undefined;
     }
     const parent = yield* this.#typeAtPath(yield* this.#state.world.checker.getContextualType.gen(anchor), path.slice(0, -1));
-    const [member] = parent === undefined ? [] : yield* this.#state.propsOnSlot(parent, last);
+    const [member] = parent === undefined ? [] : yield* this.#state.resolver.named(parent, last);
     const [handle] = member?.declarations ?? [];
     const declaration = handle === undefined ? undefined : yield* handle.resolve.gen();
     const index = declaration === undefined ? undefined : keyofParameterIndex(declaration);
@@ -404,7 +403,7 @@ export class Keys {
   *#typeAtPath(start: Type | undefined, path: readonly string[]): APIRequestGenerator<Type | undefined> {
     let at = start;
     for (const step of path) {
-      const [member] = at === undefined ? [] : yield* this.#state.propsOnSlot(at, step);
+      const [member] = at === undefined ? [] : yield* this.#state.resolver.named(at, step);
       at = member === undefined ? undefined : yield* this.#state.world.checker.getTypeOfSymbol.gen(member);
     }
     return at;
@@ -599,7 +598,7 @@ export class Keys {
       if (at === undefined) {
         return undefined;
       }
-      const [members = []] = state.batch([state.propsOnSlot(at, step)]);
+      const [members = []] = state.batch([state.resolver.named(at, step)]);
       const stepped = state.declarations(members).flat();
       state.roleAll(stepped, "read", read.file, read.at);
       state.doorRead(stepped, read.file);

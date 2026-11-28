@@ -153,6 +153,7 @@ import { all, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag, resolvedSymbol } from "../native.ts";
+import { propertyNamed } from "./resolve.ts";
 import type { LiteralRole } from "./roles.ts";
 import { sameNode } from "./roles.ts";
 import { productReader } from "./state.ts";
@@ -339,7 +340,7 @@ interface Template {
 }
 
 function* propertyOn(world: NativeWorld, types: readonly Type[], name: string): APIRequestGenerator<FoundProperty> {
-  const properties = yield* all(...types.map((type) => world.checker.getPropertyOfType.gen(type, name)));
+  const properties = yield* all(...types.map((type) => propertyNamed(world.checker, type, name)));
   const owners = types.filter((_, at) => properties[at] !== undefined);
   const mapped = yield* all(...types.map((type, at) => mappedTemplate(world, type, properties[at], name)));
   const sites = yield* all(...properties.map((property, at) => symbolSites(world, mapped[at] === undefined ? property : undefined)));
@@ -652,7 +653,7 @@ function* settledTypes(checker: Checker, types: readonly Type[]): APIRequestGene
 function* propertyTypes(checker: Checker, types: readonly Type[], name: string): APIRequestGenerator<readonly Type[]> {
   const next: Type[] = [];
   for (const type of yield* settledTypes(checker, types)) {
-    const property = yield* checker.getPropertyOfType.gen(type, name);
+    const property = yield* propertyNamed(checker, type, name);
     if (property === undefined) {
       const indexes = yield* checker.getIndexInfosOfType.gen(type);
       next.push(...indexes.filter((info) => hasFlag(info.keyType.flags, TypeFlags.String)).map((info) => info.valueType));
@@ -1554,7 +1555,7 @@ function* operandSpellings(world: NativeWorld, operand: Node, hops = 0): APIRequ
 // parameters bound to what its annotation or the call that made it spells.
 function* libraryMemberSpellings(world: NativeWorld, access: PropertyAccessExpression): APIRequestGenerator<Declared> {
   const receiver = yield* world.checker.getTypeAtLocation.gen(access.expression);
-  const property = receiver.isTypeReference() ? yield* world.checker.getPropertyOfType.gen(yield* receiver.getTarget.gen(), access.name.text) : undefined;
+  const property = receiver.isTypeReference() ? yield* propertyNamed(world.checker, yield* receiver.getTarget.gen(), access.name.text) : undefined;
   if (property === undefined) {
     return null;
   }

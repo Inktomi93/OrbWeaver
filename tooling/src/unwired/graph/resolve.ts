@@ -1,6 +1,18 @@
-// The one way a symbol becomes declarations, and the walks that find a home for a member the checker built without one.
-// Every site of the reference graph that turns a checker answer into "what does this name mean" goes through here, so an
-// alias chain, a renamed re-export, a merged declaration or an instantiated symbol is followed to its end in one place.
+// The one resolver of the unwired scans: a name or a key to the members it means, a symbol to its declarations, and the
+// walks that find a home for a member the checker built without one. Every scan that asks which member a name or key
+// names, or turns a checker answer into "what does this name mean", asks here ({@link Resolver.keys} from a node,
+// {@link Resolver.named} from a holder type), so an alias chain, a renamed re-export, a merged declaration or an
+// instantiated symbol is followed to its end in one place and no scan matches a member by its name text.
+//
+// - A key is placed by steps, each run only on what the steps before it left: the checker's symbol when it has
+//   declarations; find-references for a string key the checker gives no symbol (it does not follow a string-literal key,
+//   TypeScript issues 45549 and 11997); the origin walk below for a declaration-less member (a non-homomorphic mapped
+//   property has none, issue 25607); a key slot declared `keyof X`; a generic call's target signature, where the slot's
+//   `keyof T` names the parameter whose argument gives `T`; a TanStack form's data type, walked one dotted-path segment
+//   at a time. A key none of them places is unresolved, with its reason.
+// - An object literal no slot types takes its slots from where its value goes: an unannotated variable it initializes
+//   (through `as const`, `satisfies` and parentheses) is typed at each use by the slot that use is handed to, so
+//   `const input = { k: 1 } as const; send(input)` looks `k` up on `send`'s parameter.
 //
 // - A declaration is keyed by its file, span and kind (`DeclKey`): the public node type carries no index, so a handle is
 //   resolved to its node and keyed the same way a walked declaration is.
@@ -21,22 +33,34 @@ import type {
   CallExpression,
   Expression,
   ExpressionWithTypeArguments,
+  Identifier,
   IndexedAccessTypeNode,
+  JsxAttribute,
   LiteralTypeNode,
   MappedTypeNode,
   MemberName,
+  NewExpression,
   Node,
+  NoSubstitutionTemplateLiteral,
   ObjectLiteralExpression,
+  StringLiteral,
+  TemplateExpression,
   TypeNode,
   TypeReferenceNode,
 } from "@typescript/native/ast";
 import {
+  isArrayLiteralExpression,
+  isArrayTypeNode,
   isArrowFunction,
   isAsExpression,
   isAwaitExpression,
+  isBinaryExpression,
   isBindingElement,
   isCallExpression,
+  isClassDeclaration,
+  isClassExpression,
   isComputedPropertyName,
+  isElementAccessExpression,
   isExpressionWithTypeArguments,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -45,13 +69,20 @@ import {
   isIndexedAccessTypeNode,
   isInterfaceDeclaration,
   isIntersectionTypeNode,
+  isJsxAttribute,
+  isJsxAttributes,
+  isJsxExpression,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
   isLiteralTypeNode,
   isMappedTypeNode,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
+  isNewExpression,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
+  isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
   isParenthesizedExpression,
@@ -67,6 +98,7 @@ import {
   isSourceFile,
   isSpreadAssignment,
   isStringLiteral,
+  isTemplateExpression,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeOperatorNode,
@@ -76,14 +108,28 @@ import {
   isVariableDeclaration,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
-import { all, ObjectFlags, SymbolFlags } from "@typescript/native/sync";
+import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, Signature, Type } from "@typescript/native/sync";
+import { all, ObjectFlags, SymbolFlags, TypeFlags } from "@typescript/native/sync";
+import type { Site, SyntaxRole } from "../classify.ts";
 import type { RowTable } from "../drizzle-rows.ts";
 import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
-import type { NativeWorld } from "../native.ts";
-import { hasFlag } from "../native.ts";
+import type { NativeWorld, PropertyName } from "../native.ts";
+import { hasFlag, isNamedMember, isPlatform, isPropertyName, propertiesNamed, resolvedSymbol } from "../native.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { KEY_TRANSPARENT, libraryNames, PLATFORM, ZOD_ENUM, ZOD_ENUM_DOORS, ZOD_INFERS, ZOD_PACKAGE } from "./library-names.ts";
+import {
+  ARRAY_TYPES,
+  FORM_CORE,
+  FORM_FIELDS,
+  FORM_NAME,
+  FORM_WRITES,
+  KEY_TRANSPARENT,
+  libraryNames,
+  PLATFORM,
+  ZOD_ENUM,
+  ZOD_ENUM_DOORS,
+  ZOD_INFERS,
+  ZOD_PACKAGE,
+} from "./library-names.ts";
 
 /** A declaration in the tree: its repository-relative file, its span and its syntax kind. */
 export type DeclKey = `${string}#${number}-${number}.${number}`;
@@ -1260,6 +1306,157 @@ export class Resolver {
     }
     return null;
   }
+
+  /** The members `name` names on a holder type: the whole type's member, else each union arm's. */
+  *named(holder: Type, name: string): APIRequestGenerator<readonly NativeSymbol[]> {
+    const { checker } = this.#world;
+    const whole = yield* propertyNamed(checker, holder, name);
+    if (whole !== undefined || !holder.isUnionType()) {
+      return whole === undefined ? [] : [whole];
+    }
+    const found: NativeSymbol[] = [];
+    for (const arm of yield* holder.getTypes.gen()) {
+      const property = yield* propertyNamed(checker, arm, name);
+      if (property !== undefined) {
+        found.push(property);
+      }
+    }
+    return found;
+  }
+
+  /** Place every key request, by position, on its members and their declarations in the tree; a node that is neither a
+   *  property-position name nor a string key in a key slot answers null. Every checker query goes through the world's
+   *  batch, and each later step sees only what the steps before it left. */
+  keys(requests: readonly KeyRequest[]): (KeyResolution | null)[] {
+    const placed = this.#placed(requests, (synthetic, place) => this.#syntheticPass(synthetic, place));
+    const members = placed.map((entry) => (entry?.outcome.outcome === "members" ? entry.outcome.members : []));
+    const declared = this.declarations(members.flat());
+    let next = 0;
+    return placed.map((entry, at) => {
+      if (entry === null) {
+        return null;
+      }
+      const base = this.#base(entry.pending);
+      const { outcome } = entry;
+      if (outcome.outcome !== "members") {
+        return { ...base, ...outcome };
+      }
+      const walked = (members[at] ?? []).flatMap(() => declared[next++] ?? []);
+      const { homes, ...placedMembers } = outcome;
+      return { ...base, ...placedMembers, decls: [...new Set([...walked, ...homes])] };
+    });
+  }
+
+  /** The checker's members each key request names, by the same steps as {@link Resolver.keys} short of the origin
+   *  walk: a declaration-less member is answered as itself, beside its declared arm-mates, with no home looked up. For a
+   *  scan that keys members by their own declarations and has no use for a home. */
+  keyMembers(requests: readonly KeyRequest[]): (KeyMembers | null)[] {
+    const placed = this.#placed(requests, (synthetic, place) => {
+      for (const { pending, declared, bare } of synthetic) {
+        place(pending, { outcome: "members", step: "origin", members: [...declared, ...bare], homes: [] });
+      }
+    });
+    return placed.map((entry) => {
+      if (entry === null) {
+        return null;
+      }
+      const { outcome } = entry;
+      if (outcome.outcome !== "members") {
+        return { ...this.#base(entry.pending), ...outcome };
+      }
+      const { homes: _, ...placedMembers } = outcome;
+      return { ...this.#base(entry.pending), ...placedMembers };
+    });
+  }
+
+  // The passes every key request runs, in order, with the declaration-less members settled by `settle`.
+  #placed(requests: readonly KeyRequest[], settle: (synthetic: Left["synthetic"], place: Place) => void): (Placed | null)[] {
+    const world = this.#world;
+    const placed: (Placed | null)[] = requests.map(() => null);
+    const place: Place = (pending, outcome) => {
+      placed[pending.request] = { pending, outcome };
+    };
+    const left: Left = { unnamed: [], synthetic: [] };
+    const properties = namedRequests(requests);
+    propertyPass(world, properties, place, left);
+    const named = new Set(properties.map(({ at }) => at));
+    slotPass(
+      world,
+      requests.flatMap((request, at) => (named.has(at) ? [] : [{ at, request }])),
+      place,
+      left,
+    );
+    referencesPass(world, left.unnamed, place);
+    settle(left.synthetic, place);
+    return placed;
+  }
+
+  #base({ at, name, own, holders, slotRole }: Pending): ResolutionBase {
+    return { site: this.#world.siteOf(at), name, own, holders, slotRole };
+  }
+
+  // Step three: a declaration-less member's homes through the origin walk, which follows a mapped template, an indexed
+  // access, a conditional's branches and a Drizzle row's columns. A walk that ends at a library's own declaration
+  // leaves the member the library's, with no home in the tree.
+  #syntheticPass(synthetic: Left["synthetic"], place: Place): void {
+    const walked = this.#world.batch(synthetic.map(({ pending, holders }) => this.#syntheticHomes(holders, pending.name)));
+    for (const [index, { pending, declared }] of synthetic.entries()) {
+      const { homes, library, members } = walked[index] ?? { homes: [], library: false, members: [] };
+      if (homes.length > 0) {
+        // A union of a declared member and a mapped one keeps both.
+        place(pending, { outcome: "members", step: "origin", members: [...declared, ...members], homes });
+      } else if (declared.length > 0) {
+        place(pending, { outcome: "members", step: "symbol", members: declared, homes: [] });
+      } else if (library) {
+        place(pending, { outcome: "members", step: "origin", members, homes: [] });
+      } else {
+        place(pending, { outcome: "unresolved", reason: "synthetic" });
+      }
+    }
+  }
+
+  // Each holder arm's declaration-less member of the name, walked to its homes one arm at a time: a walk settles a
+  // name on the first level that names it, so a union's declared arm would end the walk before a mapped arm's origin.
+  *#syntheticHomes(
+    holders: readonly Type[],
+    name: string,
+  ): APIRequestGenerator<{ readonly homes: readonly DeclKey[]; readonly library: boolean; readonly members: readonly NativeSymbol[] }> {
+    const { checker } = this.#world;
+    const homes: DeclKey[] = [];
+    const members: NativeSymbol[] = [];
+    let library = false;
+    for (const holder of holders) {
+      for (const part of yield* constituentsOf(holder)) {
+        const property = yield* propertyNamed(checker, part, name);
+        if (property === undefined || property.declarations.length > 0) {
+          continue;
+        }
+        members.push(property);
+        const [walk = EXHAUSTED] = yield* this.originsOf(part, [name]);
+        homes.push(...walk.decls);
+        library ||= walk.end === "library";
+      }
+    }
+    return { homes, library, members };
+  }
+
+  /** A TanStack Form field path: the member each dotted segment of `key` walks, in order, and whether the path stores
+   *  into the field (a form write method), reads it, or binds it (a field component's `name`); null for a key in no
+   *  form path slot. A segment that names no member ends the walk with nothing found. */
+  *formPath(
+    key: StringLiteral | NoSubstitutionTemplateLiteral | TemplateExpression,
+  ): APIRequestGenerator<{ readonly members: readonly NativeSymbol[]; readonly role: SyntaxRole; readonly binds: boolean } | null> {
+    const world = this.#world;
+    const { checker } = world;
+    const form = formPathOf(slotOf(key));
+    const data = form === null ? undefined : yield* formData(world, form.form);
+    if (form === null || data === undefined) {
+      return null;
+    }
+    const text = isTemplateExpression(key) ? yield* templateText(checker, key) : key.text;
+    const members = text === undefined ? null : yield* walkPath(checker, data, text);
+    return { members: members ?? [], role: form.role, binds: form.binds };
+  }
 }
 
 const TUPLE_LENGTH = "length";
@@ -1435,5 +1632,725 @@ function spellNamed(id: MemberName, args: readonly TypeNode[], key: boolean, sin
   }
   for (const argument of args) {
     spellKeys(argument, false, sink);
+  }
+}
+
+// --- Keys ------------------------------------------------------------------------------------------------------------
+
+const RESOLVER_STEPS = ["symbol", "references", "origin", "keyof", "generic", "form-path"] as const;
+/** The step that placed a key. */
+type ResolverStep = (typeof RESOLVER_STEPS)[number];
+
+const UNRESOLVED_REASONS = ["untyped", "absent", "synthetic", "no-holder", "path"] as const;
+/** Why no step placed a key. `untyped`: the holder is `any` or an error type. `absent`: the holder is a closed type
+ *  with no member of that name. `synthetic`: the checker's member has no declaration and no walk reaches one.
+ *  `no-holder`: the checker gives the key no type to look it up on. `path`: a form path segment names no member. */
+type UnresolvedReason = (typeof UNRESOLVED_REASONS)[number];
+
+/** What the resolver is asked about: a name in the tree, or a key named on the contextual type of an expression, as
+ *  a library fills a member no caller spells (`at` is the site the key is credited at). */
+export type KeyRequest = { readonly node: Node } | { readonly key: string; readonly holder: Expression; readonly at: Node };
+
+interface ResolutionBase {
+  readonly site: Site;
+  readonly name: string;
+  /** An object literal key's own symbol: what a read through the literal's kept type resolves to. */
+  readonly own: NativeSymbol | undefined;
+  /** The types the key was looked up on; a removed key's sender is a write whose holder is the shape that dropped it. */
+  readonly holders: readonly Type[];
+  /** The role of a string key outside a property position, which no syntax gives it: a key slot names the member
+   *  for whoever reads it, and a form write method stores into it. Null for a property-position name. */
+  readonly slotRole: SyntaxRole | null;
+}
+
+// Where a request lands: the members it names, an open slot (an index signature, `unknown` or `object`), or the reason
+// no step placed it.
+type Landing =
+  | { readonly outcome: "members"; readonly step: ResolverStep; readonly members: readonly NativeSymbol[] }
+  | { readonly outcome: "open" }
+  | { readonly outcome: "unresolved"; readonly reason: UnresolvedReason };
+
+/** One request's members, before any home is looked up ({@link Resolver.keyMembers}). */
+export type KeyMembers = ResolutionBase & Landing;
+
+/** One request's answer: the members it resolves to with their declarations in the tree (`decls`, empty for a member
+ *  only a library declares), an open slot it lands in, or the reason no step placed it. */
+export type KeyResolution = ResolutionBase &
+  (Exclude<Landing, { readonly outcome: "members" }> | (Extract<Landing, { readonly outcome: "members" }> & { readonly decls: readonly DeclKey[] }));
+
+const isKeyName = isPropertyName;
+const isStringKey = (node: Node): node is StringLiteral | NoSubstitutionTemplateLiteral => isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node);
+
+// A slot no member names a key in: `unknown`, `object`, a type parameter bounded by one, or a type with an index
+// signature such as `JSONObject` or `Record<string, unknown>`. An unbounded type parameter takes the value's own type.
+function* isOpenType(checker: Checker, type: Type): APIRequestGenerator<boolean> {
+  if (hasFlag(type.flags, TypeFlags.Unknown) || hasFlag(type.flags, TypeFlags.NonPrimitive)) {
+    return true;
+  }
+  if (hasFlag(type.flags, TypeFlags.TypeParameter)) {
+    const bound = yield* checker.getBaseConstraintOfType.gen(type);
+    return bound !== undefined && bound.id !== type.id && (yield* isOpenType(checker, bound));
+  }
+  const members = yield* constituentsOf(type);
+  const infos = yield* all(...members.map((member) => checker.getIndexInfosOfType.gen(member)));
+  return infos.some((list) => list.length > 0);
+}
+
+// How a property-position name is looked up: its own symbol, or the property of its name on a node's contextual or
+// plain type. A class member is looked up on itself and on every type its class extends or implements.
+type Lookup =
+  | { readonly by: "symbol"; readonly node: Node }
+  | { readonly by: "contextual"; readonly node: Expression; readonly literalKey: Node | null }
+  | { readonly by: "type"; readonly node: Node };
+
+// A name the checker resolves straight to the property it means.
+function isDirectPropertySite(node: Node): boolean {
+  const { parent } = node;
+  if (isPropertyAccessExpression(parent)) {
+    return parent.name === node;
+  }
+  if (isElementAccessExpression(parent)) {
+    return parent.argumentExpression === node && isStringKey(node);
+  }
+  if (isBindingElement(parent)) {
+    return parent.propertyName === node;
+  }
+  const declares =
+    isPropertySignatureDeclaration(parent) ||
+    isMethodSignatureDeclaration(parent) ||
+    isPropertyDeclaration(parent) ||
+    (isMethodDeclaration(parent) && !isObjectLiteralExpression(parent.parent));
+  return declares && parent.name === node;
+}
+
+function lookupsOf(node: PropertyName): readonly Lookup[] {
+  const { parent } = node;
+  const own: readonly Lookup[] = isDirectPropertySite(node) ? [{ by: "symbol", node }] : [];
+  if (isNamedMember(parent, node) && isObjectLiteralExpression(parent.parent)) {
+    return [{ by: "contextual", node: parent.parent, literalKey: node }];
+  }
+  if (isJsxAttribute(parent) && parent.name === node && isJsxAttributes(parent.parent)) {
+    return [{ by: "contextual", node: parent.parent, literalKey: null }];
+  }
+  // `"key" in value` reads the property of that name on the value's type.
+  if (isBinaryExpression(parent) && parent.left === node && !isIdentifier(node) && parent.operatorToken.kind === SyntaxKind.InKeyword) {
+    return [{ by: "type", node: parent.right }];
+  }
+  if (isBindingElement(parent) && parent.propertyName === undefined && parent.name === node && isObjectBindingPattern(parent.parent)) {
+    return [{ by: "type", node: parent.parent }];
+  }
+  if (isNamedMember(parent, node) && (isClassDeclaration(parent.parent) || isClassExpression(parent.parent))) {
+    const bases = (parent.parent.heritageClauses ?? []).flatMap((clause) => [...clause.types]);
+    return [...own, ...bases.map((base): Lookup => ({ by: "type", node: base }))];
+  }
+  return own;
+}
+
+// The expression whose type holds the member a `symbol` lookup names: a property access's or element access's
+// receiver, or a binding pattern.
+function lookupReceiver(node: Node): Node | null {
+  const { parent } = node;
+  if (isPropertyAccessExpression(parent) || isElementAccessExpression(parent)) {
+    return parent.expression;
+  }
+  return isBindingElement(parent) ? parent.parent : null;
+}
+
+// The holders a lookup reads: the contextual type, else, for an object literal no slot types, the slots its variable is
+// handed to; or the receiver's or the named node's own type.
+function* holdersOf(world: NativeWorld, lookup: Lookup): APIRequestGenerator<readonly Type[]> {
+  const { checker } = world;
+  if (lookup.by === "contextual") {
+    const contextual = yield* checker.getContextualType.gen(lookup.node);
+    if (contextual !== undefined) {
+      return [contextual];
+    }
+    return lookup.literalKey === null ? [] : yield* usedSlots(world, lookup.node, new Set());
+  }
+  const receiver = lookup.by === "type" ? lookup.node : lookupReceiver(lookup.node);
+  return receiver === null ? [] : [yield* checker.getNonNullableType.gen(yield* checker.getTypeAtLocation.gen(receiver))];
+}
+
+// The name of the unannotated variable a value initializes, through parentheses, `as` and `satisfies`; null for a value
+// in any other place, or a variable whose own type annotation is the value's slot.
+function heldBy(value: Node): Identifier | null {
+  let at = value;
+  while (isParenthesizedExpression(at.parent) || isAsExpression(at.parent) || isSatisfiesExpression(at.parent)) {
+    at = at.parent;
+  }
+  const { parent } = at;
+  return isVariableDeclaration(parent) && parent.initializer === at && parent.type === undefined && isIdentifier(parent.name) ? parent.name : null;
+}
+
+// The slots a value no slot types is handed to through the variable it initializes: the contextual type at each use of
+// the variable, and through a use that initializes another such variable, that variable's slots. `seen` holds the
+// variables already followed, so a cycle of copies ends.
+function* usedSlots(world: NativeWorld, value: Node, seen: Set<string>): APIRequestGenerator<readonly Type[]> {
+  const name = heldBy(value);
+  const at = name === null ? null : world.siteOf(name);
+  const visited = at === null ? "" : `${at.file}:${String(at.position)}`;
+  if (name === null || at === null || seen.has(visited)) {
+    return [];
+  }
+  seen.add(visited);
+  const groups = yield* world.referencedSymbolsOf(name);
+  const handles = groups.flatMap(({ references }) => references.filter((handle) => world.fileOf(handle) !== null));
+  const nodes = yield* all(...handles.map((handle) => handle.resolve.gen()));
+  const uses = nodes.filter((use): use is Identifier => {
+    if (use === undefined || !isIdentifier(use)) {
+      return false;
+    }
+    const site = world.siteOf(use);
+    return !(site.file === at.file && site.position === at.position);
+  });
+  const contextual = yield* all(...uses.map((use) => world.checker.getContextualType.gen(use)));
+  const slots: Type[] = [];
+  for (const [index, use] of uses.entries()) {
+    const type = contextual[index];
+    slots.push(...(type === undefined ? yield* usedSlots(world, use, seen) : [type]));
+  }
+  return slots;
+}
+
+// --- Key slots ---------------------------------------------------------------------------------------------------
+
+/** One step from a string key up to the slot that types it: an array element, or the value of a named property. */
+type Segment = { readonly kind: "element" } | { readonly kind: "property"; readonly name: string };
+
+/** Where a string key's climb ends: a call argument, a JSX attribute value, or a typed declaration's initializer. */
+type SlotRoot =
+  | { readonly kind: "argument"; readonly call: CallExpression | NewExpression; readonly index: number }
+  | { readonly kind: "attribute"; readonly attribute: JsxAttribute }
+  | { readonly kind: "annotated"; readonly type: TypeNode };
+
+interface Slot {
+  readonly root: SlotRoot | null;
+  /** Segments from the root down to the key. */
+  readonly path: readonly Segment[];
+  /** The object literal holding the key's own property value, with that property's name. */
+  readonly property: { readonly literal: ObjectLiteralExpression; readonly name: string } | null;
+}
+
+// The climb from a string key through arrays, object literal values, parentheses and assertions to its root.
+function slotOf(key: Node): Slot {
+  const path: Segment[] = [];
+  let property: Slot["property"] = null;
+  let at = key;
+  for (;;) {
+    const { parent } = at;
+    if (isArrayLiteralExpression(parent)) {
+      path.unshift({ kind: "element" });
+    } else if (isPropertyAssignment(parent) && parent.initializer === at && isObjectLiteralExpression(parent.parent) && isKeyName(parent.name)) {
+      path.unshift({ kind: "property", name: parent.name.text });
+      property ??= { literal: parent.parent, name: parent.name.text };
+      at = parent;
+    } else if (!(isParenthesizedExpression(parent) || isAsExpression(parent) || isSatisfiesExpression(parent) || isObjectLiteralExpression(parent))) {
+      return { root: rootOf(at, parent), path, property };
+    }
+    at = at.parent;
+  }
+}
+
+function rootOf(at: Node, parent: Node): SlotRoot | null {
+  const argumentList: readonly Node[] = isCallExpression(parent) || isNewExpression(parent) ? (parent.arguments ?? []) : [];
+  const index = argumentList.indexOf(at);
+  if ((isCallExpression(parent) || isNewExpression(parent)) && index >= 0) {
+    return { kind: "argument", call: parent, index };
+  }
+  if (isJsxAttribute(parent) && parent.initializer === at) {
+    return { kind: "attribute", attribute: parent };
+  }
+  if (isJsxExpression(parent) && isJsxAttribute(parent.parent)) {
+    return { kind: "attribute", attribute: parent.parent };
+  }
+  const typed = parent as { readonly initializer?: Node; readonly type?: TypeNode };
+  if (
+    (isVariableDeclaration(parent) || isPropertyDeclaration(parent) || isParameterDeclaration(parent)) &&
+    typed.initializer === at &&
+    typed.type !== undefined
+  ) {
+    return { kind: "annotated", type: typed.type };
+  }
+  return null;
+}
+
+// A TanStack form instance holds its data at `state.values`: the type its field paths walk.
+const FORM_STATE = "state";
+const FORM_VALUES = "values";
+// The field methods every form instance has beside its state, which TanStack's form core declares.
+const FORM_IDENTITY: readonly string[] = ["setFieldValue", "getFieldValue"];
+// A dotted path's segments: `items[0].name` is `items`, an element, `name`.
+const PATH_SEGMENT = /[^.[\]]+|\[\d+\]/gu;
+
+/** A form path site: the receiver whose type is the form, and the role the path plays. A field component's `name`
+ *  `binds` the member's input: the member is shown and written by the user's edits. */
+interface FormPath {
+  readonly form: Node;
+  readonly role: SyntaxRole;
+  readonly binds: boolean;
+}
+
+function formPathOf(slot: Slot): FormPath | null {
+  const { root } = slot;
+  if (root === null || slot.path.length > 0) {
+    return null;
+  }
+  if (root.kind === "argument" && root.index === 0 && isPropertyAccessExpression(root.call.expression)) {
+    return { form: root.call.expression.expression, role: FORM_WRITES.has(root.call.expression.name.text) ? "write" : "read", binds: false };
+  }
+  if (root.kind !== "attribute" || !isIdentifier(root.attribute.name) || root.attribute.name.text !== FORM_NAME) {
+    return null;
+  }
+  const element = root.attribute.parent.parent;
+  const tag = isJsxOpeningElement(element) || isJsxSelfClosingElement(element) ? element.tagName : undefined;
+  return tag !== undefined && isPropertyAccessExpression(tag) && FORM_FIELDS.has(tag.name.text) ? { form: tag.expression, role: "read", binds: true } : null;
+}
+
+// The form data type a form instance carries: `state.values`. A form's type is read by its members, never by the alias
+// it is spelled under, because a project alias over the hook's return (`AppFormInstance<T>`) or an `Omit` of it hides
+// the form type's own alias. An object is a form only when it also stores and reads fields by the members TanStack's
+// form core declares, so a store that merely holds `state.values`, or one of ours with methods of those names, takes no
+// path.
+function* formData(world: NativeWorld, form: Node): APIRequestGenerator<Type | undefined> {
+  const { checker } = world;
+  const type = yield* checker.getNonNullableType.gen(yield* checker.getTypeAtLocation.gen(form));
+  const state = yield* propertyNamed(checker, type, FORM_STATE);
+  if (state === undefined) {
+    return undefined;
+  }
+  for (const name of FORM_IDENTITY) {
+    const declarations = (yield* propertyNamed(checker, type, name))?.declarations ?? [];
+    const packages = yield* all(...declarations.map((handle) => world.packageOf(handle)));
+    if (packages.length === 0 || !packages.every((pkg) => pkg === FORM_CORE)) {
+      return undefined;
+    }
+  }
+  const values = yield* propertyNamed(checker, yield* checker.getNonNullableType.gen(yield* checker.getTypeOfSymbol.gen(state)), FORM_VALUES);
+  return values === undefined ? undefined : yield* checker.getTypeOfSymbol.gen(values);
+}
+
+// A template path's text with each index substitution spelled `0`: `macros[${index}].name`. A substitution is an index
+// only inside brackets and only when the checker types it a number; any other substitution names no segment the form's
+// type could confirm, so the path is unread.
+function* templateText(checker: Checker, key: TemplateExpression): APIRequestGenerator<string | undefined> {
+  // one array-form request for every substitution's type
+  const types = yield* checker.getTypeAtLocation.gen(key.templateSpans.map((span) => span.expression));
+  let text = key.head.text;
+  for (const [at, span] of key.templateSpans.entries()) {
+    const type = types[at];
+    if (!(type !== undefined && text.endsWith("[") && span.literal.text.startsWith("]") && hasFlag(type.flags, TypeFlags.NumberLike))) {
+      return undefined;
+    }
+    text += `0${span.literal.text}`;
+  }
+  return text;
+}
+
+// An array's element type, or undefined for a type that is no array.
+function* elementOf(checker: Checker, type: Type): APIRequestGenerator<Type | undefined> {
+  const plain = yield* checker.getNonNullableType.gen(type);
+  return (yield* checker.isArrayType.gen(plain)) && plain.isTypeReference() ? (yield* checker.getTypeArguments.gen(plain))[0] : undefined;
+}
+
+// Each segment's member down a dotted path, or null when a segment names nothing.
+function* walkPath(checker: Checker, data: Type, path: string): APIRequestGenerator<readonly NativeSymbol[] | null> {
+  const members: NativeSymbol[] = [];
+  let type: Type | undefined = data;
+  for (const segment of path.match(PATH_SEGMENT) ?? []) {
+    if (type === undefined) {
+      return null;
+    }
+    if (segment.startsWith("[")) {
+      type = yield* elementOf(checker, type);
+      continue;
+    }
+    const property: NativeSymbol | undefined = yield* propertyNamed(checker, yield* checker.getNonNullableType.gen(type), segment);
+    if (property === undefined) {
+      return null;
+    }
+    members.push(property);
+    type = yield* checker.getTypeOfSymbol.gen(property);
+  }
+  return members;
+}
+
+// The operands of every `keyof X` a type node spells at its top, through unions, intersections and parentheses.
+function keyofOperands(node: TypeNode): readonly TypeNode[] {
+  if (isTypeOperatorNode(node) && node.operator === SyntaxKind.KeyOfKeyword) {
+    return [node.type];
+  }
+  if (isUnionTypeNode(node) || isIntersectionTypeNode(node)) {
+    return node.types.flatMap(keyofOperands);
+  }
+  return isParenthesizedTypeNode(node) ? keyofOperands(node.type) : [];
+}
+
+// The type node a path reaches inside a type node: an array's element, a type literal's member.
+function* typeNodeAt(world: NativeWorld, node: TypeNode, path: readonly Segment[]): APIRequestGenerator<readonly TypeNode[]> {
+  const [segment, ...rest] = path;
+  if (segment === undefined) {
+    return [node];
+  }
+  if (isParenthesizedTypeNode(node) || (isTypeOperatorNode(node) && node.operator === SyntaxKind.ReadonlyKeyword)) {
+    return yield* typeNodeAt(world, node.type, path);
+  }
+  if (isUnionTypeNode(node) || isIntersectionTypeNode(node)) {
+    return (yield* all(...node.types.map((member) => typeNodeAt(world, member, path)))).flat();
+  }
+  const below = segment.kind === "element" ? yield* elementNode(world, node) : memberNodes(node, segment.name);
+  return (yield* all(...below.map((child) => typeNodeAt(world, child, rest)))).flat();
+}
+
+// An array type node's element: `T[]`, or the platform's `Array<T>` or `ReadonlyArray<T>`. The node may sit in a
+// library's declarations, outside the tree's files, so its name is resolved here rather than by the library-names pass.
+function* elementNode(world: NativeWorld, node: TypeNode): APIRequestGenerator<readonly TypeNode[]> {
+  if (isArrayTypeNode(node)) {
+    return [node.elementType];
+  }
+  if (!(isTypeReferenceNode(node) && isIdentifier(node.typeName) && ARRAY_TYPES.has(node.typeName.text))) {
+    return [];
+  }
+  const handles = (yield* resolvedSymbol(world, node.typeName))?.declarations ?? [];
+  const platform = yield* all(...handles.map((handle) => isPlatform(world, handle)));
+  const [element] = platform.length > 0 && platform.every(Boolean) ? (node.typeArguments ?? []) : [];
+  return element === undefined ? [] : [element];
+}
+
+// A type literal's member type nodes of one name.
+function memberNodes(node: TypeNode, name: string): readonly TypeNode[] {
+  return isTypeLiteralNode(node)
+    ? node.members.flatMap((member) => (isPropertySignatureDeclaration(member) && isKeyName(member.name) && member.name.text === name ? [member.type] : []))
+    : [];
+}
+
+// The objects `keyof` names in a declared slot, a type parameter through its constraint.
+function* keyofTargets(checker: Checker, nodes: readonly TypeNode[]): APIRequestGenerator<readonly Type[]> {
+  const targets: Type[] = [];
+  for (const operand of nodes.flatMap(keyofOperands)) {
+    const type = yield* checker.getTypeFromTypeNode.gen(operand);
+    const bound = type.isTypeParameter() ? yield* checker.getConstraintOfTypeParameter.gen(type) : type;
+    if (bound !== undefined) {
+      targets.push(...(yield* constituentsOf(bound)));
+    }
+  }
+  return targets;
+}
+
+// The declared type nodes of a key slot: the annotation of its root, the parameter its call passes it to, or the member
+// of the object literal's contextual type its property value fills. The path below each is walked to the key.
+function* declaredSlots(world: NativeWorld, slot: Slot): APIRequestGenerator<readonly TypeNode[]> {
+  const { checker } = world;
+  const { root, path, property } = slot;
+  if (property !== null) {
+    const contextual = yield* checker.getContextualType.gen(property.literal);
+    const members = contextual === undefined ? [] : yield* propertiesNamed(checker, contextual, property.name);
+    const below = path.slice(path.findLastIndex((segment) => segment.kind === "property") + 1);
+    const nodes: TypeNode[] = [];
+    for (const handle of members.flatMap((member) => member?.declarations ?? [])) {
+      const declaration = yield* handle.resolve.gen();
+      const type = declaration === undefined ? undefined : (declaration as { readonly type?: TypeNode }).type;
+      nodes.push(...(type === undefined ? [] : yield* typeNodeAt(world, type, below)));
+    }
+    return nodes;
+  }
+  if (root?.kind === "annotated") {
+    return yield* typeNodeAt(world, root.type, path);
+  }
+  if (root?.kind !== "argument") {
+    return [];
+  }
+  const signature = yield* checker.getResolvedSignature.gen(root.call);
+  const declaration = signature.declaration === undefined ? undefined : yield* signature.declaration.resolve.gen();
+  const parameter = (declaration as { readonly parameters?: readonly { readonly type?: TypeNode }[] } | undefined)?.parameters?.[root.index]?.type;
+  return parameter === undefined ? [] : yield* typeNodeAt(world, parameter, path);
+}
+
+const BIND_DEPTH = 4;
+
+// The type `parameter` is bound to: where the declared type is the type parameter itself, the instantiated type at the
+// same place, through type arguments.
+function* boundAt(
+  checker: Checker,
+  { declared, actual }: { readonly declared: Type; readonly actual: Type },
+  parameter: Type,
+  depth: number,
+): APIRequestGenerator<Type | undefined> {
+  if (declared.id === parameter.id) {
+    return actual;
+  }
+  if (depth > BIND_DEPTH || !(declared.isTypeReference() && actual.isTypeReference())) {
+    return undefined;
+  }
+  const [from, to] = yield* all(checker.getTypeArguments.gen(declared), checker.getTypeArguments.gen(actual));
+  for (const [at, argument] of from.entries()) {
+    const target = to[at];
+    const found = target === undefined ? undefined : yield* boundAt(checker, { declared: argument, actual: target }, parameter, depth + 1);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+function* bindTypeParameter(checker: Checker, resolved: Signature, target: Signature, parameter: Type): APIRequestGenerator<Type | undefined> {
+  for (const at of target.parameters.keys()) {
+    const [declared, actual] = yield* all(checker.getParameterType.gen(target, at), checker.getParameterType.gen(resolved, at));
+    const found = yield* boundAt(checker, { declared, actual }, parameter, 0);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+// The type a path reaches from a parameter type, a type parameter through its declared constraint.
+function* typeAtPath(checker: Checker, start: Type, path: readonly Segment[]): APIRequestGenerator<Type | undefined> {
+  let type: Type | undefined = start;
+  for (const segment of path) {
+    if (type === undefined) {
+      return undefined;
+    }
+    type = segment.kind === "element" ? yield* elementOf(checker, type) : yield* checker.getTypeOfPropertyOfType.gen(type, segment.name);
+  }
+  return type?.isTypeParameter() === true ? yield* checker.getConstraintOfTypeParameter.gen(type) : type;
+}
+
+// A union's or an intersection's parts, or the type itself.
+function* typeParts(type: Type): APIRequestGenerator<readonly Type[]> {
+  return type.isUnionType() || type.isIntersectionType() ? yield* type.getTypes.gen() : [type];
+}
+
+// The objects a generic call's key slot names: the target signature's parameter type walked down the path to the
+// key, its `keyof T` parts, and each `T` bound from the argument that instantiates it. Null when the slot is no key.
+function* genericTargets(checker: Checker, slot: Slot): APIRequestGenerator<readonly Type[] | null> {
+  const { root, path } = slot;
+  if (root?.kind !== "argument") {
+    return null;
+  }
+  const resolved = yield* checker.getResolvedSignature.gen(root.call);
+  const target = yield* resolved.getTarget.gen();
+  if (target === undefined || target.id === resolved.id || root.index >= target.parameters.length) {
+    return null;
+  }
+  const type = yield* typeAtPath(checker, yield* checker.getParameterType.gen(target, root.index), path);
+  const indexes = type === undefined ? [] : (yield* typeParts(type)).filter((part) => part.isIndexType());
+  if (indexes.length === 0) {
+    return null;
+  }
+  const objects: Type[] = [];
+  for (const index of indexes) {
+    const named = yield* index.getTarget.gen();
+    const bound = named.isTypeParameter() ? yield* bindTypeParameter(checker, resolved, target, named) : named;
+    objects.push(...(bound === undefined ? [] : yield* constituentsOf(yield* checker.getNonNullableType.gen(bound))));
+  }
+  return objects;
+}
+
+function* namedOn(checker: Checker, holders: readonly Type[], name: string): APIRequestGenerator<readonly NativeSymbol[]> {
+  const found = yield* all(...holders.map((holder) => propertyNamed(checker, holder, name)));
+  return found.filter((symbol) => symbol !== undefined);
+}
+
+// --- The key passes --------------------------------------------------------------------------------------------------
+
+const withDeclarations = (symbols: readonly (NativeSymbol | undefined)[]): readonly NativeSymbol[] =>
+  symbols.filter((symbol): symbol is NativeSymbol => symbol !== undefined && symbol.declarations.length > 0);
+
+/** What the first pass learned about one property-position request. */
+interface Looked {
+  readonly symbols: readonly (NativeSymbol | undefined)[];
+  readonly holders: readonly Type[];
+  readonly own: NativeSymbol | undefined;
+  readonly open: boolean;
+  readonly untyped: boolean;
+}
+
+function* lookedUp(world: NativeWorld, name: string, lookups: readonly Lookup[]): APIRequestGenerator<Looked> {
+  const { checker } = world;
+  const symbols: (NativeSymbol | undefined)[] = [];
+  const holders: Type[] = [];
+  let own: NativeSymbol | undefined;
+  for (const lookup of lookups) {
+    const found = yield* holdersOf(world, lookup);
+    holders.push(...found);
+    if (lookup.by === "symbol") {
+      symbols.push(yield* checker.getSymbolAtLocation.gen(lookup.node));
+    } else {
+      for (const holder of found) {
+        symbols.push(...(yield* propertiesNamed(checker, holder, name)));
+      }
+    }
+    if (lookup.by === "contextual" && lookup.literalKey !== null) {
+      own = yield* checker.getSymbolAtLocation.gen(lookup.literalKey);
+    }
+  }
+  const unnamed = symbols.every((symbol) => symbol === undefined);
+  const opens = unnamed ? yield* all(...holders.map((holder) => isOpenType(checker, holder))) : [];
+  const untyped = holders.some((holder) => hasFlag(holder.flags, TypeFlags.Any) || holder.isErrorType());
+  return { symbols, holders, own, open: opens.some(Boolean), untyped };
+}
+
+// Step two: the property symbols find-references reports for a string key the checker gives no symbol.
+function referencedMembers(world: NativeWorld, keys: readonly Node[]): readonly (readonly NativeSymbol[])[] {
+  return world.batch(
+    keys.map(function* (key): APIRequestGenerator<readonly NativeSymbol[]> {
+      const groups = yield* world.referencedSymbolsOf(key);
+      return withDeclarations(groups.map((group) => group.symbol)).filter(
+        (symbol) => hasFlag(symbol.flags, SymbolFlags.PropertyOrAccessor) || hasFlag(symbol.flags, SymbolFlags.Method),
+      );
+    }),
+  );
+}
+
+type Pending = Omit<ResolutionBase, "site" | "name"> & { readonly request: number; readonly name: string; readonly at: Node };
+
+// A step's answer: a members outcome carries the homes the origin walk found beside its members' own declarations.
+type Outcome =
+  | { readonly outcome: "members"; readonly step: ResolverStep; readonly members: readonly NativeSymbol[]; readonly homes: readonly DeclKey[] }
+  | { readonly outcome: "open" }
+  | { readonly outcome: "unresolved"; readonly reason: UnresolvedReason };
+
+interface Placed {
+  readonly pending: Pending;
+  readonly outcome: Outcome;
+}
+
+type Place = (pending: Pending, outcome: Outcome) => void;
+
+/** What one pass leaves for a later step. */
+interface Left {
+  /** String keys no step placed yet, for find-references. */
+  readonly unnamed: Pending[];
+  /** Declaration-less members (`bare`) beside their declared arm-mates, for the origin walk. */
+  readonly synthetic: {
+    readonly pending: Pending;
+    readonly holders: readonly Type[];
+    readonly declared: readonly NativeSymbol[];
+    readonly bare: readonly NativeSymbol[];
+  }[];
+}
+
+interface Named {
+  readonly at: number;
+  readonly name: string;
+  readonly node: Node;
+  readonly lookups: readonly Lookup[];
+}
+
+function namedRequests(requests: readonly KeyRequest[]): readonly Named[] {
+  return requests.flatMap((request, at): Named[] => {
+    if ("key" in request) {
+      return [{ at, name: request.key, node: request.at, lookups: [{ by: "contextual", node: request.holder, literalKey: null }] }];
+    }
+    const { node } = request;
+    const lookups = isKeyName(node) ? lookupsOf(node) : [];
+    return lookups.length > 0 && isKeyName(node) ? [{ at, name: node.text, node, lookups }] : [];
+  });
+}
+
+// Step one for property-position names: the checker's symbol, or the holder's property of that name.
+function propertyPass(world: NativeWorld, named: readonly Named[], place: Place, left: Left): void {
+  const looked = world.batch(named.map(({ name, lookups }) => lookedUp(world, name, lookups)));
+  for (const [index, { at, name, node }] of named.entries()) {
+    const found = looked[index] as Looked;
+    const pending: Pending = { request: at, name, at: node, own: found.own, holders: found.holders, slotRole: null };
+    const members = withDeclarations(found.symbols);
+    const step = firstStep(found, members, node);
+    if (step === "synthetic") {
+      const bare = found.symbols.filter((symbol): symbol is NativeSymbol => symbol !== undefined && symbol.declarations.length === 0);
+      left.synthetic.push({ pending, holders: found.holders, declared: members, bare });
+    } else if (step === "unnamed") {
+      left.unnamed.push(pending);
+    } else {
+      place(pending, step);
+    }
+  }
+}
+
+// Step one's answer for one name, or the later step that takes it over.
+function firstStep(looked: Looked, members: readonly NativeSymbol[], node: Node): Outcome | "synthetic" | "unnamed" {
+  const { symbols, holders, own, open, untyped } = looked;
+  if (symbols.some((symbol) => symbol !== undefined && symbol.declarations.length === 0)) {
+    return "synthetic";
+  }
+  if (members.length > 0) {
+    return { outcome: "members", step: "symbol", members, homes: [] };
+  }
+  if (open) {
+    return { outcome: "open" };
+  }
+  if (holders.length === 0) {
+    // An object literal no type holds declares its own key: the literal is the key's home.
+    return own === undefined ? { outcome: "unresolved", reason: "no-holder" } : { outcome: "members", step: "symbol", members: [own], homes: [] };
+  }
+  if (untyped) {
+    return { outcome: "unresolved", reason: "untyped" };
+  }
+  return isStringKey(node) ? "unnamed" : { outcome: "unresolved", reason: "absent" };
+}
+
+interface SlotAnswer {
+  readonly step: ResolverStep;
+  readonly holders: readonly Type[];
+  readonly members: readonly NativeSymbol[] | null;
+  readonly role: SyntaxRole;
+}
+
+// The key-slot steps, in order, for one string key; null when its slot is no key slot.
+function* slotAnswer(world: NativeWorld, key: StringLiteral | NoSubstitutionTemplateLiteral, slot: Slot): APIRequestGenerator<SlotAnswer | null> {
+  const { checker } = world;
+  const form = formPathOf(slot);
+  const data = form === null ? undefined : yield* formData(world, form.form);
+  if (form !== null && data !== undefined) {
+    return { step: "form-path", holders: [data], members: yield* walkPath(checker, data, key.text), role: form.role };
+  }
+  const generic = yield* genericTargets(checker, slot);
+  if (generic !== null) {
+    return { step: "generic", holders: generic, members: yield* namedOn(checker, generic, key.text), role: "read" };
+  }
+  const declared = yield* keyofTargets(checker, yield* declaredSlots(world, slot));
+  return declared.length === 0 ? null : { step: "keyof", holders: declared, members: yield* namedOn(checker, declared, key.text), role: "read" };
+}
+
+// String keys outside property positions, by the slot that types them. A key in no key slot is a plain value.
+function slotPass(world: NativeWorld, requests: readonly { readonly at: number; readonly request: KeyRequest }[], place: Place, left: Left): void {
+  for (const { request, at } of requests) {
+    // A computed string key, `{ ["key"]: v }`, names no member the checker's walk reaches; find-references does.
+    if ("node" in request && isStringKey(request.node) && isComputedPropertyName(request.node.parent)) {
+      left.unnamed.push({ request: at, name: request.node.text, at: request.node, own: undefined, holders: [], slotRole: "write" });
+    }
+  }
+  const slotted = requests.flatMap(({ request, at }) =>
+    "node" in request && isStringKey(request.node) && !isComputedPropertyName(request.node.parent)
+      ? [{ at, key: request.node, slot: slotOf(request.node) }]
+      : [],
+  );
+  const answers = world.batch(slotted.map(({ key, slot }) => slotAnswer(world, key, slot)));
+  for (const [index, { at, key }] of slotted.entries()) {
+    const found = answers[index];
+    if (found === null || found === undefined) {
+      continue;
+    }
+    const pending: Pending = { request: at, name: key.text, at: key, own: undefined, holders: found.holders, slotRole: found.role };
+    const members = found.members === null ? [] : withDeclarations(found.members);
+    if (members.length > 0) {
+      place(pending, { outcome: "members", step: found.step, members, homes: [] });
+    } else if (found.step === "form-path") {
+      place(pending, { outcome: "unresolved", reason: "path" });
+    } else {
+      left.unnamed.push(pending);
+    }
+  }
+}
+
+// Step two, for the string keys every other step left.
+function referencesPass(world: NativeWorld, unnamed: readonly Pending[], place: Place): void {
+  const referenced = referencedMembers(
+    world,
+    unnamed.map(({ at }) => at),
+  );
+  for (const [index, pending] of unnamed.entries()) {
+    const members = referenced[index] ?? [];
+    place(pending, members.length > 0 ? { outcome: "members", step: "references", members, homes: [] } : { outcome: "unresolved", reason: "absent" });
   }
 }

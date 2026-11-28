@@ -99,7 +99,7 @@ import {
   NodeFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, SignatureUsage, Type } from "@typescript/native/sync";
+import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, SignatureUsage, Type } from "@typescript/native/sync";
 import { all, TypeFlags } from "@typescript/native/sync";
 import type { SendDestination } from "./boundaries.ts";
 import { NESTED_READS, OBSERVABILITY_HOME, PROVIDER_BODIES } from "./boundaries.ts";
@@ -111,7 +111,6 @@ import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "./list-methods.ts";
 import type { FunctionLike, NativeWorld, PlatformMember } from "./native.ts";
 import {
   callsPlatform,
-  constituents,
   declarationHome,
   hasFlag,
   isFunctionLike,
@@ -180,23 +179,6 @@ function* libraryPackage(world: NativeWorld, handle: NodeHandle): APIRequestGene
   }
   const pkg = yield* world.packageOf(handle);
   return pkg?.startsWith(TYPES_SCOPE) === true ? pkg.slice(TYPES_SCOPE.length) : pkg;
-}
-
-// --- Open slots ---------------------------------------------------------------------------------------------
-
-/** A slot no member names a key in: `unknown`, `object`, a type parameter bounded by one, or a type with an index
- *  signature such as `JSONObject` or `Record<string, unknown>`. An unbounded type parameter takes the value's own type. */
-export function* isOpenType(checker: Checker, type: Type): APIRequestGenerator<boolean> {
-  if (hasFlag(type.flags, TypeFlags.Unknown) || hasFlag(type.flags, TypeFlags.NonPrimitive)) {
-    return true;
-  }
-  if (hasFlag(type.flags, TypeFlags.TypeParameter)) {
-    const bound = yield* checker.getBaseConstraintOfType.gen(type);
-    return bound !== undefined && bound.id !== type.id && (yield* isOpenType(checker, bound));
-  }
-  const members = yield* constituents(type);
-  const infos = yield* all(...members.map((member) => checker.getIndexInfosOfType.gen(member)));
-  return infos.some((list) => list.length > 0);
 }
 
 // --- Key paths ----------------------------------------------------------------------------------------------
