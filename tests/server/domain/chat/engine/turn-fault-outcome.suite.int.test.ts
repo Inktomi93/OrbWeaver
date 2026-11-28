@@ -1,6 +1,7 @@
 // @subject packages/server/src/domain/chat/engine/engine.ts
 // Read outcomes through the authenticated debug door after real native execution and physical failures.
 import type { TurnOutcome } from "@orb/contracts/chat";
+import type { CapabilityOverride } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { messageVariants } from "@orb/db";
 import { ProviderError } from "@orb/inference";
@@ -57,14 +58,19 @@ test("a real database refusal still records the non-provider lifecycle classific
 });
 
 /** The model takes effort at one level, so a turn asking another level is a stated drop the room is told of. */
-const EFFORT_GENERATION = { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "effort", enabled: true, effortLevels: ["low"] } } as const;
+type DeclaredGeneration = NonNullable<CapabilityOverride["generation"]>;
+const EFFORT_GENERATION: DeclaredGeneration = {
+  input: ["text"],
+  context: { window: 32_000 },
+  reasoning: { mode: "effort", enabled: true, effortLevels: ["low"] },
+};
 /** A model with no reasoning control at all: the pipeline strips the preset's effort before it sends. */
-const NO_EFFORT_GENERATION = { input: ["text"], context: { window: 32_000 } } as const;
+const NO_EFFORT_GENERATION: DeclaredGeneration = { input: ["text"], context: { window: 32_000 } };
 
 async function withHttpRoom(
   refuse: boolean,
   prove: (h: ChatRoot, routed: () => Promise<TurnOutcome>) => Promise<void>,
-  generation: typeof EFFORT_GENERATION | typeof NO_EFFORT_GENERATION = EFFORT_GENERATION,
+  generation: DeclaredGeneration = EFFORT_GENERATION,
 ): Promise<void> {
   const clock = createFrozenClock();
   using timers = createControlledTimers(clock);

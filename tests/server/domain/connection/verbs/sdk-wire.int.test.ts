@@ -137,7 +137,7 @@ test.each([
   const verified = await root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId: connection.connectionId });
   expect(verified.apiKeySource).toBe(warns ? ANTHROPIC_API_KEY_ENV : "none");
   // Other warnings (a probe the runtime closes) are not this canary: select it by the credential source it names.
-  expect(warning.mock.calls.map(([fields]) => fields).filter((fields) => "apiKeySource" in fields)).toEqual(
+  expect(warning.mock.calls.map(([fields]) => fields).filter((fields) => typeof fields === "object" && fields !== null && "apiKeySource" in fields)).toEqual(
     warns ? [{ apiKeySource: ANTHROPIC_API_KEY_ENV, apiProvider: FIRST_PARTY_API_PROVIDER }] : [],
   );
 });
