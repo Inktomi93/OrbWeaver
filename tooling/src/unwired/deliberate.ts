@@ -3,13 +3,13 @@
 // `directory` entry covers every home of every file under it.
 //
 // - An entry is stale when its file, home or member is gone from the tree (staleDeliberate, which every consuming scan
-//   reports), or when it excuses no finding in any consuming scan (excusedNothing). That check reads each consumer's
+//   reports and fails on in the tree that holds this list), or when it excuses no finding in any consuming scan (excusedNothing). That check reads each consumer's
 //   report and judges those one root wrote, at HEAD or at a commit only prose separates from it. A skipped consumer may
 //   be the one scan that applies an entry, so with any report skipped an entry no judged report applied is unjudged,
 //   never stale. Each reason's cites resolve through the comment cite grammar
 //   (tests/tooling/doc/comment-path-citations.repo.int.test.ts).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { Declaration, Node, SourceFile } from "@typescript/native/ast";
 import {
   getNameOfDeclaration,
@@ -58,6 +58,17 @@ const PLUGIN_RAW_METADATA = "owner ruling 2026-11-27: the plugin provider's raw 
 const STATED_REASON = "D107: a declared field is wired or cites its reason, and this one is where its registry row states that reason";
 const CONTENT_CLASS_PAIR =
   ".claude/rules/chat.md: the content-class policy table and its dispatch in spanToWirePart are edited together, and `wire` is the table's side of that pair";
+const BUG_BUNDLE = "D360: production picks this field by name into the bug-report bundle a user downloads";
+const LOG_FIELD = "D360: production picks this field by name into a log call's fields";
+const DEBUG_ROUTE = "D360: production picks this field by name into a debug route's projection";
+const DEV_TOOLING = "D360: a dev-bridge member a tooling script reads by name, or one a script under tooling/src/snap/ reads";
+const OUTSIDE_INPUT = "D360: an outside input fills this key, and the schema that validates it keeps it";
+const ST_RECEIVER = "D360: SillyTavern's parser reads this member of the file the SillyTavern export writes";
+const STACK_TOOLING = "D360: the stack tooling reads the health answer's harness flag by name to refuse adopting a harness stack";
+const TABLE_SCOPING_CHECK =
+  "docs/law/Spine-Identity-and-Auth.md: TABLE_SCOPING is the check of which tables may stamp an owner, and tsc reads every registry row through this row type";
+const CEL_ENV =
+  "docs/law/unwired-fields-scan.md: a read inside a user's CEL rule is one the scan cannot see, and this is the environment those rules read by name";
 
 export const DELIBERATE: readonly DeliberateEntry[] = [
   { directory: "packages/contracts/src/plugin/", reason: PUBLISHED_API },
@@ -120,22 +131,78 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/contracts/src/chat/content-classes.ts", home: "ContentClassPolicy", member: "wire", reason: CONTENT_CLASS_PAIR },
   { file: "packages/client/src/state/device-local-registry.ts", home: "DeviceLocalClassification", member: "why", reason: STATED_REASON },
   { file: "packages/client/src/state/config-section-partition.ts", home: "UnclaimedSettingsKey", member: "reason", reason: STATED_REASON },
+  { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "ConsoleErrorRecord", member: null, reason: DEV_TOOLING },
+  { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "OrbDebugHandle", member: "perf", reason: BUG_BUNDLE },
+  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "cls", reason: DEV_TOOLING },
+  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "loafs", reason: DEV_TOOLING },
+  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "nonVirtualizedCls", reason: DEV_TOOLING },
+  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "observedCls", reason: BUG_BUNDLE },
+  { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "worstBlocking", reason: BUG_BUNDLE },
+  { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportClientBundle", member: null, reason: BUG_BUNDLE },
+  { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportEnvironment", member: null, reason: BUG_BUNDLE },
+  { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportRoute", member: null, reason: BUG_BUNDLE },
+  { file: "packages/client/src/lib/bug-report-public.ts", home: "PublicBugReportBundle", member: null, reason: BUG_BUNDLE },
+  { file: "packages/client/src/lib/plugin-ui-guest-protocol.ts", home: "UiGuestEventMessage", member: "event", reason: PUBLISHED_API },
+  { file: "packages/contracts/src/automation/index.ts", home: "AutomationCelEnv", member: null, reason: CEL_ENV },
+  { file: "packages/contracts/src/character/index.ts", home: "characterCardDataFields", member: null, reason: OUTSIDE_INPUT },
+  { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "data", reason: ST_RECEIVER },
+  { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "spec_version", reason: ST_RECEIVER },
+  { file: "packages/contracts/src/chat/content-blocks.ts", home: "messageContentBlockSchema", member: "css", reason: OUTSIDE_INPUT },
+  { file: "packages/contracts/src/chat/messages.ts", home: "VariableWriteResult", member: null, reason: PUBLISHED_API },
+  { file: "packages/contracts/src/debug/index.ts", home: "wireCaptureSchema", member: null, reason: DEBUG_ROUTE },
+  { file: "packages/contracts/src/diagnostics/health.ts", home: "healthResponseSchema", member: "harness", reason: STACK_TOOLING },
+  { file: "packages/contracts/src/embeddings/accounting.ts", home: "embeddingBatchObservationSchema", member: "tokenDetails", reason: LOG_FIELD },
+  { file: "packages/contracts/src/refinery/schema-forge.ts", home: "forgeDesignEnvelopeSchema", member: null, reason: OUTSIDE_INPUT },
+  { file: "packages/contracts/src/refinery/schema-forge.ts", home: "forgeFieldRowSchema", member: null, reason: OUTSIDE_INPUT },
+  { file: "packages/contracts/src/settings/index.ts", home: "GlobalSettingView", member: null, reason: DEBUG_ROUTE },
+  { file: "packages/contracts/src/workloads/result.ts", home: "importTokenUsageBackfillResultSchema", member: null, reason: OUTSIDE_INPUT },
+  { file: "packages/db/src/tenancy/index.ts", home: "RowFor", member: null, reason: TABLE_SCOPING_CHECK },
+  { file: "packages/db/src/tenancy/index.ts", home: "ScopingRow", member: null, reason: TABLE_SCOPING_CHECK },
+  { file: "packages/inference/src/backends/agent-sdk/session/frames.ts", home: "entryRow", member: "isMeta", reason: OUTSIDE_INPUT },
+  { file: "packages/inference/src/contract/backend.ts", home: "WireCaptureSink", member: null, reason: DEBUG_ROUTE },
+  { file: "packages/kit/src/bug-report/index.ts", home: "BugReportRecord", member: null, reason: BUG_BUNDLE },
+  { file: "packages/server/src/domain/export/verbs/export-st-profile.ts", home: "StSettings", member: "personaDescriptions", reason: ST_RECEIVER },
+  { file: "packages/server/src/domain/export/verbs/export-st-profile.ts", home: "StTag", member: null, reason: ST_RECEIVER },
+  { file: "packages/server/src/domain/plugin/contract/ops.ts", home: "PluginHostOps", member: null, reason: PUBLISHED_API },
+  { file: "packages/server/src/domain/plugin/persistence/storage.ts", home: "buildPluginStorage", member: null, reason: PUBLISHED_API },
+  { file: "packages/server/src/domain/plugin/substrate/bridge.ts", home: "buildPluginBridge", member: null, reason: PUBLISHED_API },
+  { file: "packages/server/src/entry/compose/automation-plugin.ts", home: "AutomationPluginComposeDeps", member: "ingestCharacterCard", reason: PUBLISHED_API },
+  {
+    file: "packages/server/src/entry/compose/automation-plugin.ts",
+    home: "AutomationPluginComposeDeps",
+    member: "ingestCharacterAsset",
+    reason: PUBLISHED_API,
+  },
+  { file: "packages/server/src/foundation/observability/contract/logging.ts", home: "RequestRecord", member: null, reason: LOG_FIELD },
+  { file: "packages/server/src/infra/plugin-host/contract/net-egress.ts", home: "PluginNetEgress", member: "fetchAsset", reason: PUBLISHED_API },
+  { file: "packages/server/src/primitives/serde/chat/index.ts", home: "extraTypeFor", member: "type", reason: ST_RECEIVER },
 ];
+
+/** The list's own module, repository-relative. Its entries name files of the tree that holds it, so a scan judges them
+ *  stale only in a root that holds this module. */
+export const DELIBERATE_MODULE = relative(join(import.meta.dirname, "../../.."), import.meta.filename);
+
+/** Whether `root` is the tree the deliberate list describes: it holds the list's own module. */
+export const describesTree = (root: string): boolean => existsSync(join(root, DELIBERATE_MODULE));
+
+/** The path an entry names: its directory or its file. */
+export const deliberatePath = (entry: DeliberateEntry): string => ("directory" in entry ? entry.directory : entry.file);
 
 /** The label an entry is reported under: its directory, or its file, home and member (`*` for every member). */
 export const deliberateLabel = (entry: DeliberateEntry): string =>
   "directory" in entry ? entry.directory : `${entry.file}:${entry.home}.${entry.member ?? ANY_MEMBER}`;
 const ANY_MEMBER = "*";
 
+// Whether a file entry excuses `member` of `home`. A scan names a nested object's member under the dotted path of
+// its home (`Handle.perf` for `Handle`'s `perf` object), so an entry also covers every home below the object it names.
+function covers(entry: Extract<DeliberateEntry, { readonly file: string }>, home: string, member: string): boolean {
+  const named = entry.member === null ? entry.home : `${entry.home}.${entry.member}`;
+  return (home === entry.home && (entry.member === null || entry.member === member)) || home === named || home.startsWith(`${named}.`);
+}
+
 // The entry that excuses `member` of `home` in `file`, if any.
 function deliberateEntry(entries: readonly DeliberateEntry[], file: string, home: string, member: string): DeliberateEntry | null {
-  return (
-    entries.find((entry) =>
-      "directory" in entry
-        ? file.startsWith(entry.directory)
-        : entry.file === file && entry.home === home && (entry.member === null || entry.member === member),
-    ) ?? null
-  );
+  return entries.find((entry) => ("directory" in entry ? file.startsWith(entry.directory) : entry.file === file && covers(entry, home, member))) ?? null;
 }
 
 /** A file, home and member the deliberate list is asked about. */
@@ -174,10 +241,11 @@ export interface DeliberateMark {
   readonly entry: string;
 }
 
-const STALE_KINDS = ["file-gone", "home-gone", "member-gone", "excuses-nothing"] as const;
+const STALE_KINDS = ["file-gone", "home-gone", "member-gone", "shadowed", "excuses-nothing"] as const;
 /** `file-gone`: no file at the entry's path, or a directory that holds none. `home-gone`: the file declares no top-level
- *  binding of the home's name. `member-gone`: the home's own declaration names no such member. `excuses-nothing`: no
- *  consuming scan's report applied the entry. */
+ *  binding of the home's name. `member-gone`: the home's own declaration names no such member. `shadowed`: an earlier
+ *  entry covers every row this one could excuse, so this one never applies. `excuses-nothing`: no consuming scan's
+ *  report applied the entry. */
 type StaleDeliberateKind = (typeof STALE_KINDS)[number];
 
 /** A deliberate entry the list must drop or repoint. */
@@ -240,11 +308,22 @@ function spelledMembers(declaration: Node): ReadonlySet<string> | null {
   return visit(declaration) ? names : null;
 }
 
+// Whether `earlier` excuses every row `entry` could: sortDeliberate takes the first match, so such an entry never applies.
+function shadows(earlier: DeliberateEntry, entry: DeliberateEntry): boolean {
+  if ("directory" in earlier) {
+    return deliberatePath(entry).startsWith(earlier.directory);
+  }
+  if ("directory" in entry || earlier.file !== entry.file) {
+    return false;
+  }
+  return entry.member === null ? earlier.member === null && earlier.home === entry.home : covers(earlier, entry.home, entry.member);
+}
+
 // Each listed home's declarations in one parsed file, as the member names each spells (null where it spells none).
 type HomeMembers = ReadonlyMap<string, readonly (ReadonlySet<string> | null)[]>;
 
-/** The entries whose file, home or member the tree at `root` no longer declares. Every listed file is parsed alone
- *  through the TypeScript 7 compiler in one batch. */
+/** The entries whose file, home or member the tree at `root` no longer declares, and the entries an earlier one
+ *  shadows. Every listed file is parsed alone through the TypeScript 7 compiler in one batch. */
 export function staleDeliberate(root: string, entries: readonly DeliberateEntry[]): readonly StaleDeliberate[] {
   const files = entries.flatMap((entry) => ("directory" in entry ? [] : [entry.file]));
   // Each parse answers for every listed home name: the read runs before its lease ends, without the file's name.
@@ -254,8 +333,11 @@ export function staleDeliberate(root: string, entries: readonly DeliberateEntry[
     texts.size === 0
       ? new Map()
       : NativeWorld.readTexts(root, texts, (source) => new Map([...homes].map((home) => [home, declarationsNamed(source, home).map(spelledMembers)] as const)));
-  return entries.flatMap((entry): StaleDeliberate[] => {
+  return entries.flatMap((entry, index): StaleDeliberate[] => {
     const label = deliberateLabel(entry);
+    if (entries.slice(0, index).some((earlier) => shadows(earlier, entry))) {
+      return [{ entry: label, stale: "shadowed" }];
+    }
     if ("directory" in entry) {
       return holdsFile(join(root, entry.directory)) ? [] : [{ entry: label, stale: "file-gone" }];
     }

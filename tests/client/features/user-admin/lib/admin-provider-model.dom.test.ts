@@ -2,10 +2,11 @@
 // and a task picked under another wire never reaches the row.
 // @subject packages/client/src/features/user-admin/lib/admin-provider-model.ts
 
+import type { ProviderDef } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { AdminProviderFormValues } from "#client/features/user-admin/lib/admin-provider-model.ts";
-import { ADMIN_PROVIDER_DEFAULTS, adminProviderDraft } from "#client/features/user-admin/lib/admin-provider-model.ts";
+import { ADMIN_PROVIDER_DEFAULTS, adminProviderDraft, adminProviderPatch } from "#client/features/user-admin/lib/admin-provider-model.ts";
 import { ADMIN_PROVIDER_REFUSAL_TEXT } from "#client/features/user-admin/lib/user-admin-names.ts";
 
 const HOSTED: AdminProviderFormValues = {
@@ -28,6 +29,37 @@ test.for([
 ] as const)("$name is refused on its field, in the dialog's words", ({ values, field, text }) => {
   const draft = adminProviderDraft(values);
   expect(draft).toEqual({ ok: false, problems: [{ field, text }] });
+});
+
+test("a stated quirk reaches the row, an edit patch carries the quirks only when they changed, and a host path is refused on its own leaf", () => {
+  const rowOf = (values: AdminProviderFormValues): ProviderDef => {
+    const draft = adminProviderDraft(values);
+    if (!draft.ok) {
+      throw new Error("the draft parses");
+    }
+    return draft.row;
+  };
+  const stated = rowOf({ ...HOSTED, featureDrafts: { ...HOSTED.featureDrafts, rerankPath: "/rerank", "concurrency-embed": "2" } });
+  expect(stated.features).toEqual({ rerankPath: "/rerank", concurrency: { embed: 2 } });
+  const bare = rowOf(HOSTED);
+  expect(adminProviderPatch(stated, stated)).toEqual({});
+  expect(adminProviderPatch(bare, stated)).toEqual({ features: stated.features });
+  expect(adminProviderPatch(stated, bare)).toEqual({ features: null });
+
+  const hostile = adminProviderDraft({ ...HOSTED, featureDrafts: { ...HOSTED.featureDrafts, rerankPath: "//evil.test/rerank" } });
+  expect(hostile).toMatchObject({ ok: false, problems: [{ field: null, leafId: "rerankPath" }] });
+
+  // A refused part of a quirk that holds several is said on that part's leaf, not on a sibling that shares its parent.
+  const tooMany = adminProviderDraft({ ...HOSTED, featureDrafts: { ...HOSTED.featureDrafts, "concurrency-summarize": "9999" } });
+  expect(tooMany).toMatchObject({ ok: false, problems: [{ field: null, leafId: "concurrency-summarize" }] });
+});
+
+test("the provider row's own quirks, which no connection editor offers, reach the row", () => {
+  const draft = adminProviderDraft({
+    ...HOSTED,
+    featureDrafts: { ...HOSTED.featureDrafts, structuredMode: "gbnf", "samplerAliases-topK": "top_k, topk", antislop: "true" },
+  });
+  expect(draft).toMatchObject({ ok: true, row: { features: { structuredMode: "gbnf", samplerAliases: { topK: ["top_k", "topk"] }, antislop: true } } });
 });
 
 test("a task picked under another wire is dropped from the row, not refused", () => {

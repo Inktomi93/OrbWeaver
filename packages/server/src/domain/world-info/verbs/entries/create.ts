@@ -57,7 +57,6 @@ export function createCreateEntry(ctx: WorldInfoContext): WorldInfoService["crea
 
     return {
       id: entryId,
-      worldBookId: bookId,
       title: input.title,
       description: null,
       content: input.content,

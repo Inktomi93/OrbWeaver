@@ -1,7 +1,7 @@
 // SDK-message-stream → `ChatResult` reducer plus chat-turn orchestration (spawn + per-chat resume).
 // `consumeTurnStream` is isolated from the spawn so it's unit-testable with a hand-built stream. It speaks the
 // SAME record as every other wire (§8.4-7): usage through the normalized core, `finishReason` through the shared
-// fold, and the agent-sdk-only facts (the 5m/1h cache split, warm-spare, `modelUsage`, the SDK session id)
+// fold, and the agent-sdk-only facts (the 5m/1h cache split, warm-spare, the SDK session id)
 // under `providerMetadata[<providerId>]`. Cost on a subscription is `estimated` — the SDK's `costUSD` is what
 // the turn WOULD have billed at API prices; no invoice exists.
 //
@@ -567,7 +567,6 @@ interface SdkMetadata {
   cacheCreation1hTokens: number | null;
   webSearchRequests: number;
   warmSpareClaimed: boolean | null;
-  modelUsage: Record<string, { inputTokens: number; outputTokens: number; costUsd: number }>;
   sdkSessionId: AgentSdkSessionId | null;
   apiKeySource: string | null;
   servedModel: string | null;
@@ -615,7 +614,6 @@ class TurnAccumulator {
     cacheCreation1hTokens: null,
     webSearchRequests: 0,
     warmSpareClaimed: null,
-    modelUsage: {},
     sdkSessionId: null,
     apiKeySource: null,
     servedModel: null,
@@ -700,9 +698,8 @@ class TurnAccumulator {
     const planned = normalize ? this.ctx.structured : undefined;
     const structuredReply = planned === undefined ? undefined : JSON.stringify(normalizeStructuredValue(this.structuredOutput, planned));
     // The subscription's own receipts, narrowed to the closed per-provider sidecar the variant stores
-    // (`backends/wire/provider-metadata.ts`). `modelUsage` and `apiKeySource` stay OUT of the record on purpose:
-    // the first is a per-model breakdown the stats plane already rolls up from the variant rows themselves, the
-    // second is a turn-LOG canary (sub vs key) with no meaning on a stored generation.
+    // (`backends/wire/provider-metadata.ts`). `apiKeySource` stays OUT of the record on purpose:
+    // it is a turn-LOG canary (sub vs key) with no meaning on a stored generation.
     const providerMetadata = agentSdkVariantMetadata(this.ctx.providerId, {
       cacheCreation5mTokens: this.meta.cacheCreation5mTokens,
       cacheCreation1hTokens: this.meta.cacheCreation1hTokens,
@@ -957,10 +954,9 @@ function accumulateTurnTokens(acc: TurnAccumulator, usage: Partial<Narrow<"resul
 
 function accumulateUsage(acc: TurnAccumulator, message: Narrow<"result">): void {
   accumulateTurnTokens(acc, message.usage);
-  for (const [model, modelUsage] of Object.entries(message.modelUsage)) {
+  for (const modelUsage of Object.values(message.modelUsage)) {
     acc.usageAcc.costUsd = (acc.usageAcc.costUsd ?? 0) + modelUsage.costUSD;
     acc.meta.webSearchRequests += modelUsage.webSearchRequests;
-    acc.meta.modelUsage[model] = { inputTokens: modelUsage.inputTokens, outputTokens: modelUsage.outputTokens, costUsd: modelUsage.costUSD };
     acc.usageAcc.contextWindow = Math.max(acc.usageAcc.contextWindow ?? 0, acc.ctx.configuredMaxContextTokens ?? modelUsage.contextWindow);
     acc.usageAcc.maxOutputTokens = Math.max(acc.usageAcc.maxOutputTokens ?? 0, acc.ctx.configuredMaxOutputTokens ?? modelUsage.maxOutputTokens);
   }

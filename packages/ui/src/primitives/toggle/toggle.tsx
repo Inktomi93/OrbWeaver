@@ -7,8 +7,7 @@ import { variantProps } from "#lib";
 import { toggleVariants } from "./variants.ts";
 
 /** Every Toggle prop but the D336 colour pair, which {@link ToggleProps} adds with its exclusivity. */
-interface ToggleBaseProps extends BaseToggleProps<string>, Omit<VariantProps<typeof toggleVariants>, "tone" | "ink"> {
-  className?: string;
+interface ToggleBaseProps extends Omit<BaseToggleProps<string>, "className">, Omit<VariantProps<typeof toggleVariants>, "tone" | "ink"> {
   /**
    * The cell's ARIA state model. `toggle` (default) is Base UI's own `aria-pressed` two-state button.
    * `radio` is the ONE-OF-N arm — `role="radio"` + `aria-checked`, for a segmented strip where exactly one
@@ -36,7 +35,7 @@ export type ToggleProps = ToggleBaseProps & ToneInkSelection;
  *
  * Usage: `<Toggle aria-label="Bold" pressed={bold} onPressedChange={setBold}>B</Toggle>`
  */
-export function Toggle({ className, variant, tone, ink, size, shape, wrap, semantics = "toggle", checked, ...rest }: ToggleProps): ReactElement {
+export function Toggle({ variant, tone, ink, size, shape, wrap, semantics = "toggle", checked, ...rest }: ToggleProps): ReactElement {
   const radioAria = semantics === "radio" ? { role: "radio", "aria-checked": checked === true, "aria-pressed": undefined } : {};
   const resolvedTone = tone ?? "neutral";
   // A neutral toggle recedes until pressed; a colour tone inks it with that tone's text role.
@@ -46,7 +45,7 @@ export function Toggle({ className, variant, tone, ink, size, shape, wrap, seman
   return (
     <BaseToggle
       data-slot="toggle"
-      {...variantProps(toggleVariants, { variant, tone: resolvedTone, ink: resolvedInk, size, shape, wrap }, className, resolvedTone)}
+      {...variantProps(toggleVariants, { variant, tone: resolvedTone, ink: resolvedInk, size, shape, wrap }, undefined, resolvedTone)}
       {...rest}
       {...radioAria}
     />

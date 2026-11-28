@@ -306,4 +306,5 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D357 | [The unwired scans run on one typed reference graph](0357-unwired-scans-run-on-one-reference-graph.md) | active |
 | D358 | [Word lists: one library for bias, bans and slop](0358-word-lists-one-library.md) | active |
 | D359 | [Own-server samplers and the antislop proxy are connection opt-ins](0359-own-server-sampler-opt-ins.md) | active |
+| D360 | [A member picked by name for a reader outside the product counts as read](0360-unwired-reads-outside-the-product.md) | active |
 | D361 | [The database runs on node:sqlite through our own Drizzle driver](0361-node-sqlite-driver.md) | active |

@@ -24,7 +24,6 @@ import {
   HOVER_DIM,
   HOVER_REVEAL,
   INERT_UNTIL_HOVER,
-  INLINE_FIELD_ROW,
   MAX_HEIGHT,
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -549,9 +548,6 @@ export const sectionVariants = tv({
   slots: {
     root: "flex flex-col gap-block",
     heading: "text-title leading-title font-medium text-foreground",
-    // inline-flex so the hint trigger sits on the heading's baseline instead of dropping to its own line
-    // (mirrors the Field label/hint row, field/variants.ts).
-    headingRow: `${INLINE_FIELD_ROW} @max-cq-16:flex-wrap @max-cq-16:max-inline-full`,
     // The KICKER band (UI-Density-Law.md §2.3/§4.3): a caps micro label + a hairline rule running to the
     // edge. This is the CD1 replacement for a box — a read-only grouping gets a name and a rule, never a
     // border+radius+bg. The type itself is the `kicker` VOICE on a real <Heading> (one spelling, in

@@ -8,7 +8,7 @@ import type { PresetId } from "@orb/kit/ids";
 import { createDrillSelectionStore } from "./create-drill-selection-store.ts";
 
 // The rack section id is a preset-config-local string (not a `@orb/kit/ids` entity id).
-const presetSelection = createDrillSelectionStore<PresetId, string>("preset-selection", { secondary: true });
+const presetSelection = createDrillSelectionStore<PresetId, string>("preset-selection");
 
 /** Open a preset (a library-row click) — CONTENT swaps to its tabbed editor; a stale section is cleared. */
 export const selectPreset = presetSelection.select;

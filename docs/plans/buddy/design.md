@@ -16,13 +16,16 @@ A user who wants a plugin nobody makes, or a provider Orbweaver does not ship ye
 Settled with the owner in the concept session (the buddy concept report under `reports/code-reviewer/`, §2). Each needs a ledger row before stage 1 builds on it.
 
 - One buddy per user, locked to that user. It is never shared, exported, cloned into another account, or commanded by anyone else.
-- The buddy may use plugin grants and automation. What it builds can do anything a plugin can do, including automation rules, under the approval rules in Shape.
+- Owner-only at every door. Nobody else may chat with a user's buddy, or open its pane, build stream, logs, approvals or any chat surface it has. A room host, a room co-member and an admin are refused like anyone else.
+- The buddy may use plugin grants, CEL automation and settings. Settings access is a grant the user approves, like the others. For automation and settings alike, the buddy proposes and the user approves.
+- What it builds can do anything a plugin can do, including automation rules, under the approval rules in Shape. A buddy-made CEL rule shows its origin, and the one control that turns off every buddy-made rule covers it.
 - The agent loop runs on the server. A build keeps running when the user's tab goes idle or closes.
+- The buddy runs on the model the user assigns it. The buddy is a connection role, resolved per task like the other roles in the `TASKS` tuple (`packages/contracts/src/inference/tasks.ts`). The role requires tool calls (`requires: { tools: true }`), so `requirementMet` refuses a model without them for the role with a plain reason. Not yet built.
 - It builds on the existing plugin system. The buddy produces ordinary sandboxed plugins and never edits Orbweaver itself.
 
 Stages, in order, each shippable alone.
 
-1. The loop. A buddy row owned by the user through the normal FK chain, its own principal and grant set, a per-user workspace, a server build workload with a spend cap, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
+1. The loop. A buddy row owned by the user through the normal FK chain, its own principal and grant set, the buddy connection role, a per-user workspace, a server build workload with a spend cap, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
 2. Providers and proposals. Provider plugins (a manifest `providers` entry, claimed per owner under D265) with the host's own credential form, plus settings and automation proposals through the same approval screen.
 3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory through the existing memory subsystem with consent before a memory about the user is written, and time awareness from last-seen stamps.
 4. Sharing. Buddy-made plugins publish through the existing plugin distribution, which is the contribution path.
@@ -30,22 +33,38 @@ Stages, in order, each shippable alone.
 How a build runs:
 
 - A build is a durable job in the workloads domain, so it survives an idle tab and resumes or fails with a named reason after a restart. Each build charges the spend ledger under a per-build cap. One active build per user, a server-wide cap on concurrent buddy loops, and a bounded share of the broker's Workers for buddy test runs under the D349 pool rule, so a build cannot starve the user's live plugins.
-- The buddy works in its workspace through direct tools: read, write, edit, list, grep, check, build, run and logs. A shell-style layer over the same workspace can come later.
+- The buddy works in its workspace through three tools: `bash`, `write` and `edit`. `bash` is vercel-labs just-bash, a TypeScript bash interpreter with a pluggable filesystem, so reading, listing and searching are ordinary shell commands. `write` and `edit` stay structured tools, because the approval diff needs each change as a whole file.
+- check, build, run and logs are just-bash custom commands (`customCommands`). Each one re-checks the buddy principal's grants before it acts, because just-bash's security model treats host-supplied commands as trusted code.
 - check compiles strict TypeScript against the SDK through the plugin toolchain and refuses forbidden globals and imports. Compiler errors return to the buddy automatically under a capped retry count. check runs in a Worker with resourceLimits and a deadline, because a pathological recursive type can hang the checker.
 - run test-installs the plugin as an owner-scoped dev install in the broker with only its declared grants, and logs reads the bounded plugin log.
 - The build parks at awaiting approval. Nothing installs while the user is away.
 
+The bash runtime (not yet built):
+
+- just-bash runs inside a `node:worker_threads` Worker with `resourceLimits` and a deadline, never in the app process. Its security model says it runs without VM isolation, so complete protection and a hard stop need a worker the host can terminate.
+- The Worker turns off python and javascript (`python: false`, `javascript: false`) and leaves out `sqlite3` through the `commands` allowlist. It passes no `network` and no `fetch`, so curl does not exist. Egress stays in the host.
+- The Worker sets `executionLimits` under the `hardened` profile and a small `maxTotalBytes` on the /work InMemoryFs. just-bash's `maxMemoryBytes` option belongs to OverlayFs, which this design does not use.
+- The Worker never touches the DB or the host disk, the same rule the plugin workers follow.
+
 The workspace:
 
-- A workspace-files table over the existing content-addressed store, owned through the FK chain, covered by backups.
-- Each build takes a snapshot. Two snapshots give the approval diff and one-click undo of a buddy run.
-- Mounts: /sdk (SDK declarations and README), /skills (plugin-authoring guidance), /examples (the showcase plugins), all read-only, and /work, the buddy's writable area.
+- The store is the DB: a workspace-files table over the existing content-addressed store, owned through the FK chain, covered by backups.
 - One WorkspaceFiles interface in the domain's contract: read, write, list, stat and remove over normalized POSIX paths. The boundary holds by construction: the workspace has no path to the host disk.
-- The toolchain gains a file-source seam. An overlay compiler host serves /work from the workspace and the TypeScript lib directory and the SDK from an allowlisted read-only disk path; every other path does not exist. The CLI keeps its disk adapter.
+- At build start the host reads the latest snapshot and sends it to a fresh Worker.
+- The Worker mounts a just-bash MountableFs: an InMemoryFs at /work seeded from the snapshot, and read-only /sdk (SDK declarations and README), /skills (plugin-authoring guidance) and /examples (the showcase plugins).
+- The toolchain gains a file-source seam. The overlay compiler host reads /work from the same in-memory files, and reads the TypeScript lib directory and the SDK from an allowlisted read-only source; every other path does not exist. The CLI keeps its disk adapter.
+- At build end the Worker returns the changed files. The host diffs them against the snapshot and commits a new snapshot in one transaction.
+- That diff is the approval diff. Undo of a buddy run is a snapshot restore.
+
+Package shape (not yet built):
+
+- The sandboxed build runtime is a new server-only package, `@orb/workbench`. It holds the just-bash Worker, the overlay compiler host, the checker Worker and the snapshot-in, diff-out protocol.
+- `@orb/workbench` has no DB access and does I/O only through injected ports, like `@orb/inference`. It depends on `@orb/contracts`, `@orb/kit` and `@orb/plugin-toolchain`, and `@orb/server` imports it.
+- The buddy's data stays in a server domain, `domain/buddy`, under the domain template (`docs/law/Core-0-Architecture-and-Structure.md` §4): the buddy row and principal, workspace files, builds and approvals.
 
 The trust model. The buddy reads untrusted text, so it is treated as a prompt-injection target holding a build tool.
 
-1. The buddy is a principal with its own grant set. The user approves its grants at hatch and can change them. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
+1. The buddy is a principal with its own grant set, including the settings grant. The user approves its grants at hatch and can change them. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
 2. The buddy never approves. It cannot install, enable, widen grants, create automation rules or change settings. It proposes and the user decides.
 3. The host renders every approval screen from the bundle or the diff, never from the buddy's summary: what the plugin can read, which hosts it can reach, which providers it adds, which automation it creates. The buddy's explanation sits beside that, never in its place.
 4. Credentials never pass through the buddy. A provider plugin declares that it needs a key, and the host shows its own credential form.
@@ -59,12 +78,40 @@ From the concept's §9, plus the forks the tree check found.
 
 - Skill sets: which documents form the read-only /skills mount? The repository's agent skills are written for developing Orbweaver, so this probably needs a new plugin-author set.
 - Starter grants: do buddy-built plugins start with a narrower grant set, such as UI surfaces, storage and declared egress, and earn more later?
-- Weak models: what does a model without tool calls get? The working answer is chat only, no building.
+- Buddy role spend: a build runs unattended after the tab closes, and a `spend: "background"` task is funded only when the connection's `allowBackground` flag is on. Does the buddy role take `background` spend, or `foreground` with the build's own spend cap?
 - Sizing: the server-wide build cap comes from a measurement of a warm compiler per active build. Measure first, then set the cap.
 - Restore: does a user's backup and restore carry the buddy and its memories? The working answer is yes, for the same user only.
-- Package direction: the server may import contracts, db, default-content, inference, kit and showcase-plugins, not plugin-toolchain (AGENTS.md, Package direction). A server-side check needs either that edge, with its ledger row, or the compile seam moved into a package the server may import.
-- Compiler in the image: the release image drops the TypeScript compiler on purpose (ce247f368e removed the last path that carried it). A server-side check puts the TypeScript 6 compatibility build back into the shipped image.
+- Compiler in the image: the release image drops the TypeScript compiler on purpose (ce247f368e removed the last path that carried it). `@orb/workbench` depends on `@orb/plugin-toolchain`, whose runtime dependency is TypeScript, so the server importing workbench puts the TypeScript 6 compatibility build back into the shipped image. just-bash also declares `typescript` and `sql.js` as dependencies. Does the image take that cost, or does check run somewhere the image does not carry?
 - The buddy as a principal: D60 records agents as first-class principals as the design of record only; its machinery was removed. The buddy's principal either revives D60's shape through an amended row or takes a new row that narrows it.
+
+## Mockup
+
+The owner's starting-point mockup is `~/inktomi-stack/development/instar/design/buddy-showcase/` (`index.html`, `src/body.html`, `src/app.js`, `src/style.css`, `src/sprite.css`, `spritesheet.png` with `atlas.json`, `orb-game-panel.png`, `orb-plugin-consent.png`). It is a reference only; its assets stay out of this repository.
+
+What it shows:
+
+- The Den: a rail tab that is mostly a console log, with the buddy (Charlotte, a silver jumping spider) in a corner beside mood and bond bars, command chips (`/talk`, `/feed`, `/inbox`, `/build`, `/play`) and an inbox of proposals.
+- The Workshop: a build log, a workspace file list, the broker test-run budgets, and the existing plugin review screen as the last step.
+- The Dungeon: `/play` over the shipped game mode, with the buddy as a party member. `orb-game-panel.png` is the shipped game panel.
+- Automation and security pages that describe the shipped rule engine and plugin sandbox.
+- `orb-plugin-consent.png`: the shipped Settings, Plugins, Installed review screen with its per-permission lines.
+
+What the plan keeps:
+
+- The layout: a rail tab with the avatar beside the console log and the workspace, command chips, and an inbox where each proposal carries its evidence.
+- The avatar: the spritesheet and `atlas.json` contract (`codex-pet-v1`, one row per state at the atlas frame timings). Its rows are idle, running-right, running-left, waving, jumping, failed, waiting, running and review. The companion stage maps its states onto these rows, and asleep has no row yet.
+- The consent screen: the approval screen renders with the structure and the app's own copy of the shipped review in `orb-plugin-consent.png`.
+- "Proposes, never approves": a proposal hands off to a surface the app owns, and a rule is born switched off.
+
+Where it diverges from the rulings:
+
+- The Den is a room-shared view: "In the room" lists a second person, a co-member feeds the buddy from her phone, and every reader keeps a cursor on one log. Owner-only replaces this; the Den is one user's view.
+- The Workshop review has "Viewing as" another room member, and its note says everyone in the room can read a proposal. Under owner-only, nobody else sees the buddy's proposals, builds or logs.
+- A proposal can go to the host's card. Only the owner answers a buddy proposal; a room host has no door to it.
+- The buddy joins a shared Dungeon game as a party member. Any surface where other people could talk to the buddy is out under owner-only.
+- The buddy's event signals ride a plugin's event handler, which makes the buddy a plugin. Here the buddy is a server domain with its own principal.
+- The workspace is rows shaped like the plugin key/value table. Here it is the workspace-files table over the content-addressed store.
+- The mockup has no tool shape for the buddy. The bash, write and edit tools above apply.
 
 ## Rejected
 
@@ -73,8 +120,11 @@ From the concept's §9, plus the forks the tree check found.
 - A second permission system for the buddy. Its grants run through the plugin host's existing capability and authority checks.
 - The buddy approving, installing, enabling, widening grants or changing settings on its own.
 - Approval screens rendered from the buddy's summary.
-- node:vfs for the workspace. It is experimental and its mount mode redirects process file access, which is wrong for a multi-user server; verify the current status before citing it in a ledger row.
-- A virtual file system library for the core. The workspace contract over the content-addressed store is enough.
+- node:vfs for the workspace. It is experimental and its mount mode redirects file access for the whole process, which is wrong for a multi-user server; verify the current status before citing it in a ledger row.
+- A real directory per user. Containment, symlinks and cross-platform path rules would all become the host's problem.
+- A live DB adapter inside the Worker. The Worker gets a snapshot and returns changed files; the host owns every DB write.
+- A virtual file system library in the buddy domain. The domain uses WorkspaceFiles over the content-addressed store; just-bash's filesystem exists only inside the Worker.
+- just-bash in the app process. A script that escapes the interpreter would hold the app's authority, and only a Worker can be terminated mid-run.
 - Growth that gates capability, such as a level a user must reach before the buddy builds a provider.
 - A client-side agent loop. The owner ruled the loop runs on the server.
 
@@ -87,7 +137,10 @@ From the concept's §9, plus the forks the tree check found.
 - packages/server/src/domain/stats/write/ledger-spend.ts: the spend ledger a build charges.
 - The memory subsystem (recall and strike) and the character domain, for the companion stage.
 - D60, D147, D188, D265, D347, D348 and D349, and the cascade-depth work for automation triggers.
-- The release image (Dockerfile) and the package direction rules in AGENTS.md and .dependency-cruiser.ts, per the owner questions.
+- AGENTS.md "Package direction", the package list in `docs/law/Core-0-Architecture-and-Structure.md` §2 and .dependency-cruiser.ts gain the line `workbench`: `contracts`, `kit`, `plugin-toolchain`, and `server` adds `workbench`. Not yet built; it lands with the package and its ledger row.
+- packages/contracts/src/inference/tasks.ts: the buddy role row in `TASKS` and `TASK_DEFS`, requiring tools. It needs a name other than `agent`, which `RETIRED_TASKS` holds. Every exhaustive consumer of `TASKS` follows, including the connection domain's bindings (packages/server/src/domain/connection/verbs/bindings.ts), resolution in packages/inference/src/resolve/resolve-task.ts and the client's Model roles pane.
+- pnpm-workspace.yaml: the `just-bash` catalog entry, pinned to an exact version. Its comment names what a bump owes, like the QuickJS pins: the bash worker escape-containment and hostile-limit tests in the Test plan.
+- The release image (Dockerfile), per the compiler-in-the-image owner question.
 - Backup and restore (the stored-data and portability homes), per the restore question.
 
 ## Test plan
@@ -95,6 +148,13 @@ From the concept's §9, plus the forks the tree check found.
 - The workspace contract: every verb (read, write, list, stat, remove) and path normalization, with traversal, absolute paths and a host path outside the mounts refused, through the production store.
 - The overlay compiler host: a plugin under /work compiles against /sdk; any path outside the allowlist reads as missing; the CLI disk adapter still passes the existing toolchain suites.
 - The bounded checker: a pathological recursive type ends at the deadline in a Worker, and the app stays responsive.
+- Bash worker escape containment: a script that tries to reach the host (process, require, import, the host disk, the DB, the network, the python, javascript and sqlite3 commands) gets nothing, in the style of `tests/server/infra/plugin-host/worker-escape-containment.int.test.ts`.
+- Bash worker limits: a hostile script hits each limit in turn (each `executionLimits` resource, the /work byte cap, the Worker heap and the deadline), and each run ends with that limit named while the app stays responsive.
+- Snapshot protocol: a finished build commits one new snapshot whose diff is exactly the changed files; a Worker killed mid-build commits nothing and leaves the prior snapshot current; undo restores the prior snapshot.
+- Owner-only access: each door (the pane, the build stream, the logs, the approvals and each chat surface) refuses an admin, a room host and a room co-member, with one refused case per door for each.
+- The buddy role: binding a model without tool calls to the role is refused with a plain reason, and a model with tool calls resolves for it.
+- Settings and automation: a buddy settings change or CEL rule waits for the user's approval; an approved buddy rule shows its origin and the one control turns it off.
+- Custom commands: check, build, run and logs each refuse when the buddy principal lacks the grant, with one refused case per command.
 - The build workload: a build survives the tab closing, a restart resumes or fails it with a named reason, the spend cap stops it, and a second active build for the same user is refused.
 - Broker share: buddy test runs never take the Workers the user's live plugins hold, under the D349 pool rule.
 - The trust model: the buddy principal cannot install, enable, widen grants, create rules or change settings, with one refused case per verb; the approval screen renders from the bundle and diff, so a buddy summary that hides an egress host still shows the host; an update that widens grants stops for approval; a provider key never reaches the buddy.

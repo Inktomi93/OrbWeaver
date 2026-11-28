@@ -36,6 +36,9 @@ test("a unit the testkit, tooling or a test file alone reaches is split by its r
       "const start = (): number => 5;",
       "export const started = start();",
       "export const plain = 6;",
+      "const maybe = (): number | undefined => 8;",
+      // a non-null assertion still runs its call on load
+      "export const asserted = maybe()!;",
     ].join("\n"),
     [KIT]: 'import { kitOnly } from "../../packages/a/src/units.ts";\nkitOnly();',
     [TOOL]: 'import { toolOnly } from "../../packages/a/src/units.ts";\ntoolOnly();',
@@ -52,8 +55,8 @@ test("a unit the testkit, tooling or a test file alone reaches is split by its r
     kit: [`${UNITS}:kitOnly`],
     tool: [`${UNITS}:toolOnly`],
     direct: [`${UNITS}:testOnly`],
-    effect: [`${UNITS}:started`],
-    dead: [`${UNITS}:start`, `${UNITS}:plain`],
+    effect: [`${UNITS}:started`, `${UNITS}:asserted`],
+    dead: [`${UNITS}:start`, `${UNITS}:plain`, `${UNITS}:maybe`],
   });
 });
 
@@ -116,6 +119,99 @@ test("a member the product writes and only a testkit file beside a product fake 
     .filter(({ label }) => label.startsWith(`${HIT}:`))
     .map(({ label, note }) => [label.slice(HIT.length + 1), note]);
   expect(rows).toEqual([["Hit.blockKeys", expect.stringContaining(`${OUTSIDE_NOTES.read}, first at ${KIT}:7`)]]);
+});
+
+// The product's dispatch into a testkit fake reaches the fake, but never makes the testkit module the product's: a unit
+// only that module calls stays testkit-only. The unit the product itself calls is the control.
+test("a product dispatch into a testkit fake leaves the fake's module out of product reach", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
+    "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
+    "knip.ts": KNIP,
+    [MAIN]: 'import { use, used } from "./units.ts";\nconsole.log(use, used());',
+    [UNITS]: [
+      "export interface Port { read(): number }",
+      "export const use = (port: Port): number => port.read();",
+      "export const used = (): number => 1;",
+      "export const kitOnly = (): number => 2;",
+    ].join("\n"),
+    [KIT]: [
+      'import { kitOnly, type Port } from "../../packages/a/src/units.ts";',
+      "export const fake: Port = {",
+      "  read() {",
+      "    return 1;",
+      "  },",
+      "};",
+      "kitOnly();",
+    ].join("\n"),
+  });
+  expect({ kit: labels(scan, "testkit-only"), dead: labels(scan, "dead") }).toEqual({ kit: [`${UNITS}:kitOnly`], dead: [] });
+});
+
+// A testkit module's top-level initializer runs when a test loads the module, so the unit it calls is the testkit's
+// even when nothing reads the binding. A product file's unread effect keeps its own ruling: the effect reports and the
+// unit only it calls is dead.
+test("a unit a testkit top-level initializer calls is testkit-only; a product effect's callee stays dead", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
+    "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
+    "knip.ts": KNIP,
+    [MAIN]: 'import { used } from "./units.ts";\nused();',
+    [UNITS]: [
+      "export const used = (): number => 1;",
+      "export const unit = (): number => 2;",
+      "const start = (): number => 3;",
+      "export const started = start();",
+    ].join("\n"),
+    [KIT]: 'import { unit } from "../../packages/a/src/units.ts";\nexport const x = unit();',
+  });
+  expect({ kit: labels(scan, "testkit-only"), dead: labels(scan, "dead"), effect: labels(scan, "unused-effect") }).toEqual({
+    kit: [`${UNITS}:unit`],
+    dead: [`${UNITS}:start`],
+    effect: [`${UNITS}:started`],
+  });
+});
+
+// The testkit's own tests are consumer roots, yet a unit only they reach exists to keep those tests alive: it reports
+// apart, naming the self-test. A unit a product test also reaches through the same helper is testkit-only, and one a
+// testkit kernel entry runs stays consumer-only.
+const SELF_TEST = "tests/support/iso/helper.int.test.ts";
+const SELF_KNIP = plantedKnip({
+  workspaces: {
+    "packages/a": { entry: ["src/main.ts!"], project: ["src/**/*.ts!"] },
+    "tests/support": { entry: ["iso/kernel.ts", "iso/**/*.int.test.ts"], ignore: ["**"] },
+    ".": { project: ["tests/**/*.ts", "tooling/**/*.ts"] },
+  },
+});
+
+test("a unit only a testkit self-test reaches reports testkit-self-only, naming the self-test", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
+    "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
+    "knip.ts": SELF_KNIP,
+    [MAIN]: 'import { used } from "./units.ts";\nused();',
+    [UNITS]: [
+      "export const used = (): number => 1;",
+      "export const selfOnly = (): number => 2;",
+      "export const sharedOnly = (): number => 3;",
+      "export const kernelOnly = (): number => 4;",
+    ].join("\n"),
+    "tests/support/iso/helper.ts": 'import { selfOnly } from "../../../packages/a/src/units.ts";\nexport const helper = (): number => selfOnly();',
+    [SELF_TEST]: 'import { helper } from "./helper.ts";\nhelper();',
+    "tests/support/iso/shared.ts": 'import { sharedOnly } from "../../../packages/a/src/units.ts";\nexport const shared = (): number => sharedOnly();',
+    "tests/support/iso/shared.int.test.ts": 'import { shared } from "./shared.ts";\nshared();',
+    "tests/a/shared.test.ts": 'import { shared } from "../support/iso/shared.ts";\nshared();',
+    "tests/support/iso/kernel.ts": 'import { kernelOnly } from "../../../packages/a/src/units.ts";\nkernelOnly();',
+  });
+  expect({
+    self: scan.analysis["testkit-self-only"].map(({ label, note }) => [label, note]),
+    kit: labels(scan, "testkit-only"),
+    consumer: labels(scan, "consumer-only"),
+  }).toEqual({
+    self: [[`${UNITS}:selfOnly`, `reached only from testkit self-tests: ${SELF_TEST}`]],
+    kit: [`${UNITS}:sharedOnly`],
+    consumer: [`${UNITS}:kernelOnly`],
+  });
 });
 
 // A leading underscore pins a top-level binding unread on purpose (noUnusedLocals' convention), so what it reaches is

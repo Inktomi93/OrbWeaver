@@ -36,7 +36,6 @@ export function toBookView(row: BookRow): BookView {
 export function toEntryView(row: EntryRow): EntryView {
   return {
     id: row.id,
-    worldBookId: row.worldBookId,
     title: row.title,
     description: row.description,
     content: row.content,

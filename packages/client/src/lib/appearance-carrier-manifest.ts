@@ -70,7 +70,6 @@ type AppearanceCarrierRow<K extends keyof AppearanceSettings> = CarrierPortalPai
   readonly lifecycle: AppearanceLifecycle;
   readonly requiredDistinctArms?: readonly [ArmOf<AppearanceSettings[K]>, ArmOf<AppearanceSettings[K]>];
   readonly dependsOn?: readonly (keyof AppearanceSettings)[];
-  readonly incompatibleWith?: readonly (keyof AppearanceSettings)[];
 };
 
 // `-?` keeps an optional schema leaf required here; the homomorphic map would carry its `?` and let a row go missing.

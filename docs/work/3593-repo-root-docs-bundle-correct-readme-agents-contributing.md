@@ -1,9 +1,10 @@
 ---
 kind: work
-status: open
-updated: 2026-11-20
+status: doing
+updated: 2026-11-28
 priority: P2
 area: docs
+lane: claude-b
 ---
 
 # Repo root docs bundle: correct README, AGENTS, CONTRIBUTING, Constitution and Mission

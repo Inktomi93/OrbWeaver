@@ -90,10 +90,6 @@ export interface MemoryView {
 
 const strikeIdSchema = typeIdSchema(ID_PREFIX.chatMemoryStrike);
 
-/** The `strikeMemory` procedure's output: the strike now standing on the item, new or already there. */
-export const strikeMemoryResultSchema = z.strictObject({ strikeId: strikeIdSchema });
-export type StrikeMemoryResult = z.infer<typeof strikeMemoryResultSchema>;
-
 /** The `memoryView` procedure's output schema, pinned to {@link MemoryView}. */
 export const memoryViewSchema = z.strictObject({
   status: z.discriminatedUnion("kind", [

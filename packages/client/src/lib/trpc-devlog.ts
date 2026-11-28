@@ -26,7 +26,6 @@ export type TrpcOpLogEntry =
       readonly direction: "down";
       readonly type: TrpcOpType;
       readonly path: string;
-      readonly input: unknown;
       readonly elapsedMs: number;
       readonly result: unknown;
     };

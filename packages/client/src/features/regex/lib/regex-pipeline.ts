@@ -67,8 +67,6 @@ export interface RegexPipelineRun {
   readonly stages: readonly RegexPipelineStage[];
   /** The text after every stage: what this time hands on. */
   readonly output: string;
-  /** True when the subject is in the owner's global tier (so it was not appended). */
-  readonly subjectIsGlobal: boolean;
 }
 
 /** The sample as a row: a plain message whose role follows its target, written by nobody a scope could name. */
@@ -189,5 +187,5 @@ export function regexPipelineRun(plan: RegexPipelinePlan, outcomes: readonly Reg
     text = outcome.output;
     stages.push({ ...entry, before, after: text, status: "ran", matchCount: outcome.matchCount, error: outcome.error });
   }
-  return { stages, output: text, subjectIsGlobal: plan.subjectIsGlobal };
+  return { stages, output: text };
 }

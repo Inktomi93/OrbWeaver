@@ -49,7 +49,6 @@ import {
   shapeTraceSchema,
   startChatSchema,
   strikeMemoryInputSchema,
-  strikeMemoryResultSchema,
   TOOL_CALL_EDIT_ACTIONS,
   toolCallIdSchema,
   turnOutcomeSchema,
@@ -907,7 +906,7 @@ export const chatRouter = t.router({
     .input(memoryViewInputSchema)
     .query(({ ctx, input }) => ctx.services.chat.memoryView({ principal: ctx.auth, ...input })),
   strikeMemory: authedProcedure
-    .output(strikeMemoryResultSchema)
+    .output(z.void())
     .input(strikeMemorySchema)
     .mutation(({ ctx, input }) => ctx.services.chat.strikeMemory({ principal: ctx.auth, ...input })),
   restoreMemory: authedProcedure

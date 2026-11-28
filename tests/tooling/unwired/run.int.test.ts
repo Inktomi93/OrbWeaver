@@ -7,6 +7,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import type { TestOptions } from "vitest";
 import { z } from "zod";
+import { DELIBERATE, DELIBERATE_MODULE, deliberateLabel } from "../../../tooling/src/unwired/deliberate.ts";
 import { JUDGED_FIELDS } from "../../../tooling/src/unwired/judged-fields.ts";
 import { graphTree } from "./_planted.ts";
 
@@ -81,6 +82,63 @@ test("unwired graph calls a judged row gone only on a whole-tree build, and name
   const whole = await graph();
   await expect(whole).toExitWith(EXIT.violations);
   expect(whole.stdout).toContain(STALE_JUDGED_ROW);
+});
+
+// `--files` takes a comma list of prefixes and walks their union, so a contracts member and its server reader walk in
+// one scoped build: `--why` follows the member to the server read, which a contracts-only build never walks.
+const CONTRACTS_NOTE = "packages/contracts/src/note.ts";
+const SERVER_READ = "packages/server/src/read.ts";
+const CROSS_PACKAGE = {
+  [CONTRACTS_NOTE]: 'export interface Note { readonly text: string }\nexport const note: Note = { text: "n" };',
+  [SERVER_READ]: 'import { note } from "../../contracts/src/note.ts";\nexport const text = (): string => note.text;',
+};
+
+test("a two-prefix --files build walks both prefixes, so a contracts member's why names its server reader", {
+  timeout: 300_000,
+}, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree(CROSS_PACKAGE));
+  const graph = (files: string): ReturnType<typeof runCli> =>
+    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, `--files=${files}`, "--why=Note.text"]);
+  const why = (stderr: string): readonly string[] => stderr.split("\n").filter((line) => line.startsWith("why Note.text\t"));
+  const both = await graph("packages/contracts/,packages/server/");
+  expect(why(both.stderr).filter((line) => line.includes(`\t${SERVER_READ}:2\t`))).toHaveLength(1);
+  expect(both.stdout).not.toContain(`member-write-only\t${CONTRACTS_NOTE}:Note.text`);
+  const contracts = await graph("packages/contracts/");
+  expect(why(contracts.stderr).filter((line) => line.includes(SERVER_READ))).toEqual([]);
+  expect(contracts.stdout).toContain(`member-write-only\t${CONTRACTS_NOTE}:Note.text`);
+});
+
+// The deliberate list names files of the tree that holds it, so a scan fails on a stale row only in a root that holds the
+// list's own module; every other planted case in this file shows the same rows printed with the clean exit. A scoped
+// build judges only the rows under its prefixes.
+const [DELIBERATE_ROW] = DELIBERATE.map(deliberateLabel);
+const LIST_TREE = { [DELIBERATE_MODULE]: "export {};\n" };
+
+test("a scan over the tree that holds the deliberate list fails on a stale row and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree(LIST_TREE));
+  const run = await runCli("unwired", ["scan", `--root=${root}`, `--out=${join(scratch, "report.json")}`]);
+  await expect(run).toExitWith(EXIT.violations);
+  expect(run.stdout).toContain(`stale-deliberate\tfile-gone\t${String(DELIBERATE_ROW)}\n`);
+});
+
+test("a scoped graph build over the list's tree fails only on a stale row under its prefixes", { timeout: 300_000 }, async ({
+  runCli,
+  scratch,
+  plantedTree,
+}) => {
+  const root = await plantedTree(graphTree({ ...LIST_TREE, "packages/a/src/kept.ts": "export const kept = 1;\n" }));
+  const graph = (files: string): ReturnType<typeof runCli> =>
+    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, `--files=${files}`]);
+  const elsewhere = await graph("packages/a/");
+  await expect(elsewhere).toExitWith(EXIT.clean);
+  expect(elsewhere.stdout).not.toContain("stale-deliberate\t");
+  const listed = await graph("packages/a/,packages/");
+  expect(listed.stdout).toContain(`stale-deliberate\tfile-gone\t${String(DELIBERATE_ROW)}\n`);
+});
+
+test("a --files list with an empty prefix is refused", SPAWNS_CLI, async ({ runCli, plantedTree }) => {
+  const run = await runCli("unwired", ["graph", `--root=${await plantedTree(graphTree({}))}`, "--files=packages/a/,"]);
+  await expect(run).toExitWith(EXIT.misuse);
 });
 
 test.for(["scan", "params", "shapes", "procedures", "columns"])(

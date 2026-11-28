@@ -5,7 +5,6 @@ import { blobPortraitUrl } from "@orb/contracts/assets";
 import type { MessageView } from "@orb/contracts/chat";
 import type { AppearanceSettings } from "@orb/contracts/settings";
 import { initialsFor } from "@orb/kit/initials";
-import type { MessageRole } from "@orb/kit/message-role";
 import { Row, Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 import { viewImageActionName } from "#lib";
@@ -26,12 +25,11 @@ const RAIL_SELF = { none: undefined, leading: "railEnd", trailing: "railStart" }
 
 // "sticky-portrait" (Ripple) swaps the chip for a smart-cropped 2:3 portrait pinned via
 // position:sticky, forcing shape="square" regardless of the avatarShape pref. Its weld rounds only the
-// outer edge (away from the bubble it welds to — mirrored for role==="user") so the inner edge sits
+// outer edge (away from the bubble it welds to — mirrored on a trailing-edge row) so the inner edge sits
 // flush against the bubble's own radius.
 export function renderRowAvatar(args: {
   readonly attribution: RowAttribution;
   readonly avatarTreatment: ReturnType<RowSkin["avatarTreatment"]>;
-  readonly role: MessageRole;
   readonly showInChatAvatars: boolean;
   readonly avatarSize: AppearanceSettings["avatarSize"];
   readonly avatarShape: AppearanceSettings["avatarShape"];

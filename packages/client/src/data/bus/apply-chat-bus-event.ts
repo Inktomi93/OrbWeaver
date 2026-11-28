@@ -88,12 +88,12 @@ export function applyChatBusEvent(event: ChatBusEvent, deps: ChatBusDeps): void 
 
     // ── Turn terminals (own the slot lifecycle, then reconcile canon) ──
     case "turnCompleted":
-      deps.stream.completeTurn(event.chatId, event.turnId, event.messageId);
+      deps.stream.completeTurn(event.chatId, event.turnId);
       deps.onTurnSettled?.(event.chatId);
       deps.invalidate(event);
       return;
     case "turnAborted":
-      deps.stream.abortTurn(event.chatId, event.turnId, event.reason);
+      deps.stream.abortTurn(event.chatId, event.turnId);
       deps.onTurnAbort?.(event.reason, event.chatId);
       deps.onTurnSettled?.(event.chatId);
       deps.invalidate(event);

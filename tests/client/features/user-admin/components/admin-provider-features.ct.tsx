@@ -1,0 +1,108 @@
+// The admin provider dialog edits a row's server quirks through the schema's own fields: a quirk set in the dialog is
+// stored by the admin update verb and seeds the dialog again, and a declared path that names a host is refused on its own
+// field before the row changes.
+// @subject packages/client/src/features/user-admin/components/admin-provider-dialog.tsx
+
+import { PREFILL_MODES } from "@orb/contracts/inference";
+import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { makeProviderRow, nonEmpty } from "@orb/testkit/iso";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import type { Locator, Page } from "@playwright/test";
+import { FEATURE_LEAVES } from "#client/features/user-admin/lib/admin-provider-features.ts";
+import {
+  ADMIN_EDIT_PROVIDER_NAME,
+  ADMIN_PROVIDER_QUIRKS_NAME,
+  adminProviderActionsName,
+  adminProviderSubmitLabel,
+} from "#client/features/user-admin/lib/user-admin-names.ts";
+import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
+
+const STORY = "tests/client/features/user-admin/components/_admin-providers-stories/AdminProvidersStory";
+const PROCEDURES = [
+  "admin.listUsers",
+  "connection.adminProviders",
+  "connection.createAdminProvider",
+  "connection.updateAdminProvider",
+  "connection.removeAdminProvider",
+] as const;
+const SEEDED = makeProviderRow("acme-box", { label: "Acme box" });
+const RERANK_PATH = "/rerank";
+const HOST_PATH = "//evil.test/rerank";
+const PREFILL = nonEmpty([...PREFILL_MODES])[0];
+
+type Harness = Awaited<ReturnType<typeof createServerHarness>>;
+
+async function serveAsOwner(page: Page, root: Harness): Promise<void> {
+  await routeTrpc(page, serveCorpusProcedures(await root.internalCallerFor(root.ownerId), PROCEDURES));
+}
+
+async function openEdit(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: adminProviderActionsName(SEEDED.label), exact: true }).click();
+  await page.getByRole("menuitem", { name: ADMIN_EDIT_PROVIDER_NAME, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: ADMIN_PROVIDER_QUIRKS_NAME, exact: true }).click();
+  return dialog;
+}
+
+const save = (dialog: Locator): Locator => dialog.getByRole("button", { name: adminProviderSubmitLabel("edit", false), exact: true });
+/** The label the dialog gives a quirk's field, read off the leaf the dialog renders it from. */
+function labelOf(id: string): string {
+  const leaf = FEATURE_LEAVES.find((entry) => entry.id === id);
+  if (leaf === undefined) {
+    throw new Error(`the quirk table has no leaf ${id}`);
+  }
+  return leaf.label;
+}
+
+const rerankField = (dialog: Locator): Locator => dialog.getByRole("textbox", { name: labelOf("rerankPath"), exact: true });
+const prefillField = (dialog: Locator): Locator => dialog.getByRole("combobox", { name: labelOf("prefill"), exact: true });
+
+test("a quirk set in the dialog is stored by the update verb and seeds the dialog on the next edit", async ({ page, mount }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.createAdminProvider({ provider: SEEDED });
+  await serveAsOwner(page, root);
+  await mount<typeof AdminProvidersStory>(STORY, {});
+
+  const dialog = await openEdit(page);
+  await rerankField(dialog).fill(RERANK_PATH);
+  await prefillField(dialog).click();
+  await page.getByRole("option", { name: PREFILL, exact: true }).click();
+  await save(dialog).click();
+  await expect(dialog).toBeHidden();
+
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider).toMatchObject({
+    features: { rerankPath: RERANK_PATH, prefill: PREFILL },
+    wire: SEEDED.wire,
+    auth: SEEDED.auth,
+  });
+
+  await page.getByRole("button", { name: adminProviderActionsName(SEEDED.label), exact: true }).click();
+  await page.getByRole("menuitem", { name: ADMIN_EDIT_PROVIDER_NAME, exact: true }).click();
+  const reopened = page.getByRole("dialog");
+  await reopened.getByRole("button", { name: ADMIN_PROVIDER_QUIRKS_NAME, exact: true }).click();
+  await expect(rerankField(reopened)).toHaveValue(RERANK_PATH);
+  await expect(prefillField(reopened)).toHaveText(PREFILL);
+});
+
+test("a declared path that names a host is refused on its own field and stores nothing, and the plain path is the control", async ({ page, mount }) => {
+  await using root = await createServerHarness({ startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.createAdminProvider({ provider: SEEDED });
+  await serveAsOwner(page, root);
+  await mount<typeof AdminProvidersStory>(STORY, {});
+
+  const dialog = await openEdit(page);
+  await rerankField(dialog).fill(HOST_PATH);
+  await save(dialog).click();
+
+  await expect(rerankField(dialog)).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByRole("alert")).toContainText(labelOf("rerankPath"));
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toBeUndefined();
+
+  await rerankField(dialog).fill(RERANK_PATH);
+  await save(dialog).click();
+  await expect(dialog).toBeHidden();
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual({ rerankPath: RERANK_PATH });
+});

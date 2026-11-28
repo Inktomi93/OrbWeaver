@@ -78,7 +78,6 @@ export const appearanceMatrixContractRowSchema = z.strictObject({
   portal: z.enum(APPEARANCE_PORTAL_OBLIGATIONS),
   arms: z.array(z.unknown()).readonly().nullable(),
   dependsOn: stringList,
-  incompatibleWith: stringList,
   observable: appearanceCarrierObservableSchema.nullable(),
 });
 export type AppearanceMatrixContractRow = z.infer<typeof appearanceMatrixContractRowSchema>;
@@ -123,7 +122,6 @@ export const appearanceThemeObservableSchema = z.strictObject({
   selector: z.string(),
   read: z.enum(THEME_OBSERVABLE_READS),
   signals: stringList,
-  lifecycle: z.enum(APPEARANCE_LIFECYCLES),
 });
 
 export const appearanceMatrixContractSchema = z.strictObject({
@@ -174,7 +172,6 @@ interface AppearanceManifestRowShape {
   readonly portal: AppearancePortalObligation;
   readonly requiredDistinctArms?: readonly [unknown, unknown];
   readonly dependsOn?: readonly string[];
-  readonly incompatibleWith?: readonly string[];
 }
 
 const APP_SHELL = { file: "packages/client/src/features/app-shell/surfaces/app-shell.tsx", symbol: "AppShell" } as const;
@@ -414,21 +411,19 @@ export const APPEARANCE_CARRIER_OBSERVABLES = {
  * proves neither the palette that painted nor the polarity/custom-CSS planes that won. Nested scopes stay
  * independently observable because room/card overrides intentionally do not flatten into the app scope. */
 export const THEME_CARRIER_OBSERVABLES = {
-  seedRoot: { selector: "html", read: "attribute", signals: ["data-theme"], lifecycle: "prepaint-and-hydrated" },
+  seedRoot: { selector: "html", read: "attribute", signals: ["data-theme"] },
   activeScope: {
     selector: '[data-slot="theme-scope"]:has(.shell-grid)',
     read: "computed-style",
     signals: ["--color-background", "color-scheme"],
-    lifecycle: "hydrated",
   },
-  portalRoot: { selector: '[data-slot="portal-root"]', read: "computed-style", signals: ["--color-background", "color-scheme"], lifecycle: "hydrated" },
+  portalRoot: { selector: '[data-slot="portal-root"]', read: "computed-style", signals: ["--color-background", "color-scheme"] },
   carriedScope: {
     selector: '[data-slot="theme-scope"]:has(.shell-grid) [data-slot="theme-scope"]',
     read: "computed-style",
     signals: ["--color-background", "color-scheme"],
-    lifecycle: "hydrated",
   },
-  ownerCustomCss: { selector: "style[data-orb-theme-css]", read: "text-content", signals: ["textContent"], lifecycle: "hydrated" },
+  ownerCustomCss: { selector: "style[data-orb-theme-css]", read: "text-content", signals: ["textContent"] },
 } as const satisfies Record<string, z.infer<typeof appearanceThemeObservableSchema>>;
 
 /** The carrier half of the matrix contract, derived from the manifest: every declared key, its two arms and its
@@ -447,7 +442,6 @@ export function appearanceCarrierContract(): Omit<AppearanceMatrixContract, "his
       portal: row.portal,
       arms: row.requiredDistinctArms ?? null,
       dependsOn: row.dependsOn ?? [],
-      incompatibleWith: row.incompatibleWith ?? [],
       observable: observables[key] ?? null,
     };
   });

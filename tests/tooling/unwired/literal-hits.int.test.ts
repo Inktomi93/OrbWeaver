@@ -2,7 +2,7 @@
 // rules, split by the side of the tree that holds it, and the literal stage that moves a dead field row to ask only on a
 // hit that can be a read.
 
-import { symlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { UsageError } from "@orb/tooling/floor/cli/run-tool";
@@ -102,6 +102,39 @@ test("a file edited on disk after the program loaded is searched as the program 
   writeFileSync(join(root, added), "export const plain = 1;\nexport const later = { zqEdited: 2 };");
   const hits = searchLiterals(root, world, ["zqEdited"])?.hits.get("zqEdited") ?? [];
   expect(hits.map(({ at, kind }) => `${at} ${kind}`)).toEqual([`${moved}:1 write`, `${moved}:2 read`]);
+});
+
+// A parsed file the program does not hold is parsed alone after git grep has read the disk, so its hits are found in the
+// parsed text itself: each lands on its word, after a byte-order mark and a line separator too.
+test("a hit in a parsed file the program does not hold lands on its word in the parsed text", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+  const alone = "packages/a/scripts/alone.ts";
+  const root = await plantedTree(graphTree({ "packages/a/src/main.ts": "export const plain = 1;", [alone]: AWKWARD_TEXT }));
+  execFixtureGit(root, ["init", "-q"]);
+  execFixtureGit(root, ["add", "-A"]);
+  using world = openGraphWorld(root);
+  const hits = searchLiterals(root, world, ["zqShifted"])?.hits.get("zqShifted") ?? [];
+  expect(hits.map(({ at, kind, graph }) => `${at} ${kind} ${String(graph)}`)).toEqual([`${alone}:1 write false`, `${alone}:3 read false`]);
+  // the parsed text is the disk's without its byte-order mark
+  const text = readFileSync(join(root, alone), "utf8").slice(1);
+  expect(hits.map(({ offset }) => text.slice(offset ?? 0, (offset ?? 0) + "zqShifted".length))).toEqual(["zqShifted", "zqShifted"]);
+});
+
+// git grep reads an assume-unchanged file from the index, so its lines can differ from the disk the parse reads; the
+// parsed text alone places each hit, and the hits are the disk's.
+test("a parsed file whose grepped text differs from its disk text is searched as parsed", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+  const alone = "packages/a/scripts/stale.ts";
+  const root = await plantedTree(
+    graphTree({ "packages/a/src/main.ts": "export const plain = 1;", [alone]: "export const bag = { zqStale: 1 };\nexport const read = bag.zqStale;" }),
+  );
+  execFixtureGit(root, ["init", "-q"]);
+  execFixtureGit(root, ["add", "-A"]);
+  execFixtureGit(root, ["update-index", "--assume-unchanged", alone]);
+  const disk = "// a line the index never saw\nexport const shifted = 0, bag = { zqStale: 1 };\nexport const read = bag.zqStale;";
+  writeFileSync(join(root, alone), disk);
+  using world = openGraphWorld(root);
+  const hits = searchLiterals(root, world, ["zqStale"])?.hits.get("zqStale") ?? [];
+  expect(hits.map(({ at, kind }) => `${at} ${kind}`)).toEqual([`${alone}:2 write`, `${alone}:3 read`]);
+  expect(hits.map(({ offset }) => disk.slice(offset ?? 0, (offset ?? 0) + "zqStale".length))).toEqual(["zqStale", "zqStale"]);
 });
 
 // A known site is the key of the name it was minted from: a computed name's key starts at its `[`, a private name's at

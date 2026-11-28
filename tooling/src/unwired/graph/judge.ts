@@ -58,6 +58,7 @@ import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
 import { libraryNames, TRPC_MUTATION, TRPC_OUTPUT, TRPC_SERVER } from "./library-names.ts";
+import type { WalkScope } from "./options.ts";
 import { persistedMembers } from "./persisted.ts";
 import { Resolver, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
@@ -353,7 +354,7 @@ const sampleOf = (sites: readonly RoleSite[], sources: Sources): readonly string
 
 /** Judge the member buckets of `analysis`: split them by `rulings` (reading which items are open from `root`'s
  *  docs/work), sort each row, name where it is sent, and search every dead row's name over the tree. `scope` is the
- *  prefix the build walked, null for the whole tree. */
+ *  prefixes the build walked, null for the whole tree. */
 export function judgeMembers(
   {
     root,
@@ -361,7 +362,7 @@ export function judgeMembers(
     analysis,
     world,
     scope = null,
-  }: { readonly root: string; readonly graph: Graph; readonly analysis: Analysis; readonly world: NativeWorld; readonly scope?: string | null },
+  }: { readonly root: string; readonly graph: Graph; readonly analysis: Analysis; readonly world: NativeWorld; readonly scope?: WalkScope },
   rulings: MemberRulings,
 ): JudgedMembers {
   const { facts } = graph;

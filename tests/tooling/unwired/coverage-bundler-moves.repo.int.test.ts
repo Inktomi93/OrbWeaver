@@ -106,7 +106,7 @@ test("a conditional the bundler moved onto its inlined test lands on its source 
     { suite: "node", map: await universe(root, FOLD, FOLD_TEXT) },
     ...browser.maps.map((map) => ({ suite: "ct" as const, map })),
   ]);
-  expect(merged.unexecuted).toEqual([{ file: FOLD, functions: [], branches: [{ type: "cond-expr", line: 3, arm: 1 }] }]);
+  expect(merged.unexecuted).toEqual([{ file: FOLD, functions: [], branches: [{ type: "cond-expr", line: 3, arm: 1, kind: "fallback" }] }]);
   expect(merged.projections.ct).toMatchObject({ unmatchedFunctions: 0, unmatchedArms: 0, armMatchRate: 1 });
 });
 

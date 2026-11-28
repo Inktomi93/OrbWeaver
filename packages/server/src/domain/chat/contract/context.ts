@@ -601,13 +601,9 @@ export interface ChatContextBoundOps {
 export interface MemoryStrikeOps {
   /** The view as the caller may see it: clamped to their history floor, strike ids only when `isHost`. */
   readonly view: (args: { readonly chatId: ChatId; readonly floor: HistoryFloorSeq; readonly isHost: boolean }) => Promise<MemoryView>;
-  /** Strike the span the key's item covers, or answer the strike already on it. `inserted` says whether a row
-   *  landed. Throws `memory_item_stale` when the key no longer names what the host read. */
-  readonly strike: (args: {
-    readonly chatId: ChatId;
-    readonly hostUserId: UserId;
-    readonly item: MemoryItemKey;
-  }) => Promise<{ readonly strikeId: ChatMemoryStrikeId; readonly inserted: boolean }>;
+  /** Strike the span the key's item covers, or leave the strike already on it. True when a row landed. Throws
+   *  `memory_item_stale` when the key no longer names what the host read. */
+  readonly strike: (args: { readonly chatId: ChatId; readonly hostUserId: UserId; readonly item: MemoryItemKey }) => Promise<boolean>;
   /** Lift the span the strike names, for every bucket. True when a row moved. */
   readonly restore: (args: { readonly chatId: ChatId; readonly strikeId: ChatMemoryStrikeId }) => Promise<boolean>;
   /** The handoff re-key of scoped strikes, in the swap batch beside the digests' re-key. */

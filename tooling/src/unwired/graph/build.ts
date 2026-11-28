@@ -57,6 +57,7 @@ import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, Z
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
+import { inScope } from "./options.ts";
 import { addAll, allOf, answer, keyText } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
@@ -65,7 +66,7 @@ import type { ValueSelector } from "./selectors.ts";
 import { valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey } from "./sites.ts";
-import { fileSlotWrites } from "./slots.ts";
+import { fileSlotWrites, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
 import type { BuildSession, ComputedLoad, GraphFacts, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
@@ -216,7 +217,7 @@ function judgedFiles(state: GraphState): readonly string[] {
   const { files: only } = state.session.options;
   return world.files
     .map((source) => world.fileOfSource(source))
-    .filter((file) => (roots.inProject(file) || roots.modules.has(file) || dirname(file) === ".") && (only === null || file.startsWith(only)));
+    .filter((file) => (roots.inProject(file) || roots.modules.has(file) || dirname(file) === ".") && inScope(only, file));
 }
 
 // A world the merge cannot hold (worlds.ts WORLDS_APART), walked as its own program into the same facts: only the files
@@ -309,6 +310,7 @@ class Builder {
       this.#settleTwins();
       this.#links.settle();
       this.#flows.settle();
+      settleOpaqueWrites(state, this.#variants);
       return this.#variants.finish();
     };
     if (profile === null) {

@@ -1,6 +1,6 @@
 // The custom-property pass: every property a sheet declares that nothing reads.
 //
-// - Reads are the house census's (tooling/src/eslint/css/custom-properties.ts: sheets, source strings, prefix reads),
+// - Reads are the house census's (tooling/src/floor/shared-facts/custom-properties.ts: sheets, source strings, prefix reads),
 //   plus what Tailwind itself reads: each class token the sources spell is compiled through the analysed tree's design
 //   system, loaded as eslint.config.ts loads it, and the variables its CSS reads are reads, as are preflight's.
 // - A token reference `{primitive.space.4}` in tokens.json reads the variable its path names (tooling/src/ui-facts/
@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import type { CandidatesToCss } from "../../eslint/index.ts";
-import { customPropertyUses, declaredInCss, PROPERTY_READ } from "../../eslint/index.ts";
+import { customPropertyUses, declaredInCss, PROPERTY_READ } from "../../floor/shared-facts/custom-properties.ts";
 import { settleRoles } from "./analyse.ts";
 import type { Graph } from "./build.ts";
 import type { DeclKey } from "./decl-key.ts";

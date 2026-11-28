@@ -10,7 +10,6 @@ import type {
   CueRole,
   GroupConfig,
   MessageRateLimit,
-  ParticipantData,
   ReactAsCharacterResult,
   RegexServerPass,
   SpeakerRef,
@@ -550,7 +549,6 @@ export interface StartChatData extends Omit<WireStartChatResult, "chat"> {
 export interface ForkData extends Omit<WireForkResult, "chat"> {
   readonly chat: ChatDetailData;
 }
-export interface RedeemInviteData extends Omit<WireRedeemInviteResult, "chat" | "participant"> {
+export interface RedeemInviteData extends Omit<WireRedeemInviteResult, "chat"> {
   readonly chat: ChatDetailData;
-  readonly participant: ParticipantData;
 }

@@ -2,58 +2,18 @@
 // `orb/derived-port-member` and the `pnpm unwired ports` census both call `restatementsAt`, so they agree.
 // A hop the checker accepts structurally leaves no symbol link, which is why reference searches lose it.
 import ts from "typescript";
+import type { Placement } from "../../floor/shared-facts/placement.ts";
+import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 import type { LibrarySources } from "../library-source.ts";
 import type { ForeignTypes } from "./foreign-types.ts";
 import { foreignTypes, isSplitSignature, passesDbHandle } from "./foreign-types.ts";
 import { jointBatchRulingOf } from "./ruled-ops.ts";
 
-/** Server tiers in import order: a member may derive only from a tier at or before its own. */
-const SERVER_TIERS = ["primitives", "foundation", "infra", "domain", "transport", "entry"] as const;
-type ServerTier = (typeof SERVER_TIERS)[number];
-// The workspace packages below the server, in the order their package.json dependencies allow.
-const PACKAGE_RANK: Readonly<Record<string, number>> = { kit: 0, contracts: 1, db: 2, inference: 2 };
-const SERVER_BASE_RANK = 3;
 const MAX_INDEXED_HOPS = 8;
-
-// A path absolute or repository-relative: the graph keeps relative files, ESLint hands absolute ones.
-const SOURCE_PATH = /(?:^|\/)packages\/([^/]+)\/src\/(.+)$/u;
-const SERVER_PATH = /^([^/]+)\/(?:([^/]+)\/)?/u;
-
-/** Where a declaration lives: its package, its server tier and its domain, when it has them. */
-export interface Placement {
-  readonly pkg: string;
-  readonly tier: ServerTier | null;
-  readonly domain: string | null;
-}
-
-/** Where a path in the tree's own package layout lives. A program's file goes through {@link placementOfSource}, which
- *  first turns away a library's file. */
-export function placementOf(fileName: string): Placement | null {
-  const source = SOURCE_PATH.exec(fileName.replaceAll("\\", "/"));
-  if (source === null) {
-    return null;
-  }
-  const [, pkg = "", rest = ""] = source;
-  if (pkg !== "server") {
-    return { pkg, tier: null, domain: null };
-  }
-  const [, top = "", area] = SERVER_PATH.exec(rest) ?? [];
-  const tier = SERVER_TIERS.find((name) => name === top) ?? null;
-  return { pkg, tier, domain: tier === "domain" ? (area ?? null) : null };
-}
 
 /** Where a program's file lives; null for a library's file, by the program's answer. */
 export const placementOfSource = (sources: LibrarySources, file: ts.SourceFile): Placement | null =>
   sources.isLibrary(file) ? null : placementOf(file.fileName);
-
-/** A rank for "lower tier": kit, contracts, db and inference, then the server tiers in order. Other packages
- *  (client, ui) rank with kit's consumers and never derive across each other. */
-export function tierRank(placement: Placement): number {
-  if (placement.tier !== null) {
-    return SERVER_BASE_RANK + SERVER_TIERS.indexOf(placement.tier);
-  }
-  return PACKAGE_RANK[placement.pkg] ?? SERVER_BASE_RANK + SERVER_TIERS.length;
-}
 
 export type PortMember = ts.PropertySignature | ts.MethodSignature;
 

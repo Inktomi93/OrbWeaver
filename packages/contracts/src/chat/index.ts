@@ -185,7 +185,6 @@ export type {
   MemoryView,
   RestoreMemoryInput,
   StrikeMemoryInput,
-  StrikeMemoryResult,
   UnmatchedStrikeView,
 } from "./memory-view.ts";
 export {
@@ -195,7 +194,6 @@ export {
   memoryViewStatus,
   restoreMemoryInputSchema,
   strikeMemoryInputSchema,
-  strikeMemoryResultSchema,
 } from "./memory-view.ts";
 export type { HistoryPage, MessageWindow } from "./message-pages.ts";
 export { historyPageSchema, messageWindowSchema } from "./message-pages.ts";

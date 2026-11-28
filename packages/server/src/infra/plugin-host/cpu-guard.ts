@@ -51,6 +51,7 @@ import { performance } from "node:perf_hooks";
 import type { QuickJSContext } from "quickjs-emscripten-core";
 import { PLUGIN_INVOCATION_CPU_MS, PLUGIN_SYNC_WAIT_STALL_MS } from "./budgets.ts";
 import type { CpuSpanReport } from "./contract/port.ts";
+import { reportUnhandledRejections } from "./rejection-tracker.ts";
 
 /** The deadline before the first span opens: the realm is being built from host code only, so nothing to bound. */
 const BUILDING = Number.POSITIVE_INFINITY;
@@ -294,5 +295,10 @@ export function pumpGuestJobs(ctx: QuickJSContext): void {
     // dispose is a no-op, so this is unconditional.
     const result = ctx.runtime.executePendingJobs();
     result.dispose();
+    // The drain is the point a rejection counts as unhandled: a handler attached anywhere in it has run. Reading the
+    // reasons runs guest code, so a drain the window cut short keeps its reports for the next pump.
+    if (!windowPassed(guard)) {
+      reportUnhandledRejections(ctx);
+    }
   });
 }

@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 ---
 
 # What the unwired fields scan reads, writes and sends
@@ -21,7 +21,7 @@ The fields query links a hand-off through a generic constraint and a spread into
 - A value an in-tree serializer walks by `Object.keys` and a computed read, such as `stableStringify` in packages/kit/src/stable-stringify/index.ts. The walk's key is a wide string, so it names no member.
 - A write through a dotted path a value holds, such as `writePath(root, row.path, value)` in packages/client/src/features/credentials/lib/connection-fact-model.ts. The path is a wide string, so no member is written.
 - A schema key the model fills through structured output, such as the refinery schema forge's row keys. The parse of a provider reply writes it, and the scan counts no parse as a product write.
-- A value posted to the debug route or downloaded as a bug bundle file. A person reads the file outside the tree, so the row stays reported with its `wire` or `file` send.
+- A value posted to the debug route or downloaded as a bug bundle file. A person reads the file outside the tree. A member production picks by name into the value counts as read (D360). A member that only rides the whole value stays reported with its `wire` or `file` send.
 - A schema whose parsed value production types by another declaration through a parse return type or a refine predicate, with no `satisfies z.ZodType<T>` link. The reads land on the other declaration, so the schema keys report unreferenced.
 - A `Registry[K]` type map keyed by a union, such as an id type per kind. The scan reads no member through the map.
 - A schema that only validates a value production reads through another type, such as a dependency's message type or a payload handed on whole to a provider. Its keys report unreferenced.
@@ -32,7 +32,7 @@ A key an `.extend({ key })` call re-declares is the base schema's key, so its re
 
 ## Member rows on the graph
 
-The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Home.member` key, so one judged list and one deliberate list serve both. A judged entry is stale when no row carries its key or its item has closed (tooling/src/unwired/judged.ts `sortJudged`). A `--files` build walks only its prefix and misses readers outside it, so it reports only the entries under its prefix whose item has closed. `pnpm unwired fields` reports those rows (tooling/src/unwired/graph/fields.ts). This table holds the ruling for each class of row a reader could judge either way.
+The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Home.member` key, so one judged list and one deliberate list serve both. A judged entry is stale when no row carries its key or its item has closed (tooling/src/unwired/judged.ts `sortJudged`). A `--files` build walks only its comma-listed prefixes and misses readers outside them, so it reports only the entries under one of them whose item has closed. `pnpm unwired fields` reports those rows (tooling/src/unwired/graph/fields.ts). This table holds the ruling for each class of row a reader could judge either way.
 
 | Class | Graph | Ruling |
 | - | - | - |
@@ -41,7 +41,7 @@ The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Hom
 | Union options that name one member under one home | one row per option, numbered in source order, `Home.member#2` from the second on | One spelling (tooling/src/unwired/graph/judge.ts `declaredMembers`). |
 | A local literal no slot types, handed on later as an argument or an array element | writes its own keys, and the slot it lands in takes the writes at every depth | The literal writes its keys (tooling/src/unwired/graph/slots.ts `ownKeyWrites`, tooling/src/unwired/graph/sites.ts `valueFlowSite`). |
 | A member typed `?: never`, or a schema option key typed `z.never()` | judged by nothing | A union exclusion marker holds no data (tooling/src/unwired/graph/sites.ts `shapeOnlyOf`). |
-| A member of a type literal a conditional type holds against an `unknown` branch, such as the members of `NamesEvery` in packages/kit/src/guards/index.ts | judged by nothing | The literal is a requirement only a failing check adds, so its members name a type error and hold no data (tooling/src/unwired/graph/sites.ts `isRequirementGate`). A literal beside another data branch is judged. |
+| A member of a type literal a conditional type holds against an `unknown` branch where the check tests a fault, such as the members of `NamesEvery` in packages/kit/src/guards/index.ts | judged by nothing | The check tests that a set is empty (`[X] extends [never]`) or a type is wide (`number extends T["length"]`), so the literal is a requirement only a failing check adds, and its members name a type error and hold no data (tooling/src/unwired/graph/sites.ts `isRequirementGate`). A literal a flag selects, `On extends true ? { label } : unknown`, holds props and is judged, as is a literal beside another data branch. |
 | A member keyed by a `declare const` unique symbol | judged by nothing | A brand key exists only in the type (tooling/src/unwired/graph/sites.ts `isPhantomKey`). A member keyed by a real symbol is judged. |
 | A private member of a `declare class`, such as `PrincipalMint.principalMint` | judged by nothing | The member makes a type nominal. An ambient class has no body that runs or reads it (tooling/src/unwired/graph/sites.ts `isAmbientPrivateMember`). A class with a body is judged. |
 | A schema key with a `satisfies` twin, union options included | judged at the twin type's member | The type member is the home (tooling/src/unwired/graph/build.ts `zodTwins`). |
@@ -56,7 +56,7 @@ The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Hom
 | A member a `typeof a.b` type query names | a key use of `b`, as `T["b"]` is: a type reads no data | tooling/src/unwired/graph/roles.ts `typeQueryRoles`. |
 | A member a library reads by a configured field name, such as a `MiniSearch` field in packages/ui/src/primitives/macro-textarea/macro-textarea.tsx | read where an option the scan models names it. A key list our generic hands on is read where its caller spells it. | Each library's options are a table (tooling/src/unwired/graph/library-names.ts `MINISEARCH_FIELDS`, tooling/src/unwired/graph/keys.ts `#fieldOptions`). A default or an unmodeled library leaves the member `member-write-only`. A copied document member is declared in its option, as `idField: "name"` is, or it is a finding. |
 | A member typed `?: undefined` that bans a key on a type built by intersection, such as `PluginSurfaceSpec.when` | judged by its own reads and sends: a same-named member of the intersected type credits it nothing, through a `z.ZodType` binding too | A schema binding pairs only declarations the output and the declared type do not share (tooling/src/unwired/graph/build.ts `#zodTwins`), so the shared member's reads stay on the shared declaration. |
-| A schema key a later `.extend` overrides, such as `redeemInviteResultSchema.participant` in packages/contracts/src/chat/detail.ts | `member-validated` | Nothing in the product writes the key. A `T[K]` type names it without a data read. |
+| A schema key a later `.extend` overrides, such as `participantViewSchema.role` in packages/contracts/src/chat/roster.ts | `member-validated` | Nothing in the product writes the key. A `T[K]` type names it without a data read. |
 | A type registry entry reached only through `Registry[K]` | a key use, so no row | A key use names the member when `K` can be that entry's key, as a mapped type over the whole key tuple is; see "Limits of the fields scan". |
 | A read of a discriminant through the union | reads the member of every option | Every option's member is read. |
 | A member stored into a Drizzle column, copied by a key or carried by a whole value | flows into the column: read only where the product reads the column back; a read in a table definition reads nothing | One rule (tooling/src/unwired/boundaries.ts `storeWritesAt`, tooling/src/unwired/graph/build.ts `#stores`). A send of the column hands the library its definition and sends no stored value. |
@@ -67,6 +67,7 @@ The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `file:Hom
 | A member a library reads: a `declare module` augmentation of a library interface, or a type that fills a library slot | read by the library | A library slot names the field in its published declaration (tooling/src/unwired/graph/flows.ts). |
 | A schema key nothing writes | `member-validated` | A key only a parse fills validates outside input. |
 | A read by a package-root file such as a token build script | a use when every manifest's build, or a published package's prepare, runs the file or imports it through the pnpm-run closure (tooling/src/unwired/graph/roots.ts `shippedScripts`); a private package's prepare ships nothing | D357: a script whose output ships is the product's. |
+| An optional member a later spread merges over an earlier spread's value, such as a capability row's `output.structuredLimits` over the mode table's limits in `effectiveStructuredLimits` (packages/contracts/src/inference/wire-limits.ts) | no `member-read-only` row, and none for a member that fills it through a flow | An unset member reads the earlier value, which the tree wrote, so no read sees a default (D301: a per-model ceiling is a row over its vendor's table). tooling/src/unwired/graph/slots.ts `mergedSpreads`, tooling/src/unwired/graph/analyse.ts `mergedMembers`. A member read with no merge keeps its row. |
 | An optional member of a type a production parameter is annotated with | no `member-read-only` row: a caller may leave it unset | The graph resolves the annotation through import aliases (tooling/src/unwired/graph/build.ts `#parameterHomes`). |
 | An interface member that redeclares a member of a type it extends | a read of either reads the other; a write carries neither way | A subtype value can reach a base-typed reader (tooling/src/unwired/graph/build.ts `#overrides`, carried in tooling/src/unwired/graph/analyse.ts `roleLinks`). |
 | A value handed to `Object.entries`, `Object.values`, `Object.assign` or `structuredClone` | reads every member | The platform reads each member's value (tooling/src/unwired/graph/keys.ts `#reflectiveReads`). |

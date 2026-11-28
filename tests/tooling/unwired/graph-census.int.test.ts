@@ -232,7 +232,7 @@ test("a reference in a file the build did not walk is unwalked, not a gap", TIME
       [`${GRAPH_SOURCE}/away/use.ts`]: ['import type { A } from "../home/a.ts";', "export const awayOf = (a: A): string => a.x;"].join("\n"),
     }),
   );
-  const report = await censusGraph(root, { sample: null }, () => undefined, { ...FRESH_BUILD, files: walked });
+  const report = await censusGraph(root, { sample: null }, () => undefined, { ...FRESH_BUILD, files: [walked] });
   expect(report.gaps).toEqual([]);
   expect(report.sites).toEqual(counted({ placed: 2, unwalked: 1 }));
 });

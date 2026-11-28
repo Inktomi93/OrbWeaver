@@ -55,14 +55,11 @@ const LIFTABLE_JSON_SCHEMA = {
 export class JsonSchemaLiftError extends DomainOperationError {
   public readonly construct: string;
   public readonly path: string;
-  constructor(construct: string, path: string, options?: { readonly cause?: unknown }) {
+  constructor(construct: string, path: string) {
     super(
       "json_schema_unsupported_construct",
       `unsupported JSON Schema construct "${construct}" at ${path} — the liftable subset is object/array/string/number/integer/boolean (plus a type-less \`anyOf\` union) with the documented per-type keywords (LIFTABLE_JSON_SCHEMA)`,
     );
-    if (options?.cause !== undefined) {
-      this.cause = options.cause;
-    }
     this.construct = construct;
     this.path = path;
     this.name = this.constructor.name;

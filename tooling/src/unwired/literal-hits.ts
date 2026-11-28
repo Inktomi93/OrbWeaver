@@ -535,10 +535,12 @@ export function searchLiterals(root: string, world: NativeWorld, names: readonly
   const files = tracked.length;
   const ignored = execGit(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]).split("\0").filter(Boolean).length;
   const byFile = heldTextHits(root, world, wanted, { tracked: new Set(tracked), grepped: grepNames(root, wanted) });
+  const patterns = patternParts(wanted).map(wordsOf);
   const { classified, alone } = classifyHeld(root, world, byFile);
   for (let at = 0; at < alone.length; at += PARSE_PAGE) {
+    // git grep read the disk earlier, so the parse is searched in its own text: an edit between the two moves no hit
     parsePage(world, alone.slice(at, at + PARSE_PAGE), (file, source) => {
-      classified.set(file, parsedHits(source, file, byFile.get(file) ?? [], false));
+      classified.set(file, parsedHits(source, file, textHits(source.text, file, patterns), false));
     });
   }
   const hits = new Map<string, LiteralHit[]>(wanted.map((name) => [name, []]));
@@ -1003,10 +1005,7 @@ function heldTextHits(
     if (!tracked.has(file) || diskText(root, file) === source.text) {
       continue;
     }
-    const found = source.text.split("\n").flatMap((text, at) => {
-      const line = { file, line: at + 1, text };
-      return patterns.flatMap((words) => [...text.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
-    });
+    const found = textHits(source.text, file, patterns);
     if (found.length === 0) {
       byFile.delete(file);
     } else {
@@ -1014,6 +1013,14 @@ function heldTextHits(
     }
   }
   return byFile;
+}
+
+// The hits of `patterns` in a file's text, by LF lines as git counts them.
+function textHits(text: string, file: string, patterns: readonly RegExp[]): readonly Found[] {
+  return text.split("\n").flatMap((lineText, at) => {
+    const line = { file, line: at + 1, text: lineText };
+    return patterns.flatMap((words) => [...lineText.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
+  });
 }
 
 // One batch of files the program does not hold, each parsed alone and released once `read` has classified it.
@@ -1060,19 +1067,16 @@ function unparsedHits(file: string, type: FileType, generated: boolean, found: r
 }
 
 // git counts lines by LF alone; TypeScript's line table also breaks at CR, U+2028 and U+2029, so a git line number read
-// through getPositionOfLineAndCharacter lands short after any of those. Each hit is placed by git's own line starts over
-// the program's text, both in UTF-16 units, and the text there must spell the word.
+// through getPositionOfLineAndCharacter lands short after any of those. Each hit is placed by LF line starts over the
+// text its line came from, both in UTF-16 units.
 // The program's text drops a leading byte-order mark that git's first line still carries.
 const BYTE_ORDER_MARK = "\u{feff}";
 
-function hitOffset(source: SourceFile, starts: readonly number[], { name, line, index }: Found): number {
+// Every line a hit comes from is the text the hit is placed on, line for line: a held file whose disk text matches the
+// program's, a held file searched in the program's text, or a file parsed alone searched in its parsed text.
+function hitOffset(source: SourceFile, starts: readonly number[], { line, index }: Found): number {
   const dropped = line.line === 1 && line.text.startsWith(BYTE_ORDER_MARK) && !source.text.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK.length : 0;
-  const offset = (starts[line.line - 1] ?? Number.NaN) + index - dropped;
-  if (!source.text.startsWith(name, offset)) {
-    const reads = JSON.stringify(source.text.slice(offset, offset + name.length));
-    throw new Error(`literal hits: ${line.file}:${String(line.line)} names ${name} at offset ${String(offset)}, where the program's text reads ${reads}`);
-  }
-  return offset;
+  return (starts[line.line - 1] ?? Number.NaN) + index - dropped;
 }
 
 // A hit inside a private name or a quoted, template or numeric name sits past the name's start, the offset a site key

@@ -174,7 +174,7 @@ import {
   ZOD_TYPE,
   ZOD_UNION_BUILDERS,
 } from "./library-names.ts";
-import { keyText, unparenType, unwrapExpression } from "./resolve.ts";
+import { keyText, unparenType, unwrap, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { accessRoles, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
 
@@ -400,9 +400,30 @@ function shapeOnlyOf(node: Node): ShapeOnly | null {
   return typesOnlyASatisfies(node) ? "satisfies-check" : null;
 }
 
-// `Check extends Pass ? unknown : { readonly missing: X }`, either way round: the literal is a requirement only a failing
-// check adds, intersected into a parameter so the call fails `tsc` and the error names the fault. Its members carry that
-// message, not data.
+// The primitive keywords a fault check tests a type against: `number extends Items["length"]` holds only for a wide list.
+const WIDE_KEYWORDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.NumberKeyword,
+  SyntaxKind.StringKeyword,
+  SyntaxKind.BooleanKeyword,
+  SyntaxKind.BigIntKeyword,
+  SyntaxKind.SymbolKeyword,
+]);
+
+// `never`, bare or as the one element of a tuple: `[Exclude<U, I>] extends [never]` tests that nothing is left.
+function isNever(type: TypeNode): boolean {
+  const bare = unparenType(type);
+  if (isTupleTypeNode(bare)) {
+    const [only, ...rest] = bare.elements;
+    return only !== undefined && rest.length === 0 && isNever(only);
+  }
+  return bare.kind === SyntaxKind.NeverKeyword;
+}
+
+// `Check extends Pass ? unknown : { readonly missing: X }`, either way round, where the check tests a fault: that a set
+// is empty (`extends never`) or a type is wide (a primitive keyword checked against it). The literal is a requirement
+// only a failing check adds, intersected into a parameter so the call fails `tsc` and the error names the fault, so its
+// members carry that message, not data. A conditional that selects by a flag, `On extends true ? { label } : unknown`,
+// holds props.
 function isRequirementGate(holder: Node): boolean {
   if (!isTypeLiteralNode(holder)) {
     return false;
@@ -413,6 +434,10 @@ function isRequirementGate(holder: Node): boolean {
   }
   const conditional = branch.parent;
   if (!isConditionalTypeNode(conditional)) {
+    return false;
+  }
+  const testsFault = isNever(conditional.extendsType) || WIDE_KEYWORDS.has(unparenType(conditional.checkType).kind);
+  if (!testsFault) {
     return false;
   }
   const isUnknown = (type: TypeNode): boolean => unparenType(type).kind === SyntaxKind.UnknownKeyword;
@@ -1866,10 +1891,7 @@ function computedText(name: Node | undefined): string | undefined {
 
 // An initializer that does work when it runs: a call, a construction or an await, through parentheses and assertions.
 function runsOnLoad(initializer: Node | undefined): boolean {
-  let at = initializer;
-  while (at !== undefined && (isParenthesizedExpression(at) || isAsExpression(at) || isSatisfiesExpression(at))) {
-    at = at.expression;
-  }
+  const at = unwrap(initializer);
   return at !== undefined && (isCallExpression(at) || isNewExpression(at) || isAwaitExpression(at));
 }
 

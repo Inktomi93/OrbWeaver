@@ -23,7 +23,7 @@
 
 import { History, IdCard, Link2, MessagesSquare, Palette, Shield, Users } from "@orb/ui/icons";
 import type { ReactNode } from "react";
-import type { CharacterChatsProjectionView, CharacterContextState, CharacterDetailContribution, ContributorRegistry } from "#lib";
+import type { CharacterChatsProjectionView, CharacterContextState } from "#lib";
 import { defineContextTabs } from "#lib";
 import type { SectionDefinition } from "#state";
 import { CHARACTER_TRUST_TAB_ID, characterSectionSelection } from "#state";
@@ -54,10 +54,7 @@ import {
 import { useCharactersSelectionTitle } from "./character-selection-title.ts";
 import { CHARACTERS_SECTION_LABEL } from "./characters-section-label.ts";
 
-export function makeCharactersSection(
-  detailContributors: ContributorRegistry<CharacterDetailContribution>,
-  chatsProjection: (view: CharacterChatsProjectionView) => ReactNode,
-): SectionDefinition {
+export function makeCharactersSection(chatsProjection: (view: CharacterChatsProjectionView) => ReactNode): SectionDefinition {
   return {
     id: "characters",
     rail: { label: CHARACTERS_SECTION_LABEL, icon: Users, group: "primary", mobile: "tab" },
@@ -84,7 +81,7 @@ export function makeCharactersSection(
     useSelectionTitle: useCharactersSelectionTitle,
     content: () => (
       <>
-        <CharacterContent detailContributors={detailContributors} />
+        <CharacterContent />
         <NewCharacterHost />
       </>
     ),

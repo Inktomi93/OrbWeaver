@@ -12,7 +12,7 @@
 // controls) AND "Rules", which is the same KIND of surface as Injections. The ruling authorized minting
 // the SECTION family; the tab graft went in the same change (no half-migration).
 //
-// The section is HOST-ONLY BY MOUNT, not by a predicate: the `host-controls` anchor's whole band is
+// The section is HOST-ONLY BY MOUNT, not by a predicate: the `host-controls` band is
 // omitted for a member (`CommittedSettingsTab`), and every `automation.*` rule verb is host-gated
 // server-side anyway (a member's `listRules` collapses to a leak-free NOT_FOUND).
 
@@ -25,7 +25,6 @@ import { RulesSectionBody } from "../components/rules-section.tsx";
  *  a hook and this file may export nothing but the contribution. */
 export const automationRulesSection: ChatSettingsSectionContribution = {
   id: "automationRules",
-  anchor: "host-controls",
   kicker: "Rules",
   body: (state) => <RulesSectionBody chatId={state.chatId} />,
 };

@@ -184,7 +184,7 @@ export function makeChatSummaryView(overrides: Partial<ChatSummaryWire> = {}): C
 
 /** A `chat.listChats` page over `items`; `totalCount` is the item count unless the override says otherwise. */
 /** The `chat.startChat` result: a fresh room and no seeded opening. */
-/** The `invites.redeemInvite` result: the joined room and the new member's own roster row. */
+/** The `invites.redeemInvite` result: the joined room, whose roster holds the new member's own seat. */
 export function makeRedeemInviteResult(overrides: Partial<RedeemInviteWire> = {}): RedeemInviteWire {
   const userId = mintUserId(ids.next);
   const handle = viewerViewSchema.shape.handle.parse("invite-member");
@@ -197,16 +197,7 @@ export function makeRedeemInviteResult(overrides: Partial<RedeemInviteWire> = {}
     displayName: handle,
     handle,
   });
-  const defaults = redeemInviteResultSchema.parse({ chat: { ...chat, participants: [participant] }, participant });
-  return {
-    ...defaults,
-    ...overrides,
-    participant: overrides.participant ?? {
-      ...defaults.participant,
-      chatId: overrides.chat?.id ?? chat.id,
-      userId: overrides.chat?.viewerUserId ?? chat.viewerUserId,
-    },
-  };
+  return { ...redeemInviteResultSchema.parse({ chat: { ...chat, participants: [participant] } }), ...overrides };
 }
 
 /** The `invites.createInvite` result: a pending open link with one minted token. */

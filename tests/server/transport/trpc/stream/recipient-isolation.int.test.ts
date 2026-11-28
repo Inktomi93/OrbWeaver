@@ -4,7 +4,7 @@ import { streamConnectInputSchema } from "@orb/contracts/stream";
 import type { ChatId, Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { decodeStreamChunk } from "@orb/testkit/iso";
+import { decodeStreamChunk, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
@@ -60,7 +60,7 @@ test("actual authenticated multiplexing enforces socket ownership and withholds 
   }
   const invitation = await owner.invites.createInvite({ chatId: shared.id, input: {} });
   const joined = await member.invites.redeemInvite({ token: invitation.token });
-  expect(joined.participant.joinSeq).toBe(anchorMessage.seq);
+  expect(present(joined.chat.participants.find((seat) => seat.userId === joined.chat.viewerUserId)).joinSeq).toBe(anchorMessage.seq);
   await owner.invites.setMemberHistoryVisibility({ chatId: shared.id, userId: user.id, visibility: "from-join" });
   const cookie = await signInWithPassword(harness, handle, password);
   const subscribed = new Set<ChatId>();

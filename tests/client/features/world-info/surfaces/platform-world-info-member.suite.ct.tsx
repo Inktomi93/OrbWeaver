@@ -121,7 +121,7 @@ for (const device of [
         if (entry === undefined) {
           throw new Error("World Info cases require the corpus entry witness");
         }
-        const book = await caller.worldInfo.getBook({ bookId: entry.worldBookId });
+        const book = await caller.worldInfo.getBook({ bookId: world.ids.orderedBookId });
         await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
         await page.setViewportSize(viewport);
         const component = await mount<typeof WorldInfoMemberStory>(STORY, {
@@ -152,7 +152,7 @@ for (const device of [
         await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
         await page.setViewportSize(viewport);
         const component = await mount<typeof WorldInfoMemberStory>(STORY, {
-          bookId: entry.worldBookId,
+          bookId: world.ids.orderedBookId,
           entryId: world.ids.entryId,
           context: false,
           phone: viewport.width < LENGTH_BASE_PX["breakpoint.shell"],

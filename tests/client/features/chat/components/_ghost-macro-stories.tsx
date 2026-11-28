@@ -56,7 +56,7 @@ function Transcript({
       <Button
         onClick={(): void => {
           busDeps.stream.beginTurn(chatId, { turnId: REFUSED_TURN_ID, intent: "send", speakerCharacterId: null, targetMessageId: null });
-          busDeps.stream.abortTurn(chatId, REFUSED_TURN_ID, "error");
+          busDeps.stream.abortTurn(chatId, REFUSED_TURN_ID);
         }}
       >
         {REFUSE_LABEL}

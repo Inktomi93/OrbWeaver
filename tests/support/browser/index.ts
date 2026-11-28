@@ -4,7 +4,6 @@ export { CtAppearanceChannels } from "./ct-appearance-channels.tsx";
 export { CtAppDataProviders, CtClientProviders, CtConfigGroupBody } from "./ct-data-providers.tsx";
 export {
   AppDataProviders,
-  characterDetailContributors,
   chatSurfaceContributors,
   configSections,
   createAuthedComposition,

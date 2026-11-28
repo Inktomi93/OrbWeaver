@@ -72,10 +72,6 @@ export type ChatSurfaceContribution =
 // `<Section kicker>` its own sections use. So a grafted section can never invent its own grouping chrome,
 // and it inherits the pane's voice for free — which is precisely what the side-eye pass asked for.
 
-// Host-control contributions inherit permission gating from their mounting band.
-const CHAT_SETTINGS_SECTION_ANCHORS = ["host-controls"] as const;
-type ChatSettingsSectionAnchor = (typeof CHAT_SETTINGS_SECTION_ANCHORS)[number];
-
 /** The "This chat" section projection — what the tab body can supply a contributor. The room's committed
  *  `chatId` and nothing else, deliberately: the anchor's own host-only mount already answers the one
  *  permission question a section there could ask, and a projection field nobody reads is a promise the
@@ -84,17 +80,15 @@ export interface ChatSettingsSectionState {
   readonly chatId: ChatId;
 }
 
-/** A "This chat" SECTION contribution (§6c): a section inside the tab's host-only band (`host-controls`). The
- *  `anchor` literal narrows `when`/`body` to their own state at every call site with zero casts. */
+/** A "This chat" SECTION contribution (§6c): a section inside the tab's host-only band, which inherits the
+ *  band's permission gating. */
 export interface ChatSettingsSectionContribution {
   readonly id: string;
-  readonly anchor: Extract<ChatSettingsSectionAnchor, "host-controls">;
   /** The section's NAME, rendered by the host as its `<Section kicker>` (a real `<h3>` in the pane's
    *  micro-caps voice) — never spelled by the contributor's own body. */
   readonly kicker: string;
   /** Referenced controls may opt into discovery; a remembered user collapse still wins. */
   readonly defaultOpen?: boolean;
-  readonly when?: (state: ChatSettingsSectionState) => boolean;
   readonly body: (state: ChatSettingsSectionState) => ReactNode;
 }
 
@@ -193,29 +187,6 @@ export interface ChatControlSource {
   /** Names this source (the registry key), and namespaces its controls' ids in the band. */
   readonly id: string;
   readonly mount: (props: ChatControlSourceMountProps) => ReactNode;
-}
-
-// Character-detail contributions retain one closed anchor vocabulary.
-const CHARACTER_DETAIL_ANCHORS = ["editor-sections"] as const;
-type CharacterDetailAnchor = (typeof CHARACTER_DETAIL_ANCHORS)[number];
-
-/** The character-detail surface projection — what the editor body can actually supply a contributor: the
- *  id of the character being edited (the same drill subject the CONTEXT tabs read — a distinct POSITION,
- *  so its own named projection, mirroring how M8's surface anchors got projections distinct from the
- *  CONTEXT-tab `CommittedChatContext`). */
-export interface CharacterDetailState {
-  readonly characterId: CharacterId;
-}
-
-/** A character-detail contribution (§6c): the `editor-sections` anchor, the review-cards region in the editor
- *  body. No current second consumer (`characterDetailContributors` ships empty); the anchor stands on its own
- *  contract shape, not a promise of future crew integration (crew is dead by owner ruling). A new anchor is one
- *  `CHARACTER_DETAIL_ANCHORS` entry and a union over this shape. */
-export interface CharacterDetailContribution {
-  readonly id: string;
-  readonly anchor: Extract<CharacterDetailAnchor, "editor-sections">;
-  readonly when?: (state: CharacterDetailState) => boolean;
-  readonly body: (state: CharacterDetailState) => ReactNode;
 }
 
 // Exact claims outrank namespace claims; the renderer contract owns both match modes.

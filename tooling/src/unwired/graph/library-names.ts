@@ -137,6 +137,8 @@ export const URL_MEMBERS = ["href", "src", "action", "formAction"] as const;
 export const DRIZZLE_INSERT = "insert";
 export const DRIZZLE_OPENERS: ReadonlySet<string> = new Set([DRIZZLE_INSERT, "update"]);
 export const DRIZZLE_CONFLICT = "onConflictDoUpdate";
+/** The key of an upsert's conflict config whose value the update stores. */
+export const CONFLICT_SET = "set";
 export const DRIZZLE_STORES: ReadonlySet<string> = new Set(["values", "set", DRIZZLE_CONFLICT]);
 export const DRIZZLE_SELECTS: ReadonlySet<string> = new Set(["select"]);
 export const DRIZZLE_PRIMARY_KEY = "primaryKey";

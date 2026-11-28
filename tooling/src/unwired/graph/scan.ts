@@ -45,7 +45,7 @@ import type { MemberScanReport } from "./members.ts";
 import { memberScanOf } from "./members.ts";
 import type { OptionalInventory } from "./optional-pairs.ts";
 import { optionalPairsOf } from "./optional-pairs.ts";
-import type { Ablation, GraphLog, GraphOptions } from "./options.ts";
+import type { Ablation, GraphLog, GraphOptions, WalkScope } from "./options.ts";
 import { FRESH_BUILD, profiling, tracing } from "./options.ts";
 import type { ParamsLists, ParamsReport } from "./params.ts";
 import { PARAMS_HOMES, paramsPass } from "./params.ts";
@@ -96,8 +96,8 @@ export interface GraphVerification {
 /** What a session ran under and what it measured. */
 export interface GraphSessionReport {
   readonly ablated: readonly Ablation[];
-  /** The prefix the walk was narrowed to. */
-  readonly files: string | null;
+  /** The prefixes the walk was narrowed to. */
+  readonly files: WalkScope;
   /** The dump the graph came from instead of a build. */
   readonly from: DumpStamp | null;
   /** The dump this session's build was written to. */
@@ -429,7 +429,7 @@ async function worldSession<T>(
   return await running.runOnWorld(use);
 }
 
-const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings, scope: string | null): GraphScan => {
+const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphScan => {
   const analysis = time("analyse", () => analyse(graph, carried));
   return {
     files: graph.files.length,

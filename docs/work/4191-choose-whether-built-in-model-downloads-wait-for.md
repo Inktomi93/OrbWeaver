@@ -20,7 +20,7 @@ The prefetch adds a large download to the first run of every install, while off 
 
 ## Done when
 
-Owner ruling: the built-in search and rerank models download on the first search, not at first start; the first search shows a downloading status until the model is ready, with a test of the deferred fetch.
+Owner ruling: the built-in search, embedding and rerank models download on first need, not at first start. Need is any consumer of them: the first search, turning memory on for a chat or by default, an embedding sync or indexing job, discovery, or rerank. The download starts once, shows a downloading status where the user waits, and each consumer waits for or retries the ready model; a test per trigger.
 
 ## Evidence
 

@@ -18,12 +18,12 @@ test("send refusal stays correlated through the hook and both control projection
 
 test("resolved attribution keeps absent, persona and character chrome distinct", () => {
   type Common = Pick<RowAttribution, "avatarHash" | "hueSeed">;
-  expectTypeOf<Common & { name: null; kind: "persona"; avatarAssetId: null; tokens: null }>().not.toExtend<RowAttribution>();
-  expectTypeOf<Common & { name: null; kind: null; avatarHash: string; avatarAssetId: null; tokens: null }>().not.toExtend<RowAttribution>();
-  expectTypeOf<Common & { name: string; kind: "persona"; avatarAssetId: null; tokens: NonNullable<RowAttribution["tokens"]> }>().not.toExtend<RowAttribution>();
-  expectTypeOf<Common & { name: null; kind: null; avatarHash: null; avatarAssetId: null; tokens: null }>().toExtend<RowAttribution>();
-  expectTypeOf<Common & { name: string; kind: "persona"; avatarAssetId: null; tokens: null }>().toExtend<RowAttribution>();
-  expectTypeOf<Common & { name: string; kind: "character"; avatarAssetId: null; tokens: null }>().toExtend<RowAttribution>();
+  expectTypeOf<Common & { name: null; kind: "persona"; tokens: null }>().not.toExtend<RowAttribution>();
+  expectTypeOf<Common & { name: null; kind: null; avatarHash: string; tokens: null }>().not.toExtend<RowAttribution>();
+  expectTypeOf<Common & { name: string; kind: "persona"; tokens: NonNullable<RowAttribution["tokens"]> }>().not.toExtend<RowAttribution>();
+  expectTypeOf<Common & { name: null; kind: null; avatarHash: null; tokens: null }>().toExtend<RowAttribution>();
+  expectTypeOf<Common & { name: string; kind: "persona"; tokens: null }>().toExtend<RowAttribution>();
+  expectTypeOf<Common & { name: string; kind: "character"; tokens: null }>().toExtend<RowAttribution>();
 });
 
 test("minimal message readers retain the canonical ghost versus required-view relationship", () => {

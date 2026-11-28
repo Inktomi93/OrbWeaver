@@ -2,11 +2,12 @@
 // Shared by the recall pipeline suite and the persistence suites that remove a stored row from the same room.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import type { MemoryItemView, MemoryRecallCandidate, MemoryRecallSlice, MemoryRecallVerdict, MemoryView } from "@orb/contracts/chat";
+import type { MemoryItemKey, MemoryItemView, MemoryRecallCandidate, MemoryRecallSlice, MemoryRecallVerdict, MemoryView } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
+import type { ChatMemoryStrikeId } from "@orb/kit/ids";
 import { makePromptConfig, present } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -298,6 +299,16 @@ export function itemAt(view: MemoryView, tier: number, blockIdx: number): Memory
 
 export function sceneOf(view: MemoryView, arc: Arc): MemoryItemView {
   return itemAt(view, 0, blockOf(arc));
+}
+
+/** Strike `item` as the room's host and return the strike id the host's own view then carries on it: the wire answer to a strike names nothing. */
+export async function strikeItem(h: ChatRoot, item: MemoryItemKey): Promise<ChatMemoryStrikeId> {
+  await h.caller.chat.strikeMemory({ chatId: h.chatId, item });
+  const view = await h.caller.chat.memoryView({ chatId: h.chatId });
+  const struck = view.items.find(
+    (candidate) => candidate.key.tier === item.tier && candidate.key.blockIdx === item.blockIdx && candidate.key.scopedCharacterId === item.scopedCharacterId,
+  );
+  return present(present(struck?.strike).strikeId);
 }
 
 /** Rebuild the room's memory after a canon change: the live pass after a turn, then the corpus sweep. */
