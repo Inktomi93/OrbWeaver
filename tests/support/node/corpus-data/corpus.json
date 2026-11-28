@@ -2399,7 +2399,6 @@
       "orderedEntries": [
         {
           "id": "world_entry_000000000000000000000005j6",
-          "worldBookId": "world_book_000000000000000000000005hs",
           "title": "Inner archive",
           "description": null,
           "content": "The inner archive preserves the second witness.",
@@ -2413,7 +2412,6 @@
         },
         {
           "id": "world_entry_000000000000000000000005hv",
-          "worldBookId": "world_book_000000000000000000000005hs",
           "title": "Outer archive",
           "description": null,
           "content": "The outer archive preserves the first witness.",
@@ -5112,7 +5110,6 @@
             "message": "App-authored prefix markers are unsupported on this route; provider implicit caching, if available, is unchanged"
           }
         ],
-        "presetId": "preset_0000000000000000000000014h",
         "model": "corpus-text-v1",
         "knobs": { "maxOutputTokens": { "value": 2048, "provenance": "floor" } },
         "qualityMapping": null

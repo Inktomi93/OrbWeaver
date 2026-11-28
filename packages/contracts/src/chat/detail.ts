@@ -174,10 +174,9 @@ export function viewerGalleryCharacter(detail: Pick<ChatDetail, "viewerGalleryCh
 }
 
 /** `redeemInvite` / `acceptInvite` — the now-joined chat as the new member reads it (their own D16 floor
- *  already applied by the producer) plus their own roster row. STRICT at every owned level and the output
- *  parser of both procedures. */
+ *  already applied by the producer); their own roster row is in its `participants`. STRICT at every owned
+ *  level and the output parser of both procedures. */
 export const redeemInviteResultSchema = z.strictObject({
   chat: chatDetailSchema,
-  participant: participantViewSchema,
 });
 export type RedeemInviteResult = z.infer<typeof redeemInviteResultSchema>;

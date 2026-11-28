@@ -119,8 +119,6 @@ export {
 } from "./context-pane-names.ts";
 export { contextToggleLabel } from "./context-toggle-label.ts";
 export type {
-  CharacterDetailContribution,
-  CharacterDetailState,
   ChatControl,
   ChatControlAction,
   ChatControlKind,

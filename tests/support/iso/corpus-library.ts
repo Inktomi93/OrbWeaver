@@ -41,10 +41,7 @@ export const worldInfoLibrarySchema = z
     }),
   })
   .refine(
-    ({ ids, reads }) =>
-      reads.detail.id === ids.libraryBookId &&
-      reads.orderedEntries.some((entry) => entry.id === ids.entryId) &&
-      reads.orderedEntries.every((entry) => entry.worldBookId === ids.orderedBookId),
+    ({ ids, reads }) => reads.detail.id === ids.libraryBookId && reads.orderedEntries.some((entry) => entry.id === ids.entryId),
     "Corpus world-info identity mismatch",
   );
 

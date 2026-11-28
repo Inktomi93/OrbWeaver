@@ -22,7 +22,7 @@ import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { wireOf } from "../scenario-physical.ts";
 import type { Arc } from "./recall-world.ts";
-import { BOTH, blockOf, RECALL_KNOBS, recallTurn, world } from "./recall-world.ts";
+import { BOTH, blockOf, RECALL_KNOBS, recallTurn, strikeItem, world } from "./recall-world.ts";
 
 function chatArm(h: ChatRoot): NonNullable<ReturnType<ChatRoot["root"]["app"]["portability"]["find"]>> {
   return present(h.root.app.portability.find((entity) => entity.kind === "chat"));
@@ -96,7 +96,7 @@ test("restored onto the library that wrote it, a room whose strike was lifted af
   await using w = await world.build({ mode: "mixB", maxTier: 0 });
   const before = await w.h.caller.chat.memoryView({ chatId: w.h.chatId });
   const storm = present(before.items.find((item) => item.key.tier === 0 && item.key.blockIdx === blockOf("storm")));
-  const { strikeId } = await w.h.caller.chat.strikeMemory({ chatId: w.h.chatId, item: storm.key });
+  const strikeId = await strikeItem(w.h, storm.key);
   const [file, ...others] = await exportRooms(w.h);
   expect(others).toEqual([]);
   // The room moves on after the backup: the host lifts the strike, so only the file still carries it.

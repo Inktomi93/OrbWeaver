@@ -6,6 +6,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
 import { createResolveViewerVisibility } from "@orb/server/domain/chat";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { can } from "@orb/testkit/node/auth";
 import { createServerHarness, seedCorpusActors, seedMessage } from "@orb/testkit/node/composed";
@@ -25,7 +26,7 @@ test("real membership, roster and wire owners keep role data separate from globa
   expect(room.chat.participants.map(({ role }) => role)).toEqual(["host"]);
   const invite = await root.services.chat.createInvite({ principal: host, chatId, input: { invitedHandle: member.handle } });
   const joined = await memberCaller.invites.acceptInvite({ inviteId: invite.invite.id });
-  expect(joined.participant.role).toBe("member");
+  expect(present(joined.chat.participants.find((seat) => seat.userId === joined.chat.viewerUserId)).role).toBe("member");
   const data = (await root.services.chat.getChat({ principal: host, chatId })).participants;
   for (const row of data) {
     expect(typeof row.role).toBe("object");

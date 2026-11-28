@@ -78,12 +78,11 @@ test("world library outputs preserve attachment roles, entry ordering, portable 
   });
   expect(views.targets.output).toEqual({ characters: [{ characterId: library.character.id, role: "primary" }], personaIds: [library.persona.id] });
   expect(views.ordered.output).toBeUndefined();
-  expect(views.orderedEntries.output.map((entry) => [entry.id, entry.worldBookId, entry.priority])).toEqual([
-    [views.second.id, views.book.id, 2],
-    [views.first.id, views.book.id, 1],
+  expect(views.orderedEntries.output.map((entry) => [entry.id, entry.priority])).toEqual([
+    [views.second.id, 2],
+    [views.first.id, 1],
   ]);
   expect(views.orderedEntries.output.find((entry) => entry.id === views.first.id)).toMatchObject({
-    worldBookId: views.book.id,
     content: views.first.content,
     keys: ["archive"],
   });

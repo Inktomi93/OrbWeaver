@@ -37,7 +37,6 @@ import type {
   SetGroupConfigOp,
   SetSeatKnobsOp,
   ShapeTrace,
-  StrikeMemoryResult,
   UserMacroPicksView,
   VariablePicksView,
   VariantWireView,
@@ -289,7 +288,7 @@ export interface ChatService {
   /** The room's remembered items in plain parts, with the host's strikes. Member-gated and floor-clamped. */
   readonly memoryView: (params: MemoryViewParams) => Promise<MemoryView>;
   /** Strike one remembered item from every later prompt (host-only; `memory_item_stale` when it changed since read). */
-  readonly strikeMemory: (params: StrikeMemoryParams) => Promise<StrikeMemoryResult>;
+  readonly strikeMemory: (params: StrikeMemoryParams) => Promise<void>;
   /** Remove one strike, so the item is recalled again (host-only; idempotent). */
   readonly restoreMemory: (params: RestoreMemoryParams) => Promise<void>;
 

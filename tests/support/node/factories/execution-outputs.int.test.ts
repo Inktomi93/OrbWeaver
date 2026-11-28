@@ -221,7 +221,7 @@ test("a genuinely raised confirmation keeps its actor and fire identity while a 
       { ruleId: rule.id, chatId: room.chat.id, outcome: "fired", detail: { confirmedByUserId: principal.userId, suggestionId: params.suggestionId } },
     ]);
     const entries = await root.services.worldInfo.listEntries({ principal, bookId: book.id });
-    expect(entries.map((entry) => [entry.worldBookId, entry.content, entry.keys])).toEqual([[book.id, "The host preserved this witnessed fact.", ["witness"]]]);
+    expect(entries.map((entry) => [entry.content, entry.keys])).toEqual([["The host preserved this witnessed fact.", ["witness"]]]);
     await expect(seedAutomationConfirmationRows(root, params, rule.id)).rejects.toThrow(DomainNotFoundError);
     expect(await root.services.worldInfo.listEntries({ principal, bookId: book.id })).toEqual(entries);
   } finally {

@@ -67,7 +67,7 @@ test("native library projections retain canonical usage, ordering, intake and re
   }
   expect(world.inheritedBooks.input).toEqual({ chatId: library.room.chat.id, includeInherited: true });
   expect(world.inheritedBooks.output.some((book) => book.id === library.world.book.id && book.inherited !== undefined)).toBe(true);
-  expect(world.orderedEntries.output.find((entry) => entry.id === world.first.id)).toMatchObject({ worldBookId: world.book.id, priority: 1 });
+  expect(world.orderedEntries.output.find((entry) => entry.id === world.first.id)).toMatchObject({ priority: 1 });
   expect(world.imported.output).toMatchObject({ created: true, renamedFrom: world.book.name });
   expect(world.imported.output.name).not.toBe(world.book.name);
   expect(world.repeated.output).toEqual({ created: false, name: world.imported.output.name, renamedFrom: null, notes: [] });
@@ -177,7 +177,7 @@ test("native library projections retain canonical usage, ordering, intake and re
   expect(roster.chat.output.group).toMatchObject({ policy: "list", cardScope: "scoped", output: "per-speaker" });
   expect(result.preset.active.output).toEqual({ isUserDefault: true, gmRooms: [] });
   expect(result.preset.restoredDefault).toBe(result.preset.previous);
-  expect(result.preset.effective.output).toMatchObject({ presetId: library.preset.id, model: CORPUS_TEXT_MODEL });
+  expect(result.preset.effective.output).toMatchObject({ model: CORPUS_TEXT_MODEL });
   expect(result.preset.detail.output.configUnreadable).toBeNull();
   expect(result.preset.restored.output).toEqual(result.preset.inactive.output);
   expect(result.preset.restored).not.toBe(result.preset.inactive);
@@ -368,9 +368,6 @@ test("native library projections retain canonical usage, ordering, intake and re
   assert(warning !== undefined, "native effective preset omitted its cache-warning witness");
   Object.assign(warning, { code: CHAT_WARNING_CODES[0] });
   expect(() => serializeCorpusWire(wrongWarningAxis, authentication.secrets)).toThrow("cacheWarnings");
-  const swappedPreset = structuredClone(captured);
-  Object.assign(swappedPreset.libraryRelations.reads.presetEffective.output, { presetId: ownForeignPreset.id });
-  expect(() => serializeCorpusWire(swappedPreset, authentication.secrets)).toThrow("relation identity mismatch");
   const swappedRule = structuredClone(captured);
   const rule = swappedRule.libraryRelations.reads.rulesRepeated.output[0];
   if (rule === undefined) {
@@ -378,11 +375,6 @@ test("native library projections retain canonical usage, ordering, intake and re
   }
   Object.assign(rule, { chatId: library.room.chat.id });
   expect(() => serializeCorpusWire(swappedRule, authentication.secrets)).toThrow("relation identity mismatch");
-  const effectiveMarker = `"presetId":${JSON.stringify(library.preset.id)},"model":`;
-  expect(published.split(effectiveMarker)).toHaveLength(2);
-  expect(() => parseCorpusWire(published.replace(effectiveMarker, `"presetId":${JSON.stringify(ownForeignPreset.id)},"model":`))).toThrow(
-    "relation identity mismatch",
-  );
   const ruleMarker = `"rulesRepeated":[{"id":${JSON.stringify(rule.id)},"chatId":${JSON.stringify(roster.room.chat.id)}`;
   expect(published.split(ruleMarker)).toHaveLength(2);
   expect(() =>

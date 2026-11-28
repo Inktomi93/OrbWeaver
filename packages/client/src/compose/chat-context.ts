@@ -5,7 +5,7 @@
 import { automationActivityTab } from "#features/automation";
 import { pluginContextTab } from "#features/plugin";
 import { makeRpgContextTabs, makeRpgHudRegion } from "#features/rpg";
-import type { CharacterDetailContribution, CommittedChatContext, ContextRegionDef, ContextTabDef, ContributorRegistry, MessageToolsRenderer } from "#lib";
+import type { CommittedChatContext, ContextRegionDef, ContextTabDef, ContributorRegistry, MessageToolsRenderer } from "#lib";
 import { createContributorRegistry } from "#lib";
 
 type ReadChannel = Parameters<typeof makeRpgContextTabs>[0];
@@ -40,8 +40,3 @@ export function makeChatContextRegions(channel: ReadChannel): ContributorRegistr
 // records). Delivered via a context provider; the FIRST renderer to claim a message owns its whole tool block,
 // else chat falls back to the per-record path. Empty ⇒ byte-identical.
 export const messageToolsRenderers = createContributorRegistry<MessageToolsRenderer>("message-tools-renderer", []);
-
-// The character-detail contributor seam (§6c): EMPTY but typed — the door → factory → editor-body anchor
-// path is compiled and exercised with zero contributions; the agents feature appends its card-evolution
-// review section later (crew 07-client-ui §4.2), grafting into the editor WITHOUT importing character.
-export const characterDetailContributors = createContributorRegistry<CharacterDetailContribution>("character-detail", []);

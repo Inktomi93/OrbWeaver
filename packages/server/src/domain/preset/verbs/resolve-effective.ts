@@ -223,7 +223,6 @@ export function createResolveEffective(ctx: PresetContext): Pick<PresetService, 
       requestedRoleHandling: intent.advanced?.roleHandling,
     });
     return {
-      presetId: params.id,
       model,
       knobs,
       qualityMapping: qualityMappingOf(intent.quality, capability),
