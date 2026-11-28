@@ -3,7 +3,7 @@
 // next, stats from git history and the drift summary. Each runs `runDocCommand` on a planted repository and reads
 // what it printed.
 
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
@@ -252,6 +252,39 @@ test("stats reads item age and landings from git history: the first add is the a
   const printed = runDoc(root, ["stats", "--days", "5", "--json"]);
   expect(JSON.parse(printed.out[0] ?? "")).toMatchObject({ live: 2, unranked: 0, landings: { days: 5 } });
   expect(runDoc(root, ["stats"]).out).toContain("live items 2");
+});
+
+test("stats counts a landing a merge brings in, on the merge's day, and not a merge that only deletes", async ({ plantedTree }) => {
+  const root = await repo(plantedTree);
+  newItems(
+    ["Alpha", "Bravo", "Charlie"].map((title) => written({ ...MINT, title, priority: "P2" })),
+    root,
+    TODAY,
+  );
+  commitAll(root, "chore(work): three items", "2026-09-01");
+  /** A lane commit that deletes an item under a plain subject, merged into main on `day` with `mergeMessage`. */
+  function mergeLane(branch: string, removeFile: () => void, mergeMessage: string, day: string): void {
+    git(root, "switch", "-q", "-c", branch);
+    removeFile();
+    commitAll(root, `feat(x): ${branch}`, "2026-09-04");
+    git(root, "switch", "-q", "main");
+    writeFileSync(join(root, `${branch}.txt`), "main moves on\n");
+    commitAll(root, `chore: main moves past ${branch}`, "2026-09-05");
+    git(root, "merge", "-q", "--no-ff", "--no-commit", branch);
+    git(root, "commit", "-qm", mergeMessage, "--date", `${day}T12:00:00`);
+  }
+  mergeLane("lane-land", () => expect(landStaged([1], root, TODAY).refusals).toEqual([]), "chore(merge): merge the landing lane\n\nCloses: 1", "2026-09-07");
+  mergeLane("lane-fold", () => git(root, "rm", "-q", "docs/work/0002-bravo.md"), "chore(merge): merge the fold lane", "2026-09-08");
+  const stats = boardStats(3, root, "2026-09-09");
+  expect(stats.landings).toEqual({
+    days: 3,
+    total: 1,
+    perDay: [
+      { date: "2026-09-07", count: 1 },
+      { date: "2026-09-08", count: 0 },
+      { date: "2026-09-09", count: 0 },
+    ],
+  });
 });
 
 test("drift --summary counts each kind, --summary --full adds the lines behind them, and drift alone prints the lines", async ({ plantedTree }) => {
