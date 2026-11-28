@@ -284,6 +284,16 @@ function writeStaleDeliberate(root: string): number {
   return stale.length;
 }
 
+// Each judged entry whose row is gone or whose item closed, one line each.
+function writeStaleJudged(stale: readonly StaleJudged[]): void {
+  for (const { stale: kind, key, item } of stale) {
+    process.stdout.write(`stale-judged\t${kind}\t${key}\t${String(item)}\n`);
+  }
+}
+
+// A scan fails while its judged list holds a stale entry.
+const judgedExit = (stale: readonly StaleJudged[]): number => (stale.length > 0 ? EXIT.violations : EXIT.clean);
+
 const deliberateRunSchema = z.object({ deliberateRun: z.object({ root: z.string(), head: z.string(), applied: z.array(z.string()) }).optional() });
 
 // A consumer report's run block, or null when the report is missing, unreadable or carries none.
@@ -734,9 +744,10 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
   for (const row of members.judged) {
     process.stdout.write(`judged\t${row.bucket}\t${row.key}\t${String(row.item)}\n`);
   }
-  for (const entry of members.staleJudged) {
-    process.stdout.write(`stale-judged\t${entry.stale}\t${entry.key}\t${String(entry.item)}\n`);
-  }
+  // A `--files` build reports only the rows under its prefix, so an entry outside it is not judged at all.
+  const { files } = args.options;
+  const staleJudged = members.staleJudged.filter(({ key }) => files === null || key.startsWith(files));
+  writeStaleJudged(staleJudged);
   for (const row of members.acknowledged) {
     process.stdout.write(`acknowledged\t${row.bucket}\t${row.key}\n`);
   }
@@ -752,12 +763,12 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
   logSession(graph.session);
   log(literalLine(members.literalStage));
   const staleDeliberateRows = writeStaleDeliberate(args.root);
-  const ruled = `deliberate=${String(members.deliberate.length)} judged=${String(members.judged.length)} stale-judged=${String(members.staleJudged.length)} stale-deliberate=${String(staleDeliberateRows)}`;
+  const ruled = `deliberate=${String(members.deliberate.length)} judged=${String(members.judged.length)} stale-judged=${String(staleJudged.length)} stale-deliberate=${String(staleDeliberateRows)}`;
   const apart = `acknowledged=${String(members.acknowledged.length)} observed=${String(members.observed.length)} received=${String(members.received.length)}`;
   log(
     `files=${String(graph.files)} ${BUCKETS.map((bucket) => `${bucket}=${String(shown(bucket).length)}`).join(" ")} ${ruled} ${apart} lost-reads=${String(graph.lostReads.length)} row-refused=${String(graph.rowRefusals.length)} written to ${path}`,
   );
-  return EXIT.clean;
+  return judgedExit(staleJudged);
 }
 
 async function runGraphCodes(args: GraphArgs): Promise<number> {
@@ -766,14 +777,12 @@ async function runGraphCodes(args: GraphArgs): Promise<number> {
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
-  for (const entry of report.staleJudged) {
-    process.stdout.write(`stale-judged\t${entry.stale}\t${entry.key}\t${String(entry.item)}\n`);
-  }
+  writeStaleJudged(report.staleJudged);
   const stale = writeStaleDeliberate(args.root);
   logSession(report.session);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)} written to ${path}`);
   logLimits(report.limits);
-  return EXIT.clean;
+  return judgedExit(report.staleJudged);
 }
 
 // A world's differences, one row each; the libraries only the merged program loads are one row per package, and the
@@ -1047,13 +1056,11 @@ async function runScan(args: Args, verb: ScanVerb): Promise<number> {
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
-  for (const entry of report.staleJudged) {
-    process.stdout.write(`stale-judged\t${entry.stale}\t${entry.key}\t${String(entry.item)}\n`);
-  }
+  writeStaleJudged(report.staleJudged);
   const stale = writeStaleDeliberate(args.root);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)}${counts} written to ${path}`);
   if (report.limits !== undefined) {
     logLimits(report.limits);
   }
-  return EXIT.clean;
+  return judgedExit(report.staleJudged);
 }
