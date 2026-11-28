@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 challenge: B
 area: release
+lane: claude-b
 ---
 
 # The installers clone only the release tip

@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 challenge: C
 area: docs
+lane: claude-b
 ---
 
 # The README names the SillyTavern gaps up front and leaves contributor material to CONTRIBUTING

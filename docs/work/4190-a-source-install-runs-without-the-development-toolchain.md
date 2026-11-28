@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P2
 challenge: A
 area: release
+lane: claude-b
 ---
 
 # A source install runs without the development toolchain
