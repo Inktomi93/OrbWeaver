@@ -2,6 +2,7 @@
 // threaded whole through the build, the analysis and the report. An ablated run's buckets are not the tree's: every
 // report names the ablations it ran under. The `--profile` reader is shared with `pnpm brand-flow`.
 import { UsageError } from "../../floor/cli/run-tool.ts";
+import type { WalkScope } from "../files-scope.ts";
 
 /** Where a graph session reports its progress. */
 export type GraphLog = (line: string) => void;
@@ -13,28 +14,6 @@ export type Ablation = (typeof ABLATIONS)[number];
 /** What `--profile` collects, any of them in one run: phase wall times and counts, the compiler's CPU profile, its heap profile. */
 export const PROFILES = ["wall", "cpu", "heap"] as const;
 export type ProfileKind = (typeof PROFILES)[number];
-
-/** The prefixes a `--files` build walks, null for the whole tree. */
-export type WalkScope = readonly string[] | null;
-
-/** Whether a repository path sits under one of a scoped build's prefixes; every path does under the whole tree. */
-export const inScope = (scope: WalkScope, path: string): boolean => scope === null || scope.some((prefix) => path.startsWith(prefix));
-
-// `--files` takes a comma-separated list of prefixes, so a member and its readers in other packages walk together.
-const FILES_SEPARATOR = ",";
-
-/** A `--files` value read as the prefixes it names, each once; null when the flag was not given.
- *  @throws {@link UsageError} When a prefix is empty. */
-export function walkScope(value: string | null): WalkScope {
-  if (value === null) {
-    return null;
-  }
-  const prefixes = value.split(FILES_SEPARATOR);
-  if (prefixes.includes("")) {
-    throw new UsageError(`--files=${value}: every comma-separated prefix needs text`);
-  }
-  return [...new Set(prefixes)];
-}
 
 // `--profile` takes a comma-separated list of kinds, each one of the PROFILES tuple, in every verb that profiles.
 const PROFILE_SEPARATOR = ",";

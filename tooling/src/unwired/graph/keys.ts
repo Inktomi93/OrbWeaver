@@ -1,6 +1,5 @@
 // Keyed reads: `x[k]`, `T[K]`, `Pick<T, K>`, an arm selector's pattern, a lookup keyed by the enclosing function's
-// parameter, a platform call or a `for…in` loop that reads every key of a value, and a published global's members read
-// by name in script text.
+// parameter, and a platform call or a `for…in` loop that reads every key of a value.
 //
 // - `x[k]` takes the roles its position gives (roles.ts accessRoles: a store, a bump, a delete or a read) on each literal
 //   `k` can be: a literal, a conditional of literals, or a key the checker types as literals (a template over a tuple's
@@ -21,8 +20,6 @@
 //   not spell, typed `keyof T` and so every key, or a caller the walk cannot narrow, reads nothing. A literal option
 //   of a generic index (`idField: "id"` on `MiniSearch<T>`) names a member of each type the same index's handed key
 //   lists resolved to.
-// - Script text (`page.evaluate(\`window.__orb.nav.go()\`)`) reads each member on the chain in the string's world;
-//   a computed key after the chain reads the last type whole. Each such read is a dev-bridge door read (analyse.ts).
 import type { Node, TypeNode } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
@@ -56,14 +53,14 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
-import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
+import { TypeFlags } from "@typescript/native/sync";
 import { constituents, hasFlag, isFunctionLike, sameNode, symbolMemberName } from "../native.ts";
 import type { Flows } from "./flows.ts";
 import { FORM_NAME, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { answer, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
-import type { FileSites, ScriptGlobalRead } from "./sites.ts";
+import type { FileSites } from "./sites.ts";
 import { keyLiterals } from "./sites.ts";
 import type { GraphState } from "./state.ts";
 import { isPrimitive, literalValues } from "./state.ts";
@@ -119,7 +116,6 @@ const symbolKey = (type: Type | undefined): boolean => type !== undefined && has
 export class Keys {
   readonly #state: GraphState;
   readonly #parameterKeyed: ParameterKeyed[] = [];
-  readonly #scriptReads: (ScriptGlobalRead & { readonly file: string })[] = [];
   readonly #memo = new Map<string, CallerKeys>();
 
   constructor(state: GraphState) {
@@ -138,7 +134,6 @@ export class Keys {
     for (const { key, at } of sites.armSelectorMembers) {
       this.#state.role(key, "key", sites.file, at);
     }
-    this.#scriptReads.push(...sites.scriptGlobalReads.map((read) => ({ ...read, file: sites.file })));
   }
 
   // A key test's literal, or each literal its key's type can be, touches that member of the tested value as a key use.
@@ -448,8 +443,8 @@ export class Keys {
     state.roleNamed(picked, "key", sites.file);
   }
 
-  /** Settle the parameter-keyed lookups and the script reads, once every file is walked. */
-  finish(flows: Flows): void {
+  /** Settle the parameter-keyed lookups, once every file is walked. */
+  finish(): void {
     const state = this.#state;
     for (const keyed of this.#parameterKeyed) {
       const ends = this.#keysOf(keyed.fn, keyed.index, keyed.path);
@@ -472,7 +467,6 @@ export class Keys {
         }
       }
     }
-    this.#scriptGlobals(flows);
   }
 
   // `--trace=param-key`: a lookup its callers could not narrow, at the function that keys it, with what it reads instead.
@@ -562,72 +556,6 @@ export class Keys {
     return list !== undefined && isVariableDeclarationList(list) && hasFlag(list.flags, NodeFlags.Const) && literal !== undefined && isLiteralKeyValue(literal)
       ? literal
       : undefined;
-  }
-
-  #scriptGlobals(flows: Flows): void {
-    const state = this.#state;
-    const { checker } = state.world;
-    const [anchor] = state.world.files;
-    if (anchor === undefined || this.#scriptReads.length === 0) {
-      return;
-    }
-    const names = [...new Set(this.#scriptReads.map(({ global }) => global))];
-    const symbols = state.batch(names.map((name) => checker.resolveName.gen(name, SymbolFlags.Value, anchor, false)));
-    const ours = names.flatMap((name, at) => {
-      const symbol = symbols[at];
-      return symbol?.declarations.some((handle) => state.resolver.ours(handle)) === true ? [{ name, symbol }] : [];
-    });
-    const types = state.slotTypes(state.batch(ours.map(({ symbol }) => checker.getTypeOfSymbol.gen(symbol))));
-    const typeOf = new Map(ours.map(({ name }, at) => [name, types[at]]));
-    for (const read of this.#scriptReads) {
-      const end = this.#readChain(typeOf.get(read.global), read);
-      if (end !== undefined && read.dynamic) {
-        flows.deepMembers(end, true);
-        state.roleWhole([{ type: end, at: read.at }], "read", read.file);
-        state.doorRead(state.memberDeclarations([end]).flat(), read.file);
-      }
-    }
-  }
-
-  // Read each named member on a chain; the type the chain ends at, or undefined where it leaves the types.
-  #readChain(start: Type | undefined, read: ScriptGlobalRead & { readonly file: string }): Type | undefined {
-    const state = this.#state;
-    let at = start;
-    for (const step of read.chain) {
-      if (at === undefined) {
-        return undefined;
-      }
-      const [members = []] = state.batch([state.resolver.named(at, step)]);
-      const stepped = state.declarations(members).flat();
-      state.roleAll(stepped, "read", read.file, read.at);
-      state.doorRead(stepped, read.file);
-      at = this.#stepType(members[0]);
-    }
-    return at;
-  }
-
-  // A member's type, through a call to what the call returns (awaited), with undefined and null removed.
-  #stepType(member: NativeSymbol | undefined): Type | undefined {
-    const state = this.#state;
-    const { checker } = state.world;
-    if (member === undefined) {
-      return undefined;
-    }
-    const [type] = state.batch([checker.getTypeOfSymbol.gen(member)]);
-    if (type === undefined) {
-      return undefined;
-    }
-    const [resolved] = state.batch([
-      (function* (): APIRequestGenerator<Type | undefined> {
-        const [signature] = yield* type.getCallSignatures.gen();
-        if (signature === undefined) {
-          return type;
-        }
-        const returned = yield* signature.getReturnType.gen();
-        return (yield* checker.getAwaitedType.gen(returned)) ?? returned;
-      })(),
-    ]);
-    return resolved === undefined ? undefined : state.slotTypes([resolved])[0];
   }
 }
 

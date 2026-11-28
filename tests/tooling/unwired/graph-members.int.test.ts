@@ -145,6 +145,26 @@ test("a key written beside a spread writes the member its source declares, throu
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Req.spare"]);
 });
 
+// The trigger fact's turn (packages/server/src/domain/automation/substrate/fact-resolver.ts): a shorthand key beside a
+// spread, `{ ...base, turn }`, writes the slot's member and the members of the local literal it holds. `spare`, which no
+// literal sets, is the control.
+test("a shorthand key beside a spread writes the slot's member and the members its local literal sets", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Turn { readonly intent: string; readonly spare?: number }",
+      "export interface Fact { readonly chatId: string; readonly turn?: Turn }",
+      "declare function send(fact: Fact): void;",
+      "export const fire = (base: { readonly chatId: string }, intent: string): void => {",
+      "  const turn = { intent };",
+      "  send({ ...base, turn });",
+      "};",
+    ]),
+  );
+  expect(labelsIn(scan, "member-write-only", FILE).map((label) => label.split("  ")[0])).toEqual(["Turn.intent", "Fact.turn"]);
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Turn.spare", "Fact.chatId"]);
+});
+
 // A key beside a spread fills the member of the literal's own slot: a row spread into a wire shape writes the wire's
 // member, never the row's. The key overrides the spread's member of its name, so the row's `createdAt` reaches no slot
 // and nothing writes it: it is untouched, and a false write would report it write-only.
