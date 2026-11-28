@@ -1,6 +1,6 @@
 // A chat-scoped rule on a library trigger acts only on its author's own library rows. The domain bus carries every
-// account's edits, so another account's edit of the same kind must not run the rule, spend its budget or reach its
-// predicate.
+// account's edits, so another account's edit of the same kind, a room member's included, must not run the rule,
+// spend its budget, reach its predicate or write a row in its fire log, even once the author no longer hosts.
 // @subject packages/server/src/domain/automation/engine/dispatch.ts
 // @subject packages/server/src/domain/automation/engine/fact-scope.ts
 
@@ -29,11 +29,14 @@ interface LibraryEdit {
 const LIBRARY_EDITS: Record<DomainTriggerType, LibraryEdit> = {
   "character.updated": {
     namesSubject: "has(event.character)",
-    edit: async (root, who) =>
-      await root.services.character.create({
+    edit: async (root, who) => {
+      // A seeded id carries an underscore separator, which a character handle refuses.
+      const handle = root.ids.next("keeper").replace("_", "-");
+      return await root.services.character.create({
         principal: who,
-        input: createCharacterSchema.parse({ handle: "lamp-keeper", name: "Lamp keeper", description: "Keeps the lamps." }),
-      }),
+        input: createCharacterSchema.parse({ handle, name: "Lamp keeper", description: "Keeps the lamps." }),
+      });
+    },
   },
   "asset.created": {
     namesSubject: "has(event.assetId)",
@@ -56,14 +59,18 @@ const LIBRARY_EDITS: Record<DomainTriggerType, LibraryEdit> = {
   },
 };
 
-test.for(DOMAIN_TRIGGER_TYPES)("a chat-scoped %s rule ignores another account's edit and fires on its author's own", async (type) => {
+test.for(DOMAIN_TRIGGER_TYPES)("a chat-scoped %s rule acts only on its author's own edits, before and after a handoff", async (type) => {
   await using root = await createAuthModeRoot("local");
+  await root.services.settings.updateAppSettings({ principal: await root.principalFor(root.ownerId), partial: { localMultiUser: true } });
   const author = (await signIn(root, await mintMember(root))).principal;
+  const member = (await signIn(root, await mintMember(root))).principal;
   const stranger = (await signIn(root, await mintMember(root))).principal;
   // Each sign-in seeds the account's starter library in the background; it lands before the rule exists.
   await root.settleBackground();
   const { edit, namesSubject } = LIBRARY_EDITS[type];
   const { chat } = await root.services.chat.startChat({ principal: author, characterIds: [], opening: "none" });
+  const invitation = await root.services.chat.createInvite({ principal: author, chatId: chat.id, input: { invitedHandle: member.handle } });
+  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.invite.id });
   const rule = await root.services.automation.createRule({
     principal: author,
     timeZone: UTC_TIME_ZONE,
@@ -75,14 +82,32 @@ test.for(DOMAIN_TRIGGER_TYPES)("a chat-scoped %s rule ignores another account's 
   });
   await root.services.automation.setRuleEnabled({ principal: author, ruleId: rule.id, enabled: true });
 
+  const outcomes = async (viewer: Principal): Promise<readonly string[]> =>
+    (await root.services.automation.listFires({ principal: viewer, ruleId: rule.id })).map((fire) => fire.outcome);
+
+  // A member of the author's room editing their own library row is still not the author.
+  await edit(root, member);
   await edit(root, stranger);
   await root.settleBackground();
   expect(await root.services.automation.getGlobalVariable({ principal: author, key: WITNESS_KEY })).toBeNull();
-  expect(await root.services.automation.listFires({ principal: author, ruleId: rule.id })).toEqual([]);
+  expect(await outcomes(author)).toEqual([]);
 
   // The control: the same edit by the author reaches this rule through the same bus and fires it once.
   await edit(root, author);
   await root.settleBackground();
   expect(await root.services.automation.getGlobalVariable({ principal: author, key: WITNESS_KEY })).toBe("1");
-  expect((await root.services.automation.listFires({ principal: author, ruleId: rule.id })).map((fire) => fire.outcome)).toEqual(["fired"]);
+  expect(await outcomes(author)).toEqual(["fired"]);
+
+  // The author hands the room to the member. A stranger's edit must leave no trace in the new host's fire log:
+  // an authority refusal written for it would tell that host when any account edits its library.
+  await root.services.chat.nominateHostHandoff({ principal: author, chatId: chat.id, userId: member.userId });
+  await root.services.chat.acceptHostHandoff({ principal: member, chatId: chat.id });
+  await edit(root, stranger);
+  await root.settleBackground();
+  expect(await outcomes(member)).toEqual(["fired"]);
+
+  // The control: the author's own edit still reaches the rule, and the lost host authority refuses it.
+  await edit(root, author);
+  await root.settleBackground();
+  expect(await outcomes(member)).toEqual(["authority_refused", "fired"]);
 });
