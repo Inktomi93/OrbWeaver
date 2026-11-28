@@ -213,8 +213,8 @@ test("a backward search compares its whole needle at every position, so it is ch
   expect(evalCel(compiled(search(8, 2)), {})).toBe(true);
 });
 
-test("a lib error raised after the meter is spent reads as the refusal it follows", () => {
-  // `exists` keeps the first step's conversion error and runs on through the refusals until the list ends.
+test("a lib error raised before the meter is spent does not mask the refusal that follows", () => {
+  // `exists` holds the first step's conversion error; the refusal that later ends the loop is what the caller reads.
   const meter = createCelMeter();
   const source = doubled("s", "a", 18, 's.split("").exists(x, int("x") > 0)');
   expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
@@ -222,4 +222,50 @@ test("a lib error raised after the meter is spent reads as the refusal it follow
   expect(refusal(() => evalCel(compiled(doubled("s", "a", 4, 's.split("").exists(x, int("x") > 0)')), {}))).toMatchObject({
     code: "cel_eval_failed",
   });
+});
+
+test("an error that exists absorbs at every step is charged for building it, so a 131,072-step loop is refused", () => {
+  const meter = createCelMeter();
+  const source = doubled("s", "aaaaaaaa", 14, 's.split("").exists(x, int("z") > 0)');
+  expect(refusal(() => evalCel(compiled(source), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+  // The refusal leaves the loop at once rather than being absorbed by every remaining step.
+  expect(meter.spent - meter.limit).toBeLessThan(REFUSAL_OVERSHOOT);
+});
+
+test.for(["s.size() > 0", "size(s) > 0", 's.lowerAscii() != ""', 's.upperAscii() != ""'])(
+  "%s over a two-byte string is charged for its walk of the receiver",
+  (step) => {
+    const loop = (doublings: number): string => doubled("s", "Σ", 17, doubled("l", "x", doublings, `l.split("").all(c, ${step})`));
+    const meter = createCelMeter();
+    expect(refusal(() => evalCel(compiled(loop(7)), {}, meter))).toMatchObject({ code: "cel_cost_exceeded" });
+    expect(meter.spent - meter.limit).toBeLessThan(REFUSAL_OVERSHOOT * 16);
+    expect(evalCel(compiled(loop(3)), {})).toBe(true);
+  },
+);
+
+// A clock that moves `step` milliseconds each time it is read.
+function steppingClock(step: number): () => number {
+  let now = 0;
+  return (): number => {
+    now += step;
+    return now;
+  };
+}
+
+test("the deadline refuses an evaluation the cost limit would let finish", () => {
+  const source = doubled("s", "a", 14, 's.split("").map(x, x).size()');
+  // A clock that jumps 50 ms per read stands in for an operation the pricing undercharges.
+  const slow = createCelMeter(steppingClock(50));
+  const err = refusal(() => evalCel(compiled(source), {}, slow));
+  expect(err).toMatchObject({ code: "cel_cost_exceeded", message: expect.stringMatching(/time limit/) });
+  expect(slow.spent).toBeLessThan(slow.limit / 10);
+  expect(evalCel(compiled(source), {}, createCelMeter(steppingClock(0)))).toBe(2 ** 14);
+});
+
+test("evaluations that share one meter share its deadline", () => {
+  const shared = createCelMeter(steppingClock(100));
+  expect(evalCel(compiled("1 + 1"), {}, shared)).toBe(2);
+  expect(refusal(() => evalCel(compiled("1 + 1"), {}, shared))).toMatchObject({ code: "cel_cost_exceeded", message: expect.stringMatching(/time limit/) });
+  expect(shared.elapsedMs).toBeGreaterThan(shared.deadlineMs);
+  expect(evalCel(compiled("1 + 1"), {}, createCelMeter(steppingClock(100)))).toBe(2);
 });

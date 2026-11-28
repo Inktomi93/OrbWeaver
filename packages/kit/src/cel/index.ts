@@ -3,13 +3,16 @@
 // rule-editor validates predicates with the exact same code the server dispatch uses. Two roles compose
 // over one evaluator: automation rule predicates and the `{{expr::…}}` macro (kit/macro).
 //
-// THE RUNAWAY BOUND IS A COST METER, NOT THE SOURCE CAP. The ≤ 2 KiB parse cap bounds the program, not its run: a
-// comprehension nested in a comprehension multiplies by the list length per level, `split` builds a list from any
-// string, and `cel.bind` doubles a value per level. So every evaluation spends a `CelMeter`: each AST node evaluated
+// THE RUNAWAY BOUND IS A COST METER, WITH A DEADLINE BEHIND IT, NOT THE SOURCE CAP. The ≤ 2 KiB parse cap bounds the
+// program, not its run: a comprehension nested in a comprehension multiplies by the list length per level, `split`
+// builds a list from any string, and `cel.bind` doubles a value per level. So every evaluation spends a `CelMeter`: each AST node evaluated
 // costs {@link NODE_COST}, and each value a node produces or reads costs its DEEP cost: its string and bytes code units
 // over {@link CODE_UNITS_PER_UNIT}, its list elements and map entries over {@link MEMBERS_PER_UNIT}, and
 // {@link CONTAINER_COST} per list or map, at every depth. Past the limit the evaluation throws a `CelEvalError` coded
-// `cel_cost_exceeded`, the refusal every caller already catches.
+// `cel_cost_exceeded`, the refusal every caller already catches. The meter is the primary, deterministic bound. The
+// second is {@link CEL_EVAL_DEADLINE_MS} of evaluation time per meter, read from its clock every
+// {@link CLOCK_READ_UNITS} units: pricing cannot foresee every native cost, and the deadline refuses with the same code
+// what it misses. A refusal is never absorbed: `exists`, `all`, `||` and `&&` let it through, so it ends the evaluation.
 //
 // WHAT THAT BOUNDS: every lib operation does work linear in the deep cost of its operands (equality, `in`, `+`, `split`,
 // `json()`, the result's copy) or constant work, and each operand was charged as the node that read it returned. So
@@ -18,10 +21,12 @@
 // unit costs less than a member because a native string scan is far cheaper per unit than a member walk. The one value
 // left uncharged is a read that a select reads one member of (`pathSteps`): the member it returns is charged. The lib
 // paths that do not fit the rule are handled here: `string.matches` and `duration(string)` run native backtracking
-// RegExps, a string search compares its needle at each receiver position (`SEARCH_WIDTH`), a time-zone conversion
-// builds an `Intl` formatter per call (`TIME_ZONE_METHODS`), and a comprehension's accumulator is the same array at
-// every step (`isAccumulator`). A caller that runs many evaluations for one request passes one meter to all of them,
-// so their sum is bounded too (the macro engine's render, the chat assembly's turn, a Smart pick's roster lines).
+// RegExps, a string search compares its needle at each receiver position (`SEARCH_WIDTH`), a code-point count or a
+// two-byte case change walks its receiver slowly (`SCAN_WIDTH`), a time-zone conversion builds an `Intl` formatter per
+// call (`TIME_ZONE_METHODS`), a thrown error builds a stack trace (`ERROR_COST`), and a comprehension's accumulator is
+// the same array at every step (`isAccumulator`). A caller that runs many evaluations for one request passes one meter
+// to all of them, so their sum is bounded too (the macro engine's render, the chat assembly's turn, a Smart pick's
+// roster lines).
 //
 // `string.matches` never reaches the lib's handler: the meter intercepts the call and runs `./linear-match.ts`, which
 // charges its own work. The `node:vm` timeout the server's regex scripts run under cannot help here: kit is
@@ -43,18 +48,29 @@ import { linearMatches, PatternRefusal } from "./linear-match.ts";
 const CEL_MAX_SOURCE_BYTES = 2048;
 
 // What one AST node evaluation costs, how many list elements or map entries cost one unit, and how many string or
-// bytes code units do. The limit is a calibration: 1,000,000 units took at most about 140 ms in the costliest shapes
-// measured (a time-zone conversion in a loop, a wide `json()` map read, a list doubled through `cel.bind`) and 10 to
-// 80 ms in the rest (deep equality over JSON, a dense regex walk, nested empty repeats, a node walk, a split in a loop,
-// a forward or backward string search, a case change), while a real predicate or macro spends tens to thousands, a
-// 30-keyword `contains` over a 100,000-character reply about a fifth, and a two-deep comprehension over 350
-// elements more than half.
+// bytes code units do. The limit is a calibration: 1,000,000 units took at most about 150 ms in the costliest shapes
+// measured (a loop of absorbed errors, a time-zone conversion in a loop, a list doubled through `cel.bind`; a wide
+// `json()` map read up to about 230 ms on a cold first run) and 10 to 90 ms in the rest (deep equality over JSON, a
+// dense regex walk, nested empty repeats, a node walk, a split in a loop, a string search, a code-point count, a case
+// change), while a real predicate or macro spends tens to thousands, a 30-keyword `contains` over a 100,000-character
+// reply about a fifth, and a two-deep comprehension over 350 elements more than half. The deadline sits above the
+// slowest measured shape, so it refuses only what the pricing misses.
 const NODE_COST = 1;
 const MEMBERS_PER_UNIT = 8;
 // What one list, map or set costs beside its members: sizing it allocates and caches, about a node's work.
 const CONTAINER_COST = 1;
 const CODE_UNITS_PER_UNIT = 64;
 const CEL_EVAL_COST_LIMIT = 1_000_000;
+
+// The second bound: the evaluation time one meter allows, summed over the evaluations that spend it, and how many
+// units pass between two reads of its clock. The cost limit is the deterministic bound and comes first; the deadline
+// catches a native cost the pricing does not foresee, at the next clock read after it passes.
+const CEL_EVAL_DEADLINE_MS = 250;
+const CLOCK_READ_UNITS = 1024;
+
+// What a thrown error costs, once per error object. The lib builds each with a source excerpt and a stack trace,
+// about 7 microseconds, and `exists`, `all`, `||` and `&&` absorb it and run on.
+const ERROR_COST = 60;
 
 // The timestamp methods whose one-argument overload converts to a named time zone. The lib builds an `Intl` formatter
 // for each call, about 30 microseconds, which the node and value charges price at a few units; so each call is
@@ -92,16 +108,30 @@ export type CelValue = string | number | boolean | null | readonly CelValue[] | 
  *  domain's cel-env builder is what shapes them. */
 export type CelBindings = Record<string, unknown>;
 
-/** The cost budget one or more evaluations spend. `spent` only grows; once it passes `limit`, every evaluation that
- *  spends this meter is refused. */
+/** The cost budget one or more evaluations spend. `spent` only grows; once it passes `limit`, or the time spent
+ *  inside its evaluations passes `deadlineMs` on its `clock`, every evaluation that spends this meter is refused. */
 export interface CelMeter {
   spent: number;
   readonly limit: number;
+  /** Milliseconds spent inside the evaluations that spent this meter, read from {@link CelMeter.clock}. */
+  elapsedMs: number;
+  readonly deadlineMs: number;
+  /** A monotonic millisecond clock. */
+  readonly clock: () => number;
 }
 
-/** A fresh meter holding one evaluation's budget. */
-export function createCelMeter(): CelMeter {
-  return { spent: 0, limit: CEL_EVAL_COST_LIMIT };
+// The host's monotonic clock. `performance` is a global in both the browser and Node; kit declares no host types, so
+// the one member read here is declared locally.
+declare const performance: { readonly now: () => number };
+
+function hostClock(): number {
+  return performance.now();
+}
+
+/** A fresh meter holding one evaluation's budget.
+ *  @param clock - the clock its deadline reads; the host's `performance.now` unless a test injects one. */
+export function createCelMeter(clock: () => number = hostClock): CelMeter {
+  return { spent: 0, limit: CEL_EVAL_COST_LIMIT, elapsedMs: 0, deadlineMs: CEL_EVAL_DEADLINE_MS, clock };
 }
 
 /** A parse-time failure (bad syntax or over the source cap). Returned, never thrown — the caller
@@ -179,24 +209,48 @@ export class CelEvalError extends DomainOperationError {
   }
 }
 
-// One refusal per spent meter. `exists`, `all`, `||` and `&&` absorb a step's error and run on, so every later step
-// of a long list is refused again; building a fresh error, stack trace and all, each time costs more than the step.
+// One refusal per spent meter, which also marks the meter spent: the absorb guard on `tryEval` knows a refusal by its
+// identity, and a refusal for a spent meter is never built twice.
 const refusals = new WeakMap<CelMeter, CelEvalError>();
 
-function costExceeded(meter: CelMeter): CelEvalError {
+function refusal(meter: CelMeter, message: string): CelEvalError {
   const known = refusals.get(meter);
   if (known !== undefined) {
     return known;
   }
-  const refusal = new CelEvalError(`CEL evaluation exceeded its cost limit of ${meter.limit}`, { code: "cel_cost_exceeded" });
-  refusals.set(meter, refusal);
-  return refusal;
+  const refused = new CelEvalError(message, { code: "cel_cost_exceeded" });
+  refusals.set(meter, refused);
+  return refused;
+}
+
+function costExceeded(meter: CelMeter): CelEvalError {
+  return refusal(meter, `CEL evaluation exceeded its cost limit of ${meter.limit}`);
+}
+
+function deadlinePassed(meter: CelMeter): CelEvalError {
+  return refusal(meter, `CEL evaluation exceeded its time limit of ${meter.deadlineMs} ms`);
+}
+
+function isSpent(meter: CelMeter): boolean {
+  return refusals.has(meter) || meter.spent > meter.limit;
 }
 
 function charge(meter: CelMeter, units: number): void {
   meter.spent += units;
   if (meter.spent > meter.limit) {
     throw costExceeded(meter);
+  }
+  if (active !== null && meter.spent >= active.nextClockRead) {
+    readClock(active);
+  }
+}
+
+// The deadline, read every `CLOCK_READ_UNITS` units: the meter's earlier evaluations plus this one so far.
+function readClock(evaluation: ActiveEvaluation): void {
+  const { meter } = evaluation;
+  evaluation.nextClockRead = meter.spent + CLOCK_READ_UNITS;
+  if (meter.elapsedMs + (meter.clock() - evaluation.startedAt) > meter.deadlineMs) {
+    throw deadlinePassed(meter);
   }
 }
 
@@ -338,16 +392,20 @@ function markPathStep(ast: ASTNode): void {
 // The lib evaluator, as this module calls it: the documented `run(ast, ctx)` of a custom macro's `evaluate` hook.
 interface LibEvaluator {
   run: (ast: ASTNode, ctx: unknown) => unknown;
+  // Runs a node and returns a thrown error as its value: how `exists`, `all`, `||` and `&&` absorb a step's error.
+  tryEval: (ast: ASTNode, ctx: unknown) => unknown;
 }
 
 // The lib's own default dialect: an identifier nobody declared is `dyn`.
 const celEnvironment = new Environment({ unlistedVariablesAreDyn: true });
 
-// The evaluation in progress: its meter and its deep-size cache; null outside one. Evaluation is synchronous, so one
-// slot is enough.
+// The evaluation in progress: its meter, its deep-size cache, when it started on the meter's clock, and the spend at
+// which the clock is next read; null outside one. Evaluation is synchronous, so one slot is enough.
 interface ActiveEvaluation {
   readonly meter: CelMeter;
   readonly sizes: SizeCache;
+  readonly startedAt: number;
+  nextClockRead: number;
 }
 
 let active: ActiveEvaluation | null = null;
@@ -448,6 +506,42 @@ function runSearch(engine: Lib, ast: SearchCall, ctx: unknown, meter: CelMeter):
   ]);
 }
 
+// The string methods that walk their whole receiver in script or off the one-byte fast path, each with the receiver
+// code units it costs at their measured speed: `size` counts code points with a `for…of` loop, and a case change on a
+// two-byte string runs about as slow.
+const SCAN_WIDTH = { size: 4, lowerAscii: 4, upperAscii: 4 } as const satisfies Record<string, number>;
+
+type ScanMethod = keyof typeof SCAN_WIDTH;
+
+function isScanMethod(name: string): name is ScanMethod {
+  return Object.hasOwn(SCAN_WIDTH, name);
+}
+
+// A scan call, and the node it walks: `s.size()`, `s.lowerAscii()`, `s.upperAscii()` or `size(s)`.
+interface Scan {
+  readonly call: ASTNode;
+  readonly method: ScanMethod;
+  readonly receiver: ASTNode;
+}
+
+function scanOf(ast: ASTNode): Scan | null {
+  if (ast.op === "rcall") {
+    const [method, receiver, args] = ast.args;
+    return isScanMethod(method) && args.length === 0 ? { call: ast, method, receiver } : null;
+  }
+  const [only] = ast.op === "call" && ast.args[0] === "size" ? ast.args[1] : [];
+  return only === undefined ? null : { call: ast, method: "size", receiver: only };
+}
+
+// A scan, charged for its walk of a string receiver before it runs.
+function runScan(engine: Lib, scan: Scan, ctx: unknown, meter: CelMeter): unknown {
+  const receiver = engine.evaluator.run(scan.receiver, ctx);
+  if (typeof receiver === "string") {
+    charge(meter, (receiver.length * SCAN_WIDTH[scan.method]) / CODE_UNITS_PER_UNIT);
+  }
+  return runSettled(engine, scan.call, ctx, [[scan.receiver, receiver]]);
+}
+
 // The value of a node: an interception's for the calls this module guards, the lib's own for every other node.
 function runNode(engine: Lib, ast: ASTNode, ctx: unknown, meter: CelMeter): unknown {
   if (ast.op === "rcall" && ast.args[0] === "matches") {
@@ -456,17 +550,43 @@ function runNode(engine: Lib, ast: ASTNode, ctx: unknown, meter: CelMeter): unkn
   if (ast.op === "call" && ast.args[0] === "duration") {
     return runDuration(engine, ast, ctx);
   }
-  return isSearchCall(ast) ? runSearch(engine, ast, ctx, meter) : engine.own.call(engine.evaluator, ast, ctx);
+  if (isSearchCall(ast)) {
+    return runSearch(engine, ast, ctx, meter);
+  }
+  const scan = scanOf(ast);
+  return scan === null ? engine.own.call(engine.evaluator, ast, ctx) : runScan(engine, scan, ctx, meter);
 }
 
-// Shadows `run` on the lib's evaluator, once: every node it evaluates is charged, and `matches`, `duration`, the
-// time-zone methods and the string searches are intercepted.
+// Errors already charged. A throw passes up through every ancestor's `run`, and each sees the same object.
+const chargedErrors = new WeakSet<object>();
+
+// Charges a thrown error once, unless it is the meter's own refusal.
+function chargeError(meter: CelMeter, err: unknown): void {
+  if (typeof err === "object" && err !== null && err !== refusals.get(meter) && !chargedErrors.has(err)) {
+    chargedErrors.add(err);
+    charge(meter, ERROR_COST);
+  }
+}
+
+// Shadows `run` and `tryEval` on the lib's evaluator, once: every node it evaluates is charged, every error it throws
+// is charged once, a refusal is never absorbed, and `matches`, `duration`, the time-zone methods, the string searches
+// and the string scans are intercepted.
 function installMeter(evaluator: LibEvaluator): void {
   if (lib !== undefined) {
     return;
   }
   const engine: Lib = { evaluator, own: evaluator.run };
   lib = engine;
+  const ownTryEval = evaluator.tryEval;
+  // A refusal is never absorbed: it leaves the loop or the operand that caught it, so the evaluation ends at once
+  // instead of refusing every remaining element of a long list one by one.
+  evaluator.tryEval = (ast: ASTNode, ctx: unknown): unknown => {
+    const result = ownTryEval.call(evaluator, ast, ctx);
+    if (active !== null && result === refusals.get(active.meter)) {
+      throw result;
+    }
+    return result;
+  };
   evaluator.run = (ast: ASTNode, ctx: unknown): unknown => {
     const evaluation = active;
     if (evaluation === null) {
@@ -482,7 +602,13 @@ function installMeter(evaluator: LibEvaluator): void {
     const { meter, sizes } = evaluation;
     charge(meter, isTimeZoneCall(ast) ? NODE_COST + TIME_ZONE_CALL_COST : NODE_COST);
     markPathStep(ast);
-    const value = runNode(engine, ast, ctx, meter);
+    let value: unknown;
+    try {
+      value = runNode(engine, ast, ctx, meter);
+    } catch (err) {
+      chargeError(meter, err);
+      throw err;
+    }
     if (!(pathSteps.has(ast) || isAccumulator(value, ctx))) {
       charge(meter, deepCost(value, sizes));
     }
@@ -601,21 +727,22 @@ function normalizeCel(value: unknown): CelValue {
 /** Evaluate a compiled program against `bindings`, spending `meter` (a fresh one-evaluation budget when absent).
  *  Returns the normalized {@link CelValue}; throws {@link CelEvalError} on a runtime failure or a spent meter (the
  *  caller catches → skip/`""`).
- *  @remarks A spent meter refuses even when the lib produced a value: `exists`, `||` and `&&` absorb an error from
- *  one operand, so the check after the run is what keeps a refused step from passing as an answer. */
+ *  @remarks A spent meter refuses even when the lib produced a value, so no lib path that catches an error can turn a
+ *  refused step into an answer. */
 export function evalCel(program: CelProgram, bindings: CelBindings, meter: CelMeter = createCelMeter()): CelValue {
   const outer = active;
-  active = { meter, sizes: new WeakMap() };
+  const startedAt = meter.clock();
+  // The first charge reads the clock, so an evaluation on a meter whose time ran out is refused at once.
+  active = { meter, sizes: new WeakMap(), startedAt, nextClockRead: meter.spent };
   try {
     const value = program.evaluate(bindings);
-    if (meter.spent > meter.limit) {
+    if (isSpent(meter)) {
       throw costExceeded(meter);
     }
     return normalizeCel(value);
   } catch (err) {
-    // A lib error raised after the meter was spent, by a step that ran on through an absorbed refusal, still reads as
-    // the refusal it follows.
-    if (meter.spent > meter.limit) {
+    // Whatever leaves a spent meter's evaluation reads as its refusal.
+    if (isSpent(meter)) {
       throw costExceeded(meter);
     }
     if (err instanceof CelEvalError) {
@@ -626,6 +753,7 @@ export function evalCel(program: CelProgram, bindings: CelBindings, meter: CelMe
     }
     throw new CelEvalError(err instanceof Error ? err.message : String(err), { cause: err });
   } finally {
+    meter.elapsedMs += meter.clock() - startedAt;
     active = outer;
     settled.clear();
   }

@@ -36,10 +36,12 @@ holds cross-boundary wire shapes and depends only on `kit`. Both packages are is
   on the same key collapses to `never` and type-checks everywhere, wrongly.
 - `packages/kit/src/cel/index.ts`: `parseCel` returns a value or an error and never throws; `evalCel` throws. A
   cost meter bounds every evaluation, because the parse cap bounds the program and not its run. Pass one meter to
-  every evaluation that serves one request. The meter charges each value's deep cost, because shared lists make the
-  top-level size lie. Intercept every lib call whose native work the value charges miss, before it runs:
-  `string.matches` runs the linear matcher, `duration` refuses a long string, a string search is charged its compares,
-  and a time-zone `get*` method is charged its `Intl` formatter.
+  every evaluation that serves one request. Two bounds hold: the meter's cost limit, which is deterministic and comes
+  first, and a per-meter deadline on an injected clock, which refuses what the pricing misses. The meter charges each
+  value's deep cost, because shared lists make the top-level size lie. Intercept every lib call whose native work the
+  value charges miss, before it runs: `string.matches` runs the linear matcher, `duration` refuses a long string, a
+  string search or scan is charged its walk, a time-zone `get*` method is charged its `Intl` formatter, and a thrown
+  error is charged once. Never let `exists`, `all`, `||` or `&&` absorb a refusal.
 - `packages/kit/src/content/index.ts`: a scan or hold bound at a trust boundary must conceal or refuse on overflow, never
   release. Read both sides of a bound from one constant.
 - `packages/kit/src/png-card-chunk/index.ts`: `DecompressionStream("deflate")` is zlib-wrapped (RFC 1950), not raw
