@@ -154,3 +154,56 @@ test("an axis two recipes share a name for reports once per recipe", { timeout: 
   );
   expect(labelsIn(scan, "variant-value-unused", FILE)).toEqual(["linear.danger (whole axis: true)", "arc.danger (whole axis: true)"]);
 });
+
+// A forwarded prop's default parameter value is a value the axis takes whenever a caller leaves the prop out: the
+// destructured default selects `mono`. `serif` is the control no caller and no default writes.
+test("a default parameter value of a forwarded prop selects its axis value", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      'import { tv } from "tailwind-variants";',
+      'const row = tv({ variants: { face: { mono: "m", body: "b", serif: "s" } } });',
+      'export interface RowProps { readonly face?: "mono" | "body" | "serif" }',
+      'export const Row = ({ face = "mono" }: RowProps): string => row({ face });',
+      'export const shown = [Row({ face: "body" }), Row({})];',
+    ]),
+  );
+  expect(labelsIn(scan, "variant-value-unused", FILE)).toEqual(["row.face = serif"]);
+});
+
+// A boolean computed into an object literal's key, then forwarded from the parameter to the axis, selects each arm its
+// type can be: `danger` takes `true` though no literal writes it. `glow`, handed only `false`, is the control.
+test("a computed boolean written into a forwarded member selects the arms its type can be", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      'import { tv } from "tailwind-variants";',
+      'const meter = tv({ variants: { danger: { true: "d" }, glow: { true: "g" } } });',
+      "interface GeometryProps { readonly danger: boolean; readonly glow: boolean }",
+      "const draw = ({ danger, glow }: GeometryProps): string => meter({ danger, glow });",
+      "export const Meter = (value: number, below: number): string => {",
+      "  const danger = value < below;",
+      "  return draw({ danger, glow: false });",
+      "};",
+    ]),
+  );
+  expect(labelsIn(scan, "variant-value-unused", FILE)).toEqual(["meter.glow (whole axis: true)"]);
+});
+
+// A member of the plugin contract is written by guests outside the tree, so a forward from it selects every value its
+// type can be: `square` and `wide` reach the frame's axis from `ImageNode.aspect`. `tall`, outside that type, is the
+// control.
+test("a forward from a plugin contract member selects the values its type can be", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const contract = "packages/contracts/src/plugin/ui.ts";
+  const scan = await graphScan(plantedTree, {
+    ...source([
+      'import { tv } from "tailwind-variants";',
+      'import type { ImageNode } from "../../contracts/src/plugin/ui.ts";',
+      'const frame = tv({ variants: { aspect: { square: "q", wide: "w", tall: "t" } } });',
+      'const Frame = ({ aspect }: { readonly aspect: "square" | "wide" | "tall" }): string => frame({ aspect });',
+      'export const Image = ({ node }: { readonly node: ImageNode }): string => (node.aspect === undefined ? "" : Frame({ aspect: node.aspect }));',
+    ]),
+    [contract]: 'export interface ImageNode { readonly aspect?: "square" | "wide" }',
+  });
+  expect(labelsIn(scan, "variant-value-unused", FILE)).toEqual(["frame.aspect = tall"]);
+});

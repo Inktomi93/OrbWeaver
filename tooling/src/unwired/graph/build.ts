@@ -65,7 +65,7 @@ import type { ValueSelector } from "./selectors.ts";
 import { valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey } from "./sites.ts";
-import { fileSlotWrites } from "./slots.ts";
+import { fileSlotWrites, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
 import type { BuildSession, ComputedLoad, GraphFacts, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
@@ -309,6 +309,7 @@ class Builder {
       this.#settleTwins();
       this.#links.settle();
       this.#flows.settle();
+      settleOpaqueWrites(state, this.#variants);
       return this.#variants.finish();
     };
     if (profile === null) {
