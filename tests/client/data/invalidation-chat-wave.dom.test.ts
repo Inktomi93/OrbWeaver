@@ -71,9 +71,9 @@ test("a room read answered before a delete never lands over the delete's carrier
   });
   try {
     await runtime.queryClient.query(options);
-    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)] });
+    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)], automationDepth: 0 });
     await heldStarted.promise;
-    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [deleted] });
+    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [deleted], automationDepth: 0 });
     const afterCarrier = shown.length;
     // The server answered this read before it applied the delete.
     held.resolve(Response.json([{ result: { data: before } }]));
@@ -119,7 +119,10 @@ function rewriteCase(kind: ViewCarrierKind, chatId: ChatId): CarrierCase {
   return {
     before: [row, other],
     after: [rewritten, other],
-    event: { type: kind, chatId, messageId: row.id, view: rewritten },
+    event:
+      kind === "messageHidden"
+        ? { type: kind, chatId, messageId: row.id, view: rewritten, automationDepth: 0 }
+        : { type: kind, chatId, messageId: row.id, view: rewritten },
     lost: (shown) => shown.find((message) => message.id === row.id)?.content !== AFTER,
   };
 }
@@ -178,7 +181,7 @@ for (const kind of ["messageCommitted", ...VIEW_CARRIER_KINDS] as const) {
     });
     try {
       await runtime.queryClient.query(options);
-      invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)] });
+      invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)], automationDepth: 0 });
       await heldStarted.promise;
       invalidation.invalidate(subject.event);
       const afterCarrier = shown.length;
@@ -234,7 +237,7 @@ test("a room read nothing observes keeps its in-flight read across a room event 
     await runtime.queryClient.query(options);
     const refetch = runtime.queryClient.refetchQueries({ queryKey: options.queryKey, exact: true });
     await heldStarted.promise;
-    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)] });
+    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [ids.typeId(ID_PREFIX.message)], automationDepth: 0 });
     expect(runtime.queryClient.getQueryState(options.queryKey)?.fetchStatus).toBe("fetching");
     // The flush marks the read stale and, with no observer, refetches nothing.
     await vi.waitFor(() => expect(runtime.queryClient.getQueryState(options.queryKey)?.isInvalidated).toBe(true));

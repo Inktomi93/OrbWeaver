@@ -118,7 +118,7 @@ export async function isCharacterSeated(db: Db, chatId: ChatId, characterId: Cha
   return rows.length > 0;
 }
 
-/** The roster read (listParticipants / arbitration substrate). PRESENT members only
+/** The roster read (the chat detail's roster and the arbitration substrate). PRESENT members only
  *  (`leftSeq IS NULL` — Part III §1). Ordered by join order (`joinSeq`, then row id). */
 export async function loadParticipants(db: Db, chatId: ChatId): Promise<ParticipantRow[]> {
   const present = db

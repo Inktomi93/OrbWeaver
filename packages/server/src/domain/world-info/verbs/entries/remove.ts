@@ -44,7 +44,7 @@ export function createRemoveEntry(ctx: WorldInfoContext): WorldInfoService["remo
 
     const chatIds = await listChatIdsForBook(ctx.db, current.worldBookId);
     for (const chatId of chatIds) {
-      await ctx.emitWiEvent({ type: "wiEntryDetached", chatId, surface: "chat", entryId });
+      await ctx.emitWiEvent({ type: "wiEntryDetached", chatId, surface: "chat", entryId, automationDepth: 0 });
     }
     ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId: current.worldBookId });
     // The ROOM plane (entity→room bridge §3.6). Safe on a DELETE here — unlike a book delete — because the

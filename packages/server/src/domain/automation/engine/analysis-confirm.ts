@@ -35,7 +35,14 @@ export async function runAnalysisConfirm(deps: AnalysisConfirmDeps, pending: Pen
     case "lore": {
       // The SAME belt the arm rides (attach gate + cap, re-checked NOW), then the watermark advance the
       // apply earns.
-      const written = await applyRuleLoreWrite(deps, { authorUserId, chatId, ruleId, bookId: act.bookId, entries: act.entries });
+      const written = await applyRuleLoreWrite(deps, {
+        authorUserId,
+        chatId,
+        ruleId,
+        bookId: act.bookId,
+        entries: act.entries,
+        automationDepth: act.automationDepth,
+      });
       if (!written.ok) {
         throw new Error(written.refused);
       }

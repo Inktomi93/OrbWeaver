@@ -9,9 +9,9 @@ import { typeNameOf } from "./plugin-surface.ts";
 
 /** The verdicts the sort gives a row. */
 export const VERDICTS = ["dead", "forgotten", "ask"] as const;
-/** `dead`: no promise and no outside receiver. `forgotten`: a promise and a hand-written value or used siblings, and no
+/** `dead`: no promise, no outside receiver and no JSON column that persists it. `forgotten`: a promise and a hand-written value or used siblings, and no
  *  reader ever: an unfinished feature. `ask`: an outside receiver, a promise with a removed reader, or a settings key of
- *  the same name no flow connects, which a person must judge. */
+ *  the same name no flow connects, or a persisted member with no promise, which a person must judge. */
 export type Verdict = (typeof VERDICTS)[number];
 
 /** The four tests behind a verdict. */
@@ -347,6 +347,8 @@ export interface SortedField extends Owned {
   readonly siblingsUsed: boolean;
   /** Where the value leaves the process with no receiver found, if anywhere. */
   readonly sent: readonly string[];
+  /** The JSON columns that persist it, `table.column`. */
+  readonly stored: readonly string[];
   /** The settings field this one is, or that a flow carries into it, `file:line`. */
   readonly setting: string | null;
   /** A settings field of the same name that no flow carries into this one, `file:line`. */
@@ -395,18 +397,19 @@ export class FieldSort {
     };
     // A column write is no outside receiver: a column no query reads back is dead like any unread field.
     const sentOut = field.sent.some((sent) => !sent.startsWith(`${COLUMN} `));
-    return { verdict: verdictOf(evidence, sentOut), evidence };
+    return { verdict: verdictOf(evidence, sentOut, field.stored.length > 0), evidence };
   }
 }
 
 const COLUMN: SendDestination = "column";
 
-function verdictOf(evidence: SortEvidence, sentOut: boolean): Verdict {
+// A persisted member is never dead: rows already stored hold it, and deleting it breaks reading them.
+function verdictOf(evidence: SortEvidence, sentOut: boolean, stored: boolean): Verdict {
   if (sentOut || evidence.unseenMirror !== null) {
     return "ask";
   }
   if (evidence.promise === null) {
-    return "dead";
+    return stored ? "ask" : "dead";
   }
   return evidence.readerHistory === null && (evidence.handAuthored || evidence.siblingsUsed) ? "forgotten" : "ask";
 }

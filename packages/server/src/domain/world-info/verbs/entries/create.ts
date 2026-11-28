@@ -47,7 +47,7 @@ export function createCreateEntry(ctx: WorldInfoContext): WorldInfoService["crea
 
     const chatIds = await listChatIdsForBook(ctx.db, bookId);
     for (const chatId of chatIds) {
-      await ctx.emitWiEvent({ type: "wiEntryAttached", chatId, surface: "chat", entryId, scope: "always" });
+      await ctx.emitWiEvent({ type: "wiEntryAttached", chatId, surface: "chat", entryId, scope: "always", automationDepth: 0 });
     }
     ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
     // The ROOM plane (entity→room bridge §3.6) — the ASSEMBLY changed. Distinct from the `wiEntryAttached`

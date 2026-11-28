@@ -30,7 +30,6 @@ import type {
   MessageVariantSummary,
   MessageView,
   MessageWindow,
-  ParticipantData,
   RegexDisplayEntry,
   RenderPolicy,
   RoomOverrides,
@@ -91,7 +90,6 @@ import type {
   ListInvitesParams,
   ListMessagesParams,
   ListMessageVariantsParams,
-  ListParticipantsParams,
   ListReactionsParams,
   MemoryViewParams,
   MoveMessageParams,
@@ -198,8 +196,6 @@ export interface ChatService {
   readonly getMessageWindow: (params: GetMessageWindowParams) => Promise<MessageWindow>;
   /** The full sibling-variant set for one slot — `{variantId, idx}[]` ordered by idx, no content. */
   readonly listMessageVariants: (params: ListMessageVariantsParams) => Promise<MessageVariantSummary[]>;
-  /** The resolved present roster. */
-  readonly listParticipants: (params: ListParticipantsParams) => Promise<ParticipantData[]>;
   /** The policy content stamped with one character id renders at: that character's present seat, else the room's
    *  narrator policy when the room's canon proves the id a narrator author. Member-gated; `undefined` otherwise. */
   readonly resolveAuthorRenderPolicy: (params: ResolveAuthorRenderPolicyParams) => Promise<RenderPolicy | undefined>;

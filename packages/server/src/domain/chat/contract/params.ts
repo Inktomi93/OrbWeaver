@@ -175,8 +175,6 @@ export type ListMessagesParams = ChatScopedParams & { readonly limit?: number | 
     | { readonly beforeSeq?: never; readonly afterSeq: number }
   );
 
-export type ListParticipantsParams = ChatScopedParams;
-
 /** `resolveAuthorRenderPolicy` — the policy content stamped with `characterId` renders at in this room. */
 export interface ResolveAuthorRenderPolicyParams extends ChatScopedParams {
   readonly characterId: CharacterId;
@@ -552,6 +550,8 @@ export interface SetChatDocumentVisibilityParams extends ChatScopedParams {
  *  true-solo room. */
 export interface SetChatBackgroundParams extends ChatScopedParams {
   readonly background: ThemeBackground;
+  /** The act's cascade depth, stamped on the `chatUpdated` it emits: 0 for a human, the child depth for a rule. */
+  readonly automationDepth: number;
   /** Cancels the fetch an external source runs. */
   readonly signal: AbortSignal;
 }

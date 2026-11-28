@@ -216,6 +216,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
   refs["chats.metadata.background"] = await store(box, "background");
   await root.services.chat.setChatBackground({
     signal: new AbortController().signal,
+    automationDepth: 0,
     principal,
     chatId: room,
     background: backgroundSource(refs["chats.metadata.background"]),

@@ -241,7 +241,7 @@ test("a delete carrier that beats a room's initial read is applied when the read
   );
   try {
     await started.promise;
-    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [deleted.id] });
+    invalidation.invalidate({ type: "messagesDeleted", chatId, messageIds: [deleted.id], automationDepth: 0 });
     // The server answered the initial read before it applied the delete.
     initial.resolve(Response.json([{ result: { data: page([kept, deleted]) } }]));
     await vi.waitFor(() => {

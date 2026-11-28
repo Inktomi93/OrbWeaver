@@ -25,3 +25,17 @@ test("a member's impersonation draft holds no hidden bytes; the host's draft is 
   expect(await draftFor(room, await room.root.principalFor(seat.id))).toBe("I nod. I wait. ");
   expect(await draftFor(room, room.host)).toBe(DRAFT);
 });
+
+// A draft has no committed view to replace it, so the held tail must be settled when the stream ends. A tail that could
+// still grow into a hidden open is held mid-stream; when the draft ends there, the commit strip calls it prose.
+const NAME_TAIL = "<li";
+
+test("a member's draft that ends on a held name tail keeps the tail; a draft that ends inside a hidden open drops it", async () => {
+  await using room = await openRoom();
+  const seat = await admit(room, "draft-tail-member");
+  const member = await room.root.principalFor(seat.id);
+  room.answerWith(`I nod. ${CLOSED_SPAN}I list ${NAME_TAIL}`);
+  expect(await draftFor(room, member)).toBe(`I nod. I list ${NAME_TAIL}`);
+  room.answerWith(`I nod. ${OPEN_SPAN}`);
+  expect(await draftFor(room, member)).toBe("I nod. ");
+});

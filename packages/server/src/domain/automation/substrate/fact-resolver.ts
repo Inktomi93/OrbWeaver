@@ -5,7 +5,10 @@
 // off the committed reply slot through `getTurnOrigin` — which the dispatch depth gate + child-write origin
 // consume. Two events have NO committed slot to read back from and carry the depth ON THE EVENT instead:
 // `turnAborted` (the abort commits nothing) and `worldInfoActivated` (raised mid-assembly, before the reply
-// commits) — both are the generating turn's own depth, threaded by chat's engine.
+// commits) — both are the generating turn's own depth, threaded by chat's engine. The edit-plane members
+// (`messageHidden`, `messagesDeleted`, `chatUpdated`, `wiEntryAttached`, `wiEntryDetached`) carry the depth of
+// the ACT on the event too: the slot a rule hides was usually written by a human, so its stamped depth would
+// present the rule's own write as a depth-0 human act and let the rule re-fire itself.
 //
 // THE DEPTH IS FAIL-CLOSED, not defaulted. A `message`/`turn` event whose slot has been deleted by the time
 // this asynchronous resolve runs resolves to `null` (skip) rather than to a depth-0 fact: 0 is not "unknown",
@@ -101,7 +104,8 @@ async function resolveMessage(ops: AutomationOps, event: BusEvent): Promise<Reso
     // the message-shaped members that legitimately carry no id, and their human-plane depth 0 is a fact.
     return { fact: baseFact(event), automationDepth: 0 };
   }
-  const [message, automationDepth] = await Promise.all([ops.chat.getMessageFact(chatId, event.messageId), depthOf(ops, chatId, event.messageId)]);
+  const depth = event.type === "messageHidden" ? Promise.resolve(event.automationDepth) : depthOf(ops, chatId, event.messageId);
+  const [message, automationDepth] = await Promise.all([ops.chat.getMessageFact(chatId, event.messageId), depth]);
   if (message === null || automationDepth === null) {
     return null;
   }
@@ -162,6 +166,9 @@ function resolveScalar(event: BusEvent): ResolvedTrigger {
     // bounds a turn-generating rule on this trigger. Hardcoding 0 let a reactToLoreActivation rule self-chain,
     // escalating no depth (leaning entirely on a per-preset `cooldownSeconds` belt).
     return { fact: { ...base, worldInfo: { entryIds: event.entryIds } }, automationDepth: event.automationDepth };
+  }
+  if (event.type === "messagesDeleted" || event.type === "chatUpdated" || event.type === "wiEntryAttached" || event.type === "wiEntryDetached") {
+    return { fact: base, automationDepth: event.automationDepth };
   }
   if (event.type === "personaSwitched") {
     return { fact: { ...base, persona: { from: event.from, to: event.to } }, automationDepth: 0 };
