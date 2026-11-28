@@ -207,21 +207,18 @@ test("a removed row leaves a member's connection listed, the picker stops offeri
   await expect(ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id })).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerNotAdminRow));
 });
 
-test("removing a row announces connectionsChanged to a second user holding a connection on it, and to the acting admin", async () => {
+test("creating, editing and removing a row each announce connectionsChanged to every enabled user, a user with no connection included", async () => {
   await using root = await newRoot();
   await using watching = new AsyncDisposableStack();
   const member = await root.actor();
+  const bystander = await root.actor();
+  const disabled = await root.actor({ enabled: false });
   const ownerCaller = await root.internalCallerFor(root.ownerId);
   const memberCaller = await root.internalCallerFor(member.id);
-  await ownerCaller.connection.createAdminProvider({ provider: ENDPOINT });
-  await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
+  const bystanderCaller = await root.internalCallerFor(bystander.id);
 
-  // Opened after the member's own create, so every event read below is the removal's.
   const stop = new AbortController();
-  const traces = new Map<UserId, UserBusEvent[]>([
-    [member.id, []],
-    [root.ownerId, []],
-  ]);
+  const traces = new Map<UserId, UserBusEvent[]>([root.ownerId, member.id, bystander.id, disabled.id].map((userId) => [userId, []]));
   const loops = [...traces].map(async ([userId, seen]) => {
     for await (const event of root.app.liveBuses.user.subscribeUserEvents(userId, stop.signal)) {
       seen.push(event);
@@ -231,13 +228,28 @@ test("removing a row announces connectionsChanged to a second user holding a con
     stop.abort();
     await Promise.allSettled(loops);
   });
-  // The control: the second user's picker offers the row until the admin removes it.
-  expect((await memberCaller.connection.providersAvailable()).map((entry) => entry.provider.id)).toContain(ENDPOINT.id);
+  const offered = async (caller: typeof bystanderCaller): Promise<string[]> => (await caller.connection.providersAvailable()).map((entry) => entry.provider.id);
+  const enabled = [root.ownerId, member.id, bystander.id];
+  const countOf = (userId: UserId): number => traces.get(userId)?.length ?? 0;
+  /** Runs one admin write and waits until each enabled user holds exactly one more event than before it, all of them connectionsChanged. */
+  const announces = async (write: () => Promise<unknown>): Promise<void> => {
+    const before = new Map(enabled.map((userId) => [userId, countOf(userId)]));
+    await write();
+    for (const userId of enabled) {
+      await expect.poll(() => traces.get(userId)?.slice(before.get(userId) ?? 0)).toEqual([{ type: "connectionsChanged" } satisfies UserBusEvent]);
+    }
+  };
 
-  await ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id });
+  await announces(() => ownerCaller.connection.createAdminProvider({ provider: ENDPOINT }));
+  // The control: the bystander's picker offers the row the moment its event lands, and no connection of theirs names it.
+  expect(await offered(bystanderCaller)).toContain(ENDPOINT.id);
+  await announces(() => ownerCaller.connection.updateAdminProvider({ providerId: ENDPOINT.id, patch: { label: "Acme rack" } }));
+  await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
+  // The member's own create is announced to them too; let it land so the removal's count starts clean.
+  await expect.poll(() => countOf(member.id)).toBe(3);
+  await announces(() => ownerCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id }));
+  expect(await offered(bystanderCaller)).not.toContain(ENDPOINT.id);
 
-  const announced = { type: "connectionsChanged" } satisfies UserBusEvent;
-  await expect.poll(() => traces.get(member.id)).toEqual([announced]);
-  await expect.poll(() => traces.get(root.ownerId)).toEqual([announced]);
-  expect((await memberCaller.connection.providersAvailable()).map((entry) => entry.provider.id)).not.toContain(ENDPOINT.id);
+  // A disabled account signs nobody in, so it hears nothing; the three writes above reached everyone else.
+  expect(traces.get(disabled.id)).toEqual([]);
 });

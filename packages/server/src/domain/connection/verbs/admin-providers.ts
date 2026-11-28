@@ -10,9 +10,9 @@
 //   separator could place a fake host before the real one.
 // - A fixed base URL passes the same egress admission a connection's does.
 // - Removing a row leaves the connections on it: they resolve `no-connection`, and the user's list shows them
-//   as "Provider unavailable", the same state a disabled plugin's provider leaves. The removal announces
-//   `connectionsChanged` to the acting admin and to every owner holding a connection on the id, so their pickers
-//   drop the row without a reload. This domain never reads the users table, so a user with no connection on the id is not announced to.
+//   as "Provider unavailable", the same state a disabled plugin's provider leaves.
+// - Create, edit and removal each announce `connectionsChanged` to every enabled user, so a picker follows the row
+//   without a reload. The user list comes from the injected `listEnabledUserIds`: this domain never reads the users table.
 // - A connection and a saved key carry only the provider id, and the id is half of the key's AAD, so a retained row
 //   follows the id to whatever definition the registry holds for it next. Create therefore refuses an id that any
 //   user's connection or key still names, whichever admin removed the old row (Tier-3b-Providers §11.12, D17).
@@ -23,7 +23,7 @@ import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
-import { anyConnectionNamesProvider, connectionOwnersOfProvider, fetchAdminProviderRow, listAdminProviderRows } from "../persistence/provider-rows.ts";
+import { anyConnectionNamesProvider, fetchAdminProviderRow, listAdminProviderRows } from "../persistence/provider-rows.ts";
 import { requireAdmittedUrl } from "../substrate/admission.ts";
 
 type AdminProviderVerbs = Pick<ConnectionService, "listAdminProviders" | "createAdminProvider" | "updateAdminProvider" | "removeAdminProvider">;
@@ -103,6 +103,14 @@ async function audit(ctx: ConnectionContext, admin: UserId, action: string, id: 
   await ctx.audit({ actorUserId: admin, action, entityType: ENTITY_TYPE, entityId: id }, ctx.now());
 }
 
+// Every enabled user's picker offers an admin row, so each write tells every one of them. The audience is read before
+// the write, so this emit after it is total: nothing past the durable write can reject.
+function announce(ctx: ConnectionContext, everyone: readonly UserId[]): void {
+  for (const userId of everyone) {
+    ctx.emitUserEvent(userId, { type: "connectionsChanged" });
+  }
+}
+
 function createList(ctx: ConnectionContext): ConnectionService["listAdminProviders"] {
   return async ({ principal }): Promise<readonly AdminProviderView[]> => {
     ctx.requireAdmin(principal);
@@ -124,11 +132,13 @@ function createCreate(ctx: ConnectionContext): ConnectionService["createAdminPro
     if (provider.baseUrl !== undefined) {
       await requireAdmittedUrl(ctx, provider.baseUrl);
     }
+    const everyone = await ctx.listEnabledUserIds(principal);
     // A second create racing this one still lands once: the store's insert refuses the later id.
     if ((await ctx.runtime.providers.createAdmin(provider, admin)) === null) {
       throw idTaken(provider.id);
     }
     await audit(ctx, admin, "provider.create", provider.id);
+    announce(ctx, everyone);
     return await requireView(ctx, provider.id);
   };
 }
@@ -142,11 +152,13 @@ function createUpdate(ctx: ConnectionContext): ConnectionService["updateAdminPro
     if (!parsed.success) {
       throw new DomainOperationError(CONNECTION_OP_CODES.providerRowInvalid, z.prettifyError(parsed.error));
     }
+    const everyone = await ctx.listEnabledUserIds(principal);
     // `null` here means the row went, or came back with another endpoint, after the read above.
     if ((await ctx.runtime.providers.updateAdmin(parsed.data)) === null) {
       throw notAdminRow(providerId);
     }
     await audit(ctx, admin, "provider.update", providerId);
+    announce(ctx, everyone);
     return await requireView(ctx, providerId);
   };
 }
@@ -155,13 +167,10 @@ function createRemove(ctx: ConnectionContext): ConnectionService["removeAdminPro
   return async ({ principal, providerId }): Promise<void> => {
     const admin = ctx.requireAdmin(principal);
     requireAdminRow(ctx, providerId);
-    // Read before the drop so the emit below is total: nothing after the durable write can reject.
-    const holders = await connectionOwnersOfProvider(ctx.db, providerId);
+    const everyone = await ctx.listEnabledUserIds(principal);
     await ctx.runtime.providers.drop(providerId);
     await audit(ctx, admin, "provider.remove", providerId);
-    for (const owner of new Set([admin, ...holders])) {
-      ctx.emitUserEvent(owner, { type: "connectionsChanged" });
-    }
+    announce(ctx, everyone);
   };
 }
 

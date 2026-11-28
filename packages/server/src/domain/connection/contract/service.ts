@@ -9,6 +9,7 @@
 import type { RequireAdmin } from "@orb/contracts/admin";
 import type { RecordProbeOutcomeOp, RelabelCredentialOp } from "@orb/contracts/credentials";
 import type { PreviewTargetMoveOp, SyncTargetGenerationsOp, VectorScope } from "@orb/contracts/embeddings";
+import type { Principal } from "@orb/contracts/identity";
 import type {
   AdminProviderView,
   ConnectionBinding,
@@ -102,9 +103,13 @@ export interface ConnectionContext {
   /** The per-user freshness plane (`connectionsChanged`) — injected, never a sideways reach at the bus
    *  (D38, the house injected-emit pattern — refinery's `RefineryContext` precedent). Every persisting verb
    *  (`create` · `update` · `remove` · `setBinding` · `useForEverything`) calls it with the acting owner AFTER
-   *  its durable write commits; `removeAdminProvider` also calls it for each owner holding a connection on the row, which is what makes a second tab/device's Connections pane reconcile at all
+   *  its durable write commits; the admin provider writes (`createAdminProvider` · `updateAdminProvider` · `removeAdminProvider`) call it for every enabled user, which is what makes a second tab/device's Connections pane reconcile at all
    *  (docs/work/0121). Fire-and-forget, `void`-returning and non-throwing by construction. */
   readonly emitUserEvent: EmitUserEvent;
+  /** Every enabled account's id, for the admin provider writes: an admin row is deployment-wide, so each user's picker
+   *  hears of it, not only the owners of a connection on it. Injected from the admin domain, which owns the account
+   *  list; it takes the acting admin and is that domain's own admin-gated read. */
+  readonly listEnabledUserIds: (admin: Principal) => Promise<readonly UserId[]>;
   /** The admin kernel's gate (`domain/admin` guard), injected: the admin provider verbs' layer-2 check, whose
    *  answer is the acting admin a created row records as its origin. */
   readonly requireAdmin: RequireAdmin;

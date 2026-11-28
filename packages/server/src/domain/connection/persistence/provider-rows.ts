@@ -171,15 +171,6 @@ export async function anyConnectionNamesProvider(db: Db, id: ProviderId): Promis
   return rows.length > 0;
 }
 
-/** Every owner with a connection on this provider id: the users whose pickers and lists the id's row feeds. */
-// a removed admin row is announced to the owners whose connections rode it, so their lists stop offering it live;
-// the ids go to the user bus only, never back to the admin caller. Ends if a non-admin door calls this or the answer
-// reaches a response.
-export async function connectionOwnersOfProvider(db: Db, id: ProviderId): Promise<readonly UserId[]> {
-  const rows = await db.selectDistinct({ ownerId: userConnections.ownerId }).from(userConnections).where(eq(userConnections.providerId, id));
-  return rows.map((row) => row.ownerId);
-}
-
 export async function deleteAdminProviderRow(db: Db, id: ProviderId): Promise<boolean> {
   const removed = await db
     .delete(providerRows)
