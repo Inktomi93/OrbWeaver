@@ -20,7 +20,7 @@ A missed read became a false delete; owner ruling: data the app collects and nev
 
 ## Done when
 
-Every member those sweeps deleted carries a verdict with evidence; a read member is restored with a test; a collected-and-hidden one is minted as a product item or folded into an existing one such as 4076; the verdict table lives in a report.
+Today's graph tool runs once against a checkout of the parent of the first fields-scan sweep commit, and once more against the parent of the last sweep only for deleted members the first tree does not hold; every member those sweeps deleted carries a verdict with evidence from those runs; a read member is restored with a test; a collected-and-hidden one is minted as a product item; the inventory and verdicts live in reports/unwired/4085-rejudge.md.
 
 ## Evidence
 
