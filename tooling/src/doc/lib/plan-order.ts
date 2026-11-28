@@ -1,18 +1,27 @@
-// The work order as `docs/plans/README.md` prints it (`lib/indexes.ts#renderPlanIndex`): active plans before parked
-// ones, each group by rank, a plan with no valid rank last in its group, ties by path. One home for the order, so a
-// view that sorts by plan reads the same order the index shows.
+// The work order: active plans before parked ones, each group by rank, a plan with no valid rank last in its group,
+// ties by path. The one home of the comparator, so `docs/plans/README.md` (`lib/indexes.ts#renderPlanIndex`) and
+// every view that sorts by plan read the same order.
 import type { PlanState } from "../contract/types.ts";
 import { PARKED } from "../contract/vocab.ts";
 
+/** What the order reads of a plan: the plan state and the index summary both carry these. */
+interface PlanOrderKey {
+  readonly status: string;
+  readonly rank: number | null;
+  readonly path: string;
+}
+
+const UNRANKED = Number.MAX_SAFE_INTEGER;
+
+export function comparePlans(left: PlanOrderKey, right: PlanOrderKey): number {
+  return (
+    Number(left.status === PARKED) - Number(right.status === PARKED) ||
+    (left.rank ?? UNRANKED) - (right.rank ?? UNRANKED) ||
+    left.path.localeCompare(right.path)
+  );
+}
+
 /** The plan slugs in work order. */
 export function planOrder(plans: readonly PlanState[]): readonly string[] {
-  const unranked = Number.MAX_SAFE_INTEGER;
-  return plans
-    .toSorted(
-      (left, right) =>
-        Number(left.status === PARKED) - Number(right.status === PARKED) ||
-        (left.rank ?? unranked) - (right.rank ?? unranked) ||
-        left.path.localeCompare(right.path),
-    )
-    .map((plan) => plan.slug);
+  return plans.toSorted(comparePlans).map((plan) => plan.slug);
 }

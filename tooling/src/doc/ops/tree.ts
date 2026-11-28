@@ -13,6 +13,7 @@ import { runNicedSync } from "../../floor/process/proc.ts";
 import { inheritedProcessEnv } from "../../floor/process/process-env.ts";
 import type { CommitOutcome, DocsRootEntry, DocTree, GitFailure, GovernedDoc, StageOutcome, WrittenPaths } from "../contract/types.ts";
 import { DOC_TOOL_TREE_PREFIXES, DOC_TOOL_TREES, INSTRUCTION_PATHS } from "../contract/vocab.ts";
+import { landsDeletion } from "../lib/drift.ts";
 import { allItems } from "../lib/generated.ts";
 import { foreignHolders } from "../lib/id-holders.ts";
 import { isGeneratedPath } from "../lib/indexes.ts";
@@ -27,6 +28,8 @@ export const root = REPO_ROOT;
 const DOCS_DIR = "docs";
 const MISSION_PATH = "docs/Mission.md";
 const MAIN = "main";
+/** The ceiling on `itemHistory`'s log: every commit message that touched the work tree, landing records included, runs far past the default 1 MiB. */
+const HISTORY_MAX_BYTES = 268_435_456;
 /** The length of the sha a resolved evidence ref is recorded as. */
 const SHORT_SHA_LENGTH = 12;
 /** A porcelain status entry is `XY ` — two status letters and a space — then the path. */
@@ -464,28 +467,51 @@ export function resolveCommitRef(ref: string, repoRoot = root): string | null {
   return out === null ? null : out.trim();
 }
 
-/** Each item id's first add and last delete day under the work tree, from HEAD's history, in one pass. A retitle
- *  deletes and adds under a new name, so an id's first add is its earliest, and a delete counts only for an id
- *  the tree no longer holds (the caller decides that). Empty outside a repository. */
+interface WorkCommit {
+  readonly date: string;
+  readonly lands: (id: number) => boolean;
+  readonly changes: readonly { readonly status: string; readonly id: number }[];
+}
+
+/** One commit of the `itemHistory` log (`%as`, `\u0002`, the message, `\u0003`, then its name-status lines), or null for
+ *  the empty chunk before the first commit. */
+function workCommit(chunk: string): WorkCommit | null {
+  const messageStart = chunk.indexOf("\u0002");
+  const messageEnd = chunk.indexOf("\u0003");
+  if (messageStart < 0 || messageEnd < messageStart) {
+    return null;
+  }
+  const changes = chunk
+    .slice(messageEnd + 1)
+    .split(/\r?\n/u)
+    .flatMap((line) => {
+      const [status = "", path = ""] = line.split("\t");
+      const name = parseNumberedName(basenameOf(path));
+      return name === null ? [] : [{ status, id: name.id }];
+    });
+  return { date: chunk.slice(0, messageStart).trim(), lands: landsDeletion(chunk.slice(messageStart + 1, messageEnd)), changes };
+}
+
+/** Each item id's first add day and landing day under the work tree, from HEAD's history, in one pass. A retitle
+ *  deletes and adds under a new name, so an id's first add is its earliest. A deletion is a landing only when its
+ *  commit says so (`landsDeletion`); a fold, a `doc remove` and a renumber delete without landing. The caller
+ *  drops an id the tree still holds. Empty outside a repository. */
 export function itemHistory(repoRoot = root): ItemHistory {
   const added = new Map<number, string>();
-  const deleted = new Map<number, string>();
-  const out = git(repoRoot, ["log", "--no-renames", "--diff-filter=AD", "--name-status", "--format=%x01%as", "--", DOC_TOOL_TREES.work]);
-  // Newest commit first: the last add read is the earliest, the first delete read is the latest.
-  for (const chunk of (out ?? "").split("\u0001")) {
-    const [date = "", ...lines] = chunk.split(/\r?\n/u);
-    for (const line of lines) {
-      const [status, path = ""] = line.split("\t");
-      const name = parseNumberedName(basenameOf(path));
-      if (name === null) {
-        continue;
-      }
+  const landed = new Map<number, string>();
+  const log = runGit(repoRoot, ["log", "--no-renames", "--diff-filter=AD", "--name-status", "--format=%x01%as%x02%B%x03", "--", DOC_TOOL_TREES.work], {
+    maxBuffer: HISTORY_MAX_BYTES,
+  });
+  const out = log.status === 0 ? log.stdout : null;
+  // Newest commit first: the last add read is the earliest, the first landing read is the latest.
+  for (const commit of (out ?? "").split("\u0001").flatMap((chunk) => workCommit(chunk) ?? [])) {
+    for (const { status, id } of commit.changes) {
       if (status === "A") {
-        added.set(name.id, date.trim());
-      } else if (status === "D" && !deleted.has(name.id)) {
-        deleted.set(name.id, date.trim());
+        added.set(id, commit.date);
+      } else if (status === "D" && !landed.has(id) && commit.lands(id)) {
+        landed.set(id, commit.date);
       }
     }
   }
-  return { added, deleted };
+  return { added, landed };
 }

@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { boardStats, checkItems, landStaged, newItems, newPlan, readBatch, setItems, setStatus } from "../../../../tooling/src/doc/index.ts";
+import { boardStats, checkItems, landStaged, newItems, newPlan, readBatch, removeDocs, setItems, setStatus } from "../../../../tooling/src/doc/index.ts";
 import { configureFixtureGitIdentity, execFixtureGit } from "../../../../tooling/src/floor/git/git-fixture.ts";
 import { runDoc } from "../_capture.ts";
 import { WRITTEN_CONTENT, written } from "../_written-item.ts";
@@ -206,7 +206,7 @@ test("next lists open ranked items in plan order, then priority, then id; parked
   expect(runDoc(root, ["next", "--plan", "held"]).out).toEqual(["doc next — 0 item(s); 1 more wait in parked plans"]);
 });
 
-test("stats reads item age and landings from git history: the first add is the age, a retitle is no landing, a landing is on its commit's day", async ({
+test("stats reads item age and landings from git history: the first add is the age, only a landing commit counts as a landing, on its own day", async ({
   plantedTree,
 }) => {
   const root = await repo(plantedTree);
@@ -214,21 +214,35 @@ test("stats reads item age and landings from git history: the first add is the a
   newItems([written({ ...MINT, title: "Bravo", priority: "P1" })], root, TODAY);
   commitAll(root, "chore(work): two items", "2026-09-01");
   newItems([written({ ...MINT, title: "Charlie", priority: "P2" })], root, TODAY);
-  commitAll(root, "chore(work): a third", "2026-09-10");
+  newItems(
+    ["Delta", "Echo", "Foxtrot"].map((title) => written({ ...MINT, title, priority: "P3" })),
+    root,
+    TODAY,
+  );
+  commitAll(root, "chore(work): a third and three more", "2026-09-10");
   expect(setItems([2], { title: "Bravo renamed" }, root, TODAY).refusals).toEqual([]);
   commitAll(root, "chore(work): retitle", "2026-09-11");
   expect(landStaged([1], root, TODAY).refusals).toEqual([]);
   commitAll(root, "chore(work): land 1", "2026-09-12");
+  // Three more files leave the tree on the day after: a fold and a `doc remove` delete without landing, and a staged
+  // landing under a plain subject lands by its `Closes:` trailer.
+  git(root, "rm", "-q", "docs/work/0004-delta.md");
+  commitAll(root, "chore(work): fold duplicates", "2026-09-13");
+  expect(removeDocs(["5"], root).refusals).toEqual([]);
+  commitAll(root, "chore(work): remove a mistake", "2026-09-13");
+  expect(landStaged([6], root, TODAY).refusals).toEqual([]);
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "feat(x): ship foxtrot\n\nCloses: 6", "--date", "2026-09-13T12:00:00");
   const stats = boardStats(5, root, "2026-09-14");
   expect(stats.live).toBe(2);
   expect(stats.landings).toEqual({
     days: 5,
-    total: 1,
+    total: 2,
     perDay: [
       { date: "2026-09-10", count: 0 },
       { date: "2026-09-11", count: 0 },
       { date: "2026-09-12", count: 1 },
-      { date: "2026-09-13", count: 0 },
+      { date: "2026-09-13", count: 1 },
       { date: "2026-09-14", count: 0 },
     ],
   });

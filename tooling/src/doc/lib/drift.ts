@@ -3,7 +3,7 @@
 // the tree agree. The orchestrator runs `pnpm doc drift`; no hook runs it.
 import type { Blocker, DriftFacts, DriftKind, PlanState, WorkItem } from "../contract/types.ts";
 import { DRIFT_KINDS } from "../contract/vocab.ts";
-import { challengeRankCommand, isUnranked, itemEditCommand, parseBlocker } from "./items.ts";
+import { challengeRankCommand, isUnranked, itemEditCommand, LAND_HEADER_PREFIX, parseBlocker } from "./items.ts";
 
 /** A lane is its EXACT branch name: live when a worktree is on that branch
  *  or the branch is not yet merged. A substring match would read any branch that contains the name as a live lane. */
@@ -143,6 +143,18 @@ export function wakeConditions(items: readonly WorkItem[]): ReadonlyMap<number, 
     }
   }
   return conditions;
+}
+
+/** Whether a commit with this message landed the item whose file it deleted. A landing leaves one of two marks:
+ *  the header `land --commit` writes, which covers every id it deleted, or the `Closes:` trailer of a commit made
+ *  from `land --stage`, which covers the ids it names. A fold, a `doc remove` and a renumber leave neither. */
+export function landsDeletion(message: string): (id: number) => boolean {
+  const [header = ""] = message.split(/\r?\n/u);
+  if (header.startsWith(LAND_HEADER_PREFIX)) {
+    return () => true;
+  }
+  const closed = new Set(closesTrailer(message));
+  return (id) => closed.has(id);
 }
 
 /** The `Closes: 12, 14` trailer of one commit message, as ids. Absent = empty. */

@@ -1,5 +1,5 @@
 // The stats counts as a pure function: every column and group counted from planted items, ages from the first-add
-// day, landings from the delete days of ids the tree no longer holds, and the window's empty days named.
+// day, landings from the landing days of ids the tree no longer holds, and the window's empty days named.
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { ItemHistory, PlanState, WorkItem } from "../../../../tooling/src/doc/index.ts";
@@ -46,9 +46,10 @@ const HISTORY: ItemHistory = {
     [4, "2026-09-18"],
     [6, "2026-09-05"],
   ]),
-  // 90 and 91 are landed (no file on the tree); 1 was deleted once for a retitle and lives on.
-  deleted: new Map([
-    [1, "2026-09-12"],
+  // 90 and 91 are landed (no file on the tree). 1 holds a landing mark on a day inside the window (a `Closes:` trailer
+  // on the commit that retitled it) and lives on, so only the live-id filter keeps it out of the count.
+  landed: new Map([
+    [1, "2026-09-18"],
     [90, "2026-09-19"],
     [91, "2026-09-19"],
     [92, "2026-09-01"],
@@ -91,7 +92,7 @@ test("the oldest open P1 and P2 items come oldest first from the day they were f
   expect(stats.age.medianDays).toBe(10);
 });
 
-test("landings count the days of ids the tree no longer holds, name every day of the window, and skip a retitle's delete", () => {
+test("landings count the days of ids the tree no longer holds, name every day of the window, and skip an id the tree still holds", () => {
   const stats = computeStats({ items: ITEMS, plans: PLANS, history: HISTORY, today: TODAY, days: 3 });
   expect(stats.landings).toEqual({
     days: 3,

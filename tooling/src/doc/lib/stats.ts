@@ -6,10 +6,10 @@ import { CHALLENGE_RANKS, STATS_OLDEST_SHOWN } from "../contract/vocab.ts";
 import { padId } from "./names.ts";
 import { planOrder } from "./plan-order.ts";
 
-/** The day each item id was first added and last deleted under `docs/work/`, `YYYY-MM-DD`. */
+/** The day each item id was first added under `docs/work/` and the day a landing commit last deleted it, `YYYY-MM-DD`. */
 export interface ItemHistory {
   readonly added: ReadonlyMap<number, string>;
-  readonly deleted: ReadonlyMap<number, string>;
+  readonly landed: ReadonlyMap<number, string>;
 }
 
 interface Count {
@@ -93,7 +93,7 @@ function median(values: readonly number[]): number | null {
 }
 
 function landings(live: ReadonlySet<number>, history: ItemHistory, today: string, days: number): BoardStats["landings"] {
-  const landed = [...history.deleted].filter(([id]) => !live.has(id)).map(([, date]) => date);
+  const landed = [...history.landed].filter(([id]) => !live.has(id)).map(([, date]) => date);
   const last = dayNumber(today);
   const perDay = Array.from({ length: days }, (_, back) => {
     const date = isoDay(last - (days - 1 - back));

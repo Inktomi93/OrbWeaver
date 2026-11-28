@@ -49,14 +49,14 @@ export {
   STATS_DEFAULT_DAYS,
   STATS_OLDEST_SHOWN,
 } from "./contract/vocab.ts";
-export { closesTrailer, driftByKind, driftLines, driftSummaryLines, planWakeConditions, wakeConditions } from "./lib/drift.ts";
+export { closesTrailer, driftByKind, driftLines, driftSummaryLines, landsDeletion, planWakeConditions, wakeConditions } from "./lib/drift.ts";
 export type { DueDoc } from "./lib/due.ts";
 export { changesFromLog, describedDoc, dueDocs, earliestUpdated } from "./lib/due.ts";
 export { duplicateWarning, similarItems } from "./lib/duplicates.ts";
 export { parseFrontmatter } from "./lib/frontmatter.ts";
 export { renderFrontmatter, sectionsOf, splitDocument, titleOf, withFields } from "./lib/frontmatter-write.ts";
 export { allItems, expectedGeneratedFiles } from "./lib/generated.ts";
-export { withFixHint } from "./lib/hints.ts";
+export { RULE_HINTS, withFixHint } from "./lib/hints.ts";
 export { parseIdSpec } from "./lib/id-spec.ts";
 export { isGeneratedPath, planSlugOf, renderAdrIndex, renderPlanIndex, renderTasks, renderWorkIndex } from "./lib/indexes.ts";
 export { briefLine, sectionsView } from "./lib/item-view.ts";

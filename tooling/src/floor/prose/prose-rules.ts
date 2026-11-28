@@ -18,18 +18,32 @@ const MARKDOWN_LINK_PATTERN = /(?<!\[)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/gu;
  *  archived plan's folder carries a date in its path, and a path is not prose. */
 const LINK_TARGET_PATTERN = /\]\(([^)\s]+)(?:\s+"[^"]*")?\)/gu;
 
+/** The text rules a finding can name: the ids a consumer keys on, so a reworded label never orphans it. */
+export const PROSE_RULE_IDS = ["date", "issue-number", "used-to", "retired", "was-believed", "inventory-count", "banned-word"] as const;
+export type ProseRuleId = (typeof PROSE_RULE_IDS)[number];
+
+interface ProseRule {
+  readonly id: ProseRuleId;
+  readonly label: string;
+  readonly pattern: RegExp;
+}
+
 /** History markers and house slang the charter bans from prose (rules 1 and 4). Each pattern names what it catches. */
-const HISTORY_RULES: readonly { readonly label: string; readonly pattern: RegExp }[] = [
-  { label: "a date", pattern: /\b(?:19|20)\d{2}-\d{2}-\d{2}\b/u },
-  { label: "an issue or PR number", pattern: /(?<![\w&/#])#\d+\b/u },
-  { label: '"used to"', pattern: /(?<!\b(?:is|are|be|been|being|get|gets|got)\s)\bused to\b/iu },
-  { label: '"retired"', pattern: /\bretired\b/iu },
-  { label: '"was believed"', pattern: /\bwas believed\b/iu },
+const HISTORY_RULES: readonly ProseRule[] = [
+  { id: "date", label: "a date", pattern: /\b(?:19|20)\d{2}-\d{2}-\d{2}\b/u },
+  { id: "issue-number", label: "an issue or PR number", pattern: /(?<![\w&/#])#\d+\b/u },
+  { id: "used-to", label: '"used to"', pattern: /(?<!\b(?:is|are|be|been|being|get|gets|got)\s)\bused to\b/iu },
+  { id: "retired", label: '"retired"', pattern: /\bretired\b/iu },
+  { id: "was-believed", label: '"was believed"', pattern: /\bwas believed\b/iu },
 ];
 
 /** Rule 2: an inventory count in prose — a number followed by one of the nouns the charter names. A
  *  budget ("under 200 lines") is a rule value, not an inventory, so `lines` is deliberately not here. */
-const COUNT_RULE = { label: "an inventory count", pattern: /\b\d[\d,]* (?:files|tests|rules|lessons|workers|gates|docs|documents)\b/iu };
+const COUNT_RULE: ProseRule = {
+  id: "inventory-count",
+  label: "an inventory count",
+  pattern: /\b\d[\d,]* (?:files|tests|rules|lessons|workers|gates|docs|documents)\b/iu,
+};
 
 /** The banned house words (`.claude/rules/writing.md` rule 4). A word the `AGENTS.md` glossary defines is
  *  allowed, so the glossary, not this list, decides what counts as house vocabulary. */
@@ -84,6 +98,16 @@ export function glossaryWords(claudeSource: string): ReadonlySet<string> {
   return words;
 }
 
+const BANNED_WORD_LABEL = "banned word";
+
+/** The rule a finding's text (`what ("match")`, the part after `path:line: `) names, or null when it names none of these. */
+export function proseRuleOf(text: string): ProseRuleId | null {
+  if (text.startsWith(`${BANNED_WORD_LABEL} "`)) {
+    return "banned-word";
+  }
+  return [...HISTORY_RULES, COUNT_RULE].find((rule) => text.startsWith(`${rule.label} (`))?.id ?? null;
+}
+
 function wordPattern(word: string): RegExp {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   return new RegExp(`\\b${escaped}(?:s|es)?\\b`, "iu");
@@ -91,10 +115,9 @@ function wordPattern(word: string): RegExp {
 
 /** Every history marker, inventory count and banned word in the prose of one file, as `path:line: what` strings. */
 export function proseFindings(relPath: string, source: string, allowed: ReadonlySet<string>): readonly string[] {
-  const banned = BANNED_INSTRUCTION_WORDS.filter((word) => !allowed.has(word)).map((word) => ({
-    label: `banned word "${word}"`,
-    pattern: wordPattern(word),
-  }));
+  const banned = BANNED_INSTRUCTION_WORDS.filter((word) => !allowed.has(word)).map(
+    (word): ProseRule => ({ id: "banned-word", label: `${BANNED_WORD_LABEL} "${word}"`, pattern: wordPattern(word) }),
+  );
   const rules = [...HISTORY_RULES, COUNT_RULE, ...banned];
   const findings: string[] = [];
   proseOnly(source)

@@ -9,6 +9,20 @@ import { isWithinRoot } from "@orb/kit/path-containment";
 import { GIT_READ_PREFIX, runGit } from "../git/git.ts";
 import { backtickedRelativePaths, backtickedRepoPaths, markdownLinkTargets } from "./prose-rules.ts";
 
+/** The reference rules a finding can name: the ids a consumer keys on, so a reworded label never orphans it. */
+export const REFERENCE_RULE_IDS = ["link-target-missing", "path-missing"] as const;
+export type ReferenceRuleId = (typeof REFERENCE_RULE_IDS)[number];
+
+const REFERENCE_LABELS: Readonly<Record<ReferenceRuleId, string>> = {
+  "link-target-missing": "link target does not exist",
+  "path-missing": "path does not exist",
+};
+
+/** The rule a finding's text (the part after `path:line: `) names, or null when it names none of these. */
+export function referenceRuleOf(text: string): ReferenceRuleId | null {
+  return REFERENCE_RULE_IDS.find((id) => text.startsWith(`${REFERENCE_LABELS[id]}:`)) ?? null;
+}
+
 interface BuildOutputPrefixes {
   readonly existing?: string;
   readonly missing: string;
@@ -109,17 +123,17 @@ export function referenceProblems(root: string, rel: string, source: string, git
   );
   for (const { line, target } of markdownLinkTargets(source)) {
     if (target !== "" && !existsSync(join(root, dirname(rel), target))) {
-      problems.push(`${rel}:${line}: link target does not exist: ${target}`);
+      problems.push(`${rel}:${line}: ${REFERENCE_LABELS["link-target-missing"]}: ${target}`);
     }
   }
   for (const { line, path } of repoPaths) {
     if (!(existsSync(join(root, path)) || ignoredBuildOutput.get(path) === true)) {
-      problems.push(`${rel}:${line}: path does not exist: ${path}`);
+      problems.push(`${rel}:${line}: ${REFERENCE_LABELS["path-missing"]}: ${path}`);
     }
   }
   for (const { line, path } of backtickedRelativePaths(source)) {
     if (!existsSync(join(root, dirname(rel), path))) {
-      problems.push(`${rel}:${line}: path does not exist: ${path}`);
+      problems.push(`${rel}:${line}: ${REFERENCE_LABELS["path-missing"]}: ${path}`);
     }
   }
   return problems;
