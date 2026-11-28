@@ -49,6 +49,21 @@ test("a value published to our own global escapes through what its members' call
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Aside.note"]);
 });
 
+test("script text that reads a published global reads each member on its chain", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Nav { readonly go: () => void; readonly back: () => void }",
+      "export interface Door { readonly nav: Nav }",
+      "declare global { var __door: Door | undefined }",
+      "export const install = (door: Door): void => { globalThis.__door = door; };",
+      'export const script = "window.__door.nav.go()";',
+    ]),
+  );
+  // the published global's declared contract reads every member it names (flows.ts #escapeHanded)
+  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual([]);
+});
+
 test("a JSX spread copies its members into the props it fills", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(
     plantedTree,
