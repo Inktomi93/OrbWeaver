@@ -29,7 +29,7 @@ function createStrikeMemory(ctx: ChatContext, emit: EmitDurableChatEventOp): Cha
     await requireHost(ctx, principal, chatId);
     const { strikeId, inserted } = await ctx.memoryStrikes.strike({ chatId, hostUserId: principal.userId, item });
     if (inserted) {
-      await emit({ type: "chatUpdated", chatId });
+      await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     }
     return { strikeId };
   };
@@ -40,7 +40,7 @@ function createRestoreMemory(ctx: ChatContext, emit: EmitDurableChatEventOp): Ch
   return async ({ principal, chatId, strikeId }: RestoreMemoryParams): Promise<void> => {
     await requireHost(ctx, principal, chatId);
     if (await ctx.memoryStrikes.restore({ chatId, strikeId })) {
-      await emit({ type: "chatUpdated", chatId });
+      await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     }
   };
 }

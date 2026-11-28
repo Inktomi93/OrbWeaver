@@ -203,6 +203,9 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
           await ops.worldInfo.upsertEntries({
             authorUserId: installerUserId,
             bookId,
+            // The bridge call does not carry the invocation's cascade depth (`chat.requestTurn` does), so a
+            // plugin lore write announces itself as a human act.
+            automationDepth: 0,
             entries: [
               {
                 title,

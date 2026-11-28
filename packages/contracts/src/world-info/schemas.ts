@@ -308,11 +308,13 @@ export interface UpsertLoreEntryInput {
   readonly position?: EntryPosition;
 }
 
-/** The shared machine-writer op: upsert `entries` into `bookId` as the book owner `authorUserId`. */
+/** The shared machine-writer op: upsert `entries` into `bookId` as the book owner `authorUserId`.
+ *  `automationDepth` is the writer's cascade depth, stamped on the `wiEntryAttached` fan-out. */
 export type UpsertEntriesOp = (args: {
   readonly authorUserId: UserId;
   readonly bookId: WorldBookId;
   readonly entries: readonly UpsertLoreEntryInput[];
+  readonly automationDepth: number;
 }) => Promise<void>;
 
 /** One row of a book's entry index — the lean shape a machine writer reads to build its merge/dedup prompt
@@ -321,6 +323,8 @@ export interface LoreEntryIndexRow {
   readonly title: string;
 }
 
+// The two entry members are automation triggers, so they carry the writer's cascade depth (0 = a human act);
+// a rule whose own lore write re-entered as depth 0 would re-fire itself.
 export type WiBusEvent =
   | { type: "wiBookAttached"; chatId: ChatId; surface: "chat"; bookId: WorldBookId }
   | { type: "wiBookDetached"; chatId: ChatId; surface: "chat"; bookId: WorldBookId }
@@ -330,8 +334,9 @@ export type WiBusEvent =
       surface: "chat";
       entryId: WorldEntryId;
       scope: WorldInfoScope;
+      automationDepth: number;
     }
-  | { type: "wiEntryDetached"; chatId: ChatId; surface: "chat"; entryId: WorldEntryId }
+  | { type: "wiEntryDetached"; chatId: ChatId; surface: "chat"; entryId: WorldEntryId; automationDepth: number }
   | {
       type: "wiEntryScopeChanged";
       chatId: ChatId;

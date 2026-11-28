@@ -236,13 +236,19 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     applyVariableOps: chatCompose.applyVariableOps,
     resolveChatProse: chatCompose.resolveChatProse,
     requestTurn: automationRuntime.requestTurn,
-    upsertEntries: async ({ authorUserId, bookId, entries }) =>
-      worldInfo.upsertEntries({ principal: await resolveOwnerPrincipal(authorUserId), bookId, entries }),
+    upsertEntries: async ({ authorUserId, bookId, entries, automationDepth }) =>
+      worldInfo.upsertEntries({ principal: await resolveOwnerPrincipal(authorUserId), bookId, entries, automationDepth }),
     emitNotification,
     generatePicture: automationRuntime.generatePicture,
     listBackgroundChoices: automationRuntime.listBackgroundChoices,
-    setChatBackground: async ({ authorUserId, chatId, background }) => {
-      await chat.setChatBackground({ principal: await resolveOwnerPrincipal(authorUserId), chatId, background, signal: deps.backgroundSignal });
+    setChatBackground: async ({ authorUserId, chatId, background, automationDepth }) => {
+      await chat.setChatBackground({
+        principal: await resolveOwnerPrincipal(authorUserId),
+        chatId,
+        background,
+        automationDepth,
+        signal: deps.backgroundSignal,
+      });
     },
     isToolDrivableBy: (toolName, authorUserId) => deps.toolUse.isToolDrivableBy(toolName, authorUserId),
     runTool: automationRuntime.runTool,

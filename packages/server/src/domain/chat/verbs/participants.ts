@@ -280,7 +280,7 @@ function createSetGroupConfig(ctx: ChatContext, emit: EmitChatEvent, claimChat: 
       effective: { ...chat.metadata, group: parsed },
       authority: "carried",
     });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       {
         actorUserId: principal.userId,
@@ -317,7 +317,7 @@ function createSetRoomOverrides(ctx: ChatContext, emit: EmitChatEvent, claimChat
       effective: { ...chat.metadata, roomOverrides: parsed.data },
       authority: "carried",
     });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     // Field labels only, never the override bodies (card-body-like text must not leak into a log row).
     await ctx.audit(
       {
@@ -352,7 +352,7 @@ function createSetChatDocumentVisibility(ctx: ChatContext, emit: EmitChatEvent, 
     // JSON path and never re-asserts the siblings.
     const effective: ChatMetadata = { ...chat.metadata, databankVisibility: parsed.data };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "databankVisibility", value: parsed.data, effective, authority: "carried" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       {
         actorUserId: principal.userId,
@@ -389,7 +389,7 @@ function createSetHostDisplayScripts(ctx: ChatContext, emit: EmitChatEvent, clai
     // JSON path and never re-asserts the siblings.
     const effective: ChatMetadata = { ...chat.metadata, hostDisplayScripts: enabled };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "hostDisplayScripts", value: enabled, effective, authority: "carried" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       { actorUserId: principal.userId, action: "chat.setHostDisplayScripts", entityType: "chat", entityId: chatId, metadata: { enabled } },
       ctx.now(),
@@ -438,7 +438,7 @@ function createSetRegexAllow(ctx: ChatContext, emit: EmitChatEvent, claimChat: C
     } else {
       await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "regexTiers", value: next.tiers ?? {}, effective, authority: "carried" });
     }
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       {
         actorUserId: principal.userId,
@@ -474,7 +474,7 @@ function createSetOfferChoices(ctx: ChatContext, emit: EmitChatEvent, claimChat:
     // JSON path and never re-asserts the siblings.
     const effective: ChatMetadata = { ...chat.metadata, offerChoices: enabled };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "offerChoices", value: enabled, effective, authority: "carried" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit({ actorUserId: principal.userId, action: "chat.setOfferChoices", entityType: "chat", entityId: chatId, metadata: { enabled } }, ctx.now());
     return enabled;
   };
@@ -491,7 +491,7 @@ function createSetCharactersCanReact(ctx: ChatContext, emit: EmitChatEvent, clai
     const claim = await claimChat(admission);
     const effective: ChatMetadata = { ...chat.metadata, charactersCanReact: enabled };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "charactersCanReact", value: enabled, effective, authority: "carried" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       { actorUserId: principal.userId, action: "chat.setCharactersCanReact", entityType: "chat", entityId: chatId, metadata: { enabled } },
       ctx.now(),
@@ -512,7 +512,7 @@ function createSetReactionsEnabled(ctx: ChatContext, emit: EmitChatEvent, claimC
     const claim = await claimChat(admission);
     const effective: ChatMetadata = { ...chat.metadata, reactionsEnabled: enabled };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "reactionsEnabled", value: enabled, effective, authority: "carried" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       { actorUserId: principal.userId, action: "chat.setReactionsEnabled", entityType: "chat", entityId: chatId, metadata: { enabled } },
       ctx.now(),
@@ -529,7 +529,7 @@ function createSetMemberPersonaLore(ctx: ChatContext, emit: EmitChatEvent, claim
     const claim = await claimChat(admission);
     const effective: ChatMetadata = { ...chat.metadata, memberPersonaLore: enabled };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "memberPersonaLore", value: enabled, effective, authority: "carried" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       { actorUserId: principal.userId, action: "chat.setMemberPersonaLore", entityType: "chat", entityId: chatId, metadata: { enabled } },
       ctx.now(),
@@ -572,7 +572,7 @@ async function materializeExternal(ctx: ChatContext, principal: Principal, sourc
  *  sub-blobs (`...chat.metadata`) so it never nukes roomOverrides/group. The audit logs only the source KIND
  *  — never the url/hash (a background can be card-body-like text). */
 function createSetChatBackground(ctx: ChatContext, emit: EmitChatEvent, claimChat: ClaimChatOp): ChatService["setChatBackground"] {
-  return async ({ principal, chatId, background, signal }: SetChatBackgroundParams): Promise<ThemeBackground> => {
+  return async ({ principal, chatId, background, automationDepth, signal }: SetChatBackgroundParams): Promise<ThemeBackground> => {
     const { chat, admission } = await requireHost(ctx, principal, chatId);
     const parsed = themeBackgroundSchema.safeParse(background);
     if (!parsed.success) {
@@ -598,7 +598,7 @@ function createSetChatBackground(ctx: ChatContext, emit: EmitChatEvent, claimCha
     // JSON path and never re-asserts the siblings.
     const effective: ChatMetadata = { ...chat.metadata, background: source };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "background", value: source, effective, authority: "owned" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth });
     await ctx.audit(
       {
         actorUserId: principal.userId,
@@ -629,7 +629,7 @@ function createSetToolRecurseLimit(ctx: ChatContext, emit: EmitChatEvent, claimC
     const claim = await claimChat(admission);
     const effective: ChatMetadata = { ...chat.metadata, toolRecurseLimit: parsed.data };
     await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "toolRecurseLimit", value: parsed.data, effective, authority: "carried" });
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       {
         actorUserId: principal.userId,
@@ -829,7 +829,7 @@ function createAddCharacterToChat(
         insertParticipants(ctx.db, [{ id: participantId, chatId, kind: "character", characterId, role: "member", joinedAt: at, joinSeq }], statements),
       versionStatements,
     );
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     // F6 — the in-window join greeting. AFTER the seat exists (the greeting is voiced BY a present member) and
     // after `chatUpdated`, so a client applying the commit already knows the speaker.
     const room = {
@@ -886,7 +886,7 @@ function createRemoveCharacterFromChat(ctx: ChatContext, emit: EmitChatEvent, cl
     }
     const leftSeq = await loadMaxMessageSeq(ctx.db, chatId);
     await markParticipantLeftStatement(ctx.db, seat.id, leftSeq);
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
   };
 }
 
@@ -964,7 +964,7 @@ function createSetSeatKnobs(ctx: ChatContext, emit: EmitChatEvent, claimChat: Cl
       const stored = rows.at(0);
       row = stored === undefined ? seat : captureParticipantRow(stored);
     }
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     return seatViewFor(ctx, principal.userId, row);
   };
 }
@@ -987,7 +987,7 @@ function createKick(ctx: ChatContext, emit: EmitChatEvent, releaseWaiting: Parti
     const leftSeq = await loadMaxMessageSeq(ctx.db, chatId);
     const leaveStatement = markUserLeftStatement(ctx.db, chatId, userId, leftSeq);
     await ctx.emitNotification({ type: "kicked", recipientUserId: userId, chatId }, [statementToken(leaveStatement)]);
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     // The kicked user's row is already leftSeq-stamped (no longer enumerated), so they ride extraUserIds.
     await ctx.emitChatChanged(chatId, { detail: true, extraUserIds: [userId] });
     await ctx.audit(
@@ -1031,7 +1031,7 @@ function createSetMemberHistoryVisibility(ctx: ChatContext, emit: EmitChatEvent)
         .set({ joinHistoryVisibility: visibility })
         .where(and(eq(chatParticipants.id, target.id), isNull(chatParticipants.leftSeq)));
     }
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       {
         actorUserId: principal.userId,
@@ -1056,7 +1056,7 @@ function createSelfLeave(ctx: ChatContext, emit: EmitChatEvent, releaseWaiting: 
     if (viewerHoldsHost({ role })) {
       await commitStatsFencedChatUpdate(ctx, principal.userId, ctx.db.update(chats).set({ archived: true, updatedAt: at }).where(eq(chats.id, chatId)));
     }
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     releaseWaiting({ chatId, actorUserId: principal.userId });
   };
 }
@@ -1102,7 +1102,7 @@ function createNominateHostHandoff(ctx: ChatContext, emit: EmitChatEvent): ChatS
       participants,
     });
     await ctx.emitNotification({ type: "handoff-nominated", recipientUserId: userId, chatId, offer: disclosure }, statements.map(statementToken));
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       {
         actorUserId: principal.userId,
@@ -1124,7 +1124,7 @@ async function completeHandoffResumption(ctx: ChatContext, emit: EmitChatEvent, 
   }
   if (
     (await emit(
-      { type: "chatUpdated", chatId: resume.chatId },
+      { type: "chatUpdated", chatId: resume.chatId, automationDepth: 0 },
       statementToken(clearHandoffResumptionStatement(ctx.db, resume.chatId, resume.acceptedByUserId)),
     )) === false
   ) {

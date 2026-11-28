@@ -382,6 +382,9 @@ export interface RuleLoreWriteArgs {
   readonly ruleId: AutomationRuleId;
   readonly bookId: WorldBookId;
   readonly entries: readonly RuleLoreEntry[];
+  /** The writing dispatch's child depth (`origin.automationDepth`), stamped on the `wiEntryAttached` fan-out
+   *  so a rule on that trigger does not re-fire on its own write. */
+  readonly automationDepth: number;
 }
 
 /** The belt verdict — `refused` carries the typed reason the caller maps to its own failure shape
@@ -441,7 +444,13 @@ export interface AnalysisPromptInputs {
  *  the next pass re-covers the span and re-raises (the retryability contract, confirm-shaped). */
 export type AnalysisConfirmAct =
   | { readonly kind: "steer"; readonly guidance: string }
-  | { readonly kind: "lore"; readonly bookId: WorldBookId; readonly entries: readonly RuleLoreEntry[]; readonly spanEnd: number }
+  | {
+      readonly kind: "lore";
+      readonly bookId: WorldBookId;
+      readonly entries: readonly RuleLoreEntry[];
+      readonly spanEnd: number;
+      readonly automationDepth: number;
+    }
   /** A model-suggested guided turn. Executes through the SAME `ops.chat.requestTurn` seam the
    *  `trigger_turn` arm rides (D17 consent + depth + rate belts live INSIDE it); `automationDepth` is the
    *  raising dispatch's child depth, carried so the turn's cascade stamp matches a direct fire's. */

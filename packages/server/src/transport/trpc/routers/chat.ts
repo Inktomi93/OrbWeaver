@@ -778,7 +778,9 @@ export const chatRouter = t.router({
   setChatBackground: authedProcedure
     .output(strictTwin(themeBackgroundSchema))
     .input(strictTwin(setChatBackgroundSchema))
-    .mutation(({ ctx, input, signal }) => ctx.services.chat.setChatBackground({ principal: ctx.auth, ...input, signal: procedureSignal(signal) })),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.chat.setChatBackground({ principal: ctx.auth, ...input, automationDepth: 0, signal: procedureSignal(signal) }),
+    ),
 
   // D121-E display-tier room OPTION — host-gated in the verb (a member's call is a refusal, not a no-op).
   setHostDisplayScripts: authedProcedure

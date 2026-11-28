@@ -1220,7 +1220,7 @@ async function runPreTurnCompaction(ctx: EngineContext, deps: OwnedEngineDeps, p
   }
   if (overlay !== null) {
     const reloaded = await loadCanonHistory(ctx.db, chatId);
-    await emitBackground(deps, { type: "chatUpdated", chatId });
+    await emitBackground(deps, { type: "chatUpdated", chatId, automationDepth: turnCascadeDepth(prep) });
     return { canonAll: reloaded, maxSeq: reloaded.at(-1)?.seq ?? 0, compactionOverlay: overlay, markerFailed: false };
   }
   // The marker failed: the turn proceeds on the current canon, and `emitTrimmedNoSummary` raises the no-wall
@@ -1295,7 +1295,7 @@ function fireManagedCompaction(
         // surface. An EMPTY generation over a real span THROWS (handled below), never a silent `updated:false`.
         if (res.updated) {
           // The divider re-reads previewContextFit and picks up the memory fact.
-          await emitBackground(deps, { type: "chatUpdated", chatId });
+          await emitBackground(deps, { type: "chatUpdated", chatId, automationDepth: turnCascadeDepth(prep) });
         }
       } catch (compactErr) {
         // FAILURE-HONEST: a thrown marker build (provider error OR empty generation) leaves the existing marker

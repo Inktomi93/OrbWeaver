@@ -63,7 +63,12 @@ test("lore entry metadata holding text that is not JSON is carried without it an
   const principal = await box.principalFor(box.ownerId);
   const caller = await box.internalCallerFor(box.ownerId);
   const book = await caller.worldInfo.createBook({ input: { name: BOOK } });
-  await box.services.worldInfo.upsertEntries({ principal, bookId: book.id, entries: [{ title: ENTRY, keys: ["harbor"], content: "It floods at dusk." }] });
+  await box.services.worldInfo.upsertEntries({
+    principal,
+    bookId: book.id,
+    automationDepth: 0,
+    entries: [{ title: ENTRY, keys: ["harbor"], content: "It floods at dusk." }],
+  });
   const character = await caller.character.create({
     input: createCharacterSchema.parse({ handle: "harbor-keeper", name: CHARACTER, description: "Keeps the light." }),
   });
@@ -92,7 +97,12 @@ test("lore entry metadata holding text that is not JSON is carried without it an
       .where(eq(worldEntries.id, entry.id));
 
   expect((await caller.worldInfo.listEntries({ bookId: book.id })).find((row) => row.id === entry.id)?.metadata).toBeNull();
-  await box.services.worldInfo.upsertEntries({ principal, bookId: book.id, entries: [{ title: ENTRY, keys: ["harbor"], content: "It never floods." }] });
+  await box.services.worldInfo.upsertEntries({
+    principal,
+    bookId: book.id,
+    automationDepth: 0,
+    entries: [{ title: ENTRY, keys: ["harbor"], content: "It never floods." }],
+  });
   expect(await stored()).toEqual([{ text: notJson, content: "It floods at dusk." }]);
 
   const library = await readLibraryExport(box, ["world-info", "character"]);

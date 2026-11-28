@@ -805,7 +805,7 @@ function createSetMessageHidden(ctx: ChatContext, emit: EmitDurableChatEventOp):
     await claim();
     await ctx.db.batch(batchMany([setMessageHiddenStatement(ctx.db, messageId, hidden)]));
     const view = await reloadSlot(ctx, chatId, messageId);
-    await emit({ type: "messageHidden", chatId, messageId, view });
+    await emit({ type: "messageHidden", chatId, messageId, view, automationDepth: 0 });
     return await projectEditReturn(ctx, view, membership);
   };
 }
@@ -1054,7 +1054,7 @@ function createDeleteMessages(ctx: ChatContext, emit: EmitDurableChatEventOp): C
     statements.unshift(...generationObservationRemovalStatements(ctx, retainedScope, groups));
     appendStatsDeltas(ctx, statements, prepared.deltas);
     await commitGenerationObservationRemoval(ctx, retainedScope, groups, statements);
-    await emit({ type: "messagesDeleted", chatId, messageIds: [...messageIds] });
+    await emit({ type: "messagesDeleted", chatId, messageIds: [...messageIds], automationDepth: 0 });
     // Best-effort audit after the destructive write lands: no phantom row for a refused delete.
     await ctx.audit(
       {
