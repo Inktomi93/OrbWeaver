@@ -103,7 +103,7 @@ export function createPluginService(
   const setGrant: PluginService["setGrant"] = (params) => lanes.run(params.pluginId, () => rawSetGrant(params));
   const rawSetEnabled = createSetEnabled(ctx, { activate, deactivate });
   const setEnabled: PluginService["setEnabled"] = (params) => lanes.run(params.pluginId, () => rawSetEnabled(params));
-  const rawUninstall = createUninstall(ctx, { deactivate }, consentPrompt);
+  const rawUninstall = createUninstall(ctx, { deactivate }, consentPrompt, failedActivationLogs);
   const uninstall: PluginService["uninstall"] = (params) => lanes.run(params.pluginId, () => rawUninstall(params));
   const fanout = { ...distribution, install, setGrant };
   const gitSource = createGitSource(ctx, { install, upgrade });
