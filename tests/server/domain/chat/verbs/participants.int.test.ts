@@ -18,5 +18,5 @@ test("the host adds a character; the row is inserted and the wire view resolves 
   expect(view).toMatchObject({ kind: "character", characterId: character.id, role: "member", displayName: "Aria" });
   expect((await harness.services.chat.listParticipants({ principal, chatId: chat.id })).filter((seat) => seat.characterId === character.id)).toHaveLength(1);
   const events = await harness.services.chat.replayChatEvents({ principal, chatId: chat.id });
-  expect(events.slice(before.length).map(({ event }) => event)).toEqual([{ type: "chatUpdated", chatId: chat.id }]);
+  expect(events.slice(before.length).map(({ event }) => event)).toEqual([{ type: "chatUpdated", chatId: chat.id, automationDepth: 0 }]);
 });

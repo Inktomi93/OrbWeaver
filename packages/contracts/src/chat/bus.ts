@@ -581,9 +581,12 @@ export type ChatBusEvent =
   | { type: "messageEdited"; chatId: ChatId; messageId: MessageId; view?: MessageView }
   // A slot's `excludedFromPrompt` flag flipped (hidden from assembly / restored) — a pure slot-flag change,
   // no content edit; the fresh view carries the flag (the dedicated carrier, not `messageEdited`).
-  | { type: "messageHidden"; chatId: ChatId; messageId: MessageId; view?: MessageView }
+  // `messageHidden`, `messagesDeleted` and `chatUpdated` are automation triggers, so each carries the cascade
+  // depth of the ACT (0 = a human act; a rule's own write stamps its child depth). The slot's own depth is not
+  // the act's: a rule that hides or deletes must not re-enter its peers as a depth-0 human act.
+  | { type: "messageHidden"; chatId: ChatId; messageId: MessageId; view?: MessageView; automationDepth: number }
   | { type: "variantSelected"; chatId: ChatId; messageId: MessageId; view?: MessageView }
-  | { type: "messagesDeleted"; chatId: ChatId; messageIds: MessageId[] }
+  | { type: "messagesDeleted"; chatId: ChatId; messageIds: MessageId[]; automationDepth: number }
   | { type: "messagesReordered"; chatId: ChatId }
   | { type: "reasoningEdited"; chatId: ChatId; messageId: MessageId; view?: MessageView }
   | { type: "reasoningCleared"; chatId: ChatId; messageId: MessageId; view?: MessageView }
@@ -745,7 +748,7 @@ export type ChatBusEvent =
   // ── Resume control (subscription-synthesized; never emitted by domain code, never logged) ──
   | { type: "historyTruncated"; chatId: ChatId }
   // ── Catch-all for low-payload chat-row changes (starred/archive/title/variables/injections/compact) ──
-  | { type: "chatUpdated"; chatId: ChatId }
+  | { type: "chatUpdated"; chatId: ChatId; automationDepth: number }
   // ── The entity→room member-freshness bridge. An OWNER-PLANE entity edit (a card, a persona,
   //    a lorebook) moved something this room's MEMBER-VISIBLE projections read, so every member re-READS
   //    through the already-clamped verbs. LIVE-ONLY (see LIVE_ONLY_CHAT_EVENT_TYPES): never appended to

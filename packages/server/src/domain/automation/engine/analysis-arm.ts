@@ -282,7 +282,7 @@ const ROUTE_APPLIERS: Record<AnalysisOutputClass, RouteApplier> = {
     }));
     if (route.apply === "confirm") {
       raiseAnalysisCard(deps, frame, {
-        act: { kind: "lore", bookId: route.bookId, entries, spanEnd: pass.span.end },
+        act: { kind: "lore", bookId: route.bookId, entries, spanEnd: pass.span.end, automationDepth: frame.origin.automationDepth },
         summary:
           entries.length === 1
             ? `Save a lore entry for “${quoted(lore[0]?.key ?? "")}”?`
@@ -298,6 +298,7 @@ const ROUTE_APPLIERS: Record<AnalysisOutputClass, RouteApplier> = {
       ruleId: frame.origin.ruleId,
       bookId: route.bookId,
       entries,
+      automationDepth: frame.origin.automationDepth,
     });
     if (!written.ok) {
       return { ok: false, detail: written.refused };

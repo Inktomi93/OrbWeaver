@@ -130,16 +130,15 @@ async function upsertOne(
 async function emitEntry(
   emitWiEvent: WorldInfoContext["emitWiEvent"],
   chatIds: readonly ChatId[],
-  entryId: WorldEntryId,
-  scope: WorldInfoScope,
+  entry: { readonly entryId: WorldEntryId; readonly scope: WorldInfoScope; readonly automationDepth: number },
 ): Promise<void> {
   for (const chatId of chatIds) {
-    await emitWiEvent({ type: "wiEntryAttached", chatId, surface: "chat", entryId, scope });
+    await emitWiEvent({ type: "wiEntryAttached", chatId, surface: "chat", ...entry });
   }
 }
 
 export function createUpsertEntries(ctx: WorldInfoContext): WorldInfoService["upsertEntries"] {
-  return async ({ principal, bookId, entries }: UpsertEntriesParams) => {
+  return async ({ principal, bookId, entries, automationDepth }: UpsertEntriesParams) => {
     const ownerId = principal.userId;
     const book = await loadOwnedBook(ctx.db, ownerId, bookId);
     if (book === undefined) {
@@ -165,7 +164,7 @@ export function createUpsertEntries(ctx: WorldInfoContext): WorldInfoService["up
         continue;
       }
       landed = true;
-      await emitEntry(ctx.emitWiEvent, chatIds, entryId, scope);
+      await emitEntry(ctx.emitWiEvent, chatIds, { entryId, scope, automationDepth });
     }
 
     if (landed) {

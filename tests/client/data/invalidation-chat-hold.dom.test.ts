@@ -80,7 +80,7 @@ async function holdRefetch(room: HeldRoom, observer: HistoryObserver): Promise<{
   room.holding = true;
   const stale = observer.refetch();
   expect(room.reads).toBe(2);
-  room.invalidation.invalidate({ type: "messagesDeleted", chatId: room.chatId, messageIds: [ids.typeId(ID_PREFIX.message)] });
+  room.invalidation.invalidate({ type: "messagesDeleted", chatId: room.chatId, messageIds: [ids.typeId(ID_PREFIX.message)], automationDepth: 0 });
   // The held refetch replaced the stale read and reads nothing before the flush.
   expect(room.reads).toBe(2);
   expect(room.runtime.queryClient.getQueryState(room.queryKey)?.fetchStatus).toBe("fetching");

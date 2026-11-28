@@ -168,7 +168,7 @@ async function hostRowUpdate(
       .set({ ...args.patch, updatedAt: ctx.now() })
       .where(eq(chats.id, args.chatId)),
   );
-  await emit({ type: "chatUpdated", chatId: args.chatId });
+  await emit({ type: "chatUpdated", chatId: args.chatId, automationDepth: 0 });
   // Fan `chatsChanged` to every present human member's device (the per-chat event above only reaches
   // subscribers of the open chat).
   await ctx.emitChatChanged(args.chatId, { detail: true });
@@ -210,7 +210,7 @@ function createSetChatAnchorPersona(ctx: ChatContext, emit: EmitDurableChatEvent
     }
     const claim = await claimChat(admission);
     await commitFencedChatWrite(ctx, claim, ctx.db.update(chats).set({ anchorPersonaId: personaId, updatedAt: ctx.now() }).where(eq(chats.id, chatId)));
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
   };
 }
 
@@ -485,7 +485,7 @@ function createSetVariables(ctx: ChatContext, emit: EmitDurableChatEventOp, clai
     const { admission } = await requireParticipant(ctx, principal, chatId);
     const claim = await claimChat(admission);
     await commitFencedChatWrite(ctx, claim, ctx.db.update(chats).set({ variableValues: values, updatedAt: ctx.now() }).where(eq(chats.id, chatId)));
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
   };
 }
 
@@ -508,7 +508,7 @@ function createSetUserMacroValues(ctx: ChatContext, emit: EmitDurableChatEventOp
     await assertDeclaredPicks(ctx, chatId, parsed);
     const claim = await claimChat(admission);
     await commitFencedChatWrite(ctx, claim, ctx.db.update(chats).set({ userMacroValues: parsed, updatedAt: ctx.now() }).where(eq(chats.id, chatId)));
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
   };
 }
 
@@ -648,7 +648,7 @@ function createSetChatInjection(ctx: ChatContext, emit: EmitDurableChatEventOp, 
         createdAt: at,
       });
     }
-    await emit({ type: "chatUpdated", chatId });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     if (injectionId === undefined) {
       throw new ChatNotFoundError(chatId);
     }
@@ -674,7 +674,7 @@ function createSaveCorrection(ctx: ChatContext, emit: EmitDurableChatEventOp, cl
     const key = { chatId, ...NEW_CHAT_INJECTION_PLACEMENT, content };
     const inserted = await insertChatInjectionIfAbsent(ctx.db, { ...key, id: ctx.newInjectionId(), createdAt: ctx.now() });
     if (inserted !== undefined) {
-      await emit({ type: "chatUpdated", chatId });
+      await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
       return toInjectionView(inserted);
     }
     const kept = await findKeptInjection(ctx.db, key);
@@ -714,7 +714,7 @@ function createDeleteChatInjection(ctx: ChatContext, emit: EmitDurableChatEventO
       .where(and(eq(chatInjections.id, injectionId), eq(chatInjections.chatId, chatId)))
       .returning({ id: chatInjections.id });
     if (dropped.length > 0) {
-      await emit({ type: "chatUpdated", chatId });
+      await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     }
   };
 }

@@ -112,7 +112,7 @@ test("a machine upsert, whether it inserts an entry or rewrites one, moves the b
   const principal = await root.principalFor(root.ownerId);
   const book = await root.services.worldInfo.createBook({ principal, input: createBookSchema.parse({ name: "Ledger" }) });
   const upsert = (content: string): Promise<void> =>
-    root.services.worldInfo.upsertEntries({ principal, bookId: book.id, entries: [{ title: "auto/ledger", keys: ["ledger"], content }] });
+    root.services.worldInfo.upsertEntries({ principal, bookId: book.id, automationDepth: 0, entries: [{ title: "auto/ledger", keys: ["ledger"], content }] });
   const created = await bookStamp(root, book.id);
 
   root.clock.advance(MS_PER_HOUR);

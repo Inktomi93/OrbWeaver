@@ -254,7 +254,13 @@ export interface AutomationOps {
      *  author's Principal at compose (the author's dispatch-time host authority was re-verified at the gate).
      *  Writes the per-chat carried background — INERT for every viewer outside a true-solo room (BG-C), which
      *  is exactly what makes this automation write scope-safe. */
-    readonly setChatBackground: (args: { readonly authorUserId: UserId; readonly chatId: ChatId; readonly background: ThemeBackground }) => Promise<void>;
+    readonly setChatBackground: (args: {
+      readonly authorUserId: UserId;
+      readonly chatId: ChatId;
+      readonly background: ThemeBackground;
+      /** The firing rule's child depth, stamped on the `chatUpdated` the write emits. */
+      readonly automationDepth: number;
+    }) => Promise<void>;
     /** The `trigger_turn` arm's autonomous chat turn, wired to chat's `requestTurn` at
      *  compose (`initiator:"automation"`, the rule author as `triggeredBy`, the room host as funder).
      *  Loop-safety belts: the cascade-depth guard inside `requestTurn` + the per-chat turn lock + the dispatch
