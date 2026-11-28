@@ -49,7 +49,7 @@ import {
   refineryViewRunName,
 } from "../lib/refinery-names.ts";
 import { SETUP_ORIGINAL_CARD_ROW, SETUP_SCHEMA_ROWS, SETUP_VIEW_ACTION, schemaDoorActionOf, setupDoorName } from "../lib/setup-door-names.ts";
-import { ANALYZE_MODE_ITEMS, REWRITE_MODE_ITEMS, SETUP_ANALYZE_CUSTOM_TEXT, SETUP_MODE_ROWS } from "../lib/stage-mode-names.ts";
+import { ANALYZE_MODE_ITEMS, REWRITE_MODE_ITEMS, SETUP_CUSTOM_SCHEMA_TEXT, SETUP_MODE_ROWS } from "../lib/stage-mode-names.ts";
 import { verdictToneOf, verdictWordOf } from "../lib/verdict.ts";
 import { RefineryChip } from "./refinery-chip.tsx";
 
@@ -356,7 +356,7 @@ export function SetupTab({
       <SetupRow k={SETUP_MODE_ROWS.score} v={scoreModeLine} />
       <ModePickerRow items={REWRITE_MODE_ITEMS} k={SETUP_MODE_ROWS.rewrite} onPick={onPickRewriteMode} value={rewriteMode} />
       {analyzeMode === null ? (
-        <SetupRow k={SETUP_MODE_ROWS.analyze} v={SETUP_ANALYZE_CUSTOM_TEXT} />
+        <SetupRow k={SETUP_MODE_ROWS.analyze} v={SETUP_CUSTOM_SCHEMA_TEXT} />
       ) : (
         <ModePickerRow items={ANALYZE_MODE_ITEMS} k={SETUP_MODE_ROWS.analyze} onPick={onPickAnalyzeMode} value={analyzeMode} />
       )}

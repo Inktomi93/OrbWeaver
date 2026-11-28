@@ -25,6 +25,7 @@ import { useRefinerySchemas } from "../hooks/use-refinery-schemas.ts";
 import { useRefineryRuns, useRefinerySession } from "../hooks/use-refinery-sessions.ts";
 import { scopeChipLabelOf } from "../lib/render-plan.ts";
 import { BUILT_IN_SCHEMA_LINE, savedSchemaLine } from "../lib/schema-line.ts";
+import { SCORE_MODE_LABELS, SETUP_CUSTOM_SCHEMA_TEXT } from "../lib/stage-mode-names.ts";
 import { RunsTab, SetupTab, VersionsTab } from "./context-tabs.tsx";
 import { OriginalCardDialog } from "./original-card-dialog.tsx";
 import type { SchemaEditorDialogProps } from "./schema-editor-dialog.tsx";
@@ -88,7 +89,7 @@ function stageCustomPatch(stage: RefinerySchemaStage, schemaId: RefinerySchemaId
 }
 
 function scoreModeLineOf(view: SessionView): string {
-  return view.stageConfig.score.kind === "fixed" ? view.stageConfig.score.mode : "custom schema";
+  return view.stageConfig.score.kind === "fixed" ? SCORE_MODE_LABELS[view.stageConfig.score.mode] : SETUP_CUSTOM_SCHEMA_TEXT;
 }
 
 // PROMPT FIT LEFT THIS PANE (#158 item 2, 2026-08-17 — the one-home ruling). `fitLineOf`/`fitWarnOf` used
