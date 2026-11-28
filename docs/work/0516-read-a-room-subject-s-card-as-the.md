@@ -1,10 +1,9 @@
 ---
 kind: bug
-status: blocked
-updated: 2026-11-14
+status: open
+updated: 2026-11-28
 priority: P3
 area: imagery
-blocked: owner
 plan: unwired-code
 ---
 
@@ -20,7 +19,7 @@ Room imagery is host-funded and host-owned (0509 ruling); a member's request sho
 
 ## Done when
 
-Both gates read the subject card and avatar as runAs with the owner check intact; a room test where a member generates a portrait of the host's character succeeds and a stranger still gets not-found.
+Owner ruling: generatePicture's reuseGate and avatarReferenceGate read a room subject's card as the host (runAs), as captioning does, scoped to characters seated in that room; a member still gets not-found for any other host card; a two-user int test covers both.
 
 ## Evidence
 

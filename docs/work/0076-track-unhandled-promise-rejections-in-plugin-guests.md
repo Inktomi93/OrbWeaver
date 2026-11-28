@@ -1,11 +1,10 @@
 ---
 kind: work
-status: blocked
-updated: 2026-10-12
+status: open
+updated: 2026-11-28
 priority: P3
-plan: unwired-code
 area: infra
-blocked: owner
+plan: unwired-code
 ---
 
 # Track unhandled promise rejections in plugin guests
@@ -20,7 +19,7 @@ The plugin-host float visibility work deferred this because quickjs-emscripten-c
 
 ## Done when
 
-A guest that rejects a promise without a handler produces one log-ring entry naming the plugin, and a test in `tests/server/infra/plugin-host/` pins it.
+Owner ruling: patch the pinned QuickJS binding locally to expose JS_SetHostPromiseRejectionTracker (a pnpm patch the repo maintains, no upstream post); an unhandled rejection in a guest lands in the plugin's log ring, with an int test through a real plugin child.
 
 ## Evidence
 
