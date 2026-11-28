@@ -17,7 +17,12 @@ import {
   seedCorpusConnections,
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
-import { AVATAR_BACKFILL_MISMATCH_LABEL, workloadResultSummary } from "#client/features/workloads/lib/workloads-result-copy.ts";
+import {
+  AVATAR_BACKFILL_MISMATCH_LABEL,
+  TOKEN_BACKFILL_ALREADY_ESTIMATED_LABEL,
+  TOKEN_BACKFILL_ALREADY_MEASURED_LABEL,
+  workloadResultSummary,
+} from "#client/features/workloads/lib/workloads-result-copy.ts";
 
 const DISTILLATION_REPLY = "character_distillation";
 
@@ -68,4 +73,25 @@ test("an avatar backfill that left staged cards unlinked names how many, and a c
   const clean: WorkloadResultByKind["assets-backfill"] = { scanned: 3, changed: 3, dryRun: false };
   expect(workloadResultSummary("assets-backfill", left)).toContain(`1 ${AVATAR_BACKFILL_MISMATCH_LABEL}`);
   expect(workloadResultSummary("assets-backfill", clean)).not.toContain(AVATAR_BACKFILL_MISMATCH_LABEL);
+});
+
+test("a token backfill that found variants already settled names how many of each kind, and a first pass names none", () => {
+  const settled: WorkloadResultByKind["import-token-usage-backfill"] = {
+    scanned: 9,
+    exactRecovered: 1,
+    legacyPromoted: 0,
+    estimated: 2,
+    alreadyMeasured: 4,
+    alreadyEstimated: 2,
+    compareAndSetSkipped: 0,
+    dryRun: false,
+  };
+  const first: WorkloadResultByKind["import-token-usage-backfill"] = { ...settled, alreadyMeasured: 0, alreadyEstimated: 0 };
+  const summary = workloadResultSummary("import-token-usage-backfill", settled);
+  expect(summary).toContain(`4 ${TOKEN_BACKFILL_ALREADY_MEASURED_LABEL}`);
+  expect(summary).toContain(`2 ${TOKEN_BACKFILL_ALREADY_ESTIMATED_LABEL}`);
+  // The positive control: the same row without the settled counts still renders its other facts, so a missing label is not a missing summary.
+  expect(workloadResultSummary("import-token-usage-backfill", first)).toContain("9 variants");
+  expect(workloadResultSummary("import-token-usage-backfill", first)).not.toContain(TOKEN_BACKFILL_ALREADY_MEASURED_LABEL);
+  expect(workloadResultSummary("import-token-usage-backfill", first)).not.toContain(TOKEN_BACKFILL_ALREADY_ESTIMATED_LABEL);
 });

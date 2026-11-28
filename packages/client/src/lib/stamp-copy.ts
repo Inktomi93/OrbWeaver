@@ -22,7 +22,8 @@ export const SAVED_STAMP_LEAD = "saved";
 /** What a stamp reads when its instant is under a minute old, or ahead of the clock. */
 export const FRESH_STAMP_WORD = "just now";
 
-type StampClock = Pick<TimeLib, "now" | "formatRelative">;
+/** What a stamp reads the time through: the display seam's clock and relative formatter. */
+export type StampClock = Pick<TimeLib, "now" | "formatRelative">;
 
 /** The one time form every stamp shares. */
 export function stampWhen(time: StampClock, epochMs: number): string {

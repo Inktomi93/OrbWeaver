@@ -14,6 +14,7 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
+import type { EmbeddingCallRow } from "@orb/contracts/stats";
 import type { CharacterId, PersonaId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { NO_VALUE } from "@orb/kit/strings";
@@ -354,14 +355,11 @@ const EMBEDDING_CALL_OUTCOME_LABELS = {
 /** The note on a call whose connection has since been deleted. */
 const EMBEDDING_CALL_CONNECTION_GONE = "connection removed";
 
-/** One call's detail line: its task, how many inputs it carried and the connection it ran under. */
-export function embeddingCallSubtitle(call: {
-  readonly task: EmbeddingCallTask;
-  readonly inputCount: number;
-  readonly connectionLabel: string | null;
-}): string {
-  const inputs = `${call.inputCount} ${call.inputCount === 1 ? "input" : "inputs"}`;
-  return `${EMBEDDING_CALL_TASK_LABELS[call.task]} · ${inputs} · ${call.connectionLabel ?? EMBEDDING_CALL_CONNECTION_GONE}`;
+/** One call's detail line: its task, how many inputs it carried and what kind, the connection it ran under and the provider behind it. */
+export function embeddingCallSubtitle(call: Pick<EmbeddingCallRow, "task" | "inputCount" | "inputModalities" | "connectionLabel" | "provider">): string {
+  const count = `${call.inputCount} ${call.inputCount === 1 ? "input" : "inputs"}`;
+  const inputs = call.inputModalities.length === 0 ? count : `${count} (${call.inputModalities.join(", ")})`;
+  return `${EMBEDDING_CALL_TASK_LABELS[call.task]} · ${inputs} · ${call.connectionLabel ?? EMBEDDING_CALL_CONNECTION_GONE} · ${call.provider}`;
 }
 
 /** One call's outcome, or the plain statement that none was kept. */

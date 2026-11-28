@@ -30,6 +30,22 @@ const STATE_BADGE: Record<
   failed: { label: "Plain http only", tone: "destructive" },
 };
 
+// The offer's three uses: a first order, a retry of the order that failed, and a change to the address an active certificate covers.
+type OfferKind = "new" | "retry" | "change";
+
+const OFFER_SUBMIT_LABEL: Record<OfferKind, string> = {
+  new: "Get a certificate",
+  retry: RETRY_NAME,
+  change: "Change address",
+};
+
+function offerKind(initial: IpCertificateSetting | null, changing: boolean): OfferKind {
+  if (initial === null) {
+    return "new";
+  }
+  return changing ? "change" : "retry";
+}
+
 function httpAddress(address: string): string {
   return address.includes(":") ? `http://[${address}]` : `http://${address}`;
 }
@@ -106,6 +122,7 @@ function Active({ certificate }: { readonly certificate: Extract<IpCertificateSt
           <ShareProse>{`It tries again by itself. If every try fails, https stops at ${timeLib.formatDateTime(certificate.notAfter)} and only plain http answers.`}</ShareProse>
         </Stack>
       )}
+      <Offer initial={certificate.setting} changing={true} />
       <TurnOff />
     </Stack>
   );
@@ -126,7 +143,7 @@ function TurnOff(): ReactElement {
 
 // The offer: the address and the two ports, the router's forwarding in one sentence, and the one button. A failed
 // order reopens it seeded with the setting it tried, so Try again sends the same choice or a corrected one.
-function Offer({ initial }: { readonly initial: IpCertificateSetting | null }): ReactElement {
+function Offer({ initial, changing = false }: { readonly initial: IpCertificateSetting | null; readonly changing?: boolean }): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const enable = useEnableIpCertificate({ trpc, invalidation });
@@ -139,9 +156,9 @@ function Offer({ initial }: { readonly initial: IpCertificateSetting | null }): 
   };
   const { form } = useIpCertificateForm({ mountKey: `ip-certificate:${initial?.address ?? "new"}`, serverValues: initial ?? undefined, save });
   const refusal = ipCertificateRefusal(enable.error);
-  const submitLabel = initial === null ? "Get a certificate" : RETRY_NAME;
+  const kind = offerKind(initial, changing);
   return (
-    <Stack gap="field" data-ip-certificate-offer={initial === null ? "new" : "retry"}>
+    <Stack gap="field" data-ip-certificate-offer={kind}>
       {initial === null ? (
         <ShareProse>
           If your router forwards ports to this machine, this server can get a free Let's Encrypt certificate for your public IP address and renew it every few
@@ -174,7 +191,7 @@ function Offer({ initial }: { readonly initial: IpCertificateSetting | null }): 
       <Row gap="field" align="center">
         <Button
           type="button"
-          variant={initial === null ? "outline" : "solid"}
+          variant={kind === "retry" ? "solid" : "outline"}
           size="sm"
           loading={enable.isPending}
           onClick={(): void => {
@@ -182,7 +199,7 @@ function Offer({ initial }: { readonly initial: IpCertificateSetting | null }): 
             form.handleSubmit().catch(rethrowUnlessTrpcFailure);
           }}
         >
-          {submitLabel}
+          {OFFER_SUBMIT_LABEL[kind]}
         </Button>
       </Row>
     </Stack>
