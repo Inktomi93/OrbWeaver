@@ -28,6 +28,24 @@ test("a type predicate's literal keys the members it narrows by, in a declaratio
   expect(bucketsIn(scan)).toEqual(["member-untouched Decl.spare", "member-untouched recorded.day"]);
 });
 
+// The narrowed value is the parameter's own, so a read through the predicate's restated literal reads the parameter's
+// member, as `dailyTokenBuckets` in packages/client/src/features/stats/lib/analytics-view-model.ts reads `day`. `spare`
+// is written by the caller and read by nobody.
+test("a read through a type predicate's literal reads the narrowed parameter's member", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [FILE]: [
+      "type Point = { readonly day: string; readonly out: number | null; readonly spare: string };",
+      "export function dayLabels(points: readonly Point[]): string[] {",
+      "  return points",
+      "    .filter((point): point is { readonly day: string; readonly out: number; readonly spare: string } => point.out !== null)",
+      "    .map((point) => point.day);",
+      "}",
+      'export const labels = dayLabels([{ day: "d", out: 1, spare: "s" }]);',
+    ].join("\n"),
+  });
+  expect(bucketsIn(scan)).toEqual(["member-write-only Point.spare"]);
+});
+
 test("a generic type spelled with a type argument keys each member its parameter's constraint names", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     [FILE]: [

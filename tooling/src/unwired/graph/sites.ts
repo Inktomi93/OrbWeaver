@@ -43,6 +43,7 @@ import type {
   TypeAssertion,
   TypeLiteralNode,
   TypeNode,
+  TypePredicateNode,
   TypeReferenceNode,
   UnionTypeNode,
   VariableDeclaration,
@@ -735,6 +736,8 @@ export class FileSites {
   readonly keyReturns: { readonly value: Expression; readonly type: TypeNode }[] = [];
   /** Declarations whose declared type fills another's: an overload's parameter fills its implementation's. */
   readonly typePairs: { readonly value: Node; readonly slot: Node }[] = [];
+  /** A type predicate's guarded parameter and the type it narrows to: the narrowed value is the parameter's own. */
+  readonly narrowings: { readonly value: Node; readonly slot: Node }[] = [];
   /** The input of each `procedure.infiniteQueryOptions(input, …)` call, with the verb's position: TanStack Query fills
    *  the input's cursor from `getNextPageParam` on every page, so the call writes that member though no caller names it. */
   readonly pagedQueries: { readonly input: Expression; readonly at: number }[] = [];
@@ -759,6 +762,8 @@ export class FileSites {
   readonly classes: ClassFacts[] = [];
   /** Interfaces with an `extends` clause: a member that redeclares an extended type's member is one field with it. */
   readonly extendingInterfaces: InterfaceDeclaration[] = [];
+  /** A type literal intersected with other types: a member that redeclares one of theirs is one field with it. */
+  readonly intersectedLiterals: { readonly literal: TypeLiteralNode; readonly others: readonly TypeNode[] }[] = [];
   readonly newExpressions: NewExpression[] = [];
   readonly literals: LiteralMembers[] = [];
   readonly tagged: UnitDeclaration[] = [];
@@ -1218,14 +1223,21 @@ class Walker {
     }
     if (isIntersectionTypeNode(node)) {
       const literals = node.types.filter((type) => isTypeLiteralNode(unparenType(type)));
-      for (const target of node.types.filter((type) => !isTypeLiteralNode(unparenType(type)))) {
+      const others = node.types.filter((type) => !isTypeLiteralNode(unparenType(type)));
+      for (const target of others) {
         pairs.push(...literals.map((pattern) => ({ target, pattern: unparenType(pattern) })));
+      }
+      for (const literal of literals.map(unparenType)) {
+        if (isTypeLiteralNode(literal) && others.length > 0) {
+          this.#sites.intersectedLiterals.push({ literal, others });
+        }
       }
     }
     // a type predicate's literal is matched against the parameter it narrows (`decl is { none: string }`): its members
     // key, while the parameter's own members stay as they are, since a wider parameter still admits the predicate
     if (isTypePredicateNode(node) && node.type !== undefined) {
       this.#keyMembers(patternMembers(unparenType(node.type)));
+      this.#narrowedPair(node, node.type);
     }
     for (const { target, pattern } of pairs) {
       // a wrapped pattern (`[T] extends [{ b: string }]`) still matches by the keys its literals spell
@@ -1240,6 +1252,21 @@ class Walker {
       this.#sites.pickKeys.push({ target, keys });
       // a nested literal matches by its own keys: `{ _: { name: infer N } }` keys `name` as well as `_`
       this.#keyMembers([...pattern.members.filter((element) => !isPropertySignatureDeclaration(element)), ...patternMembers(pattern)]);
+    }
+  }
+
+  // The value a type predicate narrows is the guarded parameter's own, so a read through the narrowed type, as
+  // `filter((p): p is Recorded => …)` hands on, reads the parameter's member. The parameter name binds in its own
+  // signature, so its text names it.
+  #narrowedPair(predicate: TypePredicateNode, narrowed: TypeNode): void {
+    const signature = predicate.parent;
+    const guarded = predicate.parameterName;
+    const parameter =
+      isFunctionLikeDeclaration(signature) && isIdentifier(guarded)
+        ? signature.parameters.find((candidate) => isIdentifier(candidate.name) && candidate.name.text === guarded.text)
+        : undefined;
+    if (parameter !== undefined) {
+      this.#sites.narrowings.push({ value: parameter, slot: narrowed });
     }
   }
 
@@ -2034,8 +2061,17 @@ function bindsBranches(annotation: Node | undefined, value: Expression): boolean
   return branches.length > 1 && !branches.some((branch) => isLiteralValue(branch));
 }
 
+// The value of `o.member = value`, whose contextual type is the member's declared type; a literal writes its own keys.
+const memberAssigned = (node: Node): Expression | undefined =>
+  isBinaryExpression(node) &&
+  node.operatorToken.kind === SyntaxKind.EqualsToken &&
+  (isPropertyAccessExpression(node.left) || isElementAccessExpression(node.left)) &&
+  !isLiteralValue(node.right)
+    ? node.right
+    : undefined;
+
 // A value written into a slot its position types: a declaration's annotation, a concise arrow body or a return (its
-// function's return), a literal property's value, or an array literal's element (`const all: Opts[] = [preset]`). An
+// function's return), a member assignment, a literal property's value, or an array literal's element (`const all: Opts[] = [preset]`). An
 // unannotated binding of a conditional or of `??` or `||` is typed by one branch where the branches are two declared
 // shapes of one structure, which the checker reduces to one: each branch fills the binding, so a read of the other
 // shape reaches it.
@@ -2051,6 +2087,10 @@ function valueFlowSite(node: Node): FlowSite | undefined {
   }
   if (isReturnStatement(node) && node.expression !== undefined && !isLiteralValue(node.expression)) {
     return { value: node.expression, slot: "contextual" };
+  }
+  const assigned = memberAssigned(node);
+  if (assigned !== undefined) {
+    return { value: assigned, slot: "contextual" };
   }
   // a source file is the one node with no parent
   const element = !isSourceFile(node) && isArrayLiteralExpression(node.parent) ? node.parent.elements.find((item) => sameNode(item, node)) : undefined;

@@ -87,6 +87,7 @@ const CODE_FILE = /\.(?:m|c)?[jt]sx?$/u;
 // The hooks that hand back a `[value, setter]` tuple, confirmed against React's own declarations.
 const STATE_HOOKS: ReadonlySet<string> = new Set(["useState", "useReducer", "useOptimistic", "useActionState"]);
 const TYPE_DECLARATIONS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.InterfaceDeclaration, SyntaxKind.TypeAliasDeclaration]);
+const BANS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.UndefinedKeyword, SyntaxKind.NeverKeyword]);
 const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(GLOBAL_OBJECTS);
 
 // The name read off the platform's global object: `__orb` in `window.__orb`.
@@ -834,17 +835,27 @@ class Builder {
     return out;
   }
 
-  // `interface Leaf extends Base { readonly title: string }`: a member that redeclares a member of an extended type
-  // holds the same field, so the analysis carries a read of either to the other (analyse.ts roleLinks).
+  // `interface Leaf extends Base { readonly title: string }`, or `Base & { readonly title: Title }`: a member that
+  // redeclares a member of an extended or intersected type holds the same field, so the analysis carries a read of
+  // either to the other (analyse.ts roleLinks).
   #overrides(sites: FileSites): void {
     const state = this.#state;
-    const asks = sites.extendingInterfaces.flatMap((node) => {
-      const own = node.members.flatMap((member) => {
+    const own = (members: readonly Node[]): readonly { readonly name: string; readonly key: DeclKey }[] =>
+      members.flatMap((member) => {
         const name = isPropertySignatureDeclaration(member) ? keyText(member.name) : undefined;
         return name === undefined ? [] : [{ name, key: state.resolver.keyOf(member) }];
       });
-      return (node.heritageClauses ?? []).flatMap((clause) => clause.types.flatMap((base) => own.map((member) => ({ ...member, base }))));
-    });
+    const asks = [
+      ...sites.extendingInterfaces.flatMap((node) => {
+        const members = own(node.members);
+        return (node.heritageClauses ?? []).flatMap((clause) => clause.types.flatMap((base) => members.map((member) => ({ ...member, base }))));
+      }),
+      ...sites.intersectedLiterals.flatMap(({ literal, others }) => {
+        // a ban, `when?: undefined`, holds no field of the type it intersects: it refuses the key
+        const members = own(literal.members.filter((member) => !(isPropertySignatureDeclaration(member) && BANS.has(member.type.kind))));
+        return others.flatMap((base) => members.map((member) => ({ ...member, base })));
+      }),
+    ];
     const bases = state.world.typesAt(asks.map(({ base }) => base));
     const props = state.batch(
       asks.map(({ name }, at) => {

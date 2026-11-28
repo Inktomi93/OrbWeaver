@@ -408,6 +408,33 @@ test("a redeclared interface member and the member it redeclares share their rea
   }).toEqual({ writeOnly: ["BaseCfg.spare", "Other.title"], untouched: [] });
 });
 
+// A literal intersected with a type that declares the same member, as `rpgTool`'s `ToolHandlerDefinition<A> & { name: Name
+// }` in packages/server/src/domain/rpg/tools/index.ts, restates one field: the registry's read through `Def` reads it.
+// `extra`, declared only by the literal, is written and read by nobody.
+test("an intersected literal's member and the member it restates share their reads", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Def<A = unknown> { readonly name: string; readonly run: (args: A) => void }",
+      "const tool = <A, const N extends string>(def: Def<A> & { readonly name: N; readonly extra: number }): Def & { readonly name: N } =>",
+      "  def as Def & { readonly name: N };",
+      "const byName = {",
+      '  a: tool({ name: "a", extra: 1, run: (args: number) => void args }),',
+      "};",
+      'const NAMES = ["a"] as const;',
+      "export const defs = (): readonly Def[] => NAMES.map((name) => byName[name]);",
+      "export const names = defs().map((def) => {",
+      "  def.run(1);",
+      "  return def.name;",
+      "});",
+    ]),
+  );
+  expect({
+    writeOnly: bare(labelsIn(scan, "member-write-only", FILE)),
+    untouched: bare(labelsIn(scan, "member-untouched", FILE)),
+  }).toEqual({ writeOnly: ["tool.extra"], untouched: [] });
+});
+
 // `defs satisfies Record<Task, TaskFields>` holds each row to TaskFields, so a read of a row's member reads TaskFields'
 // member. `unread` is written in every row and read by nobody, so it stays.
 test("an indexed read of a table bound under satisfies reads the checked row type's member", { timeout: 120_000 }, async ({ plantedTree }) => {
