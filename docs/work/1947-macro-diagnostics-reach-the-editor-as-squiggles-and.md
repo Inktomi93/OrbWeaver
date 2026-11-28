@@ -1,10 +1,9 @@
 ---
 kind: work
-status: doing
-updated: 2026-11-27
+status: open
+updated: 2026-11-28
 priority: P3
 area: kit
-lane: wt/agent-a6726678d1a085caf
 plan: unwired-code
 ---
 
