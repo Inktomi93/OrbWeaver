@@ -1,10 +1,11 @@
 // doc's shapes: the governed-tree snapshot the pure rules judge, the work item,
 // and the closed command union the cli dispatches on. A new verb is a new arm here plus its handler.
-import type { CHALLENGE_RANKS, ITEM_KINDS, ITEM_STATES } from "./vocab.ts";
+import type { CHALLENGE_RANKS, ITEM_KINDS, ITEM_STATES, OVERVIEW_GROUPS } from "./vocab.ts";
 
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export type ItemState = (typeof ITEM_STATES)[number];
 export type ChallengeRank = (typeof CHALLENGE_RANKS)[number];
+export type OverviewGroup = (typeof OVERVIEW_GROUPS)[number];
 
 /** One document's frontmatter block, as `lib/frontmatter.ts#parseFrontmatter` reads it. */
 export interface Frontmatter {
@@ -127,6 +128,13 @@ export interface NewPlanInput extends NewDocInput<PlanSectionFlag> {
   readonly rank: number;
 }
 
+/** A plan design's section rewrite: the texts to replace, and a new rank or null to keep the rank. */
+export interface PlanEditInput {
+  readonly slug: string;
+  readonly sections: SectionContent<PlanSectionFlag>;
+  readonly rank: number | null;
+}
+
 /** One document write judged by the pre-write check: `from` is where the doc lives now, `doc` where and
  *  what it will be (a different path is a rename). */
 export interface DocEdit {
@@ -196,6 +204,8 @@ export interface PlanState {
   readonly slug: string;
   readonly status: string;
   readonly blocked: string | null;
+  /** The plan's place in the work order; null when the design carries no positive whole number. */
+  readonly rank: number | null;
 }
 
 /** The git facts `pnpm doc drift` judges, resolved once by `ops/tree.ts` so the rule is pure. */
@@ -220,12 +230,17 @@ export interface DriftFacts {
 /** The states `overview --status` can name; `done` is a count-only column. */
 export type OverviewState = Exclude<ItemState, "done">;
 
-/** An empty list and a null field leave the board unfiltered on that field. */
+/** An empty list and a null field leave the board unfiltered on that field. `text` keeps the items whose file
+ *  holds every one of its words, in any letter case. */
 export interface OverviewFilter {
   readonly states: readonly OverviewState[];
   readonly area: string | null;
   readonly plan: string | null;
   readonly challenges: readonly ChallengeRank[];
+  readonly lane: string | null;
+  readonly priority: string | null;
+  readonly kind: ItemKind | null;
+  readonly text: string | null;
 }
 
 export type DocCommand =
@@ -252,6 +267,7 @@ export type DocCommand =
   | { readonly kind: "remove"; readonly targets: readonly string[] }
   | { readonly kind: "set"; readonly ids: readonly number[]; readonly patch: ItemPatch; readonly commit: boolean }
   | { readonly kind: "edit"; readonly id: number; readonly sections: SectionContent<ItemEditFlag>; readonly commit: boolean }
+  | ({ readonly kind: "edit-plan" } & PlanEditInput)
   | { readonly kind: "show"; readonly ids: readonly number[] }
   | { readonly kind: "land"; readonly ids: readonly number[]; readonly evidence: string }
   | { readonly kind: "land-stage"; readonly ids: readonly number[] }
@@ -259,6 +275,7 @@ export type DocCommand =
   | { readonly kind: "index" }
   | { readonly kind: "review"; readonly patterns: readonly string[] }
   | { readonly kind: "due"; readonly patterns: readonly string[] }
-  | { readonly kind: "overview"; readonly filter: OverviewFilter; readonly byChallenge: boolean }
+  | { readonly kind: "overview"; readonly filter: OverviewFilter; readonly by: OverviewGroup | null }
+  | { readonly kind: "search"; readonly filter: OverviewFilter; readonly json: boolean }
   | { readonly kind: "drift" }
   | { readonly kind: "format"; readonly write: boolean; readonly files: readonly string[] };

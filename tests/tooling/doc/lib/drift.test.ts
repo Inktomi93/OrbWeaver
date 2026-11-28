@@ -40,7 +40,7 @@ function facts(overrides: Partial<DriftFacts>): DriftFacts {
 }
 
 function plan(overrides: Partial<PlanState>): PlanState {
-  return { path: "docs/plans/p/design.md", slug: "p", status: "active", blocked: null, ...overrides };
+  return { path: "docs/plans/p/design.md", slug: "p", status: "active", blocked: null, rank: 1, ...overrides };
 }
 
 test("a consistent tree prints nothing", () => {

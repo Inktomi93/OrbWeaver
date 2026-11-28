@@ -175,10 +175,14 @@ The `lane` skill carries the standing lane rules. Restate only the deltas.
 
 Run these from main. Every id list takes many ids; never loop one id per call. Every write formats its files.
 
+The `orb-board` tools (`board_item`, `board_set`, `board_bulk` and the rest) run these verbs for you, and `/board` opens a live pane. `.claude/marketplace/plugins/orb-board/README.md` maps each tool to its verb.
+
 | Job | Command |
 | - | - |
 | Read items | `pnpm doc show <id…>` |
-| See the board | `pnpm doc overview [--status open\|doing\|blocked[,…]] [--area <a>]` |
+| See the board | `pnpm doc overview [--status open\|doing\|blocked[,…]] [--area <a>] [--plan <slug>] [--lane <x>] [--by plan\|area\|priority\|challenge\|lane]` |
+| Find items | `pnpm doc search [<word>…] [the overview filters] [--json]` |
+| Change a plan design | `pnpm doc edit-plan <slug> [--goal <t>] [--shape <t>] [--rejected <t>] [--coupled <t>] [--test-plan <t>] [--rank <n>]` |
 | See what needs action | `pnpm doc drift` |
 | Mint one item | `pnpm doc item "<title>" --kind bug\|work\|decision\|tooling --what <t> --why <t> --done <t> [--priority P0..P3] [--area a] [--plan slug] [--lane x \| --blocked <reason>] [--commit]` |
 | Mint a batch | `pnpm doc item --from <file.json> [--commit]`; a JSON array with required keys `title`, `kind`, `what`, `why`, `done` and optional keys `priority`, `area`, `plan`, `lane`, `blocked` |

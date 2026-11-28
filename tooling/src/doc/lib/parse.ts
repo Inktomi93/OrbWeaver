@@ -2,9 +2,9 @@
 // a UsageError so the cli maps it to exit 3 (misuse). Every list-taking verb reads a leading run of ids
 // or paths, so `set 12 14 17 done` is one call.
 import { UsageError } from "../../floor/cli/run-tool.ts";
-import type { ChallengeRank, DocCommand, ItemContent, ItemPatch, OverviewState, SectionContent } from "../contract/types.ts";
+import type { ChallengeRank, DocCommand, ItemContent, ItemPatch, OverviewFilter, OverviewGroup, OverviewState, SectionContent } from "../contract/types.ts";
 import { ADR_SECTION_FLAGS, ITEM_EDIT_FLAGS, ITEM_SECTION_FLAGS, PLAN_SECTION_FLAGS } from "../contract/types.ts";
-import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, ITEM_STATES } from "../contract/vocab.ts";
+import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, ITEM_STATES, OVERVIEW_GROUPS } from "../contract/vocab.ts";
 import { parseRank } from "./indexes.ts";
 import { CHALLENGE_SCALE, isChallengeRank, isItemKind, isItemState } from "./items.ts";
 import { isSlug } from "./names.ts";
@@ -43,8 +43,14 @@ const VERB_USAGE = {
   review: ["  review <path|glob…>                 mark docs reviewed today"],
   due: ["  due [glob…]                         list docs whose cited code changed since their review"],
   overview: [
-    "  overview [--status open|doing|blocked[,…]]… [--challenge D..SSS[,…]]… [--area <a>] [--plan <slug>] [--by-challenge]",
-    "                                      --by-challenge groups open, doing and blocked items by challenge rank, unranked last",
+    "  overview [--status open|doing|blocked[,…]]… [--challenge D..SSS[,…]]… [--area <a>] [--plan <slug>] [--lane <x>] [--priority <P>]",
+    `       [--kind <k>] [--by ${OVERVIEW_GROUPS.join("|")}]`,
+    "                                      --by groups open, doing and blocked items by that field, the empty field last",
+  ],
+  search: ["  search [<word>…] [the overview filters] [--json]   items whose file holds every word, by id; --json prints the parsed items"],
+  "edit-plan": [
+    "  edit-plan <slug> [--goal <text>] [--shape <text>] [--rejected <text>] [--coupled <text>] [--test-plan <text>] [--rank <n>]",
+    "                                      replace those sections of one plan design; tasks.md follows the items' --plan",
   ],
   drift: ["  drift"],
   format: ["  format <--check|--write> [file…]    write/list compact markdown across the living docs trees"],
@@ -391,8 +397,10 @@ function parseListVerb(name: "review" | "due", args: readonly string[]): DocComm
 
 // `done` is a count-only column, so filtering to it would print a bare header.
 const OVERVIEW_STATES = ITEM_STATES.filter((state): state is OverviewState => state !== "done");
-const OVERVIEW_FLAGS = ["--status", CHALLENGE_FLAG, "--area", "--plan"];
-const BY_CHALLENGE_FLAG = "--by-challenge";
+const FILTER_FLAGS = ["--status", CHALLENGE_FLAG, "--area", "--plan", "--lane", "--priority", "--kind"];
+const BY_FLAG = "--by";
+const OVERVIEW_FLAGS = [...FILTER_FLAGS, BY_FLAG];
+const JSON_FLAG = "--json";
 
 function isOverviewState(value: string): value is OverviewState {
   return OVERVIEW_STATES.some((state) => state === value);
@@ -408,29 +416,73 @@ function listValues(args: readonly string[], flag: string): readonly string[] {
   );
 }
 
+function isOverviewGroup(value: string): value is OverviewGroup {
+  return OVERVIEW_GROUPS.some((group) => group === value);
+}
+
+/** The filter `overview` and `search` share; `text` is the caller's words. */
+function parseFilter(verb: "overview" | "search", args: readonly string[], text: string | null): OverviewFilter {
+  const named = listValues(args, "--status");
+  const unknown = named.filter((state) => !isOverviewState(state));
+  if (unknown.length > 0) {
+    throw new UsageError(`${verb} --status takes ${OVERVIEW_STATES.join("|")}, not ${unknown.join(", ")}`);
+  }
+  const kind = flagValue(args, "--kind");
+  if (kind !== null && !isItemKind(kind)) {
+    throw new UsageError("--kind must be bug, work, decision or tooling");
+  }
+  const ranks = listValues(args, CHALLENGE_FLAG).map(challengeValue);
+  return {
+    states: OVERVIEW_STATES.filter((state) => named.includes(state)),
+    area: flagValue(args, "--area"),
+    plan: flagValue(args, "--plan"),
+    challenges: CHALLENGE_RANKS.filter((rank) => ranks.includes(rank)),
+    lane: flagValue(args, "--lane"),
+    priority: flagValue(args, "--priority"),
+    kind,
+    text,
+  };
+}
+
 function parseOverview(args: readonly string[]): DocCommand {
-  refuseUnknownFlags(args, [...OVERVIEW_FLAGS, BY_CHALLENGE_FLAG], "overview");
+  refuseUnknownFlags(args, OVERVIEW_FLAGS, "overview", (flag) => (flag === "--by-challenge" ? "group by a field: pnpm doc overview --by challenge" : null));
   const stray = positionals(args, OVERVIEW_FLAGS);
   if (stray.length > 0) {
     const hint = stray.every(isOverviewState) ? ` — a state filter is --status ${stray.join(",")}` : "";
     throw new UsageError(`overview takes only flags, not ${stray.join(" ")}${hint}\n${usageFor("overview")}`);
   }
-  const named = listValues(args, "--status");
-  const unknown = named.filter((state) => !isOverviewState(state));
-  if (unknown.length > 0) {
-    throw new UsageError(`overview --status takes ${OVERVIEW_STATES.join("|")}, not ${unknown.join(", ")}`);
+  const by = flagValue(args, BY_FLAG);
+  if (by !== null && !isOverviewGroup(by)) {
+    throw new UsageError(`overview ${BY_FLAG} takes ${OVERVIEW_GROUPS.join("|")}, not ${by}`);
   }
-  const ranks = listValues(args, CHALLENGE_FLAG).map(challengeValue);
-  return {
-    kind: "overview",
-    byChallenge: args.includes(BY_CHALLENGE_FLAG),
-    filter: {
-      states: OVERVIEW_STATES.filter((state) => named.includes(state)),
-      area: flagValue(args, "--area"),
-      plan: flagValue(args, "--plan"),
-      challenges: CHALLENGE_RANKS.filter((rank) => ranks.includes(rank)),
-    },
-  };
+  return { kind: "overview", by, filter: parseFilter("overview", args, null) };
+}
+
+function parseSearch(args: readonly string[]): DocCommand {
+  refuseUnknownFlags(args, [...FILTER_FLAGS, JSON_FLAG], "search");
+  const words = positionals(args, FILTER_FLAGS).join(" ").trim();
+  return { kind: "search", json: args.includes(JSON_FLAG), filter: parseFilter("search", args, words === "" ? null : words) };
+}
+
+/** `edit-plan <slug>` rewrites the sections and the rank it is given, so at least one is required. */
+function parseEditPlan(args: readonly string[]): DocCommand {
+  const sectionFlags = contentFlagNames(PLAN_FLAGS);
+  refuseUnknownFlags(args, [...sectionFlags, RANK_FLAG], "edit-plan");
+  const tokens = positionals(args, [...sectionFlags, RANK_FLAG]);
+  if (tokens.length !== 1) {
+    throw new UsageError(`edit-plan takes exactly one plan slug\n${usageFor("edit-plan")}`);
+  }
+  const slug = slugArg(tokens[0], "edit-plan");
+  const sections = parseContent(args, PLAN_FLAGS);
+  const rankText = flagValue(args, RANK_FLAG);
+  const rank = rankText === null ? null : parseRank(rankText);
+  if (rankText !== null && rank === null) {
+    throw new UsageError(`${RANK_FLAG} takes a positive whole number\n${usageFor("edit-plan")}`);
+  }
+  if (Object.keys(sections).length === 0 && rank === null) {
+    throw new UsageError(`edit-plan names at least one section or ${RANK_FLAG}: ${sectionFlags.join(" ")}\n${usageFor("edit-plan")}`);
+  }
+  return { kind: "edit-plan", slug, sections, rank };
 }
 
 function parseBare(name: "index" | "drift", args: readonly string[]): DocCommand {
@@ -466,6 +518,8 @@ const VERBS: Readonly<Record<UsageVerb, Parser>> = {
   due: (tail) => parseListVerb("due", tail),
   index: (tail) => parseBare("index", tail),
   overview: parseOverview,
+  search: parseSearch,
+  "edit-plan": parseEditPlan,
   drift: (tail) => parseBare("drift", tail),
   format: parseFormat,
 };

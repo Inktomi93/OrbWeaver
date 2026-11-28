@@ -8,7 +8,7 @@ import { ITEM_SECTION_FLAGS } from "../contract/types.ts";
 import { renderFrontmatter, sectionText } from "./frontmatter-write.ts";
 
 /** `flag` is the section's content flag, or null for a section no verb fills from text. It need not be a mint flag: Evidence's is `edit`-only. */
-interface Section<F extends string> {
+export interface Section<F extends string> {
   readonly name: string;
   readonly prompt: string;
   readonly flag: F | null;
@@ -45,12 +45,23 @@ function isAuthored(section: Section<ItemEditFlag>): section is AuthoredSection 
 /** What, Why and Done when: the sections an author writes at mint. Evidence keeps its prompt until landing. */
 const AUTHORED_ITEM_SECTIONS = ITEM_SECTIONS.filter(isAuthored);
 
-/** The authored flags `content` leaves absent, blank or equal to the section's own prompt. */
-export function unwrittenItemFlags(content: SectionContent<ItemSectionFlag>): readonly ItemSectionFlag[] {
-  return AUTHORED_ITEM_SECTIONS.flatMap(({ flag, prompt }) => {
+/** The flags of `sections` whose text in `content` is absent, blank or the section's own prompt. */
+function unwrittenOf<F extends string>(sections: readonly (Section<F> & { readonly flag: F })[], content: SectionContent<F>): readonly F[] {
+  return sections.flatMap(({ flag, prompt }) => {
     const text = content[flag]?.trim();
     return text === undefined || text === "" || text === prompt ? [flag] : [];
   });
+}
+
+/** The authored flags `content` leaves absent, blank or equal to the section's own prompt. */
+export function unwrittenItemFlags(content: SectionContent<ItemSectionFlag>): readonly ItemSectionFlag[] {
+  return unwrittenOf(AUTHORED_ITEM_SECTIONS, content);
+}
+
+/** The plan flags `content` names with a blank text or the section's own prompt; an absent flag is no edit. */
+export function blankPlanFlags(content: SectionContent<PlanSectionFlag>): readonly PlanSectionFlag[] {
+  const named = PLAN_SECTIONS.flatMap(({ name, prompt, flag }) => (flag !== null && content[flag] !== undefined ? [{ name, prompt, flag }] : []));
+  return unwrittenOf(named, content);
 }
 
 /** The authored flags whose section in an item body is, whole, its template prompt. A section quoting the

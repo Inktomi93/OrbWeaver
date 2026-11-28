@@ -7,12 +7,12 @@ import { expect, test } from "@orb/testkit/tooling";
 import type { DocCommand } from "../../../../tooling/src/doc/index.ts";
 import {
   CHALLENGE_RANKS,
-  challengeOverview,
   docLayerProblems,
   newItem,
   newItemsFrom,
   newPlan,
   overview,
+  overviewBy,
   parseDocCommand,
   setItems,
 } from "../../../../tooling/src/doc/index.ts";
@@ -116,14 +116,14 @@ test("the challenge overview groups open, doing and blocked items by rank with c
   newItem(written({ ...base, title: "D" }), root, TODAY);
   newItem(written({ ...base, title: "E", challenge: "B", priority: "P1", area: "ui", plan: "p" }), root, TODAY);
   newItem(written({ ...base, title: "F", challenge: "B", lane: "cb-f" }), root, TODAY);
-  const all = { states: [], area: null, plan: null, challenges: [] } as const;
+  const all = { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null } as const;
   // A header is `<rank> <gist> (<count>)`; the gist is copy, so a case reads only the rank and the count.
   const groups = (lines: readonly string[]): readonly (readonly [string | undefined, string | undefined])[] =>
     lines.filter((line) => !line.startsWith("  ")).map((line) => [line.split(" ")[0], /\((\d+)\)$/u.exec(line)?.[1]] as const);
   const ids = (lines: readonly string[]): readonly (string | undefined)[] =>
     lines.filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
 
-  const full = challengeOverview(root, all);
+  const full = overviewBy("challenge", root, all);
   expect(groups(full)).toEqual([
     ["D", "0"],
     ["C", "0"],
@@ -139,21 +139,21 @@ test("the challenge overview groups open, doing and blocked items by rank with c
   expect(full).toContain("  0003 [triage] C (blocked: on 1)");
   expect(full).toContain("  0005 [P1] E {p} (open: ui)");
 
-  const picked = challengeOverview(root, { ...all, challenges: ["S", "B"] });
+  const picked = overviewBy("challenge", root, { ...all, challenges: ["S", "B"] });
   expect(groups(picked)).toEqual([
     ["B", "4"],
     ["S", "1"],
   ]);
-  expect(groups(challengeOverview(root, { ...all, states: ["doing"] }))).toEqual(
+  expect(groups(overviewBy("challenge", root, { ...all, states: ["doing"] }))).toEqual(
     expect.arrayContaining([
       ["B", "1"],
       ["S", "1"],
       ["unranked", "0"],
     ]),
   );
-  expect(ids(challengeOverview(root, { ...all, states: ["doing"] }))).toEqual(["0006", "0002"]);
-  expect(ids(challengeOverview(root, { ...all, plan: "p" }))).toEqual(["0005"]);
-  expect(ids(challengeOverview(root, { ...all, area: "ui" }))).toEqual(["0005"]);
+  expect(ids(overviewBy("challenge", root, { ...all, states: ["doing"] }))).toEqual(["0006", "0002"]);
+  expect(ids(overviewBy("challenge", root, { ...all, plan: "p" }))).toEqual(["0005"]);
+  expect(ids(overviewBy("challenge", root, { ...all, area: "ui" }))).toEqual(["0005"]);
 
   // The state overview takes the same rank and plan filters.
   expect(ids(overview(root, { ...all, challenges: ["S"] }))).toEqual(["0002"]);
@@ -161,11 +161,15 @@ test("the challenge overview groups open, doing and blocked items by rank with c
   expect(ids(overview(root, all))).toHaveLength(6);
 });
 
-test("overview parses --by-challenge, --challenge lists and --plan into one filter", () => {
-  expect(parseDocCommand(["overview", "--by-challenge", "--challenge", "SS,B", "--challenge", "D", "--plan", "p", "--status", "open"])).toEqual({
+test("overview parses --by challenge, --challenge lists and --plan into one filter", () => {
+  expect(parseDocCommand(["overview", "--by", "challenge", "--challenge", "SS,B", "--challenge", "D", "--plan", "p", "--status", "open"])).toEqual({
     kind: "overview",
-    byChallenge: true,
-    filter: { states: ["open"], area: null, plan: "p", challenges: ["D", "B", "SS"] },
+    by: "challenge",
+    filter: { states: ["open"], area: null, plan: "p", challenges: ["D", "B", "SS"], lane: null, priority: null, kind: null, text: null },
   });
-  expect(parseDocCommand(["overview"])).toEqual({ kind: "overview", byChallenge: false, filter: { states: [], area: null, plan: null, challenges: [] } });
+  expect(parseDocCommand(["overview"])).toEqual({
+    kind: "overview",
+    by: null,
+    filter: { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
+  });
 });
