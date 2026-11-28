@@ -1,9 +1,10 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 area: imagery
+lane: wt/agent-a534161fd0f1c018e
 plan: unwired-code
 ---
 

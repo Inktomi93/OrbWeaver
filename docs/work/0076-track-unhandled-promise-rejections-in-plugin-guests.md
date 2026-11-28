@@ -1,9 +1,10 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 area: infra
+lane: wt/agent-a2e9109abb12a9da2
 plan: unwired-code
 ---
 
