@@ -703,7 +703,6 @@ export const OWNER_CSS_SLOTS = [
   "rule-connections",
   "rule-last-run",
   "sandbox-frame",
-  "sandbox-frame-skeleton",
   "save-bar-actions",
   "save-bar-kind",
   "save-bar-label",

@@ -26,7 +26,7 @@ export interface FileDropzoneResult {
   rejected: FileDropzoneRejection[];
 }
 
-interface FileDropzonePropsBase extends Omit<ComponentPropsWithRef<"input">, "type" | "onChange" | "value" | "defaultValue"> {
+interface FileDropzonePropsBase extends Omit<ComponentPropsWithRef<"input">, "type" | "onChange" | "value" | "defaultValue" | "className"> {
   readonly hiddenAt?: VariantProps<typeof fileDropzoneBoxVariants>["hiddenAt"];
   /**
    * The accepted-file vocabulary, in HTML `accept` grammar (suffix tokens, `family/*`, exact MIMEs). It is
@@ -59,7 +59,6 @@ interface FileDropzonePropsBase extends Omit<ComponentPropsWithRef<"input">, "ty
    * `maxSizeBytes` is set, auto-renders "Up to `{size}` per file" — an explicit `hint` overrides it.
    */
   hint?: string;
-  className?: string;
 }
 
 export type FileDropzoneProps = FileDropzonePropsBase &
@@ -293,7 +292,6 @@ export function FileDropzone({
   instructions,
   hint,
   hiddenAt,
-  className,
   // BOTH name attributes are destructured OUT of `rest` ON PURPOSE — `nameAttributes` composes them
   // explicitly instead of letting them ride the spread. Left in `rest` they would be uncombinable: JSX
   // later-wins, so a caller's `aria-label` would sit AFTER the fallback `aria-labelledby` and lose to it
@@ -389,7 +387,7 @@ export function FileDropzone({
     // biome-ignore lint/a11y/noStaticElementInteractions: see comment above the return.
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: see comment above the return.
     <div
-      className={slots.root({ className: fileDropzoneBoxVariants({ hiddenAt, className }) })}
+      className={slots.root({ className: fileDropzoneBoxVariants({ hiddenAt }) })}
       data-disabled={disabled ? "" : undefined}
       data-drag-over={dragOver ? "" : undefined}
       data-loading={loading ? "" : undefined}

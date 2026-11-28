@@ -103,17 +103,8 @@ test("the routed arm emits src and no srcdoc, under exactly the reviewed sandbox
   expect(directive(served.csp, "sandbox")).toBe(`sandbox ${ROUTED_SANDBOX_GRANT}`);
 });
 
-test("an incomplete card shows a skeleton, not the frame", async ({ mount }) => {
-  const root = await mount<typeof SandboxFrameStory>(STORY, { html: "<p>x</p>", title: "x", complete: false });
-  await expect(root.locator('[data-slot="sandbox-frame-skeleton"]')).toBeVisible();
-  await expect(root.locator(FRAME)).toHaveCount(0);
-});
-
-test("the unmeasured frame and loading reservation share the token height", async ({ mount }) => {
-  const root = await mount<typeof SandboxFrameStory>(STORY, { html: "<p>short</p>", title: "reserved card", complete: false });
-  const skeleton = root.locator('[data-slot="sandbox-frame-skeleton"]');
-  expect(await frameHeight(skeleton)).toBe(LENGTH_BASE_PX["height.chart"]);
-  await root.update({ html: "<p>short</p>", title: "reserved card", complete: true });
+test("the unmeasured frame reserves the token height", async ({ mount }) => {
+  const root = await mount<typeof SandboxFrameStory>(STORY, { html: "<p>short</p>", title: "reserved card" });
   expect(await frameHeight(root.locator(FRAME))).toBe(LENGTH_BASE_PX["height.chart"]);
 });
 
