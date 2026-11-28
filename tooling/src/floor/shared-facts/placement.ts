@@ -20,7 +20,7 @@ export interface Placement {
 }
 
 /** Where a path in the tree's own package layout lives. A program's file goes through `placementOfSource`
- *  (./restated-port.ts), which first turns away a library's file. */
+ *  (tooling/src/eslint/port-ownership/restated-port.ts), which first turns away a library's file. */
 export function placementOf(fileName: string): Placement | null {
   const source = SOURCE_PATH.exec(fileName.replaceAll("\\", "/"));
   if (source === null) {

@@ -2,11 +2,11 @@
 // `orb/derived-port-member` and the `pnpm unwired ports` census both call `restatementsAt`, so they agree.
 // A hop the checker accepts structurally leaves no symbol link, which is why reference searches lose it.
 import ts from "typescript";
+import type { Placement } from "../../floor/shared-facts/placement.ts";
+import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 import type { LibrarySources } from "../library-source.ts";
 import type { ForeignTypes } from "./foreign-types.ts";
 import { foreignTypes, isSplitSignature, passesDbHandle } from "./foreign-types.ts";
-import type { Placement } from "./placement.ts";
-import { placementOf, tierRank } from "./placement.ts";
 import { jointBatchRulingOf } from "./ruled-ops.ts";
 
 const MAX_INDEXED_HOPS = 8;

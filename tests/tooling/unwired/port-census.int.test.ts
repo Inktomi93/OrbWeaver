@@ -3,7 +3,7 @@
 
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { portCensus } from "../../../tooling/src/unwired/index.ts";
+import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
 import { JSX_NAMESPACE, LIB } from "./_planted.ts";
 
 const SERVER = "packages/server/src";

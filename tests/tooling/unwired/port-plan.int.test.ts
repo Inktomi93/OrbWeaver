@@ -2,7 +2,7 @@
 // a renamed member, an optional owner raw, a cycle, a missing door), and a named kind for each shape a leg handles first.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { portCensus } from "../../../tooling/src/unwired/index.ts";
+import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
 
 const SERVER = "packages/server/src";
 

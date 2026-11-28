@@ -1,10 +1,10 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { placementOf } from "../floor/shared-facts/placement.ts";
 import { requireTypeServices } from "./checker.ts";
 import { librarySources } from "./library-source.ts";
 import { passesDbHandle, runtimeTypes } from "./port-ownership/foreign-types.ts";
-import { placementOf } from "./port-ownership/placement.ts";
 import { procedureRestatements } from "./port-ownership/procedure-bound.ts";
 import type { Restatement } from "./port-ownership/restated-port.ts";
 import { memberLabel, RELATION, restatementsAt } from "./port-ownership/restated-port.ts";

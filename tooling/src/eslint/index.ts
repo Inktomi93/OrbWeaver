@@ -1,10 +1,10 @@
+import type { CustomPropertyUses } from "../floor/shared-facts/custom-properties.ts";
 import { browserNoNodeGlobalsRule, rawEgressRule, rawHttpClientRule, sessionChannelBoundaryRule, soleEnvReaderRule } from "./ambient.ts";
 import { blindCatchRule, detachedWorkRule } from "./async.ts";
 import { browserSupportRule } from "./browser-support.ts";
 import { CLIENT_DATA_RESTRICTIONS, effectOnSharedSelectionRule } from "./client-data-policy.ts";
 import { closedVocabularyRule } from "./closed-vocabulary.ts";
 import { confirmedActionMintRule } from "./confirmed-action-mint.ts";
-import type { CustomPropertyUses } from "./css/custom-properties.ts";
 import { derivedPortMemberRule } from "./derived-port.ts";
 import { destructiveNeedsConfirmRule } from "./destructive-confirm.ts";
 import { dialogFailureViaOwnerRule } from "./dialog-failure.ts";
@@ -104,6 +104,16 @@ import { darkVariantRule, noStaticStylePropRule, offTokenInlineStyleRule, themeO
 import { BRAND_MINT_HOMES, noUnsafeCastRule, UNSAFE_CAST_HOMES } from "./unsafe-cast.ts";
 import { viewerVisibilityParameterRule } from "./viewer-visibility.ts";
 
+export type { CustomPropertyUses } from "../floor/shared-facts/custom-properties.ts";
+export {
+  baseUiCustomProperties,
+  customPropertyUses,
+  declaredCustomProperties,
+  declaredInCss,
+  PROPERTY_READ,
+  RUNTIME_CUSTOM_PROPERTIES,
+  VENDOR_CUSTOM_PROPERTIES,
+} from "../floor/shared-facts/custom-properties.ts";
 export {
   BRAND_MAKERS,
   type BrandMatch,
@@ -120,20 +130,14 @@ export {
   sharesBrand,
   siteBrand,
   TYPE_ID_BRANDS,
-} from "./brand-names.ts";
-export type { CustomPropertyUses } from "./css/custom-properties.ts";
-export {
-  baseUiCustomProperties,
-  customPropertyUses,
-  declaredCustomProperties,
-  declaredInCss,
-  PROPERTY_READ,
-  RUNTIME_CUSTOM_PROPERTIES,
-  VENDOR_CUSTOM_PROPERTIES,
-} from "./css/custom-properties.ts";
+} from "../floor/shared-facts/id-brands.ts";
+export { kebab } from "../floor/shared-facts/kebab.ts";
+export { packageNameOf } from "../floor/shared-facts/package-names.ts";
+export { placementOf, tierRank } from "../floor/shared-facts/placement.ts";
+export { SEALED_NAME } from "../floor/shared-facts/sealed-names.ts";
 export { intentColorRecipe } from "./css/intent-color-recipe.ts";
 export { authorClassIgnores } from "./css-classes.ts";
-export { type LibrarySources, librarySources, packageNameOf } from "./library-source.ts";
+export { type LibrarySources, librarySources } from "./library-source.ts";
 export { baseUiDoors } from "./motion.ts";
 export {
   aliased,
@@ -145,7 +149,6 @@ export {
   passesDbHandle,
   runtimeTypes,
 } from "./port-ownership/foreign-types.ts";
-export { placementOf, tierRank } from "./port-ownership/placement.ts";
 export {
   aliasChain,
   aliasOf,
@@ -203,7 +206,6 @@ export {
   SUPPORTS_PROPERTY,
   VERDICTS,
 } from "./ui-classes/hand-model.ts";
-export { kebab } from "./ui-classes/kebab.ts";
 export type { Rendered } from "./ui-classes/list-slots.ts";
 export { listSlotSurfacePaths, listSlotSurfaces, mounted, SLOT_HOPS } from "./ui-classes/list-slots.ts";
 export type { Lit } from "./ui-classes/literals.ts";
@@ -221,7 +223,6 @@ export { domLookupRule } from "./ui-dom.ts";
 export type { CandidatesToCss, PropOwner, PropOwners } from "./ui-feature-classname.ts";
 export { classClassifier } from "./ui-feature-classname.ts";
 export { DESTRUCTIVE_EXEMPT } from "./ui-feature-policy.ts";
-export { SEALED_NAME } from "./ui-sealed-names.ts";
 
 const LOCAL_RESTRICTIONS = [
   TEST_FABRICATION_RESTRICTIONS,

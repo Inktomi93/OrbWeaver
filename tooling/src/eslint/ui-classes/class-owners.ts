@@ -1,9 +1,10 @@
 // Which prop of an `@orb/ui` component writes a class, read from the component's own `tv()` tables: a new axis or arm owns its classes with no edit here.
+
+import { kebab } from "../../floor/shared-facts/kebab.ts";
 import type { PropOwner, PropOwners } from "../ui-feature-classname.ts";
 import { classifyToken } from "./classes.ts";
 import type { Wearer } from "./hand-arms.ts";
 import { armWriting, axisChoosing, axisWriting, onRoot, ownerRow } from "./hand-arms.ts";
-import { kebab } from "./kebab.ts";
 import { loadUiSources } from "./source.ts";
 import type { ComponentTables } from "./variant-tables.ts";
 import { componentTables } from "./variant-tables.ts";

@@ -1,10 +1,10 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
+import { SEALED_ATTRIBUTE, SEALED_CLASS } from "../floor/shared-facts/sealed-names.ts";
 import { staticTextValue, unwrapTsValue } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { calledMember, effectiveArguments } from "./ui-dom.ts";
-import { SEALED_ATTRIBUTE, SEALED_CLASS } from "./ui-sealed-names.ts";
 
 // The attributes and classes a sealed library stamps on its own DOM: cmdk's `cmdk-*` attributes, Base UI's
 // `data-base-ui-*` hooks and `base-ui-*` ids, Radix's `data-radix-*`, CodeMirror's `.cm-*` classes. A selector that

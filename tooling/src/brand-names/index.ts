@@ -1,5 +1,5 @@
-// The brand vocabulary the TypeScript 7.1 tools share with the lint rules. It re-exports the two leaf modules, never
-// ../eslint/index.ts, whose rules load the TypeScript 6 compiler that only the ports census may load (D357).
+// The brand vocabulary and library-source facts the lint rules and the TypeScript 7.1 tools share. Neither module loads
+// a compiler, so a tool reads them without the TypeScript 6 compiler the lint rules run on (D357).
 export {
   BRAND_MAKERS,
   type BrandMatch,
@@ -16,5 +16,5 @@ export {
   sharesBrand,
   siteBrand,
   TYPE_ID_BRANDS,
-} from "../eslint/brand-names.ts";
-export { packageNameOf } from "../eslint/library-source.ts";
+} from "../floor/shared-facts/id-brands.ts";
+export { packageNameOf } from "../floor/shared-facts/package-names.ts";
