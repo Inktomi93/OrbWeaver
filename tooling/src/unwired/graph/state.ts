@@ -4,8 +4,7 @@
 // A role is kept by world: what product code does to a member decides the product buckets; what tests, tooling and
 // scripts do only annotates them, so a field only a test reads is still unread by the product.
 // - Owner ruling: snap (tooling/src/snap/) drives the product as its user does, so its read of a member is a product
-//   read, as a dev-bridge read is (analyse.ts); its other roles, and every other tool's, only annotate. The floor
-//   instruments (tooling/src/floor/instrument/) are the probe code snap drives, so their reads count the same way.
+//   read, as a dev-bridge read is (analyse.ts); its other roles, and every other tool's, only annotate.
 
 import type { Expression } from "@typescript/native/ast";
 import { SyntaxKind } from "@typescript/native/ast";
@@ -51,9 +50,6 @@ export type RoleSite =
 /** Where snap lives: it drives the product as its user does, so its reads and its requests are the product's. */
 export const SNAP_SOURCE = "tooling/src/snap/";
 const TEST_SOURCE = "tests/";
-
-// Where the floor's browser instruments live: the probe code snap drives, so what it reads off the app it reads as snap does (D357).
-const INSTRUMENT_SOURCE = "tooling/src/floor/instrument/";
 
 /** Whether a read at a repository-relative file counts as the product's: the product's own, or snap's. */
 export const productReader = (file: string): boolean => isProduction(file) || file.startsWith(SNAP_SOURCE);
@@ -226,6 +222,9 @@ export interface GraphFacts {
   readonly doorReads: ReadonlyMap<DeclKey, string>;
   /** Members code we do not see calls: a platform-dispatched override, a runtime protocol member. */
   readonly unseenCalls: ReadonlySet<DeclKey>;
+  /** Members of a local stand-in for a platform object, the type the platform's own global is asserted to: the platform
+   *  reads what the product writes and writes what it reads, so any product use is a whole use. */
+  readonly hostSupplied: ReadonlySet<DeclKey>;
   /** Each local binding, parameter and import binding with the declarations whose code reads it. */
   readonly bindings: readonly BindingFact[];
   /** Message receivers no send reaches through their door (message-doors.ts). */
@@ -327,6 +326,7 @@ export class GraphState implements GraphFacts {
   readonly columnFlows = new Map<DeclKey, Set<DeclKey>>();
   readonly doorReads = new Map<DeclKey, string>();
   readonly unseenCalls = new Set<DeclKey>();
+  readonly hostSupplied = new Set<DeclKey>();
   readonly bindings: BindingFact[] = [];
   readonly unpairedReceivers: MessageReceiver[] = [];
   readonly computedLoads: ComputedLoad[] = [];
@@ -459,8 +459,7 @@ export class GraphState implements GraphFacts {
   // A role on the product's side or the other world's, keeping the product's first write and the first outside read.
   #tally(roles: MemberRoles, { role, file, at }: RoleSite): MemberRoles {
     const line = (): string => `${file}:${String(siteLine(this.world, file, at))}`;
-    // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does.
-    if (this.product(file) || (READS.has(role) && (productReader(file) || file.startsWith(INSTRUMENT_SOURCE)))) {
+    if (this.product(file) || (READS.has(role) && productReader(file))) {
       roles.product = withRoles(roles.product, [role]);
       if (role === "write" && roles.write === null) {
         roles.write = line();
@@ -485,6 +484,13 @@ export class GraphState implements GraphFacts {
     const members = this.slotMembers(asks);
     for (const [y, { at }] of asks.entries()) {
       this.roleAll(members[y] ?? [], role, file, at);
+    }
+  }
+
+  /** Each key is a member of a platform object's stand-in. */
+  hostSupply(keys: Iterable<DeclKey>): void {
+    for (const key of keys) {
+      this.hostSupplied.add(key);
     }
   }
 

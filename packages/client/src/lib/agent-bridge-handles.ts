@@ -1,6 +1,7 @@
 // Composition-owned handles injected into the dev-only agent bridge. Kept separate from the install door
 // so the exhaustive bridge inventory can remain readable without pushing agent-bridge.ts past the client cap.
 
+import type { RpgRuleset } from "@orb/contracts/rpg";
 import type { ChatId } from "@orb/kit/ids";
 import type { CssMergeTraceSnapshot } from "@orb/ui/lib";
 import type { QueryStatus } from "@tanstack/react-query";
@@ -38,8 +39,8 @@ export interface OrbNavCapabilities {
   readonly chatPositions: readonly string[];
 }
 
-const SEED_PROFILES = ["d20", "freeform"] as const;
-export type SeedProfile = (typeof SEED_PROFILES)[number];
+/** A seeded game's profile is the ruleset `rpg.createGame` starts it with. */
+export type SeedProfile = RpgRuleset;
 
 export interface OrbSeedHandle {
   readonly game: (args: { profile: SeedProfile; title?: string }) => Promise<{ readonly chatId: ChatId }>;

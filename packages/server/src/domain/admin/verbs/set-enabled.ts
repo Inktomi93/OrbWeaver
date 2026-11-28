@@ -82,9 +82,6 @@ export function createSetEnabled(ctx: AdminContext): AdminService["setEnabled"] 
       // refuses on the socket's next request (and `enabled` gates every request arm besides).
       ctx.sessions.evictUserSockets(userId);
     }
-    // setEnabled deliberately accepts agent targets — it is the containment verb (design of record, D60
-    // build-state rider: agent principals are not built yet; when they land, disabling one must drop it
-    // from every cast/arbitration and make every canAgent throw).
-    return toAdminUserData({ ...row, ownerHandle: target.ownerHandle });
+    return toAdminUserData(row);
   };
 }

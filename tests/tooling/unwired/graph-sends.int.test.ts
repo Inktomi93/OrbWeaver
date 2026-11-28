@@ -44,22 +44,9 @@ test("a value published to our own global escapes through what its members' call
       "export const aside = (value: Aside): string => typeof value;",
     ]),
   );
-  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Page.title", "Nav.go", "Door.nav"]);
+  // the published global's declared contract reads every member it names (flows.ts #escapeHanded)
+  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual([]);
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Aside.note"]);
-});
-
-test("script text that reads a published global reads each member on its chain", { timeout: 120_000 }, async ({ plantedTree }) => {
-  const scan = await graphScan(
-    plantedTree,
-    source([
-      "export interface Nav { readonly go: () => void; readonly back: () => void }",
-      "export interface Door { readonly nav: Nav }",
-      "declare global { var __door: Door | undefined }",
-      "export const install = (door: Door): void => { globalThis.__door = door; };",
-      'export const script = "window.__door.nav.go()";',
-    ]),
-  );
-  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Nav.back"]);
 });
 
 test("a JSX spread copies its members into the props it fills", { timeout: 120_000 }, async ({ plantedTree }) => {
@@ -431,6 +418,72 @@ test("a dotted-path read and a compared serialization read a value's members; a 
     "http",
     "error",
   ]);
+});
+
+// A rule evaluator takes its bindings at its second argument and the rule text names the path, so a value bound there
+// is read at any depth, through a helper's returned literal and a spread too. A same-named evaluator elsewhere reads
+// nothing, so its value stays sent.
+const CEL_READER = NESTED_READS.find(({ argument }) => argument === 1) ?? { file: "", name: "", argument: 1 };
+const CEL_IMPORT = relative(GRAPH_SOURCE, CEL_READER.file);
+
+test("a value bound for a rule evaluator is read at any depth; a same-named function elsewhere reads nothing", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(plantedTree, {
+    [CEL_READER.file]: `export function ${CEL_READER.name}(program: string, bindings: Record<string, unknown>): unknown { return [program, bindings]; }`,
+    [`${GRAPH_SOURCE}/near.ts`]: `export const ${CEL_READER.name} = (program: string, bindings: Record<string, unknown>): unknown => [program, bindings];`,
+    ...source([
+      `import { ${CEL_READER.name} as evaluate } from "${CEL_IMPORT}";`,
+      `import { ${CEL_READER.name} as nearEvaluate } from "./near.ts";`,
+      "export interface Room { readonly messageCount: number; readonly deep: { readonly leaf: string } }",
+      "export interface Fact { readonly kind: string }",
+      "export interface Env { readonly chat: Room; readonly event: Fact | undefined }",
+      "export interface Stray { readonly kept: string }",
+      "const bindingsOf = (env: Env): Record<string, unknown> => {",
+      "  const base = { chat: env.chat };",
+      "  return env.event === undefined ? base : { ...base, event: env.event };",
+      "};",
+      "declare const env: Env;",
+      "declare const stray: Stray;",
+      'export const verdict = evaluate("chat.messageCount > 0", bindingsOf(env));',
+      'export const near = nearEvaluate("stray.kept", { stray });',
+    ]),
+  });
+  expect(labelsIn(scan, "member-sent-only", FILE)).toEqual(["Stray.kept"]);
+});
+
+// A local type the platform's global object is asserted to stands in for the platform's own declaration: the browser
+// supplies the value and reads what the product writes and passes into it, at any depth and through call returns. The
+// same shape asserted from a value of ours is judged by its own reads.
+test("a type the platform global is asserted to is the platform's, read at any depth; a local value's twin is judged", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Anim { readonly animationName: string }",
+      "export interface Anchor { href: string; download: string; click: () => void; readonly getAnimations: () => readonly Anim[] }",
+      'export interface Globals { readonly document?: { readonly createElement: (tag: "a") => Anchor } }',
+      "export interface Watch { readonly observe: (target: unknown, options: { readonly subtree: boolean }) => void }",
+      "export type WatchCtor = new (callback: () => void) => Watch;",
+      "export interface Twin { href: string; unread: string }",
+      "declare const local: unknown;",
+      "export const save = (href: string): void => {",
+      "  const doc = (globalThis as Globals).document;",
+      '  const a = doc?.createElement("a");',
+      '  if (a !== undefined) { a.href = href; a.download = "f.json"; a.click(); void a.getAnimations().map((anim) => anim.animationName); }',
+      '  const Ctor = Reflect.get(globalThis, "MutationObserver") as WatchCtor;',
+      "  new Ctor(() => undefined).observe(doc, { subtree: true });",
+      "  const twin = local as unknown as Twin;",
+      "  twin.href = href;",
+      "};",
+    ]),
+  );
+  expect({
+    written: labelsIn(scan, "member-write-only", FILE),
+    readOnly: labelsIn(scan, "member-read-only", FILE),
+    untouched: labelsIn(scan, "member-untouched", FILE),
+  }).toEqual({ written: ["Twin.href"], readOnly: [], untouched: ["Twin.unread"] });
 });
 
 // A typed value handed into a string-indexed type is read back by a literal key through that type in the same file:

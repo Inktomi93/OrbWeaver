@@ -3,6 +3,7 @@
 // both the list and the Node suite's own scope.
 import { readFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { runFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { z } from "zod";
@@ -50,7 +51,7 @@ const lineOf = (snippet: string): number => TEXT.slice(0, TEXT.indexOf(snippet))
 
 const kindSchema = z.enum(UNEXECUTED_KINDS);
 const reportSchema = z.object({
-  scope: z.string().nullable(),
+  scope: z.array(z.string()).nullable(),
   kinds: z.object({ counts: z.object({ functions: z.record(kindSchema, z.number()), branchArms: z.record(kindSchema, z.number()) }) }),
   unseenFiles: z.array(z.string()),
   files: z.array(
@@ -117,7 +118,7 @@ test("--files lists only files under its prefix and hands the Node suite globs t
   const root = await plantRepo(plantedTree);
   expect(await runCoverage([`--root=${root}`, "--suites=e2e", "--files=packages/other/", "--out=report.json"], log)).toBe(0);
   const narrowed = readReport(root);
-  expect(narrowed.scope).toBe("packages/other/");
+  expect(narrowed.scope).toEqual(["packages/other/"]);
   expect(narrowed.files).toEqual([]);
   expect(narrowed.unseenFiles).toEqual([OTHER]);
 
@@ -133,4 +134,26 @@ test("--files lists only files under its prefix and hands the Node suite globs t
   expect(admitted(OTHER)).toBe(false);
 
   await expect(runCoverage([`--root=${root}`, "--files=a/", "--files=b/"], log)).rejects.toThrow("--files=b/: unknown or repeated argument");
+});
+
+test("--files takes the graph verbs' comma list: each prefix is listed and handed to the Node suite", { timeout: 60_000 }, async ({ plantedTree }) => {
+  const root = await plantRepo(plantedTree);
+  expect(await runCoverage([`--root=${root}`, "--suites=e2e", "--files=packages/other/,packages/demo/src/", "--out=report.json"], log)).toBe(0);
+  const report = readReport(root);
+  expect(report.scope).toEqual(["packages/other/", "packages/demo/src/"]);
+  expect(report.files.map(({ file }) => file)).toContain(SOURCE);
+  expect(report.unseenFiles).toEqual([OTHER]);
+
+  await expect(runCoverage([`--root=${root}`, "--suites=node", "--files=packages/other/,packages/demo/", "--out=node.json"], log)).rejects.toThrow(
+    "node is incomplete",
+  );
+  const includes = z
+    .array(z.string())
+    .parse(JSON.parse(readFileSync(join(root, "argv.json"), "utf8")))
+    .flatMap((arg) => (arg.startsWith("--coverage.include=") ? [arg.slice("--coverage.include=".length)] : []));
+  expect([SOURCE, OTHER].filter((rel) => !includes.some((glob) => matchesGlob(rel, glob)))).toEqual([]);
+  // Control: a file under neither prefix stays outside the globs.
+  expect(nonEmpty(includes).some((glob) => matchesGlob("packages/third/src/x.ts", glob))).toBe(false);
+
+  await expect(runCoverage([`--root=${root}`, "--files=a/,"], log)).rejects.toThrow("every comma-separated prefix needs text");
 });

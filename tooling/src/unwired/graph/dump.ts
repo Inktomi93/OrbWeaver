@@ -41,6 +41,7 @@ const plainFacts = (facts: GraphFacts): GraphFacts => ({
   columnFlows: facts.columnFlows,
   doorReads: facts.doorReads,
   unseenCalls: facts.unseenCalls,
+  hostSupplied: facts.hostSupplied,
   bindings: facts.bindings,
   unpairedReceivers: facts.unpairedReceivers,
   computedLoads: facts.computedLoads,
