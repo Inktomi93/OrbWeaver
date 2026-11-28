@@ -75,3 +75,30 @@ test("an analyze stage on a saved schema reads that it has no mode and offers no
   // Positive control: the stage that still runs a built-in mode offers its picker.
   await expect(page.getByRole("combobox", { name: SETUP_MODE_ROWS.rewrite, exact: true })).toBeVisible();
 });
+
+test("a second pick made before the view refreshes keeps the first pick on the session", async ({ mount, page }) => {
+  await using root = await createCorpusHarness();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const { characterId, sessionId } = await openSession(root);
+  // The CT mounts no user bus, so the view the second pick reads is the one the first pick was made from: the window a fast host opens in production.
+  await routeTrpc(page, { ...serveCorpusProcedures(caller, READS), ...serveCorpusProcedures(caller, ["refinery.updateSession"]) });
+  await mount<typeof SetupTabStory>(STORY, { characterId, sessionId });
+
+  const rewriteMode = REFINERY_REWRITE_MODES.find((mode) => mode !== DEFAULT_REFINERY_STAGE_CONFIG.rewrite.mode);
+  const analyzeMode = REFINERY_ANALYZE_MODES.find((mode) => mode !== DEFAULT_REFINERY_STAGE_CONFIG.analyze.mode);
+  if (rewriteMode === undefined || analyzeMode === undefined) {
+    throw new Error("Each mode tuple must hold a non-default member");
+  }
+  const stored = async (): Promise<{ readonly rewrite: string; readonly analyze: string }> => {
+    const { rewrite, analyze } = (await caller.refinery.getSession({ sessionId })).stageConfig;
+    return { rewrite: rewrite.mode, analyze: analyze.kind === "fixed" ? analyze.mode : analyze.kind };
+  };
+  await page.getByRole("combobox", { name: SETUP_MODE_ROWS.rewrite, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${rewriteMode}`, "iu") }).click();
+  await expect.poll(async () => (await stored()).rewrite).toBe(rewriteMode);
+  await page.getByRole("combobox", { name: SETUP_MODE_ROWS.analyze, exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`^${analyzeMode}`, "iu") }).click();
+  await expect.poll(async () => (await stored()).analyze).toBe(analyzeMode);
+
+  expect(await stored()).toEqual({ rewrite: rewriteMode, analyze: analyzeMode });
+});

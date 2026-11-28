@@ -2,10 +2,12 @@
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 // @subject packages/inference/src/backends/agent-sdk/catalog.ts
 import type { ChatDeltaEvent } from "@orb/contracts/chat";
+import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
 import type { ToolCallInput } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { vi } from "vitest";
 import { z } from "zod";
 import { MODEL, rootFor, SDK_TOKEN, savedConnection } from "./sdk-wire.fixtures.ts";
 
@@ -122,6 +124,22 @@ test.each(["valid", "bad-account"])("native SDK %s account diagnostics retain th
   expect(verified.ok).toBe(true);
   expect(verified.costUsd).toBe(3);
   expect(verified.account).toEqual(mode === "bad-account" ? undefined : { email: "native@example.test", apiProvider: FIRST_PARTY_API_PROVIDER });
+});
+
+test.each([
+  { mode: "valid", warns: false },
+  { mode: "api-key", warns: true },
+])("native SDK verify warns when the credential source is not the subscription login: $mode", { tags: "slow" }, async ({ mode, warns }) => {
+  await using root = await rootFor(mode);
+  const connection = await savedConnection(root);
+  const principal = await root.principalFor(root.ownerId);
+  using warning = vi.spyOn(root.logger, "warn");
+  const verified = await root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId: connection.connectionId });
+  expect(verified.apiKeySource).toBe(warns ? ANTHROPIC_API_KEY_ENV : "none");
+  // Other warnings (a probe the runtime closes) are not this canary: select it by the credential source it names.
+  expect(warning.mock.calls.map(([fields]) => fields).filter((fields) => "apiKeySource" in fields)).toEqual(
+    warns ? [{ apiKeySource: ANTHROPIC_API_KEY_ENV, apiProvider: FIRST_PARTY_API_PROVIDER }] : [],
+  );
 });
 
 test("native SDK metadata projects actual events and deltas without changing paid-result accounting", { tags: "slow" }, async () => {

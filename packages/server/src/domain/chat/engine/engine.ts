@@ -51,6 +51,7 @@ import {
   DEFAULT_CONTINUE_POSTFIX,
   MANAGED_COMPACT_DEFAULT_PCT,
   MANAGED_VERBATIM_TAIL,
+  statedIntent,
 } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type { BatchStmt } from "@orb/db/query";
@@ -1484,7 +1485,9 @@ function providerTerminalReason(err: unknown): string | null {
  * a faulted turn produced no `final` chunk, so the engine holds none of them, and a zero here would read as
  * a measurement rather than an absence (the "absent data renders absent, never floor-synthesized" rule).
  * `model` + `reasoningEffort` come off `prep` (the REQUESTED route): a faulted turn applied nothing, so the
- * requested effort is the only honest fact this RING can carry. The success arm differs on purpose — its
+ * requested effort is the only honest fact this RING can carry. The effort is the STATED one (D68): the
+ * pipeline strips a control the model does not take before it sends, so a record naming the preset's raw value
+ * would name an effort the model never received. The success arm differs on purpose — its
  * `economics.reasoningEffort` is the APPLIED effort compose reads off `ChatResult.appliedEffort`, and the
  * variant ROW records that; the ring is diagnostics, not the record.
  *
@@ -1511,7 +1514,7 @@ function captureTurnFault(ctx: EngineContext, prep: TurnPrep, err: unknown, reas
       tokensOut: null,
       maxOutputTokens: null,
       modelCalls: null,
-      reasoningEffort: prep.assembleContext.promptConfig.params.effort ?? null,
+      reasoningEffort: statedIntent(prep.assembleContext.promptConfig.params, generationOf(prep.connection)).effort ?? null,
       toolCalls: [],
       // A fault threw out of the pipeline, so no warning or runner event it may have carried survived to this arm.
       warnings: [],

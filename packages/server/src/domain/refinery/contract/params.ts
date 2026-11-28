@@ -12,7 +12,7 @@ import type {
   RefinerySchemaStage,
   RefinerySelectionPatch,
   RefineryStage,
-  RefineryStageConfig,
+  RefineryStageConfigPatch,
 } from "@orb/contracts/refinery";
 import type { ReportProgress, WorkloadEstimateScope, WorkloadRunScope } from "@orb/contracts/workloads";
 import type { CharacterId, RefineryRunId, RefinerySchemaId, RefinerySessionId, UserId } from "@orb/kit/ids";
@@ -52,7 +52,7 @@ export interface ListRunsParams extends RefineryActorParams {
 export interface UpdateSessionPatch {
   readonly guidance?: string | null | undefined;
   readonly selection?: RefinerySelectionPatch | undefined;
-  readonly stageConfig?: RefineryStageConfig | undefined;
+  readonly stageConfig?: RefineryStageConfigPatch | undefined;
 }
 
 export interface UpdateSessionParams extends RefineryActorParams {

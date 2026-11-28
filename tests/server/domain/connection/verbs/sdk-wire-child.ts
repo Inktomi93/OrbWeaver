@@ -1,5 +1,6 @@
 // Raw external process bytes only; the installed SDK still owns Query, control routing and JSON decoding.
 import process from "node:process";
+import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { readSdkProcessInput } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 
@@ -84,7 +85,7 @@ function writeMetadata(model: string, mode: string, common: Readonly<Record<stri
 
 function writeTurn(model: string, mode: string, reply = "native wire reply"): void {
   const common = { ["session_id"]: sessionId };
-  write({ ...common, uuid: frameId("init"), type: "system", subtype: "init", apiKeySource: "none", model });
+  write({ ...common, uuid: frameId("init"), type: "system", subtype: "init", apiKeySource: mode === "api-key" ? ANTHROPIC_API_KEY_ENV : "none", model });
   writeMetadata(model, mode, common);
   write({
     ...common,

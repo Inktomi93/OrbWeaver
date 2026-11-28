@@ -142,8 +142,15 @@ export type VerifyAuthAccount = z.infer<typeof verifyAuthAccountSchema>;
 /** The `apiProvider` of Anthropic's own API, the only backend a subscription sign-in applies to. */
 export const FIRST_PARTY_API_PROVIDER = "firstParty";
 
-/** The `apiKeySource` values a subscription sign-in reports: the token login names no API key. */
-export const SUBSCRIPTION_KEY_SOURCES: readonly string[] = ["none", "oauth"];
+/** The `apiKeySource` values a subscription sign-in reports: the token login names no API key. Literal members, so the inference
+ *  backend can pin them against the agent SDK's own `ApiKeySource` union. */
+export const SUBSCRIPTION_KEY_SOURCES = ["none", "oauth"] as const;
+export type SubscriptionKeySource = (typeof SUBSCRIPTION_KEY_SOURCES)[number];
+
+/** Whether a reported `apiKeySource` is one a subscription sign-in names. The wire carries an open string, so a source the SDK adds reads as not-subscription. */
+export function isSubscriptionKeySource(source: string): source is SubscriptionKeySource {
+  return SUBSCRIPTION_KEY_SOURCES.some((member) => member === source);
+}
 
 export const verifyAuthResultSchema = z.strictObject({
   ok: z.boolean(),

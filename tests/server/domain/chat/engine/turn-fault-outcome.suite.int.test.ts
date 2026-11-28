@@ -56,7 +56,16 @@ test("a real database refusal still records the non-provider lifecycle classific
   expect(fixture.receipts.filter(({ marker }) => !marker)).toHaveLength(1);
 });
 
-async function withHttpRoom(refuse: boolean, prove: (h: ChatRoot, routed: () => Promise<TurnOutcome>) => Promise<void>): Promise<void> {
+/** The model takes effort at one level, so a turn asking another level is a stated drop the room is told of. */
+const EFFORT_GENERATION = { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "effort", enabled: true, effortLevels: ["low"] } } as const;
+/** A model with no reasoning control at all: the pipeline strips the preset's effort before it sends. */
+const NO_EFFORT_GENERATION = { input: ["text"], context: { window: 32_000 } } as const;
+
+async function withHttpRoom(
+  refuse: boolean,
+  prove: (h: ChatRoot, routed: () => Promise<TurnOutcome>) => Promise<void>,
+  generation: typeof EFFORT_GENERATION | typeof NO_EFFORT_GENERATION = EFFORT_GENERATION,
+): Promise<void> {
   const clock = createFrozenClock();
   using timers = createControlledTimers(clock);
   let nextTimer = Promise.withResolvers<number>();
@@ -108,8 +117,7 @@ async function withHttpRoom(refuse: boolean, prove: (h: ChatRoot, routed: () => 
     model: CORPUS_TEXT_MODEL,
     declared: {
       kind: "generation",
-      // The model takes effort at one level, so a turn asking another level is a stated drop the room is told of.
-      generation: { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "effort", enabled: true, effortLevels: ["low"] } },
+      generation,
       features: { detectServer: false },
     },
   });
@@ -150,6 +158,22 @@ test("a routed physical 429 retains ProviderError as the actual TRPCError cause 
     expect(rejected.reason).toMatchObject({ cause: { kind: "rate_limit" } });
     expect(await outcomes(h)).toEqual([expect.objectContaining({ disposition: "error", terminalReason: "rate_limit" })]);
   });
+});
+
+test("a faulted turn records the effort its model was sent, and none for a model that takes no effort control", async () => {
+  // The preset states effort "high" in both rooms; only the model that takes the control is sent it.
+  await withHttpRoom(true, async (h, routed) => {
+    await expect(routed()).toThrowTRPCError("TOO_MANY_REQUESTS");
+    expect(await outcomes(h)).toEqual([expect.objectContaining({ disposition: "error", reasoningEffort: "high" })]);
+  });
+  await withHttpRoom(
+    true,
+    async (h, routed) => {
+      await expect(routed()).toThrowTRPCError("TOO_MANY_REQUESTS");
+      expect(await outcomes(h)).toEqual([expect.objectContaining({ disposition: "error", reasoningEffort: null })]);
+    },
+    NO_EFFORT_GENERATION,
+  );
 });
 
 test("a physical caller cancellation records user, never a provider fault", async () => {
