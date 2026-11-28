@@ -69,7 +69,7 @@ export function createRestore(ctx: CharacterContext): CharacterService["restore"
       at,
     );
     // Restoring a snapshot rewrites the card body → re-embed it (contentChanged always true for restore).
-    ctx.emit({ type: "character.updated", characterId, contentChanged: true });
+    ctx.emit({ type: "character.updated", characterId, contentChanged: true, automationDepth: 0 });
     ctx.emitUserEvent(ownerId, { type: "charactersChanged", characterId });
 
     const updated = await loadOwnedCharacterWithAvatar(ctx.db, ownerId, characterId);

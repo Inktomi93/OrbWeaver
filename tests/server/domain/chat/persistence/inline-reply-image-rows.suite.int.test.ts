@@ -71,6 +71,7 @@ test("native image and text signatures stay private and replay only with their s
 test("the real narrator illustration writer in the same room cannot launder its stored image into model media", async () => {
   await using fixture = await imageRoom([[nativeText("A quiet beat.")]]);
   const stored = await seedAssetRows(fixture.h.root, {
+    automationDepth: 0,
     principal: fixture.h.owner,
     bytes: makeAssetBytes(fixture.h.root.idSource.typeId(ID_PREFIX.asset)),
     kind: "generated",

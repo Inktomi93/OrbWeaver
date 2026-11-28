@@ -19,7 +19,7 @@ test("a gallery picture and a generated picture list under the picker's kinds, a
 }) => {
   const owner = await harness.principalFor(harness.ownerId);
   const store = (kind: "gallery" | "generated" | "document", bytes: Uint8Array, mime: string): ReturnType<typeof services.assets.store> =>
-    services.assets.store({ principal: owner, bytes, kind, mime, enforceMagic: true });
+    services.assets.store({ automationDepth: 0, principal: owner, bytes, kind, mime, enforceMagic: true });
   const gallery = await store("gallery", magicBytes("png"), PNG);
   const generated = await store("generated", magicBytes("jpeg"), "image/jpeg");
   const notes = await store("document", new TextEncoder().encode("a plain text document"), "text/plain");

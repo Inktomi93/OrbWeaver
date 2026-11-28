@@ -47,9 +47,23 @@ test("foreign malformed bytes and absence share the same refusal before import; 
   expect(isOwner(own)).toBe(false);
   const foreign = await principal(harness, (await harness.actor()).id);
   const privateBytes = avatarBytes("Foreign private malformed card");
-  const stored = await services.assets.store({ principal: foreign, bytes: privateBytes, kind: "avatar", mime: "image/png", enforceMagic: false });
+  const stored = await services.assets.store({
+    automationDepth: 0,
+    principal: foreign,
+    bytes: privateBytes,
+    kind: "avatar",
+    mime: "image/png",
+    enforceMagic: false,
+  });
   const ownBytes = avatarBytes("Owner card bytes");
-  const ownStored = await services.assets.store({ principal: own, bytes: ownBytes, kind: "avatar", mime: "image/png", enforceMagic: false });
+  const ownStored = await services.assets.store({
+    automationDepth: 0,
+    principal: own,
+    bytes: ownBytes,
+    kind: "avatar",
+    mime: "image/png",
+    enforceMagic: false,
+  });
   const resolve = vi.fn(async () => own);
   const importBytes = vi.fn(async (_owner: UserId, bytes: Uint8Array) => bytes);
   const read = vi.spyOn(services.assets, "readOwnedAssetBytes");

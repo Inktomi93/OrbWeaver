@@ -131,7 +131,7 @@ test("real owned avatar producers retain provenance; a labeled foreign metadata 
     });
     await root.services.connection.setBinding({ principal, task: "imageEmbed", connectionId: embed.id });
     for (const suffix of ["first", "second"]) {
-      const avatar = await root.services.assets.store({ principal, kind: "avatar", mime: "image/png", bytes });
+      const avatar = await root.services.assets.store({ automationDepth: 0, principal, kind: "avatar", mime: "image/png", bytes });
       await root.services.character.create({
         principal,
         input: createCharacterSchema.parse({ name: suffix, handle: suffix, description: "A genuine avatar-bearing card.", avatarAssetId: avatar.assetId }),

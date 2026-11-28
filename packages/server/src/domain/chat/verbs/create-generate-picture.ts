@@ -10,6 +10,7 @@ export function createGeneratePictureOp(generatePicture: GeneratePicture<AbortSi
       caller: p.caller,
       runAsUserId: p.runAsUserId,
       chatId: p.chatId,
+      automationDepth: 0,
       ...(p.mode === "free" ? { mode: p.mode, prompt: p.prompt } : { mode: p.mode, ...(p.prompt !== undefined ? { prompt: p.prompt } : {}) }),
 
       ...(p.n !== undefined ? { n: p.n } : {}),

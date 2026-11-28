@@ -75,7 +75,13 @@ test("a stranger's real asset event cannot change the owner's admitted automatio
   await seedAutomationOwnerBudgetRows(root, { principal, maxFiresPerHour: capture.budget.maxFiresPerHour + 2 });
   const actor = await root.actor();
   const foreign = await root.principalFor(actor.id);
-  await root.app.assets.store({ principal: foreign, kind: "gallery", mime: "image/png", bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) });
+  await root.app.assets.store({
+    automationDepth: 0,
+    principal: foreign,
+    kind: "gallery",
+    mime: "image/png",
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+  });
   await root.settleBackground();
   expect(await captureAutomationExecution(root.db, capture.globalRule.id)).toEqual(capture.completed.execution);
   expect(await captureGlobalVariable(root.db, root.ownerId, capture.completed.variable.key)).toEqual(capture.completed.variable);

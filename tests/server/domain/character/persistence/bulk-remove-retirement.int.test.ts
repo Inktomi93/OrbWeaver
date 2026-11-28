@@ -29,7 +29,7 @@ const LAYOUTS = { unseated: () => false, seated: () => true, mixed: (index: numb
 
 async function avatar(root: ServerTestHarness, owner: Principal): Promise<AssetId> {
   const bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  return (await seedAsset(root, { principal: owner, bytes, kind: "avatar", mime: "image/png" })).stored.assetId;
+  return (await seedAsset(root, { automationDepth: 0, principal: owner, bytes, kind: "avatar", mime: "image/png" })).stored.assetId;
 }
 
 /** Cards that each carry an avatar of their own, the seated ones in a started room each. */

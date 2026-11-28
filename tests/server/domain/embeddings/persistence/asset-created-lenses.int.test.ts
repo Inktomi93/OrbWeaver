@@ -40,7 +40,7 @@ test("storing an avatar with indexing on leaves the captioned lens from a text e
     if (avatar === undefined) {
       throw new Error("the shipped content carries too few avatars for this case");
     }
-    return root.app.assets.store({ principal, ...avatar, kind: "avatar" });
+    return root.app.assets.store({ automationDepth: 0, principal, ...avatar, kind: "avatar" });
   };
   const lensesOf = async (assetId: AssetId): Promise<readonly string[]> => {
     await root.settleBackground();

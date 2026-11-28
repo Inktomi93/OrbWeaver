@@ -28,6 +28,6 @@ export function createAttachGlobal(ctx: WorldInfoContext): WorldInfoService["att
       at,
     );
     ctx.emitUserEvent(ownerId, { type: "worldInfoChanged", bookId });
-    ctx.emit({ type: "world-info.updated", bookId });
+    ctx.emit({ type: "world-info.updated", bookId, automationDepth: 0 });
   };
 }

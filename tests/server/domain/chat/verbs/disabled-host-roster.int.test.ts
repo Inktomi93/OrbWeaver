@@ -47,7 +47,13 @@ test("a member's roster in a disabled host's room shows the host's characters as
   const memberCaller = await root.internalCallerFor(member.userId);
   const joinerCaller = await root.internalCallerFor(joiner.userId);
   const stranger = await root.internalCallerFor((await root.actor()).id);
-  const avatar = await root.services.assets.store({ principal: host, bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), kind: "avatar", mime: PNG });
+  const avatar = await root.services.assets.store({
+    automationDepth: 0,
+    principal: host,
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+    kind: "avatar",
+    mime: PNG,
+  });
   const card = await root.services.character.create({
     principal: host,
     input: createCharacterSchema.parse({

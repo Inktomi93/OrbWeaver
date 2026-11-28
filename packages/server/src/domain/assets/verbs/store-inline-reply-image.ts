@@ -41,7 +41,7 @@ async function materialize(
 }
 
 export function createStoreInlineReplyImage(deps: InlineReplyImageDeps): StoreInlineReplyImage {
-  return async (ownerId: UserId, image: GeneratedImage, signal: AbortSignal): ReturnType<StoreInlineReplyImage> => {
+  return async (ownerId: UserId, image: GeneratedImage, signal: AbortSignal, automationDepth: number): ReturnType<StoreInlineReplyImage> => {
     const maxBytes = deps.maxBytes();
     const bytes = await materialize(image, maxBytes, deps, signal);
     if (bytes === null) {
@@ -66,7 +66,7 @@ export function createStoreInlineReplyImage(deps: InlineReplyImageDeps): StoreIn
       );
       return null;
     }
-    const stored = await deps.storeGenerated(ownerId, bytes, mime);
+    const stored = await deps.storeGenerated(ownerId, bytes, mime, automationDepth);
     return { assetId: stored.assetId };
   };
 }

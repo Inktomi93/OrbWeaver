@@ -61,7 +61,7 @@ test("a re-pointed image encoder that answers the width probe with no vector is 
   if (avatar === null) {
     throw new Error("the shipped content carries no avatar for this case");
   }
-  await root.app.assets.store({ principal, ...avatar, kind: "avatar" });
+  await root.app.assets.store({ automationDepth: 0, principal, ...avatar, kind: "avatar" });
   await root.settleBackground();
 
   const alternate = await seedEmbeddingConnection(root, principal, { model: CORPUS_ALTERNATE_EMBED_MODEL, input: ["text", "image"] });

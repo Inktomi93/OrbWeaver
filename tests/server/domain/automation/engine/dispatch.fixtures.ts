@@ -66,6 +66,7 @@ export const portraitTest = test.extend<{ portrait: PortraitFixture }>({
     });
     await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: connection.id });
     const avatar = await root.app.assets.store({
+      automationDepth: 0,
       principal,
       kind: "card",
       mime: "image/png",

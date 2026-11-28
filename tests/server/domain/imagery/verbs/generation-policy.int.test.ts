@@ -373,7 +373,13 @@ test("a count, size or negative skips the reuse gate under default reuse, and th
   for (let index = 0; index < 5; index += 1) {
     wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   }
-  const portrait = { signal: new AbortController().signal, caller: room.host, mode: CAPTION_MODE, subjectCharacterId: room.character.id } as const;
+  const portrait = {
+    signal: new AbortController().signal,
+    caller: room.host,
+    mode: CAPTION_MODE,
+    subjectCharacterId: room.character.id,
+    automationDepth: 0,
+  } as const;
   const plain = await root.services.imagery.generatePicture(portrait);
   expect(plain.reused).toBe(false);
   expect((await root.services.imagery.generatePicture(portrait)).reused).toBe(true);
@@ -451,6 +457,7 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
   });
   expect(native.warnings.map(({ code }) => code)).toEqual([WARNING_CODE.imageCountDropped, WARNING_CODE.imageEditDropped]);
   const avatar = await root.services.assets.store({
+    automationDepth: 0,
     principal,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     kind: "avatar",
@@ -462,6 +469,7 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
     input: createCharacterSchema.parse({ handle: "warning-subject", name: "Warning subject", description: "A traveller.", avatarAssetId: avatar.assetId }),
   });
   const filtered = await root.services.imagery.generatePicture({
+    automationDepth: 0,
     signal: new AbortController().signal,
     caller: principal,
     mode: "character",

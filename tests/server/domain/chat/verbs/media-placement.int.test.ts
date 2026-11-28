@@ -104,7 +104,7 @@ async function admit(box: Box, chatId: ChatId, guest: Principal): Promise<void> 
 
 async function store(box: Box, owner: Principal, kind: "attachment" | "gallery"): Promise<AssetId> {
   const bytes = makeAssetBytes(box.root.idSource.typeId(ID_PREFIX.asset));
-  return (await box.root.services.assets.store({ principal: owner, bytes, kind, mime: PNG })).assetId;
+  return (await box.root.services.assets.store({ automationDepth: 0, principal: owner, bytes, kind, mime: PNG })).assetId;
 }
 
 function quote(assetId: AssetId): string {

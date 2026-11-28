@@ -153,7 +153,7 @@ function bundleFiles(): Readonly<Record<Case, PortableFile>> {
 /** The owner already holds the held video's bytes, as the background the upload door accepted. */
 async function holdVideo(root: ServerTestHarness): Promise<void> {
   const principal = await root.principalFor(root.ownerId);
-  await root.services.assets.store({ principal, bytes: BYTES.heldVideo, kind: "background", mime: MP4, enforceMagic: true });
+  await root.services.assets.store({ automationDepth: 0, principal, bytes: BYTES.heldVideo, kind: "background", mime: MP4, enforceMagic: true });
 }
 
 interface Held {

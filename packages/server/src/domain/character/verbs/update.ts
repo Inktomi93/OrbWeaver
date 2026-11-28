@@ -103,7 +103,7 @@ async function applyEdit(
     throw new CharacterNotFoundError(characterId);
   }
 
-  ctx.emit({ type: "character.updated", characterId, contentChanged });
+  ctx.emit({ type: "character.updated", characterId, contentChanged, automationDepth: 0 });
   await ctx.audit(
     {
       actorUserId: ownerId,

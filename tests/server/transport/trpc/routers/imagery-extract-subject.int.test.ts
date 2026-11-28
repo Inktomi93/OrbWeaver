@@ -54,6 +54,7 @@ test("a preview subject funds the host's extraction only for a present member na
     caller.character.create({ input: createCharacterSchema.parse({ handle, name: handle, description: `${handle} description.`, avatarAssetId }) });
   // An avatar keeps a caption mode on its caption path; without one it falls back to extraction and its later gate.
   const avatar = await root.services.assets.store({
+    automationDepth: 0,
     principal: host,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     kind: "avatar",

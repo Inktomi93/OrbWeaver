@@ -14,7 +14,7 @@ import { exceedsAssetCap } from "../substrate/cap.ts";
 const EMBEDDABLE_KINDS: readonly AssetKind[] = EMBEDDABLE_ASSET_KINDS;
 
 export function createStore(ctx: AssetsContext): AssetsService["store"] {
-  return async ({ principal, bytes, kind, mime, enforceMagic, maxBytes }: StoreParams) => {
+  return async ({ principal, bytes, kind, mime, enforceMagic, maxBytes, automationDepth }: StoreParams) => {
     // Reject an over-cap blob before it reaches the CAS (defense in depth over the HTTP route's body cap).
     if (exceedsAssetCap(bytes, maxBytes)) {
       throw new DomainOperationError(ASSET_UPLOAD_REFUSAL_CODES.tooLarge, `asset is ${bytes.byteLength} bytes, over the ${maxBytes}-byte cap`);
@@ -31,7 +31,7 @@ export function createStore(ctx: AssetsContext): AssetsService["store"] {
     // Emit on a new asset, and on bytes already held that this call first stored under an embeddable kind: the indexer
     // skipped them while they held no such kind. Any other dedup hit is already indexed, and re-emitting would re-embed.
     if (stored.created || (stored.kindAdded && EMBEDDABLE_KINDS.includes(kind))) {
-      ctx.emit({ type: "asset.created", assetId: stored.assetId });
+      ctx.emit({ type: "asset.created", assetId: stored.assetId, automationDepth });
     }
     return { assetId: stored.assetId, hash: stored.hash, created: stored.created };
   };

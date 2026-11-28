@@ -141,7 +141,13 @@ async function importAndReact(root: ServerTestHarness, foreignUserId: ServerTest
   const chatId = source.room.chat.id;
   const injection = chatInjectionInputSchema.parse({ position: "in_chat", depth: 0, role: "system", content: "Keep the lifecycle scene factual.", order: 2 });
   await root.services.chat.setChatInjection({ principal, chatId, ...injection });
-  const asset = await root.app.assets.store({ principal, kind: "attachment", mime: "image/png", bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) });
+  const asset = await root.app.assets.store({
+    automationDepth: 0,
+    principal,
+    kind: "attachment",
+    mime: "image/png",
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+  });
   const content = `${CORPUS_CHAT_IMPORT_CUE} ${contentSpanRaw({ kind: "image", ref: { kind: "asset", assetId: asset.assetId }, alt: "Lifecycle ledger" })}`;
   const turn = await root.services.chat.send({ principal, chatId, content, attachmentAssetIds: [asset.assetId], timeZone: UTC_TIME_ZONE });
   const file = await root.app.exportService.exportChatBundle({ principal, chatId });

@@ -47,6 +47,7 @@ test("a finished index run names the avatar whose stored file was gone, in a lib
     ["ledger-keeper", "Ledger Keeper"],
   ] as const) {
     const avatar = await root.services.assets.store({
+      automationDepth: 0,
       principal,
       bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
       kind: "avatar",

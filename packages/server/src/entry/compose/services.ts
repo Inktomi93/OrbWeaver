@@ -1013,7 +1013,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     db,
     now,
     audit,
-    assetsStore: assets.store,
+    assetsStore: (args) => assets.store({ ...args, automationDepth: 0 }),
     maxUploadBytes: databankUploadBytes,
     loadAssetBytes: createAssetEmbeddingReads(assets).loadAssetBytes,
     embeddings,

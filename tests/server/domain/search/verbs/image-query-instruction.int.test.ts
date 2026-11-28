@@ -126,7 +126,7 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
   // Two pictures, so a rerank that reorders the pool shows in the result order.
   for (const name of AVATARS) {
     const bytes = await readFile(new URL(import.meta.resolve(`@orb/default-content/avatars/${name}.png`)));
-    const avatar = await root.services.assets.store({ principal, kind: "avatar", mime: "image/png", bytes });
+    const avatar = await root.services.assets.store({ automationDepth: 0, principal, kind: "avatar", mime: "image/png", bytes });
     await root.services.character.create({
       principal,
       input: createCharacterSchema.parse({ name, handle: name, description: "An avatar-bearing card.", avatarAssetId: avatar.assetId }),

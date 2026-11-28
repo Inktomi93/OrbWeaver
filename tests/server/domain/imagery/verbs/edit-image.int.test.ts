@@ -45,7 +45,7 @@ test("an edit sends each owned reference beside its source, a reference another 
   });
   await caller.connection.setBinding({ task: "generateImage", connectionId: connection.id });
   const store = async (owner: typeof principal): Promise<{ readonly assetId: Awaited<ReturnType<typeof root.services.assets.store>>["assetId"] }> =>
-    await root.services.assets.store({ principal: owner, bytes: makeAssetBytes(ids.typeId(ID_PREFIX.asset)), kind: "gallery", mime: PNG });
+    await root.services.assets.store({ automationDepth: 0, principal: owner, bytes: makeAssetBytes(ids.typeId(ID_PREFIX.asset)), kind: "gallery", mime: PNG });
   const source = await store(principal);
   const reference = await store(principal);
   const stranger = await root.principalFor((await root.actor()).id);

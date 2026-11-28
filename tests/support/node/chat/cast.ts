@@ -19,7 +19,13 @@ export interface StoredAvatar {
 
 /** Store one distinct avatar image for `principal`. */
 export async function storeAvatar(h: ChatRoot, principal: Principal): Promise<StoredAvatar> {
-  const { stored } = await seedAsset(h.root, { principal, bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)), kind: "avatar", mime: "image/png" });
+  const { stored } = await seedAsset(h.root, {
+    automationDepth: 0,
+    principal,
+    bytes: makeAssetBytes(h.root.idSource.typeId(ID_PREFIX.asset)),
+    kind: "avatar",
+    mime: "image/png",
+  });
   return { assetId: stored.assetId, hash: stored.hash };
 }
 

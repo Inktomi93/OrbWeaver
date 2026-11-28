@@ -76,6 +76,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
         prompt: p.instruction,
         negativePrompt: null,
         edited: true,
+        automationDepth: 0,
       },
     );
     return {

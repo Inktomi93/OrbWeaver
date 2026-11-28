@@ -14,10 +14,15 @@ export interface MaterializeBackgroundDeps {
 
 export interface InlineReplyImageDeps {
   readonly logger: Logger;
-  readonly storeGenerated: (ownerId: UserId, bytes: Uint8Array, mime: string) => Promise<Pick<StoredAsset, "assetId">>;
+  readonly storeGenerated: (ownerId: UserId, bytes: Uint8Array, mime: string, automationDepth: number) => Promise<Pick<StoredAsset, "assetId">>;
   readonly maxBytes: () => number;
   /** The root's scoped egress `safeFetch`, so the download runs through the injected network execution. */
   readonly fetchImpl: SafeFetch;
 }
 
-export type StoreInlineReplyImage = (ownerId: UserId, image: GeneratedImage, signal: AbortSignal) => Promise<Pick<StoredAsset, "assetId"> | null>;
+export type StoreInlineReplyImage = (
+  ownerId: UserId,
+  image: GeneratedImage,
+  signal: AbortSignal,
+  automationDepth: number,
+) => Promise<Pick<StoredAsset, "assetId"> | null>;

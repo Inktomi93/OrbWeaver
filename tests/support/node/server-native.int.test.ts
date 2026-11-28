@@ -213,6 +213,7 @@ test("supplied persistent CAS and variants survive root disposal and remain read
   await using first = await createServerHarness({ db, casDir, variantDir });
   const bytes = makeAssetBytes(first.idSource.typeId(ID_PREFIX.asset));
   const stored = await first.services.assets.store({
+    automationDepth: 0,
     principal: await first.principalFor(first.ownerId),
     bytes,
     mime: sniffMime(bytes),

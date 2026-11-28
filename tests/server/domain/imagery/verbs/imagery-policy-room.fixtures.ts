@@ -128,7 +128,14 @@ export async function policyRoom(
   await root.services.connection.setBinding({ principal: host, task: "summarize", connectionId: utility.id });
   await seedImageBinding(root, host, credential.id);
   const avatarBytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const avatar = await root.services.assets.store({ principal: host, bytes: avatarBytes, kind: "avatar", mime: "image/png", enforceMagic: true });
+  const avatar = await root.services.assets.store({
+    automationDepth: 0,
+    principal: host,
+    bytes: avatarBytes,
+    kind: "avatar",
+    mime: "image/png",
+    enforceMagic: true,
+  });
   const character = await root.services.character.create({
     principal: host,
     input: createCharacterSchema.parse({

@@ -21,7 +21,13 @@ test("composed gallery export never resolves a foreign subject handle even from 
   const other = await harness.actor();
   const { row: owned } = await seedCharacterRows(harness, { principal: await principal(harness, owner.id), input: OWNED_SUBJECT });
   const { row: foreign } = await seedCharacterRows(harness, { principal: await principal(harness, other.id), input: FOREIGN_SUBJECT });
-  const image = await services.assets.store({ principal: await principal(harness, owner.id), bytes: magicBytes("png"), kind: "gallery", mime: "image/png" });
+  const image = await services.assets.store({
+    automationDepth: 0,
+    principal: await principal(harness, owner.id),
+    bytes: magicBytes("png"),
+    kind: "gallery",
+    mime: "image/png",
+  });
   const item = await services.assets.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: owned.id });
   await expect(
     services.assets.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: foreign.id }),
@@ -49,7 +55,13 @@ test("composed gallery import relinks only the importing owner's handle and pres
   const other = await harness.actor();
   const { row: owned } = await seedCharacterRows(harness, { principal: await principal(harness, owner.id), input: OWNED_SUBJECT });
   const { row: foreign } = await seedCharacterRows(harness, { principal: await principal(harness, other.id), input: FOREIGN_SUBJECT });
-  const image = await services.assets.store({ principal: await principal(harness, owner.id), bytes: magicBytes("png"), kind: "gallery", mime: "image/png" });
+  const image = await services.assets.store({
+    automationDepth: 0,
+    principal: await principal(harness, owner.id),
+    bytes: magicBytes("png"),
+    kind: "gallery",
+    mime: "image/png",
+  });
   const gallery = app.portability.find((entity) => entity.kind === "gallery");
   if (gallery === undefined) {
     throw new Error("composed gallery descriptor is missing");

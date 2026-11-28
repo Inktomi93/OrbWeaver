@@ -33,6 +33,7 @@ test("native chat import captures returned claims, injections and owned attachme
   const injection = chatInjectionInputSchema.parse({ position: "in_chat", depth: 0, role: "system", content: "Keep the ledger scene factual.", order: 2 });
   await root.services.chat.setChatInjection({ principal, chatId, ...injection });
   const asset = await root.app.assets.store({
+    automationDepth: 0,
     principal,
     kind: "attachment",
     mime: "image/png",

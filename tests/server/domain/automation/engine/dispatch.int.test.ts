@@ -23,11 +23,11 @@ portraitTest("contentChanged admits a real content write but not a flag-only cha
     predicateCel: "has(event.character) && event.character.contentChanged",
     actions: [{ type: "generate_image", mode: "character_multimodal", n: 1, useAvatarReference: false, reuse: "prefer", quiet: true }],
   });
-  await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: false });
+  await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: false, automationDepth: 0 });
   expect(physical.requests.filter((request) => request.startsWith("POST "))).toEqual([]);
   expect(await portraits(root)).toEqual([]);
   expect(await root.services.automation.listFires({ principal, ruleId: rule.id })).toEqual([]);
-  await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: true });
+  await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: true, automationDepth: 0 });
   expect(physical.requests.filter((request) => request.startsWith("POST "))).toEqual(["POST /v1/chat/completions", "POST /v1/images/generations"]);
   expect(await portraits(root)).toHaveLength(1);
   expect((await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome)).toEqual(["fired"]);

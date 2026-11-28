@@ -32,6 +32,7 @@ async function seedOtherAccount(root: ServerTestHarness): Promise<void> {
   });
   const picture = (kind: "avatar" | "gallery"): ReturnType<ServerTestHarness["services"]["assets"]["store"]> =>
     root.services.assets.store({
+      automationDepth: 0,
       principal,
       bytes: new Uint8Array(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))),
       kind,

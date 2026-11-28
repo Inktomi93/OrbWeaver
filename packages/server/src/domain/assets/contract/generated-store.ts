@@ -8,4 +8,4 @@ export interface GeneratedStoreDeps {
   readonly resolvePrincipal: (ownerId: UserId) => Promise<Principal>;
   readonly maxBytes: () => number;
 }
-export type StoreGeneratedImage = (ownerId: UserId, bytes: Uint8Array, mime: string) => Promise<StoredAsset>;
+export type StoreGeneratedImage = (ownerId: UserId, bytes: Uint8Array, mime: string, automationDepth: number) => Promise<StoredAsset>;

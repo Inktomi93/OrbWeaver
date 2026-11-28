@@ -17,7 +17,13 @@ test("a blob is served only to its owner's own sign-in, privately cached, and re
   await using root = await createAuthModeRoot("local", { physicalPeer: () => PUBLIC_PEER_ADDRESS });
   const holder = await signIn(root, await mintMember(root));
   const stranger = await signIn(root, await ownerSubject(root));
-  const stored = await root.services.assets.store({ principal: holder.principal, bytes: magicBytes("png"), kind: "avatar", mime: "image/png" });
+  const stored = await root.services.assets.store({
+    automationDepth: 0,
+    principal: holder.principal,
+    bytes: magicBytes("png"),
+    kind: "avatar",
+    mime: "image/png",
+  });
   const path = `${BLOB_ROUTE}/${stored.hash}`;
 
   const served = await root.http.request(path, { headers: holder.headers });

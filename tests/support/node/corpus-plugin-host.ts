@@ -104,7 +104,7 @@ export async function seedCorpusPluginHost(root: ServerTestHarness, actors: Acto
     throw new Error("native library character export omitted its owned source");
   }
   const exportJson = characterCardV3Schema.parse(JSON.parse(new TextDecoder().decode(exportedJson.bytes)));
-  const exportPng = await root.app.assets.store({ principal, kind: "attachment", mime: "image/png", bytes: exportedPng.bytes });
+  const exportPng = await root.app.assets.store({ automationDepth: 0, principal, kind: "attachment", mime: "image/png", bytes: exportedPng.bytes });
   const inputs = {
     keys: CORPUS_PLUGIN_HOST_KEYS,
     slug: CORPUS_PLUGIN_HOST_SLUG,

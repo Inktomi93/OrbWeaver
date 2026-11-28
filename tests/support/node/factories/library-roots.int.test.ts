@@ -36,7 +36,7 @@ test("stored asset capture preserves actual CAS bytes, owner-local dedup and ref
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
   const bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const params = { principal, bytes, kind: "avatar", mime: "image/png", enforceMagic: true } as const;
+  const params = { principal, bytes, kind: "avatar", mime: "image/png", enforceMagic: true, automationDepth: 0 } as const;
   const first = await seedAssetRows(root, params);
   root.clock.advance(2000);
   const repeated = await seedAssetRows(root, { ...params, kind: "gallery" });
@@ -59,6 +59,7 @@ test("created card and persona captures retain writer denorms, metadata and thei
   await using root = await createServerHarness();
   const principal = await root.principalFor(root.ownerId);
   const avatar = await seedAssetRows(root, {
+    automationDepth: 0,
     principal,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
     mime: "image/png",

@@ -53,7 +53,7 @@ export function createCreateEntry(ctx: WorldInfoContext): WorldInfoService["crea
     // The ROOM plane (entity→room bridge §3.6) — the ASSEMBLY changed. Distinct from the `wiEntryAttached`
     // fan above, which moves the per-chat ATTACHMENT VIEW: that one reaches only chat-scope attachments,
     // this one reaches every room reading the book through ANY of the four scopes.
-    ctx.emit({ type: "world-info.updated", bookId });
+    ctx.emit({ type: "world-info.updated", bookId, automationDepth: 0 });
 
     return {
       id: entryId,

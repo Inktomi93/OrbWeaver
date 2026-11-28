@@ -433,7 +433,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
         scheduleTimeout: deps.scheduleTimeout,
         newPluginId: minter(ID_PREFIX.plugin, deps.idSource),
         assets: {
-          store: (caller, bytes, mime) => assets.store({ principal: caller, bytes, kind: "plugin", mime }),
+          store: (caller, bytes, mime) => assets.store({ automationDepth: 0, principal: caller, bytes, kind: "plugin", mime }),
           readBytes: assetReads.readBytes,
           reapOrphans: async (assetIds) => {
             await assets.reapIfOrphan(assetIds);

@@ -31,6 +31,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
         ...pictureArgs,
         caller,
         actor: { kind: "automation-rule", ruleId },
+        automationDepth,
         ...(chatId === null ? {} : { chatId }),
         signal: deps.backgroundSignal,
       });
