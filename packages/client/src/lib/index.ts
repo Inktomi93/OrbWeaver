@@ -281,7 +281,15 @@ export type {
 export { UI_GUEST_BOOT_WALL_MS, UI_GUEST_BUDGETS, UI_GUEST_WALL_MS } from "./plugin-ui-guest-protocol.ts";
 export {} from "./probe-mode.ts";
 export type { CatalogMacro, MacroCatalog, MacroPlane } from "./prompt-macros.ts";
-export { BUILTIN_MACRO_SUGGESTIONS, MACRO_CATEGORY_WORDS, macroCatalog, macroSourceLabel, pluginMacroPlanes, presetNamesPlane } from "./prompt-macros.ts";
+export {
+  BUILTIN_MACRO_SUGGESTIONS,
+  MACRO_CATEGORY_WORDS,
+  macroCatalog,
+  macroSourceLabel,
+  pluginMacroPlanes,
+  presetNamesPlane,
+  RULE_MACRO_SUGGESTIONS,
+} from "./prompt-macros.ts";
 export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {
   REGEX_PASS_GLYPHS,

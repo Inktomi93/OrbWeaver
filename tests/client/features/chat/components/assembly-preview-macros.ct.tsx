@@ -43,6 +43,10 @@ test("the diagnostics list the turn's registered macros by source and the preset
   });
   const { trace } = await caller.chat.previewAssembly({ chatId, timeZone: UTC_TIME_ZONE });
   expect(trace.macros?.rejected).toHaveLength(1);
+  const legacySpelling = trace.macros?.registered.find((entry) => entry.aliasOf === pluginMacro)?.name;
+  if (legacySpelling === undefined) {
+    throw new Error("The preview lists no legacy spelling for the plugin's macro");
+  }
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
@@ -71,6 +75,10 @@ test("the diagnostics list the turn's registered macros by source and the preset
   await expect(shared.getByText(gameSource, { exact: true })).toBeVisible();
   await expect(shared.getByText(presetSource, { exact: true })).toHaveCount(0);
   await expect(registered.filter({ hasText: `{{${pluginMacro}}}` }).getByText(`Plugin: ${PLUGIN_NAME}`, { exact: true })).toBeVisible();
-  // A preview never runs the plugin's guest, so its macros are named without a value: the live name and the hyphen alias.
-  await expect(page.locator('[data-slot="macro-registered"][data-deferred]')).toHaveCount(2);
+  // A preview never runs the plugin's guest, so its macro is named without a value. The hyphen alias shows beside that macro and is not a
+  // macro of its own: one row, the alias on it, and the heading counts the macro once.
+  const deferred = page.locator('[data-slot="macro-registered"][data-deferred]');
+  await expect(deferred).toHaveCount(1);
+  await expect(deferred.locator('[data-slot="macro-aliases"]')).toContainText(`{{${legacySpelling}}}`);
+  await expect(registered.filter({ hasText: `{{${legacySpelling}}}` })).toHaveCount(1);
 });

@@ -262,6 +262,8 @@ export interface MacroSliceEntry {
   /** Present on a plugin macro a preview lists without running it: the plugin's guest runs once per turn and never
    *  in a preview, so its value is known only when the turn resolves it. */
   deferred?: true;
+  /** Present on a legacy spelling of a plugin macro: the live name it answers to, so a reader shows it beside that macro and not as a macro of its own. */
+  aliasOf?: string;
 }
 
 /** A user macro that did not reach the registry, with the home it came from and the reason in words a person can
@@ -892,6 +894,7 @@ const macroSliceEntrySchema = z.strictObject({
   name: z.string(),
   source: macroSourceSchema,
   deferred: z.literal(true).exactOptional(),
+  aliasOf: z.string().exactOptional(),
 }) satisfies z.ZodType<MacroSliceEntry>;
 
 const macroSliceSchema = z.strictObject({

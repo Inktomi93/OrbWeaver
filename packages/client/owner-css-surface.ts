@@ -409,6 +409,7 @@ export const OWNER_CSS_SLOTS = [
   "log-viewer-root",
   "log-viewer-scroll",
   "log-viewer-toolbar",
+  "macro-aliases",
   "macro-registered",
   "macro-rejected",
   "macro-textarea",
