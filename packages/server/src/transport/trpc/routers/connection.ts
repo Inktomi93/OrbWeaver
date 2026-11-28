@@ -268,7 +268,7 @@ export const connectionRouter = t.router({
     .mutation(({ ctx, input }) => ctx.services.connection.createAdminProvider({ principal: ctx.auth, provider: input.provider })),
 
   updateAdminProvider: adminProcedure
-    .input(z.strictObject({ providerId: providerIdSchema, patch: adminProviderPatchSchema }))
+    .input(z.strictObject({ providerId: providerIdSchema, patch: strictTwin(adminProviderPatchSchema) }))
     .output(strictTwin(adminProviderViewSchema))
     .mutation(({ ctx, input }) => ctx.services.connection.updateAdminProvider({ principal: ctx.auth, providerId: input.providerId, patch: input.patch })),
 
