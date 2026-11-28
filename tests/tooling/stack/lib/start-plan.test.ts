@@ -112,6 +112,15 @@ test("without a matching bundle, build tools hand over to the build decision and
   expect(decideStartBundle({ stampCommit: null, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "auto").kind).toBe("refused");
 });
 
+test("with the build tools installed a matching stamp proves nothing, so the source's freshness decides", () => {
+  expect(decideStartBundle({ stampCommit: RELEASE_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: true }, "auto").kind).toBe("build");
+});
+
+test("--no-build on a lean install without a matching bundle boots what is there instead of refusing", () => {
+  expect(decideStartBundle({ stampCommit: OTHER_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "skip").kind).toBe("build");
+  expect(decideStartBundle({ stampCommit: OTHER_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "auto").kind).toBe("refused");
+});
+
 test("--build builds over a matching bundle when the tools are there, and refuses when they are not", () => {
   expect(decideStartBundle({ stampCommit: RELEASE_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: true }, "force").kind).toBe("build");
   expect(decideStartBundle({ stampCommit: RELEASE_COMMIT, checkoutCommit: RELEASE_COMMIT, buildTools: false }, "force").kind).toBe("refused");

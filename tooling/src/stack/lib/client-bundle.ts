@@ -14,7 +14,9 @@ export const CLIENT_BUNDLE_STAMP_REL = "packages/client/bundle-stamp.json";
 /** The showcase plugin zips the server installs from (`@orb/showcase-plugins` reads `dist/bundles`). */
 const SHOWCASE_DIST_REL = "packages/showcase-plugins/dist";
 
-/** Every path the archive holds: what the server reads that only a build makes, and the stamp. */
+/** Every path the archive holds: what the server reads that only a build makes, and the stamp. The stamp stays last, so
+ *  it unpacks last: an unpack cut short leaves the old stamp, which no longer names this commit, and the partial bundle is
+ *  never trusted. */
 export const CLIENT_BUNDLE_PATHS = [CLIENT_DIST_REL, SHOWCASE_DIST_REL, CLIENT_BUNDLE_STAMP_REL] as const;
 
 /** Present only when the client's build tools are installed: `pnpm install --prod` leaves out the client's devDependencies. */

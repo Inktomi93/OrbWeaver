@@ -113,17 +113,18 @@ export function decideStartBuild(dist: DistVerdict, mode: StartBuildMode): Start
 
 /** Whether a release's prebuilt client bundle serves this launch, and if not, whether this install can build one.
  *
- *  The bundle is trusted only when its stamp names the checkout's own commit: the checkout's source is what a build
- *  would read, so a bundle from any other commit could serve a client that disagrees with the server. Its file times
- *  prove nothing, since an unpacked archive keeps the times it was packed with. `--build` still builds when the tools
- *  are there. A lean install (`pnpm install --prod`) has no build tools, so it refuses by name instead of starting a
- *  build that fails deep inside vite. */
+ *  The bundle is trusted only on a lean install (`pnpm install --prod`) and only when its stamp names the checkout's
+ *  own commit: the checkout's source is what a build would read, so a bundle from any other commit could serve a
+ *  client that disagrees with the server. Its file times prove nothing, since an unpacked archive keeps the times it
+ *  was packed with. With the build tools installed the source may have been edited since, so the build decision's
+ *  freshness check runs instead. A lean install without a matching bundle refuses by name instead of starting a build
+ *  that fails deep inside vite; `--no-build` never refuses, since it says to boot whatever bundle is there. */
 export function decideStartBundle(facts: PrebuiltBundleFacts, mode: StartBuildMode): StartBundleDecision {
   const prebuilt = facts.checkoutCommit !== UNKNOWN_COMMIT && facts.stampCommit === facts.checkoutCommit;
-  if (prebuilt && mode !== "force") {
+  if (prebuilt && !facts.buildTools && mode !== "force") {
     return { kind: "prebuilt", reason: `client bundle is this release's prebuilt bundle (${shortCommit(facts.checkoutCommit)}) — skipping the build` };
   }
-  if (facts.buildTools) {
+  if (facts.buildTools || mode === "skip") {
     return { kind: "build" };
   }
   return { kind: "refused", reason: `${lacksBundle(facts, mode)}, and this install has no build tools to make one. ${LEAN_INSTALL_REMEDY}` };
