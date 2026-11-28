@@ -540,7 +540,7 @@ export interface ShapeTrace {
  *  `boundaryMessageId` is the earliest KEPT message id (null = everything fits / no id-bearing kept row).
  *  `usedTokens` = the system prompt plus the kept history, the same total the Preview bar draws; `ceilingTokens` =
  *  the fit's system + history room (see {@link AssemblyBudgetPreview}); `limit` = what bounds that room;
- *  `reserveOutputTokens` = the materialized output reserve; `droppedCount` = oldest turns trimmed. */
+ *  `reserveOutputTokens` = the materialized output reserve. */
 export interface ContextFitPreview {
   boundaryMessageId: MessageId | null;
   usedTokens: number;
@@ -550,7 +550,6 @@ export interface ContextFitPreview {
   ceilingEstimated: boolean;
   reserveOutputTokens: number;
   limit: ContextLimit | null;
-  droppedCount: number;
   /** The chat's LINEAR-tier compaction summary (`chats.compactSummary`) when it covers the span ABOVE the fit
    *  boundary — the divider then reports that older messages are compacted into a summary + offers a peek at this
    *  text. `null` when no summary exists OR its checkpoint hasn't reached the boundary (nothing above the
@@ -985,7 +984,6 @@ const contextFitPreviewSchema = z.strictObject({
   ceilingEstimated: z.boolean(),
   reserveOutputTokens: z.number(),
   limit: contextLimitSchema.nullable(),
-  droppedCount: z.number(),
   compactSummary: z.string().nullable(),
 }) satisfies z.ZodType<ContextFitPreview>;
 

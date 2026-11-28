@@ -14,7 +14,7 @@ import { errorMessage } from "@orb/kit/error-message";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
-import type { ChatHistoryMessage, ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
+import type { ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot, Resolved, ResolvedChatKnobs } from "#contract";
 import { generationOf, ProviderError } from "#contract";
 import { resolveCachePolicy, resolveChat, templateThinkingFor } from "#funnel";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -527,16 +527,6 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
   }
 }
 
-function rowOptionsFor(
-  anthropicRoute: boolean,
-  cachePlan: ExplicitCachePlan | null,
-): ((row: ChatHistoryMessage) => SharedV4ProviderOptions | undefined) | undefined {
-  if (!anthropicRoute || cachePlan === null) {
-    return;
-  }
-  return (row) => (row.wireMeta?.cacheBreakpoint === true ? { [OPENROUTER_KEY]: { cacheControl: { ...cachePlan.directive } } } : undefined);
-}
-
 /** The openrouter mandatory-reasoning strip-and-replay-once: an endpoint that rejects `effort:"none"` gets
  *  ONE replay with the reasoning block omitted, and the turn says so; every other failure propagates verbatim. */
 async function drainWithReplay(
@@ -631,7 +621,6 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
     history: req.history,
-    rowOptions: rowOptionsFor(anthropicRoute, cachePlan),
     splitSystem: prefix.splitSystem,
   });
   if (plan.toolResultErrorDropped) {

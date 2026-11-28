@@ -1,7 +1,7 @@
 // @subject packages/db/src/migrations/0006_bookmark-checkpoint-snapshots.sql
 // A launched room whose checkpoint pinned a turn snapshot keeps its current state through the migration, can
 // delete that turn afterwards, and still restores the bookmark.
-import { assertReferentialIntegrity, createDb, runMigrations } from "@orb/db";
+import { assertReferentialIntegrity, createDb, rpgCheckpoints, runMigrations } from "@orb/db";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -18,6 +18,7 @@ import {
   seedCorpusActors,
   seedRecallRoom,
 } from "@orb/testkit/node/composed";
+import { eq } from "drizzle-orm";
 
 const MIGRATION = "0006_bookmark-checkpoint-snapshots";
 const INTENT = { maxContextTokens: 32_000, maxOutputTokens: 128 };
@@ -70,6 +71,12 @@ async function legacyRoom(ownership: AsyncDisposableStack): Promise<LegacyRoom> 
   return { root, params, send, migrate };
 }
 
+/** The snapshot a checkpoint row pins: the migration's work, which no view carries. */
+async function pinnedSnapshot(room: LegacyRoom, checkpointId: (typeof rpgCheckpoints.$inferSelect)["id"]): Promise<string> {
+  const row = await room.root.db.select({ snapshotId: rpgCheckpoints.snapshotId }).from(rpgCheckpoints).where(eq(rpgCheckpoints.id, checkpointId)).get();
+  return present(row).snapshotId;
+}
+
 const location = async (room: LegacyRoom): Promise<string | undefined> => (await room.root.services.rpg.getTrackerView(room.params)).ambient?.location;
 
 test("a turn-pinned checkpoint from before v0.3.0 re-pins to a bookmark: the room keeps its state, the turn deletes, the bookmark restores", async () => {
@@ -78,7 +85,8 @@ test("a turn-pinned checkpoint from before v0.3.0 re-pins to a bookmark: the roo
   const bookmarked = await room.send("Enter the observatory.");
   const later = await room.send("Wait for the storm.");
   await room.root.settleBackground();
-  const { gameId } = await room.root.services.rpg.createGame({ ...room.params, mode: "lite" });
+  await room.root.services.rpg.createGame({ ...room.params, mode: "lite" });
+  const { id: gameId } = await room.root.services.rpg.getGame(room.params);
   const at = room.root.clock.now();
   const planted = await plantLegacyCheckpoint(room.root, {
     gameId,
@@ -97,7 +105,7 @@ test("a turn-pinned checkpoint from before v0.3.0 re-pins to a bookmark: the roo
   const [checkpoint, ...others] = await room.root.services.rpg.listCheckpoints(room.params);
   expect(others).toEqual([]);
   expect(checkpoint).toMatchObject({ id: planted.checkpointId, label: LABEL });
-  expect(present(checkpoint).snapshotId).not.toBe(planted.snapshotIds[0]);
+  expect(await pinnedSnapshot(room, present(checkpoint).id)).not.toBe(planted.snapshotIds[0]);
 
   await room.root.services.chat.deleteMessages({ ...room.params, messageIds: [bookmarked.id] });
   expect((await room.root.services.chat.listMessages(room.params)).messages.map((message) => message.id)).not.toContain(bookmarked.id);
@@ -120,7 +128,8 @@ async function swipedTurn(room: LegacyRoom): Promise<SwipedTurn> {
   if (swiped === undefined || swiped.selectedVariantId === turn.selectedVariantId) {
     throw new Error("the swipe selected no new variant");
   }
-  const { gameId } = await room.root.services.rpg.createGame({ ...room.params, mode: "lite" });
+  await room.root.services.rpg.createGame({ ...room.params, mode: "lite" });
+  const { id: gameId } = await room.root.services.rpg.getGame(room.params);
   return { turn, swipedVariantId: swiped.selectedVariantId, gameId };
 }
 
@@ -169,7 +178,7 @@ test("a v0.3.x checkpoint copy, a hand row created with its checkpoint, becomes 
 
   expect(await location(room)).toBe(SWIPED_LOCATION);
   const [checkpoint] = await room.root.services.rpg.listCheckpoints(room.params);
-  expect(checkpoint?.snapshotId).toBe(planted.snapshotIds[2]);
+  expect(await pinnedSnapshot(room, present(checkpoint).id)).toBe(planted.snapshotIds[2]);
   await room.root.services.rpg.restoreCheckpoint({ ...room.params, checkpointId: planted.checkpointId });
   expect(await location(room)).toBe(SAVED_LOCATION);
 });
@@ -194,7 +203,7 @@ test("a checkpoint pinned to an earlier hand edit keeps that edit as the room's 
 
   expect(await location(room)).toBe(HAND_LOCATION);
   const [checkpoint] = await room.root.services.rpg.listCheckpoints(room.params);
-  expect(present(checkpoint).snapshotId).not.toBe(planted.snapshotIds[1]);
+  expect(await pinnedSnapshot(room, present(checkpoint).id)).not.toBe(planted.snapshotIds[1]);
   await room.root.services.rpg.restoreCheckpoint({ ...room.params, checkpointId: planted.checkpointId });
   expect(await location(room)).toBe(HAND_LOCATION);
 });

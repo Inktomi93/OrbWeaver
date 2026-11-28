@@ -252,8 +252,7 @@ async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<U
   const funder = args.principal.userId;
   let connectionId = args.connectionId ?? null;
   if (connectionId === null) {
-    const fold = await foldBindings(ctx.deps.bindings, { task: args.task, funder, ...(args.actor !== undefined ? { actor: args.actor } : {}) });
-    connectionId = fold.connectionId;
+    connectionId = await foldBindings(ctx.deps.bindings, { task: args.task, funder, ...(args.actor !== undefined ? { actor: args.actor } : {}) });
   }
   if (connectionId === null) {
     throw new NoConnectionError(`no connection is bound for "${args.task}"`);

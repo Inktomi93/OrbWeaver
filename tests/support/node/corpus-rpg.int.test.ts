@@ -54,7 +54,7 @@ test("native RPG hand variants preserve objective identity, release removed lock
   expect(result.reads.messages.messages.map((message) => message.id)).toEqual([result.restoredSnapshot.asOfMessageId]);
   expect(result.reads.tracker.ambient).toMatchObject({ location: "Orbital loom", calendarDate: "Founder's Day" });
   expect(result.reads.tracker.quests).toEqual(result.questProgress.quests);
-  expect(result.reads.checkpoints.map((checkpoint) => checkpoint.snapshotId)).toContain(result.restoredCheckpoint.snapshotId);
+  expect(result.reads.checkpoints.map((checkpoint) => checkpoint.id)).toContain(result.restoredCheckpoint.id);
   expect(result.reads.game.id).toBe(result.game.id);
   expect(result.reads.journal).toEqual([]);
   expect(result.reads.toolCalls).toEqual([]);

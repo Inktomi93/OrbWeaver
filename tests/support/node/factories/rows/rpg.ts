@@ -65,8 +65,8 @@ export async function seedRpgSheetsRows(root: ServerProducerRoot, params: Parame
 export async function seedRpgGameRows(root: ServerProducerRoot, params: Parameters<RpgService["createGame"]>[0]): Promise<RpgGameRow> {
   const db = root.db;
   const createGame = root.services.rpg.createGame;
-  const result = await createGame(params);
-  const row = await db.select().from(rpgGames).where(eq(rpgGames.id, result.gameId)).get();
+  await createGame(params);
+  const row = await db.select().from(rpgGames).where(eq(rpgGames.chatId, params.chatId)).get();
   if (row === undefined) {
     throw new Error("production game birth left no canonical RPG game row");
   }

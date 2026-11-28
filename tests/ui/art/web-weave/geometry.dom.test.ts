@@ -12,6 +12,8 @@ const HOSTS = [
   { width: 210, height: 380, hub: { x: 0.5, y: 0.34 }, seed: 7 },
 ] as const satisfies readonly BuildWebInput[];
 const TAU = Math.PI * 2;
+// The capture spiral stops well short of the hub, at a fraction of where it starts at the rim.
+const CAPTURE_INNER_MIN_SHARE = 0.1;
 const distance = (a: WeavePoint, b: WeavePoint): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 test("a seed reproduces the whole web while different seeds vary its strands and bounded noise", () => {
@@ -42,7 +44,7 @@ test.for(HOSTS)("the $width by $height web keeps capture silk inside its host an
     throw new Error("The web has no capture spiral");
   }
   expect(distance(first, web.hub)).toBeGreaterThan(distance(last, web.hub));
-  expect(distance(last, web.hub)).toBeGreaterThanOrEqual(web.freeZoneRadius);
+  expect(distance(last, web.hub)).toBeGreaterThanOrEqual(distance(first, web.hub) * CAPTURE_INNER_MIN_SHARE);
   for (const point of [...web.aux.pts, ...web.capture.pts]) {
     expect(point.x).toBeGreaterThanOrEqual(0);
     expect(point.x).toBeLessThanOrEqual(host.width);

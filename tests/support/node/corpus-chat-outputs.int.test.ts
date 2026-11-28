@@ -97,7 +97,7 @@ test("native chat output suppliers retain exact canon, viewer projections, page 
   expect(updates.setGroupConfig).toEqual(reads.getGroupConfig);
   expect(reads.getChat.group).toEqual(reads.getGroupConfig);
   expect(reads.listChatInjections).toEqual([updates.setChatInjection]);
-  expect(reads.listEffectiveRegex).toMatchObject({ enabled: false, effective: [] });
+  expect(reads.listEffectiveRegex).toMatchObject({ enabled: false, effectiveCount: 0 });
   expect(updates.setRegexAllow.enabled).toBe(false);
   expect(reads.getUserMacroPicks).toEqual({ macros: [], values: {} });
   expect(reads.getVariablePicks).toEqual({ variables: [], values: {} });

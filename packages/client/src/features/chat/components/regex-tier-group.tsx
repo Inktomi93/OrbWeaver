@@ -55,7 +55,7 @@ export interface RegexTierGroupProps {
   /** The viewer's own library ids — a chat-tier row outside this set was attached by a PREVIOUS host
    *  (#1739). Empty for a member, whose rows carry no controls to gate. */
   readonly ownedScriptIds: ReadonlySet<RegexScriptId>;
-  /** #1755 — the ROOM's whole run length (`listEffectiveRegex`'s `effective.length`). It is the SET a row's
+  /** #1755 — the ROOM's whole run length (`listEffectiveRegex`'s `effectiveCount`). It is the SET a row's
    *  rank is a position in, and it is deliberately not this group's row count: a tier draws a SUBSET of the
    *  run order, so `aria-setsize` taken from `rows.length` announced "2 of 2" for the rows that run 6th and
    *  7th. NULL for a member, whose read carries no run order at all. */

@@ -144,7 +144,6 @@ export interface TurnStreamContext {
   readonly turnId?: string | undefined;
   readonly model: ModelId;
   readonly providerId: ProviderId;
-  readonly resumed: boolean;
   /** The spend totals the resumed transcript saved, which this turn's result carries forward; null when a saved
    *  entry was unreadable, which leaves the turn's cost unrecorded. */
   readonly savedTotals: AgentSdkSessionTotals | null;

@@ -11,11 +11,11 @@ import { ENGINE_SDK_REPLY } from "./engine-sdk-physical.mjs";
 test("a permanent marker outage cannot wall a real over-window turn: trim, warn, commit and leave no marker", async () => {
   await using fixture = await sdkEngineRoom({ history: 16, window: 300, policy: { marker: "fail" } });
   const preview = await fixture.h.caller.chat.previewContextFit({ chatId: fixture.h.chatId });
-  expect(preview).toMatchObject({ droppedCount: expect.any(Number), limit: { kind: "window", tokens: 300 } });
+  expect(preview).toMatchObject({ limit: { kind: "window", tokens: 300 } });
   if ("unbound" in preview) {
     throw new Error("the real SDK room lost its binding");
   }
-  expect(preview.droppedCount).toBeGreaterThan(0);
+  expect(preview.boundaryMessageId).not.toBeNull();
   const outcome = await fixture.turn({ compaction: { mode: "managed" }, maxOutputTokens: 64 });
   expect(outcome.aborted).toBe(false);
   expect(outcome.messages).toMatchObject([{ content: ENGINE_SDK_REPLY }]);
@@ -37,8 +37,7 @@ for (const descriptionWords of [0, 2000]) {
     if ("unbound" in preview) {
       throw new Error("the real trim room lost its binding");
     }
-    expect(preview.droppedCount).toBeGreaterThan(0);
-    expect(preview.droppedCount).toBeLessThan(160);
+    expect(preview.boundaryMessageId).not.toBeNull();
     expect((await fixture.turn()).aborted).toBe(false);
     await fixture.h.root.settleBackground();
     const request = fixture.receipts.find(({ marker }) => !marker);

@@ -161,7 +161,6 @@ test.for(REFUSALS)("an accept refused as $reason is itemized with that reason an
   expect(outcome.dropped).toEqual(accepts.map(({ field, greetingIndex, appendIndex }) => ({ field, greetingIndex, appendIndex, reason })));
   expect(outcome.applied).toEqual([]);
   expect(outcome.snapshotId).toBeNull();
-  expect(outcome.character).toEqual(before.card);
   expect(await readState(caller, { characterId, sessionId })).toEqual(before);
 });
 

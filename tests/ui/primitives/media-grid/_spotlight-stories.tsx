@@ -8,7 +8,7 @@ const ITEMS: readonly MediaGridItem[] = Array.from({ length: 6 }, (_, index) => 
 export function MediaGridSpotlightStory(): ReactElement {
   return (
     <CtIsolation subject="MediaGrid" isolates="The pointer-follow spotlight is written by the primitive itself and needs no application services.">
-      <MediaGrid items={ITEMS} ariaLabel="Spotlight images" className="max-block-(--height-scroll-md)" />
+      <MediaGrid items={ITEMS} ariaLabel="Spotlight images" maxHeight="scrollMd" />
     </CtIsolation>
   );
 }

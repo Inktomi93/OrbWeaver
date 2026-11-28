@@ -159,7 +159,7 @@ test("game birth and the dangling-pointer heal are host-gated before any game ex
   await expect(g.rpg.detachDanglingPointer({ principal: g.member, chatId: g.chatId })).rejects.toThrow(DomainForbiddenError);
   await expect(g.rpg.detachDanglingPointer({ principal: g.ghost, chatId: g.chatId })).rejects.toThrow(DomainNotFoundError);
   await expect(g.rpg.getGame({ principal: g.host, chatId: g.chatId })).rejects.toThrow(DomainNotFoundError);
-  await expect(g.rpg.createGame({ principal: g.host, chatId: g.chatId, mode: "lite" })).resolves.toBeDefined();
+  await expect(g.rpg.createGame({ principal: g.host, chatId: g.chatId, mode: "lite" })).resolves.toBeUndefined();
   await expect(g.rpg.getGame({ principal: g.member, chatId: g.chatId })).resolves.toBeDefined();
 });
 

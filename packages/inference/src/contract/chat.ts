@@ -21,12 +21,10 @@ import type { ChatPosture } from "./side-gen.ts";
 export const HISTORY_ROLES = ["user", "assistant", "tool", "system"] as const;
 export type HistoryRole = (typeof HISTORY_ROLES)[number];
 
-/** The assembly's per-row hints the hosted wires forward (§8.0): a cache breakpoint on this row and a
- *  `clearAt` on a mid-conversation system row. The converter maps them; a hint the
- *  curated row says the model does not honour is dropped with a warning. NOTE the FIRST system row is
- *  hoisted by the anthropic converter, so `wireMeta` on it is inert by construction. */
+/** The assembly's per-row hint the hosted wires forward (§8.0): a `clearAt` on a mid-conversation system row. The
+ *  converter maps it; a hint the curated row says the model does not honour is dropped with a warning. NOTE the
+ *  FIRST system row is hoisted by the anthropic converter, so `wireMeta` on it is inert by construction. */
 export interface WireMeta {
-  readonly cacheBreakpoint?: true | undefined;
   readonly clearAt?: "next_user_message" | undefined;
 }
 

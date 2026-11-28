@@ -540,9 +540,8 @@ export async function tailAssistant(chatId: ChatId): Promise<CanonMessage | unde
 /** Birth a LITE freeform rpg game on an existing chat (`rpg.createGame`, host-gated — single-user is the host).
  *  Writes the `chats.metadata.rpg` pointer that flips the client's CP-4 takeover on. Freeform ⇒ the snapshot
  *  starts empty (no born row) and the first state-changing turn writes the first snapshot. */
-export async function createLiteGame(chatId: ChatId): Promise<string> {
-  const created = await trpc.rpg.createGame.mutate({ chatId, mode: "lite" });
-  return created.gameId;
+export async function createLiteGame(chatId: ChatId): Promise<void> {
+  await trpc.rpg.createGame.mutate({ chatId, mode: "lite" });
 }
 
 /** Read a game's persisted tracker view (`rpg.getTrackerView`, member-gated — single-user is a member/host).

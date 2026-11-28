@@ -25,7 +25,6 @@ export function createGetGame(ctx: RpgContext): Pick<RpgService, "getGame"> {
         : null;
     return {
       id: game.id,
-      chatId: game.chatId,
       mode: game.mode,
       status: game.status,
       canPopulate,

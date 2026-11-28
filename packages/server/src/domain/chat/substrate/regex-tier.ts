@@ -33,7 +33,6 @@
 import type {
   CharacterRegexSlice,
   ChatMetadata,
-  EffectiveRegexEntry,
   EffectiveRegexView,
   HostTierRegexAllow,
   RegexTierGroupView,
@@ -86,7 +85,7 @@ function tierSlices(sources: HostTierRegexSources): TierSlice[] {
 export function resolveRegexTiers(sources: HostTierRegexSources, labels: RegexTierLabels): EffectiveRegexView {
   const enabled = isRegexEnabledInChat(sources.allow.enabled);
   const slices = tierSlices(sources);
-  const effective: EffectiveRegexEntry[] = [];
+  let effectiveCount = 0;
   /** scriptId to the rank it earned AND the tier whose occurrence earned it. The tier is stored because a
    *  deduped script must draw its numeral at exactly ONE of the tiers that hold it — the earliest allowed
    *  one — and a bare `+1` chip at the others. */
@@ -102,9 +101,8 @@ export function resolveRegexTiers(sources: HostTierRegexSources, labels: RegexTi
       if (claim.has(script.id)) {
         continue;
       }
-      const runsAt = effective.length + 1;
-      claim.set(script.id, { runsAt, scope: slice.scope });
-      effective.push({ scriptId: script.id, runsAt });
+      effectiveCount += 1;
+      claim.set(script.id, { runsAt: effectiveCount, scope: slice.scope });
     }
   }
 
@@ -140,7 +138,7 @@ export function resolveRegexTiers(sources: HostTierRegexSources, labels: RegexTi
     }),
   );
 
-  return { enabled, tiers, effective };
+  return { enabled, tiers, effectiveCount };
 }
 
 /** Resolve a chat's effective host-tier regex set as the TURN consumes it: the deduped, allow-filtered rows

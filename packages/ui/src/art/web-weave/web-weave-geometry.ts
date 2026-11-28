@@ -76,8 +76,6 @@ export interface WovenWeb {
   readonly dew: readonly WeaveDewDrop[];
   readonly itinerary: readonly SpiderLeg[];
   readonly hub: WeavePoint;
-  /** Where the spider's free zone ends, in px from the hub. */
-  readonly freeZoneRadius: number;
 }
 
 // ─── Web construction ────────────────────────────────────────────────────────────────────────────
@@ -413,7 +411,7 @@ export function buildWeb({ width, height, hub: hubFrac, seed }: BuildWebInput): 
   itinerary.push({ t0: capture.t0, t1: capture.t1, pts: capture.pts, from: 0, to: 1, tip: "capture" });
   itinerary.push({ t0: T.capture[1], t1: T.rest, pts: [capture.pts.at(-1) as WeavePoint, hub], from: 0, to: 1 });
 
-  return { strands, radii, aux, capture, dew, itinerary, hub, freeZoneRadius };
+  return { strands, radii, aux, capture, dew, itinerary, hub };
 }
 
 /** The A9 strand-out silk line: hub → off the top-right edge, sagging — steeper than the bridge so the

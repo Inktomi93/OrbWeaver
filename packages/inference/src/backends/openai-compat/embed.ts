@@ -110,7 +110,6 @@ function packBatches(kept: readonly KeptInput[], maxItems: number, maxTokens: nu
 }
 
 interface EmbedOnceArgs {
-  readonly call: ModelCall;
   readonly model: EmbeddingModelV4;
   readonly values: readonly string[];
   readonly dimensions: number | undefined;
@@ -140,7 +139,6 @@ function postDeadlineMs(tokens: number, baseMs: number, floorTokensPerSec: numbe
 interface BatchRun {
   readonly scheduleTimeout: ScheduleOp;
   readonly req: EmbedRequest;
-  readonly call: ModelCall;
   readonly model: EmbeddingModelV4;
   readonly label: string;
   readonly secrets: ReturnType<typeof resolvedScrubSet>;
@@ -172,13 +170,12 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
 
 /** ONE POST: the deadline sized by the batch's tokens, the count asserted, every vector fitted into its slot. */
 async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<void> {
-  const { req, call, model, label, secrets } = run;
+  const { req, model, label, secrets } = run;
   const { features } = req.connection;
   const tokens = batch.reduce((sum, item) => sum + item.tokens, 0);
   const post = deadlineSignal(req.signal, postDeadlineMs(tokens, embedRequestTimeoutMs(features), features.embedBatch?.floorTokensPerSec), run.scheduleTimeout);
   try {
     const result = await embedOnce({
-      call,
       model,
       values: batch.map((item) => item.prompt),
       dimensions: run.dimensions,
@@ -242,7 +239,6 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
   const run: BatchRun = {
     scheduleTimeout: deps.scheduleTimeout,
     req,
-    call,
     model,
     label,
     secrets: resolvedScrubSet(connection),

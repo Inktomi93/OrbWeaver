@@ -64,7 +64,7 @@ test("a genuine folded RPG turn retains its actual quiet tool call on the return
     expect(records.flatMap((row) => row.calls.map((call) => [call.name, call.args]))).toEqual([[RPG_NO_CHANGES_TOOL, "{}"]]);
   });
   const views = await root.services.rpg.listTurnToolCalls({ principal: owner, chatId });
-  expect(views.map((view) => [view.messageId, view.variantId])).toEqual([[assistant.id, variantId]]);
+  expect(views.map((view) => view.variantId)).toEqual([variantId]);
   expect(provider.requests.filter((request) => request === "POST /v1/chat/completions")).toHaveLength(1);
   expect(await root.db.select().from(rpgSnapshots).where(eq(rpgSnapshots.gameId, game.id))).toEqual([]);
 });

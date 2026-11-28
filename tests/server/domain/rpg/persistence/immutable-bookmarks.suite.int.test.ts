@@ -322,8 +322,7 @@ test("a held checkpoint commit serializes a competing hand edit through its new 
     gate.release();
     const checkpointId = await checkpointWrite;
     expect(await edit).toEqual({ ok: true });
-    const [checkpoint] = await root.services.rpg.listCheckpoints(params);
-    expect(checkpoint?.id).toBe(checkpointId);
+    const checkpoint = await root.db.select().from(rpgCheckpoints).where(eq(rpgCheckpoints.id, checkpointId)).get();
     if (checkpoint === undefined) {
       throw new Error("the actual held checkpoint did not commit");
     }
@@ -366,8 +365,7 @@ test("a real continuation during a held bookmark writes after it without replaci
     const checkpointId = await checkpointWrite;
     await root.settleBackground();
     expect(settled()).toBe(settledBefore + 1);
-    const [checkpoint] = await root.services.rpg.listCheckpoints(params);
-    expect(checkpoint?.id).toBe(checkpointId);
+    const checkpoint = await root.db.select().from(rpgCheckpoints).where(eq(rpgCheckpoints.id, checkpointId)).get();
     if (checkpoint === undefined) {
       throw new Error("the actual held checkpoint did not commit");
     }
