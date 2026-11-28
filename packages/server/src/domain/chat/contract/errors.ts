@@ -16,6 +16,7 @@ import {
   MEMORY_ITEM_STALE_OP_CODE,
   MESSAGE_MACRO_BUDGET_OP_CODE,
   MESSAGE_TOO_LONG_OP_CODE,
+  PROMPT_TRANSFORM_ABORTED_OP_CODE,
   TURN_ABORTED_OP_CODE,
   TURN_HOST_UNAVAILABLE_OP_CODE,
   TURN_LOCKED_OP_CODE,
@@ -163,7 +164,7 @@ export const CHAT_OP_CODES = {
    *  D53 skip: a broken/slow transform is skipped silently and the turn proceeds, while this is a transform
    *  saying the turn must not happen, and the author is owed the difference. The reason string travels in the
    *  message (it is the transform's own words, capped at `PROMPT_TRANSFORM_ABORT_REASON_MAX`). */
-  promptTransformAborted: "prompt_transform_aborted",
+  promptTransformAborted: PROMPT_TRANSFORM_ABORTED_OP_CODE,
   /** B7 — a reaction write/read arrived while the room's resolved `reactionsEnabled` posture is OFF
    *  (`chatMetadata.reactionsEnabled` over the host's per-user default). The caller IS a member (the
    *  membership gate passed), so this is a coded posture refusal, not a NOT_FOUND collapse — hidden
@@ -228,4 +229,10 @@ export class ChatOperationError extends DomainOperationError {
     super(code, message, detail);
     this.name = this.constructor.name;
   }
+}
+
+/** The refusal a turn meets when a prompt transform ends it on purpose: the message names the transform, whose id carries
+ *  its registrar's namespace (a plugin's slug), and the transform's own capped reason. */
+export function promptTransformAbortedError(transformId: string, reason: string): ChatOperationError {
+  return new ChatOperationError(CHAT_OP_CODES.promptTransformAborted, `prompt transform ${transformId} aborted this turn: ${reason}`);
 }

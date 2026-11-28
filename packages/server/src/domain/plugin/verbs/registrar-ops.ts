@@ -34,8 +34,8 @@ export function createPluginRegistrarOps(deps: PluginRegistrarDeps): PluginRegis
         slug: scope.slug,
         order: PLUGIN_TRANSFORM_ORDER_BASE + pluginTransformSeq,
         isInstallerHost: async (chatId) => (await deps.resolveChatAuthority(scope.installer, chatId)).canWrite,
-        // A prompt transform's env carries no turn depth, so its guest call runs as a cascade root.
-        invoke: (handler, argsJson, signal) => invoke(handler, argsJson, { chat: null, automationDepth: 0 }, signal),
+        // The guest call runs at the turn's own depth, so what a transform writes stamps one deeper.
+        invoke: (handler, argsJson, automationDepth, signal) => invoke(handler, argsJson, { chat: null, automationDepth }, signal),
       });
       pluginTransformSeq += 1;
       deps.promptTransforms.register(transform);

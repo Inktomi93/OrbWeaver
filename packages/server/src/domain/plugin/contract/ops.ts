@@ -470,8 +470,9 @@ export interface PluginMacroRegistry {
   }) => PluginRegistrationHandle;
   /** Resolve every macro `authorUserId`'s enabled plugins registered, as kit `UserMacroDef`s grouped by the
    *  plugin that registered them, ready to hand to `buildTurnUserMacros`. `[]` when that author has none — the
-   *  byte-identical arm chat's turn path leans on. */
-  readonly resolveForTurn: (authorUserId: UserId, chatId: ChatId) => Promise<readonly PluginMacroDefs[]>;
+   *  byte-identical arm chat's turn path leans on. Each guest runs at `automationDepth`, the cascade depth of the turn
+   *  being built, so a write a macro makes stamps one deeper. */
+  readonly resolveForTurn: (authorUserId: UserId, chatId: ChatId, automationDepth: number) => Promise<readonly PluginMacroDefs[]>;
   /** The same macros as {@link PluginMacroRegistry.resolveForTurn} by name alone, grouped by plugin. Invokes no guest,
    *  so a read can name what a turn will resolve. */
   readonly listNames: (authorUserId: UserId) => readonly PluginMacroNames[];

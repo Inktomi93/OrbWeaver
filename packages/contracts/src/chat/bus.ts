@@ -381,6 +381,10 @@ export const TURN_ROOM_CLOSING_OP_CODE = "room_closing" as const;
  *  found. It names no account state: a member is told the host is unavailable, never why. */
 export const TURN_HOST_UNAVAILABLE_OP_CODE = "host_unavailable" as const;
 
+/** The `DomainOperationError.code` of a turn a registered prompt transform ended on purpose, before the provider call. The
+ *  server's `CHAT_OP_CODES.promptTransformAborted` derives this literal; the message names the transform and carries its reason. */
+export const PROMPT_TRANSFORM_ABORTED_OP_CODE = "prompt_transform_aborted" as const;
+
 /** The `DomainOperationError.code` of a turn whose generation ended with no prose. The server's
  *  `CHAT_OP_CODES.emptyGeneration` derives this literal. Its `detail.cause` is one of {@link EMPTY_GENERATION_CAUSE}, so a
  *  client names the cause, and the setting that fixes it, without reading the message. */
@@ -467,10 +471,13 @@ export const PROMPT_TRANSFORM_POINTS = [
 export type PromptTransformPoint = (typeof PROMPT_TRANSFORM_POINTS)[number];
 
 /** The read-only env a transform sees. `vars` is a snapshot of the chat's runtime fold cache — mutation goes
- *  through actions (`set_variable`), NEVER a transform (a transform only rewrites the draft it's handed). */
+ *  through actions (`set_variable`), NEVER a transform (a transform only rewrites the draft it's handed).
+ *  `automationDepth` is the cascade depth of the turn the transform runs in (0 for a human turn): a plugin transform's
+ *  guest call runs at it, so what the guest writes stamps one deeper. It never reaches a guest as a field. */
 export interface PromptTransformEnv {
   readonly chatId: ChatId;
   readonly vars: Record<string, string>;
+  readonly automationDepth: number;
 }
 
 /** The maximum length of a transform's ABORT reason — the string a refused turn tells its author. Capped

@@ -40,7 +40,7 @@ import { getLog } from "#foundation/observability";
 import type { MacroRenderEnv, TurnMacroContextArgs } from "../contract/assembly-macros.ts";
 import type { ChatContext } from "../contract/context.ts";
 import type { RegexPassOp } from "../contract/engine-context.ts";
-import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
+import { CHAT_OP_CODES, ChatOperationError, promptTransformAbortedError } from "../contract/errors.ts";
 import type { ResolvedPersonas } from "../contract/foreign.ts";
 import type { SendRegexSink } from "../contract/gather.ts";
 import type { RegexNoticeEpisode } from "../contract/results.ts";
@@ -894,12 +894,13 @@ async function runSendAuthorTransforms(
   // BEFORE the USER_INPUT regex. Rewrites the draft the WI haystack + the persisted row both see (author-
   // side transform order — D51). Null op / zero registrants ⇒ byte-identical.
   if (ctx.promptTransforms !== null) {
-    const transformed = await ctx.promptTransforms("user_input", input.chatId, text, base.variableValues ?? {});
+    // Only a human's send runs this leg, and a human turn is the cascade root.
+    const transformed = await ctx.promptTransforms("user_input", { chatId: input.chatId, vars: base.variableValues ?? {}, automationDepth: 0 }, text);
     // §5.14 — a transform may REFUSE the generation rather than rewrite it. Thrown as the coded chat refusal
     // (not swallowed like a D53 skip): the turn does not happen and the author is told, in the transform's
     // own words, which is the whole difference between "it said no" and "it timed out".
     if (transformed.aborted) {
-      throw new ChatOperationError(CHAT_OP_CODES.promptTransformAborted, `a prompt transform aborted this turn: ${transformed.reason}`);
+      throw promptTransformAbortedError(transformed.transformId, transformed.reason);
     }
     text = transformed.text;
   }
