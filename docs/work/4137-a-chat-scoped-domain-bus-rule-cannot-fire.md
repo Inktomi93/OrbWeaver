@@ -1,10 +1,11 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-11-28
 priority: P2
 challenge: S
 area: security
+lane: wt/agent-a0dbf9700c05265e5
 plan: authorization-and-visibility
 ---
 

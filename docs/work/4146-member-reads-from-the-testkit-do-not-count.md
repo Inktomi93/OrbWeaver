@@ -1,10 +1,11 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-11-28
 priority: P2
 challenge: B
 area: tooling
+lane: wt/agent-a09205472bab98d8e
 plan: unwired-code
 ---
 
