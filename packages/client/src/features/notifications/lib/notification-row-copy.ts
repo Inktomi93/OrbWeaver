@@ -1,0 +1,34 @@
+// What one notification says, as one sentence: the inbox row prints it and a toast raised for the same row prints the
+// same words, so a reader who meets a notification twice does not have to work out it is the same fact.
+
+import type { NotificationEvent, NotificationType } from "@orb/contracts/notifications";
+import { DEFERRED_TURN_CHAT_GONE_COPY, DEFERRED_TURN_HOST_UNAVAILABLE_COPY, KICKED_ROW_COPY } from "./notifications-copy.ts";
+
+/** The per-reason row copy — a mapped Record so a new NotificationEvent member fails tsc until it says
+ *  what the inbox row reads. A handle is lowercase, so no sentence opens on one. */
+const ROW_COPY: {
+  readonly [K in NotificationType]: (payload: Extract<NotificationEvent, { type: K }>, pluginName: string | undefined) => string;
+} = {
+  invite: (p) => `Invited to a chat by ${p.invitedByHandle}`,
+  kicked: () => KICKED_ROW_COPY,
+  "handoff-nominated": () => "You've been nominated to host a chat",
+  "handoff-accepted": (p) => `Your chat is now hosted by ${p.newHostHandle}`,
+  "deferred-turn-dropped": (p) => (p.reason === "consent" ? DEFERRED_TURN_HOST_UNAVAILABLE_COPY : DEFERRED_TURN_CHAT_GONE_COPY),
+  "automation-notice": (p) => `Automation notice: ${p.message}`,
+  // The crash policy turns a plugin off after repeated failures; the payload carries the id only.
+  "plugin-disabled": (_p, pluginName) => `${pluginName ?? "A plugin"} was turned off after it kept failing`,
+  // THE FRESH-BOOT ASK. ONE aggregate row, never one per plugin — the count is the whole
+  // message, and what each plugin asks for (and why) is read on the consent screen the Review action opens,
+  // which is the only place the answer can actually be given. The wording is the Extensions pane's
+  // awaiting-consent sentence, deliberately: both surfaces describe the same nine rows, and a reader who
+  // meets it twice should not have to work out that it is the same fact.
+  "plugins-awaiting-consent": (p) =>
+    p.pendingCount === 1
+      ? "One plugin is installed but not allowed to do anything yet"
+      : `${p.pendingCount} plugins are installed but not allowed to do anything yet`,
+};
+
+export function rowCopy(payload: NotificationEvent, pluginName: string | undefined): string {
+  const handler = ROW_COPY[payload.type] as (p: NotificationEvent, pluginName: string | undefined) => string;
+  return handler(payload, pluginName);
+}

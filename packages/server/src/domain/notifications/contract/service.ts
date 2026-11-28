@@ -1,9 +1,25 @@
-import type { InboxView, ListInboxResult, MarkAllReadResult, ResolveStandingAsks } from "@orb/contracts/notifications";
+import type {
+  InboxView,
+  ListInboxResult,
+  MarkAllReadResult,
+  NotificationDelivery,
+  ResolveDeliveryPrefs,
+  ResolveStandingAsks,
+} from "@orb/contracts/notifications";
 import type { Db } from "@orb/db";
 import type { IdSource } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
-import type { DismissParams, ListInboxParams, MarkAllReadParams, RecordParams, RefreshStandingParams, ReplaySinceParams, RetractParams } from "./params.ts";
+import type {
+  DeliveryForParams,
+  DismissParams,
+  ListInboxParams,
+  MarkAllReadParams,
+  RecordParams,
+  RefreshStandingParams,
+  ReplaySinceParams,
+  RetractParams,
+} from "./params.ts";
 
 // The typed API surface: the DI bundle and the 4-verb interface.
 // notifications is the per-user durable inbox: the table is the source of truth — durable-first, `record`
@@ -21,6 +37,9 @@ export interface NotificationsContext {
    *  missing resolver would silently answer "nothing is standing" and the bell's dot would go quiet on
    *  exactly the rows it exists for. */
   resolveStandingAsks: ResolveStandingAsks;
+  /** The recipient's per-kind delivery choices, read from the settings tier and supplied by `entry/compose`. NOT optional:
+   *  a missing resolver would answer "nothing is chosen" and deliver a kind the user muted. */
+  resolveDeliveryPrefs: ResolveDeliveryPrefs;
 }
 
 /** The verbs. `record`/`retract` are the producer writes (recipient-addressed); markAllRead/dismiss/list
@@ -55,4 +74,8 @@ export interface NotificationsService {
    *  answer is a complete answer for that prefix. Resuming through `list` cannot be made safe by a bigger
    *  bound — it can only make the silently-skipped middle rarer. */
   replaySince: (params: ReplaySinceParams) => Promise<readonly InboxView[]>;
+  /** How one kind reaches one recipient right now: their stored choice, else the kind's default. The live room asks it
+   *  per arrival, so a muted kind raises no frame and a toast kind raises a toasting one. `record` is unaffected: the
+   *  row is always written, and `list` and `replaySince` withhold a muted kind. */
+  deliveryFor: (params: DeliveryForParams) => Promise<NotificationDelivery>;
 }

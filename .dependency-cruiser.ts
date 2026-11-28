@@ -636,6 +636,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/config/lib/config-copy.ts": "CONFIG_SECTION_LABEL: the settings section labels",
   "packages/client/src/features/notifications/lib/notifications-copy.ts":
     "DEFERRED_TURN_HOST_UNAVAILABLE_COPY: the notice a dropped queued reply raises when its host is unavailable, which the inbox case reads its expected row from",
+  "packages/client/src/features/notifications/lib/notification-row-copy.ts":
+    "rowCopy: the sentence one notification says, which the inbox row and the toast raised for the same row both print, and the toast case reads its expected title from",
+  "packages/client/src/features/notifications/lib/notification-delivery-model.ts":
+    "DELIVERY_ITEMS and deliveryKindLabel: the words the notification delivery rows and their options wear, which the settings case locates the controls by",
   "packages/client/src/lib/stamp-copy.ts":
     "STAMP_LEADS and its members (CREATED_STAMP_LEAD, EDITED_STAMP_LEAD and the rest): the words the stamps on library and admin rows open with",
   "packages/client/src/lib/macro-diagnostic-names.ts":

@@ -14,6 +14,9 @@ export const KICKED_ROW_COPY = "You were removed from a chat";
 /** The bell's name with nothing unread, and the lead of every name it takes with a count. */
 export const NOTIFICATIONS_BELL_NAME = "Notifications";
 
+/** The toast action that opens the inbox. */
+export const OPEN_INBOX_LABEL = "Open notifications";
+
 /** The mark after a count that is a floor: more pages sit below the loaded ones. */
 export const NOTIFICATIONS_UNREAD_FLOOR_MARK = "+";
 

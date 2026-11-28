@@ -4,7 +4,7 @@
 // costs the bell nothing beyond passing it the four callbacks it already owned. The bell still composes
 // the list (`Stack`/`Separator`/`EmptyState`) around it; only the per-row rendering + writes live here.
 
-import type { NotificationEvent, NotificationType } from "@orb/contracts/notifications";
+import type { NotificationEvent } from "@orb/contracts/notifications";
 import type { ChatId, PluginId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { IndicatorDot } from "@orb/ui/indicator-dot";
@@ -20,14 +20,12 @@ import { DIALOG_VERBS, rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib
 import { useDismissNotification } from "../hooks/use-inbox.ts";
 import { useAcceptInvite, useDeclineInvite } from "../hooks/use-invite-actions.ts";
 import { noticeRoomOf } from "../lib/notice-room.ts";
+import { rowCopy } from "../lib/notification-row-copy.ts";
 import {
   ACCEPT_HANDOFF_NAME,
   acceptInvitationName,
-  DEFERRED_TURN_CHAT_GONE_COPY,
-  DEFERRED_TURN_HOST_UNAVAILABLE_COPY,
   declineInvitationName,
   dismissRowName,
-  KICKED_ROW_COPY,
   openChatName,
   openPluginsName,
   REVIEW_PLUGIN_CONSENT_NAME,
@@ -41,35 +39,6 @@ function useDisabledPluginName(payload: NotificationEvent): string | undefined {
   const trpc = useTRPC();
   const { data: plugins } = useQuery({ ...trpc.plugin.list.queryOptions(), enabled: payload.type === "plugin-disabled" });
   return payload.type === "plugin-disabled" ? plugins?.find((plugin) => plugin.id === payload.pluginId)?.name : undefined;
-}
-
-/** The per-reason row copy — a mapped Record so a new NotificationEvent member fails tsc until it says
- *  what the inbox row reads. A handle is lowercase, so no sentence opens on one. */
-const ROW_COPY: {
-  readonly [K in NotificationType]: (payload: Extract<NotificationEvent, { type: K }>, pluginName: string | undefined) => string;
-} = {
-  invite: (p) => `Invited to a chat by ${p.invitedByHandle}`,
-  kicked: () => KICKED_ROW_COPY,
-  "handoff-nominated": () => "You've been nominated to host a chat",
-  "handoff-accepted": (p) => `Your chat is now hosted by ${p.newHostHandle}`,
-  "deferred-turn-dropped": (p) => (p.reason === "consent" ? DEFERRED_TURN_HOST_UNAVAILABLE_COPY : DEFERRED_TURN_CHAT_GONE_COPY),
-  "automation-notice": (p) => `Automation notice: ${p.message}`,
-  // The crash policy turns a plugin off after repeated failures; the payload carries the id only.
-  "plugin-disabled": (_p, pluginName) => `${pluginName ?? "A plugin"} was turned off after it kept failing`,
-  // THE FRESH-BOOT ASK (#1041/#924). ONE aggregate row, never one per plugin — the count is the whole
-  // message, and what each plugin asks for (and why) is read on the consent screen the Review action opens,
-  // which is the only place the answer can actually be given. The wording is the Extensions pane's
-  // awaiting-consent sentence, deliberately: both surfaces describe the same nine rows, and a reader who
-  // meets it twice should not have to work out that it is the same fact.
-  "plugins-awaiting-consent": (p) =>
-    p.pendingCount === 1
-      ? "One plugin is installed but not allowed to do anything yet"
-      : `${p.pendingCount} plugins are installed but not allowed to do anything yet`,
-};
-
-function rowCopy(payload: NotificationEvent, pluginName: string | undefined): string {
-  const handler = ROW_COPY[payload.type] as (p: NotificationEvent, pluginName: string | undefined) => string;
-  return handler(payload, pluginName);
 }
 
 /** A dismissed row: what it said and when it arrived and left. Read-only, because a dismissal is set once and

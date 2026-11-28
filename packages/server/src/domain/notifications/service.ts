@@ -2,7 +2,7 @@
 // shared `NotificationsContext` (zero logic of its own — see contract/service.ts for the domain's D16
 // durable-inbox contract, the `emit` composition, and the one-directional edge from chat).
 
-import type { ResolveStandingAsks } from "@orb/contracts/notifications";
+import type { ResolveDeliveryPrefs, ResolveStandingAsks } from "@orb/contracts/notifications";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { IdSource } from "@orb/kit/ids";
@@ -10,6 +10,7 @@ import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import { createNotificationsContext } from "./context.ts";
 import type { NotificationsService } from "./contract/service.ts";
+import { createDelivery } from "./verbs/delivery.ts";
 import { createList } from "./verbs/list.ts";
 import { createRead } from "./verbs/read.ts";
 import { createRecord } from "./verbs/record.ts";
@@ -26,6 +27,8 @@ interface NotificationsServiceDeps {
   /** The cross-feature read behind `InboxView.actionable` (`@orb/contracts/notifications`). Required: see the field's
    *  note on `NotificationsContext` for why a defaulted no-op would be a silently wrong indicator. */
   resolveStandingAsks: ResolveStandingAsks;
+  /** The recipient's delivery choices, from the settings tier. Required for the reason `NotificationsContext` gives. */
+  resolveDeliveryPrefs: ResolveDeliveryPrefs;
 }
 
 export function createNotificationsService(deps: NotificationsServiceDeps): NotificationsService {
@@ -33,6 +36,7 @@ export function createNotificationsService(deps: NotificationsServiceDeps): Noti
     db: databaseForOwner(deps.db),
     now: deps.now,
     resolveStandingAsks: deps.resolveStandingAsks,
+    resolveDeliveryPrefs: deps.resolveDeliveryPrefs,
     idSource: deps.idSource,
     logger: deps.logger,
   });
@@ -41,6 +45,7 @@ export function createNotificationsService(deps: NotificationsServiceDeps): Noti
     ...createRead(ctx),
     ...createList(ctx),
     ...createReplaySince(ctx),
+    ...createDelivery(ctx),
     ...createStanding(ctx),
   };
 }

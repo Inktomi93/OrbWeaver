@@ -6,8 +6,9 @@
 // connection (so the bell can never be the always-on stream that starves an unrelated request), and a
 // room-level server fault no longer tears down every other live surface in the tab.
 //
-// EVERY FRAME IS A TRIGGER, NEVER A PAYLOAD READ. The inbox's truth is the `list` query; the room only says
-// "something landed". That is why this room asks for NO replay (`sinceSeq` omitted → live-only) even though it
+// EVERY FRAME IS A TRIGGER, NEVER AN INBOX READ. The inbox's truth is the `list` query; the room only says
+// "something landed" (a frame flagged `toast` also names what, in one toast). That is why this room asks for NO
+// replay (`sinceSeq` omitted → live-only) even though it
 // IS a durable/resumable room server-side: replaying N missed rows would fire N identical invalidations of a
 // read that one invalidate already refreshes. The rows are not lost — the reconnect gap-heal below refetches
 // the whole inbox, which is strictly more current than any replay of them.
@@ -23,6 +24,9 @@ import type { StreamRoomRef } from "@orb/contracts/stream";
 import type { Invalidation } from "#data";
 import { useBusRoom, useTRPC } from "#data";
 import { notify } from "#lib";
+import { rowCopy } from "../lib/notification-row-copy.ts";
+import { OPEN_INBOX_LABEL } from "../lib/notifications-copy.ts";
+import { inboxRequests } from "../lib/notifications-requests.ts";
 
 export interface InboxStreamDeps {
   /** The central invalidation seam (`useInvalidation()` at the caller). */
@@ -40,7 +44,17 @@ export function useInboxStream({ invalidation }: InboxStreamDeps): void {
     invalidation.invalidateFilters([trpc.notifications.list.pathFilter()]);
   };
   useBusRoom<"notifications">(NOTIFICATIONS_ROOM, {
-    onEvent: refetchInbox,
+    onEvent: (frame): void => {
+      refetchInbox();
+      // The server decides who is toasted (`UserSettings.notifications.delivery`); the client never re-derives it. A replayed
+      // or corrected row arrives unflagged, so it cannot raise a second toast.
+      if (frame.toast) {
+        notify.info({
+          title: rowCopy(frame.event.payload, undefined),
+          action: { label: OPEN_INBOX_LABEL, onClick: (): void => inboxRequests.request() },
+        });
+      }
+    },
     // The RE-connect / re-attach gap-heal (and a `roomLagged` shed): refetch the inbox, which subsumes every
     // frame missed while the room was down. Deliberately NOT fired on the room's first live edge of a page —
     // the mount's own `list` read IS that page's fresh state (BOOT-4X, gated in `data/bus/room-registry.ts`).

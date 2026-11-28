@@ -19,7 +19,7 @@ test("room references and data-frame channels agree while control remains frame-
 test("each data frame retains exactly its routing identity, durable cursor and canonical event", () => {
   expectTypeOf<StreamDataFrame>().toEqualTypeOf<
     | { readonly channel: "user"; readonly event: UserBusEvent }
-    | { readonly channel: "notifications"; readonly seq: number; readonly event: InboxView }
+    | { readonly channel: "notifications"; readonly seq: number; readonly event: InboxView; readonly toast: boolean }
     | { readonly channel: "chat"; readonly chatId: ChatId; readonly seq: number | null; readonly event: ChatBusEvent }
     | { readonly channel: "rpg"; readonly chatId: ChatId; readonly event: RpgBusEvent }
     | { readonly channel: "automation"; readonly chatId: ChatId; readonly event: AutomationBusEvent }

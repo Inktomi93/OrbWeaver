@@ -228,6 +228,59 @@ export const NOTIFICATION_TYPES = [
   "plugins-awaiting-consent",
 ] as const satisfies readonly NotificationType[];
 
+// ── how a kind reaches its recipient ──────────────────────────────────────────────────────
+// The per-user choice per kind (`UserSettings.notifications.delivery`). The row is ALWAYS recorded: the durable
+// table is the delivery truth, a producer's co-statements commit with it, and a standing ask supersedes or
+// retracts against it. The choice decides what the recipient is SHOWN — a muted kind is withheld from every
+// read and every live frame, so un-muting later brings its rows back rather than losing them.
+
+/** `toast` — a live arrival raises a toast and lands in the inbox. `inbox` — it lands in the inbox only.
+ *  `mute` — it is withheld: no toast, no row in the inbox, no unread mark. */
+export const NOTIFICATION_DELIVERIES = ["toast", "inbox", "mute"] as const;
+export type NotificationDelivery = (typeof NOTIFICATION_DELIVERIES)[number];
+
+/** The delivery of a kind its recipient never chose. A mapped Record, so a new kind fails `tsc` until it says how
+ *  it reaches someone who did not ask for it. Inbox-only is the shipped behavior: a kind never pushes at a user
+ *  that did not opt it in. */
+const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, NotificationDelivery>> = {
+  invite: "inbox",
+  kicked: "inbox",
+  "handoff-nominated": "inbox",
+  "handoff-accepted": "inbox",
+  "deferred-turn-dropped": "inbox",
+  "automation-notice": "inbox",
+  "plugin-disabled": "inbox",
+  "plugins-awaiting-consent": "inbox",
+};
+
+/** The kinds a user has chosen for; a kind absent here follows {@link NOTIFICATION_DELIVERY_DEFAULTS}. */
+export type NotificationDeliveryPrefs = Readonly<Partial<Record<NotificationType, NotificationDelivery>>>;
+
+const deliverySchema = z.enum(NOTIFICATION_DELIVERIES);
+
+/** Read a stored `delivery` map element-wise: a kind this build no longer has, or a mode it does not know, costs
+ *  that one entry and returns its kind to the default. */
+export function parseNotificationDeliveryPrefs(stored: Readonly<Record<string, unknown>>): NotificationDeliveryPrefs {
+  const prefs: Partial<Record<NotificationType, NotificationDelivery>> = {};
+  for (const type of NOTIFICATION_TYPES) {
+    const mode = deliverySchema.safeParse(stored[type]);
+    if (mode.success) {
+      prefs[type] = mode.data;
+    }
+  }
+  return prefs;
+}
+
+/** How one kind reaches a user holding `prefs`. */
+export function resolveNotificationDelivery(prefs: NotificationDeliveryPrefs, type: NotificationType): NotificationDelivery {
+  return prefs[type] ?? NOTIFICATION_DELIVERY_DEFAULTS[type];
+}
+
+/** The kinds `prefs` mutes. */
+export function mutedNotificationTypes(prefs: NotificationDeliveryPrefs): readonly NotificationType[] {
+  return NOTIFICATION_TYPES.filter((type) => resolveNotificationDelivery(prefs, type) === "mute");
+}
+
 /** One stored notification as its recipient reads it — the closed `NotificationEvent` wire union paired with
  *  the durable inbox columns the client needs to render + page. A cross-boundary READ MODEL (it is what the
  *  `notifications.list` query returns AND what the multiplexed socket's `notifications` room frame nests, so
@@ -408,3 +461,7 @@ export interface StandingAsksResult {
 
 /** Resolve which of a page's chat-owned decisions are still standing. ONE call per page, never per row. */
 export type ResolveStandingAsks = (params: StandingAsksParams) => Promise<StandingAsksResult>;
+
+/** Read one recipient's delivery choices. The choices live in the settings tier (`UserSettings.notifications`), so the
+ *  inbox consumes them as an injected op and never imports the settings domain. */
+export type ResolveDeliveryPrefs = (recipientUserId: UserId) => Promise<NotificationDeliveryPrefs>;
