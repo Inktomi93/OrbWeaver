@@ -159,7 +159,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 - Sizing a part assumes the `shared` profile's worker caps in `tooling/concurrency-profile.json`. `ORB_DEDICATED_BOX=1` raises them, and the sizing no longer holds.
 - `--merge` refuses a record whose HEAD or working tree differs from the current tree. A list merged from two trees names code that one of them lacks. The tree leaves out the run folder and every report the command wrote.
 - A suite that ends with a crash exit, a signal or timeout, or no coverage written is recorded incomplete. No command merges an incomplete record. A test failure is a verdict, and its coverage merges.
-- Each unexecuted function and branch arm carries a kind from `UNEXECUTED_KINDS` in tooling/src/unwired/coverage-kinds.ts: a branch behind a setting, a fallback, an event handler, or other. The kind is a heuristic over the source text at the entry's position. It sorts the list and proves nothing.
+- Each unexecuted function and branch case carries a kind from `UNEXECUTED_KINDS` in tooling/src/unwired/coverage-kinds.ts: a branch behind a setting, a fallback, an event handler, or other. The kind is a heuristic over the source text at the entry's position. It sorts the list and proves nothing.
 - `--files=<prefix>` narrows the run to one area, as the graph verbs read the flag. The Node suite covers only files under the prefix, and the report lists only them.
 - A Node case that bounds its own time can fail under V8 instrumentation. That failure is no test verdict, and its coverage merges.
 - A branch no run executes is judged like a finding: write a test that runs it through production, close it with a type, or delete it.

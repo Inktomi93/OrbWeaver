@@ -15,8 +15,9 @@ export interface NamedManifest {
 
 const manifestsByDirectory = new Map<string, NamedManifest | null>();
 
-// A nested scope manifest (zod's `v4/classic/package.json`, which only sets the module type) names nothing, so the walk
-// goes up to the first manifest that names its package.
+/** The nearest manifest at or above `directory` that names its package, or null when none does.
+ *  @remarks A nested scope manifest (zod's `v4/classic/package.json`, which only sets the module type) names nothing,
+ *  so the walk goes up to the first manifest that names its package. */
 export function namedManifest(directory: string): NamedManifest | null {
   const known = manifestsByDirectory.get(directory);
   if (known !== undefined) {

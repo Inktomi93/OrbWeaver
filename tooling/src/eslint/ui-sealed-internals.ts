@@ -6,9 +6,8 @@ import { staticTextValue, unwrapTsValue } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { calledMember, effectiveArguments } from "./ui-dom.ts";
 
-// The attributes and classes a sealed library stamps on its own DOM: cmdk's `cmdk-*` attributes, Base UI's
-// `data-base-ui-*` hooks and `base-ui-*` ids, Radix's `data-radix-*`, CodeMirror's `.cm-*` classes. A selector that
-// names one reaches past the @orb/ui seal and breaks on a library upgrade.
+// A selector that names a sealed name ({@link SEALED_ATTRIBUTE}, {@link SEALED_CLASS}) reaches past the @orb/ui seal
+// and breaks on a library upgrade.
 // A class list names a sealed class as one of its whitespace-separated tokens.
 const SEALED_CLASS_TOKEN = new RegExp(String.raw`(?:^|\s)${SEALED_CLASS}`, "u");
 const SEALED_INTERNAL = new RegExp(String.raw`(?:^|[\s.[,>+~=:("'])(?:${SEALED_ATTRIBUTE})|\.${SEALED_CLASS}`, "u");

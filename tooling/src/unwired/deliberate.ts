@@ -58,19 +58,17 @@ const PLUGIN_RAW_METADATA = "owner ruling 2026-11-27: the plugin provider's raw 
 const STATED_REASON = "D107: a declared field is wired or cites its reason, and this one is where its registry row states that reason";
 const CONTENT_CLASS_PAIR =
   ".claude/rules/chat.md: the content-class policy table and its dispatch in spanToWirePart are edited together, and `wire` is the table's side of that pair";
-const BUG_BUNDLE = "owner ruling 2026-11-21: a field picked by name into the bug-report bundle counts as read, and the bundle builder spells this one";
-const LOG_FIELD = "owner ruling 2026-11-21: a field picked by name into a log line or a trace counts as read, and the log or trace record spells this one";
-const DEBUG_ROUTE = "owner ruling 2026-11-21: a field picked by name into a debug route counts as read, and the route's projection spells this one";
-const DEV_TOOLING =
-  "owner ruling 2026-11-22: a dev-bridge member the tooling reads by name counts as used, and a script under tooling/src/snap/ or tooling/src/floor/ reads this one";
-const OUTSIDE_INPUT =
-  "owner ruling 2026-11-21: a key an outside input fills, such as a card file, a model's structured output or a row an earlier release stored, stays in the schema that validates it";
-const ST_RECEIVER =
-  "owner ruling 2026-11-08: a sent field is read where its receiver reads it, and SillyTavern reads this member of the file the SillyTavern export writes";
-const STACK_TOOLING = "owner ruling 2026-11-22: the stack tooling reads the health answer's harness flag by name to refuse adopting a harness stack";
+const BUG_BUNDLE = "D360: production picks this field by name into the bug-report bundle a user downloads";
+const LOG_FIELD = "D360: production picks this field by name into a log call's fields";
+const DEBUG_ROUTE = "D360: production picks this field by name into a debug route's projection";
+const DEV_TOOLING = "D360: a dev-bridge member a tooling script reads by name, or one a script under tooling/src/snap/ reads";
+const OUTSIDE_INPUT = "D360: an outside input fills this key, and the schema that validates it keeps it";
+const ST_RECEIVER = "D360: SillyTavern's parser reads this member of the file the SillyTavern export writes";
+const STACK_TOOLING = "D360: the stack tooling reads the health answer's harness flag by name to refuse adopting a harness stack";
 const TABLE_SCOPING_CHECK =
   "docs/law/Spine-Identity-and-Auth.md: TABLE_SCOPING is the check of which tables may stamp an owner, and tsc reads every registry row through this row type";
-const CEL_ENV = "the CEL environment an automation rule's expression reads by name: the rules users write are its readers, as the shipped presets show";
+const CEL_ENV =
+  "docs/law/unwired-fields-scan.md: a read inside a user's CEL rule is one the scan cannot see, and this is the environment those rules read by name";
 
 export const DELIBERATE: readonly DeliberateEntry[] = [
   { directory: "packages/contracts/src/plugin/", reason: PUBLISHED_API },
@@ -134,8 +132,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/client/src/state/device-local-registry.ts", home: "DeviceLocalClassification", member: "why", reason: STATED_REASON },
   { file: "packages/client/src/state/config-section-partition.ts", home: "UnclaimedSettingsKey", member: "reason", reason: STATED_REASON },
   { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "ConsoleErrorRecord", member: null, reason: DEV_TOOLING },
-  { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "LoafRecord", member: "scripts", reason: DEV_TOOLING },
-  { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "LoafScript", member: "invoker", reason: DEV_TOOLING },
   { file: "packages/client/src/lib/agent-bridge-contract.ts", home: "OrbDebugHandle", member: "perf", reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "cls", reason: DEV_TOOLING },
   { file: "packages/client/src/lib/agent-bridge-summary.ts", home: "motionSummary", member: "loafs", reason: DEV_TOOLING },
@@ -146,9 +142,7 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportEnvironment", member: null, reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/bug-report-bundle.ts", home: "BugReportRoute", member: null, reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/bug-report-public.ts", home: "PublicBugReportBundle", member: null, reason: BUG_BUNDLE },
-  { file: "packages/client/src/lib/bug-report-public.ts", home: "PublicBugReportBundle", member: "browserErrors", reason: BUG_BUNDLE },
   { file: "packages/client/src/lib/plugin-ui-guest-protocol.ts", home: "UiGuestEventMessage", member: "event", reason: PUBLISHED_API },
-  { file: "packages/client/src/lib/safe-error-ring.ts", home: "SafeErrorRecord", member: "section", reason: BUG_BUNDLE },
   { file: "packages/contracts/src/automation/index.ts", home: "AutomationCelEnv", member: null, reason: CEL_ENV },
   { file: "packages/contracts/src/character/index.ts", home: "characterCardDataFields", member: null, reason: OUTSIDE_INPUT },
   { file: "packages/contracts/src/character/index.ts", home: "characterCardV3Fields", member: "data", reason: ST_RECEIVER },
@@ -166,9 +160,7 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { file: "packages/db/src/tenancy/index.ts", home: "ScopingRow", member: null, reason: TABLE_SCOPING_CHECK },
   { file: "packages/inference/src/backends/agent-sdk/session/frames.ts", home: "entryRow", member: "isMeta", reason: OUTSIDE_INPUT },
   { file: "packages/inference/src/contract/backend.ts", home: "WireCaptureSink", member: null, reason: DEBUG_ROUTE },
-  { file: "packages/kit/src/bug-report/index.ts", home: "BugReportBuildIdentity", member: "statusHead", reason: BUG_BUNDLE },
   { file: "packages/kit/src/bug-report/index.ts", home: "BugReportRecord", member: null, reason: BUG_BUNDLE },
-  { file: "packages/kit/src/evidence-window/index.ts", home: "EvidenceSourceMeta", member: null, reason: BUG_BUNDLE },
   { file: "packages/server/src/domain/export/verbs/export-st-profile.ts", home: "StSettings", member: "personaDescriptions", reason: ST_RECEIVER },
   { file: "packages/server/src/domain/export/verbs/export-st-profile.ts", home: "StTag", member: null, reason: ST_RECEIVER },
   { file: "packages/server/src/domain/plugin/contract/ops.ts", home: "PluginHostOps", member: null, reason: PUBLISHED_API },
@@ -182,7 +174,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
     reason: PUBLISHED_API,
   },
   { file: "packages/server/src/foundation/observability/contract/logging.ts", home: "RequestRecord", member: null, reason: LOG_FIELD },
-  { file: "packages/server/src/foundation/observability/contract/tracing.ts", home: "RequestTraceTotals", member: null, reason: LOG_FIELD },
   { file: "packages/server/src/infra/plugin-host/contract/net-egress.ts", home: "PluginNetEgress", member: "fetchAsset", reason: PUBLISHED_API },
   { file: "packages/server/src/primitives/serde/chat/index.ts", home: "extraTypeFor", member: "type", reason: ST_RECEIVER },
 ];
@@ -250,10 +241,11 @@ export interface DeliberateMark {
   readonly entry: string;
 }
 
-const STALE_KINDS = ["file-gone", "home-gone", "member-gone", "excuses-nothing"] as const;
+const STALE_KINDS = ["file-gone", "home-gone", "member-gone", "shadowed", "excuses-nothing"] as const;
 /** `file-gone`: no file at the entry's path, or a directory that holds none. `home-gone`: the file declares no top-level
- *  binding of the home's name. `member-gone`: the home's own declaration names no such member. `excuses-nothing`: no
- *  consuming scan's report applied the entry. */
+ *  binding of the home's name. `member-gone`: the home's own declaration names no such member. `shadowed`: an earlier
+ *  entry covers every row this one could excuse, so this one never applies. `excuses-nothing`: no consuming scan's
+ *  report applied the entry. */
 type StaleDeliberateKind = (typeof STALE_KINDS)[number];
 
 /** A deliberate entry the list must drop or repoint. */
@@ -316,11 +308,22 @@ function spelledMembers(declaration: Node): ReadonlySet<string> | null {
   return visit(declaration) ? names : null;
 }
 
+// Whether `earlier` excuses every row `entry` could: sortDeliberate takes the first match, so such an entry never applies.
+function shadows(earlier: DeliberateEntry, entry: DeliberateEntry): boolean {
+  if ("directory" in earlier) {
+    return deliberatePath(entry).startsWith(earlier.directory);
+  }
+  if ("directory" in entry || earlier.file !== entry.file) {
+    return false;
+  }
+  return entry.member === null ? earlier.member === null && earlier.home === entry.home : covers(earlier, entry.home, entry.member);
+}
+
 // Each listed home's declarations in one parsed file, as the member names each spells (null where it spells none).
 type HomeMembers = ReadonlyMap<string, readonly (ReadonlySet<string> | null)[]>;
 
-/** The entries whose file, home or member the tree at `root` no longer declares. Every listed file is parsed alone
- *  through the TypeScript 7 compiler in one batch. */
+/** The entries whose file, home or member the tree at `root` no longer declares, and the entries an earlier one
+ *  shadows. Every listed file is parsed alone through the TypeScript 7 compiler in one batch. */
 export function staleDeliberate(root: string, entries: readonly DeliberateEntry[]): readonly StaleDeliberate[] {
   const files = entries.flatMap((entry) => ("directory" in entry ? [] : [entry.file]));
   // Each parse answers for every listed home name: the read runs before its lease ends, without the file's name.
@@ -330,8 +333,11 @@ export function staleDeliberate(root: string, entries: readonly DeliberateEntry[
     texts.size === 0
       ? new Map()
       : NativeWorld.readTexts(root, texts, (source) => new Map([...homes].map((home) => [home, declarationsNamed(source, home).map(spelledMembers)] as const)));
-  return entries.flatMap((entry): StaleDeliberate[] => {
+  return entries.flatMap((entry, index): StaleDeliberate[] => {
     const label = deliberateLabel(entry);
+    if (entries.slice(0, index).some((earlier) => shadows(earlier, entry))) {
+      return [{ entry: label, stale: "shadowed" }];
+    }
     if ("directory" in entry) {
       return holdsFile(join(root, entry.directory)) ? [] : [{ entry: label, stale: "file-gone" }];
     }

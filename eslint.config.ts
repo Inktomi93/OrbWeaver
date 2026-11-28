@@ -1063,7 +1063,7 @@ const NATIVE_CONFIG: FlatConfig.Config[] = [
           patterns: [
             {
               regex: "(?:^|/)(?:brand-flow|brand-names|css-names|unwired)(?:/|$)",
-              message: "D333 keeps shared lint judgments in the lint modules. Analysis tools consume that API.",
+              message: "D333: the lint modules never import an analysis tool. A judgment both share lives in the lint modules or in tooling/src/floor/.",
             },
           ],
         },

@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 ---
 
 # What the unwired fields scan reads, writes and sends
@@ -21,7 +21,7 @@ The fields query links a hand-off through a generic constraint and a spread into
 - A value an in-tree serializer walks by `Object.keys` and a computed read, such as `stableStringify` in packages/kit/src/stable-stringify/index.ts. The walk's key is a wide string, so it names no member.
 - A write through a dotted path a value holds, such as `writePath(root, row.path, value)` in packages/client/src/features/credentials/lib/connection-fact-model.ts. The path is a wide string, so no member is written.
 - A schema key the model fills through structured output, such as the refinery schema forge's row keys. The parse of a provider reply writes it, and the scan counts no parse as a product write.
-- A value posted to the debug route or downloaded as a bug bundle file. A person reads the file outside the tree, so the row stays reported with its `wire` or `file` send.
+- A value posted to the debug route or downloaded as a bug bundle file. A person reads the file outside the tree. A member production picks by name into the value counts as read (D360). A member that only rides the whole value stays reported with its `wire` or `file` send.
 - A schema whose parsed value production types by another declaration through a parse return type or a refine predicate, with no `satisfies z.ZodType<T>` link. The reads land on the other declaration, so the schema keys report unreferenced.
 - A `Registry[K]` type map keyed by a union, such as an id type per kind. The scan reads no member through the map.
 - A schema that only validates a value production reads through another type, such as a dependency's message type or a payload handed on whole to a provider. Its keys report unreferenced.
