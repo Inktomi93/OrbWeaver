@@ -23,7 +23,7 @@ import { recentMeasures } from "./perf-marks.ts";
 import { renderHeatmap, resetRenderStats } from "./render-stats.ts";
 import { themeFallbackRing } from "./theme-fallback-ring.ts";
 
-export type { NavResult, OrbAgentHandles, OrbNavCapabilities, OrbNavHandle, OrbRpgReader, OrbSeedHandle, SeedProfile } from "./agent-bridge-handles.ts";
+export type { NavResult, OrbAgentHandles, OrbNavCapabilities, OrbNavHandle, OrbRpgReader, OrbSeedHandle } from "./agent-bridge-handles.ts";
 
 const ORB_DEBUG_CAPABILITIES = {
   ready: "promise that settles when initial app reads finish",
@@ -46,7 +46,7 @@ const ORB_DEBUG_CAPABILITIES = {
   setMotionAuditDropTrackingPaused: "coordinate in-page drop tracking with motion-audit",
   snap: "read a cheap combined bridge overview",
   nav: "call __orb.nav.capabilities() for exact vocabularies; section(id), corpusMode(mode), openModal(slot), openConfig(group,sub?,setting?), closeModal() and awaited contextTab(id), openChat(id|title|first|latest|current), openCharacter(id|name), panel(name,mode) return {ok:true}|{ok:false,reason}",
-  seed: "call await __orb.seed.game({profile:'d20'|'freeform',title?}) -> {chatId}; creates a fresh complete development game through production APIs",
+  seed: "call await __orb.seed.game({ruleset:'d20'|'freeform',title?}) -> {chatId}; creates a fresh complete development game through production APIs",
   rpg: "call await __orb.rpg() -> {chatId,game,tracker,journal,turnToolCalls}; reads the active game through production APIs",
   pluginLog: "read installed plugins or one server-runtime host log",
   pluginUi: "read owner-scoped runtime UI registrations and current cache/DOM observations; unobserved is not ineligible",
@@ -255,7 +255,7 @@ export function installAgentDebugHandle(queryClient: QueryClient, handles: OrbAg
     resetRing,
   };
   console.info(
-    "%c[orb]%c dev introspection ready → %cwindow.__orb%c.capabilities() · .rings()/.resetRing(name) · .snap() · .css.read() · .rpg() · .pluginLog(slug?) · .pluginUi() · .automationFires({chatId?}) · .queries() · .bus() · .perf() · .renders() · .motion() · .animations() · .flags()/.consoleErrors()/.themeFallbacks()/.resetEvidence()/.motionFlaggersSettled()/.motionFlaggersDrain()/.setMotionAuditDropTrackingPaused() · .shell() · .durableLocalUserId() · .nav.capabilities/section/corpusMode/openModal/openConfig/contextTab/openChat/openCharacter/closeModal/panel(name,mode)/focus(on) · .seed.game({profile:'d20'|'freeform'})/richGame;  wait on %chtml[data-app-ready]%c.  Docs: packages/client/src/lib/agent-tools.README.md",
+    "%c[orb]%c dev introspection ready → %cwindow.__orb%c.capabilities() · .rings()/.resetRing(name) · .snap() · .css.read() · .rpg() · .pluginLog(slug?) · .pluginUi() · .automationFires({chatId?}) · .queries() · .bus() · .perf() · .renders() · .motion() · .animations() · .flags()/.consoleErrors()/.themeFallbacks()/.resetEvidence()/.motionFlaggersSettled()/.motionFlaggersDrain()/.setMotionAuditDropTrackingPaused() · .shell() · .durableLocalUserId() · .nav.capabilities/section/corpusMode/openModal/openConfig/contextTab/openChat/openCharacter/closeModal/panel(name,mode)/focus(on) · .seed.game({ruleset:'d20'|'freeform'})/richGame;  wait on %chtml[data-app-ready]%c.  Docs: packages/client/src/lib/agent-tools.README.md",
     "color:#e0a; font-weight:bold",
     "color:#888",
     "color:#0a7; font-weight:bold",

@@ -29,7 +29,7 @@ import type { CharacterId, IdSource, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { ByModelOpts, EmbeddingCallsOpts, LeaderboardOpts, PersonaUsageOpts, TimeseriesOpts } from "./params.ts";
 
-/** The DI bundle every verb closes over: the libSQL handle + the injected clock the rebuild stamps with. */
+/** The DI bundle every verb closes over: the db handle + the injected clock the rebuild stamps with. */
 export interface StatsContext {
   db: Db;
   now: Clock;

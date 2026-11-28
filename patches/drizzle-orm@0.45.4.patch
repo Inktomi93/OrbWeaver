@@ -1,4 +1,5 @@
 diff --git a/gel-core/policies.d.cts b/gel-core/policies.d.cts
+index 794daf47e22ebd80a59bb8fe75f3e365c0fa4fff..f8127066e676686f134c530a7d9458f847bea9ef 100644
 --- a/gel-core/policies.d.cts
 +++ b/gel-core/policies.d.cts
 @@ -4,11 +4,11 @@ import type { GelRole } from "./roles.cjs";
@@ -19,6 +20,7 @@ diff --git a/gel-core/policies.d.cts b/gel-core/policies.d.cts
  export declare class GelPolicy implements GelPolicyConfig {
      readonly name: string;
 diff --git a/gel-core/policies.d.ts b/gel-core/policies.d.ts
+index 7687c590c5828ae0842ca59830f8d42251f4054c..d070188cdb2a1fbbbdef1f4f16982c1bd157fcec 100644
 --- a/gel-core/policies.d.ts
 +++ b/gel-core/policies.d.ts
 @@ -4,11 +4,11 @@ import type { GelRole } from "./roles.js";
@@ -39,6 +41,7 @@ diff --git a/gel-core/policies.d.ts b/gel-core/policies.d.ts
  export declare class GelPolicy implements GelPolicyConfig {
      readonly name: string;
 diff --git a/gel-core/query-builders/delete.d.cts b/gel-core/query-builders/delete.d.cts
+index 8a2943ea92fa3c10dea4664c3cbbc3ec0156c7ed..876d50829ab231878cab9123e0c90801f8aff8b7 100644
 --- a/gel-core/query-builders/delete.d.cts
 +++ b/gel-core/query-builders/delete.d.cts
 @@ -94,6 +94,6 @@ export declare class GelDeleteBase<TTable extends GelTable, TQueryResult extends
@@ -50,6 +53,7 @@ diff --git a/gel-core/query-builders/delete.d.cts b/gel-core/query-builders/dele
      $dynamic(): GelDeleteDynamic<this>;
  }
 diff --git a/gel-core/query-builders/delete.d.ts b/gel-core/query-builders/delete.d.ts
+index 5d6cd55d90a844b71c76fd5ae8331aed1bc20d86..df618aae4a7e5ca9f9332b633d367ed633c74982 100644
 --- a/gel-core/query-builders/delete.d.ts
 +++ b/gel-core/query-builders/delete.d.ts
 @@ -94,6 +94,6 @@ export declare class GelDeleteBase<TTable extends GelTable, TQueryResult extends
@@ -61,6 +65,7 @@ diff --git a/gel-core/query-builders/delete.d.ts b/gel-core/query-builders/delet
      $dynamic(): GelDeleteDynamic<this>;
  }
 diff --git a/gel-core/query-builders/insert.d.cts b/gel-core/query-builders/insert.d.cts
+index 76da82f8509d3080fa8b89e92f92a4ad669dcd5d..1f65dfd57a152ebf8d7d15dd93354d9e1d6c85b2 100644
 --- a/gel-core/query-builders/insert.d.cts
 +++ b/gel-core/query-builders/insert.d.cts
 @@ -111,6 +111,6 @@ export declare class GelInsertBase<TTable extends GelTable, TQueryResult extends
@@ -72,6 +77,7 @@ diff --git a/gel-core/query-builders/insert.d.cts b/gel-core/query-builders/inse
      $dynamic(): GelInsertDynamic<this>;
  }
 diff --git a/gel-core/query-builders/insert.d.ts b/gel-core/query-builders/insert.d.ts
+index 4daa9428e11529a6e881e4e66ec01d6015ad64dc..5d93b3f39d308caf5128c876c390caf0429ddb23 100644
 --- a/gel-core/query-builders/insert.d.ts
 +++ b/gel-core/query-builders/insert.d.ts
 @@ -111,6 +111,6 @@ export declare class GelInsertBase<TTable extends GelTable, TQueryResult extends
@@ -83,6 +89,7 @@ diff --git a/gel-core/query-builders/insert.d.ts b/gel-core/query-builders/inser
      $dynamic(): GelInsertDynamic<this>;
  }
 diff --git a/gel-core/query-builders/query.d.cts b/gel-core/query-builders/query.d.cts
+index 466729bfcaf870b3fa436713f8ae65f62c1b5762..00781d2b1aaa0414d7f6619773dbb557580316c7 100644
 --- a/gel-core/query-builders/query.d.cts
 +++ b/gel-core/query-builders/query.d.cts
 @@ -21,6 +21,7 @@ export declare class RelationalQueryBuilder<TSchema extends TablesRelationalConf
@@ -94,6 +101,7 @@ diff --git a/gel-core/query-builders/query.d.cts b/gel-core/query-builders/query
      private schema;
      private tableNamesMap;
 diff --git a/gel-core/query-builders/query.d.ts b/gel-core/query-builders/query.d.ts
+index 48db533ee4ef73fbeced3676bc2debab009a4886..a67542db109abcd39dc5f18dac94c84ffbff336f 100644
 --- a/gel-core/query-builders/query.d.ts
 +++ b/gel-core/query-builders/query.d.ts
 @@ -21,6 +21,7 @@ export declare class RelationalQueryBuilder<TSchema extends TablesRelationalConf
@@ -105,6 +113,7 @@ diff --git a/gel-core/query-builders/query.d.ts b/gel-core/query-builders/query.
      private schema;
      private tableNamesMap;
 diff --git a/gel-core/query-builders/update.d.cts b/gel-core/query-builders/update.d.cts
+index 6fcb73322ebb3150759ab5059cf0cfb93926767c..f7939fc41aa5d8efe44d0c0aad8499a92927dd76 100644
 --- a/gel-core/query-builders/update.d.cts
 +++ b/gel-core/query-builders/update.d.cts
 @@ -160,7 +160,7 @@ export declare class GelUpdateBase<TTable extends GelTable, TQueryResult extends
@@ -117,6 +126,7 @@ diff --git a/gel-core/query-builders/update.d.cts b/gel-core/query-builders/upda
  }
  export {};
 diff --git a/gel-core/query-builders/update.d.ts b/gel-core/query-builders/update.d.ts
+index 7404231caf975516eefd342d066312e2753e1e39..c0ece6bd397b2d108706f055ad1f92dd1794a557 100644
 --- a/gel-core/query-builders/update.d.ts
 +++ b/gel-core/query-builders/update.d.ts
 @@ -160,7 +160,7 @@ export declare class GelUpdateBase<TTable extends GelTable, TQueryResult extends
@@ -129,6 +139,7 @@ diff --git a/gel-core/query-builders/update.d.ts b/gel-core/query-builders/updat
  }
  export {};
 diff --git a/gel-core/roles.d.cts b/gel-core/roles.d.cts
+index cd5e0d5015d9c8477964eb19c573df54754fbfad..8d8f77dfd1fa90e9223346dc477ebf8501db4e1d 100644
 --- a/gel-core/roles.d.cts
 +++ b/gel-core/roles.d.cts
 @@ -5,6 +5,9 @@ export interface GelRoleConfig {
@@ -142,6 +153,7 @@ diff --git a/gel-core/roles.d.cts b/gel-core/roles.d.cts
      static readonly [entityKind]: string;
      constructor(name: string, config?: GelRoleConfig);
 diff --git a/gel-core/roles.d.ts b/gel-core/roles.d.ts
+index fcb1dd24c8b45d4c444dbe11f39921b00c3c5930..bad698904b3157a9a2537951ece29efa79e86581 100644
 --- a/gel-core/roles.d.ts
 +++ b/gel-core/roles.d.ts
 @@ -5,6 +5,9 @@ export interface GelRoleConfig {
@@ -155,6 +167,7 @@ diff --git a/gel-core/roles.d.ts b/gel-core/roles.d.ts
      static readonly [entityKind]: string;
      constructor(name: string, config?: GelRoleConfig);
 diff --git a/mysql-core/query-builders/delete.d.cts b/mysql-core/query-builders/delete.d.cts
+index 20e968b447bd314a4059d430e89c3a7d73c7ed1d..e4337bb018d01f83ff71cfa23deecbebbd15c100 100644
 --- a/mysql-core/query-builders/delete.d.cts
 +++ b/mysql-core/query-builders/delete.d.cts
 @@ -34,6 +34,7 @@ export interface MySqlDeleteBase<TTable extends MySqlTable, TQueryResult extends
@@ -166,6 +179,7 @@ diff --git a/mysql-core/query-builders/delete.d.cts b/mysql-core/query-builders/
      private session;
      private dialect;
 diff --git a/mysql-core/query-builders/delete.d.ts b/mysql-core/query-builders/delete.d.ts
+index 9149eb1118e376a0174f8d003f4dde4d0d4d9b26..6ea743fe625ff1c14f914c9e13cf8945c0393319 100644
 --- a/mysql-core/query-builders/delete.d.ts
 +++ b/mysql-core/query-builders/delete.d.ts
 @@ -34,6 +34,7 @@ export interface MySqlDeleteBase<TTable extends MySqlTable, TQueryResult extends
@@ -177,6 +191,7 @@ diff --git a/mysql-core/query-builders/delete.d.ts b/mysql-core/query-builders/d
      private session;
      private dialect;
 diff --git a/mysql-core/query-builders/insert.d.cts b/mysql-core/query-builders/insert.d.cts
+index cd38d67e7273d7f5a632fa0a0520d82f7bb78af7..1712e626f404a3cd96df18ea856db843169fa433 100644
 --- a/mysql-core/query-builders/insert.d.cts
 +++ b/mysql-core/query-builders/insert.d.cts
 @@ -111,7 +111,7 @@ export declare class MySqlInsertBase<TTable extends MySqlTable, TQueryResult ext
@@ -189,6 +204,7 @@ diff --git a/mysql-core/query-builders/insert.d.cts b/mysql-core/query-builders/
      iterator: ReturnType<this["prepare"]>["iterator"];
      $dynamic(): MySqlInsertDynamic<this>;
 diff --git a/mysql-core/query-builders/insert.d.ts b/mysql-core/query-builders/insert.d.ts
+index 9bea594d6f21b1ad017a95786326e1fe48b69334..ff302f8c7f4373aa2d58735ba0daf79412064de0 100644
 --- a/mysql-core/query-builders/insert.d.ts
 +++ b/mysql-core/query-builders/insert.d.ts
 @@ -111,7 +111,7 @@ export declare class MySqlInsertBase<TTable extends MySqlTable, TQueryResult ext
@@ -201,6 +217,7 @@ diff --git a/mysql-core/query-builders/insert.d.ts b/mysql-core/query-builders/i
      iterator: ReturnType<this["prepare"]>["iterator"];
      $dynamic(): MySqlInsertDynamic<this>;
 diff --git a/mysql-core/query-builders/select.d.cts b/mysql-core/query-builders/select.d.cts
+index f04f97cd74f11cf7753980c334c4edd090dfbb5d..110a7c1b246590ac6e07d1f8433bcafa807ff0ae 100644
 --- a/mysql-core/query-builders/select.d.cts
 +++ b/mysql-core/query-builders/select.d.cts
 @@ -38,6 +38,7 @@ export declare class MySqlSelectBuilder<TSelection extends SelectedFields | unde
@@ -212,6 +229,7 @@ diff --git a/mysql-core/query-builders/select.d.cts b/mysql-core/query-builders/
      readonly _: {
          readonly hkt: THKT;
 diff --git a/mysql-core/query-builders/select.d.ts b/mysql-core/query-builders/select.d.ts
+index d435ba4d96b440d423d5b2e490496800999193dd..b4b1dd6c50fbd4cb7a26fa8aff7ae0498f1027d1 100644
 --- a/mysql-core/query-builders/select.d.ts
 +++ b/mysql-core/query-builders/select.d.ts
 @@ -38,6 +38,7 @@ export declare class MySqlSelectBuilder<TSelection extends SelectedFields | unde
@@ -223,6 +241,7 @@ diff --git a/mysql-core/query-builders/select.d.ts b/mysql-core/query-builders/s
      readonly _: {
          readonly hkt: THKT;
 diff --git a/mysql-core/query-builders/select.types.d.cts b/mysql-core/query-builders/select.types.d.cts
+index 8d996e7d63870f2d3af438baded168dad5efb88d..b6ad2c064298956d5c38a9229923c62546cc4256 100644
 --- a/mysql-core/query-builders/select.types.d.cts
 +++ b/mysql-core/query-builders/select.types.d.cts
 @@ -102,7 +102,7 @@ export interface MySqlSelectHKT extends MySqlSelectHKTBase {
@@ -235,6 +254,7 @@ diff --git a/mysql-core/query-builders/select.types.d.cts b/mysql-core/query-bui
      execute: T['_']['result'];
      iterator: T['_']['result'][number];
 diff --git a/mysql-core/query-builders/select.types.d.ts b/mysql-core/query-builders/select.types.d.ts
+index 5b2e70168c7aa5bc3098700a9018f8ecdd6a82d6..0f64ed231dd5bbc978689644150d3c924f59a17e 100644
 --- a/mysql-core/query-builders/select.types.d.ts
 +++ b/mysql-core/query-builders/select.types.d.ts
 @@ -102,7 +102,7 @@ export interface MySqlSelectHKT extends MySqlSelectHKTBase {
@@ -246,7 +266,34 @@ diff --git a/mysql-core/query-builders/select.types.d.ts b/mysql-core/query-buil
  export type MySqlSelectPrepare<T extends AnyMySqlSelect> = PreparedQueryKind<T['_']['preparedQueryHKT'], MySqlPreparedQueryConfig & {
      execute: T['_']['result'];
      iterator: T['_']['result'][number];
+diff --git a/mysql2/session.d.cts b/mysql2/session.d.cts
+index 1c2ee08212107fc0e28b58f1c627134168985e9c..ee1dd71d62c9cb9dba1202042e07d1b8912395a7 100644
+--- a/mysql2/session.d.cts
++++ b/mysql2/session.d.cts
+@@ -36,7 +36,7 @@ export interface MySql2SessionOptions {
+     cache?: Cache;
+     mode: Mode;
+ }
+-export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySqlQueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
++export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySql2QueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
+     private client;
+     private schema;
+     private options;
+diff --git a/mysql2/session.d.ts b/mysql2/session.d.ts
+index b4d40aa09fb67fdae57b759d126ddbea2e37a26f..3ee8079d199ee6e2e1d17dd407dcc4b5fd7e39ce 100644
+--- a/mysql2/session.d.ts
++++ b/mysql2/session.d.ts
+@@ -36,7 +36,7 @@ export interface MySql2SessionOptions {
+     cache?: Cache;
+     mode: Mode;
+ }
+-export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySqlQueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
++export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySql2QueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
+     private client;
+     private schema;
+     private options;
 diff --git a/pg-core/policies.d.cts b/pg-core/policies.d.cts
+index fe8b4ee63f35bf744fcb7715c79d22df4db282b4..988ca8043aaa0cb1ae6f70acef2adff1c466e58f 100644
 --- a/pg-core/policies.d.cts
 +++ b/pg-core/policies.d.cts
 @@ -4,11 +4,11 @@ import type { PgRole } from "./roles.cjs";
@@ -267,6 +314,7 @@ diff --git a/pg-core/policies.d.cts b/pg-core/policies.d.cts
  export declare class PgPolicy implements PgPolicyConfig {
      readonly name: string;
 diff --git a/pg-core/policies.d.ts b/pg-core/policies.d.ts
+index 9f4339c6bcd2850330e98c059e59db2fa60f73dc..2d5ecb092b6288d29a0e2209d8b9aa182a6c537f 100644
 --- a/pg-core/policies.d.ts
 +++ b/pg-core/policies.d.ts
 @@ -4,11 +4,11 @@ import type { PgRole } from "./roles.js";
@@ -287,6 +335,7 @@ diff --git a/pg-core/policies.d.ts b/pg-core/policies.d.ts
  export declare class PgPolicy implements PgPolicyConfig {
      readonly name: string;
 diff --git a/pg-core/query-builders/delete.d.cts b/pg-core/query-builders/delete.d.cts
+index f53955d83a8f6d72f1b0f039bc118def177a3133..ba979b0ef432b2c9547b9df805b1a1e7cbfe3804 100644
 --- a/pg-core/query-builders/delete.d.cts
 +++ b/pg-core/query-builders/delete.d.cts
 @@ -100,6 +100,6 @@ export declare class PgDeleteBase<TTable extends PgTable, TQueryResult extends P
@@ -298,6 +347,7 @@ diff --git a/pg-core/query-builders/delete.d.cts b/pg-core/query-builders/delete
      $dynamic(): PgDeleteDynamic<this>;
  }
 diff --git a/pg-core/query-builders/delete.d.ts b/pg-core/query-builders/delete.d.ts
+index c686887962dbfb594c1177fd666ae7f2e928af24..609e74559eb8be4fe92e098237ac2e5f131bdf89 100644
 --- a/pg-core/query-builders/delete.d.ts
 +++ b/pg-core/query-builders/delete.d.ts
 @@ -100,6 +100,6 @@ export declare class PgDeleteBase<TTable extends PgTable, TQueryResult extends P
@@ -309,6 +359,7 @@ diff --git a/pg-core/query-builders/delete.d.ts b/pg-core/query-builders/delete.
      $dynamic(): PgDeleteDynamic<this>;
  }
 diff --git a/pg-core/query-builders/insert.d.cts b/pg-core/query-builders/insert.d.cts
+index 87005b57215f0865efcd6da620e8d63fd7b97572..4727a107bbce2d145c1dda572ead089a2d5a38c1 100644
 --- a/pg-core/query-builders/insert.d.cts
 +++ b/pg-core/query-builders/insert.d.cts
 @@ -172,6 +172,6 @@ export declare class PgInsertBase<TTable extends PgTable, TQueryResult extends P
@@ -320,6 +371,7 @@ diff --git a/pg-core/query-builders/insert.d.cts b/pg-core/query-builders/insert
      $dynamic(): PgInsertDynamic<this>;
  }
 diff --git a/pg-core/query-builders/insert.d.ts b/pg-core/query-builders/insert.d.ts
+index c869db58c707cedd0a7c782cde74f1fa3a24af23..89d4e2fbb709aae17700cd37c8749fa12bec2db2 100644
 --- a/pg-core/query-builders/insert.d.ts
 +++ b/pg-core/query-builders/insert.d.ts
 @@ -172,6 +172,6 @@ export declare class PgInsertBase<TTable extends PgTable, TQueryResult extends P
@@ -331,6 +383,7 @@ diff --git a/pg-core/query-builders/insert.d.ts b/pg-core/query-builders/insert.
      $dynamic(): PgInsertDynamic<this>;
  }
 diff --git a/pg-core/query-builders/query.d.cts b/pg-core/query-builders/query.d.cts
+index 566e120825096c87da2b79cd5c85d6efe58da28a..c9558537fad78290bb5c1ca031b2ad689f712f96 100644
 --- a/pg-core/query-builders/query.d.cts
 +++ b/pg-core/query-builders/query.d.cts
 @@ -21,6 +21,7 @@ export declare class RelationalQueryBuilder<TSchema extends TablesRelationalConf
@@ -342,6 +395,7 @@ diff --git a/pg-core/query-builders/query.d.cts b/pg-core/query-builders/query.d
      private schema;
      private tableNamesMap;
 diff --git a/pg-core/query-builders/query.d.ts b/pg-core/query-builders/query.d.ts
+index 94e995bb97bdd824abb0e3384f5a68f0ce3aeb6a..d6168ba0c65b451ca932aa8fee6ae1791f02ade4 100644
 --- a/pg-core/query-builders/query.d.ts
 +++ b/pg-core/query-builders/query.d.ts
 @@ -21,6 +21,7 @@ export declare class RelationalQueryBuilder<TSchema extends TablesRelationalConf
@@ -353,6 +407,7 @@ diff --git a/pg-core/query-builders/query.d.ts b/pg-core/query-builders/query.d.
      private schema;
      private tableNamesMap;
 diff --git a/pg-core/query-builders/update.d.cts b/pg-core/query-builders/update.d.cts
+index 28024ccb4ddb055ee49da3f67aafa462d98441a3..63ff50320429b288b44636870057d5018cba4151 100644
 --- a/pg-core/query-builders/update.d.cts
 +++ b/pg-core/query-builders/update.d.cts
 @@ -168,7 +168,7 @@ export declare class PgUpdateBase<TTable extends PgTable, TQueryResult extends P
@@ -365,6 +420,7 @@ diff --git a/pg-core/query-builders/update.d.cts b/pg-core/query-builders/update
  }
  export {};
 diff --git a/pg-core/query-builders/update.d.ts b/pg-core/query-builders/update.d.ts
+index 844bee279315815a6ce35cf75bc34a8d9c76be4b..d764559cacd25d89e802bbec2ad3c7758fa2c3c3 100644
 --- a/pg-core/query-builders/update.d.ts
 +++ b/pg-core/query-builders/update.d.ts
 @@ -168,7 +168,7 @@ export declare class PgUpdateBase<TTable extends PgTable, TQueryResult extends P
@@ -377,6 +433,7 @@ diff --git a/pg-core/query-builders/update.d.ts b/pg-core/query-builders/update.
  }
  export {};
 diff --git a/pg-core/roles.d.cts b/pg-core/roles.d.cts
+index 65e7369e44d6198027d9a983ee3fabc4558f6efb..5a2508897d7f79cc3bdcbf3da9c48ed3af393848 100644
 --- a/pg-core/roles.d.cts
 +++ b/pg-core/roles.d.cts
 @@ -5,6 +5,9 @@ export interface PgRoleConfig {
@@ -390,6 +447,7 @@ diff --git a/pg-core/roles.d.cts b/pg-core/roles.d.cts
      static readonly [entityKind]: string;
      constructor(name: string, config?: PgRoleConfig);
 diff --git a/pg-core/roles.d.ts b/pg-core/roles.d.ts
+index 443d397a775cfc70ef6b41e9763a223d2055611f..9100000261f8dbf7add2e8ad02c2fa99100d5ac6 100644
 --- a/pg-core/roles.d.ts
 +++ b/pg-core/roles.d.ts
 @@ -5,6 +5,9 @@ export interface PgRoleConfig {
@@ -403,6 +461,7 @@ diff --git a/pg-core/roles.d.ts b/pg-core/roles.d.ts
      static readonly [entityKind]: string;
      constructor(name: string, config?: PgRoleConfig);
 diff --git a/singlestore/session.d.cts b/singlestore/session.d.cts
+index 9d9cfaeab70be36210224eb349c5f99713a12e14..8df5279c813cb732b36e317324f87c773bd24e9d 100644
 --- a/singlestore/session.d.cts
 +++ b/singlestore/session.d.cts
 @@ -35,7 +35,7 @@ export interface SingleStoreDriverSessionOptions {
@@ -415,6 +474,7 @@ diff --git a/singlestore/session.d.cts b/singlestore/session.d.cts
      private schema;
      private options;
 diff --git a/singlestore/session.d.ts b/singlestore/session.d.ts
+index b761c24e812f562857a2e131efc2967fa327bf89..c7f75a57154bea928d3c0af2eaedc8a855b0257b 100644
 --- a/singlestore/session.d.ts
 +++ b/singlestore/session.d.ts
 @@ -35,7 +35,7 @@ export interface SingleStoreDriverSessionOptions {
@@ -427,6 +487,7 @@ diff --git a/singlestore/session.d.ts b/singlestore/session.d.ts
      private schema;
      private options;
 diff --git a/singlestore-core/columns/common.d.cts b/singlestore-core/columns/common.d.cts
+index 0dbc57008d065b8f07b84eea8dc6da4afa05b2d2..d369ee89e8da6f2cfeec50c2f6de0b4736138385 100644
 --- a/singlestore-core/columns/common.d.cts
 +++ b/singlestore-core/columns/common.d.cts
 @@ -1,10 +1,11 @@
@@ -451,6 +512,7 @@ diff --git a/singlestore-core/columns/common.d.cts b/singlestore-core/columns/co
  export declare abstract class SingleStoreColumn<T extends ColumnBaseConfig<ColumnDataType, string> = ColumnBaseConfig<ColumnDataType, string>, TRuntimeConfig extends object = {}, TTypeConfig extends object = {}> extends Column<T, TRuntimeConfig, TTypeConfig & {
      dialect: 'singlestore';
 diff --git a/singlestore-core/columns/common.d.ts b/singlestore-core/columns/common.d.ts
+index 7d53fe47556ddbdb32d32d6d67799c5f2fc8d8e9..52ef71b56adacfd994ba702486de978d4b77c455 100644
 --- a/singlestore-core/columns/common.d.ts
 +++ b/singlestore-core/columns/common.d.ts
 @@ -1,10 +1,11 @@
@@ -475,6 +537,7 @@ diff --git a/singlestore-core/columns/common.d.ts b/singlestore-core/columns/com
  export declare abstract class SingleStoreColumn<T extends ColumnBaseConfig<ColumnDataType, string> = ColumnBaseConfig<ColumnDataType, string>, TRuntimeConfig extends object = {}, TTypeConfig extends object = {}> extends Column<T, TRuntimeConfig, TTypeConfig & {
      dialect: 'singlestore';
 diff --git a/singlestore-core/columns/enum.d.cts b/singlestore-core/columns/enum.d.cts
+index ecd97451586e8751b85f560f85c9e45ee9b0bbd6..7f7602258e16cf8ee61b12bccbcef13a49e45aca 100644
 --- a/singlestore-core/columns/enum.d.cts
 +++ b/singlestore-core/columns/enum.d.cts
 @@ -1,4 +1,4 @@
@@ -493,6 +556,7 @@ diff --git a/singlestore-core/columns/enum.d.cts b/singlestore-core/columns/enum
      constructor(name: T['name'], values: T['enumValues']);
  }
 diff --git a/singlestore-core/columns/enum.d.ts b/singlestore-core/columns/enum.d.ts
+index a44d79da1e5fa8db2c20cd75e332bfc6204193ed..e719d5fdc9f034fa9676274b3699137ac8cd85c1 100644
 --- a/singlestore-core/columns/enum.d.ts
 +++ b/singlestore-core/columns/enum.d.ts
 @@ -1,4 +1,4 @@
@@ -511,6 +575,7 @@ diff --git a/singlestore-core/columns/enum.d.ts b/singlestore-core/columns/enum.
      constructor(name: T['name'], values: T['enumValues']);
  }
 diff --git a/singlestore-core/query-builders/delete.d.cts b/singlestore-core/query-builders/delete.d.cts
+index 1bc75434e8e29cf12dc7dee8843612e1b5a84463..0aa59d2f60f00377e0b8074da24e5b9be25b93b1 100644
 --- a/singlestore-core/query-builders/delete.d.cts
 +++ b/singlestore-core/query-builders/delete.d.cts
 @@ -34,6 +34,7 @@ export interface SingleStoreDeleteBase<TTable extends SingleStoreTable, TQueryRe
@@ -522,6 +587,7 @@ diff --git a/singlestore-core/query-builders/delete.d.cts b/singlestore-core/que
      private session;
      private dialect;
 diff --git a/singlestore-core/query-builders/delete.d.ts b/singlestore-core/query-builders/delete.d.ts
+index 64c862cc6f973e18bd86ac7c1fe342422f6466b6..ad421d76e6c1af08e751d00b81489af825e5cf3b 100644
 --- a/singlestore-core/query-builders/delete.d.ts
 +++ b/singlestore-core/query-builders/delete.d.ts
 @@ -34,6 +34,7 @@ export interface SingleStoreDeleteBase<TTable extends SingleStoreTable, TQueryRe
@@ -533,6 +599,7 @@ diff --git a/singlestore-core/query-builders/delete.d.ts b/singlestore-core/quer
      private session;
      private dialect;
 diff --git a/singlestore-core/query-builders/insert.d.cts b/singlestore-core/query-builders/insert.d.cts
+index 09051517d1fe9d9d98072416bf431c55f60472ec..fb0823e29b1b821fc6a0a5a529c84b5dbda1e701 100644
 --- a/singlestore-core/query-builders/insert.d.cts
 +++ b/singlestore-core/query-builders/insert.d.cts
 @@ -99,7 +99,7 @@ export declare class SingleStoreInsertBase<TTable extends SingleStoreTable, TQue
@@ -545,6 +612,7 @@ diff --git a/singlestore-core/query-builders/insert.d.cts b/singlestore-core/que
      iterator: ReturnType<this["prepare"]>["iterator"];
      $dynamic(): SingleStoreInsertDynamic<this>;
 diff --git a/singlestore-core/query-builders/insert.d.ts b/singlestore-core/query-builders/insert.d.ts
+index 3ad267331641ec8d3c393196d5093de94e3a928d..ada0dab4337c00c3166d5072df2c072c61ff5131 100644
 --- a/singlestore-core/query-builders/insert.d.ts
 +++ b/singlestore-core/query-builders/insert.d.ts
 @@ -99,7 +99,7 @@ export declare class SingleStoreInsertBase<TTable extends SingleStoreTable, TQue
@@ -557,6 +625,7 @@ diff --git a/singlestore-core/query-builders/insert.d.ts b/singlestore-core/quer
      iterator: ReturnType<this["prepare"]>["iterator"];
      $dynamic(): SingleStoreInsertDynamic<this>;
 diff --git a/singlestore-core/query-builders/select.d.cts b/singlestore-core/query-builders/select.d.cts
+index 30fcadcaa39a13bbde54e0593695b9da90e5776c..f69d3d9dac59da5834202eda2b8fce613fac3d0f 100644
 --- a/singlestore-core/query-builders/select.d.cts
 +++ b/singlestore-core/query-builders/select.d.cts
 @@ -31,6 +31,7 @@ export declare class SingleStoreSelectBuilder<TSelection extends SelectedFields
@@ -568,6 +637,7 @@ diff --git a/singlestore-core/query-builders/select.d.cts b/singlestore-core/que
      readonly _: {
          readonly hkt: THKT;
 diff --git a/singlestore-core/query-builders/select.d.ts b/singlestore-core/query-builders/select.d.ts
+index a015f4bd16d42dc9a89ceceb2fd809aed829a530..841e2eb193d3c4aa3024724fab1cce8cd9abada7 100644
 --- a/singlestore-core/query-builders/select.d.ts
 +++ b/singlestore-core/query-builders/select.d.ts
 @@ -31,6 +31,7 @@ export declare class SingleStoreSelectBuilder<TSelection extends SelectedFields
@@ -579,6 +649,7 @@ diff --git a/singlestore-core/query-builders/select.d.ts b/singlestore-core/quer
      readonly _: {
          readonly hkt: THKT;
 diff --git a/singlestore-core/query-builders/select.types.d.cts b/singlestore-core/query-builders/select.types.d.cts
+index 12a5208e5de7ce87c5bcc126e535601eae4c025a..03a2f3e31a4fceb5514c7cae4c0b16305fae701a 100644
 --- a/singlestore-core/query-builders/select.types.d.cts
 +++ b/singlestore-core/query-builders/select.types.d.cts
 @@ -94,7 +94,7 @@ export interface SingleStoreSelectHKT extends SingleStoreSelectHKTBase {
@@ -591,6 +662,7 @@ diff --git a/singlestore-core/query-builders/select.types.d.cts b/singlestore-co
      execute: T['_']['result'];
      iterator: T['_']['result'][number];
 diff --git a/singlestore-core/query-builders/select.types.d.ts b/singlestore-core/query-builders/select.types.d.ts
+index 761fa022a741230f0a2c661b30bbf209d5cd78d8..0d457087768ba15d184f1c7f57f1e09683c61e7c 100644
 --- a/singlestore-core/query-builders/select.types.d.ts
 +++ b/singlestore-core/query-builders/select.types.d.ts
 @@ -94,7 +94,7 @@ export interface SingleStoreSelectHKT extends SingleStoreSelectHKTBase {
@@ -603,6 +675,7 @@ diff --git a/singlestore-core/query-builders/select.types.d.ts b/singlestore-cor
      execute: T['_']['result'];
      iterator: T['_']['result'][number];
 diff --git a/sqlite-core/query-builders/delete.d.cts b/sqlite-core/query-builders/delete.d.cts
+index 91874a1362d3f7082fb4a84155d231028e6ff38f..4f778c659b1042b6a08ba001da24ebfb1dcce7c8 100644
 --- a/sqlite-core/query-builders/delete.d.cts
 +++ b/sqlite-core/query-builders/delete.d.cts
 @@ -112,6 +112,6 @@ export declare class SQLiteDeleteBase<TTable extends SQLiteTable, TResultType ex
@@ -614,6 +687,7 @@ diff --git a/sqlite-core/query-builders/delete.d.cts b/sqlite-core/query-builder
      $dynamic(): SQLiteDeleteDynamic<this>;
  }
 diff --git a/sqlite-core/query-builders/delete.d.ts b/sqlite-core/query-builders/delete.d.ts
+index 94b33ea8105982274d3856bf3439cb118e48cea8..0f41acb3a3cb99f7ef2675b73bc82af3f234b4ac 100644
 --- a/sqlite-core/query-builders/delete.d.ts
 +++ b/sqlite-core/query-builders/delete.d.ts
 @@ -112,6 +112,6 @@ export declare class SQLiteDeleteBase<TTable extends SQLiteTable, TResultType ex
@@ -625,6 +699,7 @@ diff --git a/sqlite-core/query-builders/delete.d.ts b/sqlite-core/query-builders
      $dynamic(): SQLiteDeleteDynamic<this>;
  }
 diff --git a/sqlite-core/query-builders/insert.d.cts b/sqlite-core/query-builders/insert.d.cts
+index b46f2b7c5c2561e20e87150371a15657b592b2e2..04a6ce47cb7dcf69876e751df653c294e9acee3e 100644
 --- a/sqlite-core/query-builders/insert.d.cts
 +++ b/sqlite-core/query-builders/insert.d.cts
 @@ -167,6 +167,6 @@ export declare class SQLiteInsertBase<TTable extends SQLiteTable, TResultType ex
@@ -636,6 +711,7 @@ diff --git a/sqlite-core/query-builders/insert.d.cts b/sqlite-core/query-builder
      $dynamic(): SQLiteInsertDynamic<this>;
  }
 diff --git a/sqlite-core/query-builders/insert.d.ts b/sqlite-core/query-builders/insert.d.ts
+index 84e7b2806a15bbbf6cc6b6e4a692e3e0cf1dac9f..6be2e83d8ec872a8e4ea60bfeaae1228d35f5462 100644
 --- a/sqlite-core/query-builders/insert.d.ts
 +++ b/sqlite-core/query-builders/insert.d.ts
 @@ -167,6 +167,6 @@ export declare class SQLiteInsertBase<TTable extends SQLiteTable, TResultType ex
@@ -647,6 +723,7 @@ diff --git a/sqlite-core/query-builders/insert.d.ts b/sqlite-core/query-builders
      $dynamic(): SQLiteInsertDynamic<this>;
  }
 diff --git a/sqlite-core/query-builders/query.d.cts b/sqlite-core/query-builders/query.d.cts
+index 03c8c8f46563ece3e7e973aee0e196169277e639..d391ae191c04269e6c28540bcfaa204ec91cc5e4 100644
 --- a/sqlite-core/query-builders/query.d.cts
 +++ b/sqlite-core/query-builders/query.d.cts
 @@ -23,6 +23,7 @@ export declare class RelationalQueryBuilder<TMode extends 'sync' | 'async', TFul
@@ -658,6 +735,7 @@ diff --git a/sqlite-core/query-builders/query.d.cts b/sqlite-core/query-builders
      private schema;
      private tableNamesMap;
 diff --git a/sqlite-core/query-builders/query.d.ts b/sqlite-core/query-builders/query.d.ts
+index 06ea6c09d9d65a4bc7e3114208cc1e3b27fbc39a..bdad156887d329cf8286eea2082ae1cb602f401c 100644
 --- a/sqlite-core/query-builders/query.d.ts
 +++ b/sqlite-core/query-builders/query.d.ts
 @@ -23,6 +23,7 @@ export declare class RelationalQueryBuilder<TMode extends 'sync' | 'async', TFul
@@ -669,6 +747,7 @@ diff --git a/sqlite-core/query-builders/query.d.ts b/sqlite-core/query-builders/
      private schema;
      private tableNamesMap;
 diff --git a/sqlite-core/query-builders/select.d.cts b/sqlite-core/query-builders/select.d.cts
+index 4155c9a6e6e8ffc5a8f429c6cf3df22990db0fd4..2246b3818a0cab30ee6b10e0bfddd743a22520cf 100644
 --- a/sqlite-core/query-builders/select.d.cts
 +++ b/sqlite-core/query-builders/select.d.cts
 @@ -32,6 +32,7 @@ export declare class SQLiteSelectBuilder<TSelection extends SelectedFields | und
@@ -680,6 +759,7 @@ diff --git a/sqlite-core/query-builders/select.d.cts b/sqlite-core/query-builder
      readonly _: {
          readonly dialect: 'sqlite';
 diff --git a/sqlite-core/query-builders/select.d.ts b/sqlite-core/query-builders/select.d.ts
+index 44561dbefb3fbdfdb0c788c83d0a622b21e1e4ea..a2444bc2321d9dbf9a648f21f4799ed2f23fc821 100644
 --- a/sqlite-core/query-builders/select.d.ts
 +++ b/sqlite-core/query-builders/select.d.ts
 @@ -32,6 +32,7 @@ export declare class SQLiteSelectBuilder<TSelection extends SelectedFields | und
@@ -691,6 +771,7 @@ diff --git a/sqlite-core/query-builders/select.d.ts b/sqlite-core/query-builders
      readonly _: {
          readonly dialect: 'sqlite';
 diff --git a/sqlite-core/query-builders/select.types.d.cts b/sqlite-core/query-builders/select.types.d.cts
+index faf89ea0361f426a2563915426a235ded55b23d9..ec93fd9d3647e904e23eddb7e294fda4bd25f523 100644
 --- a/sqlite-core/query-builders/select.types.d.cts
 +++ b/sqlite-core/query-builders/select.types.d.cts
 @@ -82,7 +82,7 @@ export interface SQLiteSelectHKT extends SQLiteSelectHKTBase {
@@ -703,6 +784,7 @@ diff --git a/sqlite-core/query-builders/select.types.d.cts b/sqlite-core/query-b
  export type SQLiteSelectPrepare<T extends AnySQLiteSelect> = SQLitePreparedQuery<{
      type: T['_']['resultType'];
 diff --git a/sqlite-core/query-builders/select.types.d.ts b/sqlite-core/query-builders/select.types.d.ts
+index b0030b7d51d76bad1c122ddc3b1496d684519d9c..8bcccf70b62e0fe4377e9bdee5288db22167863c 100644
 --- a/sqlite-core/query-builders/select.types.d.ts
 +++ b/sqlite-core/query-builders/select.types.d.ts
 @@ -82,7 +82,7 @@ export interface SQLiteSelectHKT extends SQLiteSelectHKTBase {
@@ -715,6 +797,7 @@ diff --git a/sqlite-core/query-builders/select.types.d.ts b/sqlite-core/query-bu
  export type SQLiteSelectPrepare<T extends AnySQLiteSelect> = SQLitePreparedQuery<{
      type: T['_']['resultType'];
 diff --git a/sqlite-core/query-builders/update.d.cts b/sqlite-core/query-builders/update.d.cts
+index 3988411b1cf6e539950593a6cc3eb540c6af739a..440721962206ec497dd07d662187589c7e4d40ac 100644
 --- a/sqlite-core/query-builders/update.d.cts
 +++ b/sqlite-core/query-builders/update.d.cts
 @@ -146,6 +146,6 @@ export declare class SQLiteUpdateBase<TTable extends SQLiteTable = SQLiteTable,
@@ -726,6 +809,7 @@ diff --git a/sqlite-core/query-builders/update.d.cts b/sqlite-core/query-builder
      $dynamic(): SQLiteUpdateDynamic<this>;
  }
 diff --git a/sqlite-core/query-builders/update.d.ts b/sqlite-core/query-builders/update.d.ts
+index 1b3fceb909cbeaf89d895f6581e13fe3c77d5fbd..dc47cb621d1c5d5e7e0d093d482c5ce110daa076 100644
 --- a/sqlite-core/query-builders/update.d.ts
 +++ b/sqlite-core/query-builders/update.d.ts
 @@ -146,6 +146,6 @@ export declare class SQLiteUpdateBase<TTable extends SQLiteTable = SQLiteTable,
@@ -736,27 +820,61 @@ diff --git a/sqlite-core/query-builders/update.d.ts b/sqlite-core/query-builders
 +    execute(): Promise<TReturning extends undefined ? TRunResult : TReturning[]>;
      $dynamic(): SQLiteUpdateDynamic<this>;
  }
-diff --git a/mysql2/session.d.ts b/mysql2/session.d.ts
---- a/mysql2/session.d.ts
-+++ b/mysql2/session.d.ts
-@@ -36,7 +36,7 @@
-     cache?: Cache;
-     mode: Mode;
- }
--export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySqlQueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
-+export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySql2QueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
-     private client;
-     private schema;
-     private options;
-diff --git a/mysql2/session.d.cts b/mysql2/session.d.cts
---- a/mysql2/session.d.cts
-+++ b/mysql2/session.d.cts
-@@ -36,7 +36,7 @@
-     cache?: Cache;
-     mode: Mode;
- }
--export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySqlQueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
-+export declare class MySql2Session<TFullSchema extends Record<string, unknown>, TSchema extends TablesRelationalConfig> extends MySqlSession<MySql2QueryResultHKT, MySql2PreparedQueryHKT, TFullSchema, TSchema> {
-     private client;
-     private schema;
-     private options;
+diff --git a/sqlite-core/session.d.cts b/sqlite-core/session.d.cts
+index bde266748853f430034766ee4f0a1ffd1b46f974..decc98016c76d22ad9a82232f2c4043f750cd02a 100644
+--- a/sqlite-core/session.d.cts
++++ b/sqlite-core/session.d.cts
+@@ -37,6 +37,7 @@ export declare abstract class SQLitePreparedQuery<T extends PreparedQueryConfig>
+         type: 'select' | 'update' | 'delete' | 'insert';
+         tables: string[];
+     } | undefined, cacheConfig?: WithCacheConfig | undefined);
++    joinsNotNullableMap?: Record<string, boolean>;
+     getQuery(): Query;
+     abstract run(placeholderValues?: Record<string, unknown>): Result<T['type'], T['run']>;
+     mapRunResult(result: unknown, _isFromBatch?: boolean): unknown;
+diff --git a/sqlite-core/session.d.ts b/sqlite-core/session.d.ts
+index 85418159b64f93104ef465af007272069e09c12e..eb3f2136edca095b04477b146e545903189e7e30 100644
+--- a/sqlite-core/session.d.ts
++++ b/sqlite-core/session.d.ts
+@@ -37,6 +37,7 @@ export declare abstract class SQLitePreparedQuery<T extends PreparedQueryConfig>
+         type: 'select' | 'update' | 'delete' | 'insert';
+         tables: string[];
+     } | undefined, cacheConfig?: WithCacheConfig | undefined);
++    joinsNotNullableMap?: Record<string, boolean>;
+     getQuery(): Query;
+     abstract run(placeholderValues?: Record<string, unknown>): Result<T['type'], T['run']>;
+     mapRunResult(result: unknown, _isFromBatch?: boolean): unknown;
+diff --git a/utils.d.cts b/utils.d.cts
+index 43de1d70760c76e81cfa5cd06e63934bd67cc96e..cc1f88c761cfb0a14f2ee4e4b8b5aea2202ffd4e 100644
+--- a/utils.d.cts
++++ b/utils.d.cts
+@@ -1,3 +1,4 @@
++import type { SelectedFieldsOrdered } from "./operations.cjs";
+ import type { Cache } from "./cache/core/cache.cjs";
+ import type { AnyColumn } from "./column.cjs";
+ import type { Logger } from "./logger.cjs";
+@@ -34,6 +35,7 @@ export type Writable<T> = {
+     -readonly [P in keyof T]: T[P];
+ };
+ export type NonArray<T> = T extends any[] ? never : T;
++export declare function mapResultRow<TResult>(columns: SelectedFieldsOrdered<AnyColumn>, row: unknown[], joinsNotNullableMap: Record<string, boolean> | undefined): TResult;
+ export declare function getTableColumns<T extends Table>(table: T): T['_']['columns'];
+ export declare function getViewSelectedFields<T extends View>(view: T): T['_']['selectedFields'];
+ export type ColumnsWithTable<TTableName extends string, TForeignTableName extends string, TColumns extends AnyColumn<{
+diff --git a/utils.d.ts b/utils.d.ts
+index fc964986ba05651f22cd9883a0ed68ac8dd55ef7..38215dc1a86667258d652f9b2e2a9753ef5b2ddf 100644
+--- a/utils.d.ts
++++ b/utils.d.ts
+@@ -1,3 +1,4 @@
++import type { SelectedFieldsOrdered } from "./operations.js";
+ import type { Cache } from "./cache/core/cache.js";
+ import type { AnyColumn } from "./column.js";
+ import type { Logger } from "./logger.js";
+@@ -34,6 +35,7 @@ export type Writable<T> = {
+     -readonly [P in keyof T]: T[P];
+ };
+ export type NonArray<T> = T extends any[] ? never : T;
++export declare function mapResultRow<TResult>(columns: SelectedFieldsOrdered<AnyColumn>, row: unknown[], joinsNotNullableMap: Record<string, boolean> | undefined): TResult;
+ export declare function getTableColumns<T extends Table>(table: T): T['_']['columns'];
+ export declare function getViewSelectedFields<T extends View>(view: T): T['_']['selectedFields'];
+ export type ColumnsWithTable<TTableName extends string, TForeignTableName extends string, TColumns extends AnyColumn<{

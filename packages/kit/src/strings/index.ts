@@ -24,8 +24,8 @@
 export const UNICODE_WORD_CHARS = "\\p{L}\\p{N}\\p{M}";
 
 // ── a NUL is not text ────────────────────────────────────────────────────────────────────────────────
-// THE ONE HOME of the rule that a NUL is not text in this app. The libSQL client stores a TEXT value whole and reads it
-// back cut at its first NUL, so the db's text column removes every NUL on its way to the driver, written or compared,
+// THE ONE HOME of the rule that a NUL is not text in this app. SQLite's text functions stop at a NUL (`length()` counts
+// only what precedes it, `LIKE` cannot match past it), so the db's text column removes every NUL on its way to the driver, written or compared,
 // and every text identity (`stableStringify`'s hashes) removes it too, so a hash describes the text that is stored.
 const NUL = "\u0000";
 

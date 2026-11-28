@@ -19,6 +19,7 @@ import { localLightCpuPercentSchema } from "@orb/contracts/inference";
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
 import { LOG_LEVELS } from "@orb/contracts/settings";
+import { databasePath } from "@orb/db/local-path";
 import { ALLOWED_HOSTS_KEY, parseAllowedHosts } from "@orb/kit/allowed-hosts";
 import { envNameKey, secretFileEnvName } from "@orb/kit/env-file";
 import { handleKey } from "@orb/kit/handle-key";
@@ -288,13 +289,15 @@ const envObjectSchema = z
     // ever live under it — so "copy DATA_DIR except cache/" is the whole backup rule. cwd-relative by default
     // (a prod launch runs at the repo root — buildProdSpawnPlan sets cwd); the container exports /app/data.
     DATA_DIR: z.string().min(1).default(DEFAULT_DATA_DIR),
-    // The db, under `<DATA_DIR>/db/` unless set. An explicit value is left where it is by the layout migration. Stray
-    // whitespace is refused because libSQL opens a new empty database under the padded name, and the refusal never
-    // echoes the value, which can carry a token.
+    // The db, under `<DATA_DIR>/db/` unless set: a `file:` URL, or `:memory:`. It points a run at its own database
+    // file (the e2e modes and the corpus fixture pin one). An explicit value is left where it is by the layout
+    // migration. Stray whitespace is refused because SQLite opens a new empty database under the padded name, and
+    // no refusal echoes the value.
     DATABASE_URL: z
       .string()
       .min(1)
       .refine((url) => url === url.trim(), "DATABASE_URL has leading or trailing whitespace. Remove it.")
+      .refine((url) => databasePath(url) !== undefined, "DATABASE_URL must be a file: URL or :memory:, such as file:./data/db/orbweaver.db.")
       .optional(),
     // Legacy root entries (`import-reports`, `variants`, ...) the layout migration leaves where they are,
     // comma-separated: the way out when a target cannot take an entry no slot key keeps (a mount point at

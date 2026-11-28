@@ -31,9 +31,7 @@ test("the fixture owner is the boot-seeded owner, and every fixture caller is an
 test("an actor is shaped by the owner's audited admin verbs and reads back through the owner's admin view", async ({ harness, ownerCaller, db }) => {
   const minted = await harness.actor({ role: "admin", enabled: false, password: PASSWORD, externalId: SUBJECT });
   const listed = await ownerCaller.admin.listUsers();
-  expect(listed.filter((user) => user.id === minted.id)).toEqual([
-    expect.objectContaining({ role: "admin", enabled: false, externalId: SUBJECT, kind: "human" }),
-  ]);
+  expect(listed.filter((user) => user.id === minted.id)).toEqual([expect.objectContaining({ role: "admin", enabled: false, externalId: SUBJECT })]);
   const audited = await db.select({ action: auditLogs.action, actorUserId: auditLogs.actorUserId }).from(auditLogs).where(eq(auditLogs.entityId, minted.id));
   expect(new Set(audited.map((row) => row.action))).toEqual(new Set(["admin.linkSsoIdentity", "admin.setRole", "admin.setEnabled", "admin.resetPassword"]));
   expect(nonEmpty(audited).every((row) => row.actorUserId === harness.ownerId)).toBe(true);

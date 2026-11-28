@@ -105,7 +105,7 @@ export function createLinkSsoIdentity(ctx: AdminContext): AdminService["linkSsoI
         throw refusal;
       }
     }
-    // Return the fresh view (the externalId now reflects the link; ownerHandle unchanged for a human).
+    // Return the fresh view (the externalId now reflects the link).
     const linked = await loadUser(ctx.db, userId);
     if (linked === undefined) {
       throw new DomainNotFoundError({ kind: "user", id: userId });

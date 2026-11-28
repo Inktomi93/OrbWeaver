@@ -38,7 +38,7 @@ const MAX_DUPLICATE_VECTORS_PER_SPACE = HUBNESS_DENSE_MAX;
 const MAX_DUPLICATE_PAIRS_PER_RUN = 10_000;
 
 // The insert column count for duplicate_character_pairs (id, A, B, csls, sim, model, computedAt) — the
-// per-insert row-chunk budget (libSQL bound-variable cap).
+// per-insert row-chunk budget (SQLite bound-variable cap).
 const DUP_COLS = 7;
 
 type DupInsert = typeof duplicateCharacterPairs.$inferInsert;

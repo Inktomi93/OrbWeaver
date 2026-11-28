@@ -5,8 +5,12 @@
 // priorities and ranks are therefore plain strings here: the CLI owns each list and refuses a value off it, and
 // the write tools' descriptions carry the CLI's own usage text. The section keys name the CLI's content flags.
 
+/** Item ids as an array of ids, or as the CLI's `--ids` spelling: `4218-4228,4230`. */
+export type IdSpec = number[] | string;
+
 /** The board filter `board_search`, `board_view` and `board_bulk` share; each field maps to one `search` flag. */
 export interface BoardFilter {
+  ids?: IdSpec;
   text?: string;
   status?: string[];
   plan?: string;
@@ -53,11 +57,11 @@ export interface PlanSections {
 }
 
 export type LandMode = "stage" | "evidence" | "merged";
-export type ViewName = "overview" | "drift" | "lane" | "order";
+export type ViewName = "overview" | "drift" | "lane" | "order" | "path";
 
 declare module "claude-code" {
   interface McpToolInputs {
-    "mcp__orb-board__board_item": { items: BoardItemEntry[]; commit?: boolean };
+    "mcp__orb-board__board_item": { items: BoardItemEntry[]; commit?: boolean; check?: boolean; noDupCheck?: boolean };
     "mcp__orb-board__board_edit": {
       id: number;
       title?: string;
@@ -70,9 +74,11 @@ declare module "claude-code" {
     };
     "mcp__orb-board__board_set": BoardFields & { ids: number[]; commit?: boolean };
     "mcp__orb-board__board_land": { mode: LandMode; ids?: number[]; evidence?: string; headMerge?: boolean };
-    "mcp__orb-board__board_show": { ids: number[] };
+    "mcp__orb-board__board_show": { ids: IdSpec; brief?: boolean; sections?: string[] };
     "mcp__orb-board__board_search": BoardFilter;
-    "mcp__orb-board__board_view": BoardFilter & { view: ViewName; by?: string };
+    "mcp__orb-board__board_view": BoardFilter & { view: ViewName; by?: string; summary?: boolean };
+    "mcp__orb-board__board_stats": { days?: number };
+    "mcp__orb-board__board_next": { plan?: string; area?: string; limit?: number };
     "mcp__orb-board__board_bulk": { filter: BoardFilter; set: BoardFields; apply?: boolean; ids?: number[]; commit?: boolean };
     "mcp__orb-board__plan_new": PlanSections & { slug: string; rank: number; title?: string };
     "mcp__orb-board__plan_edit": PlanSections & {

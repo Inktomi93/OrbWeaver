@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { configureFixtureGitIdentity, execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
-import { docFileCount, docLayerProblems, newAdr, newItem, newItemsFrom, newPlan } from "../../../../tooling/src/doc/index.ts";
+import { docFileCount, docLayerProblems, newAdr, newItems, newPlan, readBatch } from "../../../../tooling/src/doc/index.ts";
 import { WRITTEN_CONTENT, written } from "../_written-item.ts";
 
 const TODAY = "2026-09-23";
@@ -16,7 +16,7 @@ test("a freshly minted tree is clean, and the count is the governed docs read", 
   const root = await plantedTree({ "docs/Mission.md": MISSION });
   newAdr({ slug: "one", title: "One" }, root, TODAY);
   newPlan({ slug: "p", title: "P", rank: 1 }, root, TODAY);
-  newItem(written({ title: "T", kind: "work", priority: "P1", area: "docs", plan: "p", lane: null }), root, TODAY);
+  newItems([written({ title: "T", kind: "work", priority: "P1", area: "docs", plan: "p", lane: null })], root, TODAY);
   expect(docLayerProblems(root)).toEqual([]);
   // The ADR, the plan, the item, the mission doc, the four indexes and the plan's tasks file.
   expect(docFileCount(root)).toBe(9);
@@ -32,7 +32,7 @@ test("a batch of complete items, blocked ones included, round-trips through the 
       { title: "In flight", kind: "tooling", challenge: "C", lane: "cb-x", ...WRITTEN_CONTENT },
     ]),
   });
-  expect(newItemsFrom("items.json", root, TODAY).refusals).toEqual([]);
+  expect(newItems(readBatch("items.json", root), root, TODAY).refusals).toEqual([]);
   expect(docLayerProblems(root)).toEqual([]);
 });
 
@@ -70,7 +70,7 @@ test("a relative code-span path resolves against its own file: a missing target 
 
 test("the walk sees a nested item folder and a non-markdown file under a governed tree (F12)", async ({ plantedTree }) => {
   const root = await plantedTree({ "docs/Mission.md": MISSION, "docs/adr/notes.txt": "stray\n" });
-  newItem(written({ title: "T", kind: "work", priority: null, area: null, plan: null, lane: null }), root, TODAY);
+  newItems([written({ title: "T", kind: "work", priority: null, area: null, plan: null, lane: null })], root, TODAY);
   mkdirSync(join(root, "docs/work/sub"));
   renameSync(join(root, "docs/work/0001-t.md"), join(root, "docs/work/sub/0001-t.md"));
   const problems = docLayerProblems(root);
@@ -87,7 +87,7 @@ test("an id a landed item carried reds a later item that takes it, while a retit
   const reuseFindings = (path: string): readonly string[] => docLayerProblems(root).filter((line) => line.startsWith(`${path}: `));
   execFixtureGit(root, ["init", "--quiet"]);
   configureFixtureGitIdentity(root);
-  const [first] = newItem(written({ title: "First", kind: "work", priority: null, area: null, plan: null, lane: null }), root, TODAY).written;
+  const [first] = newItems([written({ title: "First", kind: "work", priority: null, area: null, plan: null, lane: null })], root, TODAY).written;
   expect(first).toBe("docs/work/0001-first.md");
   commit("mint");
   execFixtureGit(root, ["mv", "docs/work/0001-first.md", "docs/work/0001-retitled.md"]);

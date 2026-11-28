@@ -53,6 +53,52 @@ test("search --json prints the real tree's items as one JSON array the filter ke
   expect(items).not.toEqual(expect.arrayContaining([expect.objectContaining({ state: "doing" })]));
 });
 
+test("path, show --brief and --ids answer for a real item through the binary, and a mint's dry run refuses without writing", { tags: ["slow"] }, async ({
+  runCli,
+}) => {
+  const [file] = readdirSync(join(REPO_ROOT, "docs/work")).filter((name) => /^\d{4}-.*\.md$/u.test(name));
+  expect(file, "the worktree carries at least one work item").toBeDefined();
+  const id = String(Number(file?.slice(0, 4)));
+  const path = await runCli("doc", ["path", id]);
+  await expect(path).toExitWith(0);
+  expect(path.stdout).toBe(`docs/work/${file}\n`);
+  const brief = await runCli("doc", ["show", "--ids", `${id}-${id}`, "--brief"]);
+  await expect(brief).toExitWith(0);
+  expect(brief.stdout).toMatch(new RegExp(`^${id.padStart(4, "0")} \\w+ \\S+ \\S+ area=\\S+ lane=\\S+ plan=\\S+ \\| .+\\n$`, "u"));
+  const dry = await runCli("doc", [
+    "item",
+    "Tidy belt.ts",
+    "--kind",
+    "work",
+    "--challenge",
+    "C",
+    "--what",
+    "Drop belt.ts since 2026-09-01.",
+    "--why",
+    "A reason.",
+    "--done",
+    "A bar.",
+    "--check",
+  ]);
+  await expect(dry).toExitWith(1);
+  expect(dry.stderr).toContain("fix: drop the date");
+  expect(dry.stderr).toContain("quote it in backticks");
+  expect(dry.stdout).toBe("");
+});
+
+test("stats, next and drift --summary exit 0 on the real tree and print their documented shape", async ({ runCli }) => {
+  const stats = await runCli("doc", ["stats", "--days", "3", "--json"]);
+  await expect(stats).toExitWith(0);
+  expect(JSON.parse(stats.stdout)).toMatchObject({ live: expect.any(Number), unranked: expect.any(Number), landings: { days: 3 } });
+  const next = await runCli("doc", ["next", "--limit", "2"]);
+  await expect(next).toExitWith(0);
+  expect(next.stdout).toMatch(/doc next — [0-2] item\(s\)/u);
+  const summary = await runCli("doc", ["drift", "--summary"]);
+  await expect(summary).toExitWith(0);
+  expect(summary.stdout).toMatch(/^stale-doing \d+\n/u);
+  expect(summary.stdout).toMatch(/drift — \d+ line\(s\)\n$/u);
+});
+
 test("the read verbs exit 0 on the real tree, and help is 0", async ({ runCli }) => {
   await expect(await runCli("doc", ["help"])).toExitWith(0);
   const overview = await runCli("doc", ["overview"]);

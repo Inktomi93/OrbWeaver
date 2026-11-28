@@ -48,6 +48,8 @@ refuseDirectInvocation(import.meta.url, "pnpm doc land <id…> --evidence <sha> 
 
 export interface LandOutcome extends WriteOutcome {
   readonly skipped: readonly string[];
+  /** The ids the landing deleted, set when it wrote; an id skipped as already landed is in `skipped`. */
+  readonly landed?: readonly number[];
   /** Set by a successful `--stage`: the record and `Closes:` line for the caller's commit message. */
   readonly staged?: StagedLanding;
 }
@@ -164,7 +166,7 @@ function writeLanding(ids: readonly number[], evidence: string | null, repoRoot:
   }
   const written = [...paths, ...released.map(({ doc }) => doc.path), ...regenerateIndexes(repoRoot)];
   // A landing deletes and rewrites; it authors no new file, and the indexes it regenerates are rebuilt on a rollback.
-  return { outcome: { written, created: [], refusals: [], skipped }, records, prior };
+  return { outcome: { written, created: [], refusals: [], skipped, landed: targets.map((item) => item.id) }, records, prior };
 }
 
 /** Land items: prove the evidence is on `main`, delete the item files, release their dependents,

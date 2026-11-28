@@ -54,6 +54,8 @@ h.events.on("messageCommitted", async (fact) => {
 });`;
 // The delivery's own standing read: the fan-out reads the member's visibility row, which selects more columns.
 const DELIVERY_STANDING_READ = /^select "role" from "chat_participants"/u;
+// The installer's account read the delivery's standing check makes right after its role read.
+const DELIVERY_ENABLED_READ = /^select "id", "handle", "external_id", "email", "role", "enabled" from "users"/u;
 // The guest's own storage read, which a running guest makes after its delivery passed every standing check.
 const GUEST_STORAGE_READ = /from "plugin_kv"/u;
 
@@ -143,7 +145,11 @@ test("a member disabled after the fan-out admits a line and before its delivery 
   await delivery.reached;
   delivery.disarm();
   await room.setMemberEnabled(false);
+  // The standing check must read the account while it is disabled: park that read and let it run before the re-enable.
+  const enabledRead = held.hold(DELIVERY_ENABLED_READ);
   delivery.release();
+  await enabledRead.reached;
+  enabledRead.release();
   await saying;
   await room.root.settleBackground();
 

@@ -1,5 +1,5 @@
 // The db backup naming patterns and retention budget, dependency-free so `#foundation/env` can read them without loading the
-// libSQL client, drizzle and the schema (the plugin-worker-no-db depcruise rule holds that line).
+// database driver, drizzle and the schema (the plugin-worker-no-db depcruise rule holds that line).
 
 // Retention for `pruneDbBackups`. These are constants, not knobs: every retained backup is a full copy of the
 // db, so this cap is the only thing bounding `data/`. Only a boot with a pending migration takes a backup and

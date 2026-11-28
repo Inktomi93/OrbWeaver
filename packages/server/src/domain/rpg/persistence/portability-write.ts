@@ -8,9 +8,9 @@
 // chat, which the importer owns by construction). Ends if either op ever gains a caller that has not
 // already resolved chat authority.
 //
-// BOTH halves use ONE `db.batch`. The export's batch is SELECT-only, so libSQL's deferred transaction fixes
-// one database snapshot and never hits the forbidden read→write upgrade; the import's batch is pure-write.
-// `db.transaction()` remains BANNED (the :memory: connection-replacement trap). A concurrent campaign write
+// BOTH halves use ONE `db.batch`. The export's batch is SELECT-only, so its one transaction fixes one
+// database snapshot and never hits the forbidden read→write upgrade; the import's batch is pure-write.
+// `db.transaction()` remains BANNED (`.claude/rules/db.md`). A concurrent campaign write
 // therefore cannot make export pair checkpoint rows with a different snapshot set, and a kill mid-import
 // leaves the chat with no game rather than half a campaign.
 

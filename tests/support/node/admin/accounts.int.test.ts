@@ -1,5 +1,5 @@
 // @subject tests/support/node/admin/accounts.ts
-// The statement hold rides `createDb`'s `LibSqlWrap`, the seam production's OTel client wrapper uses on the same
+// The statement hold rides `createDb`'s `DbClientWrap`, the seam production's OTel client wrapper uses on the same
 // handle; no module is replaced. It parks the user seed an authed request starts, at its first ledger read.
 
 import { userSeedLedger } from "@orb/db";

@@ -13,6 +13,7 @@
 //   site and throws.
 import type { Node, ObjectLiteralExpression } from "@typescript/native/ast";
 import {
+  isAsExpression,
   isCallExpression,
   isIdentifier,
   isImportSpecifier,
@@ -23,6 +24,7 @@ import {
   isPropertyAssignment,
   isQualifiedName,
   isShorthandPropertyAssignment,
+  isTypeAssertion,
   isTypeReferenceNode,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle } from "@typescript/native/sync";
@@ -113,6 +115,10 @@ export const LIST_WRITES: ReadonlySet<string> = new Set(["push", "unshift", "spl
 export const ELEMENT_CALLBACKS: ReadonlySet<string> = new Set(["map", "flatMap", "forEach", "filter", "find", "findLast", "findIndex", "some", "every"]);
 /** The global objects a page script reads its own globals off. */
 export const GLOBAL_OBJECTS = ["window", "globalThis", "self"] as const;
+export const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(GLOBAL_OBJECTS);
+/** The platform's reflection namespace and its member read, `Reflect.get(globalThis, "MutationObserver")`. */
+export const REFLECT = "Reflect";
+export const REFLECT_GET = "get";
 export const MAP = "Map";
 export const OBJECT = "Object";
 export const URL_CONSTRUCTOR = "URL";
@@ -232,6 +238,7 @@ const PLATFORM_NAMES: ReadonlySet<string> = new Set([
   ...STORING_METHODS,
   ...ELEMENT_CALLBACKS,
   ...GLOBAL_OBJECTS,
+  REFLECT,
   MAP,
   OBJECT,
   URL_CONSTRUCTOR,
@@ -285,9 +292,10 @@ function positionOf(node: Node): Position | undefined {
 }
 
 // A name whose own symbol is its declaration's: an access's name or receiver, a callee, a type reference's name, an
-// import specifier's imported name, a JSX attribute's name.
+// import specifier's imported name, a JSX attribute's name, and a global object asserted or handed to a call.
 const namedBySymbol = (node: Node, parent: Node): boolean =>
   (isPropertyAccessExpression(parent) && (sameNode(parent.name, node) || sameNode(parent.expression, node))) ||
+  (isIdentifier(node) && GLOBAL_OBJECT_NAMES.has(node.text) && (isAsExpression(parent) || isTypeAssertion(parent) || isCallExpression(parent))) ||
   ((isCallExpression(parent) || isNewExpression(parent)) && sameNode(parent.expression, node)) ||
   (isTypeReferenceNode(parent) && sameNode(parent.typeName, node)) ||
   (isQualifiedName(parent) && sameNode(parent.right, node) && isTypeReferenceNode(parent.parent)) ||

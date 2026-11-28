@@ -161,7 +161,7 @@ export async function deleteOwnedTag(db: Db, tagId: TagId, ownerId: UserId): Pro
   return deleted.length;
 }
 
-/** Set the manual sort order: position i → `sortOrder = i`, owner-scoped. One libSQL batch. Caller
+/** Set the manual sort order: position i → `sortOrder = i`, owner-scoped. One db batch. Caller
  *  guarantees `orderedIds` is non-empty. */
 export async function setTagOrderBatch(db: Db, ownerId: UserId, orderedIds: readonly TagId[]): Promise<void> {
   const stmts = orderedIds.map((id, idx) =>

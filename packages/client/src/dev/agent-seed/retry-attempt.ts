@@ -1,30 +1,31 @@
+import type { RpgRuleset } from "@orb/contracts/rpg";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
-import type { OrbSeedHandle, SeedProfile } from "#src/lib/agent-bridge.ts";
+import type { OrbSeedHandle } from "#src/lib/agent-bridge.ts";
 
 type SeedStep = () => Promise<void>;
 // What `__orb.seed.game` resolves with: the handle's own result, which snap and browser agents read.
 type GameSeedResult = Awaited<ReturnType<OrbSeedHandle["game"]>>;
 
-function assertSeedMatches(expectedProfile: SeedProfile, expectedTitle: string, profile: SeedProfile, title: string): void {
-  if (expectedProfile !== profile || expectedTitle !== title) {
-    throw new Error(`__orb.seed: unfinished ${expectedProfile} seed must be retried before starting ${profile}`);
+function assertSeedMatches(expectedRuleset: RpgRuleset, expectedTitle: string, ruleset: RpgRuleset, title: string): void {
+  if (expectedRuleset !== ruleset || expectedTitle !== title) {
+    throw new Error(`__orb.seed: unfinished ${expectedRuleset} seed must be retried before starting ${ruleset}`);
   }
 }
 
 class GameSeedFlight {
-  readonly profile: SeedProfile;
+  readonly ruleset: RpgRuleset;
   readonly title: string;
   readonly promise: Promise<GameSeedResult>;
 
-  constructor(profile: SeedProfile, title: string, promise: Promise<GameSeedResult>) {
-    this.profile = profile;
+  constructor(ruleset: RpgRuleset, title: string, promise: Promise<GameSeedResult>) {
+    this.ruleset = ruleset;
     this.title = title;
     this.promise = promise;
   }
 
-  assertMatches(profile: SeedProfile, title: string): void {
-    assertSeedMatches(this.profile, this.title, profile, title);
+  assertMatches(ruleset: RpgRuleset, title: string): void {
+    assertSeedMatches(this.ruleset, this.title, ruleset, title);
   }
 }
 
@@ -33,10 +34,10 @@ class GameSeedFlight {
 export class GameSeedFlights {
   private inFlight: GameSeedFlight | null = null;
 
-  run(profile: SeedProfile, title: string, start: () => Promise<GameSeedResult>): Promise<GameSeedResult> {
+  run(ruleset: RpgRuleset, title: string, start: () => Promise<GameSeedResult>): Promise<GameSeedResult> {
     if (this.inFlight !== null) {
       try {
-        this.inFlight.assertMatches(profile, title);
+        this.inFlight.assertMatches(ruleset, title);
       } catch (error) {
         return Promise.reject(toError(error));
       }
@@ -44,7 +45,7 @@ export class GameSeedFlights {
     }
 
     const result = Promise.withResolvers<GameSeedResult>();
-    const flight = new GameSeedFlight(profile, title, result.promise);
+    const flight = new GameSeedFlight(ruleset, title, result.promise);
     this.inFlight = flight;
     void flight.promise.then(
       () => this.release(flight),
@@ -65,7 +66,7 @@ export class GameSeedFlights {
 /** Advances only after a write resolves, so a deterministic failure-before-commit resumes at that exact
  * door instead of minting another room and orphaning the partial one. */
 export class PendingGameSeed {
-  readonly profile: SeedProfile;
+  readonly ruleset: RpgRuleset;
   readonly title: string;
   readonly chatId: ChatId;
 
@@ -73,15 +74,15 @@ export class PendingGameSeed {
   private nextStep = 0;
   private readonly steps: readonly SeedStep[];
 
-  constructor(profile: SeedProfile, title: string, chatId: ChatId, steps: readonly SeedStep[]) {
-    this.profile = profile;
+  constructor(ruleset: RpgRuleset, title: string, chatId: ChatId, steps: readonly SeedStep[]) {
+    this.ruleset = ruleset;
     this.title = title;
     this.chatId = chatId;
     this.steps = steps;
   }
 
-  assertMatches(profile: SeedProfile, title: string): void {
-    assertSeedMatches(this.profile, this.title, profile, title);
+  assertMatches(ruleset: RpgRuleset, title: string): void {
+    assertSeedMatches(this.ruleset, this.title, ruleset, title);
   }
 
   releaseOwnership(current: PendingGameSeed | null): PendingGameSeed | null {

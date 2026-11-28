@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P2
 challenge: B
 area: notifications
+lane: wt/agent-a1db9f34266c54a48
 ---
 
 # Users choose how each notification kind reaches them

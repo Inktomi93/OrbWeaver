@@ -4,7 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { newItem, parseDocCommand, runDocCommand } from "../../../../tooling/src/doc/index.ts";
+import { newItems, parseDocCommand, runDocCommand } from "../../../../tooling/src/doc/index.ts";
 import { EXIT } from "../../../../tooling/src/floor/cli/exit-contract.ts";
 import { configureFixtureGitIdentity, execFixtureGit } from "../../../../tooling/src/floor/git/git-fixture.ts";
 import { scaledBudget } from "../../_load-budget.ts";
@@ -29,7 +29,7 @@ async function repoWithItems(plantedTree: (files: Readonly<Record<string, string
   git(root, "init", "-q", "-b", "main");
   configureFixtureGitIdentity(root);
   for (const title of ["A", "B"]) {
-    newItem(written({ ...MINT, title }), root, TODAY);
+    newItems([written({ ...MINT, title })], root, TODAY);
   }
   git(root, "add", "-A");
   git(root, "commit", "-qm", "chore(work): items");

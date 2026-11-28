@@ -1,29 +1,40 @@
 // Command dispatch — one arm per DocCommand kind, each returning an exit code. A write verb's refusals
-// print to stderr and exit 1 with nothing written; its writes print to stdout, one path per line.
+// print to stderr and exit 1 with nothing written; its writes print to stdout, one path per line. `item` and `land`
+// print the ids they minted or landed on one summary line instead (`--json` for a script), and no drift.
 import { print } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { ExitCode } from "../../floor/cli/exit-contract.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
 import { warn } from "../../floor/cli/log.ts";
-import type { CitingLine, DocCommand, OverviewFilter } from "../contract/types.ts";
-import { drift, overview, overviewBy, searchItems, searchLines } from "./board.ts";
+import type { CitingLine, DocCommand, MintOutput, NewItemInput, OverviewFilter, ShowView } from "../contract/types.ts";
+import { briefLine, sectionsView } from "../lib/item-view.ts";
+import { basenameOf, parseNumberedName } from "../lib/names.ts";
+import { statsLines } from "../lib/stats.ts";
+import type { NextFilter } from "./board.ts";
+import { boardStats, drift, nextItems, nextLines, overview, overviewBy, searchItems, searchLines } from "./board.ts";
 import { formatDocs, formatTargets } from "./format.ts";
 import { regenerateIndexes } from "./indexes.ts";
 import type { WriteOutcome } from "./items.ts";
-import { editItem, newItem, newItemsFrom, runWrite, setItems, showItems, stageRetitles } from "./items.ts";
+import { checkItems, duplicateWarnings, editItem, newItems, pickItems, readBatch, runWrite, setItems, showItems, stageRetitles } from "./items.ts";
 import type { LandOutcome } from "./land.ts";
 import { landItems, landMerged, landStaged } from "./land.ts";
 import { editPlan, newAdr, newLaw, newPlan } from "./new.ts";
 import { removeDocs } from "./remove.ts";
 import { due, review } from "./review.ts";
 import { setStatus } from "./status.ts";
-import { root } from "./tree.ts";
+import { resolveCommitRef, root } from "./tree.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm doc <verb>");
 
-/** ONE truthful outcome: the written paths first, then the skips, then the refusals. "NOTHING WRITTEN" is
- *  said only when nothing was; a refusal that arrives beside writes (a failed landing commit) is reported
- *  as exactly that. */
+/** The refusal report: "NOTHING WRITTEN" is said only when nothing was; a refusal that arrives beside writes (a
+ *  failed landing commit) is reported as exactly that. */
+function refuse(verb: string, outcome: WriteOutcome): ExitCode {
+  const banner = outcome.written.length === 0 ? "NOTHING WRITTEN" : `wrote ${String(outcome.written.length)} file(s), then refused`;
+  warn(`doc ${verb} — ${banner}; ${String(outcome.refusals.length)} refusal(s):\n${outcome.refusals.map((line) => `  ${line}`).join("\n")}`);
+  return EXIT.violations;
+}
+
+/** ONE truthful outcome: the written paths first, then the skips, then the refusals. */
 function report(verb: string, outcome: WriteOutcome): ExitCode {
   for (const path of outcome.written) {
     print(path);
@@ -38,9 +49,7 @@ function report(verb: string, outcome: WriteOutcome): ExitCode {
     print(`staged ${from} -> ${to}: commit both in one commit`);
   }
   if (outcome.refusals.length > 0) {
-    const banner = outcome.written.length === 0 ? "NOTHING WRITTEN" : `wrote ${String(outcome.written.length)} file(s), then refused`;
-    warn(`doc ${verb} — ${banner}; ${String(outcome.refusals.length)} refusal(s):\n${outcome.refusals.map((line) => `  ${line}`).join("\n")}`);
-    return EXIT.violations;
+    return refuse(verb, outcome);
   }
   print(`doc ${verb} — wrote ${String(outcome.written.length)} file(s)`);
   reportCiters(outcome.citers ?? []);
@@ -95,14 +104,29 @@ function runFormat(write: boolean, explicit: readonly string[]): ExitCode {
   return EXIT.violations;
 }
 
-/** `show`: each item's file under a `==> path <==` header, in the order given; an unknown id refuses by name
- *  while the others still print. */
-function runShow(ids: readonly number[], repoRoot: string): ExitCode {
+/** Print one brief line per item; returns the refusals. */
+function showBrief(ids: readonly number[], repoRoot: string): readonly string[] {
+  const { items, refusals } = pickItems(ids, repoRoot);
+  for (const item of items) {
+    print(briefLine(item));
+  }
+  return refusals;
+}
+
+/** Print each item's file, or only its named sections, under a path header; returns the refusals. */
+function showFiles(ids: readonly number[], view: Exclude<ShowView, { mode: "brief" }>, repoRoot: string): readonly string[] {
   const { shown, refusals } = showItems(ids, repoRoot);
   for (const doc of shown) {
     print(`==> ${doc.path} <==`);
-    print(doc.source.replace(/\n$/u, ""));
+    print(view.mode === "sections" ? sectionsView(doc.source, view.sections).join("\n") : doc.source.replace(/\n$/u, ""));
   }
+  return refusals;
+}
+
+/** `show`: each item's file under a `==> path <==` header, in the order given, or its one brief line, or only the
+ *  sections named; an unknown id refuses by name while the others still print. */
+function runShow(ids: readonly number[], view: ShowView, repoRoot: string): ExitCode {
+  const refusals = view.mode === "brief" ? showBrief(ids, repoRoot) : showFiles(ids, view, repoRoot);
   if (refusals.length > 0) {
     warn(`doc show — ${String(refusals.length)} refusal(s):\n${refusals.map((line) => `  ${line}`).join("\n")}`);
     return EXIT.violations;
@@ -110,20 +134,128 @@ function runShow(ids: readonly number[], repoRoot: string): ExitCode {
   return EXIT.clean;
 }
 
-// A landing can drain a plan or wake a blocked item, and nothing else reports that at the moment it
-// happens; print the board's drift right after any landing that wrote. A staged landing also prints the
-// record and `Closes:` line the caller pastes into its own commit message.
-function reportLanding(verb: string, outcome: LandOutcome, repoRoot: string): ExitCode {
-  const code = report(verb, outcome);
-  if (outcome.staged !== undefined) {
-    print(`\n${outcome.staged.record}\n\n${outcome.staged.closes}`);
+/** What `item` and `land` print on success, for a caller that reads it: the ids on one summary line, or with `json`
+ *  one object. Drift is `pnpm doc drift`'s, never printed here. */
+interface IdsReport {
+  readonly verb: string;
+  /** The summary line's text after the verb. */
+  readonly summary: string;
+  readonly ids: readonly number[];
+  readonly json: boolean;
+  readonly warnings: readonly string[];
+  readonly staged?: LandOutcome["staged"];
+}
+
+function idsJson(outcome: WriteOutcome, { verb, ids, warnings, staged }: IdsReport): string {
+  return JSON.stringify({
+    verb,
+    ids: outcome.refusals.length === 0 ? ids : [],
+    committed: outcome.committed ?? null,
+    skipped: outcome.skipped ?? [],
+    refusals: outcome.refusals,
+    warnings,
+    ...(staged === undefined ? {} : { record: staged.record, closes: staged.closes }),
+  });
+}
+
+function reportIds(outcome: WriteOutcome, options: IdsReport): ExitCode {
+  const { verb, summary, json, warnings, staged } = options;
+  for (const line of warnings) {
+    warn(`warning: ${line}`);
   }
-  if (outcome.written.length > 0) {
-    for (const line of drift(repoRoot)) {
-      print(`drift: ${line}`);
-    }
+  if (json) {
+    print(idsJson(outcome, options));
   }
-  return code;
+  if (outcome.refusals.length > 0) {
+    return refuse(verb, outcome);
+  }
+  if (json) {
+    return EXIT.clean;
+  }
+  for (const line of outcome.skipped ?? []) {
+    print(`skipped ${line}`);
+  }
+  if (outcome.committed !== undefined) {
+    print(`committed ${outcome.committed}`);
+  }
+  print(`doc ${verb} — ${summary}`);
+  if (staged !== undefined) {
+    print(`\n${staged.record}\n\n${staged.closes}`);
+  }
+  return EXIT.clean;
+}
+
+const idsOfPaths = (paths: readonly string[]): readonly number[] =>
+  paths.flatMap((path) => {
+    const name = parseNumberedName(basenameOf(path));
+    return name === null ? [] : [name.id];
+  });
+
+const idList = (ids: readonly number[]): string => (ids.length === 0 ? "nothing" : ids.join(" "));
+
+/** `item`: judge and mint `inputs`, or with `--check` only judge them. Duplicate warnings run before the write, so a
+ *  mint never matches its own items. */
+function runMint(inputs: readonly NewItemInput[], output: MintOutput, repoRoot: string): ExitCode {
+  const warnings = output.dupCheck ? duplicateWarnings(inputs, repoRoot) : [];
+  const base = { warnings, json: output.json };
+  if (output.check) {
+    const outcome = checkItems(inputs, repoRoot);
+    return reportIds(outcome, { ...base, verb: "item --check", summary: "no refusal; nothing written", ids: [] });
+  }
+  const outcome = runWrite(output.commit, repoRoot, () => newItems(inputs, repoRoot));
+  const ids = idsOfPaths(outcome.created);
+  return reportIds(outcome, { ...base, verb: "item", summary: `minted ${idList(ids)}`, ids });
+}
+
+/** A landing's report: the landed ids on one line. The caller reads `pnpm doc drift` for what a landing drained or woke. */
+function reportLanding(verb: string, outcome: LandOutcome, json: boolean): ExitCode {
+  const ids = outcome.landed ?? [];
+  return reportIds(outcome, {
+    verb,
+    summary: `landed ${idList(ids)}`,
+    ids,
+    json,
+    warnings: [],
+    ...(outcome.staged === undefined ? {} : { staged: outcome.staged }),
+  });
+}
+
+/** `land <id…> --evidence <ref>`: the ref resolves to a short sha before git proves it is on main. */
+function runLand(ids: readonly number[], ref: string, json: boolean, repoRoot: string): ExitCode {
+  const sha = resolveCommitRef(ref, repoRoot);
+  if (sha === null) {
+    const refusal = `${ref}: names no commit — --evidence takes a commit sha or any git ref that resolves to one (HEAD, a branch, a tag)`;
+    return reportLanding("land", { written: [], created: [], refusals: [refusal], skipped: [] }, json);
+  }
+  return reportLanding("land", landItems(ids, sha, repoRoot), json);
+}
+
+/** `path`: each item's file path, one per line; an unknown id refuses by name while the others still print. */
+function runPath(ids: readonly number[], repoRoot: string): ExitCode {
+  const { items, refusals } = pickItems(ids, repoRoot);
+  for (const item of items) {
+    print(item.path);
+  }
+  if (refusals.length > 0) {
+    warn(`doc path — ${String(refusals.length)} refusal(s):\n${refusals.map((line) => `  ${line}`).join("\n")}`);
+    return EXIT.violations;
+  }
+  return EXIT.clean;
+}
+
+function runStats(days: number, json: boolean, repoRoot: string): ExitCode {
+  const stats = boardStats(days, repoRoot);
+  for (const line of json ? [JSON.stringify(stats)] : statsLines(stats)) {
+    print(line);
+  }
+  return EXIT.clean;
+}
+
+function runNext(filter: NextFilter, repoRoot: string): ExitCode {
+  for (const line of nextLines(nextItems(repoRoot, filter))) {
+    print(line);
+  }
+  return EXIT.clean;
 }
 
 /** `search`: the matched items as lines, or with `--json` as one JSON array of the parsed items, for a caller
@@ -164,15 +296,9 @@ export function runDocCommand(command: DocCommand, repoRoot = root): ExitCode {
     case "new-law":
       return report("new law", newLaw(command, repoRoot));
     case "item":
-      return report(
-        "item",
-        runWrite(command.commit, repoRoot, () => newItem(command.input, repoRoot)),
-      );
+      return runMint([command.input], command.output, repoRoot);
     case "item-batch":
-      return report(
-        "item",
-        runWrite(command.commit, repoRoot, () => newItemsFrom(command.from, repoRoot)),
-      );
+      return runMint(readBatch(command.from, repoRoot), command.output, repoRoot);
     case "status":
       return report(
         "status",
@@ -195,15 +321,17 @@ export function runDocCommand(command: DocCommand, repoRoot = root): ExitCode {
     case "edit-plan":
       return report("edit-plan", editPlan(command, repoRoot));
     case "show":
-      return runShow(command.ids, repoRoot);
+      return runShow(command.ids, command.view, repoRoot);
+    case "path":
+      return runPath(command.ids, repoRoot);
     case "remove":
       return report("remove", removeDocs(command.targets, repoRoot));
     case "land":
-      return reportLanding("land", landItems(command.ids, command.evidence, repoRoot), repoRoot);
+      return runLand(command.ids, command.evidence, command.json, repoRoot);
     case "land-stage":
-      return reportLanding("land --stage", landStaged(command.ids, repoRoot), repoRoot);
+      return reportLanding("land --stage", landStaged(command.ids, repoRoot), command.json);
     case "land-merged":
-      return reportLanding("land --merged", landMerged(repoRoot, undefined, command.headMerge), repoRoot);
+      return reportLanding("land --merged", landMerged(repoRoot, undefined, command.headMerge), command.json);
     case "index":
       return report("index", { written: regenerateIndexes(repoRoot), created: [], refusals: [] });
     case "review":
@@ -218,10 +346,14 @@ export function runDocCommand(command: DocCommand, repoRoot = root): ExitCode {
     case "search":
       return runSearch(command.filter, command.json, repoRoot);
     case "drift":
-      for (const line of drift(repoRoot)) {
+      for (const line of drift(repoRoot, command.mode)) {
         print(line);
       }
       return EXIT.clean;
+    case "stats":
+      return runStats(command.days, command.json, repoRoot);
+    case "next":
+      return runNext({ plan: command.plan, area: command.area, limit: command.limit }, repoRoot);
     case "format":
       return runFormat(command.write, command.files);
     default:

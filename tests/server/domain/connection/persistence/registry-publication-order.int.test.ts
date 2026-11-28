@@ -1,13 +1,13 @@
 // Storage is the subject: the registry publishes the provider store's snapshots in refresh order, and a failed
 // activation publish rolls its claim link back in the database. The store read is the real one; its served-claims
-// statement is held or refused at the native libSQL client the root's database hands over.
+// statement is held or refused at the native database client the root's database hands over.
 // @subject packages/server/src/domain/connection/persistence/provider-rows.ts
 
 import { spawn } from "node:child_process";
 import type { ProviderDef } from "@orb/contracts/inference";
 import { PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClient } from "@orb/db";
 import { pluginProviderClaims } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
@@ -24,8 +24,6 @@ const PLUGIN_PROVIDER = `${PLUGIN_PROVIDER_ID_PREFIX}${PLUGIN}/acme`;
 const SERVED_READ = 'from "plugin_provider_claims" inner join "plugins"';
 // Each activation parses and installs a real bundle, which outlasts the default test budget.
 const PLUGIN_TIMEOUT_MS = 30_000;
-
-type NativeDriver = Parameters<LibSqlWrap>[0];
 
 const sqlOf = (statement: string | { readonly sql: string }): string => (typeof statement === "string" ? statement : statement.sql);
 
@@ -61,7 +59,7 @@ interface Rooted {
 }
 
 async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
-  let client: NativeDriver | undefined;
+  let client: DbClient | undefined;
   const db = stack.use(
     await freshDb((opened) => {
       client = opened;
@@ -76,7 +74,7 @@ async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
   const execute = driver.execute.bind(driver);
   let held: { readonly reached: () => void; readonly released: Promise<void> } | undefined;
   let refusal: Error | undefined;
-  vi.spyOn(driver, "execute").mockImplementation((statement, args) => {
+  vi.spyOn(driver, "execute").mockImplementation((statement) => {
     const read = sqlOf(statement).includes(SERVED_READ);
     if (read && refusal !== undefined) {
       const error = refusal;
@@ -87,9 +85,9 @@ async function rooted(stack: AsyncDisposableStack): Promise<Rooted> {
       const gate = held;
       held = undefined;
       gate.reached();
-      return gate.released.then(() => execute(statement, args));
+      return gate.released.then(() => execute(statement));
     }
-    return execute(statement, args);
+    return execute(statement);
   });
   return {
     root,

@@ -4,11 +4,18 @@
 // docs/work with a status other than done.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { ItemState } from "../doc/index.ts";
 import { parseItem } from "../doc/index.ts";
-import type { WalkScope } from "./graph/options.ts";
-import { inScope } from "./graph/options.ts";
+import type { WalkScope } from "./files-scope.ts";
+import { inScope } from "./files-scope.ts";
+
+/** The judged list's own module, repository-relative. Its rows name rows of the tree that holds it, so a scan fails on a
+ *  stale row only in a root that holds this module, as it does on a stale deliberate row. */
+export const JUDGED_MODULE = relative(join(import.meta.dirname, "../../.."), join(import.meta.dirname, "judged-fields.ts"));
+
+/** Whether `root` is the tree the judged list describes: it holds the list's own module. */
+export const holdsJudged = (root: string): boolean => existsSync(join(root, JUDGED_MODULE));
 
 const JUDGED_TIES = ["member", "home"] as const;
 /** What the evidence named: the row's member with its file or home, or its home as a unit with every row it had. */

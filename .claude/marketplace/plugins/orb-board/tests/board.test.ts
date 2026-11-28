@@ -70,7 +70,12 @@ function cliReply(argv: readonly string[], board: Board): ProcessRunResult {
   if (verb === "search" && argv.includes("--json")) {
     return exited(0, `${JSON.stringify(argv.includes("--lane") ? SEED.filter((item) => item.lane === "wt/pane") : SEED)}\n`);
   }
-  const printed: Readonly<Record<string, string>> = { help: USAGE, overview: board.overview.join("\n"), drift: "0014: lane wt/pane has no worktree" };
+  const printed: Readonly<Record<string, string>> = {
+    help: USAGE,
+    overview: board.overview.join("\n"),
+    drift: "0014: lane wt/pane has no worktree",
+    stats: "live items 2\nstatus by priority",
+  };
   return exited(0, `${printed[verb ?? ""] ?? `doc ${verb} — wrote 1 file(s)`}\n`);
 }
 
@@ -115,6 +120,16 @@ test("each tool maps its input onto the CLI argv it names, and returns the CLI's
       ["set", "12", "14", "doing", "--lane", "wt/x", "--plan", "-", "--commit"],
     ],
     [{ tool: "mcp__orb-board__board_show", ids: [12, 14] }, ["show", "12", "14"]],
+    [{ tool: "mcp__orb-board__board_show", ids: "4218-4228,4230", brief: true }, ["show", "--ids", "4218-4228,4230", "--brief"]],
+    [{ tool: "mcp__orb-board__board_show", ids: [12], sections: ["what", "done"] }, ["show", "12", "--sections", "what,done"]],
+    [{ tool: "mcp__orb-board__board_search", text: "ledger", ids: [3, 4] }, ["search", "ledger", "--ids", "3,4"]],
+    [{ tool: "mcp__orb-board__board_view", view: "overview", ids: "1-3" }, ["overview", "--ids", "1-3"]],
+    [{ tool: "mcp__orb-board__board_view", view: "drift", summary: true }, ["drift", "--summary"]],
+    [{ tool: "mcp__orb-board__board_view", view: "path", ids: [12, 14] }, ["path", "12", "14"]],
+    [{ tool: "mcp__orb-board__board_view", view: "path", ids: "5-6" }, ["path", "--ids", "5-6"]],
+    [{ tool: "mcp__orb-board__board_stats", days: 7 }, ["stats", "--days", "7"]],
+    [{ tool: "mcp__orb-board__board_stats" }, ["stats"]],
+    [{ tool: "mcp__orb-board__board_next", plan: "alpha", area: "docs", limit: 3 }, ["next", "--plan", "alpha", "--area", "docs", "--limit", "3"]],
     [{ tool: "mcp__orb-board__board_land", mode: "stage", ids: [12] }, ["land", "12", "--stage"]],
     [{ tool: "mcp__orb-board__board_land", mode: "evidence", ids: [12, 14], evidence: "abc123" }, ["land", "12", "14", "--evidence", "abc123"]],
     [{ tool: "mcp__orb-board__board_land", mode: "merged", headMerge: true }, ["land", "--merged", "--head-merge"]],
@@ -143,6 +158,13 @@ test("each tool maps its input onto the CLI argv it names, and returns the CLI's
     "doc item — wrote 1 file(s)",
   );
   expect(ran).toEqual([{ argv: ["item", "--from", "-", "--commit"], stdin: JSON.stringify([item, { ...item, title: "B" }]) }]);
+  ran.length = 0;
+  await $.tool.call({ tool: "mcp__orb-board__board_item", items: [item], check: true, noDupCheck: true });
+  expect(ran).toEqual([{ argv: ["item", "--from", "-", "--check", "--no-dup-check"], stdin: JSON.stringify([item]) }]);
+  ran.length = 0;
+  const pathless = await $.tool.call({ tool: "mcp__orb-board__board_view", view: "path" });
+  expect(pathless.deny).toContain("name the item ids");
+  expect(calls(ran)).toEqual([]);
 });
 
 test("the multi-step tools run their steps in order with the commit on the last one", async ($, on) => {
@@ -195,7 +217,7 @@ test("a subagent is not offered a write tool and its call of one is refused befo
     expect((await $.tool.offer({ tool: `mcp__orb-board__${tool}`, provider, for: "list", agentId: "a1" })).isOffered, tool).toBe(false);
     expect((await $.tool.offer({ tool: `mcp__orb-board__${tool}`, provider, for: "list" })).isOffered, tool).toBe(true);
   }
-  for (const tool of ["board_show", "board_search", "board_view"]) {
+  for (const tool of ["board_show", "board_search", "board_view", "board_stats", "board_next"]) {
     expect((await $.tool.offer({ tool: `mcp__orb-board__${tool}`, provider, for: "list", agentId: "a1" })).isOffered, tool).toBe(true);
   }
   ran.length = 0;
@@ -253,6 +275,14 @@ test("the pane draws the seeded board and drift, refilters by plan, and redraws 
   const ui = await $.ui.mount({ ...PANE, surface: "desktop" });
   await ui.select({ key: "plan", value: "alpha" });
   expect(calls(ran)).toContainEqual(["overview", "--plan", "alpha"]);
+  // The stats view asks the CLI for stats and draws them in place of the board.
+  ran.length = 0;
+  await ui.select({ key: "view", value: "stats" });
+  expect(calls(ran)).toContainEqual(["stats"]);
+  expect((await ui.find({ type: "Text", text: /^live items 2$/u }))?.text).toBe("live items 2");
+  expect(await ui.find({ type: "Text", text: /Split the ledger/u })).toBeUndefined();
+  await ui.select({ key: "view", value: "board" });
+  expect((await ui.find({ type: "Text", text: /Split the ledger/u }))?.text).toBe("  0012 [P1] Split the ledger {alpha} (docs)");
   // A poll with docs/work unchanged runs nothing; a changed file redraws the new board.
   ran.length = 0;
   await clock.advance(POLL_MS);

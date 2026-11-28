@@ -54,7 +54,7 @@ The cake → tier 1 (packages). Invariants → tier 2 (types). dependency-cruise
 packages/
   kit/               @orb/kit               pure primitives + engines; isomorphic (browser-safe); no node:*/domain/I/O — isomorphic npm deps (zod, luxon…) OK
   contracts/         @orb/contracts         cross-boundary types + zod schemas (the wire)  → deps: kit
-  db/                @orb/db                drizzle schema + libsql client + migrations    → deps: kit, contracts
+  db/                @orb/db                drizzle schema + node:sqlite + migrations      → deps: kit, contracts
   server/            @orb/server            business logic                                 → deps: kit, contracts, db, inference, default-content, showcase-plugins
   inference/         @orb/inference         wires, providers, tasks and resolution         → deps: kit, contracts
   default-content/   @orb/default-content   shipped default content                        → deps: kit

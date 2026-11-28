@@ -1065,7 +1065,7 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/db/client/traced-client-spans.int.test.ts": {
     "packages/server/src/foundation/observability/index.ts":
-      "wrapLibSqlClient: the client wrapper createDb takes, proven through native close; the raw queries it traces are persistence-tier reads",
+      "wrapDbClient: the client wrapper createDb takes, proven through native close; the raw queries it traces are persistence-tier reads",
     "packages/server/src/foundation/observability/tracing.ts": "getTraceByRequestId: the trace ring read that shows the wrapped client's spans",
   },
   "tests/client/features/auth/components/pending-join-fixtures.ts": {
@@ -1948,10 +1948,11 @@ const SERVER_AUTHORITY = [
   },
   {
     name: "plugin-worker-no-db",
-    comment: "Barrels can pull the database into every cold Worker boot; the backup-name matcher is a database-free leaf.",
+    comment:
+      "Barrels can pull the database into every cold Worker boot; the backup-name matcher, the URL path reader and the driver contract are database-free leaves.",
     severity: "error",
     from: { path: `${SRV}infra/plugin-host/worker-runtime\\.ts$` },
-    to: { path: DB, pathNot: `${DB}client/backup-names\\.ts$`, reachable: true },
+    to: { path: DB, pathNot: `${DB}client/(backup-names|local-path|driver/contract)\\.ts$`, reachable: true },
   },
   {
     name: "local-light-worker-no-door",
@@ -1966,7 +1967,7 @@ const SERVER_AUTHORITY = [
     severity: "error",
     from: { path: ENTRY_SOURCE, pathNot: ENTRY_DRIVER_PATTERN },
     to: {
-      path: [DB, "(^|/)node_modules/(drizzle-orm|@libsql/client|libsql|better-sqlite3)(/|$)", "^node:sqlite$"],
+      path: [DB, "(^|/)node_modules/(drizzle-orm|better-sqlite3)(/|$)", "^node:sqlite$"],
       pathNot: [`${DB}client/(wiring|backup-names)\\.ts$`],
     },
   },

@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-28
 priority: P3
 challenge: SSS
 area: security
+lane: wt/agent-a63cbd61eabffde49
 ---
 
 # Choose whether a just-me install turns on sharing from the app

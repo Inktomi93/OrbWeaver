@@ -1,6 +1,6 @@
 // @subject tests/support/node/db-faults.ts
 
-import type { LibSqlWrap } from "@orb/db";
+import type { DbClient, DbClientWrap } from "@orb/db";
 import { sql } from "drizzle-orm";
 import { integer, sqliteTable } from "drizzle-orm/sqlite-core";
 import type { OwnedDb } from "./db.ts";
@@ -12,7 +12,7 @@ const probe = sqliteTable("fault_probe", { id: integer("id") });
 
 const SHADOW_TABLE = sql`CREATE TABLE fault_shadow (id integer)`;
 
-async function scratch(shadow = SHADOW_TABLE, wrap?: LibSqlWrap): Promise<OwnedDb> {
+async function scratch(shadow = SHADOW_TABLE, wrap?: DbClientWrap): Promise<OwnedDb> {
   using construction = new DisposableStack();
   // biome-ignore lint/nursery/useDisposables: construction.use registers disposal; construction.move transfers it to the caller's using.
   const owned = construction.use(await freshDb(wrap));
@@ -25,10 +25,10 @@ async function scratch(shadow = SHADOW_TABLE, wrap?: LibSqlWrap): Promise<OwnedD
 const shadowIds = async (db: OwnedDb["db"]): Promise<readonly number[]> =>
   (await db.all<{ id: number }>(sql`SELECT id FROM fault_shadow ORDER BY id`)).map((row) => row.id);
 
-function capturedClient(): { readonly wrap: LibSqlWrap; readonly closed: () => boolean } {
-  const opened: { client?: Parameters<LibSqlWrap>[0] } = {};
+function capturedClient(): { readonly wrap: DbClientWrap; readonly closed: () => boolean } {
+  const opened: { client?: DbClient } = {};
   return {
-    wrap: (client): Parameters<LibSqlWrap>[0] => {
+    wrap: (client): DbClient => {
       opened.client = client;
       return client;
     },

@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { editItem, newItem, newItemsFrom, parseDocCommand, runDocCommand, setItems } from "../../../../tooling/src/doc/index.ts";
+import { editItem, newItems, parseDocCommand, readBatch, runDocCommand, setItems } from "../../../../tooling/src/doc/index.ts";
 import { EXIT } from "../../../../tooling/src/floor/cli/exit-contract.ts";
 import { UsageError } from "../../../../tooling/src/floor/cli/run-tool.ts";
 import { bareItemSource, templatePrompt, WRITTEN_CONTENT, written } from "../_written-item.ts";
@@ -19,8 +19,8 @@ function read(root: string, path: string): string {
 
 test("a mint refuses a blank section and a section left at its prompt, names each flag, and writes nothing", async ({ plantedTree }) => {
   const root = await plantedTree({});
-  const outcome = newItem(
-    { title: "A", ...OPEN, challenge: "C", content: { what: templatePrompt("What"), why: "   ", done: `  ${templatePrompt("Done when")}\n` } },
+  const outcome = newItems(
+    [{ title: "A", ...OPEN, challenge: "C", content: { what: templatePrompt("What"), why: "   ", done: `  ${templatePrompt("Done when")}\n` } }],
     root,
     TODAY,
   );
@@ -35,7 +35,7 @@ test("a mint refuses a blank section and a section left at its prompt, names eac
 test("a prompt quoted inside longer prose is written text and mints", async ({ plantedTree }) => {
   const root = await plantedTree({});
   const quoting = `Replace the line "${templatePrompt("What")}" in the template.`;
-  const outcome = newItem(written({ title: "A", ...OPEN, content: { what: quoting } }), root, TODAY);
+  const outcome = newItems([written({ title: "A", ...OPEN, content: { what: quoting } })], root, TODAY);
   expect(outcome.refusals).toEqual([]);
   expect(read(root, ITEM)).toContain(quoting);
 });
@@ -60,9 +60,9 @@ test("item --from: a missing key is misuse that names it; a blank or prompt valu
     "no-why.json": JSON.stringify([{ title: "T", kind: "work", what: "A.", done: "B." }]),
     "prompt.json": JSON.stringify([clean, { ...clean, title: "Prompt", done: templatePrompt("Done when") }]),
   });
-  expect(() => newItemsFrom("no-why.json", root, TODAY)).toThrow(UsageError);
-  expect(() => newItemsFrom("no-why.json", root, TODAY)).toThrow(/why/u);
-  const outcome = newItemsFrom("prompt.json", root, TODAY);
+  expect(() => newItems(readBatch("no-why.json", root), root, TODAY)).toThrow(UsageError);
+  expect(() => newItems(readBatch("no-why.json", root), root, TODAY)).toThrow(/why/u);
+  const outcome = newItems(readBatch("prompt.json", root), root, TODAY);
   expect(outcome.written).toEqual([]);
   expect(outcome.refusals).toHaveLength(1);
   expect(outcome.refusals[0]).toContain("--done");
@@ -72,7 +72,7 @@ test("item --from: a missing key is misuse that names it; a blank or prompt valu
 
 test("edit refuses to write a prompt back into What, Why or Done when, and changes nothing", async ({ plantedTree }) => {
   const root = await plantedTree({});
-  newItem(written({ title: "A", ...OPEN }), root, TODAY);
+  newItems([written({ title: "A", ...OPEN })], root, TODAY);
   const before = read(root, ITEM);
   const outcome = editItem(1, { what: templatePrompt("What"), why: templatePrompt("Why"), done: templatePrompt("Done when") }, root, "2026-10-01");
   expect(outcome.written).toEqual([]);

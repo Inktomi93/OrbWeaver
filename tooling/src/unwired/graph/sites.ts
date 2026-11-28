@@ -18,6 +18,7 @@ import type {
   ExpressionWithTypeArguments,
   FunctionDeclaration,
   GetAccessorDeclaration,
+  Identifier,
   ImportDeclaration,
   InterfaceDeclaration,
   JsxAttributes,
@@ -233,8 +234,8 @@ export const isDeclKey = (key: GraphKey): key is DeclKey => !key.startsWith(MODU
 // Why a member is judged by nothing: `x?: never` closes a union arm against a sibling's field, a member of a type
 // literal a conditional holds against `unknown` names a type error, a member of a type
 // literal that only types a `satisfies` clause checks a value's shape, and a member keyed by a `declare const` unique
-// symbol, or a private member of a `declare class`, brands a type with a member no value has at run time. None holds
-// data.
+// symbol, a flag or type carrier under a symbol no other module can name, or a private member of a `declare class`
+// brands a type. None holds data.
 const SHAPE_ONLY = ["exclusion-marker", "requirement-gate", "satisfies-check", "brand-marker"] as const;
 type ShapeOnly = (typeof SHAPE_ONLY)[number];
 
@@ -455,27 +456,76 @@ const isAmbientPrivateMember = (node: Node): boolean =>
   hasFlag(getCombinedModifierFlags(node.parent), ModifierFlags.Ambient);
 
 // `readonly [brand]: B` beside `declare const brand: unique symbol` in the same file: the key exists only in the type.
+// A `true` flag, or an optional member typed by one of its home's type parameters, under a symbol its file creates with
+// `Symbol()` and uses only as a computed key brands the type too: no other module can name the key, so the member holds
+// no data (packages/db/src/client/wiring-capabilities.ts). Any other use, an export or a value such as `{ KEY }`, can
+// hand the symbol out.
 function isPhantomKey(node: PropertySignatureDeclaration): boolean {
   const { name } = node;
   if (!(isComputedPropertyName(name) && isIdentifier(name.expression))) {
     return false;
   }
   const key = name.expression.text;
-  return node
-    .getSourceFile()
-    .statements.some(
-      (statement) =>
-        isVariableStatement(statement) &&
-        (statement.modifiers ?? []).some(({ kind }) => kind === SyntaxKind.DeclareKeyword) &&
-        statement.declarationList.declarations.some(
-          (declaration) =>
-            isIdentifier(declaration.name) &&
-            declaration.name.text === key &&
-            declaration.type !== undefined &&
-            isTypeOperatorNode(declaration.type) &&
-            declaration.type.operator === SyntaxKind.UniqueKeyword,
-        ),
-    );
+  const source = node.getSourceFile();
+  return source.statements.some(
+    (statement) =>
+      isVariableStatement(statement) &&
+      statement.declarationList.declarations.some((declaration) => {
+        if (!(isIdentifier(declaration.name) && declaration.name.text === key)) {
+          return false;
+        }
+        const modifiers = statement.modifiers ?? [];
+        if (modifiers.some(({ kind }) => kind === SyntaxKind.DeclareKeyword)) {
+          return declaration.type !== undefined && isTypeOperatorNode(declaration.type) && declaration.type.operator === SyntaxKind.UniqueKeyword;
+        }
+        const created =
+          declaration.initializer !== undefined &&
+          isCallExpression(declaration.initializer) &&
+          isIdentifier(declaration.initializer.expression) &&
+          declaration.initializer.expression.text === SYMBOL_CONSTRUCTOR;
+        const exported = modifiers.some(({ kind }) => kind === SyntaxKind.ExportKeyword) || handsOut(source, declaration.name);
+        return created && !exported && holdsNoData(node);
+      }),
+  );
+}
+
+const SYMBOL_CONSTRUCTOR = "Symbol";
+
+// Whether the file names `local` anywhere but its own declaration and a computed key: an `export { key }` or
+// `export default key`, or a value such as `{ key }` or a call argument, any of which can carry the symbol out.
+function handsOut(source: SourceFile, local: Identifier): boolean {
+  let found = false;
+  const visit = (node: Node): void => {
+    if (found) {
+      return;
+    }
+    if (isIdentifier(node) && node.text === local.text && !sameNode(node, local) && !isComputedPropertyName(node.parent)) {
+      found = true;
+      return;
+    }
+    node.forEachChild(visit);
+  };
+  source.forEachChild(visit);
+  return found;
+}
+
+// A `true` flag, or an optional member whose type is a bare type parameter of the interface or alias that holds it.
+function holdsNoData(node: PropertySignatureDeclaration): boolean {
+  const type = signatureType(node);
+  if (type === undefined) {
+    return false;
+  }
+  if (isLiteralTypeNode(type) && type.literal.kind === SyntaxKind.TrueKeyword) {
+    return true;
+  }
+  if (node.postfixToken?.kind !== SyntaxKind.QuestionToken || !isTypeReferenceNode(type) || !isIdentifier(type.typeName)) {
+    return false;
+  }
+  const parameter = type.typeName.text;
+  const named = (parameters: readonly { readonly name: { readonly text: string } }[] | undefined): boolean =>
+    (parameters ?? []).some((declared) => declared.name.text === parameter);
+  const alias = node.parent.parent;
+  return isInterfaceDeclaration(node.parent) ? named(node.parent.typeParameters) : isTypeAliasDeclaration(alias) && named(alias.typeParameters);
 }
 
 const isTypePosition = (node: Node): boolean =>

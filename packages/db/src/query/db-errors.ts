@@ -1,4 +1,4 @@
-// db-errors — the UNIFIED libSQL/SQLite constraint classifier. The previous codebase walked ONE level of
+// db-errors — the UNIFIED SQLite constraint classifier. The previous codebase walked ONE level of
 // `error.cause` and scattered per-domain marker predicates (`isCredentialUniqueViolation`, the workloads
 // single-active marker). This unifies them into ONE 4-depth `error.cause` walk that also discriminates
 // WHICH constraint fired — so a domain reads `.kind` instead of re-walking, and a FK-on-`ownerId`
@@ -19,7 +19,8 @@ export interface ConstraintViolation {
   readonly statementIndex?: number;
 }
 
-// libSQL nests the original driver error under `.cause` (drizzle wraps it, the client wraps that). The
+// The driver error sits under `.cause` (drizzle's `DrizzleQueryError` wraps the driver's `DbDriverError`, which wraps
+// `node:sqlite`'s own). The
 // walk used to stop at FOUR levels — a number chosen off "every observed shape", which is not a bound, it
 // is a guess. Past it `isConstraintViolation` returned `undefined` and every caller that
 // branches on `.kind` (e.g. `domain/tag/verbs/update.ts`) fell through to `throw err`, so a
