@@ -37,7 +37,6 @@ export type DeliberateEntry =
   | { readonly directory: string; readonly reason: string };
 
 const PUBLISHED_API = "D266: the published plugin SDK surface; guest plugins outside the tree read and write it";
-const DORMANT_AGENTS = "D60: the design of record for agent principals; the admin view carries an agent's kind and owner for that rebuild";
 const RAW_KV_INSERT =
   "packages/server/src/domain/plugin/persistence/plugin-kv.ts creates a row only through one raw INSERT … SELECT, so the per-plugin key cap rides the write as a subquery (.claude/rules/db.md, Writes); raw SQL text is no column site (COLUMN_LIMITS in tooling/src/unwired/graph/columns.ts)";
 const FORENSIC_AUDIT =
@@ -54,8 +53,6 @@ export const DELIBERATE: readonly DeliberateEntry[] = [
   { directory: "packages/plugin-sdk/", reason: PUBLISHED_API },
   { file: "packages/db/src/schema/audit.ts", home: "auditLogs", member: null, reason: FORENSIC_AUDIT },
   { file: "packages/contracts/src/automation/index.ts", home: "triggerFactPayloadSchema", member: null, reason: PUBLISHED_API },
-  { file: "packages/contracts/src/identity/index.ts", home: "AdminUserView", member: "kind", reason: DORMANT_AGENTS },
-  { file: "packages/contracts/src/identity/index.ts", home: "AdminUserView", member: "ownerHandle", reason: DORMANT_AGENTS },
   { file: "packages/db/src/schema/plugin.ts", home: "pluginKv", member: "pluginId", reason: RAW_KV_INSERT },
   { file: "packages/db/src/schema/plugin.ts", home: "pluginKv", member: "ownerId", reason: RAW_KV_INSERT },
   { file: "packages/db/src/schema/plugin.ts", home: "pluginKv", member: "key", reason: RAW_KV_INSERT },

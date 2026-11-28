@@ -6,10 +6,6 @@
 // ONE target refusal BEFORE the bind (a privilege belt, mirroring setRole/setEnabled owner-immutability):
 //   • the OWNER row is never admin-linked — owner binding is automatic via provisionIdentity's
 //     tryAdoptUnboundOwner, and letting an admin choose which IdP subject becomes owner is a takeover path.
-// No agent-target guard is needed TODAY: `USER_KINDS` is the single-member `["human"]` (agent principals are
-// unbuilt — the `users_kind_check` CHECK derives from that tuple, so an agent row is unrepresentable). When
-// the seat wave re-adds `agent`, add a `kind !== "human"` refusal here — and note the DB `users_agent_shape`
-// CHECK (external_id IS NULL for agents) already makes the underlying claim statement fail closed.
 // The BIND-ONCE identity invariant (never rebind a bound row; refuse a subject already bound elsewhere) is
 // the injected sessions capability's — the ONE externalId-linking site (spine U1). This verb gates, orders
 // the batch, and maps the refusal vocabulary onto typed operation codes.
@@ -105,7 +101,7 @@ export function createLinkSsoIdentity(ctx: AdminContext): AdminService["linkSsoI
         throw refusal;
       }
     }
-    // Return the fresh view (the externalId now reflects the link; ownerHandle unchanged for a human).
+    // Return the fresh view (the externalId now reflects the link).
     const linked = await loadUser(ctx.db, userId);
     if (linked === undefined) {
       throw new DomainNotFoundError({ kind: "user", id: userId });
