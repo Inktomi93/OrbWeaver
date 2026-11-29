@@ -49,7 +49,7 @@ export function handOffBootOwnerSweeps(owner: Pick<BootOwner, "ownersBoundBefore
 }
 
 async function seededOwnerId(sessions: SessionsService, input: BootOwnerInput, seed: BootOwnerSeed): Promise<UserId> {
-  const ownerIds = await seedOwner({ logger: input.logger, db: input.db, sessions, ownerHandles: input.rolePolicy.ownerHandles(), now: input.now, ...seed });
+  const ownerIds = await seedOwner({ logger: input.logger, db: input.db, sessions, ownerHandles: input.rolePolicy.ownerHandles(), ...seed });
   const seededId = ownerIds[0];
   if (seededId === undefined) {
     throw new Error("boot: seedOwner returned no owner id (OWNER_HANDLES resolved empty)");

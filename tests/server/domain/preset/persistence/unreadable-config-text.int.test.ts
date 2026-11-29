@@ -63,10 +63,17 @@ const PLANT: Record<PresetPlant, { readonly schemaVersion: number } | { readonly
   "future-version": { schemaVersion: PROMPT_CONFIG_SCHEMA_VERSION + 1 },
   "not-json": { config: sql`${NOT_JSON}` },
 };
-const NOTES: Record<PresetPlant, readonly PortableExportNote[]> = {
-  "future-version": [],
-  "not-json": [
-    { kind: "preset", item: PLANTED, code: STORED_CONFIG_UNREADABLE, failure: VERSIONED_PARSE_FAILURES.notJson, carried: PORTABLE_EXPORT_CARRY.leftOut },
+const NOTES: Record<PresetPlant, (planted: PresetId) => readonly PortableExportNote[]> = {
+  "future-version": () => [],
+  "not-json": (planted) => [
+    {
+      kind: "preset",
+      rowId: planted,
+      item: PLANTED,
+      code: STORED_CONFIG_UNREADABLE,
+      failure: VERSIONED_PARSE_FAILURES.notJson,
+      carried: PORTABLE_EXPORT_CARRY.leftOut,
+    },
   ],
 };
 const presetPath = (name: string): string => `${PORTABLE_DIRECTORIES.preset}${slugifyHandle(name)}.json`;
@@ -96,9 +103,10 @@ test.for(PRESET_PLANTS)(
     await box.db.update(presets).set(PLANT[plant]).where(eq(presets.id, planted));
     const after = await readLibraryExport(box, ["preset"]);
 
-    const leftOut = new Set(NOTES[plant].map((note) => presetPath(note.item)));
+    const notes = NOTES[plant](planted);
+    const leftOut = new Set(notes.map((note) => presetPath(note.item)));
     expect(after.files).toEqual(new Map([...before.files].filter(([path]) => !leftOut.has(path))));
-    expect(after.report).toEqual(NOTES[plant].length === 0 ? null : { notes: NOTES[plant] });
+    expect(after.report).toEqual(notes.length === 0 ? null : { notes });
   },
 );
 

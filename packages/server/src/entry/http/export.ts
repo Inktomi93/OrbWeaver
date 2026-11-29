@@ -18,6 +18,8 @@
 // for each requested kind it pulls that entity's exportAll(ownerId) and packs each file into one streamed
 // zip. Owner-scoped by construction. A verb returning null (not-owned/missing) maps to 404 uniformly. A row an entity
 // cannot carry as stored is named in the zip's export report (`PORTABLE_EXPORT_REPORT_FILE`), never a broken stream.
+// Its dry run walks the same streams, drops the bytes and answers that report's notes, so the export can say what
+// the zip will name before it downloads.
 
 import type { Principal } from "@orb/contracts/identity";
 import { ST_EXPORT_DRY_RUN_QUERY, ST_EXPORT_FORMAT } from "@orb/contracts/import";
@@ -110,7 +112,9 @@ function parseKinds(raw: string | undefined): ParsedKinds {
 }
 
 /** The library route's request, read once so a HEAD and a GET answer the same request. */
-type LibraryRequest = { readonly stProfile: true; readonly dryRun: boolean } | { readonly stProfile: false; readonly kinds: ReadonlySet<PortableKind> | null };
+type LibraryRequest =
+  | { readonly stProfile: true; readonly dryRun: boolean }
+  | { readonly stProfile: false; readonly kinds: ReadonlySet<PortableKind> | null; readonly dryRun: boolean };
 
 function parseLibraryRequest(
   format: string | undefined,
@@ -128,14 +132,14 @@ function parseLibraryRequest(
   if (invalid !== null) {
     return { error: `invalid "${KINDS_QUERY}" token: ${invalid}` };
   }
-  return { stProfile: false, kinds };
+  return { stProfile: false, kinds, dryRun: dryRun === DRY_RUN_VALUE };
 }
 
 function libraryHeaders(request: LibraryRequest): Readonly<Record<string, string>> {
-  if (!request.stProfile) {
-    return zipHeaders(LIBRARY_FILENAME);
+  if (request.dryRun) {
+    return DRY_RUN_HEADERS;
   }
-  return request.dryRun ? DRY_RUN_HEADERS : zipHeaders(ST_PROFILE_FILENAME);
+  return zipHeaders(request.stProfile ? ST_PROFILE_FILENAME : LIBRARY_FILENAME);
 }
 
 /** Stream every requested entity's files as zip entries under distinct paths, so the archive also restores as a
@@ -144,18 +148,43 @@ function libraryHeaders(request: LibraryRequest): Readonly<Record<string, string
 async function* libraryEntries(registry: PortabilityRegistry, kinds: ReadonlySet<PortableKind> | null, ownerId: Principal["userId"]): AsyncGenerator<ZipEntry> {
   const bundlePath = createBundlePaths();
   const notes: PortableExportNote[] = [];
-  for (const entity of registry) {
-    if (kinds !== null && !kinds.has(entity.kind)) {
-      continue;
-    }
-    for await (const file of entity.exportAll(ownerId, (note) => notes.push(note))) {
-      yield { path: bundlePath(`${entity.dir}${file.filename}`), bytes: file.bytes };
-    }
+  for await (const { dir, file } of libraryFiles(registry, kinds, ownerId, notes)) {
+    yield { path: bundlePath(`${dir}${file.filename}`), bytes: file.bytes };
   }
   if (notes.length > 0) {
     const report: PortableExportReport = { notes };
     yield { path: bundlePath(PORTABLE_EXPORT_REPORT_FILE), bytes: new TextEncoder().encode(JSON.stringify(report, null, JSON_REPORT_INDENT)) };
   }
+}
+
+// Every requested entity's files with the directory each lands under, each note pushed onto `notes` as it is raised.
+async function* libraryFiles(
+  registry: PortabilityRegistry,
+  kinds: ReadonlySet<PortableKind> | null,
+  ownerId: Principal["userId"],
+  notes: PortableExportNote[],
+): AsyncGenerator<{ readonly dir: string; readonly file: PortableFile }> {
+  for (const entity of registry) {
+    if (kinds !== null && !kinds.has(entity.kind)) {
+      continue;
+    }
+    for await (const file of entity.exportAll(ownerId, (note) => notes.push(note))) {
+      yield { dir: entity.dir, file };
+    }
+  }
+}
+
+/** The library export's dry run: the notes its zip's report would hold, with every file read and dropped. */
+async function libraryDryRun(
+  registry: PortabilityRegistry,
+  kinds: ReadonlySet<PortableKind> | null,
+  ownerId: Principal["userId"],
+): Promise<PortableExportReport> {
+  const notes: PortableExportNote[] = [];
+  for await (const _ of libraryFiles(registry, kinds, ownerId, notes)) {
+    // The bytes are the zip's; the dry run needs only the notes the walk raises.
+  }
+  return { notes };
 }
 
 // The SillyTavern export reads the small kinds through the same per-kind streams the library zip reads, and cards,
@@ -184,8 +213,8 @@ function stProfileSource(deps: ExportDeps, principal: Principal): StProfileSourc
   };
 }
 
-// One SillyTavern export or dry run per owner at a time: each reads the whole library, so a second waits for nothing
-// and is refused. The hold is taken before the response is built and given back when the run ends, by any path.
+// One SillyTavern export or library dry run per owner at a time: each reads the whole library, so a second waits for
+// nothing and is refused. The hold is taken before the response is built and given back when the run ends, by any path.
 interface ExportHolds {
   /** The release for the owner's new hold, or null while the owner already holds one. */
   readonly take: (ownerId: UserId) => (() => void) | null;
@@ -231,6 +260,18 @@ async function serveStProfile(deps: ExportDeps, holds: ExportHolds, principal: P
   }
   const profile = packZip(heldZip(stProfileZip(source, ZIP_WRITE_LIMITS), release), deps.logger, deps.traces);
   return new Response(profile, { headers: zipHeaders(ST_PROFILE_FILENAME) });
+}
+
+async function serveLibraryDryRun(deps: ExportDeps, holds: ExportHolds, principal: Principal, kinds: ReadonlySet<PortableKind> | null): Promise<Response> {
+  const release = holds.take(principal.userId);
+  if (release === null) {
+    return new Response(null, { status: CONFLICT });
+  }
+  try {
+    return Response.json(await libraryDryRun(deps.registry, kinds, principal.userId), { headers: DRY_RUN_HEADERS });
+  } finally {
+    release();
+  }
 }
 
 function zipHeaders(filename: string): Readonly<Record<string, string>> {
@@ -335,6 +376,9 @@ export function registerExport(app: Hono<PrincipalEnv>, deps: ExportDeps): void 
     }
     if (request.stProfile) {
       return await serveStProfile(deps, holds, principal, request.dryRun);
+    }
+    if (request.dryRun) {
+      return await serveLibraryDryRun(deps, holds, principal, request.kinds);
     }
     const stream = packZip(libraryEntries(deps.registry, request.kinds, principal.userId), deps.logger, deps.traces);
     return new Response(stream, { headers: libraryHeaders(request) });

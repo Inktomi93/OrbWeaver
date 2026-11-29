@@ -164,11 +164,11 @@ test("a member read only by snap counts as read; one read only by another tool s
   expect(notes).toEqual([["Shown.other", expect.stringContaining(OUTSIDE_NOTES.read)]]);
 });
 
-// `__orb` is the dev bridge: our own `declare global` publishes it, and outside agents pick from its declared contract by
-// name, so every member `Bridge` declares is read, whoever reads it in the tree (owner ruling: dev-bridge reads are
-// product reads). `Installed.dropped`, which the installed value holds and the contract does not declare, gets no
-// credit and stays sent. `Plain.p`, never published, stays write-only with the outside note.
-test("a value published on the dev bridge is read through the members its declared contract names", { timeout: 120_000 }, async ({ plantedTree }) => {
+// `__orb` is the dev bridge: our own `declare global` publishes it, and outside agents pick from what it publishes by
+// name, so every member `Bridge` declares is read, whoever reads it in the tree (D360). `Installed.dropped`, which the
+// installed value holds and the contract does not declare, is published too and read the same way. `Plain.p`, never
+// published, stays write-only with the outside note.
+test("a value published on the dev bridge is read through every member it holds", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     ...source([
       "export interface Bridge { readonly foo: string; readonly bar: string; readonly direct: string; readonly scripted: string }",
@@ -194,7 +194,7 @@ test("a value published on the dev bridge is read through the members its declar
   });
   const judged = (bucket: "member-sent-only" | "member-write-only"): readonly (readonly [string, string | null])[] =>
     scan.analysis[bucket].filter(({ label }) => label.startsWith(`${FILE}:`)).map(({ label, note }) => [label.slice(FILE.length + 1), note]);
-  expect(judged("member-sent-only").map(([label]) => label)).toEqual(["Installed.dropped"]);
+  expect(judged("member-sent-only")).toEqual([]);
   expect(judged("member-write-only")).toEqual([["Plain.p", expect.stringContaining(OUTSIDE_NOTES.read)]]);
 });
 

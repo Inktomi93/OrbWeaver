@@ -232,6 +232,13 @@
       "when": 1795913427081,
       "tag": "0032_agent-user-kind",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795927435174,
+      "tag": "0033_drop-user-updated-at",
+      "breakpoints": true
     }
   ]
 }

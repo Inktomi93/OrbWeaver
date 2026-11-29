@@ -10,9 +10,9 @@ import { calendarBucketStartSql } from "#primitives/calendar-bucket-sql";
 import { ownerChatIds } from "./owner-chat-scope.ts";
 
 /** The owner's characters' assistant replies per (character, UTC quarter-hour), ascending by bucket. */
-export async function readMomentumBuckets(db: Db, ownerId: UserId): Promise<MomentumBucket[]> {
-  const rows = await db.all<MomentumBucket>(sql`
-    SELECT m.character_id AS characterId, MIN(c.name) AS name,
+export async function readMomentumBuckets(db: Db, ownerId: UserId): Promise<Omit<MomentumBucket, "nameIsAmbiguous">[]> {
+  const rows = await db.all<Omit<MomentumBucket, "nameIsAmbiguous">>(sql`
+    SELECT m.character_id AS characterId, MIN(c.name) AS name, MIN(c.handle) AS handle,
            ${calendarBucketStartSql(sql`m.created_at`)} AS bucketStart, COUNT(*) AS replies
     FROM messages m
     JOIN characters c ON c.id = m.character_id

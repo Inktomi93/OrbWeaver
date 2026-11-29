@@ -6,7 +6,7 @@ export { cn } from "@orb/ui/lib";
 export { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME } from "./account-field-names.ts";
 export { AppFailureSurface } from "./app-failure-surface.tsx";
 export { APP_READY_ATTR } from "./app-ready-attribute.ts";
-export { APPEARANCE_OWNER_KEYS, clearAppearanceChannel, writeAppearanceChannel } from "./appearance-carrier-manifest.ts";
+export { APPEARANCE_OWNER_KEYS, appearanceDependenciesSet, clearAppearanceChannel, writeAppearanceChannel } from "./appearance-carrier-manifest.ts";
 export {
   AVATAR_CONTROL_NAME,
   AVATAR_DROP_A_FILE,
@@ -28,7 +28,8 @@ export { cacheTokensLabel } from "./cache-tokens-label.ts";
 export { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportPartialLine, cardImportRefusalLine } from "./card-import-copy.ts";
 export type { ScreenTitle } from "./census-title.ts";
 export { censusSuffix, censusTitle } from "./census-title.ts";
-export { CHARACTER_FACET_LABELS } from "./character-facet-labels.ts";
+export { CARD_COLLECTION_LABELS, CHARACTER_FACET_LABELS, CHARACTER_PROMPT_SLOT_LABELS, MEMBER_CARD_SECTION_LABELS } from "./character-facet-labels.ts";
+export { characterRowQualifier } from "./character-row-qualifier.ts";
 export {
   BLANK_CHAT_NAME,
   CHARACTER_NEW_CHAT_NAME,
@@ -279,6 +280,7 @@ export { OS_PREFERENCE_LABELS } from "./os-preference-labels.ts";
 export type { OverflowMenuForm, OverflowMenuItem } from "./overflow-menu-form.ts";
 export { BAND_OVERFLOW_LABEL, TRAIL_OVERFLOW_LABEL } from "./overflow-names.ts";
 export { perfMark, perfMeasure } from "./perf-marks.ts";
+export { personaRowQualifiers } from "./persona-row-qualifiers.ts";
 export { pluginCommandAuditAttributes, pluginMenuAuditAttributes, pluginSurfaceAuditAttributes } from "./plugin-ui-audit-attributes.ts";
 // The Tier-C plugin guest's main-thread ↔ worker wire — a contract between two
 // EXECUTION CONTEXTS, which is why it is a client-wide lib shape rather than a feature-private one.

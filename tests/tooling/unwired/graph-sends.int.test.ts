@@ -51,19 +51,23 @@ test("a value published to our own global escapes through what its members' call
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Aside.note"]);
 });
 
-test("script text that reads a published global reads each member on its chain", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A published global is read whole by its publish (flows.ts #escapeHanded), so only a global no
+// publish fills shows what script text reads: `__peeked` is declared and never published.
+test("script text that reads our own global reads each member on its chain", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(
     plantedTree,
     source([
       "export interface Nav { readonly go: () => void; readonly back: () => void }",
       "export interface Door { readonly nav: Nav }",
-      "declare global { var __door: Door | undefined }",
+      "export interface Peek { readonly look: () => void; readonly skip: () => void }",
+      "export interface Peeked { readonly peek: Peek }",
+      "declare global { var __door: Door | undefined; var __peeked: Peeked | undefined }",
       "export const install = (door: Door): void => { globalThis.__door = door; };",
-      'export const script = "window.__door.nav.go()";',
+      'export const script = "window.__peeked.peek.look()";',
     ]),
   );
-  // the published global's declared contract reads every member it names (flows.ts #escapeHanded)
   expect(labelsIn(scan, "member-sent-only", FILE)).toEqual([]);
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Peek.skip"]);
 });
 
 test("a JSX spread copies its members into the props it fills", { timeout: 120_000 }, async ({ plantedTree }) => {

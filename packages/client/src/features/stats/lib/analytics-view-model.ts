@@ -14,7 +14,7 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
-import type { EmbeddingCallRow } from "@orb/contracts/stats";
+import type { CharacterRowIdentity, EmbeddingCallRow } from "@orb/contracts/stats";
 import type { CharacterId, PersonaId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { NO_VALUE } from "@orb/kit/strings";
@@ -23,6 +23,8 @@ import { MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import type { BarListItem } from "@orb/ui/bar-list";
 import type { HeatmapMatrix } from "@orb/ui/heatmap";
 import type { HistogramBucket } from "@orb/ui/histogram";
+import { qualifiedTitleName } from "@orb/ui/list-row";
+import { characterRowQualifier } from "#lib";
 import { APPROX_DATES_MARK } from "./analytics-copy.ts";
 
 /** Sun..Sat, index 0 = Sunday — matches the server's `dayOfWeek` / heatmap row ordering.
@@ -55,8 +57,6 @@ const PERCENT = 100;
 const SECONDS_PRECISION = 1;
 const COMPACT_PRECISION = 1;
 const HOURS_PER_DAY = 24;
-/** How many trailing id characters a duplicate-name disambiguator shows. */
-const SHORT_REF_LEN = 4;
 /** `YYYY` is the first four characters of a `YYYY-MM-DD` calendar day. */
 const YEAR_KEY_LENGTH = 4;
 
@@ -205,22 +205,20 @@ export function seriesTokenProvenance(points: readonly { readonly tokensOutProve
   return points.reduce<TokenProvenance>((combined, point) => combineTokenProvenance(combined, point.tokensOutProvenance), "unrecorded");
 }
 
-interface MomentumBarRow {
+interface MomentumBarRow extends Readonly<CharacterRowIdentity> {
   readonly characterId: CharacterId;
   readonly name: string;
   readonly delta: number;
 }
 
-/** Rising / falling momentum rows → ranked bars (magnitude of the swing; the label carries the sign). Labels go
- *  through the character id across BOTH columns, so two characters that share a name read apart even when one
- *  rises and the other falls. */
+/** Rising / falling momentum rows → ranked bars (magnitude of the swing; the label carries the sign). A shared name
+ *  carries the handle the library row shows, so two characters that share a name read apart in one column or across both. */
 export function momentumBarItems(momentum: { readonly rising: readonly MomentumBarRow[]; readonly falling: readonly MomentumBarRow[] }): {
   readonly rising: BarListItem[];
   readonly falling: BarListItem[];
 } {
-  const names = disambiguatedNames([...momentum.rising, ...momentum.falling]);
   const bars = (rows: readonly MomentumBarRow[]): BarListItem[] =>
-    rows.map((row) => ({ label: names[row.characterId] ?? row.name, value: Math.abs(row.delta) }));
+    rows.map((row) => ({ label: qualifiedTitleName(row.name, characterRowQualifier(row)), value: Math.abs(row.delta) }));
   return { rising: bars(momentum.rising), falling: bars(momentum.falling) };
 }
 
@@ -301,27 +299,6 @@ export function dailyTokenBuckets(
   }));
 }
 
-/** Display names for a leaderboard page, keyed by character id: a name shared by two or more characters
- *  gets a stable short id ref appended (`Tamsin (#k3f9)`), everyone else is untouched. Two identically
- *  named characters were indistinguishable in the row, in its accessible name, and in the crown callout —
- *  so "your top character" and "the falling one" could not be told apart. The ref is the ID's tail rather
- *  than an ordinal because an ordinal changes under every sort. */
-export function disambiguatedNames(rows: readonly { readonly characterId: CharacterId; readonly name: string }[]): Record<string, string> {
-  return refLabelledNames(rows.map(({ characterId, name }) => ({ id: characterId, name })));
-}
-
-function refLabelledNames(rows: readonly { readonly id: string; readonly name: string }[]): Record<string, string> {
-  const seen: Record<string, number> = {};
-  for (const row of rows) {
-    seen[row.name] = (seen[row.name] ?? 0) + 1;
-  }
-  const out: Record<string, string> = {};
-  for (const row of rows) {
-    out[row.id] = (seen[row.name] ?? 0) > 1 ? `${row.name} (#${row.id.slice(-SHORT_REF_LEN)})` : row.name;
-  }
-  return out;
-}
-
 /** Per-model rows → ranked generation-count bars. The axis paints the readable name, which drops the vendor
  *  prefix every model of one provider shares; the whole id stays the tooltip and text-equivalent name. Two
  *  ids that read the same (one model through two routes, two builds of one basename) paint their whole ids
@@ -338,11 +315,13 @@ export function byModelBarItems(rows: readonly { readonly model: string; readonl
   });
 }
 
-/** Persona-usage rows → ranked message-count bars. Personas have no unique name, so labels go through the persona
- *  id: two personas that share a name draw distinct bars. */
-export function personaBarItems(rows: readonly { readonly personaId: PersonaId; readonly name: string; readonly messageCount: number }[]): BarListItem[] {
-  const names = refLabelledNames(rows.map(({ personaId, name }) => ({ id: personaId, name })));
-  return rows.map((row) => ({ label: names[row.personaId] ?? row.name, value: row.messageCount }));
+/** Persona-usage rows → ranked message-count bars. A shared name carries the qualifier the persona list gives it
+ *  (`personaRowQualifiers` over the whole list), so two personas that share a name draw distinct bars. */
+export function personaBarItems(
+  rows: readonly { readonly personaId: PersonaId; readonly name: string; readonly messageCount: number }[],
+  qualifiers: ReadonlyMap<PersonaId, string>,
+): BarListItem[] {
+  return rows.map((row) => ({ label: qualifiedTitleName(row.name, qualifiers.get(row.personaId)), value: row.messageCount }));
 }
 
 /** The heatmap peak cell as a `Tue 21:00` label, or `null` when there's no activity. */

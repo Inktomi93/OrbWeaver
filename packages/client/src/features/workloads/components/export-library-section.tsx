@@ -1,11 +1,11 @@
 // export-library-section — the Backup & Restore pane's export half: a checkbox per portable kind, a
 // note that media travels automatically, and the "Download my library" action; then the SillyTavern export, whose
 // preflight previews what carries and what stays before the download. Owner-scoped by the server; this surface just
-// picks the kinds and triggers the browser download. The SillyTavern export is always the whole library, since
+// picks the kinds, previews the notes the zip's report will hold, and triggers the browser download. The SillyTavern export is always the whole library, since
 // SillyTavern pairs chats with their cards by folder, so it offers no kind picks.
 
 import type { PortableKind } from "@orb/contracts/portability";
-import { PORTABLE_EXPORT_REPORT_FILE } from "@orb/contracts/portability";
+import { PORTABLE_EXPORT_CARRY, PORTABLE_EXPORT_REPORT_FILE } from "@orb/contracts/portability";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
 import { Fieldset, FieldsetLegend } from "@orb/ui/fieldset";
@@ -15,11 +15,23 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { CommitRow, SettingCheckboxRow, SettingRowGroup, SettingTrackRow } from "#components";
-import { downloadUrl, testId } from "#lib";
+import { RETRY_NAME, testId } from "#lib";
+import type { LibraryExportPreview } from "../hooks/use-library-export-preview.ts";
+import { useLibraryExportPreview } from "../hooks/use-library-export-preview.ts";
 import { useStExportPreview } from "../hooks/use-st-export-preview.ts";
-import { buildLibraryExportHref, EXPORTABLE_KINDS, PORTABLE_KIND_LABELS } from "../lib/portability-model.ts";
+import { EXPORTABLE_KINDS, PORTABLE_KIND_LABELS } from "../lib/portability-model.ts";
 import { ST_EXPORT_DOWNLOAD_NAME, ST_EXPORT_LEDE, ST_EXPORT_OPEN_NAME, ST_EXPORT_PLACEMENT_NOTE, ST_EXPORT_TITLE } from "../lib/st-export-names.ts";
-import { EXPORT_DOWNLOAD_NAME, EXPORT_INCLUDE_LEGEND } from "../lib/workloads-names.ts";
+import {
+  EXPORT_DOWNLOAD_NAME,
+  EXPORT_INCLUDE_LEGEND,
+  EXPORT_NOTES_LIST_NAME,
+  EXPORT_PREFLIGHT_TITLE,
+  EXPORT_PREVIEW_FAILED,
+  EXPORT_READING,
+  EXPORT_RUNNING,
+  exportNoteLine,
+  exportNotesCountLine,
+} from "../lib/workloads-names.ts";
 import { StExportPreviewSummary } from "./import-preview-summary.tsx";
 
 /** THE "INCLUDE" GROUP IS A BULK DEFAULT, SO IT SPENDS NO ACCENT (#1110, owner ruling 2026-09-02).
@@ -82,9 +94,66 @@ function StExport(): ReactElement {
   );
 }
 
-/** The export controls: per-kind checkboxes + the download button. */
+/** What the library preflight says for each state of its dry run; the ready state lists every note the zip's report
+ *  will hold, one line each, as the import report lists its notes. */
+function LibraryExportPreviewBody({ preview, onRetry }: { readonly preview: LibraryExportPreview; readonly onRetry: () => void }): ReactElement {
+  const { state } = preview;
+  switch (state.status) {
+    case "off":
+    case "reading":
+      return (
+        <Text voice="reading" role="status">
+          {EXPORT_READING}
+        </Text>
+      );
+    case "failed":
+    case "running": {
+      const line: string = state.status === "failed" ? EXPORT_PREVIEW_FAILED : EXPORT_RUNNING;
+      return (
+        <Stack gap="tight">
+          <Text voice="reading" tone="destructive" role="status">
+            {line}
+          </Text>
+          <Row justify="start">
+            <Button variant="outline" onClick={onRetry}>
+              {RETRY_NAME}
+            </Button>
+          </Row>
+        </Stack>
+      );
+    }
+    case "ready": {
+      const { notes } = state.report;
+      return (
+        <Stack gap="field">
+          <Text voice="reading">{exportNotesCountLine(notes.length, PORTABLE_EXPORT_REPORT_FILE)}</Text>
+          {notes.length === 0 ? null : (
+            <Stack aria-label={EXPORT_NOTES_LIST_NAME} cap="prose" gap="field" role="list">
+              {notes.map((note) => (
+                <Text key={`${note.kind}:${note.rowId ?? ""}`} voice="gloss" role="listitem" wrap="anywhere">
+                  {exportNoteLine(PORTABLE_KIND_LABELS[note.kind], note.item, note.carried === PORTABLE_EXPORT_CARRY.leftOut)}
+                </Text>
+              ))}
+            </Stack>
+          )}
+        </Stack>
+      );
+    }
+  }
+}
+
+/** The export controls: per-kind checkboxes, then the download button, which opens a preflight that reads the zip's notes
+ *  before it downloads. */
 export function ExportLibrarySection(): ReactElement {
   const [selected, setSelected] = useState<ReadonlySet<PortableKind>>(() => new Set(EXPORTABLE_KINDS));
+  const preview = useLibraryExportPreview();
+  const preflightRef = useRef<HTMLDivElement>(null);
+  const reading = preview.state.status === "reading";
+  useEffect(() => {
+    if (reading) {
+      preflightRef.current?.focus({ preventScroll: true });
+    }
+  }, [reading]);
 
   const toggle = (kind: PortableKind, next: boolean): void => {
     setSelected((prev) => {
@@ -98,8 +167,8 @@ export function ExportLibrarySection(): ReactElement {
     });
   };
 
-  const download = (): void => {
-    downloadUrl(buildLibraryExportHref(selected));
+  const openPreview = (): void => {
+    preview.open(selected);
   };
 
   return (
@@ -125,12 +194,30 @@ export function ExportLibrarySection(): ReactElement {
           ))}
         </SettingRowGroup>
       </Fieldset>
-      <Row justify="start">
-        <Button disabled={selected.size === 0} onClick={download} data-testid={testId("backupExportButton")}>
-          <Icon icon={Download} size="sm" />
-          {EXPORT_DOWNLOAD_NAME}
-        </Button>
-      </Row>
+      {preview.state.status === "off" ? (
+        <Row justify="start">
+          <Button disabled={selected.size === 0} onClick={openPreview} data-testid={testId("backupExportButton")}>
+            <Icon icon={Download} size="sm" />
+            {EXPORT_DOWNLOAD_NAME}
+          </Button>
+        </Row>
+      ) : (
+        // Focusable by script, not a tab stop: a screen reader lands on the group's name when the preview opens.
+        <Card aria-label={EXPORT_PREFLIGHT_TITLE} focusable={true} padding="none" ref={preflightRef} role="group" shape="row" tabIndex={-1} variant="outline">
+          <Stack gap="field" padding="field">
+            <Text voice="promoted">{EXPORT_PREFLIGHT_TITLE}</Text>
+            <LibraryExportPreviewBody preview={preview} onRetry={openPreview} />
+            <CommitRow surface="island" onCancel={preview.close}>
+              {preview.state.status === "ready" ? (
+                <Button onClick={preview.download}>
+                  <Icon icon={Download} size="sm" />
+                  {EXPORT_DOWNLOAD_NAME}
+                </Button>
+              ) : null}
+            </CommitRow>
+          </Stack>
+        </Card>
+      )}
       <StExport />
     </Stack>
   );

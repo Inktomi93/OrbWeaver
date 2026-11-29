@@ -29,8 +29,13 @@
 //   used only where a value comes out (`Box<T>`'s `value: T`) pairs forward, one used only where a value goes in
 //   (`Options<V>`'s `mutationFn: (vars: V) => …`) pairs backward, one used both ways pairs both ways, and one never used
 //   (a phantom `Token<A>`) pairs forward.
-// - A write into a global our own `declare global` declares publishes the value outside the program, so it escapes
-//   whole, its function members' returns walked too, sent to the dev bridge as an observability sink.
+// - A write into a global our own `declare global` declares publishes the value on the dev bridge, which snap's `--eval`
+//   drives read outside the program, so every member the published value holds and every member the global's declared
+//   type names is read, its function members' returns walked too, and nothing is sent (D360). Where the declared type
+//   types a method's return wide (`snap(): Record<string, unknown>`), the members of what the published body returns
+//   are read, and every member of an argument a published method takes is written, since the agent fills it.
+// - No whole-value walk goes into the platform's global object, `globalThis`, `window` or `self`, however it is held: the
+//   platform holds every global already, and a global published on it is read by the publish.
 // - A spread fills the literal's slot with its members, less each key the literal sets after it.
 // - An escape names every destination its chase reaches, not only the first: a value one path logs and another returns
 //   unseen is both logged and unclassified.
@@ -46,14 +51,13 @@
 // schema's own keys. The exceptions are the calls whose argument is data parse returns as its output
 // (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
 
-import type { CallExpression, Expression, NewExpression, Node } from "@typescript/native/ast";
+import type { CallExpression, Expression, NewExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
   isBindingElement,
   isCallExpression,
-  isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
   isLiteralExpression,
@@ -83,7 +87,7 @@ import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { GLOBAL_OBJECT_NAMES, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE } from "./library-names.ts";
+import { GLOBAL_OBJECT_NAMES, isGlobalScope, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText, unwrap } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
@@ -246,6 +250,17 @@ function platformSupplied(node: Node, names: LibraryNames): boolean {
   );
 }
 
+// Whether a type is the platform's global object, `typeof globalThis`, alone or as an arm of `Window & typeof globalThis`.
+function* globalObjectType(type: Type): APIRequestGenerator<boolean> {
+  for (const arm of type.isIntersectionType() ? yield* type.getTypes.gen() : [type]) {
+    const symbol = yield* arm.getSymbol.gen();
+    if (symbol !== undefined && isGlobalScope(symbol)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The names of the types a type node refers to, at any depth: `Port` and `View` in `{ port: Port; view: () => View }`.
 function typeNamesIn(node: Node): readonly Node[] {
   const out: Node[] = [];
@@ -259,9 +274,11 @@ function typeNamesIn(node: Node): readonly Node[] {
   return out;
 }
 
-// The dev bridge: a global our own `declare global` declares, which snap and agent probes read outside the program.
-const DEV_BRIDGE_SEND: Destination = { destination: "observability", receiver: "dev bridge" };
-const DEV_BRIDGE_OUTCOME: Outcome = { read: false, sends: [DEV_BRIDGE_SEND], crossed: [] };
+// The dev bridge: a global our own `declare global` declares, which snap's `--eval` drives read outside the program, so
+// every member a value published on it holds is read and sent nowhere (D360).
+const DEV_BRIDGE_READ: Outcome = { read: true, sends: [], crossed: [] };
+// A contract member typed as a method whose return names none of the value's members.
+const WIDE_METHOD = "wide method";
 
 // What a chase decides for an escaping value: `read` where some path reads it whole, and every place it is sent, none
 // where nothing receives it.
@@ -598,9 +615,12 @@ export class Flows {
   }
 
   // One level of a deep walk: the members of ours it adds to `found`, and the types they and the level hold. A Drizzle
-  // row's members declare nothing and stand for its table's columns, so a row sent whole sends each column.
-  #deepLevel(level: readonly Type[], reach: DeepReach, found: Set<DeclKey>): readonly Type[] {
+  // row's members declare nothing and stand for its table's columns, so a row sent whole sends each column. The
+  // platform's global object is never walked into (the module header holds the ruling).
+  #deepLevel(walked: readonly Type[], reach: DeepReach, found: Set<DeclKey>): readonly Type[] {
     const { state } = this;
+    const platform = state.batch(walked.map((type) => globalObjectType(type)));
+    const level = walked.filter((_, at) => platform[at] !== true);
     const held = state.batch(level.map((type) => state.membersOf(type))).flatMap((members, at) => {
       const holder = level[at];
       return holder === undefined ? [] : members.map((value) => ({ holder, value }));
@@ -772,9 +792,8 @@ export class Flows {
   }
 
   // Values handed whole into opaque slots: each goes where its chase leads, with the type a `satisfies` holds it to.
-  // A value published on the dev bridge is read through its declared contract, `contract`, the global's own type:
-  // outside agents pick from that typed API by name, so each member it declares is read, as a guest reads the SDK's
-  // published members. A member the value holds that the contract does not declare is only sent.
+  // A value published on the dev bridge is read whole, and so is its declared contract, `contract`, the global's own
+  // type: outside agents pick from either by name, whatever the chase from the assignment finds.
   #escapeHanded(
     escaping: readonly { readonly node: Node | undefined; readonly value: Type; readonly door: boolean; readonly contract?: Type | undefined }[],
     file: string,
@@ -783,13 +802,12 @@ export class Flows {
     const checked = this.#checkedTypes(escaping.map(({ node }) => node));
     for (const [y, { node, value, door, contract }] of escaping.entries()) {
       const site = { file, at: node?.pos ?? 0 };
-      // a published global's reader is the dev bridge's, whatever the chase from the assignment finds
-      const outcome = door ? DEV_BRIDGE_OUTCOME : outcomes[y];
+      const outcome = door ? DEV_BRIDGE_READ : outcomes[y];
       for (const type of [value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
         this.#settle(type, door, site, outcome);
       }
       if (contract !== undefined) {
-        this.#settle(contract, door, site, { ...DEV_BRIDGE_OUTCOME, read: true });
+        this.#settle(contract, door, site, DEV_BRIDGE_READ);
         this.#bridgeUses(node, contract, site);
       }
     }
@@ -798,7 +816,7 @@ export class Flows {
   // The rest of what the dev bridge publishes counts as used too (D360). Each argument a published method takes is the
   // agent's to fill, so its members are written. Where the contract types a method's return wide, such as
   // `snap(): Record<string, unknown>`, the value the published body returns is what the agent reads, so its members are
-  // read. Only a method the published literal holds itself is followed to its body.
+  // read.
   #bridgeUses(node: Node | undefined, contract: Type, site: { readonly file: string; readonly at: number }): void {
     const state = this.#state;
     const [parameters = []] = state.batch([this.#bridgeParameters(contract)]);
@@ -808,17 +826,7 @@ export class Flows {
       site.file,
       site.at,
     );
-    const literal = node === undefined ? undefined : unwrap(node);
-    if (literal === undefined || !isObjectLiteralExpression(literal)) {
-      return;
-    }
-    const held = literal.properties.flatMap((property) => {
-      const name = isPropertyAssignment(property) || isShorthandPropertyAssignment(property) || isMethodDeclaration(property) ? property.name : undefined;
-      return name !== undefined && isIdentifier(name) ? [{ property, name: name.text }] : [];
-    });
-    const [slot] = state.slotTypes([contract]);
-    const wide = slot === undefined ? [] : state.batch(held.map(({ name }) => this.#wideReturn(slot, name)));
-    const bodies = held.filter((_, at) => wide[at] === true).flatMap(({ property }) => this.#publishedBody(property));
+    const bodies = node === undefined ? [] : this.#wideBodies(contract, node);
     const returned = state.world.typesAt(bodies.flatMap((fn) => returnsOf(fn)));
     state.roleAll(
       returned.flatMap((type) => this.deepMembers(type, true)),
@@ -866,48 +874,76 @@ export class Flows {
     return { parameters, held };
   }
 
-  // Whether the contract's method of this name returns a type that names none of the value's members.
-  *#wideReturn(contract: Type, name: string): APIRequestGenerator<boolean> {
-    const { checker } = this.#state.world;
+  // The bodies of the wide methods a published value spells, in a nested handle too: a name is followed to its variable's
+  // initializer, and a wide method's body is the declaration of the call its property's value types, so a shorthand to
+  // an import or a destructured binding reaches the function it holds.
+  #wideBodies(contract: Type, node: Node): readonly Node[] {
+    const state = this.#state;
+    const literal = this.#publishedLiteral(node);
+    const [slot] = state.slotTypes([contract]);
+    if (literal === undefined || slot === undefined) {
+      return [];
+    }
+    const held = literal.properties.flatMap((property) => {
+      if (isPropertyAssignment(property) && isIdentifier(property.name)) {
+        return [{ name: property.name.text, value: property.initializer }];
+      }
+      return (isShorthandPropertyAssignment(property) || isMethodDeclaration(property)) && isIdentifier(property.name)
+        ? [{ name: property.name.text, value: property.name }]
+        : [];
+    });
+    const shapes = state.batch(held.map(({ name }) => this.#memberShape(slot, name)));
+    const wide = state.world.typesAt(held.filter((_, at) => shapes[at] === WIDE_METHOD).map(({ value }) => value));
+    const signatures = state.batch(wide.map((type) => type.getCallSignatures.gen())).flat();
+    const declared = state.batch(signatures.flatMap(({ declaration }) => (declaration === undefined ? [] : [declaration.resolve.gen()])));
+    const nested = held.flatMap(({ value }, at) => {
+      const shape = shapes[at];
+      return shape === undefined || shape === WIDE_METHOD || shape === null ? [] : this.#wideBodies(shape, value);
+    });
+    return [...declared.filter((fn) => fn !== undefined), ...nested];
+  }
+
+  // The object literal a published value spells: itself, or the initializer of the variable a name refers to.
+  #publishedLiteral(node: Node): ObjectLiteralExpression | undefined {
+    const state = this.#state;
+    const at = unwrap(node);
+    if (isObjectLiteralExpression(at)) {
+      return at;
+    }
+    if (!isIdentifier(at)) {
+      return undefined;
+    }
+    const shorthand = isShorthandPropertyAssignment(at.parent) && sameNode(at.parent.name, at) ? at.parent : undefined;
+    const [symbol] =
+      shorthand === undefined ? state.world.symbolsAt([at]) : state.batch([state.world.checker.getShorthandAssignmentValueSymbol.gen(shorthand)]);
+    const [handle] = symbol?.declarations ?? [];
+    const [declaration] = handle === undefined ? [] : state.batch([handle.resolve.gen()]);
+    return declaration !== undefined && isVariableDeclaration(declaration) && declaration.initializer !== undefined
+      ? this.#publishedLiteral(declaration.initializer)
+      : undefined;
+  }
+
+  // What the contract's member of this name is to the walk: a method returning a type that names none of the value's
+  // members, a handle whose members the walk goes into, or neither.
+  *#memberShape(contract: Type, name: string): APIRequestGenerator<typeof WIDE_METHOD | Type | null> {
+    const state = this.#state;
+    const { checker } = state.world;
     const member = yield* propertyNamed(checker, contract, name);
     if (member === undefined) {
-      return false;
+      return null;
     }
-    const returns = yield* this.#awaitedReturns(yield* (yield* checker.getTypeOfSymbol.gen(member)).getCallSignatures.gen());
-    for (const type of returns) {
-      if (!(yield* opaqueSlot(this.#state, type))) {
-        return false;
+    const type = yield* checker.getNonNullableType.gen(yield* checker.getTypeOfSymbol.gen(member));
+    const signatures = yield* type.getCallSignatures.gen();
+    if (signatures.length === 0) {
+      return isPrimitive(type) || (yield* state.membersOf(type)).length === 0 ? null : type;
+    }
+    const returns = yield* this.#awaitedReturns(signatures);
+    for (const returned of returns) {
+      if (!(yield* opaqueSlot(state, returned))) {
+        return null;
       }
     }
-    return returns.length > 0;
-  }
-
-  // The function a published literal's property holds: a method, an arrow or function it spells, or the one a name it
-  // holds refers to.
-  #publishedBody(property: Node): readonly Node[] {
-    if (isMethodDeclaration(property)) {
-      return [property];
-    }
-    if (isShorthandPropertyAssignment(property)) {
-      return this.#referencedFunction(this.#state.batch([this.#state.world.checker.getShorthandAssignmentValueSymbol.gen(property)])[0]);
-    }
-    const held = isPropertyAssignment(property) ? unwrap(property.initializer) : undefined;
-    if (held !== undefined && (isArrowFunction(held) || isFunctionExpression(held))) {
-      return [held];
-    }
-    return held !== undefined && isIdentifier(held) ? this.#referencedFunction(this.#state.world.symbolsAt([held])[0]) : [];
-  }
-
-  // The function a symbol declares: a function declaration, or a variable's arrow or function initializer.
-  #referencedFunction(symbol: NativeSymbol | undefined): readonly Node[] {
-    const [handle] = symbol?.declarations ?? [];
-    const [declaration] = handle === undefined ? [] : this.#state.batch([handle.resolve.gen()]);
-    if (declaration !== undefined && isFunctionDeclaration(declaration)) {
-      return [declaration];
-    }
-    const initializer =
-      declaration !== undefined && isVariableDeclaration(declaration) && declaration.initializer !== undefined ? unwrap(declaration.initializer) : undefined;
-    return initializer !== undefined && (isArrowFunction(initializer) || isFunctionExpression(initializer)) ? [initializer] : [];
+    return WIDE_METHOD;
   }
 
   // What a chase decides for the members a value holds: a read where some path reads the whole value, a send for each

@@ -41,10 +41,9 @@ import { MenuItem, MenuLinkItem, MenuPopup, MenuSubmenuRoot, MenuSubmenuTrigger 
 import type { ReactElement, ReactNode } from "react";
 import type { RowDeleteFocus } from "#components";
 import { RowActionsMenu, RowToggleAction } from "#components";
-import { chatWithActionName, deleteConfirmTitle, rowActionSubject, rowActionsName, rowStarToggleName } from "#lib";
+import { characterRowQualifier, chatWithActionName, deleteConfirmTitle, rowActionSubject, rowActionsName, rowStarToggleName } from "#lib";
 import type { CHARACTER_ACTION_SCOPE_IDS } from "../lib/character-actions.ts";
 import { CHARACTER_ACTIONS, characterActionItemsForScope, characterActionLabel } from "../lib/character-actions.ts";
-import { characterRowQualifier } from "../lib/character-row-qualifier.ts";
 
 export type CharacterCardItem = Pick<
   CharacterSummary,

@@ -29,11 +29,16 @@ import type { CharacterId, IdSource, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { ByModelOpts, EmbeddingCallsOpts, LeaderboardOpts, PersonaUsageOpts, TimeseriesOpts } from "./params.ts";
 
+/** Which of `names` another of the owner's characters also carries, lowercased: the character domain's one verdict. */
+export type ReadAmbiguousCharacterNames = (ownerId: UserId, names: readonly string[]) => Promise<readonly string[]>;
+
 /** The DI bundle every verb closes over: the db handle + the injected clock the rebuild stamps with. */
 export interface StatsContext {
   db: Db;
   now: Clock;
   readonly idSource: IdSource;
+  /** Injected so a character row here is labelled by the verdict `character.list` gives, never a second count. */
+  readonly readAmbiguousCharacterNames: ReadAmbiguousCharacterNames;
 }
 
 export interface StatsService {

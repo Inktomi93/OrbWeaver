@@ -76,6 +76,7 @@ test("persona metadata holding text that is not JSON is carried without it and n
     notes: [
       {
         kind: "persona",
+        rowId: persona.id,
         item: "Wren",
         code: STORED_CONFIG_UNREADABLE,
         failure: VERSIONED_PARSE_FAILURES.notJson,

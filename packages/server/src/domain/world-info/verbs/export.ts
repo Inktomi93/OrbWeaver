@@ -31,6 +31,7 @@ export function createExportWorldBook(input: DbAssemblyInput<WorldInfoExportCont
         if (e.metadata instanceof UnreadableJsonText) {
           note({
             kind: "world-info",
+            rowId: e.id,
             item: `${book.name}: ${e.title}`,
             code: STORED_CONFIG_UNREADABLE,
             failure: VERSIONED_PARSE_FAILURES.notJson,

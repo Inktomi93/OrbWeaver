@@ -20,20 +20,13 @@ import { useEffect, useRef, useState } from "react";
 import { MutedLine, SettingRowGroup, SettingTrackRow } from "#components";
 import { useColorQuotedSpeech, usePromptMacroSuggestions } from "#data";
 import type { AppFormInstance } from "#forms/editor";
-import { ASSISTANT_PREFILL_WARNING, BUILTIN_MACRO_SUGGESTIONS } from "#lib";
+import { ASSISTANT_PREFILL_WARNING, BUILTIN_MACRO_SUGGESTIONS, CHARACTER_FACET_LABELS } from "#lib";
 import { useSpoilerBlur } from "#state";
 import type { CHARACTER_CARD_FACET_IDS } from "../lib/character-card-facets.ts";
 import { facetById } from "../lib/character-card-facets.ts";
 import type { CharacterCardFormValues } from "../lib/character-card-form-model.ts";
 import { isDepthPromptPrefill } from "../lib/character-card-form-model.ts";
-import {
-  CHARACTER_CARD_VERSION_FIELD_NAME,
-  CHARACTER_CREATOR_FIELD_NAME,
-  CHARACTER_CREATOR_NOTES_FACET_NAME,
-  CHARACTER_DESCRIPTION_FACET_NAME,
-  CHARACTER_EXPAND_TO_EDIT_NAME,
-  CHARACTER_FACET_BACK_NAME,
-} from "../lib/character-names.ts";
+import { CHARACTER_EXPAND_TO_EDIT_NAME, CHARACTER_FACET_BACK_NAME } from "../lib/character-names.ts";
 import { parseExampleBlocks } from "../lib/example-messages.ts";
 import type { CharacterProvenanceSectionProps } from "./character-provenance-section.tsx";
 import { CharacterProvenanceSection } from "./character-provenance-section.tsx";
@@ -111,7 +104,7 @@ const FACET_BODY_RENDERERS: Record<CharacterFacetId, (props: FacetBodyProps) => 
       suggestions={suggestions}
       form={form}
       name="description"
-      label={CHARACTER_DESCRIPTION_FACET_NAME}
+      label={CHARACTER_FACET_LABELS.description}
       hint="Who they are: the core of the card. Use {{char}}/{{user}} to self-reference."
       spoilerBlur={spoilerBlur}
       rows={16}
@@ -122,7 +115,7 @@ const FACET_BODY_RENDERERS: Record<CharacterFacetId, (props: FacetBodyProps) => 
       suggestions={suggestions}
       form={form}
       name="personality"
-      label="Personality"
+      label={CHARACTER_FACET_LABELS.personality}
       hint="A summary of traits and temperament."
       spoilerBlur={spoilerBlur}
       rows={16}
@@ -133,7 +126,7 @@ const FACET_BODY_RENDERERS: Record<CharacterFacetId, (props: FacetBodyProps) => 
       suggestions={suggestions}
       form={form}
       name="scenario"
-      label="Scenario"
+      label={CHARACTER_FACET_LABELS.scenario}
       hint="The setting or situation the chat opens in."
       spoilerBlur={spoilerBlur}
       rows={16}
@@ -145,7 +138,7 @@ const FACET_BODY_RENDERERS: Record<CharacterFacetId, (props: FacetBodyProps) => 
   // Creator notes render only in the member card viewer, which registers no user macros: builtins are all that resolve.
   creatorNotes: ({ form }) => (
     <form.AppField name="creatorNotes">
-      {(field): ReactElement => <field.MacroField label={CHARACTER_CREATOR_NOTES_FACET_NAME} suggestions={BUILTIN_MACRO_SUGGESTIONS} rows={8} />}
+      {(field): ReactElement => <field.MacroField label={CHARACTER_FACET_LABELS.creatorNotes} suggestions={BUILTIN_MACRO_SUGGESTIONS} rows={8} />}
     </form.AppField>
   ),
   systemPrompt: ({ form, suggestions }) => (
@@ -153,7 +146,7 @@ const FACET_BODY_RENDERERS: Record<CharacterFacetId, (props: FacetBodyProps) => 
       suggestions={suggestions}
       form={form}
       name="systemPrompt"
-      label="System prompt"
+      label={CHARACTER_FACET_LABELS.systemPrompt}
       hint="Overrides the assembled system prompt for this character."
       spoilerBlur={false}
       rows={16}
@@ -164,7 +157,7 @@ const FACET_BODY_RENDERERS: Record<CharacterFacetId, (props: FacetBodyProps) => 
       suggestions={suggestions}
       form={form}
       name="postHistoryInstructions"
-      label="Post-history instructions"
+      label={CHARACTER_FACET_LABELS.postHistoryInstructions}
       hint="Injected after the chat history, just before the model responds."
       spoilerBlur={false}
       rows={16}
@@ -229,7 +222,7 @@ function DepthPromptFacet({ form, suggestions }: { readonly form: CardForm; read
       <form.AppField name="depthPromptText">
         {(field): ReactElement => (
           <field.MacroField
-            label="Note text"
+            label={CHARACTER_FACET_LABELS.depthPromptText}
             hint="A recurring note spliced into history at a fixed depth. Set its depth and role in the Field panel."
             suggestions={suggestions}
             rows={16}
@@ -257,16 +250,16 @@ function DepthPromptFacet({ form, suggestions }: { readonly form: CardForm; read
 function ProvenanceFacet({ form, readOnly }: { readonly form: CardForm; readonly readOnly: CharacterProvenanceSectionProps }): ReactElement {
   return (
     <Stack gap="section">
-      <Section heading="Provenance">
+      <Section heading={CHARACTER_FACET_LABELS.provenance}>
         <SettingRowGroup>
           <SettingTrackRow>
             <form.AppField name="creator">
-              {(field): ReactElement => <field.TextField label={CHARACTER_CREATOR_FIELD_NAME} placeholder="Optional" />}
+              {(field): ReactElement => <field.TextField label={CHARACTER_FACET_LABELS.creator} placeholder="Optional" />}
             </form.AppField>
           </SettingTrackRow>
           <SettingTrackRow>
             <form.AppField name="cardVersion">
-              {(field): ReactElement => <field.TextField label={CHARACTER_CARD_VERSION_FIELD_NAME} placeholder="e.g. 1.2" />}
+              {(field): ReactElement => <field.TextField label={CHARACTER_FACET_LABELS.cardVersion} placeholder="e.g. 1.2" />}
             </form.AppField>
           </SettingTrackRow>
         </SettingRowGroup>
@@ -304,7 +297,7 @@ function ExampleMessagesField({
           <form.AppField name="exampleMessages">
             {(field): ReactElement => (
               <field.MacroField
-                label="Example messages"
+                label={CHARACTER_FACET_LABELS.exampleMessages}
                 hint="Sample exchanges (ST <START> blocks) teaching the model the character's voice."
                 suggestions={suggestions}
                 rows={16}

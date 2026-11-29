@@ -130,7 +130,7 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
       onEmbedSpaceBound: (boundOwner) => ownersBoundBeforeCompose.push(boundOwner),
     }),
   });
-  const ownerIds = await seedOwner({ db: wiringDb, logger: seams.logger, sessions: bootSessions, ownerHandles: handles, now });
+  const ownerIds = await seedOwner({ db: wiringDb, logger: seams.logger, sessions: bootSessions, ownerHandles: handles });
   const ownerId = ownerIds[0];
   if (ownerId === undefined) {
     throw new Error("seed chat: seedOwner returned no owner id");

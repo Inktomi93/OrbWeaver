@@ -14,6 +14,7 @@ export { createCopyHandoffCards } from "./persistence/handoff-copy-write.ts";
 export { migrateSeededCardBackgrounds } from "./persistence/migrate-seeded-backgrounds.ts";
 export { createCharacterOwned, createOwnedCharacterIds } from "./persistence/ownership-ops.ts";
 export { findPluginCardData, readPluginCardData, writePluginCardData } from "./persistence/plugin-card-data.ts";
+export { createReadAmbiguousCharacterNames } from "./persistence/queries.ts";
 export {
   createCountRefineryScoreTargets,
   createDeleteSnapshot,

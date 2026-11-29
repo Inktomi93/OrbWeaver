@@ -113,6 +113,7 @@ test.for(USER_CORRUPTIONS)(
     await CORRUPTIONS[corruption].plant(box, box.ownerId);
     const note: PortableExportNote = {
       kind: "user-settings",
+      rowId: null,
       item: PORTABLE_USER_SETTINGS_ITEM,
       code: STORED_CONFIG_UNREADABLE,
       failure: CORRUPTIONS[corruption].failure,
