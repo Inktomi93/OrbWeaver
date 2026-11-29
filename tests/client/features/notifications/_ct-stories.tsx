@@ -1,11 +1,10 @@
-import { NotificationsRoom, notificationDeliverySection } from "@orb/client/features/notifications";
+import { NotificationsRoom, notificationDeliverySections } from "@orb/client/features/notifications";
 import type { ChromePresentation } from "@orb/client/state";
 import { useChromeRegistry } from "@orb/client/state";
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
-import { CtAppearanceChannels, CtClientProviders, CtConfigGroupBody, CtUserBus, configSections, isolationRegistry } from "@orb/testkit/browser";
+import { CtAppearanceChannels, CtClientProviders, CtConfigGroupBody, CtUserBus, isolationRegistry } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ReactElement, ReactNode } from "react";
-import { NOTIFICATION_DELIVERY_SECTION_ID } from "#client/features/notifications/lib/notification-delivery-model.ts";
 
 function RegisteredNotifications({ presentation = "bar" }: { readonly presentation?: ChromePresentation }): ReactNode {
   const widget = useChromeRegistry()
@@ -39,14 +38,14 @@ export function NotificationActionGroupsStory({
 }
 
 const deliverySections = isolationRegistry("configSections", "isolates the delivery rows from the rest of the Notifications group", [
-  notificationDeliverySection,
+  ...notificationDeliverySections,
 ]);
 
 /** The production delivery section inside the config group body, so each row carries its modified mark and Reset. */
 export function NotificationDeliveryStory(): ReactElement {
   return (
     <CtClientProviders>
-      <CtConfigGroupBody anchor={notificationDeliverySection.anchor} sections={deliverySections} />
+      <CtConfigGroupBody anchor="notifications" sections={deliverySections} />
     </CtClientProviders>
   );
 }
@@ -56,7 +55,7 @@ export function NotificationDeliveryBusStory(): ReactElement {
   return (
     <CtClientProviders>
       <CtUserBus>
-        <CtConfigGroupBody anchor={notificationDeliverySection.anchor} sections={deliverySections} />
+        <CtConfigGroupBody anchor="notifications" sections={deliverySections} />
       </CtUserBus>
     </CtClientProviders>
   );
@@ -69,7 +68,7 @@ export function NotificationDeliveryInboxStory(): ReactElement {
       <CtUserBus>
         <NotificationsRoom />
         <RegisteredNotifications />
-        {configSections.get(NOTIFICATION_DELIVERY_SECTION_ID).body("notification-delivery-anchor")}
+        <CtConfigGroupBody anchor="notifications" sections={deliverySections} />
       </CtUserBus>
     </CtClientProviders>
   );

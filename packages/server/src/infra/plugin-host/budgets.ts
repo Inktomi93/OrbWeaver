@@ -291,8 +291,9 @@ export const PLUGIN_TOOL_PARAMETERS_MAX_BYTES = 16_384;
 /** `host.log` volume per DRAIN INTERVAL — an invocation, or the stretch between two pickups when a floated
  *  continuation logs between invocations — ring-buffered per plugin (256 lines / 16 KiB). The byte budget is a
  *  HARD bound on the drained volume, including for a single line: `LogRing.push` CLAMPS an oversized message
- *  to what is left of the budget, because those drained lines are RETAINED (see the runtime ring below) and a
- *  32 MiB single line would be an unbounded per-instance allocation. Accounting is in UTF-16 code units (a JS
+ *  to what is left of the budget, because the mirror forwards the clamped text to the process log and the
+ *  process host retains it (see the runtime ring below), so a 32 MiB single line would be an unbounded
+ *  per-instance allocation. Accounting is in UTF-16 code units (a JS
  *  string's own unit, and ≥ 1 UTF-8 byte each) — the bound is on host memory, not on wire bytes. The numbers
  *  live in `@orb/contracts/plugin` (`PLUGIN_LOG_LINES_MAX` / `PLUGIN_LOG_CHARS_MAX`), shared with the client guest. */
 
@@ -305,9 +306,10 @@ export const PLUGIN_SERVER_LOG_WINDOW_MS = MS_PER_MINUTE;
  *  provoke a fault, so the share is small and has its own cap; a fault past it is dropped and counted like a guest line. */
 export const PLUGIN_SERVER_LOG_FAULT_LINES = 16;
 
-/** The RUNTIME log ring retained per RESIDENT instance — what `getPluginLog` reads. `LogRing` above is the
- *  per-drain staging ring (emptied by every drain — an invocation's, or the port's residue pickup of what a
- *  floated continuation logged since); this is the rolling record across all of them, so a host can
+/** The RUNTIME log ring the process host retains per RESIDENT instance — what `getPluginLog` reads. It is fed
+ *  by the lines the Worker mirrors at push time. `LogRing` above is the per-drain staging ring in the Worker
+ *  (emptied by every drain — an invocation's, or the port's drain of what a floated continuation logged
+ *  since); this is the rolling record across all of them, so a host can
  *  answer "what did this plugin just do?" instead of only "what did it print while starting up". Bounded on
  *  BOTH axes and evicted OLDEST-FIRST: one drain may hand over up to 256 lines, so a line bound alone would
  *  let one chatty run erase everything before it, and a char bound alone would let 16 KiB single-liners sit

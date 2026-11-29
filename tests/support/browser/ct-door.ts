@@ -3,6 +3,7 @@
 
 export {
   AppDataProviders,
+  AppRoot,
   AuthedProviders,
   browserSessionDocumentHost,
   chatSurfaceContributors,

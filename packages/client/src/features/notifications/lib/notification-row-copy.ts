@@ -3,9 +3,7 @@
 // the toast for a long free-text notice, which splits into a short title and the text in its description.
 
 import type { NotificationEvent, NotificationType } from "@orb/contracts/notifications";
-import { DEFERRED_TURN_CHAT_GONE_COPY, DEFERRED_TURN_HOST_UNAVAILABLE_COPY, KICKED_ROW_COPY } from "./notifications-copy.ts";
-
-const AUTOMATION_NOTICE_TITLE = "Automation notice";
+import { AUTOMATION_NOTICE_TITLE, DEFERRED_TURN_CHAT_GONE_COPY, DEFERRED_TURN_HOST_UNAVAILABLE_COPY, KICKED_ROW_COPY } from "./notifications-copy.ts";
 
 /** The per-reason row copy — a mapped Record so a new NotificationEvent member fails tsc until it says
  *  what the inbox row reads. A handle is lowercase, so no sentence opens on one. */

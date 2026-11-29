@@ -116,7 +116,6 @@ export async function readCharacter(db: Db, ownerId: UserId, characterId: Charac
       totalGenTimeMs: c.genTimeMs,
       activeIdxSum: c.activeIdxSum,
       assistantTurns: c.assistantTurns,
-      swipes: c.swipes,
     }),
   };
 }

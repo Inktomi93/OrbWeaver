@@ -20,6 +20,7 @@ import { createLoadUserById } from "./verbs/load-user-by-id.ts";
 import { createLocalUser } from "./verbs/local-user.ts";
 import { createOwnerPassword } from "./verbs/owner-password.ts";
 import { createPendingSignup } from "./verbs/pending-signup.ts";
+import { createProvisionAgentPrincipal } from "./verbs/provision-agent-principal.ts";
 import { createProvisionIdentity } from "./verbs/provision-identity.ts";
 import { createResolveHandle } from "./verbs/resolve-handle.ts";
 import { createRevoke } from "./verbs/revoke.ts";
@@ -50,6 +51,7 @@ export function createSessionsService(deps: SessionsServiceDeps): SessionsServic
     ...createProvisionIdentity(ctx),
     ...createLoadUserById(ctx),
     ...createResolveHandle(ctx),
+    ...createProvisionAgentPrincipal(ctx),
     ...createAuthenticate(ctx),
     ...createLinkExternalId(ctx),
     ...createOwnerPassword(ctx),

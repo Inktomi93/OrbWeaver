@@ -73,6 +73,7 @@ import {
 } from "#domain/assets";
 import type { AutomationService } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
+import { createBuddyService } from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
 import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
 import {
@@ -1514,10 +1515,17 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
   );
 
+  // The buddy's principal is minted by sessions, the one `users` writer; the instance switch is settings'.
+  const buddy = createBuddyService({
+    getEffectiveConfig: () => settings.getEffectiveConfig(),
+    provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+  });
+
   const services: Services = {
     admin,
     assets,
     automation,
+    buddy,
     character,
     chat,
     connection,

@@ -9,6 +9,7 @@ import type { SessionId } from "@orb/kit/ids";
 import type { AdminService } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import type { AutomationService } from "#domain/automation";
+import type { BuddyService } from "#domain/buddy";
 import type { CharacterService } from "#domain/character";
 import type { ChatService } from "#domain/chat";
 import type { ConnectionService } from "#domain/connection";
@@ -46,6 +47,7 @@ export interface Services {
   readonly admin: AdminService;
   readonly assets: AssetsService;
   readonly automation: AutomationService;
+  readonly buddy: BuddyService;
   readonly character: CharacterService;
   readonly chat: ChatService;
   readonly connection: ConnectionService;

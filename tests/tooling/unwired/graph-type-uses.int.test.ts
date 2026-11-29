@@ -28,6 +28,24 @@ test("a type predicate's literal keys the members it narrows by, in a declaratio
   expect(bucketsIn(scan)).toEqual(["member-untouched Decl.spare", "member-untouched recorded.day"]);
 });
 
+// The narrowed value is the parameter's own, so a read through the predicate's restated literal reads the parameter's
+// member, as `dailyTokenBuckets` in packages/client/src/features/stats/lib/analytics-view-model.ts reads `day`. `spare`
+// is written by the caller and read by nobody.
+test("a read through a type predicate's literal reads the narrowed parameter's member", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [FILE]: [
+      "type Point = { readonly day: string; readonly out: number | null; readonly spare: string };",
+      "export function dayLabels(points: readonly Point[]): string[] {",
+      "  return points",
+      "    .filter((point): point is { readonly day: string; readonly out: number; readonly spare: string } => point.out !== null)",
+      "    .map((point) => point.day);",
+      "}",
+      'export const labels = dayLabels([{ day: "d", out: 1, spare: "s" }]);',
+    ].join("\n"),
+  });
+  expect(bucketsIn(scan)).toEqual(["member-write-only Point.spare"]);
+});
+
 test("a generic type spelled with a type argument keys each member its parameter's constraint names", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     [FILE]: [
@@ -293,4 +311,36 @@ test("a value under a library call's inferred type parameter is sent whole", { t
     ].join("\n"),
   });
   expect(bucketsIn(scan)).toEqual(["member-sent-only onRoot.root", "member-sent-only onRoot.root", "member-untouched Unsent.root"]);
+});
+
+// `Registry<Def>` returned by `create<Def extends { id }>` checks the factory's constraint against the interface's, and
+// the factory reads `def.id`, as `createContributorRegistry` in packages/client/src/lib/registry.ts does: the interface's
+// `id` is read there. The factory's `spare` and the lone generic's `tag` have no reader behind them.
+test("a generic type instantiated with a constrained type parameter reads its constraint's member where that parameter's is read", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [FILE]: [
+      "export interface Registry<Def extends { readonly id: string; readonly spare: string }> { readonly list: () => readonly Def[] }",
+      "export function create<Def extends { readonly id: string; readonly spare: string }>(defs: readonly Def[]): Registry<Def> {",
+      '  if (defs.some((def) => def.id === "")) { throw new Error("id"); }',
+      "  return { list: () => defs };",
+      "}",
+      'export const made = create([{ id: "a", spare: "s" }]).list().length;',
+      "export function tagged<T extends { readonly id: string; readonly tag: string }>(rows: readonly T[]): readonly T[] {",
+      '  return rows.filter((row) => row.id !== "");',
+      "}",
+      'export const kept = tagged([{ id: "a", tag: "t" }]);',
+      'export const KINDS = ["a", "b"] as const;',
+      "type Kind = (typeof KINDS)[number];",
+      'const LABELS: { readonly [K in Kind]: { readonly text: string; readonly spare: string } } = { a: { text: "A", spare: "" }, b: { text: "B", spare: "" } };',
+      "export const labelOf = (kind: Kind): string => LABELS[kind].text;",
+    ].join("\n"),
+  });
+  expect(bucketsIn(scan)).toEqual([
+    "member-write-only create.spare",
+    "member-write-only tagged.tag",
+    "member-write-only LABELS.spare",
+    "member-untouched Registry.spare",
+  ]);
 });

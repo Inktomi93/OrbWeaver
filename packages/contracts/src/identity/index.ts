@@ -24,9 +24,10 @@ export const USER_ROLES = ["owner", "admin", "user"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 export const userRoleSchema = z.enum(USER_ROLES) satisfies z.ZodType<UserRole>;
 
-// Principal-KIND axis. A tuple, never an `isAgent` boolean, so another flavor is a member here rather
-// than an `if`-branch at every reader; D60's agent principal is where such a member comes from.
-export const USER_KINDS = ["human"] as const;
+// Principal-KIND axis (D60). A tuple, never an `isAgent` boolean, so another flavor is a member here rather
+// than an `if`-branch at every reader. An `agent` row is a buddy's principal: owned by its human, loginless, and
+// never a `Principal` (the `users_agent_shape` CHECK in `@orb/db` and the sessions sign-in reads hold that).
+export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
@@ -257,6 +258,16 @@ export const SHARE_MODE_REFUSAL = {
   oidc: "share_oidc",
   local: null,
 } as const satisfies Record<AuthMode, ShareRefusal | null>;
+
+/** The coded refusals and failures of the owner's Start sharing switch (`share.enableSignIn`, the wire's `cause.code`). */
+export const SIGN_IN_SWITCH_CODES = {
+  notSingleUser: "sign_in_not_single_user",
+  container: "sign_in_container",
+  unsupervised: "sign_in_unsupervised",
+  ownerFallbackExported: "sign_in_owner_fallback_exported",
+  passwordUnconfirmed: "sign_in_password_unconfirmed",
+  envWriteFailed: "sign_in_env_write_failed",
+} as const;
 
 /** The coded refusals of the relay binary: nothing runs unless the downloaded bytes match the pinned sha256. */
 export const RELAY_BINARY_REFUSALS = ["relay_platform_unsupported", "relay_binary_download_failed", "relay_binary_checksum_mismatch"] as const;

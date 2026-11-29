@@ -11,6 +11,9 @@ export const DEFERRED_TURN_CHAT_GONE_COPY = "An AI reply couldn't run. That chat
 /** The row copy of a `kicked` notification. */
 export const KICKED_ROW_COPY = "You were removed from a chat";
 
+/** The title of an automation notice's toast, which carries the notice's own text as its description. */
+export const AUTOMATION_NOTICE_TITLE = "Automation notice";
+
 /** The bell's name with nothing unread, and the lead of every name it takes with a count. */
 export const NOTIFICATIONS_BELL_NAME = "Notifications";
 

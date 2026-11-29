@@ -19,6 +19,7 @@ import { notifyNewRoomPersona, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
 import { useDismissNotification } from "../hooks/use-inbox.ts";
 import { useAcceptInvite, useDeclineInvite } from "../hooks/use-invite-actions.ts";
+import { useNamedPayload } from "../hooks/use-named-payload.ts";
 import { noticeRoomOf } from "../lib/notice-room.ts";
 import { rowCopy } from "../lib/notification-row-copy.ts";
 import {
@@ -36,7 +37,7 @@ type InboxItem = inferOutput<Trpc["notifications"]["list"]>["items"][number];
 /** A dismissed row: what it said and when it arrived and left. Read-only, because a dismissal is set once and
  *  the decision it carried is settled. Focusable only by script, as the landing point of a page or reveal. */
 export function DismissedInboxRow({ item, ref }: { readonly item: InboxItem; readonly ref?: Ref<HTMLDivElement> | undefined }): ReactElement {
-  const copy = rowCopy(item.payload);
+  const copy = rowCopy(useNamedPayload(item.payload));
   return (
     <Stack aria-label={copy} gap="tight" data-slot="inbox-dismissed-row" ref={ref} role="group" tabIndex={-1}>
       <Text as="span" voice="gloss" prose={true} wrap="anywhere">
@@ -132,6 +133,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
   const isInvite = item.type === "invite";
   const isHandoff = item.type === "handoff-nominated";
   const isConsent = item.type === "plugins-awaiting-consent";
+  const named = useNamedPayload(item.payload);
   const isPending = accept.isPending || decline.isPending || dismiss.isPending;
   // The handoff's own in-flight copy moved to the confirm with the verb (#1762): the only write this row
   // still owns for a nomination is the dismiss.
@@ -217,7 +219,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
     // enough that the cluster read as belonging to whichever row you looked at first. 4px against 12px is
     // unambiguous without a rule between rows.
     <Stack
-      aria-label={rowCopy(item.payload)}
+      aria-label={rowCopy(named)}
       gap="tight"
       data-slot="inbox-row"
       ref={ref}
@@ -237,7 +239,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
         ) : null}
         <Stack gap="tight" minWidth="shrinks">
           <Text as="span" voice={item.readAt === null || item.actionable ? "label" : "gloss"} prose={true} wrap="anywhere">
-            {rowCopy(item.payload)}
+            {rowCopy(named)}
           </Text>
           <Text as="span" voice="gloss" ink="muted">
             {stampWhen(timeLib, item.createdAt)}
@@ -272,15 +274,15 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
             Review
           </Button>
         ) : null}
-        <OpenChatButton copy={rowCopy(item.payload)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
-        <OpenPluginsButton disabled={isPending} onOpen={onOpenPlugin} payload={item.payload} />
+        <OpenChatButton copy={rowCopy(named)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
+        <OpenPluginsButton disabled={isPending} onOpen={onOpenPlugin} payload={named} />
         {/* DISMISS STAYS GHOST, and that is a deviation from the brief's "Decline/Dismiss = secondary" with
             a reason: Dismiss is on EVERY row, including the nine-strong run of notices and consent asks a
             fresh boot lands, and at `secondary` that run is a wall of bordered boxes with no focal point
             left for the one row that actually asks something. Decline DID move up — it is Accept's peer, a
             real second answer — but Dismiss is the escape hatch, never the row's point. */}
         {isInvite && !acted ? null : (
-          <Button aria-label={dismissRowName(rowCopy(item.payload))} type="button" disabled={isPending} variant="ghost" size="sm" onClick={dismissRow}>
+          <Button aria-label={dismissRowName(rowCopy(named))} type="button" disabled={isPending} variant="ghost" size="sm" onClick={dismissRow}>
             Dismiss
           </Button>
         )}

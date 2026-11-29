@@ -14,6 +14,7 @@
 // AppSettings key with no admin editor" (D107).
 
 import type { UserSettings, UserSettingsSection } from "@orb/contracts/settings";
+import { SETTINGS_OVERRIDE_MAP_ENTRIES } from "@orb/contracts/settings";
 import type { ContributorRegistry } from "#lib";
 import { settingsValueAtPath } from "#lib";
 import type { ConfigSectionContribution } from "./config-section-registry.ts";
@@ -124,6 +125,7 @@ export function assertSettingsKeyPartition(registry: ContributorRegistry<ConfigS
       claimedSections.add(contribution.owns.section);
     }
   }
+  assertEntryClaims(registry);
   const cited = validateCites(UNCLAIMED_SETTINGS_KEYS, owners, claimedSections, defaults);
   assertNoGaps(claimedSections, defaults, owners, cited);
   assertLeafKeyBindings(registry, defaults);
@@ -159,18 +161,43 @@ function assertOneLeafKeyBinding(
       `assertSettingsKeyPartition: ${at} declares key "${bound.key}" but the contribution has no user-tier claim — a leaf binding needs an owned per-user key.`,
     );
   }
-  // A leaf may bind one ENTRY of a claimed override map (`delivery.kicked` inside the claimed `delivery`): the entry has
-  // no default of its own, being unset means "follows the app's default", so the claimed key is what must resolve.
   const claimed = claim.keys.find((key) => bound.key === key || bound.key.startsWith(`${key}.`));
   if (claimed === undefined) {
     throw new Error(
       `assertSettingsKeyPartition: ${at} declares key "${bound.key}", which is NOT in the section's claim [${claim.keys.join(", ")}] — the row would read and RESET a value its section does not own.`,
     );
   }
-  if (settingsValueAtPath(defaults, `${claim.section}.${claimed}`) === undefined) {
+  // An entry of an override map has no default of its own (unset means "follows the app's default"); every other bound
+  // key, dotted or not, must resolve its OWN default or its row would read permanently unmodified and Reset a hole.
+  if (!isOverrideMapEntry(`${claim.section}.${bound.key}`) && settingsValueAtPath(defaults, `${claim.section}.${bound.key}`) === undefined) {
     throw new Error(
       `assertSettingsKeyPartition: ${at} binds key "${claim.section}.${bound.key}", whose DEFAULT does not resolve from the contract defaults — the one home. The stripe would read permanently modified and Reset would write a hole; fix the key or the schema, never mirror a literal.`,
     );
+  }
+}
+
+/** Is `path` (`<section>.<key>.<entry>`) a declared entry of an override map? Only a member of the map's closed tuple is. */
+function isOverrideMapEntry(path: string): boolean {
+  const maps: Readonly<Record<string, readonly string[]>> = SETTINGS_OVERRIDE_MAP_ENTRIES;
+  return Object.entries(maps).some(([mapPath, entries]) => path.startsWith(`${mapPath}.`) && entries.includes(path.slice(mapPath.length + 1)));
+}
+
+/** A claim below an override map names one entry of its closed tuple: sections split such a map by entry (each owns its own
+ *  kinds), and a made-up entry would own nothing the map can hold. */
+function assertEntryClaims(registry: ContributorRegistry<ConfigSectionContribution>): void {
+  const maps: Readonly<Record<string, readonly string[]>> = SETTINGS_OVERRIDE_MAP_ENTRIES;
+  for (const contribution of registry.list()) {
+    const claim = contribution.owns;
+    if (claim?.tier !== "user") {
+      continue;
+    }
+    for (const key of claim.keys) {
+      const path = `${claim.section}.${key}`;
+      const inside = Object.keys(maps).some((mapPath) => path.startsWith(`${mapPath}.`));
+      if (inside && !isOverrideMapEntry(path)) {
+        throw new Error(`assertSettingsKeyPartition: section "${contribution.id}" claims "${path}", which is not an entry of an override map.`);
+      }
+    }
   }
 }
 
@@ -206,6 +233,13 @@ function validateCites(
   return cited;
 }
 
+/** An override map is owned when every entry of its closed tuple is claimed by some section. */
+function everyEntryClaimed(section: UserSettingsSection, key: string, owners: ReadonlyMap<string, string>): boolean {
+  const maps: Readonly<Record<string, readonly string[]>> = SETTINGS_OVERRIDE_MAP_ENTRIES;
+  const entries = maps[`${section}.${key}`];
+  return entries?.every((entry) => owners.has(claimKey("user", section, `${key}.${entry}`))) ?? false;
+}
+
 /** The GAP arm — every key of a CLAIMED namespace is owned by a section or cited as editor-less. */
 function assertNoGaps(
   claimedSections: ReadonlySet<UserSettingsSection>,
@@ -216,7 +250,7 @@ function assertNoGaps(
   for (const section of claimedSections) {
     for (const key of namespaceKeys(defaults, section) ?? []) {
       const id = claimKey("user", section, key);
-      if (!(owners.has(id) || cited.has(id))) {
+      if (!(owners.has(id) || cited.has(id) || everyEntryClaimed(section, key, owners))) {
         throw new Error(
           `assertSettingsKeyPartition: "${section}.${key}" has no owning section — the namespace is under the partition (another section claims part of it), so this knob has no editor (D107). Claim it in a section's \`owns\`, or cite it in UNCLAIMED_SETTINGS_KEYS with a reason (SET-SEAMS §2.3).`,
         );

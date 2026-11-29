@@ -21,6 +21,9 @@
 //   fills the constraint as a flow too: the body reads the value through the constraint's members, so those reads
 //   carry to the value's (inferredPairs). A generic hand-off flows our constraint into the callee's the same way. Only a
 //   generic the tree declares takes the flow.
+// - A generic type spelled with one of our type parameters (`Registry<Def>`) holds that parameter's constraint to its
+//   own, so a read of the parameter's member reads the declaration's constraint member of that name: a check, never a
+//   flow, and never for a concrete argument, whose reads say nothing about what the generic needs.
 import type { CallExpression, Expression, InterfaceDeclaration, Node, TypeAliasDeclaration, TypeNode, TypeReferenceNode } from "@typescript/native/ast";
 import {
   isArrayTypeNode,
@@ -157,6 +160,39 @@ export class Constraints {
       ...sited(state.batch(sites.keyReturns.map((returned) => this.#keyReturn(returned))), (y) => sites.keyReturns[y]?.value.pos ?? 0),
     ];
     state.roleNamed(named, "key", file);
+    const checked = state.batch(sites.typeArguments.map((site) => this.#constraintChecks(site))).flat();
+    const [values, held] = [state.slotMembers(checked.map(({ value }) => value)), state.slotMembers(checked.map(({ constraint }) => constraint))];
+    for (const [y, keys] of values.entries()) {
+      for (const value of keys) {
+        state.checks.push(...(held[y] ?? []).filter((member) => member !== value).map((member) => [value, member] as const));
+      }
+    }
+  }
+
+  // The constraint member pairs of each type parameter of ours a generic type is spelled with.
+  *#constraintChecks(site: TypeArgumentSite): APIRequestGenerator<readonly { readonly value: Named; readonly constraint: Named }[]> {
+    if (!isTypeReferenceNode(site.call)) {
+      return [];
+    }
+    const { checker } = this.#state.world;
+    const declaration = yield* this.#declarationOf(site.call);
+    const out: { readonly value: Named; readonly constraint: Named }[] = [];
+    for (const [at, parameter] of (declaration?.typeParameters ?? []).entries()) {
+      const node = site.arguments[at];
+      const bound = parameter.constraint;
+      if (node === undefined || bound === undefined || (isTypeOperatorNode(bound) && bound.operator === SyntaxKind.KeyOfKeyword)) {
+        continue;
+      }
+      const argument = yield* checker.getTypeFromTypeNode.gen(node);
+      const held = argument.isTypeParameter() ? yield* argument.getConstraint.gen() : undefined;
+      const constraint = yield* checker.getTypeFromTypeNode.gen(bound);
+      if (held === undefined || isPrimitive(held) || isPrimitive(constraint)) {
+        continue;
+      }
+      const names = new Set((yield* this.#state.membersOf(constraint)).map(({ name }) => name));
+      out.push(...[...names].map((name) => ({ value: { type: held, name }, constraint: { type: constraint, name } })));
+    }
+    return out;
   }
 
   /** The flow pairs of each call whose callee's type parameter is inferred from a concrete argument: the parameter's

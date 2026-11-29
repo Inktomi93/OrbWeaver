@@ -23,7 +23,10 @@ function SpySubject({ height }: { readonly height: number }): ReactElement {
   return (
     <Stack>
       <Button
-        data-anchor={resolveConfigSectionAnchor(configSections, schedules.anchor, schedules.nav.id, { isAdmin: false, isOwner: true }) ?? undefined}
+        data-anchor={
+          resolveConfigSectionAnchor(configSections, schedules.anchor, schedules.nav.id, { isAdmin: false, isOwner: true, multiHumanCapable: false }) ??
+          undefined
+        }
         onClick={(): void => openConfigTo(schedules.anchor, schedules.nav.id)}
       >
         Jump to schedules

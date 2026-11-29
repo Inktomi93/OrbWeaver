@@ -15,6 +15,7 @@ import type { NotificationDeliveryInboxStory } from "./_ct-stories.tsx";
 
 const STORY = "tests/client/features/notifications/_ct-stories/NotificationDeliveryInboxStory";
 const PROCEDURES = [
+  "sessions.me",
   "notifications.list",
   "notifications.markAllRead",
   "notifications.dismiss",

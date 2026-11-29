@@ -31,7 +31,7 @@ import {
 } from "#features/chat";
 import { appearanceLooksSection } from "#features/config";
 import { connectionsKeysSection, connectionsListSection, connectionsRolesSection } from "#features/credentials";
-import { notificationDeliverySection } from "#features/notifications";
+import { notificationDeliverySections } from "#features/notifications";
 import { personaListSection, personaNotificationsSection } from "#features/persona";
 import { pluginDistributeSection, pluginsInstalledSection, pluginsInstallSection } from "#features/plugin";
 import {
@@ -84,9 +84,8 @@ export const configSections = createContributorRegistry<ConfigSectionContributio
   worldInfoSettingsSection,
   databankSettingsSection,
   proseSettingsSection,
-  // notifications' per-kind delivery choice (toast · inbox only · muted) closes the pane: the rooms it governs are
-  // the ones the knobs above configure.
-  notificationDeliverySection,
+  // notifications ← the per-kind delivery choice (pop up · inbox only · off), one section per kind group.
+  ...notificationDeliverySections,
   // admin ← the former SYSTEM pane's five sections lead (SET-SEAMS stage 4 / §10 Q2 merged `system` INTO
   // `admin`, "system's sections becoming the first group"), in their pre-merge pane order …
   mediaTrustSection,

@@ -57,14 +57,13 @@ export interface LogMirror {
  *  drain and empties the ring (budget included), so an invocation's outcome carries its own lines and a
  *  floated continuation's later lines wait for the NEXT drain instead of being thrown away — the old
  *  `reset()` at invocation start destroyed exactly those. There is no reset any more: every reader
- *  is a drain, and every drained line is retained by `port`'s runtime ring.
+ *  is a drain. A line is mirrored to the process log when it is pushed, so a drain only empties the ring to make room.
  *
  *  The volume bound is HARD, including for one line: an oversized message is CLAMPED to what is left of the
  *  budget rather than admitted whole. The check-then-push-anything shape it replaces let a single guest line
- *  carry the whole 32 MiB instance heap past a ring documented as 16 KiB — harmless while every drain was
- *  discarded, but `port`'s runtime ring now RETAINS drained lines, and a retained 32 MiB line is exactly the
- *  unbounded per-instance allocation the in-flight cap repair closed elsewhere. The bound is therefore per
- *  DRAIN INTERVAL: a chatty float between two invocations is capped like an invocation is. */
+ *  carry the whole 32 MiB instance heap past a ring documented as 16 KiB, and the mirror forwards the clamped
+ *  text to the process log. The bound is therefore per DRAIN INTERVAL: a chatty float between two invocations
+ *  is capped like an invocation is. */
 export class LogRing {
   private readonly lines: string[] = [];
   private bytes = 0;

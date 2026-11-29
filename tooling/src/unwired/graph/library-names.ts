@@ -148,6 +148,8 @@ export const CONFLICT_SET = "set";
 export const DRIZZLE_STORES: ReadonlySet<string> = new Set(["values", "set", DRIZZLE_CONFLICT]);
 export const DRIZZLE_SELECTS: ReadonlySet<string> = new Set(["select"]);
 export const DRIZZLE_PRIMARY_KEY = "primaryKey";
+/** The write builder's method whose argument projects the columns each written row answers with. */
+export const DRIZZLE_RETURNING = "returning";
 /** The Hono app methods that register a route, with the argument index that holds the path. */
 export const ROUTE_METHODS: ReadonlyMap<string, number> = new Map([
   ["get", 0],
@@ -256,7 +258,7 @@ const PLATFORM_NAMES: ReadonlySet<string> = new Set([
 const LIBRARY_NAMES: Readonly<Record<Library, ReadonlySet<string>>> = {
   [ZOD_PACKAGE]: ZOD_NAMES,
   [PLATFORM]: PLATFORM_NAMES,
-  [DRIZZLE_PACKAGE]: new Set([...DRIZZLE_OPENERS, ...DRIZZLE_STORES, ...DRIZZLE_SELECTS, DRIZZLE_PRIMARY_KEY]),
+  [DRIZZLE_PACKAGE]: new Set([...DRIZZLE_OPENERS, ...DRIZZLE_STORES, ...DRIZZLE_SELECTS, DRIZZLE_PRIMARY_KEY, DRIZZLE_RETURNING]),
   [HONO_PACKAGE]: new Set(ROUTE_METHODS.keys()),
   [TRPC_SERVER]: new Set([TRPC_OUTPUT, TRPC_MUTATION]),
   [TRPC_CLIENT]: TRPC_SENDS,

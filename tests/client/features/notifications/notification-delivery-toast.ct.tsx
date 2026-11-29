@@ -9,10 +9,12 @@ import type { TrpcRoutes } from "@orb/testkit/ct";
 import { absenceWindow, noticeToast, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { rowCopy, toastCopy } from "#client/features/notifications/lib/notification-row-copy.ts";
+import { rowCopy } from "#client/features/notifications/lib/notification-row-copy.ts";
+import { AUTOMATION_NOTICE_TITLE } from "#client/features/notifications/lib/notifications-copy.ts";
 import type { NotificationToastStory } from "./_ct-stories.tsx";
 
 const UNFLAGGED_TOAST_WINDOW_MS = 1000;
+const NOTICE_TEXT = "The nightly summary finished.";
 const STORY = "tests/client/features/notifications/_ct-stories/NotificationToastStory";
 const INBOX_PROCEDURES = ["notifications.list", "notifications.markAllRead", "notifications.dismiss", "plugin.list"] as const;
 const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
@@ -62,7 +64,7 @@ test("a plugin-disabled toast names the plugin the way its inbox row does, and a
       type: "automation-notice",
       recipientUserId: root.ownerId,
       chatId: null,
-      message: "The nightly summary finished.",
+      message: NOTICE_TEXT,
       source: { kind: "rule", ruleId: root.idSource.typeId(ID_PREFIX.automationRule) },
     },
   });
@@ -77,8 +79,7 @@ test("a plugin-disabled toast names the plugin the way its inbox row does, and a
   await mount<typeof NotificationToastStory>(STORY, {});
   await socket.served();
 
-  await expect(noticeToast(page, toastCopy(disabled.payload))).toHaveCount(1);
-  expect(toastCopy(disabled.payload).title).toContain(pluginName);
-  await expect(noticeToast(page, toastCopy(notice.payload))).toHaveCount(1);
-  expect(toastCopy(notice.payload)).toEqual({ title: "Automation notice", description: "The nightly summary finished." });
+  await expect(noticeToast(page, { title: rowCopy(disabled.payload) })).toHaveCount(1);
+  await expect(page.locator('[data-slot="toast-title"]').filter({ hasText: pluginName })).toHaveCount(1);
+  await expect(noticeToast(page, { title: AUTOMATION_NOTICE_TITLE, description: NOTICE_TEXT })).toHaveCount(1);
 });

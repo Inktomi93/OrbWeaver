@@ -1,7 +1,7 @@
 import { AppShell } from "@orb/client/features/app-shell";
-import { NotificationsRoom } from "@orb/client/features/notifications";
 import type { ReactElement } from "react";
 import { CtClientProviders } from "./ct-data-providers.tsx";
+import { AppRoot } from "./ct-door.ts";
 import { CtUserBus } from "./ct-user-bus.tsx";
 
 /** The production AppShell under the CT client providers, with no story-owned data. */
@@ -13,14 +13,11 @@ export function ShellAmbientStory(): ReactElement {
   );
 }
 
-/** The production AppShell on the socket, the user bus and the notifications room the app root wires beside it, so an arrival the server sends reaches the inbox with no bell mounted. */
-export function ShellRoomsStory(): ReactElement {
+/** The production app root: the shell with the socket, the user bus and every always-on room it wires beside it. */
+export function AppRootStory(): ReactElement {
   return (
     <CtClientProviders>
-      <CtUserBus>
-        <AppShell />
-        <NotificationsRoom />
-      </CtUserBus>
+      <AppRoot />
     </CtClientProviders>
   );
 }

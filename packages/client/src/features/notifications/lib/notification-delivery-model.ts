@@ -1,11 +1,12 @@
-// The notification-delivery settings SECTION MODEL — the section's non-JSX facts: the ONE `ConfigSubcategory` shared by
-// the contribution def and the body's `<Section>` anchor stamp (split out so neither imports the other), the words
-// each kind and each delivery wear, the groups the kinds sit in, and the delivery Select's options. Every table is a
-// mapped Record over its contract tuple, so a new kind or a new delivery fails tsc until it says what the pane reads.
+// The notification-delivery settings SECTION MODEL — the sections' non-JSX facts: the groups the kinds sit in (each group
+// is one settings section with its own `ConfigSubcategory`, shared by the contribution def and the body's `<Section>`
+// anchor stamp so neither imports the other), the words each kind and each delivery wear, and the delivery Select's
+// options. Every table is a mapped Record over its contract tuple, so a new kind or a new delivery fails tsc until it says
+// what the pane reads.
 //
-// One leaf per kind, each bound to its ENTRY of the stored `delivery` map (`delivery.<kind>`). A kind with no stored
-// entry follows the app's default for it, so the row's Reset writes `null` over the entry and the kind goes back to
-// following the default.
+// One leaf per kind, each bound to its ENTRY of the stored `delivery` map (`delivery.<kind>`), and each section claims the
+// entries of its own kinds. A kind with no stored entry follows the app's default for it, so the row's Reset writes `null`
+// over the entry and the kind goes back to following the default.
 
 import type { NotificationDelivery, NotificationType } from "@orb/contracts/notifications";
 import { NOTIFICATION_DELIVERIES, NOTIFICATION_DELIVERY_DEFAULTS, NOTIFICATION_TYPES } from "@orb/contracts/notifications";
@@ -36,7 +37,7 @@ export const DELIVERY_ITEMS: readonly SelectOption<NotificationDelivery>[] = NOT
   label: DELIVERY_LABELS[value],
 }));
 
-/** The groups the pane sorts its kinds into: who or what raises them. */
+/** The groups the pane sorts its kinds into: who or what raises them. Each is one settings section. */
 const DELIVERY_GROUP_IDS = ["shared-chats", "plugins-and-automations", "replies"] as const;
 type DeliveryGroupId = (typeof DELIVERY_GROUP_IDS)[number];
 
@@ -44,6 +45,12 @@ const GROUP_LABELS: Readonly<Record<DeliveryGroupId, string>> = {
   "shared-chats": "Shared chats",
   "plugins-and-automations": "Plugins and automations",
   replies: "Replies",
+};
+
+const GROUP_SUMMARIES: Readonly<Record<DeliveryGroupId, string>> = {
+  "shared-chats": "How the notices about chats you share with other people reach you: invitations, removals and hosting changes.",
+  "plugins-and-automations": "How the notices from your plugins and automations reach you.",
+  replies: "How a notice that an AI reply could not run reaches you.",
 };
 
 const KIND_GROUP: Readonly<Record<NotificationType, DeliveryGroupId>> = {
@@ -57,22 +64,6 @@ const KIND_GROUP: Readonly<Record<NotificationType, DeliveryGroupId>> = {
   "deferred-turn-dropped": "replies",
 };
 
-/** One group of the pane's rows, in paint order. `multiHuman` marks the group whose kinds can only arrive where a second
- *  human can be seated: a single-human install never shows it. */
-export interface DeliveryGroup {
-  readonly id: DeliveryGroupId;
-  readonly label: string;
-  readonly multiHuman: boolean;
-  readonly kinds: readonly NotificationType[];
-}
-
-export const DELIVERY_GROUPS: readonly DeliveryGroup[] = DELIVERY_GROUP_IDS.map((id) => ({
-  id,
-  label: GROUP_LABELS[id],
-  multiHuman: id === "shared-chats",
-  kinds: NOTIFICATION_TYPES.filter((type) => KIND_GROUP[type] === id),
-}));
-
 export function deliveryKindLabel(type: NotificationType): string {
   return KIND_COPY[type].label;
 }
@@ -82,7 +73,7 @@ export function deliveryLeafId(type: NotificationType): string {
   return `delivery-${type}`;
 }
 
-/** The kind's key in the stored settings: an entry of the claimed `delivery` map. */
+/** The kind's entry of the stored `delivery` map, relative to the `notifications` namespace's own keys. */
 function deliveryKey(type: NotificationType): string {
   return `delivery.${type}`;
 }
@@ -93,29 +84,53 @@ function deliveryValueLabel(type: NotificationType, value: unknown): string {
   return stored === undefined ? `${DELIVERY_LABELS[NOTIFICATION_DELIVERY_DEFAULTS[type]]} (app default)` : DELIVERY_LABELS[stored];
 }
 
-const DELIVERY_LEAVES: readonly ConfigSettingLeaf[] = NOTIFICATION_TYPES.map((type) => ({
-  id: deliveryLeafId(type),
-  key: deliveryKey(type),
-  label: KIND_COPY[type].label,
-  keywords: ["notification", "toast", "popup", "inbox", "mute", "silence", "alert"],
-  formatValue: (value: unknown): string => deliveryValueLabel(type, value),
-  teach: {
-    summary: `${KIND_COPY[type].summary} ${DELIVERY_LABELS.toast} shows a notice when it arrives and keeps it in your inbox. ${DELIVERY_LABELS.inbox} keeps it in your inbox without a notice. ${DELIVERY_LABELS.mute} hides it: no notice, no unread mark, and it stays out of your inbox until you change this.`,
-    affects: ["what you are shown when this kind of notification arrives, on this account everywhere"],
-  },
-}));
+function deliveryLeaf(type: NotificationType): ConfigSettingLeaf {
+  return {
+    id: deliveryLeafId(type),
+    key: deliveryKey(type),
+    label: KIND_COPY[type].label,
+    keywords: ["notification", "toast", "popup", "inbox", "mute", "silence", "alert"],
+    formatValue: (value: unknown): string => deliveryValueLabel(type, value),
+    teach: {
+      summary: `${KIND_COPY[type].summary} ${DELIVERY_LABELS.toast} shows a notice when it arrives and keeps it in your inbox. ${DELIVERY_LABELS.inbox} keeps it in your inbox without a notice. ${DELIVERY_LABELS.mute} hides it: no notice, no unread mark, and it stays out of your inbox until you change this.`,
+      affects: ["what you are shown when this kind of notification arrives, on this account everywhere"],
+    },
+  };
+}
 
-/** The section's id in the config-section registry. */
-export const NOTIFICATION_DELIVERY_SECTION_ID = "notification-delivery";
+/** One group of the pane's rows: a settings section with its own kinds, claim and nav. `multiHuman` marks the group whose
+ *  kinds can only arrive where a second human can be seated: a single-human install never shows its section. */
+export interface DeliveryGroup {
+  readonly id: DeliveryGroupId;
+  readonly label: string;
+  readonly multiHuman: boolean;
+  readonly kinds: readonly NotificationType[];
+  /** The section's id in the config-section registry. */
+  readonly sectionId: string;
+  /** The `delivery` entries this section writes, relative to the `notifications` namespace. */
+  readonly claimKeys: readonly string[];
+  readonly subcategory: ConfigSubcategory;
+}
 
-export const NOTIFICATION_DELIVERY_SUBCATEGORY: ConfigSubcategory = {
-  id: NOTIFICATION_DELIVERY_SECTION_ID,
-  label: "Delivery",
-  keywords: ["notification", "notifications", "toast", "popup", "inbox", "mute", "bell"],
-  teach: {
-    summary:
-      "How each kind of notification reaches you: a pop-up notice and the inbox, the inbox alone, or off. A kind you never set follows the app's default for it.",
-    affects: ["the notices, the bell's unread mark and the inbox, on this account everywhere"],
-  },
-  settings: DELIVERY_LEAVES,
-};
+export const DELIVERY_GROUPS: readonly DeliveryGroup[] = DELIVERY_GROUP_IDS.map((id) => {
+  const kinds = NOTIFICATION_TYPES.filter((type) => KIND_GROUP[type] === id);
+  const sectionId = `notification-delivery-${id}`;
+  return {
+    id,
+    label: GROUP_LABELS[id],
+    multiHuman: id === "shared-chats",
+    kinds,
+    sectionId,
+    claimKeys: kinds.map(deliveryKey),
+    subcategory: {
+      id: sectionId,
+      label: GROUP_LABELS[id],
+      keywords: ["notification", "notifications", "toast", "popup", "inbox", "mute", "bell"],
+      teach: {
+        summary: `${GROUP_SUMMARIES[id]} Each kind pops up and stays in your inbox, stays in your inbox only, or is off. A kind you never set follows the app's default for it.`,
+        affects: ["the notices, the bell's unread mark and the inbox, on this account everywhere"],
+      },
+      settings: kinds.map(deliveryLeaf),
+    },
+  };
+});

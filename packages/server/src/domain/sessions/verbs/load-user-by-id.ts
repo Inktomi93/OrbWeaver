@@ -25,7 +25,7 @@ export function createLoadUserById(ctx: Pick<SessionsContext, "db">): Pick<Sessi
     if (row === undefined) {
       return null;
     }
-    return { role: captureUserRole(row.role), handle: row.handle, externalId: row.externalId, enabled: row.enabled };
+    return { role: captureUserRole(row.role), handle: row.handle, externalId: row.externalId, enabled: row.enabled, kind: row.kind };
   }
   return { loadUserById };
 }
