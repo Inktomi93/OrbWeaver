@@ -33,6 +33,13 @@ export const YOU_SHEET_MORE_HEADING = "More";
 export const BACKGROUND_IMAGE_NAME = "Background image";
 export const ADD_BACKGROUND_NAME = "Add background";
 
+/** The Background section's fit and blur controls and their Settings map labels. */
+export const BACKGROUND_FIT_LABEL = "Fit";
+export const BACKGROUND_BLUR_LABEL = "Image blur";
+
+/** Why fit and blur are disabled while no background is picked. */
+export const BACKGROUND_UNPICKED_REASON = "Pick a background above to set its fit and blur.";
+
 /** The press that opens the Background section's owned-images source, that source's grid, and its two other texts. */
 export const OWNED_BACKGROUND_NAME = "From your images";
 export const OWNED_BACKGROUND_GRID_NAME = "Your images";

@@ -21,13 +21,12 @@ import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
-import { MESSAGE_ROLE_ITEMS } from "#lib";
+import { CHARACTER_FACET_LABELS, MESSAGE_ROLE_ITEMS } from "#lib";
 import { openConfigTo, useSelectedCharacterFacetId, useSelectedCharacterId } from "#state";
 import type { CHARACTER_CARD_FACET_IDS } from "../lib/character-card-facets.ts";
 import { facetById } from "../lib/character-card-facets.ts";
 import type { CharacterCardFormValues } from "../lib/character-card-form-model.ts";
 import { resolveCharacterForm, useCharacterForm } from "../lib/character-editor-bridge.ts";
-import { CHARACTER_CARD_VERSION_FIELD_NAME, CHARACTER_CREATOR_FIELD_NAME } from "../lib/character-names.ts";
 import { CharacterOverviewCard } from "./character-overview-card.tsx";
 import type { CharacterProvenanceSectionProps } from "./character-provenance-section.tsx";
 import { CharacterProvenanceSection, ProvenanceRow } from "./character-provenance-section.tsx";
@@ -198,11 +197,17 @@ function DepthDetail({ form }: { readonly form: CardForm }): ReactElement {
     <Stack gap="section">
       <Section heading="Injection point">
         <form.AppField name="depthPromptDepth">
-          {(field): ReactElement => <field.NumberField label="Depth" description="How far back in history the note is spliced." min={0} />}
+          {(field): ReactElement => (
+            <field.NumberField label={CHARACTER_FACET_LABELS.depthPromptDepth} description="How far back in history the note is spliced." min={0} />
+          )}
         </form.AppField>
         <form.AppField name="depthPromptRole">
           {(field): ReactElement => (
-            <field.SelectField label="Role" description="Which conversation role the note is delivered with." items={MESSAGE_ROLE_ITEMS} />
+            <field.SelectField
+              label={CHARACTER_FACET_LABELS.depthPromptRole}
+              description="Which conversation role the note is delivered with."
+              items={MESSAGE_ROLE_ITEMS}
+            />
           )}
         </form.AppField>
       </Section>
@@ -232,10 +237,10 @@ function ProvenanceDetail({ form, readOnly }: { readonly form: CardForm; readonl
     <Stack gap="section">
       <Section heading="Authoring">
         <form.Subscribe selector={(s): string => s.values.creator}>
-          {(value): ReactElement => <ProvenanceRow label={CHARACTER_CREATOR_FIELD_NAME} value={value.trim() === "" ? AUTHORING_UNSET : value} />}
+          {(value): ReactElement => <ProvenanceRow label={CHARACTER_FACET_LABELS.creator} value={value.trim() === "" ? AUTHORING_UNSET : value} />}
         </form.Subscribe>
         <form.Subscribe selector={(s): string => s.values.cardVersion}>
-          {(value): ReactElement => <ProvenanceRow label={CHARACTER_CARD_VERSION_FIELD_NAME} value={value.trim() === "" ? AUTHORING_UNSET : value} />}
+          {(value): ReactElement => <ProvenanceRow label={CHARACTER_FACET_LABELS.cardVersion} value={value.trim() === "" ? AUTHORING_UNSET : value} />}
         </form.Subscribe>
       </Section>
       <CharacterProvenanceSection {...readOnly} />

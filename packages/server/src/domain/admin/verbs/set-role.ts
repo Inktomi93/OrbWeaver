@@ -46,7 +46,7 @@ export function createSetRole(ctx: AdminContext): AdminService["setRole"] {
     const updated = await commitAuditedWrite(ctx, {
       write: ctx.db
         .update(users)
-        .set({ role, updatedAt: at })
+        .set({ role })
         .where(and(eq(users.id, userId), ne(users.role, OWNER_ROLE)))
         .returning(userCols),
       entry: {

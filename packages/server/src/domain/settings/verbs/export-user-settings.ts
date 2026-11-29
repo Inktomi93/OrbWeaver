@@ -26,6 +26,7 @@ export function createExportUserSettings(input: SettingsAssemblyContext): (owner
     if (configUnreadable !== null && !exportsStoredData(configUnreadable)) {
       note({
         kind: "user-settings",
+        rowId: null,
         item: PORTABLE_USER_SETTINGS_ITEM,
         code: STORED_CONFIG_UNREADABLE,
         failure: configUnreadable,

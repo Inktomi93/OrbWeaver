@@ -666,6 +666,10 @@ export const PARSE_REASON_STRAY_CLOSE = 'a closing ")" has no opening "("';
 const PARSE_REASON_TOO_BIG = "the expression is nested too deeply or is too long";
 const PARSE_REASON_ESCAPE = "a quoted text has a backslash sequence that is not valid";
 const PARSE_REASON_UNREADABLE = "the expression could not be read";
+/** The reason for a token the parser did not expect where the author wrote it, quoted as written. */
+export function parseReasonUnexpected(written: string): string {
+  return `unexpected "${written}"`;
+}
 // Lexer and parser codes, all from `@marcbachmann/cel-js` (its `parser.js` throws each by name).
 const QUOTE_OPEN_CODES: ReadonlySet<string> = new Set(["newline_in_string", "unterminated_string", "unterminated_triple_quoted_string"]);
 const POSITION_CODES: ReadonlySet<string> = new Set(["unexpected_character", "unexpected_token", "expected_token"]);
@@ -698,7 +702,7 @@ function plainParseReason(error: ParseError, source: string): string {
     return PARSE_REASON_UNREADABLE;
   }
   if (written !== "") {
-    return `unexpected "${written}"`;
+    return parseReasonUnexpected(written);
   }
   // Only the wrapper's closing parenthesis is left over: the source closed one the author never opened.
   return error.code === "unexpected_character" ? PARSE_REASON_STRAY_CLOSE : PARSE_REASON_UNFINISHED;

@@ -54,7 +54,7 @@ export function createResetPassword(ctx: AdminContext): AdminService["resetPassw
     // kick is a TAIL, never statement 2 — the audit's `changes()` guard reads the statement before it, and a
     // target holding no live sessions legitimately revokes 0 rows.
     await commitAuditedWrite(ctx, {
-      write: ctx.db.update(users).set({ passwordHash, updatedAt: at }).where(eq(users.id, userId)).returning({ id: users.id }),
+      write: ctx.db.update(users).set({ passwordHash }).where(eq(users.id, userId)).returning({ id: users.id }),
       entry: {
         actorUserId: params.principal.userId,
         action: "admin.resetPassword",

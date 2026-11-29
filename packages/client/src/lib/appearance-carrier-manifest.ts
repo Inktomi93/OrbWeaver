@@ -6,6 +6,7 @@
 // scope, and message skins stay prop-driven. The manifest describes those boundaries; it is not permission to collapse them.
 
 import type { AppearanceSettings } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type {
   AppearanceCarrierKey,
   AppearanceCarrierObservable,
@@ -94,6 +95,20 @@ type AppearanceCarrierObservableManifest = {
 
 /** The browser-readable outcome for every two-arm row; an armed row without an executable observation is a type error here. */
 export const APPEARANCE_CARRIER_OBSERVABLES = MANIFEST_OBSERVABLES satisfies AppearanceCarrierObservableManifest;
+
+const CARRIER_ROWS: AppearanceCarrierManifest = APPEARANCE_CARRIER_MANIFEST;
+
+/**
+ * Whether every setting `key`'s row names in `dependsOn` is set in the user's `values`. A dependency still at its schema
+ * default is unset: the background kind's `none` means no background is picked. An editor control whose dependency is
+ * unset renders disabled and says why.
+ */
+export function appearanceDependenciesSet(key: keyof AppearanceSettings, values: Partial<AppearanceSettings>): boolean {
+  return (CARRIER_ROWS[key].dependsOn ?? []).every((dependency) => {
+    const value = values[dependency];
+    return value !== undefined && value !== DEFAULT_APPEARANCE_SETTINGS[dependency];
+  });
+}
 
 /** An attribute carries a list as its space-separated members, so CSS matches one member with `~=`. */
 function channelValue(value: AppearanceSettings[AppearanceCarrierKey]): string {

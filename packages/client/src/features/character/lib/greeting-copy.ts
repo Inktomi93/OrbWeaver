@@ -1,8 +1,5 @@
 // The words the greeting strip prints and a spec locates controls by. A zero-import leaf, so a spec reads them without the component graph.
 
-/** The toolbar that picks which greeting the bubble shows. */
-export const GREETINGS_STRIP_LABEL = "Greetings";
-
 /** One greeting's name by its 1-based position: the pill text and the edit field's accessible name. */
 export function greetingOrdinalLabel(position: number): string {
   return `Greeting ${position}`;

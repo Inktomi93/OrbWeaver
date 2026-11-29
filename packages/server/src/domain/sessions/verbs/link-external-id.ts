@@ -31,8 +31,8 @@ import { claimExternalIdIfUnbound, selectForProvisionByExternalId, selectForProv
 import { isSubjectMismatch } from "../substrate/role-policy.ts";
 
 export function createLinkExternalId(ctx: SessionsContext): Pick<SessionsService, "linkExternalIdStatement" | "settleUnclaimedLink"> {
-  const linkExternalIdStatement = (userId: UserId, externalId: ExternalId, at: number): AwaitableStatementToken<{ id: UserId }[]> =>
-    awaitableStatementToken(claimExternalIdIfUnbound(ctx.db, userId, externalId, at));
+  const linkExternalIdStatement = (userId: UserId, externalId: ExternalId): AwaitableStatementToken<{ id: UserId }[]> =>
+    awaitableStatementToken(claimExternalIdIfUnbound(ctx.db, userId, externalId));
 
   async function settleUnclaimedLink(userId: UserId, externalId: ExternalId, failure?: unknown): Promise<UnclaimedLinkOutcome> {
     const target = await selectForProvisionById(ctx.db, userId);

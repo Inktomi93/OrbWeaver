@@ -34,7 +34,7 @@ import {
  * operator's tell that a typo'd `OWNER_HANDLES` just renamed their owner (reverting the env renames it back —
  * the row is identified by `role='owner'`, not by the handle it happens to carry).
  */
-async function adoptMovedSeedKey(deps: SeedOwnerContext, seedKey: Handle, at: number): Promise<void> {
+async function adoptMovedSeedKey(deps: SeedOwnerContext, seedKey: Handle): Promise<void> {
   const { db } = deps;
   const owner = await selectBootstrapOwner(db);
   if (owner === undefined || owner.handle === seedKey) {
@@ -48,7 +48,7 @@ async function adoptMovedSeedKey(deps: SeedOwnerContext, seedKey: Handle, at: nu
       `seedOwner: OWNER_HANDLES moved to "${seedKey}", but that handle or a look-alike of it (one handle key, D257) is already held by another user (id=${taken}) — refusing to rename the owner row (id=${owner.id}, handle="${owner.handle}") onto it, which would take a member's handle. Point OWNER_HANDLES at an unused handle, or rename/remove that user first.`,
     );
   }
-  await deps.sessions.renameUserHandle(owner.id, seedKey, at);
+  await deps.sessions.renameUserHandle(owner.id, seedKey);
   getLog(deps.logger).warn(
     { ownerId: owner.id, from: owner.handle, to: seedKey },
     "boot/seed-owner: OWNER_HANDLES moved — renamed the owner row onto the new seed key (role + external_id unchanged; if this was a typo, restore OWNER_HANDLES and reboot)",
@@ -64,12 +64,11 @@ async function seedOwner(deps: SeedOwnerContext): Promise<readonly UserId[]> {
       `seedOwner: refusing to seed ${deps.ownerHandles.length} owners (D17: the box has EXACTLY ONE owner) — OWNER_HANDLES must name one handle: ${deps.ownerHandles.join(", ")}`,
     );
   }
-  const at = deps.now();
   // BEFORE the ensure loop: it resolves the owner BY HANDLE, so a stale key would send it down the
   // insert-then-collide path that made a moved OWNER_HANDLES a fatal boot.
   const seedKey = deps.ownerHandles[0];
   if (seedKey !== undefined) {
-    await adoptMovedSeedKey(deps, handleSchema.parse(seedKey), at);
+    await adoptMovedSeedKey(deps, handleSchema.parse(seedKey));
   }
   const seedPassword = deps.initialPassword !== undefined && deps.hashPassword !== undefined ? { plain: deps.initialPassword, hash: deps.hashPassword } : null;
   let passwordsSeeded = 0;
@@ -80,8 +79,8 @@ async function seedOwner(deps: SeedOwnerContext): Promise<readonly UserId[]> {
       // disabled owner (a raw-write brick with no in-app exit — admin.setEnabled refuses the owner row).
       // The WHERE must fire on an ALREADY-owner-but-disabled row too, so it widens past the role backfill
       // to `enabled = false`; still a no-op (0 rows) on a healthy owner+enabled row.
-      await backfillBootstrapOwner(deps.db, userId, at);
-      if (seedPassword !== null && (await seedOwnerPassword(deps.db, userId, seedPassword, at))) {
+      await backfillBootstrapOwner(deps.db, userId);
+      if (seedPassword !== null && (await seedOwnerPassword(deps.db, userId, seedPassword))) {
         passwordsSeeded += 1;
       }
       return userId;
@@ -99,14 +98,13 @@ async function seedOwnerPassword(
   db: Db,
   userId: UserId,
   seed: { readonly plain: string; readonly hash: (plain: string) => Promise<string> },
-  at: number,
 ): Promise<boolean> {
   const currentHash = await selectBootstrapPasswordHash(db, userId);
   if (currentHash !== null && currentHash !== undefined) {
     return false;
   }
   const passwordHash = await seed.hash(seed.plain);
-  return await claimBootstrapPassword(db, userId, passwordHash, at);
+  return await claimBootstrapPassword(db, userId, passwordHash);
 }
 
 /** Build the trusted pre-compose owner bootstrap operation. */

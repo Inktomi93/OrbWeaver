@@ -216,6 +216,10 @@ export const PORTABLE_EXPORT_CARRY = { leftOut: "left-out", withoutMetadata: "wi
 // One row an export could not carry as stored, named for the person who downloads the bundle.
 const portableExportNoteSchema = z.strictObject({
   kind: z.enum(PORTABLE_KINDS),
+  /** The stored row the note is about, or null for the owner's one settings blob. Names repeat; this does not. */
+  rowId: z
+    .union([typeIdSchema(ID_PREFIX.preset), typeIdSchema(ID_PREFIX.theme), typeIdSchema(ID_PREFIX.persona), typeIdSchema(ID_PREFIX.worldEntry)])
+    .nullable(),
   /** The row as its owner knows it: a preset, theme, persona or book name, or a book's entry title. */
   item: z.string(),
   /** The refusal code the row would raise on a single-item export. */

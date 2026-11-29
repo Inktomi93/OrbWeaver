@@ -25,7 +25,7 @@ import { useRef, useState } from "react";
 import { useColorQuotedSpeech, usePromptMacroSuggestions } from "#data";
 import type { AppFormInstance } from "#forms/editor";
 import { macroFieldHelper, macroFieldInvalid } from "#forms/editor";
-import { DIALOG_VERBS, notify } from "#lib";
+import { CARD_COLLECTION_LABELS, DIALOG_VERBS, notify } from "#lib";
 import { useRovingChipFocus } from "../hooks/use-roving-chip-focus.ts";
 import type { CharacterCardFormValues } from "../lib/character-card-form-model.ts";
 import {
@@ -33,7 +33,6 @@ import {
   FIRST_GREETING_ALWAYS_SHOWN_NOTE,
   GREETING_EDIT_NAME,
   GREETING_STUDIO_NAME,
-  GREETINGS_STRIP_LABEL,
   greetingOrdinalLabel,
   REMOVE_GREETING_NAME,
 } from "../lib/greeting-copy.ts";
@@ -153,7 +152,15 @@ function GreetingPills({
   return (
     // The strip WRAPS at a narrow pane, so both axes walk the same linear order — APG's own allowance for a
     // wrapping toolbar (the hook's header carries the reasoning).
-    <Row aria-label={GREETINGS_STRIP_LABEL} wrap={true} gap="field" onFocus={roving.onFocus} onKeyDown={roving.onKeyDown} role="toolbar" align="center">
+    <Row
+      aria-label={CARD_COLLECTION_LABELS.greetings}
+      wrap={true}
+      gap="field"
+      onFocus={roving.onFocus}
+      onKeyDown={roving.onKeyDown}
+      role="toolbar"
+      align="center"
+    >
       {Array.from({ length: count }, (_, i) => (
         <Button
           aria-current={i === activeIndex ? "true" : undefined}

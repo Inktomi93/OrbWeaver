@@ -58,6 +58,7 @@ function embeddedEntries(rows: readonly EmbeddedEntryRow[], cardName: string, no
     if (entry.metadata instanceof UnreadableJsonText) {
       note({
         kind: "character",
+        rowId: entry.id,
         item: `${cardName}: ${entry.title}`,
         code: STORED_CONFIG_UNREADABLE,
         failure: VERSIONED_PARSE_FAILURES.notJson,

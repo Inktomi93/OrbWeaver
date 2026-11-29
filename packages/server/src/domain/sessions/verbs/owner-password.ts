@@ -21,7 +21,7 @@ export function createOwnerPassword(ctx: SessionsContext): Pick<SessionsService,
   }
 
   async function claimOwnerPassword(passwordHash: string): Promise<UserId | null> {
-    const claimed = await claimOwnerPasswordIfUnset(ctx.db, passwordHash, ctx.now());
+    const claimed = await claimOwnerPasswordIfUnset(ctx.db, passwordHash);
     return claimed ?? null;
   }
 

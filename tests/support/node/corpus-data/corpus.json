@@ -13923,6 +13923,8 @@
           {
             "characterId": "character_0000000000000000000000017f",
             "name": "Funding control",
+            "handle": "funding-control",
+            "nameIsAmbiguous": false,
             "assistantTurns": 6,
             "tokensOut": 90,
             "tokensOutProvenance": "measured",
@@ -13931,6 +13933,8 @@
           {
             "characterId": "character_0000000000000000000000002f",
             "name": "Charlotte",
+            "handle": "charlotte",
+            "nameIsAmbiguous": false,
             "assistantTurns": 2,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -13939,6 +13943,8 @@
           {
             "characterId": "character_0000000000000000000000005w",
             "name": "Morgatha, the Undying Dark",
+            "handle": "morgatha",
+            "nameIsAmbiguous": false,
             "assistantTurns": 2,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -13947,6 +13953,8 @@
           {
             "characterId": "character_0000000000000000000000006t",
             "name": "Sabine Veyra",
+            "handle": "sabine",
+            "nameIsAmbiguous": false,
             "assistantTurns": 2,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -13955,6 +13963,8 @@
           {
             "characterId": "character_0000000000000000000000009g",
             "name": "Calamity, Doomblade of the Ninth Epoch",
+            "handle": "calamity",
+            "nameIsAmbiguous": false,
             "assistantTurns": 2,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -13963,6 +13973,8 @@
           {
             "characterId": "character_000000000000000000000003sp",
             "name": "Lifecycle witness",
+            "handle": "corpus-lifecycle-import",
+            "nameIsAmbiguous": true,
             "assistantTurns": 2,
             "tokensOut": 30,
             "tokensOutProvenance": "measured",
@@ -13971,6 +13983,8 @@
           {
             "characterId": "character_0000000000000000000000046c",
             "name": "Corpus recursive keeper",
+            "handle": "corpus-rpg-recursive",
+            "nameIsAmbiguous": false,
             "assistantTurns": 2,
             "tokensOut": 70,
             "tokensOutProvenance": "measured",
@@ -13979,6 +13993,8 @@
           {
             "characterId": "character_000000000000000000000004cc",
             "name": "Corpus round keeper",
+            "handle": "corpus-rpg-cancelled",
+            "nameIsAmbiguous": true,
             "assistantTurns": 2,
             "tokensOut": 45,
             "tokensOutProvenance": "measured",
@@ -13987,6 +14003,8 @@
           {
             "characterId": "character_000000000000000000000002d1",
             "name": "Group",
+            "handle": "__group__chat_000000000000000000000002c6",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -13995,6 +14013,8 @@
           {
             "characterId": "character_000000000000000000000002fv",
             "name": "Corpus provider traveller",
+            "handle": "corpus-rpg-provider",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -14003,6 +14023,8 @@
           {
             "characterId": "character_000000000000000000000002jz",
             "name": "Arc ledger traveller",
+            "handle": "knowledge-arc-variant",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": 45,
             "tokensOutProvenance": "measured",
@@ -14011,6 +14033,8 @@
           {
             "characterId": "character_000000000000000000000003yj",
             "name": "Lifecycle witness",
+            "handle": "corpus-lifecycle-held",
+            "nameIsAmbiguous": true,
             "assistantTurns": 1,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -14019,6 +14043,8 @@
           {
             "characterId": "character_00000000000000000000000498",
             "name": "Group",
+            "handle": "__group__chat_0000000000000000000000046j",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14027,6 +14053,8 @@
           {
             "characterId": "character_000000000000000000000004ap",
             "name": "Group",
+            "handle": "__group__chat_000000000000000000000004an",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14035,6 +14063,8 @@
           {
             "characterId": "character_000000000000000000000004g4",
             "name": "Corpus round keeper",
+            "handle": "corpus-rpg-foreign-stop",
+            "nameIsAmbiguous": true,
             "assistantTurns": 1,
             "tokensOut": 30,
             "tokensOutProvenance": "measured",
@@ -14043,6 +14073,8 @@
           {
             "characterId": "character_000000000000000000000004ts",
             "name": "Search co-star first",
+            "handle": "search-costar-first",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -14051,6 +14083,8 @@
           {
             "characterId": "character_000000000000000000000004tz",
             "name": "Search co-star second",
+            "handle": "search-costar-second",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": 15,
             "tokensOutProvenance": "measured",
@@ -14059,6 +14093,8 @@
           {
             "characterId": "character_000000000000000000000005t5",
             "name": "Native account witness",
+            "handle": "native-account-witness",
+            "nameIsAmbiguous": false,
             "assistantTurns": 1,
             "tokensOut": 3,
             "tokensOutProvenance": "measured",
@@ -14067,6 +14103,8 @@
           {
             "characterId": "character_00000000000000000000000149",
             "name": "The ledger archivist",
+            "handle": "corpus-library",
+            "nameIsAmbiguous": false,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14075,6 +14113,8 @@
           {
             "characterId": "character_000000000000000000000002c0",
             "name": "Loom traveller",
+            "handle": "corpus-rpg",
+            "nameIsAmbiguous": false,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14083,6 +14123,8 @@
           {
             "characterId": "character_000000000000000000000003wg",
             "name": "Lifecycle witness",
+            "handle": "corpus-lifecycle-compact",
+            "nameIsAmbiguous": true,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14091,6 +14133,8 @@
           {
             "characterId": "character_000000000000000000000003xe",
             "name": "Lifecycle witness",
+            "handle": "corpus-lifecycle-empty",
+            "nameIsAmbiguous": true,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14099,6 +14143,8 @@
           {
             "characterId": "character_00000000000000000000000409",
             "name": "Lifecycle witness",
+            "handle": "corpus-lifecycle-abort",
+            "nameIsAmbiguous": true,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14107,6 +14153,8 @@
           {
             "characterId": "character_00000000000000000000000447",
             "name": "Portrait witness",
+            "handle": "corpus-native-imagery",
+            "nameIsAmbiguous": false,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14115,6 +14163,8 @@
           {
             "characterId": "character_00000000000000000000000625",
             "name": "Native roster witness",
+            "handle": "library-roster",
+            "nameIsAmbiguous": false,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14123,6 +14173,8 @@
           {
             "characterId": "character_0000000000000000000000071b",
             "name": "Image variant witness",
+            "handle": "image-variant-witness",
+            "nameIsAmbiguous": false,
             "assistantTurns": 0,
             "tokensOut": null,
             "tokensOutProvenance": "unrecorded",
@@ -14135,24 +14187,150 @@
     "stats.freshness": [{ "hasData": true, "computedAt": 1750003809001 }],
     "stats.momentum": [
       [
-        { "characterId": "character_0000000000000000000000002f", "name": "Charlotte", "bucketStart": 1749999600000, "replies": 2 },
-        { "characterId": "character_0000000000000000000000005w", "name": "Morgatha, the Undying Dark", "bucketStart": 1749999600000, "replies": 2 },
-        { "characterId": "character_0000000000000000000000006t", "name": "Sabine Veyra", "bucketStart": 1749999600000, "replies": 2 },
-        { "characterId": "character_0000000000000000000000009g", "name": "Calamity, Doomblade of the Ninth Epoch", "bucketStart": 1749999600000, "replies": 2 },
-        { "characterId": "character_0000000000000000000000017f", "name": "Funding control", "bucketStart": 1749999600000, "replies": 6 },
-        { "characterId": "character_000000000000000000000002d1", "name": "Group", "bucketStart": 1749999600000, "replies": 1 },
-        { "characterId": "character_000000000000000000000002fv", "name": "Corpus provider traveller", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_000000000000000000000002jz", "name": "Arc ledger traveller", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_000000000000000000000003sp", "name": "Lifecycle witness", "bucketStart": 1750003200000, "replies": 2 },
-        { "characterId": "character_000000000000000000000003yj", "name": "Lifecycle witness", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_0000000000000000000000046c", "name": "Corpus recursive keeper", "bucketStart": 1750003200000, "replies": 2 },
-        { "characterId": "character_00000000000000000000000498", "name": "Group", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_000000000000000000000004ap", "name": "Group", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_000000000000000000000004cc", "name": "Corpus round keeper", "bucketStart": 1750003200000, "replies": 2 },
-        { "characterId": "character_000000000000000000000004g4", "name": "Corpus round keeper", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_000000000000000000000004ts", "name": "Search co-star first", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_000000000000000000000004tz", "name": "Search co-star second", "bucketStart": 1750003200000, "replies": 1 },
-        { "characterId": "character_000000000000000000000005t5", "name": "Native account witness", "bucketStart": 1750003200000, "replies": 1 }
+        {
+          "characterId": "character_0000000000000000000000002f",
+          "name": "Charlotte",
+          "handle": "charlotte",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1749999600000,
+          "replies": 2
+        },
+        {
+          "characterId": "character_0000000000000000000000005w",
+          "name": "Morgatha, the Undying Dark",
+          "handle": "morgatha",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1749999600000,
+          "replies": 2
+        },
+        {
+          "characterId": "character_0000000000000000000000006t",
+          "name": "Sabine Veyra",
+          "handle": "sabine",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1749999600000,
+          "replies": 2
+        },
+        {
+          "characterId": "character_0000000000000000000000009g",
+          "name": "Calamity, Doomblade of the Ninth Epoch",
+          "handle": "calamity",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1749999600000,
+          "replies": 2
+        },
+        {
+          "characterId": "character_0000000000000000000000017f",
+          "name": "Funding control",
+          "handle": "funding-control",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1749999600000,
+          "replies": 6
+        },
+        {
+          "characterId": "character_000000000000000000000002d1",
+          "name": "Group",
+          "handle": "__group__chat_000000000000000000000002c6",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1749999600000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000002fv",
+          "name": "Corpus provider traveller",
+          "handle": "corpus-rpg-provider",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000002jz",
+          "name": "Arc ledger traveller",
+          "handle": "knowledge-arc-variant",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000003sp",
+          "name": "Lifecycle witness",
+          "handle": "corpus-lifecycle-import",
+          "nameIsAmbiguous": true,
+          "bucketStart": 1750003200000,
+          "replies": 2
+        },
+        {
+          "characterId": "character_000000000000000000000003yj",
+          "name": "Lifecycle witness",
+          "handle": "corpus-lifecycle-held",
+          "nameIsAmbiguous": true,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_0000000000000000000000046c",
+          "name": "Corpus recursive keeper",
+          "handle": "corpus-rpg-recursive",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 2
+        },
+        {
+          "characterId": "character_00000000000000000000000498",
+          "name": "Group",
+          "handle": "__group__chat_0000000000000000000000046j",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000004ap",
+          "name": "Group",
+          "handle": "__group__chat_000000000000000000000004an",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000004cc",
+          "name": "Corpus round keeper",
+          "handle": "corpus-rpg-cancelled",
+          "nameIsAmbiguous": true,
+          "bucketStart": 1750003200000,
+          "replies": 2
+        },
+        {
+          "characterId": "character_000000000000000000000004g4",
+          "name": "Corpus round keeper",
+          "handle": "corpus-rpg-foreign-stop",
+          "nameIsAmbiguous": true,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000004ts",
+          "name": "Search co-star first",
+          "handle": "search-costar-first",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000004tz",
+          "name": "Search co-star second",
+          "handle": "search-costar-second",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        },
+        {
+          "characterId": "character_000000000000000000000005t5",
+          "name": "Native account witness",
+          "handle": "native-account-witness",
+          "nameIsAmbiguous": false,
+          "bucketStart": 1750003200000,
+          "replies": 1
+        }
       ]
     ]
   }

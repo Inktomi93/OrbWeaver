@@ -25,7 +25,6 @@ interface UserInsert {
   role: UserRole;
   enabled: boolean;
   createdAt: number;
-  updatedAt: number;
 }
 
 /** The provision-UPDATE patch: rename `handle`, link a newly-seen `externalId`, refresh `email`, re-derive
@@ -36,7 +35,6 @@ interface UserPatch {
   externalId?: ExternalId;
   email?: string;
   role?: UserRole;
-  updatedAt: number;
 }
 
 const PROVISION_COLS = {
@@ -87,10 +85,10 @@ export async function selectBootstrapHandleConflict(db: Db, handle: Handle, owne
 }
 
 /** Only trusted boot repairs the owner role or a disabled owner; a healthy seeded row is unchanged. */
-export async function backfillBootstrapOwner(db: Db, userId: UserId, at: number): Promise<void> {
+export async function backfillBootstrapOwner(db: Db, userId: UserId): Promise<void> {
   await db
     .update(users)
-    .set({ role: "owner", enabled: true, updatedAt: at })
+    .set({ role: "owner", enabled: true })
     .where(and(eq(users.id, userId), or(ne(users.role, "owner"), eq(users.enabled, false))));
 }
 
@@ -101,10 +99,10 @@ export async function selectBootstrapPasswordHash(db: Db, userId: UserId): Promi
 }
 
 /** A later self-rotated password cannot be overwritten by a reboot or a concurrent first claim. */
-export async function claimBootstrapPassword(db: Db, userId: UserId, passwordHash: string, at: number): Promise<boolean> {
+export async function claimBootstrapPassword(db: Db, userId: UserId, passwordHash: string): Promise<boolean> {
   const result = await db
     .update(users)
-    .set({ passwordHash, updatedAt: at })
+    .set({ passwordHash })
     .where(and(eq(users.id, userId), isNull(users.passwordHash)));
   return result.rowsAffected > 0;
 }
@@ -225,7 +223,7 @@ export function insertSignupUserStatement(
   return db
     .insert(users)
     .select(
-      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, 'user', 1, ${row.passwordHash}, 'human', null, ${row.at}, ${row.at} where ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)})`,
+      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, 'user', 1, ${row.passwordHash}, 'human', null, ${row.at} where ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)})`,
     )
     .returning({ id: users.id });
 }
@@ -255,7 +253,7 @@ export function insertPendingSignupUserStatement(db: Db, row: PendingSignupAccou
   return db
     .insert(users)
     .select(
-      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, ${row.externalId}, ${row.email}, ${row.role}, ${row.enabled ? 1 : 0}, null, 'human', null, ${row.at}, ${row.at} where changes() > 0 and ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)}) and ${emailFree}`,
+      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, ${row.externalId}, ${row.email}, ${row.role}, ${row.enabled ? 1 : 0}, null, 'human', null, ${row.at} where changes() > 0 and ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)}) and ${emailFree}`,
     )
     .returning({ id: users.id });
 }
@@ -276,7 +274,6 @@ export function insertLocalUserStatement(
       kind: "human",
       passwordHash: row.passwordHash,
       createdAt: row.at,
-      updatedAt: row.at,
     })
     .returning({ id: users.id });
 }
@@ -296,7 +293,7 @@ export async function insertAgentPrincipal(
   await db
     .insert(users)
     .select(
-      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, 'user', 1, null, 'agent', ${row.ownerUserId}, ${row.at}, ${row.at} where exists (select 1 from ${users} where ${users.id} = ${row.ownerUserId} and ${users.kind} = 'human' and ${users.enabled} = 1) and not exists (select 1 from ${users} where ${users.ownerUserId} = ${row.ownerUserId} and ${users.kind} = 'agent')`,
+      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, 'user', 1, null, 'agent', ${row.ownerUserId}, ${row.at} where exists (select 1 from ${users} where ${users.id} = ${row.ownerUserId} and ${users.kind} = 'human' and ${users.enabled} = 1) and not exists (select 1 from ${users} where ${users.ownerUserId} = ${row.ownerUserId} and ${users.kind} = 'agent')`,
     );
 }
 
@@ -331,10 +328,10 @@ export async function updateUser(db: Db, id: UserId, patch: UserPatch): Promise<
  *  to run it standalone (`provisionIdentity`'s owner-flip bind), or hand it to a `db.batch` so the bind
  *  commits with its caller's other statements (the admin link's audit row). One statement either way
  *  — never a second spelling of the claim. */
-export function claimExternalIdIfUnbound(db: Db, id: UserId, externalId: ExternalId, updatedAt: number): AwaitableBatchStmt<{ id: UserId }[]> {
+export function claimExternalIdIfUnbound(db: Db, id: UserId, externalId: ExternalId): AwaitableBatchStmt<{ id: UserId }[]> {
   return db
     .update(users)
-    .set({ externalId, updatedAt })
+    .set({ externalId })
     .where(and(eq(users.id, id), isNull(users.externalId)))
     .returning({ id: users.id });
 }
@@ -356,10 +353,10 @@ export async function selectOwnerPasswordState(db: Db): Promise<{ hasPassword: b
  *  overwrite an already-set owner credential (that is `admin.resetPassword`'s owner-gated job) and two
  *  concurrent first-run POSTs can never both win. Returns the owner `UserId` iff this call set the password,
  *  else `undefined` (already claimed / no owner row). */
-export async function claimOwnerPasswordIfUnset(db: Db, passwordHash: string, at: number): Promise<UserId | undefined> {
+export async function claimOwnerPasswordIfUnset(db: Db, passwordHash: string): Promise<UserId | undefined> {
   const updated = await db
     .update(users)
-    .set({ passwordHash, updatedAt: at })
+    .set({ passwordHash })
     .where(and(eq(users.role, "owner"), isNull(users.passwordHash)))
     .returning({ id: users.id });
   return updated.at(0)?.id;

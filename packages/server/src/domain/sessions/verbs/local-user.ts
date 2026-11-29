@@ -8,6 +8,6 @@ import { insertLocalUserStatement, updateUser } from "../persistence/users.ts";
 export function createLocalUser(ctx: SessionsContext): Pick<SessionsService, "localUserInsertStatement" | "renameUserHandle"> {
   return {
     localUserInsertStatement: (row): ReturnType<SessionsService["localUserInsertStatement"]> => awaitableStatementToken(insertLocalUserStatement(ctx.db, row)),
-    renameUserHandle: (userId, handle, at): Promise<void> => updateUser(ctx.db, userId, { handle, updatedAt: at }),
+    renameUserHandle: (userId, handle): Promise<void> => updateUser(ctx.db, userId, { handle }),
   };
 }

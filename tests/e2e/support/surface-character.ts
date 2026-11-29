@@ -72,7 +72,6 @@ import {
   characterFiltersOpenName,
   characterShowMoreTagsName,
 } from "#client/features/character/lib/character-names.ts";
-import { characterRowQualifier } from "#client/features/character/lib/character-row-qualifier.ts";
 import { CHARACTERS_SECTION_LABEL } from "#client/features/character/lib/characters-section-label.ts";
 import { GREETING_EDIT_NAME, GREETING_MAKE_NEW_NAME, GREETING_STUDIO_NAME, greetingOrdinalLabel } from "#client/features/character/lib/greeting-copy.ts";
 import {
@@ -87,6 +86,7 @@ import {
 import { PERSONA_DESCRIPTION_FIELD_NAME, PERSONA_FROM_CARD_NAME, PERSONA_NAME_FIELD_NAME } from "#client/features/persona/lib/persona-copy.ts";
 import { AUTOSAVE_SAVE_FAILED_TEXT, AUTOSAVE_SAVED_TEXT } from "#client/forms/editor/autosave-status-names.ts";
 import { censusSuffix } from "#client/lib/census-title.ts";
+import { characterRowQualifier } from "#client/lib/character-row-qualifier.ts";
 import { LIST_PANEL_NOUN, listPaneLabel, panelCloseName, panelEdgeName, screenListDoorName, sectionBackName } from "#client/lib/context-pane-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { BAND_NEW_LABEL } from "#client/lib/list-band-names.ts";

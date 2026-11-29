@@ -343,9 +343,9 @@ export function buildAgentSeed(client: AgentSeedClient): OrbSeedHandle {
     return created.id;
   }
 
-  function game(args: { ruleset: RpgRuleset; title?: string }): Promise<{ readonly chatId: ChatId }> {
+  function game(args: { ruleset: RpgRuleset }): Promise<{ readonly chatId: ChatId }> {
     const { ruleset } = args;
-    const title = args.title ?? `Seeded game — ${ruleset}`;
+    const title = `Seeded game — ${ruleset}`;
     return gameFlights.run(ruleset, title, async () => {
       if (pendingGame !== null) {
         const attempt = pendingGame;

@@ -13,6 +13,7 @@ import type { DEFAULT_MARKER_TEMPLATES, MarkerType } from "@orb/contracts/preset
 import { NARRATOR_MAIN_PROMPT_TEMPLATE } from "@orb/contracts/preset";
 import type { LucideIcon } from "@orb/ui/icons";
 import { BookOpen, CircleUser, Drama, FileText, History, Library, MapPin, MessagesSquare, Scroll, ScrollText, Sparkles, Zap } from "@orb/ui/icons";
+import { CHARACTER_PROMPT_SLOT_LABELS } from "#lib";
 import { PRESET_CHAT_HISTORY_LABEL } from "#src/features/preset/lib/preset-names.ts";
 import type { ConfigGroupId } from "#state";
 
@@ -70,31 +71,31 @@ export const MARKER_COPY: Record<MarkerType, MarkerCopy> = {
     previewCue: "Adapts on narrator turns. Open it for what changes.",
   },
   ["char_description"]: {
-    label: "Character description",
+    label: CHARACTER_PROMPT_SLOT_LABELS.description,
     oneLiner: "The active character's description, wrapped by this prompt's framing.",
     subtitle: "from the character card",
     glyph: BookOpen,
   },
   ["char_personality"]: {
-    label: "Character personality",
+    label: CHARACTER_PROMPT_SLOT_LABELS.personality,
     oneLiner: "The active character's personality summary.",
     subtitle: "from the character card",
     glyph: Drama,
   },
   ["scenario"]: {
-    label: "Scenario",
+    label: CHARACTER_PROMPT_SLOT_LABELS.scenario,
     oneLiner: "The scene or setting the character card declares.",
     subtitle: "from the character card",
     glyph: MapPin,
   },
   ["dialogue_examples"]: {
-    label: "Dialogue examples",
+    label: CHARACTER_PROMPT_SLOT_LABELS.exampleMessages,
     oneLiner: "Example exchanges that teach the character's voice.",
     subtitle: "from the character card",
     glyph: ScrollText,
   },
   ["post_history"]: {
-    label: "Post-history instructions",
+    label: CHARACTER_PROMPT_SLOT_LABELS.postHistoryInstructions,
     oneLiner: "A reminder placed after the conversation. The character's card can replace it in place.",
     subtitle: "reminder after the conversation",
     glyph: Sparkles,

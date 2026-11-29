@@ -59,7 +59,7 @@ export function createSetEnabled(ctx: AdminContext): AdminService["setEnabled"] 
     const updated = await commitAuditedWrite(ctx, {
       write: ctx.db
         .update(users)
-        .set({ enabled, updatedAt: at })
+        .set({ enabled })
         .where(and(eq(users.id, userId), ne(users.role, OWNER_ROLE)))
         .returning(userCols),
       entry: {

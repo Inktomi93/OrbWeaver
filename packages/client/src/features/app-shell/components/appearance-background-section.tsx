@@ -25,8 +25,16 @@ import { ConfigTeachScope, QueryBoundary, SettingRow, SettingRowGroup } from "#c
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
+import { appearanceDependenciesSet } from "#lib";
 import { useUpdateBackground } from "../hooks/use-appearance-mutations.ts";
-import { ADD_BACKGROUND_NAME, BACKGROUND_IMAGE_NAME, OWNED_BACKGROUND_NAME } from "../lib/app-shell-names.ts";
+import {
+  ADD_BACKGROUND_NAME,
+  BACKGROUND_BLUR_LABEL,
+  BACKGROUND_FIT_LABEL,
+  BACKGROUND_IMAGE_NAME,
+  BACKGROUND_UNPICKED_REASON,
+  OWNED_BACKGROUND_NAME,
+} from "../lib/app-shell-names.ts";
 import { APPEARANCE_BACKGROUND_KEYS, APPEARANCE_BACKGROUND_SUBCATEGORY } from "../lib/appearance-background-model.ts";
 import { BACKGROUND_BLUR_MAX, BACKGROUND_BLUR_MIN } from "../lib/appearance-bounds.ts";
 import { BACKGROUND_FIT_ITEMS } from "../lib/appearance-select-items.ts";
@@ -196,22 +204,37 @@ function BackgroundBody({
             </CollapsiblePanel>
           </Collapsible>
 
-          {/* Fit / Blur — correctly primitive'd rows, below the grid, while an image is picked. */}
-          <form.Subscribe selector={(state): string => state.values.backgroundImageKind}>
-            {(kind): ReactElement | null => {
-              if (kind === "none") {
-                return null;
-              }
+          {/* Fit and blur shape a picked image, so each stays on screen but disabled, with its reason, until its manifest
+              dependencies are set. */}
+          <form.Subscribe selector={(state): BackgroundForm => state.values}>
+            {(values): ReactElement => {
+              const fitLive = appearanceDependenciesSet("backgroundFit", values);
+              const blurLive = appearanceDependenciesSet("backgroundBlur", values);
               return (
                 <SettingRowGroup>
                   <SettingRow settingId="background-fit">
                     <form.AppField name="backgroundFit">
-                      {(field): ReactElement => <field.SelectField label="Fit" items={BACKGROUND_FIT_ITEMS} />}
+                      {(field): ReactElement => (
+                        <field.SelectField
+                          label={BACKGROUND_FIT_LABEL}
+                          items={BACKGROUND_FIT_ITEMS}
+                          disabled={!fitLive}
+                          {...(fitLive ? {} : { description: BACKGROUND_UNPICKED_REASON })}
+                        />
+                      )}
                     </form.AppField>
                   </SettingRow>
                   <SettingRow settingId="background-blur">
                     <form.AppField name="backgroundBlur">
-                      {(field): ReactElement => <field.SliderField label="Image blur" min={BACKGROUND_BLUR_MIN} max={BACKGROUND_BLUR_MAX} />}
+                      {(field): ReactElement => (
+                        <field.SliderField
+                          label={BACKGROUND_BLUR_LABEL}
+                          min={BACKGROUND_BLUR_MIN}
+                          max={BACKGROUND_BLUR_MAX}
+                          disabled={!blurLive}
+                          {...(blurLive ? {} : { description: BACKGROUND_UNPICKED_REASON })}
+                        />
+                      )}
                     </form.AppField>
                   </SettingRow>
                 </SettingRowGroup>
