@@ -13,9 +13,11 @@ CREATE TABLE `buddy_branches` (
 	`agent_user_id` text NOT NULL,
 	`name` text NOT NULL,
 	`head_snapshot_id` text NOT NULL,
+	`installed_snapshot_id` text,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	FOREIGN KEY (`head_snapshot_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action
+	FOREIGN KEY (`head_snapshot_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`installed_snapshot_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `buddy_branches_owner_name_unique` ON `buddy_branches` (`owner_user_id`,`name`);--> statement-breakpoint

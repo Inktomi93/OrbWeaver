@@ -267,6 +267,13 @@
       "when": 1795962540757,
       "tag": "0037_buddy-build-kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1795963905648,
+      "tag": "0038_buddy-notification-kinds",
+      "breakpoints": true
     }
   ]
 }

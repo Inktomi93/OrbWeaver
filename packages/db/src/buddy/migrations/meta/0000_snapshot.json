@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5bed586a-846c-447b-83d9-b26b514a052f",
+  "id": "79e2c916-c7d8-4d3a-bd86-17b37f14cd76",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "buddy_blobs": {
@@ -93,6 +93,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "installed_snapshot_id": {
+          "name": "installed_snapshot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -125,6 +132,15 @@
           "columnsFrom": ["head_snapshot_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "buddy_branches_installed_snapshot_id_buddy_snapshots_id_fk": {
+          "name": "buddy_branches_installed_snapshot_id_buddy_snapshots_id_fk",
+          "tableFrom": "buddy_branches",
+          "tableTo": "buddy_snapshots",
+          "columnsFrom": ["installed_snapshot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
