@@ -10,7 +10,8 @@ import type { BatchStmt } from "@orb/db/query";
 import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { BuddySessionFile } from "../contract/pane.ts";
 import type { BuddySession, BuddySessionRoot, BuddySessionStore, BuddySnapshotNode, BuddySnapshotSummary, BuddySnapshotWrite } from "../contract/workspace.ts";
 
 /** The buddy's user and its agent principal: the key every buddy-database row carries. */
@@ -201,6 +202,16 @@ export async function selectSnapshotFiles(db: BuddyDb, ownerUserId: UserId, snap
     .innerJoin(buddyBlobs, and(eq(buddyBlobs.ownerUserId, buddySnapshotFiles.ownerUserId), eq(buddyBlobs.hash, buddySnapshotFiles.blobHash)))
     .where(and(eq(buddySnapshotFiles.snapshotId, snapshotId), eq(buddySnapshotFiles.ownerUserId, ownerUserId)));
   return new Map(rows.map((row) => [row.path, row.bytes]));
+}
+
+/** A snapshot's files by path, each with its size in bytes: the blobs themselves are never read. */
+export async function selectSnapshotFileSizes(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId): Promise<readonly BuddySessionFile[]> {
+  return await db
+    .select({ path: buddySnapshotFiles.path, size: sql<number>`length(${buddyBlobs.bytes})` })
+    .from(buddySnapshotFiles)
+    .innerJoin(buddyBlobs, and(eq(buddyBlobs.ownerUserId, buddySnapshotFiles.ownerUserId), eq(buddyBlobs.hash, buddySnapshotFiles.blobHash)))
+    .where(and(eq(buddySnapshotFiles.snapshotId, snapshotId), eq(buddySnapshotFiles.ownerUserId, ownerUserId)))
+    .orderBy(asc(buddySnapshotFiles.path));
 }
 
 /** Delete a session's branch. Its snapshots stay as history the other sessions may share; the blob sweep is the

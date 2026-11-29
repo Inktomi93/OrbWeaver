@@ -125,6 +125,7 @@ export type {
   ResolvePluginChatAuthority,
 } from "./owner-reads.ts";
 export type {
+  PluginBudgetUse,
   PluginCommandRegistration,
   PluginDisplayTransformRegistration,
   PluginEventSubscription,
@@ -132,7 +133,9 @@ export type {
   PluginInstance,
   PluginInvokeArgs,
   PluginMacroRegistration,
+  PluginOwnerBudgets,
   PluginPubsubSubscription,
+  PluginRunLimits,
   PluginSurfaceRegistration,
   PluginToolRegistration,
   PluginTransformAnswer,

@@ -29,6 +29,7 @@ import type {
   PluginLogLevel,
   PluginLogView,
   PluginMacroRegistration,
+  PluginOwnerBudgets,
   PluginPubsubSubscription,
   PluginSurfaceRegistration,
   PluginToolRegistration,
@@ -76,6 +77,7 @@ import {
   PLUGIN_COMMAND_TIMEOUT_MS,
   PLUGIN_LOG_RING_CHARS,
   PLUGIN_LOG_RING_LINES,
+  PLUGIN_RUN_LIMITS,
   PLUGIN_RUNTIME_REQUEST_QUEUE_MAX,
   PLUGIN_SERVER_LOG_FAULT_LINES,
   PLUGIN_SERVER_LOG_WINDOW_MS,
@@ -1549,7 +1551,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
   const bridgeSettlement: Omit<BackgroundWork, keyof AsyncDisposable> = bridgeResources.use(createBackgroundWork(seams.log, seams.traces));
   let closed = false;
   let closing: Promise<void> | undefined;
-  let pool: Pick<WarmRuntimePool<Binding, UserId>, "acquire" | "discard" | "fail" | "remove">;
+  let pool: Pick<WarmRuntimePool<Binding, UserId>, "acquire" | "discard" | "fail" | "ownerShare" | "remove">;
 
   const runOwned = async <T>(operation: () => Promise<T>): Promise<T> => {
     if (closed) {
@@ -2016,6 +2018,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       writeServerLog(binding, failureLineChars(line), write);
     },
     isInvocationEnded,
+    ownerBudgets: (owner): PluginOwnerBudgets => ({ ...pool.ownerShare(owner), run: PLUGIN_RUN_LIMITS }),
     dispose: (instance): void => {
       const binding = instances.get(instance);
       if (binding === undefined) {
