@@ -29,7 +29,7 @@ The fields query links a hand-off through a generic constraint and a spread into
 - A local type for a value a library reads or the platform hands in, where no assertion of the platform's global or of an outside caller's `this` names it, and no type predicate narrows a value read off a library's declaration to it. Its members report never-read or unreferenced.
 - A key written through a computed name, such as `[key]: value`, or an output schema's `z.literal` key. An input schema's is read where its parse compares it (tooling/src/unwired/graph/build.ts `#literalInputKeys`).
 
-The scan links declarations by type, not by value, so one form goes unreported: a member credited by a read of another value of a linked type. An extended or intersected member, a type predicate's type, a generic's constraint and a port's frame each take a read of any value of the type they link to. A dead member whose linked type is read elsewhere reports no row.
+The scan links declarations by type, not by value, so one form goes unreported: a member credited by a read of another value of a linked type. An extended or intersected member, a type predicate's or a narrowing assertion's type, a generic's constraint and a port's frame each take a read of any value of the type they link to. A dead member whose linked type is read elsewhere reports no row.
 
 A key an `.extend({ key })` call re-declares is the base schema's key, so its reads and writes count for the base. A schema checked against a mapped re-keying, `{ [K in keyof T]?: T[K] }`, mirrors `T`.
 

@@ -393,6 +393,7 @@ class Builder {
     this.#names(sites);
     this.#stores(sites);
     fileSlotWrites(state, this.#variants, sites);
+    this.#narrowingAssertions(sites);
     this.#flows.file(sites, this.#doors.held(sites.file));
     this.#variants.readTables(state, sites.tvCalls, sites.file);
     this.#keys.file(sites, this.#flows);
@@ -955,6 +956,55 @@ class Builder {
       const input = validated[y];
       const literals = input === undefined ? [] : this.#flows.deepMembers(input, false).filter((key) => this.#literalKey(key, names));
       state.roleAll(literals, "read", sites.file, at);
+    }
+  }
+
+  // An assertion that narrows a value of ours, `node as { items?: Schema }`, holds the operand as the asserted type, as a
+  // type predicate does: a read of the asserted type's member reads the operand's member of the same name, at each
+  // depth of members the tree declares. Only a narrowing pairs: the asserted type must be assignable to the operand's,
+  // so a widening or sideways cast pairs nothing. The operand is the assertion's own, so `x as unknown as T` pairs `T`
+  // with `unknown`, which has no members. A `satisfies` checks a value and pairs through `#checkedPairs` instead.
+  #narrowingAssertions(sites: FileSites): void {
+    const state = this.#state;
+    const { checker } = state.world;
+    const { assertions } = sites;
+    if (assertions.length === 0) {
+      return;
+    }
+    const asserted = state.world.typesAt(assertions);
+    const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
+    const candidates = assertions.flatMap((_, at) => {
+      const target = asserted[at];
+      const operand = operands[at];
+      return target === undefined || operand === undefined ? [] : [{ target, operand }];
+    });
+    const narrowing = state.batch(candidates.map(({ target, operand }) => checker.isTypeAssignableTo.gen(target, operand)));
+    const seen = new Set<string>();
+    for (let level = candidates.filter((_, at) => narrowing[at] === true); level.length > 0; ) {
+      const fresh = level.filter(({ target, operand }) => target.id !== operand.id && !seen.has(`${String(target.id)}>${String(operand.id)}`));
+      for (const { target, operand } of fresh) {
+        seen.add(`${String(target.id)}>${String(operand.id)}`);
+      }
+      const targetMembers = state.batch(fresh.map(({ target }) => state.membersOf(target)));
+      const operandMembers = state.batch(fresh.map(({ operand }) => state.membersOf(operand)));
+      const pairs = fresh.flatMap((_, at) =>
+        (targetMembers[at] ?? []).flatMap((member) => (operandMembers[at] ?? []).filter(({ name }) => name === member.name).map((held) => ({ member, held }))),
+      );
+      const memberKeys = state.declarations(pairs.map(({ member }) => member));
+      const heldKeys = state.declarations(pairs.map(({ held }) => held));
+      const deeper = pairs.filter((_, at) => (memberKeys[at]?.length ?? 0) > 0 && (heldKeys[at]?.length ?? 0) > 0);
+      for (const at of pairs.keys()) {
+        for (const member of memberKeys[at] ?? []) {
+          state.checks.push(...(heldKeys[at] ?? []).filter((held) => held !== member).map((held) => [member, held] as const));
+        }
+      }
+      const targetTypes = state.batch(deeper.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
+      const operandTypes = state.batch(deeper.map(({ held }) => checker.getTypeOfSymbol.gen(held)));
+      level = deeper.flatMap((_, at) => {
+        const target = targetTypes[at];
+        const operand = operandTypes[at];
+        return target === undefined || operand === undefined ? [] : [{ target, operand }];
+      });
     }
   }
 
