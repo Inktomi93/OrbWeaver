@@ -34,7 +34,7 @@ import { DISTINCT_LOOKALIKES, isDistinctPair } from "../distinct-lookalikes.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import { sortJudged } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
+import { aliasTarget, declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
 
@@ -340,8 +340,8 @@ function* exportedByModule(world: NativeWorld, node: Named): APIRequestGenerator
   }
   const key = declarationKeys(own).join(",");
   for (const symbol of yield* checker.getExportsOfModule.gen(module)) {
-    const target = hasFlag(symbol.flags, SymbolFlags.Alias) ? yield* checker.getAliasedSymbol.gen(symbol) : symbol;
-    if (declarationKeys(target).join(",") === key) {
+    const target = yield* aliasTarget(checker, symbol);
+    if (target !== undefined && declarationKeys(target).join(",") === key) {
       return true;
     }
   }
@@ -386,7 +386,8 @@ interface Hop {
   readonly reexport: boolean;
 }
 
-// The alias hops from an export specifier to the symbol it finally names; a symbol seen before ends a cycle.
+// The alias hops from an export specifier to the symbol it finally names; a symbol seen before ends a cycle. The scan
+// judges each hop, so it steps one at a time instead of through aliasTarget (tooling/src/unwired/native.ts).
 function* hopsOf(world: NativeWorld, specifier: ExportSpecifier): APIRequestGenerator<{ readonly hops: readonly Hop[]; readonly target: string }> {
   const hops: Hop[] = [];
   const seen = new Set<number>();

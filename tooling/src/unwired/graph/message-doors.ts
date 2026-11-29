@@ -42,9 +42,8 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
-import { SymbolFlags } from "@typescript/native/sync";
 import type { FunctionLike } from "../native.ts";
-import { declarationHome, hasFlag, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf } from "../native.ts";
+import { declarationHome, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, Listener } from "../open-sends.ts";
 import { joinChases, pathText, receivedChase, sentChase } from "../open-sends.ts";
 import type { DeclKey } from "./decl-key.ts";
@@ -457,6 +456,7 @@ export class MessageDoors implements DoorCrossings {
     const { checker } = this.#state.world;
     const { name } = parameter;
     const declared = yield* checker.getTypeAtLocation.gen(name);
+    // the platform's message event declares `data`: a library member, so no resolver lookup
     const data = event ? yield* checker.getPropertyOfType.gen(declared, EVENT_DATA) : undefined;
     const typed = data === undefined ? declared : yield* checker.getTypeOfSymbol.gen(data);
     if (!(yield* opaqueSlot(this.#state, typed))) {
@@ -569,9 +569,7 @@ export class MessageDoors implements DoorCrossings {
     if (!(isNewExpression(node) || isCallExpression(node))) {
       return undefined;
     }
-    const { checker } = this.#state.world;
-    const named = yield* checker.getSymbolAtLocation.gen(namePart(node.expression));
-    const symbol = named !== undefined && hasFlag(named.flags, SymbolFlags.Alias) ? yield* checker.getAliasedSymbol.gen(named) : named;
+    const symbol = yield* resolvedSymbol(this.#state.world, namePart(node.expression));
     const member = symbol === undefined || !DOOR_NAMES.has(symbol.name) ? null : yield* this.#memberOf(symbol);
     return member?.act === "open" && member.door === door ? node.arguments?.[0] : undefined;
   }

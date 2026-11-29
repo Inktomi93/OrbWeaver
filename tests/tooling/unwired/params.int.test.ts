@@ -464,3 +464,29 @@ test("a constant options object a sibling callee takes by name supplies the prop
     "useSearch(options.limit) unsupplied-prop",
   ]);
 });
+
+// A constant's value relays its prop only when it reads that same member: `fuzz: theme.fuzz` reads another type's
+// `fuzz` and supplies the prop, while `limit: base.limit` reads the options' own `limit` and supplies nothing.
+test("a constant's prop that reads a same-named member of another type supplies the prop", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await scanParams(
+    await plantedTree(
+      graphTree({
+        "packages/a/src/search.ts": CONSTANT_OPTIONS_TREE["packages/a/src/search.ts"],
+        "packages/a/src/panel.ts": [
+          'import type { SearchOptions } from "./search.ts";',
+          'import { search, useSearch } from "./search.ts";',
+          "export interface Theme { readonly fuzz: number }",
+          "declare const theme: Theme;",
+          "declare const base: SearchOptions;",
+          'const FUZZY_OPTIONS = { fields: ["label"], fuzz: theme.fuzz, limit: base.limit } as const;',
+          "export const ranked = search([], FUZZY_OPTIONS);",
+          'export const picked = [useSearch([], { fields: ["name"] }), useSearch([], { fields: ["id"] })];',
+        ].join("\n"),
+      }),
+    ),
+  );
+  expect(report.unwired.map(({ home, member, kind }) => `${home}(${member}) ${kind}`).toSorted()).toEqual([
+    "useSearch(options.boost) unsupplied-prop",
+    "useSearch(options.limit) unsupplied-prop",
+  ]);
+});

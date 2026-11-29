@@ -9,10 +9,6 @@ import type { Env } from "#foundation/env/record";
 import type { AuditWiring } from "./audit-wiring.ts";
 import type { Logger, ObservabilityRings } from "./logging.ts";
 
-export interface AssetInspector {
-  fsck: (options: { readonly signal: AbortSignal }) => Promise<object>;
-}
-
 /**
  * True means a presented credential belongs to the box owner (D17), never a delegated administrator
  * or an inferred principal. This verdict short-circuits both token verification and the disabled-token
@@ -59,7 +55,6 @@ export interface DebugRoutesOptions {
   /** Required selection prevents a configured app from silently omitting its stored settings view. */
   readonly appSettingRows: (() => Promise<readonly GlobalSettingView[]>) | null;
   db?: DatabaseHandle;
-  assets?: AssetInspector;
   rpgTrace?: RpgTraceInspector;
   memoryRecall?: MemoryRecallInspector;
   sockets?: SocketInspector;

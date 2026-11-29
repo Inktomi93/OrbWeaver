@@ -47,7 +47,7 @@ import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { IndexKind } from "@typescript/native/sync";
 import type { ListResult } from "../list-methods.ts";
 import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "../list-methods.ts";
-import { declarationKeys, hasFlag, isFunctionLike, nodeKey, returnsOf } from "../native.ts";
+import { declarationKeys, hasFlag, isFunctionLike, nodeKey, propertyNamed, returnsOf } from "../native.ts";
 import { answer, keyText, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
@@ -239,7 +239,8 @@ export class ValueTracer {
     }
     const bare: Type = yield* checker.getNonNullableType.gen(at);
     for (const name of run.request.missing) {
-      const member = yield* checker.getPropertyOfType.gen(bare, name);
+      // the whole value type must carry the member: a union arm's member is not a value every arm holds
+      const member = yield* propertyNamed(checker, bare, name);
       if (member?.declarations.some((handle) => this.#state.resolver.ours(handle)) === true) {
         return at;
       }

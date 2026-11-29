@@ -39,6 +39,7 @@ function* parsedTypes(world: NativeWorld, call: CallExpression, safe: boolean): 
   if (!safe) {
     return [settled];
   }
+  // zod's safe-parse result declares `data`: a library member, so no resolver lookup
   const data = (yield* all(...(yield* constituents(settled)).map((member) => checker.getPropertyOfType.gen(member, SAFE_PARSE_DATA)))).filter(
     (symbol) => symbol !== undefined,
   );

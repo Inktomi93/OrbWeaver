@@ -505,16 +505,7 @@ export class NativeWorld implements Disposable {
   }
 
   #unalias(found: readonly (NativeSymbol | undefined)[]): (NativeSymbol | undefined)[] {
-    const { checker } = this;
-    return this.batch(
-      found.map(function* (symbol) {
-        if (symbol === undefined || !hasFlag(symbol.flags, SymbolFlags.Alias)) {
-          return symbol;
-        }
-        const target = yield* checker.getAliasedSymbol.gen(symbol);
-        return (yield* checker.isUnknownSymbol.gen(target)) ? undefined : target;
-      }),
-    );
+    return this.batch(found.map((symbol) => aliasTarget(this.checker, symbol)));
   }
 
   /** The contextual type of each expression. */
@@ -874,14 +865,20 @@ export function* platformMember(world: NativeWorld, symbol: NativeSymbol | undef
   return null;
 }
 
-/** The symbol a name resolves to, through an import alias to what it imports. */
-export function* resolvedSymbol(world: NativeWorld, node: Node): APIRequestGenerator<NativeSymbol | undefined> {
-  const symbol = yield* world.checker.getSymbolAtLocation.gen(node);
+/** The one alias follow of the unwired scans: an alias's whole chain to the symbol it finally names (getAliasedSymbol
+ *  follows every hop), any other symbol itself. An import nothing resolves names no symbol, never the checker's
+ *  `unknown` placeholder. */
+export function* aliasTarget(checker: Checker, symbol: NativeSymbol | undefined): APIRequestGenerator<NativeSymbol | undefined> {
   if (symbol === undefined || !hasFlag(symbol.flags, SymbolFlags.Alias)) {
     return symbol;
   }
-  const target = yield* world.checker.getAliasedSymbol.gen(symbol);
-  return (yield* world.checker.isUnknownSymbol.gen(target)) ? undefined : target;
+  const target = yield* checker.getAliasedSymbol.gen(symbol);
+  return (yield* checker.isUnknownSymbol.gen(target)) ? undefined : target;
+}
+
+/** The symbol a name resolves to, through an import alias to what it imports. */
+export function* resolvedSymbol(world: NativeWorld, node: Node): APIRequestGenerator<NativeSymbol | undefined> {
+  return yield* aliasTarget(world.checker, yield* world.checker.getSymbolAtLocation.gen(node));
 }
 
 /** Whether a call's callee is the platform member `container.name` (a global function when `container` is null). */

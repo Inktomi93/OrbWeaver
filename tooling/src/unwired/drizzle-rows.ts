@@ -124,6 +124,7 @@ function candidateCalls(world: NativeWorld): readonly CallExpression[] {
 // whose `$inferSelect` drizzle-orm does not declare.
 function* tableMemberNames(world: NativeWorld, type: Type): APIRequestGenerator<ReadonlySet<string> | null> {
   const { checker } = world;
+  // drizzle-orm declares `$inferSelect`: a library member, so no resolver lookup
   const select = yield* checker.getPropertyOfType.gen(type, SELECT_ROW);
   const [declaration] = select?.declarations ?? [];
   if (declaration === undefined || (yield* world.packageOf(declaration)) !== DRIZZLE_PACKAGE) {

@@ -153,7 +153,7 @@ import { all, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag, nodeKey, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
-import { unparenType, unwrapExpression } from "./resolve.ts";
+import { meaningOf, unparenType, unwrapExpression } from "./resolve.ts";
 import type { LiteralRole } from "./roles.ts";
 import { productReader } from "./state.ts";
 
@@ -260,24 +260,18 @@ const isSigned = (node: Node): node is Signed =>
   isConstructorDeclaration(node) ||
   isFunctionTypeNode(node);
 
-function* targetOf(checker: Checker, symbol: NativeSymbol | undefined): APIRequestGenerator<NativeSymbol | undefined> {
-  if (symbol === undefined || !hasFlag(symbol.flags, SymbolFlags.Alias)) {
-    return symbol;
-  }
-  const target = yield* checker.getAliasedSymbol.gen(symbol);
-  return (yield* checker.isUnknownSymbol.gen(target)) ? undefined : target;
-}
-
-// The sites of a symbol's declaration names.
+// The sites of the declaration names of what a symbol means, as the resolver follows it (meaningOf): a library's
+// declarations included, which the lib checks read.
 function* symbolSites(world: NativeWorld, symbol: NativeSymbol | undefined): APIRequestGenerator<readonly Site[]> {
-  const nodes = symbol === undefined ? [] : yield* all(...symbol.declarations.map((handle) => handle.resolve.gen()));
+  const meant = yield* meaningOf(world.checker, symbol);
+  const nodes = meant === undefined ? [] : yield* all(...meant.declarations.map((handle) => handle.resolve.gen()));
   return nodes.flatMap((node) => (node === undefined ? [] : [world.siteOf(getNameOfDeclaration(node) ?? node)]));
 }
 
 /** Where the symbol a name resolves to is declared, by each declaration's name site, import aliases followed. */
 export function* declaredSites(world: NativeWorld, name: Node): APIRequestGenerator<readonly Site[]> {
   const symbol = yield* world.checker.getSymbolAtLocation.gen(name);
-  return yield* symbolSites(world, yield* targetOf(world.checker, symbol));
+  return yield* symbolSites(world, symbol);
 }
 
 // The call a node is an argument of, and its index.
@@ -1358,7 +1352,7 @@ function* referredSites(world: NativeWorld, use: Identifier): APIRequestGenerato
   if (!(isShorthandPropertyAssignment(parent) && sameNode(parent.name, use))) {
     return yield* declaredSites(world, use);
   }
-  return yield* symbolSites(world, yield* targetOf(world.checker, yield* world.checker.getShorthandAssignmentValueSymbol.gen(parent)));
+  return yield* symbolSites(world, yield* world.checker.getShorthandAssignmentValueSymbol.gen(parent));
 }
 
 // Where a climb toward a slot stands: the property path from the node down to the value asked about, and whether the
@@ -1883,7 +1877,7 @@ function* containerArguments(world: NativeWorld, root: Node): APIRequestGenerato
   visit(root);
   const skipped = new Set<string>();
   for (const reference of references) {
-    const symbol = yield* targetOf(world.checker, yield* world.checker.getSymbolAtLocation.gen(reference.typeName));
+    const symbol = yield* meaningOf(world.checker, yield* world.checker.getSymbolAtLocation.gen(reference.typeName));
     const shaped = symbol !== undefined && (hasFlag(symbol.flags, SymbolFlags.Interface) || hasFlag(symbol.flags, SymbolFlags.Class));
     const library = shaped && (yield* symbolSites(world, symbol)).every((site) => !productReader(site.file));
     for (const argument of library ? (reference.typeArguments ?? []) : []) {
@@ -2137,8 +2131,7 @@ function* namedSites(world: NativeWorld, names: readonly (Identifier | null)[]):
     return names.map(() => []);
   }
   const symbols = yield* world.checker.getSymbolAtLocation.gen(asked);
-  const targets = yield* all(...symbols.map((symbol) => targetOf(world.checker, symbol)));
-  const found = yield* all(...targets.map((target) => symbolSites(world, target)));
+  const found = yield* all(...symbols.map((symbol) => symbolSites(world, symbol)));
   let next = 0;
   return names.map((name) => (name === null ? [] : (found[next++] ?? [])));
 }

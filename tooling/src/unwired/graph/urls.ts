@@ -74,6 +74,8 @@ import {
   nodeKey,
   platformMember,
   propertiesNamed,
+  propertyNamed,
+  resolvedSymbol,
   returnsOf,
   sameNode,
 } from "../native.ts";
@@ -165,10 +167,6 @@ export function* literalsOf(type: Type): APIRequestGenerator<readonly Pattern[] 
   return parts.every((part) => part.isStringLiteralType()) ? parts.map((part) => [part.value]) : null;
 }
 
-function* unaliased(world: NativeWorld, symbol: NativeSymbol | undefined): APIRequestGenerator<NativeSymbol | undefined> {
-  return symbol !== undefined && hasFlag(symbol.flags, SymbolFlags.Alias) ? yield* world.checker.getAliasedSymbol.gen(symbol) : symbol;
-}
-
 const outsideTree = (world: NativeWorld, symbol: NativeSymbol | undefined): boolean =>
   symbol !== undefined && symbol.declarations.length > 0 && symbol.declarations.every((handle) => world.fileOf(handle) === null);
 
@@ -238,7 +236,7 @@ function* foldValue(world: NativeWorld, expression: Expression, path: FoldPath):
   if (named === null) {
     return UNKNOWN;
   }
-  const declaration = yield* declarationOf(world, yield* unaliased(world, yield* checker.getSymbolAtLocation.gen(named)));
+  const declaration = yield* declarationOf(world, yield* resolvedSymbol(world, named));
   // a parameter folds to its default, the value a call that omits it passes
   const initializer =
     declaration !== undefined && (isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isParameterDeclaration(declaration))
@@ -266,7 +264,7 @@ function* foldTemplate(world: NativeWorld, template: TemplateExpression, path: F
         const value = unwrap(span.expression);
         const own =
           member !== undefined && isPropertyAccessExpression(value) && isIdentifier(value.expression) && value.expression.text === shared?.text
-            ? yield* checker.getPropertyOfType.gen(member, value.name.text)
+            ? yield* propertyNamed(checker, member, value.name.text)
             : undefined;
         const head = own === undefined ? yield* fold(world, span.expression, path) : ((yield* literalsOf(yield* checker.getTypeOfSymbol.gen(own))) ?? UNKNOWN);
         return cross([head, [[span.literal.text]]]);
@@ -280,13 +278,12 @@ function* foldTemplate(world: NativeWorld, template: TemplateExpression, path: F
 // `text.replace(":id", id)` keeps the text with the replaced part as a wildcard; an in-tree function folds to what it
 // returns. Null for any other call, whose type is read instead.
 function* foldCall(world: NativeWorld, call: CallExpression, path: FoldPath): APIRequestGenerator<readonly Pattern[] | null> {
-  const { checker } = world;
   const callee = unwrap(call.expression);
   const name = nameOf(callee);
   if (name === null) {
     return null;
   }
-  const symbol = yield* unaliased(world, yield* checker.getSymbolAtLocation.gen(name));
+  const symbol = yield* resolvedSymbol(world, name);
   const platform = isPropertyAccessExpression(callee) ? yield* platformMember(world, symbol) : null;
   if (isPropertyAccessExpression(callee) && platform?.container === STRING_INTERFACE && STRING_REPLACERS.has(platform.name)) {
     const [target] = call.arguments;
@@ -459,6 +456,7 @@ function* initMethod(world: NativeWorld, init: Expression | undefined): APIReque
     return DEFAULT_METHOD;
   }
   const { checker } = world;
+  // the platform's `RequestInit` declares `method`: a library member, so no resolver lookup
   const member = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(init), INIT_METHOD);
   if (member === undefined) {
     return DEFAULT_METHOD;
@@ -481,7 +479,7 @@ export function* platformCall(world: NativeWorld, call: CallExpression | NewExpr
   if (name === null) {
     return null;
   }
-  const key = yield* requestKey(world, yield* unaliased(world, yield* world.checker.getSymbolAtLocation.gen(name)));
+  const key = yield* requestKey(world, yield* resolvedSymbol(world, name));
   const shape = key === null ? undefined : REQUEST_CALLS[key];
   const args = call.arguments ?? [];
   const url = shape === undefined ? undefined : args[shape.url];
@@ -705,7 +703,7 @@ function* argumentReaches(flow: Flow, call: CallExpression | NewExpression, at: 
   if (index < 0 || callee === null) {
     return false;
   }
-  const symbol = yield* unaliased(world, yield* world.checker.getSymbolAtLocation.gen(callee));
+  const symbol = yield* resolvedSymbol(world, callee);
   const key = yield* requestKey(world, symbol);
   const shape = key === null ? undefined : REQUEST_CALLS[key];
   if (key === URL_CONSTRUCTOR || shape !== undefined) {
@@ -866,7 +864,7 @@ export function* honoMember(
   if (!(isPropertyAccessExpression(callee) && isIdentifier(callee.name))) {
     return null;
   }
-  const symbol = yield* unaliased(world, yield* world.checker.getSymbolAtLocation.gen(callee.name));
+  const symbol = yield* resolvedSymbol(world, callee.name);
   const declarations = symbol?.declarations ?? [];
   const packages = yield* all(...declarations.map((handle) => world.packageOf(handle)));
   if (symbol === undefined || packages.length === 0 || !packages.every((pkg) => pkg === HONO_PACKAGE)) {
@@ -885,7 +883,7 @@ const RESPONSE = "Response";
  *  Response, as the context's `set` or `get`, is the framework's own. */
 export function* honoResponse(world: NativeWorld, call: CallExpression | NewExpression): APIRequestGenerator<boolean> {
   const callee = nameOf(unwrap(call.expression));
-  const declarations = (callee === null ? undefined : yield* unaliased(world, yield* world.checker.getSymbolAtLocation.gen(callee)))?.declarations ?? [];
+  const declarations = (callee === null ? undefined : yield* resolvedSymbol(world, callee))?.declarations ?? [];
   const packages = yield* all(...declarations.map((handle) => world.packageOf(handle)));
   if (packages.length === 0 || !packages.every((pkg) => pkg === HONO_PACKAGE)) {
     return false;

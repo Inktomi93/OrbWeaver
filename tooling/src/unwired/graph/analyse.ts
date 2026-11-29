@@ -46,7 +46,7 @@ import type { DeclInfo, GraphKey } from "./sites.ts";
 import { isDeclKey, MEMBER_KINDS, moduleFile, moduleKey, UNNAMED } from "./sites.ts";
 import { SERVER_SOURCE } from "./spellings.ts";
 import type { GraphFacts, MemberRoles, ReadonlyEdges, RegistrySite } from "./state.ts";
-import { productReader, testSource } from "./state.ts";
+import { inProduct, productReader, testSource } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
 
 /** The buckets an analysis reports, in report order. */
@@ -551,7 +551,7 @@ class Analyser {
   // or a read reaches a method.
   #judgedMember(key: DeclKey, info: DeclInfo, liveTyped: ReadonlySet<GraphKey>): boolean {
     const live = liveTyped.has(key) || (isClassMember(info, this.#state.decls) && liveTyped.has(info.holder));
-    return isMember(info) && isProduction(info.file) && live && info.shapeOnly === null;
+    return isMember(info) && inProduct(this.#state, info.file) && live && info.shapeOnly === null;
   }
 
   // Where the SDK publishes a plugin contract member, which plugin authors read outside the tree; null for any other.

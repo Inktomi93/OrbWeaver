@@ -17,6 +17,7 @@ import { all } from "@typescript/native/sync";
 import { insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { schemaTables } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
+import { propertyNamed } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { libraryNames } from "./library-names.ts";
@@ -39,6 +40,7 @@ interface JsonColumn {
 // A column's declared data type when drizzle's type says it is stored as JSON, else undefined.
 function* jsonData(world: NativeWorld, column: NativeSymbol): APIRequestGenerator<Type | undefined> {
   const { checker } = world;
+  // drizzle declares `_`, `dataType` and `data`: library members, so no resolver lookup
   const meta = yield* checker.getPropertyOfType.gen(yield* checker.getTypeOfSymbol.gen(column), COLUMN_META);
   if (meta === undefined) {
     return undefined;
@@ -55,7 +57,7 @@ function jsonColumns(world: NativeWorld): readonly JsonColumn[] {
   const found = world.batch(
     schemaTables(world).map(function* ({ binding, definition, columns }): APIRequestGenerator<readonly JsonColumn[]> {
       const table = yield* checker.getTypeAtLocation.gen(definition);
-      const symbols = yield* all(...columns.map((name) => checker.getPropertyOfType.gen(table, name.text)));
+      const symbols = yield* all(...columns.map((name) => propertyNamed(checker, table, name.text)));
       const held = columns.flatMap((name, at) => {
         const symbol = symbols[at];
         return symbol === undefined ? [] : [{ label: `${binding}.${name.text}`, name: name.text, table: table.id, symbol }];
@@ -100,7 +102,7 @@ function storedValues(world: NativeWorld, columns: readonly JsonColumn[]): reado
         return [];
       }
       const rows = yield* storedRows(world, yield* checker.getTypeAtLocation.gen(value));
-      const members = yield* all(...rows.flatMap((row) => json.map(({ name }) => checker.getPropertyOfType.gen(row, name))));
+      const members = yield* all(...rows.flatMap((row) => json.map(({ name }) => propertyNamed(checker, row, name))));
       const labels = rows.flatMap(() => json.map(({ label }) => label));
       const held = members.flatMap((member, at) => (member === undefined ? [] : [{ label: labels[at] ?? "", member }]));
       const types = yield* all(...held.map(({ member }) => checker.getTypeOfSymbol.gen(member)));

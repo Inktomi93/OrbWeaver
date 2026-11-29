@@ -21,7 +21,6 @@
 import type {
   Expression,
   Identifier,
-  JsxAttributeLike,
   MethodSignatureDeclaration,
   Node,
   ObjectLiteralElementLike,
@@ -613,28 +612,31 @@ function referencesOf(world: NativeWorld, props: readonly Prop[]): readonly (rea
   });
 }
 
-// The key a slot write names. The graph records an object literal key's write at the full start of the key itself, and
-// a JSX attribute's at the full start of the attribute list that holds it (./slots.ts), so the key is the property of
-// the prop's name that starts there, or that list's attribute of the prop's name.
-function writtenKey(world: NativeWorld, { file, at }: RoleSite, name: string): Reference | null {
-  let found: Node | undefined;
-  const keyNamed = (property: ObjectLiteralElementLike | JsxAttributeLike): Node | undefined =>
-    isSpreadAssignment(property) || isJsxSpreadAttribute(property) || keyText(property.name) !== name ? undefined : property.name;
+// The key a slot write names. The graph records an object literal key's write at the full start of the key itself, so
+// the property whose key starts there is the write. It records a JSX attribute's write at the full start of the
+// attribute list that holds it (./slots.ts), so every attribute of that list is a candidate, and the one the resolver
+// places on the prop is the write.
+function writtenKeys(world: NativeWorld, { file, at }: RoleSite): { readonly key: Reference | null; readonly attributes: readonly Reference[] } {
+  let key: Node | undefined;
+  let attributes: readonly Node[] | undefined;
   const visit = (node: Node): void => {
-    if (found !== undefined || node.pos > at || node.end <= at) {
+    if (key !== undefined || attributes !== undefined || node.pos > at || node.end <= at) {
       return;
     }
     if (isObjectLiteralExpression(node)) {
-      found = node.properties.map(keyNamed).find((key) => key?.pos === at);
+      key = node.properties.flatMap((property) => (isSpreadAssignment(property) ? [] : [property.name])).find((name) => name.pos === at);
     } else if (isJsxAttributes(node) && node.pos === at) {
-      found = node.properties.map(keyNamed).find((key) => key !== undefined);
+      attributes = node.properties.flatMap((property) => (isJsxSpreadAttribute(property) ? [] : [property.name]));
     }
-    if (found === undefined) {
-      node.forEachChild(visit);
-    }
+    node.forEachChild(visit);
   };
   world.source(file)?.forEachChild(visit);
-  return found === undefined ? null : { node: found, file };
+  return { key: key === undefined ? null : { node: key, file }, attributes: (attributes ?? []).map((node) => ({ node, file })) };
+}
+
+// The members the resolver places each node on, by position; a node it places on no member gets none.
+function placedDecls(resolver: Resolver, nodes: readonly Node[]): readonly (readonly DeclKey[])[] {
+  return resolver.keys(nodes.map((node) => ({ node }))).map((resolution) => (resolution?.outcome === "members" ? resolution.decls : []));
 }
 
 // Whether a product construction supplies each prop: an occurrence in its find-references group, or any product write
@@ -645,6 +647,24 @@ function writtenKey(world: NativeWorld, { file, at }: RoleSite, name: string): R
 function constructed(world: NativeWorld, graph: Graph, resolver: Resolver, props: readonly Prop[]): ReadonlySet<string> {
   const unique = [...new Map(props.map((prop) => [prop.keys.join(","), prop])).values()];
   const references = referencesOf(world, unique);
+  // a write site names its key by where the graph recorded it, and a JSX attribute by the resolver, never by name text
+  const sites = unique.map((prop) =>
+    resolver
+      .handleKeys(prop.declarations)
+      .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
+      .filter((site) => site.role === "write" && isProduction(site.file))
+      .map((site) => writtenKeys(world, site)),
+  );
+  const attributes = sites.map((list) => list.flatMap(({ attributes: found }) => found));
+  const placed = placedDecls(
+    resolver,
+    attributes.flat().map(({ node }) => node),
+  );
+  let next = 0;
+  const writtenOf = unique.map((prop, x) => [
+    ...(sites[x] ?? []).flatMap(({ key }) => key ?? []),
+    ...(attributes[x] ?? []).filter(() => (placed[next++] ?? []).some((decl) => prop.decls.includes(decl))),
+  ]);
   const supplied = new Set<string>();
   for (const [x, prop] of unique.entries()) {
     const own = references[x] ?? [];
@@ -658,12 +678,7 @@ function constructed(world: NativeWorld, graph: Graph, resolver: Resolver, props
       const made = isProduction(file) ? constructionAt(node, file) : null;
       return made !== null && !relays(made, node);
     };
-    const writes = resolver
-      .handleKeys(prop.declarations)
-      .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
-      .filter((site) => site.role === "write" && isProduction(site.file));
-    const written = writes.flatMap((site) => writtenKey(world, site, prop.name) ?? []);
-    if (own.some(supplies) || written.some(supplies)) {
+    if (own.some(supplies) || (writtenOf[x] ?? []).some(supplies)) {
       supplied.add(prop.keys.join(","));
     }
   }
@@ -697,18 +712,20 @@ function constantLiteral(declaration: Node | undefined): ObjectLiteralExpression
   return isObjectLiteralExpression(value) ? value : null;
 }
 
-// A property whose value reads a property of its own name relays what it was given (`{ ...o, tone: o.tone ?? "flat" }`).
-function relaysOwnName(property: ObjectLiteralElementLike, name: string): boolean {
+// The member names a property's value reads through a property access (`o.tone` in `tone: o.tone ?? "flat"`).
+function readNames(property: ObjectLiteralElementLike): readonly Node[] {
   if (!isPropertyAssignment(property)) {
-    return false;
+    return [];
   }
-  let reads = false;
+  const names: Node[] = [];
   const visit = (node: Node): void => {
-    reads ||= isPropertyAccessExpression(node) && node.name.text === name;
+    if (isPropertyAccessExpression(node)) {
+      names.push(node.name);
+    }
     node.forEachChild(visit);
   };
   visit(property.initializer);
-  return reads;
+  return names;
 }
 
 // The props a `const` object literal sets where a product call hands the constant by name to a callable, for every
@@ -728,20 +745,27 @@ function handedConstants(world: NativeWorld, resolver: Resolver, found: readonly
   const declarations = world.batch(symbols.map((symbol) => (symbol?.declarations[0] === undefined ? noNode() : symbol.declarations[0].resolve.gen())));
   const sets = handed.map((_, at) =>
     (constantLiteral(declarations[at])?.properties ?? []).flatMap((property) => {
-      const name = isSpreadAssignment(property) ? undefined : keyText(property.name);
       const key = isSpreadAssignment(property) ? undefined : keyNode(property.name);
-      return name === undefined || key === undefined || relaysOwnName(property, name) ? [] : [key];
+      return key === undefined ? [] : [{ key, reads: readNames(property) }];
     }),
   );
-  const resolved = resolver.keys(sets.flat().map((node) => ({ node })));
+  const placed = placedDecls(
+    resolver,
+    sets.flat().flatMap(({ key, reads }) => [key, ...reads]),
+  );
   const supplied = new Set<string>();
   let next = 0;
   for (const [at, { props }] of handed.entries()) {
     const set = new Set<DeclKey>();
-    for (const _ of sets[at] ?? []) {
-      const resolution = resolved[next++];
-      for (const key of resolution?.outcome === "members" ? resolution.decls : []) {
-        set.add(key);
+    for (const { reads } of sets[at] ?? []) {
+      const keyed = placed[next] ?? [];
+      const read = placed.slice(next + 1, next + 1 + reads.length).flat();
+      next += 1 + reads.length;
+      // a value that reads the member its own key sets relays what it was given (`{ ...o, tone: o.tone ?? "flat" }`)
+      if (!keyed.some((decl) => read.includes(decl))) {
+        for (const key of keyed) {
+          set.add(key);
+        }
       }
     }
     for (const prop of props.filter(({ decls }) => decls.some((key) => set.has(key)))) {

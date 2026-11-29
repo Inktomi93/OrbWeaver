@@ -53,8 +53,7 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
-import { SymbolFlags } from "@typescript/native/sync";
-import { declarationKeys, hasFlag } from "../native.ts";
+import { declarationKeys, resolvedSymbol } from "../native.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames, PLATFORM, STORING_METHODS } from "./library-names.ts";
 import type { GraphState } from "./state.ts";
@@ -306,10 +305,8 @@ export class Variances {
     if (typeArguments.length === 0) {
       return;
     }
-    const { checker } = this.#state.world;
     const name = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
-    const found = yield* checker.getSymbolAtLocation.gen(name);
-    const symbol = found !== undefined && hasFlag(found.flags, SymbolFlags.Alias) ? yield* checker.getAliasedSymbol.gen(found) : found;
+    const symbol = yield* resolvedSymbol(this.#state.world, name);
     const variances = symbol === undefined ? [] : yield* this.#of(symbol, walk.stack, false, walk.partials);
     for (const [at, argument] of typeArguments.entries()) {
       // a position the referenced generic does not use, or one it is still walking, moves forward

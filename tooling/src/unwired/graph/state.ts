@@ -7,10 +7,12 @@
 //   read, as a dev-bridge read is (analyse.ts); its other roles, and every other tool's, only annotate. The floor
 //   instruments (tooling/src/floor/instrument/) are the probe code snap drives, so their reads count the same way.
 
+import { relative } from "node:path";
 import type { Expression } from "@typescript/native/ast";
 import { SyntaxKind } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { TypeFlags } from "@typescript/native/sync";
+import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
 import { takeRowTally } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag, slotProperties, symbolMemberName } from "../native.ts";
@@ -57,6 +59,30 @@ const INSTRUMENT_SOURCE = "tooling/src/floor/instrument/";
 
 /** Whether a read at a repository-relative file counts as the product's: the product's own, or snap's. */
 export const productReader = (file: string): boolean => isProduction(file) || file.startsWith(SNAP_SOURCE);
+
+// A file in a package outside its source tree, such as packages/client/owner-css-surface.ts.
+const PACKAGE_ROOT_FILE = /^packages\/[^/]+\/(?!src\/|node_modules\/)/u;
+
+// The package-root modules product source imports, and those they import in turn: they load with the product, so they
+// are product code. A root module no product file imports, such as a build script, stays outside.
+function productRootModules(root: string, world: NativeWorld): ReadonlySet<string> {
+  const found = new Set<string>();
+  for (let importers = world.files.filter((source) => isProduction(world.fileOfSource(source))); importers.length > 0; ) {
+    const asks = importers.flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ specifier, from: source.fileName })));
+    const resolved = world.batch(asks.map(({ specifier, from }) => world.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
+    const fresh = [...new Set(resolved.flatMap((module) => (module?.resolvedFileName === undefined ? [] : [relative(root, module.resolvedFileName)])))].filter(
+      (file) => PACKAGE_ROOT_FILE.test(file) && !found.has(file) && world.has(file),
+    );
+    for (const file of fresh) {
+      found.add(file);
+    }
+    importers = fresh.flatMap((file) => world.source(file) ?? []);
+  }
+  return found;
+}
+
+/** Whether a repository-relative file ships in the product: a product source, or a package-root module one imports. */
+export const inProduct = (facts: Pick<GraphFacts, "productModules">, file: string): boolean => isProduction(file) || facts.productModules.has(file);
 
 /** Whether a repository-relative file is one of the tree's tests or their testkit. */
 export const testSource = (file: string): boolean => file.startsWith(TEST_SOURCE);
@@ -265,6 +291,8 @@ export interface GraphFacts {
   /** Each type whose member names spell a table's columns but that the checker ties to no table, as `file\ttype`
    *  (../drizzle-rows.ts). */
   readonly rowRefusals: readonly string[];
+  /** The package-root modules product source imports, at any depth: product code outside the packages' source trees. */
+  readonly productModules: ReadonlySet<string>;
 }
 
 /** What one build runs under: the session's options, its log, and its profile when one is asked for. */
@@ -355,6 +383,7 @@ export class GraphState implements GraphFacts {
   readonly libraryLandings: LibraryLanding[] = [];
   readonly rowRefusals: string[] = [];
   readonly #product = new Map<string, boolean>();
+  readonly productModules: ReadonlySet<string>;
   readonly #origins = new Map<string, OriginWalk>();
   readonly #members = new Map<number, readonly DeclKey[]>();
 
@@ -365,6 +394,7 @@ export class GraphState implements GraphFacts {
     this.roots = roots;
     this.session = session;
     this.why = session.options.why.length > 0 ? new WhyTracker(world, session.options.why) : null;
+    this.productModules = productRootModules(root, world);
   }
 
   /** The program the build walks now. */
@@ -391,11 +421,11 @@ export class GraphState implements GraphFacts {
     this.#members.clear();
   }
 
-  /** Whether a repository-relative file ships in the product. */
+  /** Whether a repository-relative file ships in the product ({@link inProduct}). */
   product(file: string): boolean {
     let known = this.#product.get(file);
     if (known === undefined) {
-      known = isProduction(file);
+      known = inProduct(this, file);
       this.#product.set(file, known);
     }
     return known;

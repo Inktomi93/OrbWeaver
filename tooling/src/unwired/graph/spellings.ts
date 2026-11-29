@@ -13,6 +13,7 @@ import type { Node, UnionTypeNode } from "@typescript/native/ast";
 import { isExpressionWithTypeArguments, isTypeAliasDeclaration, isTypeReferenceNode } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
+import { propertyNamed } from "../native.ts";
 import { keyText } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import { isDeclKey } from "./sites.ts";
@@ -76,7 +77,7 @@ function inlineUnions(state: GraphState, sites: FileSites, unions: FileSites["st
   // A sibling that has every member as a property makes the union its key list.
   function* keysOf(own: readonly (Type | undefined)[], members: readonly string[]): APIRequestGenerator<boolean> {
     for (const type of own.filter((candidate) => candidate !== undefined)) {
-      const found = yield* all(...members.map((member) => checker.getPropertyOfType.gen(type, member)));
+      const found = yield* all(...members.map((member) => propertyNamed(checker, type, member)));
       if (found.every((property) => property !== undefined)) {
         return true;
       }

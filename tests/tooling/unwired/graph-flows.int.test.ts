@@ -1199,3 +1199,24 @@ test("a port's parameter filled by an op whose parameter is its own type paramet
   );
   expect(bucketsIn(scan)).toEqual(["member-write-only Port.run.spare"]);
 });
+
+// The op's `E` belongs to the enclosing `portOf`, not to the op, so nothing binds it to the port's argument: the frame
+// escapes into the type parameter instead of flowing into `Frame`.
+test("a port's parameter filled by an op whose parameter is an enclosing type parameter escapes", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Frame { readonly principal: string; readonly chatId: string | null; readonly spare: string }",
+      "export interface Port { run(exec: { readonly principal: string; readonly chatId: string | null; readonly spare: string }): string }",
+      "function portOf<E extends Frame>(): Port { return { run: (exec: E): string => exec.principal }; }",
+      'export const ran = portOf().run({ principal: "p", chatId: null, spare: "s" });',
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual([
+    "member-sent-only Port.run.principal",
+    "member-sent-only Port.run.chatId",
+    "member-sent-only Port.run.spare",
+    "member-untouched Frame.chatId",
+    "member-untouched Frame.spare",
+  ]);
+});

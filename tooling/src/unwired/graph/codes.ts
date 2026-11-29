@@ -45,7 +45,7 @@ import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
 import { sortRows } from "../deliberate.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, platformMember, resolvedSymbol, sameNode } from "../native.ts";
+import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import type { LibraryNames } from "./library-names.ts";
@@ -778,7 +778,7 @@ function* completeLookup(world: NativeWorld, access: ElementAccessExpression): A
     return null;
   }
   const table = yield* checker.getTypeAtLocation.gen(access.expression);
-  const present = yield* all(...texts.split(TEXT_JOIN).map((text) => checker.getPropertyOfType.gen(table, text)));
+  const present = yield* all(...texts.split(TEXT_JOIN).map((text) => propertyNamed(checker, table, text)));
   return present.every((property) => property !== undefined) ? texts : null;
 }
 

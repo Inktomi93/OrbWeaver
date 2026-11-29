@@ -66,9 +66,13 @@ const LIBRARIES = [
   REACT_QUERY,
   PLAYWRIGHT_CORE,
   MINISEARCH_PACKAGE,
+  PINO_PACKAGE,
 ] as const;
 /** Who declares a name: a package by its manifest name, or the platform. */
 export type Library = (typeof LIBRARIES)[number];
+
+/** pino's log-level methods: each takes a line's fields object first. */
+export const PINO_LOG_METHODS: ReadonlySet<string> = new Set(["trace", "debug", "info", "warn", "error", "fatal"]);
 
 /** zod's object builders: the literal each takes is a shape (`z.strictObject({ … })`). */
 export const ZOD_OBJECT_BUILDERS: ReadonlySet<string> = new Set(["object", "strictObject", "looseObject"]);
@@ -267,6 +271,7 @@ const LIBRARY_NAMES: Readonly<Record<Library, ReadonlySet<string>>> = {
   [REACT_QUERY]: MUTATE_CALLS,
   [PLAYWRIGHT_CORE]: IN_PAGE,
   [MINISEARCH_PACKAGE]: MINISEARCH_FIELDS,
+  [PINO_PACKAGE]: PINO_LOG_METHODS,
 };
 const ALL_NAMES: ReadonlySet<string> = new Set(Object.values(LIBRARY_NAMES).flatMap((names) => [...names]));
 

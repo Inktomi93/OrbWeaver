@@ -43,7 +43,7 @@ export interface HostSeams {
 // domain's `PluginLogView.level` + this ring share; no re-spelled tuple).
 const LOG_LEVELS = PLUGIN_LOG_LEVELS;
 
-/** A per-line mirror the host may attach to a ring (a structural-injection port, the `AssetInspector` shape):
+/** A per-line mirror the host may attach to a ring (a structural-injection port):
  *  `mirror` is called for every ACCEPTED (post-cap, post-clamp) line at PUSH time — the moment the guest writes
  *  it, not the moment something drains it. This is how a guest line reaches the process-wide pino stream (file
  *  log + the `/api/_debug/logs` ring) with no read in the path, including lines a floated continuation writes

@@ -161,6 +161,8 @@ import {
   HONO_PACKAGE,
   INSPECT_CUSTOM,
   PAGED_QUERY,
+  PINO_LOG_METHODS,
+  PINO_PACKAGE,
   PLATFORM,
   REFLECTIVE_CALLS,
   ROUTE_METHODS,
@@ -729,6 +731,9 @@ export class FileSites {
    *  read each value, `Object.keys(x)` and a loop list each key; the callee, which keys.ts confirms is the platform's,
    *  or null for a loop. */
   readonly reflectiveReads: { readonly value: Expression; readonly callee: Expression | null; readonly role: ReflectiveRole }[] = [];
+  /** The spreads in a pino log call's fields literals, `log.warn({ err, ...scope }, msg)`, which keys.ts reads when the
+   *  spread is built for the line. */
+  readonly logSpreads: Expression[] = [];
   /** `"k" in x`: a key test touches the member it names without reading its value. */
   readonly keyTests: ElementKey[] = [];
   /** Members a lib arm selector's pattern names: `Extract<T, { k: … }>`. */
@@ -874,6 +879,9 @@ function reflectiveRole(callee: Node, names: LibraryNames): ReflectiveRole | und
   const role = isIdentifier(name) ? REFLECTIVE_CALLS.get(name.text) : undefined;
   return role !== undefined && names.declaredBy(name, PLATFORM) ? role : undefined;
 }
+// A call of one of pino's log-level methods, `getLog(logger).warn`, by the declaration its name resolves to.
+const isPinoLog = (callee: Node, names: LibraryNames): boolean =>
+  isPropertyAccessExpression(callee) && PINO_LOG_METHODS.has(callee.name.text) && names.declaredBy(callee.name, PINO_PACKAGE);
 // The name a call's callee ends in, when it is one of zod's: `zod.object` and `z.object` alike.
 const zodCallee = (
   call: Node,
@@ -1296,7 +1304,7 @@ class Walker {
       }
     }
     // a type predicate's literal is matched against the parameter it narrows (`decl is { none: string }`): its members
-    // key, while the parameter's own members stay as they are, since a wider parameter still admits the predicate
+    // key, and a read through the narrowed type carries to the parameter's member of that name
     if (isTypePredicateNode(node) && node.type !== undefined) {
       this.#keyMembers(patternMembers(unparenType(node.type)));
       this.#narrowedPair(node, node.type);
@@ -1787,6 +1795,13 @@ class Walker {
     const role = isCallExpression(node) ? reflectiveRole(node.expression, this.#sink.names) : undefined;
     if (role !== undefined && isCallExpression(node)) {
       this.#sites.reflectiveReads.push(...node.arguments.map((value) => ({ value, callee: node.expression, role })));
+    }
+    if (isCallExpression(node) && isPinoLog(node.expression, this.#sink.names)) {
+      this.#sites.logSpreads.push(
+        ...node.arguments.flatMap((argument) =>
+          isObjectLiteralExpression(argument) ? argument.properties.flatMap((property) => (isSpreadAssignment(property) ? [property.expression] : [])) : [],
+        ),
+      );
     }
   }
 
