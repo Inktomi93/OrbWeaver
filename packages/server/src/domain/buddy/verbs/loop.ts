@@ -380,6 +380,8 @@ async function openBuild(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuild
     owner: owned.owner,
     workloadId: run.workloadId,
     build: { branchId: owned.session.id, startSeq: 0, tokenCap, usdCap },
+    // The companion block is piece 14's, not yet built: every build stores an empty one until it lands.
+    preamble: "",
     entries: text === null ? open : [...open, { kind: "user", text }],
     at: ctx.now(),
   });
