@@ -22,7 +22,7 @@ import {
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
-const SLOW = { tags: ["slow"], timeout: 120_000 } as const;
+const SLOW = { tags: ["slow" as const], timeout: 120_000 };
 const DRAFT_GRANTS = [HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
 
 interface ToolAnswer {
@@ -30,18 +30,17 @@ interface ToolAnswer {
   readonly answer: unknown;
 }
 
-interface ChatCall {
-  readonly root: ServerTestHarness;
-  readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
-  readonly answer: ToolAnswer;
-}
+type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
+type Replies = ReturnType<typeof finiteReplies<CorpusProviderCompletion>>;
 
-// One chat turn in which the model calls `name` once, then replies; the tool's answer as the record stores it.
-async function chatCall(name: string, args: Record<string, unknown>, grants: readonly AgentAction[] = DRAFT_GRANTS): Promise<ChatCall> {
-  using replies = finiteReplies(`expert-${name}`, [
-    { text: "", toolCalls: [{ name, argumentsJson: JSON.stringify(args) }], usage: USAGE },
-    { text: "Done.", toolCalls: [], usage: USAGE },
-  ]);
+// The model calls `name` once with `args`, then replies.
+const toolPlan = (name: string, args: Record<string, unknown>): CorpusProviderCompletion[] => [
+  { text: "", toolCalls: [{ name, argumentsJson: JSON.stringify(args) }], usage: USAGE },
+  { text: "Done.", toolCalls: [], usage: USAGE },
+];
+
+// A root whose provider edge answers from `replies` through the corpus responder.
+async function chatRoot(replies: Replies): Promise<ServerTestHarness> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -50,7 +49,16 @@ async function chatCall(name: string, args: Record<string, unknown>, grants: rea
     images: [],
     completion: () => replies.take(),
   });
-  const root = await createServerHarness({ pluginSpawn: spawn, providerFetch: (input, init) => provider.execute(new Request(input, init)), startJobs: false });
+  return await createServerHarness({ pluginSpawn: spawn, providerFetch: (input, init) => provider.execute(new Request(input, init)), startJobs: false });
+}
+
+type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+
+// A member with a hatched buddy holding `grants` sends one chat turn; the tool's answer as the record stores it.
+async function chatTurn(
+  root: ServerTestHarness,
+  grants: readonly AgentAction[] = DRAFT_GRANTS,
+): Promise<{ readonly caller: Caller; readonly answer: ToolAnswer }> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
@@ -72,14 +80,15 @@ async function chatCall(name: string, args: Record<string, unknown>, grants: rea
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
   await caller.buddy.chat({ text: "Help me with my settings." });
-  const tool = present((await caller.buddy.chatTranscript()).find((entry) => entry.kind === "tool"));
-  const answer: ToolAnswer = tool.kind === "tool" ? { isError: tool.isError, answer: JSON.parse(tool.result) } : { isError: true, answer: null };
-  return { root, caller, answer };
+  const record = await caller.buddy.chatTranscript();
+  const tool = present(record.flatMap((entry) => (entry.kind === "tool" ? [entry] : [])).at(0));
+  return { caller, answer: { isError: tool.isError, answer: JSON.parse(tool.result) } };
 }
 
 test("find_settings lists the user's settings from the settings schema, and marks what the buddy may propose", SLOW, async () => {
-  const { root, answer } = await chatCall("find_settings", { section: "chat" });
-  await using _root = root;
+  using replies = finiteReplies("expert-find_settings", toolPlan("find_settings", { section: "chat" }));
+  await using root = await chatRoot(replies);
+  const { answer } = await chatTurn(root);
   expect(answer.isError).toBe(false);
   expect(answer.answer).toEqual(
     expect.arrayContaining([
@@ -90,61 +99,78 @@ test("find_settings lists the user's settings from the settings schema, and mark
 });
 
 test("explain_setting shows the value of a setting the buddy may propose and withholds the value of one it may not", SLOW, async () => {
-  const proposable = await chatCall("explain_setting", { section: "chat", key: "enterSends" });
-  await using _first = proposable.root;
+  using replies1 = finiteReplies("expert-explain_setting", toolPlan("explain_setting", { section: "chat", key: "enterSends" }));
+  using replies2 = finiteReplies("expert-explain_setting", toolPlan("explain_setting", { section: "chat", key: "runCardScripts" }));
+  await using root1 = await chatRoot(replies1);
+  const proposable = await chatTurn(root1);
   expect(proposable.answer).toMatchObject({ isError: false, answer: { section: "chat", key: "enterSends", proposable: true, value: true } });
 
-  const excluded = await chatCall("explain_setting", { section: "chat", key: "runCardScripts" });
-  await using _second = excluded.root;
+  await using root2 = await chatRoot(replies2);
+  const excluded = await chatTurn(root2);
   expect(excluded.answer).toMatchObject({ isError: false, answer: { key: "runCardScripts", proposable: false } });
   expect(excluded.answer.answer).not.toHaveProperty("value");
 });
 
 test("describe_rule answers a rule field's schema and refuses a field a rule proposal does not have", SLOW, async () => {
-  const field = await chatCall("describe_rule", { field: "trigger" });
-  await using _first = field.root;
+  using replies3 = finiteReplies("expert-describe_rule", toolPlan("describe_rule", { field: "trigger" }));
+  using replies4 = finiteReplies("expert-describe_rule", toolPlan("describe_rule", { field: "notAField" }));
+  await using root3 = await chatRoot(replies3);
+  const field = await chatTurn(root3);
   expect(field.answer).toMatchObject({ isError: false, answer: { field: "trigger", schema: expect.any(Object) } });
 
-  const missing = await chatCall("describe_rule", { field: "notAField" });
-  await using _second = missing.root;
+  await using root4 = await chatRoot(replies4);
+  const missing = await chatTurn(root4);
   expect(missing.answer).toEqual({ isError: true, answer: { error: "describe_rule: a rule proposal has no field notAField" } });
 });
 
 test("check_condition refuses what saving the rule refuses, and passes what saving passes", SLOW, async () => {
-  const roomRead = await chatCall("check_condition", { condition: 'vars.mood == "calm"', global: true });
-  await using _first = roomRead.root;
+  using replies5 = finiteReplies("expert-check_condition", toolPlan("check_condition", { condition: 'vars.mood == "calm"', global: true }));
+  using replies6 = finiteReplies("expert-check_condition", toolPlan("check_condition", { condition: 'vars.mood == "calm"', global: false }));
+  await using root5 = await chatRoot(replies5);
+  const roomRead = await chatTurn(root5);
   expect(roomRead.answer.isError).toBe(true);
   expect(JSON.stringify(roomRead.answer.answer)).toContain("cannot read 'vars'");
 
-  const inRoom = await chatCall("check_condition", { condition: 'vars.mood == "calm"', global: false });
-  await using _second = inRoom.root;
+  await using root6 = await chatRoot(replies6);
+  const inRoom = await chatTurn(root6);
   expect(inRoom.answer).toEqual({ isError: false, answer: { condition: 'vars.mood == "calm"', passes: true } });
 });
 
 test("draft_proposal stores a draft the user applies, refuses an excluded setting by name, and needs the kind's grant", SLOW, async () => {
-  const drafted = await chatCall("draft_proposal", {
-    kind: "settings",
-    json: JSON.stringify({ changes: [{ section: "chat", key: "enterSends", value: false }] }),
-  });
-  await using _first = drafted.root;
+  using replies7 = finiteReplies(
+    "expert-draft_proposal",
+    toolPlan("draft_proposal", {
+      kind: "settings",
+      json: JSON.stringify({ changes: [{ section: "chat", key: "enterSends", value: false }] }),
+    }),
+  );
+  using replies8 = finiteReplies(
+    "expert-draft_proposal",
+    toolPlan("draft_proposal", {
+      kind: "settings",
+      json: JSON.stringify({ changes: [{ section: "chat", key: "runCardScripts", value: true }] }),
+    }),
+  );
+  using replies9 = finiteReplies(
+    "expert-draft_proposal",
+    toolPlan("draft_proposal", {
+      kind: "settings",
+      json: JSON.stringify({ changes: [{ section: "chat", key: "enterSends", value: false }] }),
+    }),
+  );
+  await using root7 = await chatRoot(replies7);
+  const drafted = await chatTurn(root7);
   expect(drafted.answer).toMatchObject({ isError: false, answer: { draftId: expect.any(String) } });
   expect((await drafted.caller.settings.getUserSettings()).config.chat.enterSends).toBe(true);
   const waiting = await drafted.caller.buddy.reviewDrafts();
   expect(waiting.drafts).toMatchObject([{ kind: "settings", view: [{ key: "enterSends", before: true, after: false }] }]);
 
-  const excluded = await chatCall("draft_proposal", {
-    kind: "settings",
-    json: JSON.stringify({ changes: [{ section: "chat", key: "runCardScripts", value: true }] }),
-  });
-  await using _second = excluded.root;
+  await using root8 = await chatRoot(replies8);
+  const excluded = await chatTurn(root8);
   expect(excluded.answer).toEqual({ isError: true, answer: { error: "draft_proposal: refused:\ndraft: the buddy may not propose chat.runCardScripts" } });
   expect((await excluded.caller.buddy.reviewDrafts()).drafts).toEqual([]);
 
-  const ungranted = await chatCall(
-    "draft_proposal",
-    { kind: "settings", json: JSON.stringify({ changes: [{ section: "chat", key: "enterSends", value: false }] }) },
-    [HOST_COMMAND_ACTION.check],
-  );
-  await using _third = ungranted.root;
+  await using root9 = await chatRoot(replies9);
+  const ungranted = await chatTurn(root9, [HOST_COMMAND_ACTION.check]);
   expect(ungranted.answer).toEqual({ isError: true, answer: { error: `draft_proposal: refused:\n${agentRefusalLabel("not-granted", "settings")}` } });
 });

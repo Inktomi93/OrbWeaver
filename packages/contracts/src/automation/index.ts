@@ -1355,3 +1355,6 @@ export const automationChatInputSchema = z.strictObject({ chatId: typeIdSchema(I
 /** The automation feedback-bus sink: fans one bus event to its chat's `automation.stream` subscribers. The
  *  `surface_quick_reply` arm's `quickReplySurfaced` is the one MEMBER-visible event; the rest are host-only. */
 export type EmitAutomationEvent = (event: AutomationBusEvent) => void;
+
+/** Why the rule mint would refuse `predicateCel` on a rule of this scope (`global`: no chat), or `null` when it passes. */
+export type CheckRuleCondition = (params: { readonly global: boolean; readonly predicateCel: string }) => string | null;

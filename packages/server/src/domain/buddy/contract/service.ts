@@ -2,6 +2,7 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
+import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type { BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
@@ -135,7 +136,7 @@ export interface BuddyExpertOps {
   /** The caller's stored value of one setting the buddy may propose. */
   readonly readSetting: (caller: Principal, section: BuddySettingsSection, key: string) => Promise<JsonValue>;
   /** Why the rule mint would refuse this condition in this scope, or `null` when it passes. */
-  readonly checkCondition: (params: { readonly global: boolean; readonly predicateCel: string }) => string | null;
+  readonly checkCondition: CheckRuleCondition;
 }
 
 /** One row per proposal kind; a kind added to `BUDDY_PROPOSAL_KINDS` fails `tsc` here until compose gives it ops. */

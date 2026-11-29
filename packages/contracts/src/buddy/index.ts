@@ -110,7 +110,7 @@ function objectOf(schema: z.ZodType): z.ZodObject | undefined {
 
 /** The stored field schema of a user setting, under its default and catch wrappers, or `undefined` for a key the
  *  section does not hold. */
-export function userSettingFieldSchema(section: UserSettingsSection, key: string): z.ZodType | undefined {
+function userSettingFieldSchema(section: UserSettingsSection, key: string): z.ZodType | undefined {
   const field: unknown = objectOf(userSettingsSchema.shape[section])?.shape[key];
   return field instanceof z.ZodType ? field : undefined;
 }
@@ -138,7 +138,7 @@ export function buddySettingsReference(): readonly BuddySettingReference[] {
 }
 
 /** Whether the buddy may propose `section.key`. */
-export const isBuddyProposableSetting = (section: string, key: string): boolean =>
+const isBuddyProposableSetting = (section: string, key: string): boolean =>
   isAllowedSection(section) && (BUDDY_SETTINGS_ALLOWLIST[section] as readonly string[]).includes(key);
 
 /** Why a proposed change is refused, or `null` when it is admitted. */
@@ -156,7 +156,7 @@ function buddySettingRefusal(change: z.output<typeof settingChangeSchema>): stri
 const zodIssues = (path: string, error: z.ZodError): string[] => error.issues.map((issue) => `${path}: ${issue.path.join(".") || "(file)"}: ${issue.message}`);
 
 /** One file's parse: its item value, or every issue it carries. */
-export type BuddyProposalFileParse<V> = { readonly ok: true; readonly value: V } | { readonly ok: false; readonly issues: readonly string[] };
+type BuddyProposalFileParse<V> = { readonly ok: true; readonly value: V } | { readonly ok: false; readonly issues: readonly string[] };
 
 function parseSettingsFile(path: string, json: unknown): BuddyProposalFileParse<readonly BuddySettingChange[]> {
   const parsed = settingsProposalSchema.safeParse(json);
