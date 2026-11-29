@@ -220,6 +220,20 @@ export const FORM_WRITES: ReadonlySet<string> = new Set([
   "resetField",
   "deleteField",
 ]);
+/** TanStack Form's validator options. A form-level validator returns its errors as `{ form, fields }`, and form-core reads
+ *  both members off the result (its `isGlobalFormValidationError`). */
+export const FORM_VALIDATORS: ReadonlySet<string> = new Set([
+  "onMount",
+  "onChange",
+  "onChangeAsync",
+  "onBlur",
+  "onBlurAsync",
+  "onSubmit",
+  "onSubmitAsync",
+  "onDynamic",
+  "onDynamicAsync",
+]);
+export const FORM_RESULT_KEYS = ["form", "fields"] as const;
 /** The router's navigation option a URL is written to. */
 export const NAVIGATION_MEMBER = "to";
 /** tailwind-variants' table builder. */
