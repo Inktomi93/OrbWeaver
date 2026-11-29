@@ -23,10 +23,9 @@
 // carrying a SPEND arm — the same condition the server ANDs the stored knob with — and it sits in its OWN
 // labelled row because the trailing cluster is already tight at this pane's context width.
 //
-// SCOPE is the rule's own `chatId` (`null` for an owner-global rule) and reaches only the MUTATIONS, where it addresses which cached
-// rule list a settle repaints (`lib/rule-mutations.ts`). Nothing a host SEES differs between the two
-// surfaces, which is the point: a rule is a rule, and where it watches is what the enclosing list already
-// says.
+// SCOPE is the rule's own `chatId` (`null` for an owner-global rule). The closed face names it ("This chat" or
+// "Every chat", `ruleScopeLabel`), so a row says where it watches wherever it is read, and the MUTATIONS use it
+// to address which cached rule list a settle repaints (`lib/rule-mutations.ts`).
 //
 // THE UNREADABLE RULE — `actionsCorrupt`, whose stored actions cannot be READ. It projects `actions: []` like a
 // rule nobody has added an arm to, so it needs its own reader: it is an ERROR, and it gets error anatomy — a

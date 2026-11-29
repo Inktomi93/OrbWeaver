@@ -1,4 +1,4 @@
-// The closed rule row's state lines: the unreadable and auto-disabled notices, then when the rule last ran.
+// The closed rule row's state lines: the unreadable and auto-disabled notices, where the rule watches, then when it last ran.
 // Each notice is a badge plus a sentence, so the verdict is a word and never colour alone.
 
 import { AUTOMATION_CONSECUTIVE_ERROR_CEILING } from "@orb/contracts/automation";
@@ -8,7 +8,7 @@ import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import type { Trpc } from "#data";
-import { lastRunLine } from "../lib/rule-copy.ts";
+import { lastRunLine, ruleScopeLabel } from "../lib/rule-copy.ts";
 import { RULE_UNREADABLE_BADGE, ruleUnreadableLine } from "../lib/rule-refusal-copy.ts";
 
 type Rule = inferOutput<Trpc["automation"]["listRules"]>[number];
@@ -37,6 +37,9 @@ export function RuleRowState({ rule }: { readonly rule: Rule }): ReactElement {
       {rule.actionsCorrupt ? <StateNotice badge={RULE_UNREADABLE_BADGE} slot="rule-actions-unreadable" line={ruleUnreadableLine(rule.lastError)} /> : null}
       {/* The dispatch switched it off, not the host. Saying so stops a host flipping it back on unfixed. */}
       {rule.autoDisabled ? <StateNotice badge={AUTO_DISABLED_BADGE} slot="rule-auto-disabled" line={AUTO_DISABLED_LINE} /> : null}
+      <Text data-slot="rule-scope" voice="gloss">
+        {ruleScopeLabel(rule.chatId)}
+      </Text>
       <Text data-slot="rule-last-run" voice="gloss">
         {lastRunLine(rule.lastFiredAt, errored)}
         {errored ? " Its last run errored." : ""}
