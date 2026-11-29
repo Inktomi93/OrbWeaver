@@ -56,6 +56,13 @@ function petOf(row: typeof buddies.$inferSelect): BuddyPet | null {
 }
 
 /** Write the companion the first hatch chose; a later hatch keeps the one it finds. */
+// The pet's columns: a pack creature and its variant, or the user's own sheet.
+function petColumnsOf(pet: BuddyPet): Pick<typeof buddies.$inferInsert, "petPack" | "petCreature" | "petVariant" | "petSheetAssetId"> {
+  return pet.pack === BUDDY_OWN_PET_PACK
+    ? { petPack: pet.pack, petCreature: null, petVariant: null, petSheetAssetId: pet.sheetAssetId satisfies AssetId }
+    : { petPack: pet.pack, petCreature: pet.creature, petVariant: pet.variant, petSheetAssetId: null };
+}
+
 export async function insertCompanion(
   db: Db,
   args: {
@@ -67,11 +74,7 @@ export async function insertCompanion(
     readonly at: number;
   },
 ): Promise<void> {
-  const { pet } = args;
-  const petColumns =
-    pet.pack === BUDDY_OWN_PET_PACK
-      ? { petPack: pet.pack, petCreature: null, petVariant: null, petSheetAssetId: pet.sheetAssetId satisfies AssetId }
-      : { petPack: pet.pack, petCreature: pet.creature, petVariant: pet.variant, petSheetAssetId: null };
+  const petColumns = petColumnsOf(args.pet);
   await db
     .insert(buddies)
     .values({ agentUserId: args.agentUserId, name: args.name, temperament: args.temperament, ...petColumns, ...args.stats, hatchedAt: args.at })
@@ -115,4 +118,9 @@ export async function recordCompanionEvent(db: Db, agentUserId: UserId, event: B
   }
   const { stat, xp } = BUDDY_EVENT_DEFS[event];
   await applyCompanionEvent(db, agentUserId, { mood: moodAfter(row, event, at), stat, xp, at });
+}
+
+/** Dress the buddy in a pet. */
+export async function writePet(db: Db, agentUserId: UserId, pet: BuddyPet): Promise<void> {
+  await db.update(buddies).set(petColumnsOf(pet)).where(eq(buddies.agentUserId, agentUserId));
 }

@@ -3,17 +3,13 @@
 // `BUDDY_MEMORY_MAX_TIER`. Recall walks the grid with the shared `bridgePositions` engine over kept rows only, and
 // shows each as a digest arc; it never shows a transcript line.
 
+import { BUDDY_MEMORY_FAN_OUT, BUDDY_MEMORY_MAX_TIER } from "@orb/contracts/buddy";
 import { bridgePositions } from "@orb/kit/recall";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddyConnection } from "./connection.ts";
 import { usageOf } from "./connection.ts";
-
-/** How many children one consolidation covers. */
-export const BUDDY_MEMORY_FAN_OUT = 4;
-/** The highest tier a consolidation reaches. */
-export const BUDDY_MEMORY_MAX_TIER = 3;
 
 interface Placed {
   readonly tier: number;

@@ -7,12 +7,14 @@ import type {
   BuddyGreeting,
   BuddyIdleMinutes,
   BuddyMemoryView,
+  BuddyPet,
   BuddyProposalKind,
   BuddyProposalValues,
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { GeneratePicture } from "@orb/contracts/imagery";
 import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
@@ -49,6 +51,7 @@ import type {
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
+  DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
   InstallBuddySessionParams,
@@ -80,6 +83,8 @@ export interface BuddyContext {
   readonly setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
   /** Whether `ownerId` owns the image asset `assetId`, through the assets domain's owner-scoped read. */
   readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
+  /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
+  readonly generatePicture: GeneratePicture<AbortSignal>;
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
   readonly scheduleTimeout: ScheduleOp;
   /** The user's idle timer, `buddy.idleMinutes`. */
@@ -222,6 +227,9 @@ export interface BuddyService {
   /** Forget a memory and every memory that overlaps it, up and down the tiers.
    *  @throws a `DomainNotFoundError` when there is none there. */
   readonly forgetMemory: (params: BuddyMemoryParams) => Promise<void>;
+  /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
+   *  hatch, the hatch form names it. */
+  readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
   /** Let the buddy remember the user's builds, or stop it. Off writes no digest and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).

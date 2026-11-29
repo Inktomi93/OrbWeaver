@@ -6,6 +6,7 @@
 // digest waits for the user and is never recalled until kept; keeping a block's last child writes its consolidation;
 // forgetting cascades up and down; deleting the buddy purges every memory.
 import { spawn } from "node:child_process";
+import { BUDDY_MEMORY_FAN_OUT } from "@orb/contracts/buddy";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -19,7 +20,6 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
-import { BUDDY_MEMORY_FAN_OUT } from "#server/domain/buddy/substrate/memory.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 const PRICED = { promptTokens: 40, completionTokens: 8, costUsd: 0.01 };

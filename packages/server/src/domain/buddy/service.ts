@@ -16,6 +16,7 @@ import { createHatch, createSetOn, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
 import { createMemoryVerbs } from "./verbs/memory.ts";
 import { createPaneReadVerbs } from "./verbs/pane-reads.ts";
+import { createPetVerbs } from "./verbs/pet.ts";
 import { createRunWorkbench, runSessionScript } from "./verbs/run-workbench.ts";
 import { createSessionVerbs, createStartNamedSession } from "./verbs/sessions.ts";
 import { createSetGrants } from "./verbs/set-grants.ts";
@@ -37,6 +38,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     setOn: createSetOn(ctx),
     ...createCompanionVerbs(ctx, runs),
     ...createMemoryVerbs(ctx),
+    ...createPetVerbs(ctx),
     setGrants: createSetGrants(ctx),
     runWorkbench: createRunWorkbench(ctx),
     ...createDeleteVerbs(ctx),

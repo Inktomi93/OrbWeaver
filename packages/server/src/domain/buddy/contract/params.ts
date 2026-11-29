@@ -26,6 +26,13 @@ export interface BuddyMemoryParams extends BuddySessionParams {
   readonly blockIdx: number;
 }
 
+/** "Make your own": what the user wants their pet to look like, drawn as an own-sheet on their image connection. */
+export interface DrawBuddyPetParams {
+  readonly principal: Principal;
+  readonly description: string;
+  readonly signal: AbortSignal;
+}
+
 export interface SetBuddyMemoryOnParams {
   readonly principal: Principal;
   readonly on: boolean;

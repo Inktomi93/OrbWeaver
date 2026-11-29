@@ -416,6 +416,8 @@ const BUNDLED_PACK_IDS = Object.keys(BUDDY_PET_PACKS) as [BundledPackId, ...Bund
 
 /** The pack of a made-your-own sheet. */
 export const BUDDY_OWN_PET_PACK = "own";
+/** The longest description a user may give for a pet they draw themselves. */
+export const BUDDY_PET_DESCRIPTION_MAX = 500;
 
 /** Every pet pack a buddy row may name: the bundled packs and a made-your-own sheet. */
 export const BUDDY_PET_PACK_IDS = [...BUNDLED_PACK_IDS, BUDDY_OWN_PET_PACK] as const;
@@ -570,6 +572,11 @@ export const buddyGreetingSchema = z.strictObject({
   proposalsWaiting: z.int().nonnegative(),
   stopped: limitStopSchema.nullable(),
 }) satisfies z.ZodType<BuddyGreeting>;
+
+/** How many memories one tier below a memory covers: a tier-`t` memory spans `BUDDY_MEMORY_FAN_OUT ** t` builds. */
+export const BUDDY_MEMORY_FAN_OUT = 4;
+/** The highest tier a consolidation reaches. */
+export const BUDDY_MEMORY_MAX_TIER = 3;
 
 /** One memory as its user sees it. A pending one waits for the user's keep and is never recalled. */
 export interface BuddyMemoryView {
