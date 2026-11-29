@@ -1,5 +1,5 @@
-import type { ConfigGroupId } from "@orb/client/state";
 import { openConfigTo, useSectionRegistry } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { CtClientProviders, CtUserBus } from "@orb/testkit/browser";
 import { Button } from "@orb/ui/button";
 import { Container } from "@orb/ui/layout";

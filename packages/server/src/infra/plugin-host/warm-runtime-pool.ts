@@ -8,6 +8,7 @@
 // passed over, never waited on: requests behind it are served in arrival order. An owner's call past its share waits
 // for one of that owner's own Workers.
 
+import type { PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { DomainConflictError } from "@orb/kit/errors";
 import { pluginOwnerShare } from "./budgets.ts";
 
@@ -103,7 +104,7 @@ export class WarmRuntimePool<T extends object, O> implements AsyncDisposable {
       );
     }
     const owner = this.ownerOf(target);
-    if (this.requests.filter((request) => this.ownerOf(request.target) === owner).length >= this.ownerRequestMaximum) {
+    if (this.ownerQueued(owner) >= this.ownerRequestMaximum) {
       return Promise.reject(
         new PluginHostBusyError(`you already have ${this.ownerRequestMaximum} plugin requests waiting for a runtime — wait for one to finish and try again`),
       );
@@ -284,9 +285,8 @@ export class WarmRuntimePool<T extends object, O> implements AsyncDisposable {
     return inUse;
   }
 
-  // The Workers one owner may have in use now: all of them while only one owner can run plugin code, its share once a
-  // second can. A second owner's first request counts the moment it is queued.
-  private ownerWorkerMaximum(): number {
+  // The owners who can run plugin code here: the resident owners, and the owners of the runtimes and requests held.
+  private owners(): Set<O> {
     const owners = new Set(this.residentOwners());
     for (const target of this.entries.keys()) {
       owners.add(this.ownerOf(target));
@@ -294,12 +294,32 @@ export class WarmRuntimePool<T extends object, O> implements AsyncDisposable {
     for (const request of this.requests) {
       owners.add(this.ownerOf(request.target));
     }
+    return owners;
+  }
+
+  // The Workers one owner may have in use now: all of them while only one owner can run plugin code, its share once a
+  // second can. A second owner's first request counts the moment it is queued.
+  private ownerWorkerMaximum(owners: ReadonlySet<O>): number {
     return owners.size > 1 ? pluginOwnerShare(this.maximum) : this.maximum;
+  }
+
+  private ownerQueued(owner: O): number {
+    return this.requests.filter((request) => this.ownerOf(request.target) === owner).length;
+  }
+
+  /** What `owner` holds against its share now: Workers in use and requests waiting, each with the most the owner may
+   *  hold. The limit counts `owner` as one who can run plugin code, so an idle owner reads the share its first request
+   *  would meet (D349). */
+  ownerShare(owner: O): Pick<PluginOwnerBudgets, "workers" | "queue"> {
+    return {
+      workers: { used: this.ownerInUse(owner), limit: this.ownerWorkerMaximum(this.owners().add(owner)) },
+      queue: { used: this.ownerQueued(owner), limit: this.ownerRequestMaximum },
+    };
   }
 
   // Move the first request, in arrival order, that can move now; undefined when none can.
   private drainStep(): DrainStep<T> | undefined {
-    const ownerWorkerMaximum = this.ownerWorkerMaximum();
+    const ownerWorkerMaximum = this.ownerWorkerMaximum(this.owners());
     for (const [index, request] of this.requests.entries()) {
       const cancelled = this.cancelled.get(request.target);
       if (cancelled !== undefined) {

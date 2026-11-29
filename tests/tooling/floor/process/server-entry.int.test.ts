@@ -24,7 +24,7 @@ function devPlan(repoRoot: string): ReturnType<typeof serverSpawnPlan> {
   return serverSpawnPlan({
     platform: process.platform,
     nodePath: "node",
-    server: { name: "@orb/server", dir: join(repoRoot, "packages", "server"), workspaceDeps: [] },
+    server: { name: "@orb/server", dir: join(repoRoot, "packages", "server"), sourceDir: join(repoRoot, "packages", "server", "src"), workspaceDeps: [] },
     watchRoots: [],
     watch: true,
     cwd: repoRoot,

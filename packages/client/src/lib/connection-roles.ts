@@ -5,6 +5,14 @@
 import type { Capability, CapabilityRequirement, RoutableTask, Task, UnavailableCause } from "@orb/contracts/inference";
 import { CONNECTION_LABEL_SEPARATOR, canFund, requirementMet, taskDef } from "@orb/contracts/inference";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
+import {
+  ADD_CONNECTION_SETTING,
+  CHAT_MODEL_SETTING,
+  CONNECTIONS_LIST_SUB,
+  MODEL_ROLES_SUBCATEGORY_ID,
+  RERANK_MODEL_SETTING,
+  UTILITY_MODEL_SETTING,
+} from "@orb/contracts/settings-catalog";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { stripLabelSuffix } from "@orb/kit/strings";
@@ -18,6 +26,7 @@ export const CONNECTION_ROLE_LABELS: Record<RoutableTask, string> = {
   embed: "Text embedding",
   imageEmbed: "Image embedding",
   rerank: "Rerank",
+  buddy: "Buddy",
 };
 
 /** ONE CLAUSE of what a Model-roles slot demands of the connection bound to it, as the row's `Needs:` rail
@@ -44,6 +53,8 @@ const NEEDS_REPLY_PROSE: RoleRequirement = { label: "prose", requires: { output:
 const NEEDS_STRUCTURED: RoleRequirement = { label: "structured JSON", requires: { structured: true }, unmet: "structured extraction will skip" };
 const NEEDS_CAPTION_INPUT: RoleRequirement = { label: "image input", requires: { input: ["image"] }, unmet: "image captions will skip" };
 const NEEDS_IMAGE_OUTPUT: RoleRequirement = { label: "image output", requires: { output: ["image"] }, unmet: "/imagine will say it can't run" };
+const NEEDS_BUDDY_PROSE: RoleRequirement = { label: "prose", requires: { output: ["text"] }, unmet: "your buddy cannot build" };
+const NEEDS_TOOLS: RoleRequirement = { label: "tool calls", requires: { tools: true }, unmet: "your buddy cannot build" };
 const NEEDS_VECTOR_INPUT: RoleRequirement = {
   label: "image input",
   requires: { input: ["image"] },
@@ -133,12 +144,23 @@ const ROLE_ROWS: Record<RoutableTask, RoleRow> = {
     optional: false,
     requirements: [],
   },
+  buddy: {
+    task: "buddy",
+    label: CONNECTION_ROLE_LABELS.buddy,
+    heading: "Buddy",
+    description:
+      "The model your buddy builds plugins with. Every step it takes is a tool call, and a build keeps running after you close the tab, so it needs background work allowed.",
+    unsetEffect: "Nothing. No connection is set, so your buddy cannot build.",
+    optional: true,
+    requirements: [NEEDS_BUDDY_PROSE, NEEDS_TOOLS],
+  },
 };
 
 /** The pane's render order — the client's decision (side-eye 8 P3-1), pinned to be a permutation of the tuple. */
-const ROLE_RENDER_ORDER: readonly RoutableTask[] = ["chat", "summarize", "generateImage", "embed", "imageEmbed", "rerank"];
+const ROLE_RENDER_ORDER: readonly RoutableTask[] = ["chat", "summarize", "generateImage", "embed", "imageEmbed", "rerank", "buddy"];
 
-/** The role rows in render order; a routable task missing from the order list is a `tsc`-visible gap in the test. */
+/** The role rows in render order; a routable task missing from the order list is a `tsc`-visible gap in the test. A
+ *  surface shows a row only for a task the server lists for the user: the buddy row appears once they hatch (D362). */
 export const ROLE_ROWS_ORDERED: readonly RoleRow[] = ROLE_RENDER_ORDER.map((task) => ROLE_ROWS[task]);
 
 const NO_BREAK_SPACE_CODE_POINT = 0xa0;
@@ -182,28 +204,24 @@ function labelNamesModel(label: string, model: string): boolean {
   return modelSegments.some((segment) => names.has(segment.trim().toLowerCase()));
 }
 
-/** The Model roles subcategory id. The Connections nav spells its `nav.id` with this bare string constant, because
- *  the CT config mirror gate reads a nav id statically and does not follow a member read. */
-export const MODEL_ROLES_SUBCATEGORY_ID = "model-roles";
-
 // Settings → Connections → Model roles, as `openConfigTo` addresses it. The Connections nav takes its ids from here,
 // so a door and the leaf it opens cannot drift apart.
 const MODEL_ROLES_ADDRESS = { group: "connections", sub: MODEL_ROLES_SUBCATEGORY_ID } as const;
 
 /** Where a door to the Utility role lands: Model roles, at the Utility picker. */
-export const UTILITY_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: "utility-model" } as const;
+export const UTILITY_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: UTILITY_MODEL_SETTING } as const;
 
 /** Where a door to the Rerank role lands: Model roles, at the Rerank picker. */
-export const RERANK_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: "rerank-model" } as const;
+export const RERANK_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: RERANK_MODEL_SETTING } as const;
 
 /** Where a door to the Chat role lands: Model roles, at the Chat picker. */
-export const CHAT_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: "chat-model" } as const;
+export const CHAT_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: CHAT_MODEL_SETTING } as const;
 
 /** Settings → Connections → the Connections list, as `openConfigTo` addresses it. */
-export const CONNECTIONS_LIST_ADDRESS = { group: "connections", sub: "connections" } as const;
+export const CONNECTIONS_LIST_ADDRESS = { group: "connections", sub: CONNECTIONS_LIST_SUB } as const;
 
 /** Settings → Connections → the Connections list's add flow, as `openConfigTo` addresses it. */
-export const ADD_CONNECTION_DOOR = { ...CONNECTIONS_LIST_ADDRESS, setting: "add-connection" } as const;
+export const ADD_CONNECTION_DOOR = { ...CONNECTIONS_LIST_ADDRESS, setting: ADD_CONNECTION_SETTING } as const;
 
 /** Whether a resolved Utility model reads pictures, which avatar analysis and picture families need. */
 export function utilityReadsImages(capability: Capability): boolean {
@@ -304,6 +322,9 @@ function unmetRequirementClause(task: RoutableTask): string {
   }
   if (requires?.input?.includes("image") === true) {
     return "this model can't read images; pick another model for this role";
+  }
+  if (requires?.tools === true) {
+    return "this model doesn't make tool calls, and this role needs them; pick another model for this role";
   }
   return UNAVAILABLE_CLAUSES["requirement-unmet"];
 }

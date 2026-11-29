@@ -1,8 +1,123 @@
 // domain/buddy/contract/params — every verb's params. A verb takes only its caller: the buddy's user is the only
-// user any buddy verb acts for (D60), so no verb carries a target user id.
+// user any buddy verb acts for (D60), so no verb carries a target user id. A build run takes its workload row's owner,
+// which the queue stamped from the caller who started it.
 
-import type { Principal } from "@orb/contracts/identity";
+import type { BuddyProposalKind } from "@orb/contracts/buddy";
+import type { AgentAction, Principal } from "@orb/contracts/identity";
+import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
+import type { BuddyBranchId, BuddyDraftId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { IanaTimeZone } from "@orb/kit/time";
+import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
+}
+
+export interface SetBuddyGrantsParams {
+  readonly principal: Principal;
+  /** The whole approved set; an action left out is revoked. */
+  readonly actions: readonly AgentAction[];
+}
+
+export interface DeleteBuddyParams {
+  readonly principal: Principal;
+}
+
+export interface StartBuddySessionParams {
+  readonly principal: Principal;
+  readonly name: string;
+}
+
+export interface ListBuddySessionsParams {
+  readonly principal: Principal;
+}
+
+export interface BuddySessionParams {
+  readonly principal: Principal;
+  readonly sessionId: BuddyBranchId;
+}
+
+export interface RunBuddyWorkbenchParams extends BuddySessionParams {
+  readonly script: string;
+}
+
+export interface BuddySendParams extends BuddySessionParams {
+  /** The user's message to the buddy, or `null` to continue where the session's last build stopped. */
+  readonly text: string | null;
+  /** The build's token cap; absent takes the house default. */
+  readonly tokenCap?: number;
+  /** The build's money cap in US dollars, `null` for none; absent takes the house default. */
+  readonly usdCap?: number | null;
+}
+
+export interface BuddyChatParams {
+  readonly principal: Principal;
+  /** The user's message to the buddy in the chat area. */
+  readonly text: string;
+}
+
+/** One run of a build, as the `buddy-build` workload hands it over. */
+export interface BuddyBuildRunParams {
+  /** The workload row the build runs as; a rerun after a restart carries the same id. */
+  readonly workloadId: WorkloadId;
+  /** The build's user: the row's owner. */
+  readonly ownerUserId: UserId;
+  readonly params: WorkloadParamsByKind[typeof BUDDY_BUILD_WORKLOAD_KIND];
+  readonly report: ReportProgress;
+  readonly signal: AbortSignal;
+}
+
+export interface BuddyContextParams {
+  readonly principal: Principal;
+  /** The session whose fill the view reads; absent reads the size alone. */
+  readonly sessionId?: BuddyBranchId;
+}
+
+export interface SetBuddyContextSizeParams {
+  readonly principal: Principal;
+  /** Tokens, or `null` for the assigned model's window. */
+  readonly tokens: number | null;
+}
+
+export interface ForkBuddyPluginParams {
+  readonly principal: Principal;
+  /** The new session's name. */
+  readonly name: string;
+  readonly source: BuddyForkSource;
+}
+
+export interface InstallBuddySessionParams extends BuddySessionParams {
+  /** The head and bundle the caller approved on the session's approval screen. */
+  readonly pin: BuddyApprovalPin;
+}
+
+export interface ApplyBuddyProposalsParams extends BuddySessionParams {
+  /** The snapshot and item digests the caller's approval screen showed. */
+  readonly pin: BuddyProposalsPin;
+  /** The item paths to apply: every pinned item for approve-all, one for a card tap. */
+  readonly items: readonly string[];
+  /** The approving browser's zone, which a created rule's clock follows, as the rule editor's save stamps it. */
+  readonly timeZone: IanaTimeZone;
+}
+
+export interface WriteBuddyDraftParams {
+  /** The buddy's user, whose buddy drafted it in chat. */
+  readonly principal: Principal;
+  readonly kind: BuddyProposalKind;
+  /** The draft as the tool received it; the kind's parse decides whether it is stored. */
+  readonly value: unknown;
+}
+
+export interface ApplyBuddyDraftsParams {
+  readonly principal: Principal;
+  /** The drafts to apply: every waiting one for approve-all, one for a card tap. */
+  readonly draftIds: readonly BuddyDraftId[];
+  readonly timeZone: IanaTimeZone;
+}
+
+export interface MergeBuddyUpstreamParams extends BuddySessionParams {
+  /** Absent: `source`. */
+  readonly from?: BuddyMergeFrom;
+  /** Absent: merge only when no file changed on both sides. */
+  readonly resolutions?: BuddyMergeResolutions;
 }

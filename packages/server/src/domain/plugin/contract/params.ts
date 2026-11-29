@@ -6,8 +6,8 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { ProviderId } from "@orb/contracts/inference";
-import type { PluginBundleHash, PluginCapability, PluginCommandArgValue, PluginSlug } from "@orb/contracts/plugin";
-import type { ChatId, MessageId, PluginId } from "@orb/kit/ids";
+import type { PluginBundleHash, PluginCapability, PluginCommandArgValue, PluginSlug, PluginTrialCall } from "@orb/contracts/plugin";
+import type { ChatId, MessageId, PluginId, UserId } from "@orb/kit/ids";
 
 /** WHERE an install got its bytes — the honest origin + source provenance to remember (U8 2b). The
  *  install verb is source-agnostic (`substrate/manifest.ts`); the CALLING verb states the source, never the
@@ -299,6 +299,47 @@ export interface UiHostCallParams {
 export interface GetUiBundleParams {
   readonly caller: Principal;
   readonly pluginId: PluginId;
+}
+
+/** `getBundle` — an owned plugin's stored bundle entries, for a buddy fork (D365). Owner-scoped on `pluginId`. */
+export interface GetBundleParams {
+  readonly caller: Principal;
+  readonly pluginId: PluginId;
+}
+
+/** `getBundleBySlug` — the caller's own install with this manifest slug and its stored bundle entries, for a buddy
+ *  approval and merge (D365). Owner-scoped on the slug. */
+export interface GetBundleBySlugParams {
+  readonly caller: Principal;
+  readonly slug: string;
+}
+
+/** `installOrUpgrade` — bundle bytes the caller approved, installed or applied as an update by manifest slug. */
+export interface InstallOrUpgradeParams {
+  readonly caller: Principal;
+  readonly bundle: Uint8Array;
+}
+
+/** `reviewBundle` — bundle bytes the caller may approve, read as the install funnel reads them. */
+export interface ReviewBundleParams {
+  readonly caller: Principal;
+  readonly bundle: Uint8Array;
+}
+
+/** `trialRun` — a buddy's dev run of bundle bytes for the caller (D364), drawing on `owner`'s share of the Workers. */
+export interface TrialRunParams {
+  readonly caller: Principal;
+  /** The agent principal whose D349 share the instance draws on. */
+  readonly owner: UserId;
+  readonly bundle: Uint8Array;
+  readonly call: PluginTrialCall;
+  readonly signal: AbortSignal;
+}
+
+/** `getLogBySlug` — the log of the caller's own plugin with this slug, for the buddy's `logs plugin`. */
+export interface GetLogBySlugParams {
+  readonly caller: Principal;
+  readonly slug: string;
 }
 
 export interface ReportUiCrashParams {

@@ -31,7 +31,7 @@
 // nullable context, not a new arm and not a new registry.
 
 import type { UserId } from "@orb/kit/ids";
-import type { ToolRegistryEntry } from "../contract/results.ts";
+import type { ShelfRegisteredTool } from "../contract/results.ts";
 
 /** May `userId` DIRECTLY drive `entry` — name it in a rule arm, or attach it to a turn they host?
  *
@@ -39,6 +39,6 @@ import type { ToolRegistryEntry } from "../contract/results.ts";
  *  owner check are each independently sufficient. Both are written anyway — the source check states the
  *  first-party narrowing, the owner check states the per-installer partition, and a future third `ToolSource`
  *  must satisfy both to pass rather than inheriting an accident. */
-export function isDirectDrivableBy(entry: ToolRegistryEntry, userId: UserId): boolean {
+export function isDirectDrivableBy(entry: ShelfRegisteredTool, userId: UserId): boolean {
   return entry.source === "plugin" && entry.owner === userId;
 }

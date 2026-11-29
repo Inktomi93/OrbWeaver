@@ -3,7 +3,7 @@
 import { testId } from "@orb/client/lib";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { LAYOUT_SUBPIXEL_PX, setRootFontScale } from "@orb/testkit/browser/spec";
-import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { channelName, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { ScheduleDialogDismissalStory } from "./_schedule-dialog-dismissal-stories.tsx";
@@ -11,7 +11,14 @@ import type { ScheduleDialogDismissalStory } from "./_schedule-dialog-dismissal-
 const STORY = "tests/client/features/workloads/components/_schedule-dialog-dismissal-stories/ScheduleDialogDismissalStory";
 const PHONE = { width: 320, height: 568 } as const;
 const LAYOUT_300 = 3;
-const READS = ["sessions.me", "workloads.listSchedules", "admin.listUsers", "settings.getUserSettings", "connection.listBindings", "connection.list"] as const;
+const READS = [
+  ...SETTINGS_VIEWER_PROCEDURES,
+  "workloads.listSchedules",
+  "admin.listUsers",
+  "settings.getUserSettings",
+  "connection.listBindings",
+  "connection.list",
+] as const;
 
 test.describe("the empty Schedules section at 300% layout on the 320px phone", () => {
   test.use({ viewport: PHONE, hasTouch: true, isMobile: true });

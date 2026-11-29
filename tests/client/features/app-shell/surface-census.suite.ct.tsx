@@ -5,8 +5,9 @@
 
 import { BLANK_CHAT_NAME } from "@orb/client/lib";
 import type { ImageSubject } from "@orb/client/state";
-import { CONFIG_GROUP_IDS, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
+import { MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
 import { presetIdInputSchema } from "@orb/contracts/preset";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, mintTypeId, typeIdSchema } from "@orb/kit/ids";
 import { auditSurface, formatDensityFindings, settledBox } from "@orb/testkit/browser/spec";

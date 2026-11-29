@@ -22,10 +22,11 @@ import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, use
 import { rethrowUnlessTrpcFailure, testId } from "#lib";
 import { confirmedAction } from "#src/components/confirmed-action.ts";
 import { useSetEnabled, useSetRole } from "../hooks/use-admin-mutations.ts";
+import { ADMIN_CREATE_USER_NAME } from "../lib/admin-create-user-labels.ts";
 import { ADMIN_USER_SORT_ITEMS, sortAdminUsers } from "../lib/admin-model.ts";
 import { ADMIN_USERS_SUBCATEGORY } from "../lib/admin-users-nav.ts";
 import type { AdminUserSort } from "../lib/user-admin-names.ts";
-import { ADMIN_CREATE_USER_NAME, ADMIN_USERS_SORT_NAME } from "../lib/user-admin-names.ts";
+import { ADMIN_USERS_SORT_NAME } from "../lib/user-admin-names.ts";
 import { AdminCreateUserDialog } from "./admin-create-user-dialog.tsx";
 import { AdminResetPasswordDialog } from "./admin-reset-password-dialog.tsx";
 import { AdminUserRow } from "./admin-user-row.tsx";

@@ -125,6 +125,7 @@ export type {
   ResolvePluginChatAuthority,
 } from "./owner-reads.ts";
 export type {
+  PluginBudgetUse,
   PluginCommandRegistration,
   PluginDisplayTransformRegistration,
   PluginEventSubscription,
@@ -132,11 +133,16 @@ export type {
   PluginInstance,
   PluginInvokeArgs,
   PluginMacroRegistration,
+  PluginOwnerBudgets,
   PluginPubsubSubscription,
+  PluginRunLimits,
   PluginSurfaceRegistration,
   PluginToolRegistration,
   PluginTransformAnswer,
   PluginTransformRegistration,
+  PluginTrialCall,
+  PluginTrialOutcome,
+  PluginTrialRegistrations,
 } from "./registrations.ts";
 export {
   PLUGIN_CASCADE_DEPTH_MAX,
@@ -251,6 +257,7 @@ export {
 export type {
   DistributedPluginView,
   PluginBundleAssetView,
+  PluginBundleReview,
   PluginDisplayTransformView,
   PluginFanoutResult,
   PluginFanoutSkip,
@@ -265,6 +272,7 @@ export {
   distributedPluginViewSchema,
   PLUGIN_FANOUT_SKIP_REASONS,
   pluginBundleAssetViewSchema,
+  pluginBundleReviewSchema,
   pluginDisplayTransformViewSchema,
   pluginFanoutResultSchema,
   pluginLogViewSchema,

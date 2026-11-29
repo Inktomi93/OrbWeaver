@@ -1,6 +1,6 @@
 // @subject packages/client/src/features/config/hooks/use-config-scroll-spy.ts
 // An explicit goto holds the lit section when the target cannot reach the pane's top; only the reader's own scroll hands the highlight back to the spy.
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { ConfigSpyStory } from "./_spy-stories.tsx";
@@ -21,7 +21,7 @@ test("a goto to a section above a short tail keeps that section lit", async ({ m
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "settings.getUserSettings",
       "settings.listThemes",
       "workloads.list",

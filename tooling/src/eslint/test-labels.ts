@@ -161,6 +161,37 @@ const VALUE_EXPORTS: readonly { readonly kind: ExtendedKind; readonly named: Reg
   { kind: "env", named: ENV_EXPORT, valued: (value) => ENV_VALUE.test(value) },
 ];
 
+// The settings catalog's data modules: a section or a leaf names the control a spec locates by its `label` and `navLabel`.
+// `index`, `check`, `types` and `group-ids` hold no catalog row.
+const CATALOG_MODULE = /^packages\/contracts\/src\/settings-catalog\/(?!(?:index|check|types|group-ids)\.ts$)[^/]+\.ts$/u;
+const CATALOG_LABEL_FIELDS: ReadonlySet<string> = new Set(["label", "navLabel"]);
+
+/** The label strings under each exported constant of a catalog module, at any depth. */
+function catalogLabels(source: ts.SourceFile): [string, string, ExtendedKind][] {
+  const labels: [string, string, ExtendedKind][] = [];
+  const walk = (node: ts.Node, exportName: string): void => {
+    if (
+      ts.isPropertyAssignment(node) &&
+      (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) &&
+      CATALOG_LABEL_FIELDS.has(node.name.text) &&
+      ts.isStringLiteralLike(node.initializer)
+    ) {
+      labels.push([node.initializer.text, `${exportName}.${node.name.text}`, "copy"]);
+    }
+    ts.forEachChild(node, (child) => walk(child, exportName));
+  };
+  for (const statement of source.statements) {
+    if (ts.isVariableStatement(statement) && hasExportModifier(statement)) {
+      for (const { name, initializer } of statement.declarationList.declarations) {
+        if (initializer !== undefined && ts.isIdentifier(name)) {
+          walk(initializer, name.text);
+        }
+      }
+    }
+  }
+  return labels;
+}
+
 /** Every string the extended index holds for one production module, with the path to it and what it is. */
 function extendedStrings(module: string, source: ts.SourceFile): [string, string, ExtendedKind][] {
   const found: [string, string, ExtendedKind][] = [];
@@ -177,6 +208,9 @@ function extendedStrings(module: string, source: ts.SourceFile): [string, string
   }
   for (const { kind, named, valued } of VALUE_EXPORTS) {
     found.push(...stringConstants(source, (name) => named.test(name), kind).filter(([value]) => valued(value)));
+  }
+  if (CATALOG_MODULE.test(module)) {
+    found.push(...catalogLabels(source));
   }
   return found;
 }
@@ -226,7 +260,7 @@ export function exportedLabels(root: string, modules: readonly ProductionModule[
 
 /**
  * The strings `exportedLabels` does not index: what a label-producing function returns, every string a zero-import copy
- * or name module exports, the values of an exported error code object, a route constant and an env key constant. Rule
+ * or name module exports, the labels of the settings catalog, the values of an exported error code object, a route constant and an env key constant. Rule
  * scope `all` reads it; scope `named` does not, so no finding appears before a sweep has fixed its sites.
  */
 export function exportedProductionValues(root: string, modules: readonly ProductionModule[] = productionModules(root)): ReadonlyMap<string, ExportedLabel> {

@@ -1,5 +1,5 @@
-import type { ConfigGroupId } from "@orb/client/state";
 import { CONFIG_ADVANCED_FOLD_NAME, formatConfigLink } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { Page } from "@playwright/test";
 import { waitForAppReady } from "./chat-room.ts";
 

@@ -16,7 +16,7 @@ The buddy runs on Orbweaver's own loop, with a context the user sizes and the ho
 
 **The loop.**
 
-- The loop lives in `domain/buddy`, over `@orb/inference` and the tool-use registry (`packages/server/src/domain/tool-use/`). Connection, credentials, stats, budgets and authz apply to it like any other caller. It resolves tools only through the registry and offers only `bash`, `write` and `edit` (D363).
+- The loop lives in `domain/buddy`, over `@orb/inference` and the tool-use registry (`packages/server/src/domain/tool-use/`). Connection, credentials, stats, budgets and authz apply to it like any other caller. It resolves tools only through the registry's workspace area and offers only `bash`, `write` and `edit` (D363). The buddy's chat area is a separate turn with its own area of tools, and it never runs this loop.
 - Whether chat's tool loop in `packages/server/src/domain/chat/engine/pipeline.ts` lifts into an engine the buddy loop shares is not decided.
 
 **The context.**
@@ -24,7 +24,9 @@ The buddy runs on Orbweaver's own loop, with a context the user sizes and the ho
 - The context is cache-friendly: a stable prefix, and workspace search through the shell instead of pasted source.
 - The user sets the buddy's context size, a buddy setting only the buddy's user can see or change. It defaults to the assigned model's window and cannot exceed it. The window is `generationOf(resolved).context.window` (`packages/inference/src/contract/resolved.ts`). The size clamps to it the way `windowForPreset` (`packages/contracts/src/inference/capability/reads.ts`) clamps a preset's Max context, so the two share one rule. The size sets the small-window threshold, the trim start, the send budget and the compaction threshold.
 - Under the small-window threshold, the loop sends a compact prompt and only the core commands, and unlocks the rest on demand. After consecutive single-lookup steps, the loop adds a one-line batch reminder to the copy sent to the model.
-- Old bulk (tool output, written file bodies and old reasoning) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged.
+- Old bulk (tool output and written file bodies) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged.
+- Reasoning rides back by the house carry rung (`tool-chain`), never by the trim. Anthropic requires a tool-use turn's thinking blocks back with its tool results ("Required: within a tool-use turn, pass thinking blocks back"), and refuses a carried block whose prefix changed unless the request asks to drop it. So the current tool chain's reasoning is sent whole with its provenance, an earlier send's reasoning is not sent, and the wire asks to drop a block whose prefix a trim changed.
+- A compaction turn is offered no tools, so its copy writes every tool call and result as text. Anthropic refuses tool blocks in a request that defines no tools.
 - Long sessions compact under a buddy-owned instruction in `domain/buddy`, adapted from `.claude/hooks/compact-instructions.sh`. It asks for each decision with its reason, the ruled-out approaches, the buddy user's rulings quoted word for word, the state that proves where the work stands, the acceptance items with their status, the open questions and the exact next step. Compaction changes only what is sent, and the trimmed transcript stays as the session record. The host adds the open state from its own records, never from the model's summary. The next turn after a compaction restates where it is before it acts.
 
 **Output compression.**

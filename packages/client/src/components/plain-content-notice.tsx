@@ -7,12 +7,19 @@
 // authored markup, so both mount these from this one home.
 
 import { viewerRunsCardScripts } from "@orb/contracts/settings";
+import {
+  DEFAULT_HTML_STEP_CONFIG_SETTING,
+  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
+  MEDIA_TRUST_CONFIG_SUB,
+  MESSAGE_HANDLING_CONFIG_SUB,
+  RUN_CARD_SCRIPTS_CONFIG_SETTING,
+} from "@orb/contracts/settings-catalog";
 import type { PlainNoticeAction } from "@orb/ui/immersive-card";
 import { PlainNotice } from "@orb/ui/immersive-card";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
-import { roomRosterOptions, useAuthConfig, useGatedQuery, useSettingsViewerView, useTRPC } from "#data";
+import { roomRosterOptions, useAuthConfig, useGatedQuery, useTRPC, useViewerIsAdmin } from "#data";
 import type { HeldKind, PlainContentNeeds, PlainRemedy, PlainReplyReason, PlainSubject, TrustCause, TrustHold } from "#lib";
 import {
   actionHold,
@@ -24,16 +31,7 @@ import {
   resolveFramedHolds,
   resolvePlainHolds,
 } from "#lib";
-import {
-  DEFAULT_HTML_STEP_CONFIG_SETTING,
-  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
-  MEDIA_TRUST_CONFIG_SUB,
-  MESSAGE_HANDLING_CONFIG_SUB,
-  openCharacterTrust,
-  openConfigTo,
-  openGameSettings,
-  RUN_CARD_SCRIPTS_CONFIG_SETTING,
-} from "#state";
+import { openCharacterTrust, openConfigTo, openGameSettings } from "#state";
 import type { ReportedFrame, RowTrust } from "./row-trust.ts";
 import { RowTrustFrames, RowTrustReport, sameFrame } from "./row-trust.ts";
 
@@ -219,7 +217,7 @@ function useFramedHolds(frames: readonly ReportedFrame[], isAdmin: boolean): rea
 /** A row's one character-trust notice: every kind it holds back and why, and the control that changes the first one
  *  this viewer can change. Nothing when the row holds nothing back. */
 export function CharacterTrustNotice({ plain, frames }: CharacterTrustNoticeProps): ReactElement | null {
-  const { isAdmin } = useSettingsViewerView();
+  const isAdmin = useViewerIsAdmin();
   const framed = useFramedHolds(frames, isAdmin);
   const holds = mergeTrustHolds([...(plain === undefined ? [] : resolvePlainHolds(plain.subject, plain.needs, isAdmin)), ...framed]);
   if (holds.length === 0) {

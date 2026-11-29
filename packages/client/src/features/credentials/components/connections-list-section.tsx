@@ -26,6 +26,7 @@
 
 import type { CredRevokedReason } from "@orb/contracts/credentials";
 import { providerDisplayLabel } from "@orb/contracts/inference";
+import { ADD_CONNECTION_SETTING } from "@orb/contracts/settings-catalog";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
@@ -47,8 +48,8 @@ import { clearConnectionEditorRequest, configSettingControlId, useRequestedConne
 import { useRemoveConnection, useUseForEverything } from "../hooks/use-connections-mutations.ts";
 import { addModelActionGloss, addModelActionLabel, addModelScope } from "../lib/add-model-on-key-form-model.ts";
 import { ADD_CONNECTION_NAME, backgroundStateLabel, CAN_SERVE_LABEL, connectionRailGroupName, USED_FOR_LABEL } from "../lib/connections-copy.ts";
+import { CONNECTIONS_LIST_NAME } from "../lib/connections-list-labels.ts";
 import { boundRoleLabels, connectionRoleLabels, joinRoleLabels, sweepRebindsEmbedder, sweepRoleLabels } from "../lib/connections-model.ts";
-import { ADD_CONNECTION_SETTING, CONNECTIONS_LIST_SUBCATEGORY } from "../lib/connections-nav.ts";
 import { CONNECTIONS_EMPTY_TITLE } from "../lib/credentials-names.ts";
 import { AddConnectionDialog } from "./add-connection-dialog.tsx";
 import { AddModelOnKeyDialog } from "./add-model-on-key-dialog.tsx";
@@ -138,7 +139,7 @@ function ConnectionsBody({ anchorId }: { readonly anchorId: string }): ReactElem
     return (
       <Section id={anchorId}>
         <Heading className="sr-only" level={3}>
-          {CONNECTIONS_LIST_SUBCATEGORY.label}
+          {CONNECTIONS_LIST_NAME}
         </Heading>
         <ConnectionEditor
           key={requestCount}
@@ -170,7 +171,7 @@ function ConnectionsBody({ anchorId }: { readonly anchorId: string }): ReactElem
     // The shell crumb and the pane title already name this screen, so the heading stays in the outline unpainted.
     <Section id={anchorId}>
       <Heading className="sr-only" level={3}>
-        {CONNECTIONS_LIST_SUBCATEGORY.label}
+        {CONNECTIONS_LIST_NAME}
       </Heading>
       <Row gap="field" align="center" justify="between" wrap={true}>
         <Text voice="quiet" cap="prose">

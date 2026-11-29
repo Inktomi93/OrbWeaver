@@ -8,7 +8,7 @@ import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { ChatId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { TrpcRoutes } from "@orb/testkit/ct";
-import { heldThenFailing, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { heldThenFailing, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { editActionName } from "@orb/ui/lib";
@@ -37,7 +37,7 @@ import type { ChatRulesStory, RuleActionGroupsStory } from "./_rule-action-group
 const STORY = "tests/client/features/automation/components/_rule-action-groups-stories/RuleActionGroupsStory";
 const CHAT_STORY = "tests/client/features/automation/components/_rule-action-groups-stories/ChatRulesStory";
 const READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "automation.listOwnerRules",
   "automation.listRulePresets",

@@ -1,15 +1,10 @@
 import { testId } from "@orb/client/lib";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import {
-  SCHEDULE_CADENCE_FIELD_NAME,
-  SCHEDULE_CREATE_NAME,
-  SCHEDULE_CREATE_TITLE,
-  SCHEDULE_EDIT_TITLE,
-  SCHEDULE_SAVE_NAME,
-} from "#client/features/workloads/lib/workloads-names.ts";
+import { SCHEDULE_CADENCE_FIELD_NAME, SCHEDULE_CREATE_NAME, SCHEDULE_EDIT_TITLE, SCHEDULE_SAVE_NAME } from "#client/features/workloads/lib/workloads-names.ts";
+import { SCHEDULE_CREATE_TITLE } from "#client/features/workloads/lib/workloads-schedule-labels.ts";
 import type { ScheduleIdentity } from "#client/features/workloads/lib/workloads-schedule-model.ts";
 import { SCHEDULE_CADENCE_LABELS, scheduleEditName } from "#client/features/workloads/lib/workloads-schedule-model.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
@@ -42,7 +37,7 @@ for (const viewport of VIEWPORTS) {
       await routeTrpc(
         page,
         serveCorpusProcedures(caller, [
-          "sessions.me",
+          ...SETTINGS_VIEWER_PROCEDURES,
           "workloads.listSchedules",
           "admin.listUsers",
           "settings.getUserSettings",

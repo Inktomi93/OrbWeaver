@@ -8,9 +8,10 @@
 // lower default included.
 
 import type { HeldKind, PlainRemedy, TrustCause } from "@orb/client/lib";
-import { CHARACTER_TRUST_TAB_ID, DEFAULT_HTML_STEP_CONFIG_SETTING, MEDIA_TRUST_CONFIG_SUB } from "@orb/client/state";
+import { CHARACTER_TRUST_TAB_ID } from "@orb/client/state";
 import type { HtmlTrustStep } from "@orb/contracts/chat";
 import { renderPolicyOverrideForStep } from "@orb/contracts/chat";
+import { DEFAULT_HTML_STEP_CONFIG_SETTING, MEDIA_TRUST_CONFIG_SUB } from "@orb/contracts/settings-catalog";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { ROOM_PROCEDURES, routeAuthConfig, routeCardFrames, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";

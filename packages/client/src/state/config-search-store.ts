@@ -8,7 +8,7 @@
 // consumers are the results list (which marks its rows off the query directly) and the CONTENT flash.
 // Clearing the query clears the match with it — a mark whose query is gone would be unexplainable.
 
-import type { ConfigGroupId } from "./config-group-ids.ts";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { createGatedStore } from "./create-gated-store.ts";
 
 /** The `@modified` verdict map: per group, the sub ids whose OWNED keys differ from their defaults. Homed

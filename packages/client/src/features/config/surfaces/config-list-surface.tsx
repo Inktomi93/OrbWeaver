@@ -12,6 +12,7 @@
 // THE SEARCH (S2) rides the top of this scroller as a `role="search"` block, not the 48px LIST band
 // (fork F-11 — the corpus omnibox precedent).
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
@@ -19,7 +20,7 @@ import { useLayoutEffect, useRef } from "react";
 import { ListPage } from "#components";
 import { useSettingsViewerView } from "#data";
 import { useFocusOnMount } from "#lib";
-import type { ConfigGroupDefinition, ConfigGroupId, ConfigGroupRegistry } from "#state";
+import type { ConfigGroupDefinition, ConfigGroupRegistry } from "#state";
 import {
   arriveAtConfigGroup,
   CONFIG_SHELVES,
