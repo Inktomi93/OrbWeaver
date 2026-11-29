@@ -6,8 +6,8 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
-import { createDb, runMigrations } from "@orb/db";
-import { databaseHandle } from "@orb/db/wiring-driver";
+import { createBuddyDb, createDb, runMigrations } from "@orb/db";
+import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { SeedVectorKind } from "@orb/default-content";
 import { readSeedAvatar } from "@orb/default-content";
 import type { CharacterHandle, Handle } from "@orb/kit/ids";
@@ -28,12 +28,15 @@ const scratch = await mkdtemp(join(tmpdir(), "orb-seed-vectors-"));
 process.chdir(scratch);
 const db = await createDb(pathToFileURL(join(scratch, "seed.sqlite")).href);
 await runMigrations(db, join(root, "packages/db/src/migrations"));
+const buddyDb = await createBuddyDb(pathToFileURL(join(scratch, "seed-buddy.sqlite")).href);
+await runMigrations(buddyDb, join(root, "packages/db/src/buddy/migrations"));
 const seams = createProcessSeams();
 const wiringDb = databaseHandle(db);
 const built = await createServices({
   ...seams,
   audit: createAuditWiring(wiringDb, seams.idSource, seams.logger),
   db: wiringDb,
+  buddyDb: buddyDatabaseHandle(buddyDb),
   now: Date.now,
   ownerId: undefined,
   // The isolated author owns this disposable box, so the admin settings verb can turn corpus indexing off.

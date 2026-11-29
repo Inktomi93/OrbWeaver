@@ -10,6 +10,7 @@ import inferencePackage from "./packages/inference/package.json" with { type: "j
 import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
+import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -237,13 +238,14 @@ const SUBPATH_LEAF_IMPORTERS = [
   ...Object.keys(CONFIRMED_ACTION_MINT_HOMES),
 ].map((path) => `^${path.replaceAll(".", "\\.")}$`);
 
-// The packages kit, contracts, db, inference and client may import; a test tree of the package runs production only from the same set. Server, default-content and showcase-plugins keep their rows below.
+// The packages kit, contracts, db, inference, client and workbench may import; a test tree of the package runs production only from the same set. Server, default-content and showcase-plugins keep their rows below.
 const CAKE = {
   kit: "^packages/kit/",
   contracts: "^packages/(contracts|kit)/",
   db: "^packages/(db|contracts|kit)/",
   inference: "^packages/(inference|contracts|kit)/",
   client: "^packages/(client|contracts|kit|ui)/",
+  workbench: "^packages/(workbench|contracts|kit|plugin-toolchain)/",
 } as const;
 
 const PACKAGE_DIRECTION = [
@@ -251,9 +253,10 @@ const PACKAGE_DIRECTION = [
   { name: "contracts-cake", from: "^packages/contracts/", allowed: CAKE.contracts },
   { name: "db-cake", from: "^packages/db/", allowed: CAKE.db },
   { name: "inference-cake", from: "^packages/inference/", allowed: CAKE.inference },
+  { name: "workbench-cake", from: "^packages/workbench/", allowed: CAKE.workbench },
   { name: "default-content-cake", from: "^packages/default-content/", allowed: "^packages/(default-content|kit)/" },
   { name: "showcase-plugins-cake", from: "^packages/showcase-plugins/", allowed: "^packages/(showcase-plugins|kit|contracts)/" },
-  { name: "server-cake", from: "^packages/server/", allowed: "^packages/(server|contracts|db|default-content|inference|kit|showcase-plugins)/" },
+  { name: "server-cake", from: "^packages/server/", allowed: "^packages/(server|contracts|db|default-content|inference|kit|showcase-plugins|workbench)/" },
   { name: "plugin-sdk-cake", from: "^packages/plugin-sdk/", allowed: "^packages/plugin-sdk/" },
   // D266: the toolchain validates a pack through the contracts' own schemas; the release build bundles them into its self-contained tarball.
   { name: "plugin-toolchain-cake", from: "^packages/plugin-toolchain/", allowed: "^packages/(plugin-toolchain|contracts)/" },
@@ -433,6 +436,10 @@ const TEST_CONSTANT_HOMES = {
     "ANALYSIS_PROTECT_TAIL: the newest rows a durable-write analysis route stays behind, which the lore route suite sizes its smallest settled span by",
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
+  "packages/server/src/domain/buddy/contract/loop.ts":
+    "BUDDY_TOOL_NAMES and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, and the size small-window starts below",
+  "packages/server/src/domain/buddy/substrate/prompt.ts":
+    "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
@@ -593,6 +600,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/app-shell/lib/appearance-accessibility-model.ts":
     "APPEARANCE_ACCESSIBILITY_SUBCATEGORY: the Accessibility section's model, whose setting names its pane and its tests both read",
   "packages/client/src/features/auth/lib/reauth-names.ts": "REAUTH_MODAL_TITLE: the re-auth prompt's title, which its landing test names the dialog by",
+  "packages/client/src/features/plugin/lib/buddy-approval-copy.ts":
+    "BUDDY_APPROVE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
   "packages/client/src/features/plugin/lib/plugin-command-copy.ts":
     "PLUGIN_ACTIONS_NAME and its siblings: the composer's plugin command menu, argument dialog and undo names",
   "packages/client/src/features/workloads/lib/import-library-names.ts":
@@ -794,6 +803,12 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/compose/config-groups.ts": "configGroups: the shipped config group registry",
   "packages/client/src/compose/contributors.ts": "chromeWidgets: the shipped chrome widget registry",
   "packages/client/src/compose/home-tiles.ts": "homeTiles: the shipped home tile registry",
+  "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
+  "packages/workbench/src/host-result.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/just-bash-dropped.ts": "JUST_BASH_DROPPED: the just-bash dependencies the overrides drop and the grant walk skips",
+  "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
+  "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
+  "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
@@ -830,6 +845,10 @@ const SERVER_TEST_REACHES = {
   "tests/server/domain/import/persistence/import-staging-lifetime.int.test.ts": {
     "entry/boot": "reclaimLocksOnBoot: the boot step the sweep runs in",
     "infra/storage": "ZIP_STAGING_PREFIX: the name an extraction directory carries",
+  },
+  // A buddy build that dies with its process is re-queued by the boot step and continued by its rerun.
+  "tests/server/domain/buddy/verbs/build.int.test.ts": {
+    "entry/boot": "reclaimLocksOnBoot: the boot step a restart runs",
   },
   // Each cross-owner boot verb must refuse a plain handle cast to the boot grant before a row moves (D335).
   "tests/server/entry/boot/persistence/forged-boot-grant.int.test.ts": {
@@ -1055,6 +1074,7 @@ const PACKAGE_DOORS = [
     ...exportedDoors("kit", kitPackage.exports),
     ...exportedDoors("server", serverPackage.exports),
     ...exportedDoors("ui", uiPackage.exports),
+    ...exportedDoors("workbench", workbenchPackage.exports),
   ]),
 ];
 const TEST_TYPE_CONTRACT = "\\.test-d\\.ts$";
@@ -1390,6 +1410,19 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/lib/appearance-carrier-manifest.test.ts": {
     "packages/client/src/lib/appearance-carrier-manifest.ts":
       "the carrier manifest tables the suite reconciles; the lib door forwards only the owner keys production reads",
+  },
+  "tests/workbench/child-channel.int.test.ts": {
+    "packages/workbench/src/sandbox.ts":
+      "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to speak for a script that escaped",
+    "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
+  "tests/workbench/sandbox-grants.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch: the read grants a child process starts with, built over a Windows and a release-image layout no test host has; the door forwards only runWorkbench",
+  },
+  "tests/workbench/sandbox-permission.int.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch and HOST_LAYOUT: the production flags a probe preloaded into each real child entry runs under, which no door hands out",
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 

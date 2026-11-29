@@ -3,7 +3,7 @@
 // update asked for more than the owner allowed.
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { actionGroupGeometry, LAYOUT_SUBPIXEL_PX, setRootFontScale, sidewaysReach } from "@orb/testkit/browser/spec";
-import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { channelName, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness, makePluginBundle } from "@orb/testkit/node/composed";
 import { pluginCardLabel, statusCopy } from "#client/features/plugin/lib/plugin-copy.ts";
@@ -48,7 +48,7 @@ for (const scale of ENLARGED_TEXT) {
     await routeTrpc(
       page,
       serveCorpusProcedures(caller, [
-        "sessions.me",
+        ...SETTINGS_VIEWER_PROCEDURES,
         "settings.getUserSettings",
         "plugin.list",
         "plugin.listSurfaces",

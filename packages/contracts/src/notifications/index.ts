@@ -1,11 +1,9 @@
 // The notifications cross-boundary wire surface — the CLOSED `NotificationEvent` discriminated union and
 // the read-only `PresenceView`. Invite/kick/host-handoff/automation-notice/plugin-disabled ride a per-user
 // durable inbox (a non-member can't subscribe to a chat's bus), so this node is the wire shape that domain
-// persists. Not every member is about a second human, though the transport belt assumes so: the
-// owner-addressed `plugin-disabled` (`domain/plugin/activation/crash-policy.ts`), the owner-GLOBAL
-// `automation-notice` (`domain/automation/engine/dispatch.ts`, `chatId: null`) and
-// `plugins-awaiting-consent` are all deliverable on a single-user box and all swallowed there by the
-// multi-human refusal on the router + the socket room. That is a stated gap, not a fit.
+// persists. Not every member is about a second human: the owner-addressed `plugin-disabled`, the owner-GLOBAL
+// `automation-notice` (`chatId: null`), `plugins-awaiting-consent` and the buddy kinds reach a single-user box too,
+// because the inbox router and the socket's notifications room ride no multi-human refusal.
 // `recipientUserId` is mandatory on every variant. Credentials/secrets/baseUrls are TYPE-LEVEL
 // unrepresentable: every member declares `.strip()` — no `z.looseObject`, no `z.unknown()`.
 
@@ -25,6 +23,7 @@ const chatInviteIdSchema = typeIdSchema(ID_PREFIX.chatInvite);
 const handleSchema = brandedId("Handle");
 const automationRuleIdSchema = typeIdSchema(ID_PREFIX.automationRule);
 const pluginIdSchema = typeIdSchema(ID_PREFIX.plugin);
+const buddySessionIdSchema = typeIdSchema(ID_PREFIX.buddyBranch);
 
 /** The page ceiling of the durable notification replay the socket's `notifications` room reads (`replaySince`
  *  clamps to it, and the stream source pages by it), so an internal caller can never pull an unbounded inbox. */
@@ -203,6 +202,14 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
       pendingCount: z.int().min(1),
     })
     .strip(),
+  // A buddy build's end, addressed to the buddy's user and to nobody else (D362, D364). Ids only: the session the
+  // build ran in is the deep link, and what the build did is read there through the owner-only buddy doors, so a
+  // deleted session leaves a row that opens onto NOT_FOUND and carries none of its contents. A build that leaves
+  // an installable change raises `buddy-proposal-waiting` and nothing else; any other clean end is `landed`.
+  z.object({ type: z.literal("buddy-proposal-waiting"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-build-landed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-build-failed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-cap-reached"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
 ]);
 
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
@@ -230,6 +237,10 @@ export const NOTIFICATION_TYPES = [
   "automation-notice",
   "plugin-disabled",
   "plugins-awaiting-consent",
+  "buddy-proposal-waiting",
+  "buddy-build-landed",
+  "buddy-build-failed",
+  "buddy-cap-reached",
 ] as const satisfies readonly NotificationType[];
 
 // ── how a kind reaches its recipient ──────────────────────────────────────────────────────
@@ -256,6 +267,11 @@ export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, N
   "automation-notice": "toast",
   "plugin-disabled": "inbox",
   "plugins-awaiting-consent": "inbox",
+  // A waiting proposal and a reached cap each hold a build until the user answers; the other two only report.
+  "buddy-proposal-waiting": "toast",
+  "buddy-build-landed": "inbox",
+  "buddy-build-failed": "inbox",
+  "buddy-cap-reached": "toast",
 };
 
 /** The kinds a user has chosen for; a kind absent here follows {@link NOTIFICATION_DELIVERY_DEFAULTS}. */
@@ -334,6 +350,10 @@ const [
   automationNoticeEvent,
   pluginDisabledEvent,
   pluginsAwaitingConsentEvent,
+  buddyProposalWaitingEvent,
+  buddyBuildLandedEvent,
+  buddyBuildFailedEvent,
+  buddyCapReachedEvent,
 ] = notificationEventSchema.options;
 const [ruleNoticeSource, pluginNoticeSource] = automationNoticeEvent.shape.source.options;
 const notificationOutputSchema = z.discriminatedUnion("type", [
@@ -345,6 +365,10 @@ const notificationOutputSchema = z.discriminatedUnion("type", [
   automationNoticeEvent.extend({ source: z.discriminatedUnion("kind", [ruleNoticeSource.strict(), pluginNoticeSource.strict()]) }).strict(),
   pluginDisabledEvent.strict(),
   pluginsAwaitingConsentEvent.strict(),
+  buddyProposalWaitingEvent.strict(),
+  buddyBuildLandedEvent.strict(),
+  buddyBuildFailedEvent.strict(),
+  buddyCapReachedEvent.strict(),
 ]) satisfies z.ZodType<NotificationEvent>;
 
 const inboxViewFields = z.strictObject({
@@ -355,8 +379,20 @@ const inboxViewFields = z.strictObject({
   dismissedAt: z.number().nullable(),
   createdAt: z.number(),
 });
-const [inviteOutput, kickedOutput, nominatedOutput, acceptedOutput, droppedOutput, noticeOutput, disabledOutput, consentOutput] =
-  notificationOutputSchema.options;
+const [
+  inviteOutput,
+  kickedOutput,
+  nominatedOutput,
+  acceptedOutput,
+  droppedOutput,
+  noticeOutput,
+  disabledOutput,
+  consentOutput,
+  proposalOutput,
+  landedOutput,
+  failedOutput,
+  capOutput,
+] = notificationOutputSchema.options;
 export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: inviteOutput.shape.type, payload: inviteOutput }),
   inboxViewFields.extend({ type: kickedOutput.shape.type, payload: kickedOutput }),
@@ -366,6 +402,10 @@ export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: noticeOutput.shape.type, payload: noticeOutput }),
   inboxViewFields.extend({ type: disabledOutput.shape.type, payload: disabledOutput }),
   inboxViewFields.extend({ type: consentOutput.shape.type, payload: consentOutput }),
+  inboxViewFields.extend({ type: proposalOutput.shape.type, payload: proposalOutput }),
+  inboxViewFields.extend({ type: landedOutput.shape.type, payload: landedOutput }),
+  inboxViewFields.extend({ type: failedOutput.shape.type, payload: failedOutput }),
+  inboxViewFields.extend({ type: capOutput.shape.type, payload: capOutput }),
 ]) satisfies z.ZodType<InboxView>;
 
 /** The `notifications.presence` ask CEILING, enforced at the transport trust boundary (the
