@@ -94,6 +94,7 @@ import { tracing } from "./options.ts";
 import { allOf, answer, keyText, unwrap } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
 import { branchesOf } from "./sites.ts";
+import { libraryNarrowings, subtypeSupplies } from "./stand-ins.ts";
 import type { GraphState } from "./state.ts";
 import { isPrimitive, UNCLASSIFIED } from "./state.ts";
 import type { TraceRequest } from "./values.ts";
@@ -470,6 +471,7 @@ export class Flows {
     this.#narrowSites = new Set(narrowed.map(({ site }) => site));
     this.link([...handed.pairs, ...this.#flowSites(sites, taken), ...this.#typePairs(sites.typePairs), ...checked, ...narrowed], sites.file);
     this.#assertions(sites);
+    this.#predicateStandIns(sites);
     this.#walking = false;
     this.#heldTypes = NO_HELD_TYPES;
     this.#checkSites = NO_CHECK_SITES;
@@ -498,18 +500,9 @@ export class Flows {
     const platform = assertions.flatMap((assertion, at) => {
       const type = asserted[at];
       const supplied = platformSupplied(assertion.expression, names) || outsideThis(assertion.expression);
-      return type !== undefined && supplied ? [{ assertion, type }] : [];
+      return type !== undefined && supplied ? [{ type, node: assertion.type, file: sites.file }] : [];
     });
-    const named = platform.map(({ assertion }) => typeNamesIn(assertion.type));
-    const symbols = state.batch(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
-    const files = state.declarations(symbols).map((keys) => keys.map((key) => declKeyParts(key).file));
-    let next = 0;
-    for (const [y, { type }] of platform.entries()) {
-      const count = named[y]?.length ?? 0;
-      const standIn = new Set([sites.file, ...files.slice(next, next + count).flat()]);
-      next += count;
-      state.hostSupply(this.#deepMembers(type, "signatures").filter((key) => standIn.has(declKeyParts(key).file)));
-    }
+    this.#standIns(platform);
     const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
     const libraries = state.batch(assertions.map((assertion) => assertedDestination(state.world, assertion)));
     this.#opaqueOf(asserted);
@@ -539,6 +532,38 @@ export class Flows {
       }
       this.#cross(() => this.deepMembers(operand, false), site, chases[y]?.crossed ?? []);
     }
+  }
+
+  // Each stand-in type's members, at any depth through signatures, as the platform's or a library's: only a member
+  // declared in the file that made the type a stand-in, or in the file of a type its type node names.
+  #standIns(found: readonly { readonly type: Type; readonly node: Node; readonly file: string }[]): void {
+    const { state } = this;
+    const named = found.map(({ node }) => typeNamesIn(node));
+    const symbols = state.batch(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
+    const files = state.declarations(symbols).map((keys) => keys.map((key) => declKeyParts(key).file));
+    let next = 0;
+    for (const [y, { type, file }] of found.entries()) {
+      const count = named[y]?.length ?? 0;
+      const standIn = new Set([file, ...files.slice(next, next + count).flat()]);
+      next += count;
+      state.hostSupply(this.#deepMembers(type, "signatures").filter((key) => standIn.has(declKeyParts(key).file)));
+    }
+  }
+
+  // A type predicate's narrowed type over a value read off a library's or the platform's declaration (stand-ins.ts
+  // `libraryNarrowings`) stands in for that object, as an asserted platform value's type does.
+  #predicateStandIns(sites: FileSites): void {
+    const narrowings = libraryNarrowings(this.#state, sites.inferredCalls);
+    if (narrowings.length === 0) {
+      return;
+    }
+    const types = this.#state.world.typesAt(narrowings.map(({ narrowed }) => narrowed));
+    this.#standIns(
+      narrowings.flatMap(({ narrowed, file }, at) => {
+        const type = types[at];
+        return type === undefined ? [] : [{ type, node: narrowed, file }];
+      }),
+    );
   }
 
   // Where a cast's operand goes: every place its chase names, else a provider request it reaches, else nowhere. A path
@@ -1913,6 +1938,19 @@ export class Flows {
     this.#siteNodes = NO_SITE_NODES;
   }
 
+  // An optional member of ours a library's or the platform's value lacks, written by the value where a subtype of its
+  // type declares the member (stand-ins.ts `subtypeSupplies`).
+  #subtypeSupplied(missing: readonly { readonly pair: FlowPair; readonly member: NativeSymbol }[], file: string): void {
+    const { state } = this;
+    const asked = missing.filter(({ pair }) => !isPrimitive(pair.value));
+    const supplied = state.batch(asked.map(({ pair, member }) => subtypeSupplies(state, pair.value, member)));
+    const written = asked.filter((_, at) => supplied[at] === true);
+    const keys = state.declarations(written.map(({ member }) => member));
+    for (const [at, { pair }] of written.entries()) {
+      state.roleAll(keys[at] ?? [], "write", file, pair.site);
+    }
+  }
+
   #memberPairs(fresh: readonly FlowPair[], file: string): readonly FlowPair[] {
     const { state } = this;
     const { checker } = state.world;
@@ -1923,10 +1961,9 @@ export class Flows {
       return (slotMembers[x] ?? []).filter((member) => !shadowed.has(member.name)).map((member) => ({ pair, member, x }));
     });
     const valueMembers = state.batch(asks.map(({ pair, member }) => propertyNamed(checker, pair.value, member.name)));
-    this.#recordTraces(
-      asks.filter((_, y) => valueMembers[y] === undefined),
-      file,
-    );
+    const missing = asks.filter((_, y) => valueMembers[y] === undefined);
+    this.#recordTraces(missing, file);
+    this.#subtypeSupplied(missing, file);
     const matched = asks.flatMap(({ pair, member, x }, y) => {
       const valueMember = valueMembers[y];
       return valueMember === undefined || valueMember.id === member.id
