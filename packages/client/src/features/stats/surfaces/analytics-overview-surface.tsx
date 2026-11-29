@@ -110,8 +110,7 @@ function OverviewBody(): ReactElement {
   const local = localTimeline(timeline, timeLib.calendarPosition);
   const rhythm = rhythmOf(local.days);
   const momentum = localMomentum(momentumBuckets, timeLib.calendarPosition);
-  const rising = momentumBarItems(momentum.rising);
-  const falling = momentumBarItems(momentum.falling);
+  const { rising, falling } = momentumBarItems(momentum);
   // ONE SCALE ACROSS BOTH COLUMNS. Rising and Falling are two <BarList>s presented as a comparison;
   // auto-scaled independently they would draw +10 and −184 as near-identical full-width bars, with the sign living only in a bar-end label narrow panes clip. The
   // shared maximum is the comparison; the semantic colour below is the redundant channel, not the fix.

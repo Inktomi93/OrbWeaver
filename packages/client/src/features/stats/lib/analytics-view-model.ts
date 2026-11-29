@@ -205,11 +205,23 @@ export function seriesTokenProvenance(points: readonly { readonly tokensOutProve
   return points.reduce<TokenProvenance>((combined, point) => combineTokenProvenance(combined, point.tokensOutProvenance), "unrecorded");
 }
 
+interface MomentumBarRow {
+  readonly characterId: CharacterId;
+  readonly name: string;
+  readonly delta: number;
+}
+
 /** Rising / falling momentum rows → ranked bars (magnitude of the swing; the label carries the sign). Labels go
- *  through the character id, so two characters that share a name draw two bars a reader can tell apart. */
-export function momentumBarItems(rows: readonly { readonly characterId: CharacterId; readonly name: string; readonly delta: number }[]): BarListItem[] {
-  const names = disambiguatedNames(rows);
-  return rows.map((row) => ({ label: names[row.characterId] ?? row.name, value: Math.abs(row.delta) }));
+ *  through the character id across BOTH columns, so two characters that share a name read apart even when one
+ *  rises and the other falls. */
+export function momentumBarItems(momentum: { readonly rising: readonly MomentumBarRow[]; readonly falling: readonly MomentumBarRow[] }): {
+  readonly rising: BarListItem[];
+  readonly falling: BarListItem[];
+} {
+  const names = disambiguatedNames([...momentum.rising, ...momentum.falling]);
+  const bars = (rows: readonly MomentumBarRow[]): BarListItem[] =>
+    rows.map((row) => ({ label: names[row.characterId] ?? row.name, value: Math.abs(row.delta) }));
+  return { rising: bars(momentum.rising), falling: bars(momentum.falling) };
 }
 
 /** The 7-slot weekday activity vector → labelled bars, Sun..Sat in calendar order. */
