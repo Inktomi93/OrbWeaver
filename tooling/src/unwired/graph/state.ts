@@ -333,6 +333,9 @@ export interface BuildSession {
   /** Declaring homes: a site in one on a declaration the same home holds gives no role, since the home declares what it
    *  names there. A Drizzle schema file's table definition declares its columns and never reads or writes them. */
   readonly declaringHomes: readonly string[];
+  /** Whether a reader whose read counts reads a data-* attribute by name over the tree (./dom.ts `attributeReads`). The
+   *  session hands it in, since the DOM pass reads the owner-CSS surface, whose module reads the graph. */
+  readonly attributes: (root: string, world: NativeWorld) => (name: string) => boolean;
 }
 
 /** The value types whose apparent type is a lib wrapper interface: they carry no member of ours. */

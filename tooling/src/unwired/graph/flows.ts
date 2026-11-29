@@ -326,6 +326,18 @@ function* indexValueTypes(state: GraphState, slot: Type): APIRequestGenerator<re
   return out;
 }
 
+// The value type of each string index signature a type's object arms declare.
+function* ownIndexValues(checker: Checker, type: Type): APIRequestGenerator<readonly Type[]> {
+  const out: Type[] = [];
+  for (const arm of yield* constituents(type)) {
+    const info = isPrimitive(arm) ? undefined : yield* checker.getIndexInfoOfType.gen(arm, IndexKind.String);
+    if (info !== undefined) {
+      out.push(info.valueType);
+    }
+  }
+  return out;
+}
+
 const NO_NAMES: ReadonlySet<string> = new Set();
 
 // The keys an object literal sets after the spread whose value `node` is: each overrides the spread's member of its
@@ -1356,24 +1368,13 @@ export class Flows {
 
   // The steps one slot and value pair flows through, or null when the pair is itself a leaf.
   *#innerOperands(a: Type, b: Type, holder: readonly DeclKey[] | undefined): APIRequestGenerator<readonly Step[] | null> {
-    const { checker } = this.#state.world;
     const arms = yield* this.#armSteps(a, b);
     if (arms !== null) {
       return arms;
     }
-    if (a.isTypeReference() && b.isTypeReference() && (yield* checker.isArrayLikeType.gen(a)) && (yield* checker.isArrayLikeType.gen(b))) {
-      const [elementA] = yield* checker.getTypeArguments.gen(a);
-      const [elementB] = yield* checker.getTypeArguments.gen(b);
-      if (elementA === undefined || elementB === undefined) {
-        return [];
-      }
-      const step = { kind: "element", name: "" } as const;
-      const forward = { slot: elementA, value: elementB, at: step };
-      // the element's way back holds only where something writes into the binding that holds this list, known once every
-      // file is walked (settle)
-      return holder !== undefined && holder.length > 0 && (yield* this.#mutableArray(a))
-        ? [forward, { slot: elementB, value: elementA, at: { kind: "pushed", name: "" }, holder }]
-        : [forward];
+    const lists = yield* this.#listSteps(a, b, holder);
+    if (lists !== null) {
+      return lists;
     }
     const instances = yield* this.#sameGeneric(a, b);
     if (instances !== null) {
@@ -1406,6 +1407,35 @@ export class Flows {
       steps.push(...(yield* this.#signatureOperands(slotSignature, valueSignature)));
     }
     return steps;
+  }
+
+  // The element steps of a list into a list slot, or null when either side is no list. A tuple fills a tuple slot
+  // position by position, as fflate's `[Uint8Array, ZipOptions]` file entry is read.
+  *#listSteps(a: Type, b: Type, holder: readonly DeclKey[] | undefined): APIRequestGenerator<readonly Step[] | null> {
+    const { checker } = this.#state.world;
+    const step = { kind: "element", name: "" } as const;
+    if (a.isTupleType() && b.isTupleType()) {
+      const slotElements = yield* checker.getTypeArguments.gen(a);
+      const valueElements = yield* checker.getTypeArguments.gen(b);
+      return valueElements.flatMap((value, at): Step[] => {
+        const slot = slotElements[at];
+        return slot === undefined ? [] : [{ slot, value, at: step }];
+      });
+    }
+    if (!(a.isTypeReference() && b.isTypeReference() && (yield* checker.isArrayLikeType.gen(a)) && (yield* checker.isArrayLikeType.gen(b)))) {
+      return null;
+    }
+    const [elementA] = yield* checker.getTypeArguments.gen(a);
+    const [elementB] = yield* checker.getTypeArguments.gen(b);
+    if (elementA === undefined || elementB === undefined) {
+      return [];
+    }
+    const forward = { slot: elementA, value: elementB, at: step };
+    // the element's way back holds only where something writes into the binding that holds this list, known once every
+    // file is walked (settle)
+    return holder !== undefined && holder.length > 0 && (yield* this.#mutableArray(a))
+      ? [forward, { slot: elementB, value: elementA, at: { kind: "pushed", name: "" }, holder }]
+      : [forward];
   }
 
   // Whether a list slot is the platform's mutable `Array`: what is pushed through it lands in the list handed in, so its
@@ -1776,8 +1806,12 @@ export class Flows {
     const unnamed = open.map(({ named }, y) => (values[y] ?? []).filter(({ name }) => !named.has(name)));
     const types = state.batch(unnamed.map((members) => allOf(members.map((member) => checker.getTypeOfSymbol.gen(member)))));
     const entryTypes = state.batch(open.map(({ pair }) => indexValueTypes(state, pair.slot)));
+    // a value that is a record itself, `Record<string, Entry>`, hands its own entries in: its index value type fills each
+    const valueEntries = state.batch(open.map(({ pair }) => ownIndexValues(checker, pair.value)));
     const typed = open.flatMap(({ pair }, y) =>
-      (entryTypes[y] ?? []).flatMap((slot) => (types[y] ?? []).filter((value) => !isPrimitive(value)).map((value) => ({ slot, value, site: pair.site }))),
+      (entryTypes[y] ?? []).flatMap((slot) =>
+        [...(types[y] ?? []), ...(valueEntries[y] ?? [])].filter((value) => !isPrimitive(value)).map((value) => ({ slot, value, site: pair.site })),
+      ),
     );
     const decls = unnamed.map((members) => state.declarations(members).flat());
     const escaping = open.flatMap(({ pair }, y) => ((decls[y]?.length ?? 0) === 0 || (entryTypes[y]?.length ?? 0) > 0 ? [] : [{ pair, y }]));
