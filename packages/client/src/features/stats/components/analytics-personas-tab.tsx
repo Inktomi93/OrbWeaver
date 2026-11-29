@@ -17,6 +17,7 @@ import { ContextTabBody, MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useTRPC } from "#data";
 import { personaRowQualifiers, stampWhen, testId, timeLib } from "#lib";
 import { useSelectedAnalyticsCharacterId } from "#state";
+import { ANALYTICS_PERSONAS_NAME } from "../lib/analytics-names.ts";
 import { formatAccountingLabel, formatCompact, formatCompactNoun, formatTokens, personaBarItems } from "../lib/analytics-view-model.ts";
 
 export function AnalyticsPersonasTab(): ReactElement {
@@ -66,7 +67,7 @@ function PersonasBody(): ReactElement {
         ) : (
           /* `role="list"` needs `listitem` CHILDREN or every row is generic to AT and the list announces
              empty (side-eye ANALYTICS 2026-08-19, P2c). The wrapper carries the role, never the ListRow. */
-          <Stack aria-label="Personas" gap="row" role="list">
+          <Stack aria-label={ANALYTICS_PERSONAS_NAME} gap="row" role="list">
             {personas.map((persona, index) => {
               const qualifier = qualifiers.get(persona.personaId);
               return (

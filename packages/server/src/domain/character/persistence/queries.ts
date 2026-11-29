@@ -26,7 +26,7 @@ import type { ThemeBackground } from "@orb/contracts/theme";
 import { canonicalBackgroundSource, themeBackgroundSchema, themeOverrideSchema } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
 import { assets, characterSnapshots, characterSummaries, characters, characterTags, chatParticipants, chats, tags } from "@orb/db";
-import { chatRecencyExpr, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
+import { chatRecencyExpr, chunkRows, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -638,10 +638,18 @@ export async function ambiguousNamesFor(db: Db, ownerId: UserId, names: readonly
 }
 
 /** {@link ambiguousNamesFor} over its own owner-scoped handle: the one name-collision verdict, for a domain that lists characters
- *  outside `character.list` (stats) and must label them as the library row does. */
+ *  outside `character.list` (stats) and must label them as the library row does. Its caller's list is unbounded (stats momentum
+ *  passes a name per reply bucket over all history), so repeats collapse and the rest go in batches under the bound-variable cap. */
 export function createReadAmbiguousCharacterNames(handle: DatabaseHandle): (ownerId: UserId, names: readonly string[]) => Promise<readonly string[]> {
   const db = databaseForOwner(handle);
-  return async (ownerId, names) => await ambiguousNamesFor(db, ownerId, names);
+  return async (ownerId, names) => {
+    const ambiguous: string[] = [];
+    // Two variables per name leaves the statement room for its own owner and synthetic binds.
+    for (const batch of chunkRows([...new Set(names)], 2)) {
+      ambiguous.push(...(await ambiguousNamesFor(db, ownerId, batch)));
+    }
+    return ambiguous;
+  };
 }
 
 /** One owned character row (no avatar join) — the `getCard`/remove fast path. Undefined when not owned. */
