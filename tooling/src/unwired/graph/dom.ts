@@ -210,6 +210,25 @@ interface Selectors {
 /** Every class and data-* hook of the tree at `root` with no partner, with `world`'s checker following the names held
  *  in constants. */
 export function domPass(root: string, world: NativeWorld): DomReport {
+  const { sheets, selectors, hooks } = collectHooks(root, world);
+  return judge(root, selectors, hooks, { files: world.files.length, sheets: sheets.length });
+}
+
+/**
+ * Whether a reader whose read counts reads a data-* attribute by name: a sheet selector, a selector or Tailwind variant
+ * a product or snap string spells, an attribute call, a `dataset` read or an observer filter there, or for a test id a
+ * test's lookup too. The member graph credits a written data-* member through it (./analyse.ts `memberBucket`).
+ */
+export function attributeReads(root: string, world: NativeWorld): (name: string) => boolean {
+  const { hooks } = collectHooks(root, world);
+  return (name) => {
+    const uses = name === TEST_ID ? TEST_ID_USES : USES;
+    return [...readersOf(hooks, name)].some((reader) => uses.has(reader));
+  };
+}
+
+// Every sheet's selectors and every hook site the program's source and the pages hold, each held name followed.
+function collectHooks(root: string, world: NativeWorld): { readonly sheets: readonly string[]; readonly selectors: Selectors; readonly hooks: Hooks } {
   const sheets = globSync(SHEETS, { cwd: root, exclude: NOT_SOURCE });
   const selectors = readSheets(root, sheets);
   const hooks = new Hooks(world);
@@ -223,7 +242,7 @@ export function domPass(root: string, world: NativeWorld): DomReport {
   for (const name of selectors.reads) {
     hooks.read(name, undefined, "product");
   }
-  return judge(root, selectors, hooks, { files: world.files.length, sheets: sheets.length });
+  return { sheets, selectors, hooks };
 }
 
 function readSheets(root: string, sheets: readonly string[]): Selectors {

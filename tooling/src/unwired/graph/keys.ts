@@ -148,7 +148,8 @@ export class Keys {
     this.#scriptReads.push(...sites.scriptGlobalReads.map((read) => ({ ...read, file: sites.file })));
   }
 
-  // A key test's literal, or each literal its key's type can be, touches that member of the tested value as a key use.
+  // A key test's literal, or each literal its key's type can be, touches that member of the tested value as a key use. A
+  // member typed the literal `true` is read too: the test sees the only value it holds (sites.ts `presenceFlag`).
   #keyTests(sites: FileSites): void {
     const state = this.#state;
     const receivers = state.world.typedAt(sites.keyTests, ({ receiver }) => receiver);
@@ -158,7 +159,17 @@ export class Keys {
       ...receivers.flatMap(({ item: { keys, argument }, type }) => (keys ?? []).map((name) => ({ type, name, at: argument.pos }))),
       ...computed.flatMap(({ item: { argument }, type }, y) => (typedKeys[y] ?? []).map((name) => ({ type, name, at: argument.pos }))),
     ];
-    state.roleNamed(named, "key", sites.file);
+    const members = state.slotMembers(named);
+    for (const [y, { at }] of named.entries()) {
+      const tested = members[y] ?? [];
+      state.roleAll(tested, "key", sites.file, at);
+      state.roleAll(
+        tested.filter((key) => state.decls.get(key)?.presenceFlag === true),
+        "read",
+        sites.file,
+        at,
+      );
+    }
   }
 
   // `x[k]` takes its position's roles (roles.ts accessRoles) for each member its key names: a literal it can be, a literal

@@ -63,7 +63,7 @@ import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
 import type { ValueSelector } from "./selectors.ts";
-import { valueSelectors } from "./selectors.ts";
+import { DATA, valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey } from "./sites.ts";
 import { fileSlotWrites, settleOpaqueWrites } from "./slots.ts";
@@ -143,6 +143,8 @@ export interface Graph {
   readonly variants: readonly VariantAxis[];
   /** Every exact data-* value selector the sheets and the product strings spell, which a variant value's row names. */
   readonly variantSelectors: readonly ValueSelector[];
+  /** The data-* names a member declares that a counted reader reads by attribute name (./dom.ts `attributeReads`). */
+  readonly readAttributes: ReadonlySet<string>;
   readonly kept: readonly KeptExport[];
   readonly sdk: SdkSurface;
   readonly urlSpawns: readonly UrlSpawn[];
@@ -150,7 +152,7 @@ export interface Graph {
 }
 
 // What one program's build yields; the tree's sheets are read once, beside the programs.
-type WorldGraph = Omit<Graph, "variantSelectors">;
+type WorldGraph = Omit<Graph, "variantSelectors" | "readAttributes">;
 
 // The type a destructuring pattern's keys read: its source's, the element type for a for-of target, then down each step
 // (a tuple's element by its index, else the list's element type).
@@ -210,12 +212,22 @@ export function buildGraph(root: string, world: NativeWorld, roots: Roots, sessi
   const graph: Graph = {
     ...merged,
     variantSelectors: valueSelectors(root, world),
+    readAttributes:
+      session.profile === null
+        ? readAttributes(() => session.attributes(root, world), state)
+        : session.profile.time("dom", () => readAttributes(() => session.attributes(root, world), state)),
     variants: all.flatMap(({ variants }) => variants),
     kept: all.flatMap(({ kept }) => kept),
     urlSpawns: all.flatMap(({ urlSpawns }) => urlSpawns),
     files: all.flatMap(({ files }) => files),
   };
   return { graph, why: state.why?.entries(state.decls) ?? [] };
+}
+
+// The data-* member names a counted reader reads: the DOM pass's reader collection, asked once per name.
+function readAttributes(reader: () => (name: string) => boolean, state: GraphState): ReadonlySet<string> {
+  const names = new Set([...state.decls.values()].flatMap(({ name }) => (name.startsWith(DATA) ? [name] : [])));
+  return names.size === 0 ? names : new Set([...names].filter(reader()));
 }
 
 // The files a program holds that the build judges: knip's population, a module root or a root-level file.
