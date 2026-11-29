@@ -1,10 +1,11 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-11-29
 priority: P3
 challenge: D
 area: stats
+lane: claude-b
 plan: unwired-code
 ---
 

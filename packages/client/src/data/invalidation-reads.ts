@@ -44,7 +44,7 @@ export function personaWriteReads(trpc: Trpc, chatId: ChatId): readonly Invalida
 // when canon commits/trims, so it refetches on every canon-terminal alongside the list).
 //
 // `getChat` is DELIBERATELY ABSENT: `ChatDetail` projects the `chats` ROW + roster only (title/star/archived/
-// anchor/pendingHost/metadata group·overrides·background·rpg·opening/compact checkpoint/participants — see
+// anchor/pendingHost/metadata group·overrides·background·rpg/compact checkpoint/participants — see
 // `substrate/chat-detail.ts`), and NOTHING in it derives from canon. Every transition that DOES stale it fires
 // its own event, each naming `getChat` explicitly below: `chatUpdated` (title/star/archive/variables/
 // injections/roster/handoff AND the auto-compaction checkpoint — the engine emits it on every marker write),

@@ -79,7 +79,9 @@ export interface ImportTokenUsageBackfillResult {
   readonly dryRun: boolean;
 }
 
-/** `deferred:true` distinguishes an inert v2-stub run from a real zero-work pass. */
+/** `deferred:true` distinguishes an inert v2-stub run from a real zero-work pass. It is also the marker that keeps
+ *  this result an inhabited shape: `tests/contracts/events/bus-payload-safety.test-d.ts` refuses an empty record on a
+ *  bus payload as an open key space. */
 export interface DeferredResult {
   readonly deferred: true;
 }

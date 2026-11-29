@@ -41,7 +41,7 @@ import { coEmitsProseWithTools } from "@orb/contracts/inference";
 import type { RpgExtractionMode, RpgFlushOutcome, RpgFoldFallbackReason, RpgMergeLosses, RpgRecordedToolCall, RpgRefusedQuestCall } from "@orb/contracts/rpg";
 import { markMergeLosses, markRefusedQuestCalls, recordToolCalls, rpgJournalTypeSchema } from "@orb/contracts/rpg";
 import { generationOf } from "@orb/inference";
-import type { ChatTurnId, MessageId, MessageVariantId, RpgSnapshotId } from "@orb/kit/ids";
+import type { ChatTurnId, MessageId, MessageVariantId } from "@orb/kit/ids";
 import type { RpgTurnContext } from "../contract/chat-turn.ts";
 import type { StagedTurnFlush } from "../contract/params.ts";
 import type { RpgContext, RpgGameRow, RpgJournalRow, RpgRunToolRound, TurnWriteFoldOutcome } from "../contract/service.ts";
@@ -286,8 +286,7 @@ async function writeFlush(
   return { losses: { locked, superseded: fold.superseded }, droppedReason: null };
 }
 
-/** Report what the write boundary's reconcile did and return the snapshot id that is now HEAD (the fold's row
- *  when one landed, else the turn row's), plus what this turn lost at that merge.
+/** Report what the write boundary's reconcile did and return what this turn lost at that merge.
  *
  *  A REFUSED or SHADOWED reconcile is LOGGED, never silent — the same posture as the write-boundary drop above:
  *  the turn's writes were erased and `onFlushDropped` exists to close exactly that blind spot (a round that
@@ -298,7 +297,7 @@ function reportFold(
   game: RpgGameRow,
   turn: CompletedTurn,
   outcome: TurnWriteFoldOutcome,
-): { readonly headId: RpgSnapshotId; readonly suppressed: readonly string[]; readonly superseded: readonly string[] } {
+): { readonly suppressed: readonly string[]; readonly superseded: readonly string[] } {
   if (outcome.kind === "refused" || outcome.kind === "shadowed") {
     ctx.onFlushDropped({
       chatId: game.chatId,
@@ -307,11 +306,7 @@ function reportFold(
       reason: `turn-write reconciliation ${outcome.kind}: ${outcome.reason}`,
     });
   }
-  // EVERY arm answers with the row that is actually head — including the two losing ones, where it is NOT the
-  // row this flush wrote. Emitting our own id there would point the panel at a row it cannot resolve.
-  return outcome.kind === "folded"
-    ? { headId: outcome.headId, suppressed: outcome.suppressed, superseded: outcome.superseded }
-    : { headId: outcome.headId, suppressed: [], superseded: [] };
+  return outcome.kind === "folded" ? { suppressed: outcome.suppressed, superseded: outcome.superseded } : { suppressed: [], superseded: [] };
 }
 
 /** The turn-completion flush (§2.4-2.5). A `cheap` game runs its DEDICATED post-commit tool round

@@ -212,7 +212,7 @@ export interface PortableChat {
   readonly everShared: boolean;
   readonly compactSummary: string | null;
   readonly compactedAtSeq: number | null;
-  /** The room-behavior blob VERBATIM (group config / room overrides / opening policy / rpg pointer …). Its
+  /** The room-behavior blob VERBATIM (group config / room overrides / rpg pointer …). Its
    *  shape is validated at the chat column's OWN `parseChatMetadata` read seam on the way in — one
    *  validation home, no second spelling here (and `server/primitives` sits BELOW `domain`, so that parser is not
    *  reachable from this file by construction). */

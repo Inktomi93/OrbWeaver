@@ -81,10 +81,10 @@ function resolveOpeningPolicy(opening: Exclude<OpeningPolicy, "generate"> | unde
   return charCount === 1 ? "first-message" : "greet-all";
 }
 
-/** Compose the creation `metadata` blob — just the resolved `opening` label now (group config + room
+/** Compose the creation `metadata` blob: the rpg pointer when the room is born as a game (group config and room
  *  overrides are post-create-only writes; `setGroupConfig`/`setRoomOverrides` own them). Absent ⇒ `null`. */
-function buildCreationMetadata(opening: OpeningPolicy | undefined, rpg: ChatRpgPointer | undefined): (typeof chats.$inferInsert)["metadata"] {
-  return opening === undefined && rpg === undefined ? null : { ...(opening !== undefined ? { opening } : {}), ...(rpg !== undefined ? { rpg } : {}) };
+function buildCreationMetadata(rpg: ChatRpgPointer | undefined): (typeof chats.$inferInsert)["metadata"] {
+  return rpg === undefined ? null : { rpg };
 }
 
 /** The founding characters whose greeting is seeded verbatim for `policy`. */
@@ -235,7 +235,7 @@ function createStartChatVerb(ctx: ChatContext, deps: StartChatDeps): ChatService
           anchorPersonaId: anchor,
           // Born ephemeral — hidden from listChats, reap-eligible past the TTL.
           temporary: temporary === true,
-          metadata: buildCreationMetadata(opening, gameBirth === null ? undefined : { gameId: gameBirth.gameId, engaged: true }),
+          metadata: buildCreationMetadata(gameBirth === null ? undefined : { gameId: gameBirth.gameId, engaged: true }),
           createdAt: now,
           updatedAt: now,
         }),
