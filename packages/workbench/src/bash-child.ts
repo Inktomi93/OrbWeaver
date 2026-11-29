@@ -14,6 +14,7 @@ import { Bash, DefenseInDepthBox, decodeBytesToUtf8, defineCommand, InMemoryFs, 
 import { BASH_BUILTINS, HOST_COMMAND_NAMES } from "./commands.ts";
 import type { HostCommand } from "./contract/index.ts";
 import { HOST_COMMANDS, READ_ONLY_MOUNTS } from "./contract/index.ts";
+import { gitCommand } from "./git-command.ts";
 import { OUTPUT_CHARS_MAX, SCRATCH_BYTES_MAX, WORK_BYTES_MAX } from "./limits.ts";
 import type { BashSeed, ChildMessage, FileEntry, HostCommandReply } from "./protocol.ts";
 import { hostMessageSchema } from "./protocol.ts";
@@ -59,11 +60,13 @@ const fs = new MountableFs({
 });
 
 let nextRequest = 0;
-function askHost(request: Omit<Extract<ChildMessage, { readonly kind: "host-command" }>, "kind" | "id">): Promise<ExecResult> {
+type HostAnswer = ExecResult & { readonly files?: readonly FileEntry[] };
+
+function askHost(request: Omit<Extract<ChildMessage, { readonly kind: "host-command" }>, "kind" | "id">): Promise<HostAnswer> {
   const id = nextRequest;
   nextRequest += 1;
-  const { promise, resolve } = Promise.withResolvers<ExecResult>();
-  replies.set(id, ({ stdout, stderr, exitCode }) => resolve({ stdout, stderr, exitCode }));
+  const { promise, resolve } = Promise.withResolvers<HostAnswer>();
+  replies.set(id, ({ stdout, stderr, exitCode, files }) => resolve(files === undefined ? { stdout, stderr, exitCode } : { stdout, stderr, exitCode, files }));
   send({ kind: "host-command", id, ...request });
   return promise;
 }
@@ -90,6 +93,13 @@ const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
       const file = args[0];
       const source = file === undefined ? decodeBytesToUtf8(ctx.stdin) : await ctx.fs.readFile(ctx.fs.resolvePath(ctx.cwd, file), "utf8");
       return await askHost({ command: "js", args, source });
+    }),
+  git: () =>
+    gitCommand({
+      work,
+      workFiles,
+      head: seed.work,
+      askHost: (args, files) => askHost(files === undefined ? { command: "git", args } : { command: "git", args, files }),
     }),
   check: (name) =>
     defineCommand(name, async (args) =>

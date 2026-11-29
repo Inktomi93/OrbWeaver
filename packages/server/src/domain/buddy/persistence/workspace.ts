@@ -7,11 +7,11 @@
 import type { BuddyDb } from "@orb/db";
 import { buddyBlobs, buddyBranches, buddyBuildLogs, buddySnapshotFiles, buddySnapshots } from "@orb/db/buddy-schema";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany } from "@orb/db/query";
+import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, eq } from "drizzle-orm";
-import type { BuddySession } from "../contract/workspace.ts";
+import type { BuddySession, BuddySessionStore, BuddySnapshotSummary, BuddySnapshotWrite } from "../contract/workspace.ts";
 
 /** The buddy's user and its agent principal: the key every buddy-database row carries. */
 export interface WorkspaceOwner {
@@ -19,17 +19,7 @@ export interface WorkspaceOwner {
   readonly agentUserId: UserId;
 }
 
-interface SnapshotWrite {
-  readonly id: BuddySnapshotId;
-  readonly parentId: BuddySnapshotId | null;
-  readonly message: string;
-  readonly authorUserId: UserId;
-  /** Path to the hex SHA-256 of its bytes. */
-  readonly files: ReadonlyMap<string, string>;
-  /** The bytes of every hash in `files`, by hash. A blob the owner already stores is left as it is. */
-  readonly blobs: ReadonlyMap<string, Uint8Array>;
-  readonly at: number;
-}
+type SnapshotWrite = BuddySnapshotWrite;
 
 function snapshotStatements(db: BuddyDb, owner: WorkspaceOwner, write: SnapshotWrite): readonly BatchStmt[] {
   const blobRows = [...write.blobs].map(([hash, bytes]) => ({ ...owner, hash, bytes, createdAt: write.at }));
@@ -72,7 +62,7 @@ export async function insertSession(
 }
 
 /** Commit one snapshot on a branch and move the branch head to it, in one batch. */
-export async function commitSnapshot(db: BuddyDb, owner: WorkspaceOwner, branchId: BuddyBranchId, write: SnapshotWrite): Promise<void> {
+async function commitSnapshot(db: BuddyDb, owner: WorkspaceOwner, branchId: BuddyBranchId, write: SnapshotWrite): Promise<void> {
   const head = db
     .update(buddyBranches)
     .set({ headSnapshotId: write.id, updatedAt: write.at })
@@ -89,7 +79,11 @@ const SESSION_COLUMNS = {
 };
 
 export async function selectSessions(db: BuddyDb, ownerUserId: UserId): Promise<readonly BuddySession[]> {
-  return await db.select(SESSION_COLUMNS).from(buddyBranches).where(eq(buddyBranches.ownerUserId, ownerUserId)).orderBy(asc(buddyBranches.createdAt));
+  return await db
+    .select(SESSION_COLUMNS)
+    .from(buddyBranches)
+    .where(eq(buddyBranches.ownerUserId, ownerUserId))
+    .orderBy(asc(buddyBranches.createdAt), asc(buddyBranches.id));
 }
 
 export async function selectSession(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<BuddySession | undefined> {
@@ -98,6 +92,41 @@ export async function selectSession(db: BuddyDb, ownerUserId: UserId, branchId: 
     .from(buddyBranches)
     .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)));
   return rows.at(0);
+}
+
+// One of the owner's snapshots, or undefined when the owner holds no snapshot by that id.
+async function selectSnapshot(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId): Promise<BuddySnapshotSummary | undefined> {
+  const rows = await db
+    .select({ id: buddySnapshots.id, parentId: buddySnapshots.parentId, message: buddySnapshots.message })
+    .from(buddySnapshots)
+    .where(and(eq(buddySnapshots.id, snapshotId), eq(buddySnapshots.ownerUserId, ownerUserId)));
+  return rows.at(0);
+}
+
+// A new branch at an existing snapshot; a name the owner already uses is "taken".
+async function insertBranch(db: BuddyDb, owner: WorkspaceOwner, branch: Parameters<BuddySessionStore["startBranch"]>[0]): Promise<"started" | "taken"> {
+  try {
+    await db
+      .insert(buddyBranches)
+      .values({ id: branch.id, ...owner, name: branch.name, headSnapshotId: branch.headSnapshotId, createdAt: branch.at, updatedAt: branch.at });
+  } catch (err) {
+    if (isConstraintViolation(err)?.kind === "unique") {
+      return "taken";
+    }
+    throw err;
+  }
+  return "started";
+}
+
+/** The history rows of one of the owner's sessions, for a workbench run's `git`. */
+export function sessionStore(db: BuddyDb, owner: WorkspaceOwner, branchId: BuddyBranchId): BuddySessionStore {
+  return {
+    commit: (write) => commitSnapshot(db, owner, branchId, write),
+    snapshot: (id) => selectSnapshot(db, owner.ownerUserId, id),
+    files: (id) => selectSnapshotFiles(db, owner.ownerUserId, id),
+    sessions: () => selectSessions(db, owner.ownerUserId),
+    startBranch: (branch) => insertBranch(db, owner, branch),
+  };
 }
 
 /** A snapshot's file map with each file's bytes. */

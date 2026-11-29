@@ -8,7 +8,7 @@
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { runCheckCommand } from "./check-command.ts";
 import { HOST_COMMAND_ACTION } from "./commands.ts";
-import type { WorkbenchRunInput, WorkbenchRunResult, WorkbenchStop, WorkspaceFiles } from "./contract/index.ts";
+import type { GitAnswer, WorkbenchGit, WorkbenchRunInput, WorkbenchRunResult, WorkbenchStop, WorkspaceFiles } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 import { HOST_REFUSED_EXIT } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
@@ -79,7 +79,7 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
   const settle = (result: WorkbenchRunResult): void => {
     settled ??= result;
   };
-  const hostCommand = async (request: HostCommandRequest): Promise<HostResult> => {
+  const hostCommand = async (request: HostCommandRequest): Promise<HostAnswer> => {
     const action = HOST_COMMAND_ACTION[request.command];
     const verdict = await input.grants(input.principal, action);
     if (!verdict.allowed) {
@@ -88,13 +88,16 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
     if (request.command === "js") {
       return request.source === undefined ? malformed(request.command) : await runJsCommand(input.runGuestScript, request.source);
     }
+    if (request.command === "git") {
+      return await runGitHostCommand(input.git, request);
+    }
     const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
     return files === undefined ? malformed(request.command) : await runCheckCommand([...files], input.mounts.sdk, ended.signal);
   };
 
   // A grant check or a command that throws refuses the command, as a missing grant does.
   const answer = async (request: HostCommandRequest): Promise<void> => {
-    let result: HostResult;
+    let result: HostAnswer;
     try {
       result = await hostCommand(request);
     } catch {
@@ -159,6 +162,38 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
   });
   child.send(seed);
   return await promise;
+}
+
+// A host command's answer; only a checkout carries files back to the child.
+type HostAnswer = HostResult & { readonly files?: readonly FileEntry[] };
+
+/**
+ * One host-side `git` subcommand. A commit's staged files meet the same path, count and byte rules as the run's
+ * returned files, so a forged commit can store nothing the end of the run would refuse.
+ */
+async function runGitHostCommand(git: WorkbenchGit, request: HostCommandRequest): Promise<HostAnswer> {
+  const [subcommand, ...rest] = request.args;
+  const toAnswer = async (pending: Promise<GitAnswer>): Promise<HostAnswer> => {
+    const { files, ...printed } = await pending;
+    return files === undefined ? printed : { ...printed, files: checkedEntries(files, "the checkout") };
+  };
+  switch (subcommand ?? "") {
+    case "commit": {
+      const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
+      const message = rest[0];
+      return files === undefined || message === undefined || rest.length !== 1 ? malformed(request.command) : await toAnswer(git.commit(files, message));
+    }
+    case "log":
+      return rest.length === 0 ? await toAnswer(git.log()) : malformed(request.command);
+    case "branch":
+      return rest.length <= 1 ? await toAnswer(git.branch(rest[0])) : malformed(request.command);
+    case "checkout": {
+      const ref = rest[0];
+      return ref === undefined || rest.length !== 1 ? malformed(request.command) : await toAnswer(git.checkout(ref));
+    }
+    default:
+      return malformed(request.command);
+  }
 }
 
 function malformed(command: string): HostResult {

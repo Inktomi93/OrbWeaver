@@ -35,6 +35,8 @@ export const hostCommandReplySchema = z.strictObject({
   stdout: z.string(),
   stderr: z.string(),
   exitCode: z.int(),
+  /** The snapshot a `git checkout` re-seeds /work from. */
+  files: fileListSchema.optional(),
 });
 export type HostCommandReply = z.output<typeof hostCommandReplySchema>;
 

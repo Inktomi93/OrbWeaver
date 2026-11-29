@@ -11,8 +11,32 @@ export const READ_ONLY_MOUNTS = ["sdk", "skills", "examples"] as const;
 type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 
 /** The host-side commands a bash script reaches through the child's IPC channel. */
-export const HOST_COMMANDS = ["js", "check"] as const;
+export const HOST_COMMANDS = ["js", "check", "git"] as const;
 export type HostCommand = (typeof HOST_COMMANDS)[number];
+
+/** The `git` subcommands. commit, log, branch and checkout reach the host through {@link WorkbenchGit}; the rest run in the child. */
+export const GIT_SUBCOMMANDS = ["status", "diff", "add", "restore", "commit", "log", "branch", "checkout"] as const;
+
+/** What the host's history answers for one `git` subcommand. A checkout also returns the snapshot's files. */
+export interface GitAnswer {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+  readonly files?: WorkspaceFiles;
+}
+
+/**
+ * The session's history, which the host keeps (D365). The workbench validates every request before it calls a member.
+ * @remarks `commit` records the child's staged files on the session's branch; `checkout` returns a snapshot's files
+ * without moving the branch, so undo is a checkout of an earlier snapshot.
+ */
+export interface WorkbenchGit {
+  readonly commit: (files: WorkspaceFiles, message: string) => Promise<GitAnswer>;
+  readonly log: () => Promise<GitAnswer>;
+  /** List the sessions with no name; start a session at the current head with one. */
+  readonly branch: (name: string | undefined) => Promise<GitAnswer>;
+  readonly checkout: (ref: string) => Promise<GitAnswer>;
+}
 
 /**
  * Whether the agent principal may take an action now, and why not. The workbench calls it before every host command
@@ -29,6 +53,7 @@ export interface WorkbenchRunInput {
   readonly principal: UserId;
   readonly grants: GrantCheck;
   readonly runGuestScript: RunGuestScript;
+  readonly git: WorkbenchGit;
   /** The `/work` snapshot the run starts from. */
   readonly work: WorkspaceFiles;
   readonly mounts: Readonly<Record<ReadOnlyMount, WorkspaceFiles>>;

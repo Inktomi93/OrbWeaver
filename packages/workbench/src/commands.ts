@@ -99,7 +99,7 @@ const BUILTINS = {
 export const BASH_BUILTINS: readonly Exclude<CommandName, RefusedBuiltin>[] = Object.keys(BUILTINS) as (keyof typeof BUILTINS)[];
 
 /** The agent action each host command takes. */
-export const HOST_COMMAND_ACTION = { js: "test-run", check: "build" } as const satisfies Record<HostCommand, AgentAction>;
+export const HOST_COMMAND_ACTION = { js: "test-run", check: "build", git: "workspace-write" } as const satisfies Record<HostCommand, AgentAction>;
 
 /** The names a script calls each host command by. `node` answers as `js`, since a model reaches for it first. */
-export const HOST_COMMAND_NAMES = { js: ["js", "node"], check: ["check"] } as const satisfies Record<HostCommand, readonly string[]>;
+export const HOST_COMMAND_NAMES = { js: ["js", "node"], check: ["check"], git: ["git"] } as const satisfies Record<HostCommand, readonly string[]>;

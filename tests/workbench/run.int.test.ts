@@ -15,7 +15,7 @@ import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { WorkbenchRunResult } from "@orb/workbench";
+import type { WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
@@ -45,12 +45,16 @@ async function directoryFiles(directory: string, keep: (name: string) => boolean
 const sdkFiles = (): Promise<WorkspaceFiles> => directoryFiles(join(REPO, "packages/plugin-sdk"), (name) => name.endsWith(".d.ts"));
 
 const refusingGuest: RunGuestScript = () => Promise.reject(new Error("this case runs no guest script"));
+const noHistory = (): Promise<never> => Promise.reject(new Error("this case reaches no history"));
+// The session history is the server's; these cases reach none of it.
+const refusingGit: WorkbenchGit = { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory };
 
 async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): Promise<WorkbenchRunResult> {
   return await runWorkbench({
     principal: AGENT,
     grants: () => Promise.resolve({ allowed: true }),
     runGuestScript: refusingGuest,
+    git: refusingGit,
     work: files({ "notes.txt": "seed\n" }),
     mounts: { sdk: files({ "main.d.ts": "declare const orb: unknown;\n" }), skills: new Map(), examples: new Map() },
     script,

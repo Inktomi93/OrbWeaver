@@ -98,7 +98,7 @@ The buddy database:
 - Deleting a user or a buddy deletes its workspace data through an explicit purge step, because no FK cascade crosses the file boundary. A test proves the purge in place of the cascade.
 - An orphan sweep removes buddy-database rows whose user or agent principal no longer exists in the main database.
 
-Sessions and history (not yet built):
+Sessions and history:
 
 - The store is Orbweaver's own snapshot graph in the buddy database, with no new dependency. A snapshot is an immutable map of path to content hash, with parent snapshots, a message and its author. A branch names a head snapshot.
 - A session is a branch. A new session starts from an empty root snapshot or from a fork's import snapshot. Deleting a session deletes its branch; the snapshots and blobs only it reached become unreferenced.
