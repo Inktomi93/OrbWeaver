@@ -82,6 +82,11 @@ export const buddyBranches = sqliteTable(
       .$type<BuddySnapshotId>()
       .notNull()
       .references(() => buddySnapshots.id),
+    /** The snapshot this session last installed: the base of its next approval diff while the installed row still
+     *  holds that snapshot's bundle. */
+    installedSnapshotId: nulFreeText("installed_snapshot_id")
+      .$type<BuddySnapshotId>()
+      .references(() => buddySnapshots.id, { onDelete: "set null" }),
     createdAt: stampColumn("created_at"),
     updatedAt: stampColumn("updated_at"),
   },
