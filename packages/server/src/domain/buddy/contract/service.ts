@@ -4,7 +4,7 @@
 
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
+import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
@@ -106,6 +106,10 @@ export interface BuddyContext {
   readonly resolvePrincipal: (userId: UserId) => Promise<Principal>;
   /** stats' spend-ledger write, in the caller's batch: a priced buddy call has no canon row of its own. */
   readonly recordLedgerSpend: RecordLedgerSpend<BatchStmt[], Db>;
+  /** The connection domain's judgement of a drafted connection, by the create door's rules that read no network. */
+  readonly checkConnectionDraft: (principal: Principal, draft: unknown) => Promise<ConnectionDraftCheck>;
+  /** The connection domain's non-secret catalog for the caller: the providers it may use and its own connections. */
+  readonly readConnectionCatalog: (principal: Principal) => Promise<AgentConnectionCatalog>;
 }
 
 /** The loop's resolved tools: their definitions for the model, and the registry's one execute path for a call. */
@@ -189,7 +193,7 @@ export interface BuddyService {
   readonly setContextSize: (params: SetBuddyContextSizeParams) => Promise<void>;
   /** The session's record, in order: what the pane's console shows. */
   readonly transcript: (params: BuddySessionParams) => Promise<readonly BuddyTranscriptEntry[]>;
-  /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
+  /** Compose-time only: register the loop's tools on the registry's agent partition. */
   readonly registerAgentTools: (register: RegisterAgentTool) => void;
   /** Compose-time only: the `buddy-build` kind the workloads registry runs builds through. */
   readonly workloadContribution: WorkloadContribution<"buddy-build">;

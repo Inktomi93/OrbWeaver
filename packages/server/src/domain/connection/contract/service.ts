@@ -12,8 +12,10 @@ import type { PreviewTargetMoveOp, SyncTargetGenerationsOp, VectorScope } from "
 import type { Principal } from "@orb/contracts/identity";
 import type {
   AdminProviderView,
+  AgentConnectionCatalog,
   BuddyRoleStanding,
   ConnectionBinding,
+  ConnectionDraftCheck,
   ConnectionView,
   CredentialOwned,
   EmbedSpaceChangePreview,
@@ -40,7 +42,9 @@ import type { Clock } from "@orb/kit/time";
 import type { AuditEntry } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
 import type {
+  AgentConnectionCatalogParams,
   CatalogModelsParams,
+  CheckConnectionDraftParams,
   ConnectionCapabilitiesParams,
   ConnectionDiagnosticParams,
   CreateAdminProviderParams,
@@ -177,6 +181,12 @@ export interface ConnectionService {
   readonly updateAdminProvider: (params: UpdateAdminProviderParams) => Promise<AdminProviderView>;
   /** Connections on a removed row stay, reading `no-connection` with the list's "Provider unavailable" state. */
   readonly removeAdminProvider: (params: RemoveAdminProviderParams) => Promise<void>;
+
+  // ── what an agent acting for the caller may know (each reads no network and no credential)
+  /** Judge an agent's draft of a new connection by the create door's own rules that read no network. */
+  readonly checkDraft: (params: CheckConnectionDraftParams) => Promise<ConnectionDraftCheck>;
+  /** The providers the caller may use and the caller's connections, with nothing secret or dialed. */
+  readonly agentCatalog: (params: AgentConnectionCatalogParams) => Promise<AgentConnectionCatalog>;
 }
 
 /** Runtime persistence ports; the snapshot adapter delegates storage to the settings owner. */

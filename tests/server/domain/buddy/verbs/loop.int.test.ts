@@ -144,7 +144,7 @@ test("the loop offers bash, write and edit from the registry, shows the model th
     steps: 9,
     spend: { tokens: 9 * (USAGE.promptTokens + USAGE.completionTokens), costUsd: null },
   });
-  expect(buddy.sent[0]?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit"]);
+  expect(buddy.sent[0]?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit", "connections", "draft_connection"]);
   // The system prompt names where skills load from and carries none of their text.
   const skills = await readFile(new URL("../../../../../packages/plugin-sdk/skills/getting-started.md", import.meta.url), "utf8");
   const skillLine = skills.split("\n").find((line) => line.length > 60) ?? "";
@@ -276,7 +276,7 @@ test("compaction keeps the record, records the host's open state over the model'
   expect(JSON.stringify(compaction?.messages)).toContain("[called bash");
   expect(restatement?.tools).toBeUndefined();
   expect(lastOf(restatement ?? { messages: [] })).toBe(RESTATE_LINE);
-  expect(after?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit"]);
+  expect(after?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit", "connections", "draft_connection"]);
   const head = (await buddy.caller.buddy.listSessions())[0]?.headSnapshotId;
   expect(head).toBe(before?.headSnapshotId);
   const opening = textOf(after?.messages.find((message) => message.role === "user")?.content);

@@ -140,10 +140,10 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
   builtResult(await runBuild(root, principal, { sessionId, text: "Stamp it." }));
 
   expect(offered).toStrictEqual([
-    ["bash", "write", "edit"],
-    ["bash", "write", "edit"],
-    ["bash", "write", "edit"],
-    ["bash", "write", "edit"],
+    ["bash", "write", "edit", "connections", "draft_connection"],
+    ["bash", "write", "edit", "connections", "draft_connection"],
+    ["bash", "write", "edit", "connections", "draft_connection"],
+    ["bash", "write", "edit", "connections", "draft_connection"],
   ]);
   const results = (await caller.buddy.transcript({ sessionId })).filter((entry) => entry.kind === "tool");
   expect(results.map((entry) => [entry.name, entry.isError])).toStrictEqual([
