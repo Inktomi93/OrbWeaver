@@ -19,8 +19,6 @@
 // front of the picture. The two arms are therefore the same extraction, and preferring the caption is
 // satisfied by construction rather than by a branch that could never be taken.
 
-import type { ToolCallRecord } from "@orb/contracts/chat";
-import { generateImageToolPicturesSchema, IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
 import type { Span } from "@orb/kit/chunk";
 import { hiddenSpanRanges, stripHiddenSpans, tokenizeContent } from "@orb/kit/content";
 import type { AssetId } from "@orb/kit/ids";
@@ -114,20 +112,6 @@ function openBlock(before: string): string {
     return "";
   }
   return before.endsWith("\n") ? "\n" : "\n\n";
-}
-
-/** The pictures this turn's image tool calls made, in call order, each once: two calls can reuse one picture. Only a
- *  successful record of the image tool counts: tool-use writes that record from the handler's own result, and a model
- *  cannot name a call into one. The caller still owner-checks every id before it links one. */
-export function toolPictureAssetIds(records: readonly ToolCallRecord[]): readonly AssetId[] {
-  const ids = records.flatMap((record) => {
-    if (record.name !== IMAGERY_GENERATE_IMAGE_TOOL_NAME || record.isError || record.result === null) {
-      return [];
-    }
-    const parsed = generateImageToolPicturesSchema.safeParse(JSON.parse(record.result));
-    return parsed.success ? parsed.data.assetIds : [];
-  });
-  return [...new Set(ids)];
 }
 
 /** Splice every picture's span into the body at the offset it arrived at (§6.7), left to right.

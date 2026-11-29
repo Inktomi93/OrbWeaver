@@ -1,5 +1,5 @@
 // Strip mode: these schemas also read plugin guest data, model output and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { AssetId, CharacterId, ChatId, ModelId } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
@@ -197,11 +197,8 @@ export const IMAGERY_NEGATIVE_SLOT_ID: ProseSlotId = "imagery.negative.base";
 /** The registry name of the model's image tool: its wire `function.name` and the name a turn attaches it by. */
 export const IMAGERY_GENERATE_IMAGE_TOOL_NAME = "generate_image";
 
-/** The part of the image tool's result the turn that called it reads back from the tool record: the pictures to
- *  attach to its reply. */
-export const generateImageToolPicturesSchema = z.object({ assetIds: z.array(typeIdSchema(ID_PREFIX.asset)) }).strip();
-
-/** The image tool's successful result: the pictures it made, whether they were reused, and their drop warnings. */
+/** The image tool's model-facing result: the pictures it made, whether they were reused, and their drop warnings. The
+ *  reply attaches the pictures through the turn's own channel, never by reading this result back. */
 export interface GenerateImageToolResult {
   readonly assetIds: readonly AssetId[];
   readonly reused: boolean;
@@ -443,6 +440,16 @@ export type GeneratePicturePrompt =
  *  provenance and the extraction shaper's history scope, REQUIRED unless `mode:"free"` with a `prompt`. */
 type GeneratePictureScope = { readonly room: true; readonly chatId: ChatId } | { readonly room?: undefined; readonly chatId?: ChatId | undefined };
 export type GeneratePictureParams = GeneratePictureFields & GeneratePicturePrompt & GeneratePictureScope;
+/** A room picture's params: the `room: true` arm of {@link GeneratePictureParams}. */
+export type RoomPictureParams = GeneratePictureFields & GeneratePicturePrompt & Extract<GeneratePictureScope, { readonly room: true }>;
+/** What a room picture hands its caller: a {@link GeneratedPicture} whose images carry {@link HostOwnedAssetId}, owned by
+ *  the room host the picture ran as. */
+export interface RoomPicture extends GeneratedPicture {
+  readonly images: readonly { readonly assetId: HostOwnedAssetId }[];
+}
 /** `Signal` cancels the prompt extraction and the provider call; a type parameter because this package cannot name
- *  `AbortSignal`. */
-export type GeneratePicture<Signal> = (params: GeneratePictureParams & { readonly signal: Signal }) => Promise<GeneratedPicture>;
+ *  `AbortSignal`. A room call answers a {@link RoomPicture}; every other call a plain {@link GeneratedPicture}. */
+export interface GeneratePicture<Signal> {
+  (params: RoomPictureParams & { readonly signal: Signal }): Promise<RoomPicture>;
+  (params: GeneratePictureParams & { readonly signal: Signal }): Promise<GeneratedPicture>;
+}

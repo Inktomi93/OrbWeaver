@@ -1,6 +1,5 @@
 // The engine's actual capabilities: frozen turn inputs and execution, never request authorization.
 
-import type { FilterOwnedAssetIdsOp } from "@orb/contracts/assets";
 import type {
   DurableChatBusEvent,
   PromptTransformEnv,
@@ -14,7 +13,18 @@ import type { AttachmentQuality } from "@orb/contracts/inference";
 import type { StatementToken } from "@orb/db/wiring";
 import type { ChatToolDefinition, GeneratedImage, InferenceRuntime, Resolved, ToolCallInput } from "@orb/inference";
 import type { ContentImageRef } from "@orb/kit/content";
-import type { AssetId, CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageAssetId, MessageId, MessageVariantId, UserId } from "@orb/kit/ids";
+import type {
+  AssetId,
+  CharacterId,
+  ChatId,
+  ChatTurnId,
+  ConsentingHostId,
+  HostOwnedAssetId,
+  MessageAssetId,
+  MessageId,
+  MessageVariantId,
+  UserId,
+} from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { ExecuteRegexScriptsArgs } from "@orb/kit/regex";
 import type { TimerScheduler } from "@orb/kit/time";
@@ -74,6 +84,8 @@ export type RunChatTurnOp = (req: TurnRequest) => AsyncIterable<TurnStreamChunk>
 export interface ChatToolExecFrame {
   readonly runAsUserId: ConsentingHostId;
   readonly triggeredBy: UserId;
+  /** The turn's channel for its image tool's pictures; the reply attaches what it collected after its prose. */
+  readonly attachReplyPictures: (pictures: readonly HostOwnedAssetId[]) => void;
   readonly chatId: ChatId;
   readonly membership: ChatMembership | null;
   readonly turnId: ChatTurnId;
@@ -149,8 +161,6 @@ export interface EngineContext
   readonly tools: ChatToolOps | null;
   readonly resolveImageUrl: ResolveImageUrlOp;
   readonly storeInlineReplyImage: StoreInlineReplyImageOp;
-  /** The owner check a reply runs on the pictures its image tool calls made before it links them to canon. */
-  readonly filterOwnedAssetIds: FilterOwnedAssetIdsOp;
   readonly promptTransforms: ApplyPromptTransformsOp | null;
   readonly rpg: RpgTurnOps | null;
   readonly globalVariableWriteStatements: GlobalVariableWriteStatementsOp;

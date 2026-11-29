@@ -9,14 +9,16 @@
 // through the tRPC door on the composed root; only the provider is scripted.
 import type { MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
-import { generateImageToolPicturesSchema, IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
+import type { GenerateImageToolResult } from "@orb/contracts/imagery";
+import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
 import { assetIdsInContent } from "@orb/kit/content";
 import type { AssetId } from "@orb/kit/ids";
-import { ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
+import { z } from "zod";
 import { HOST_MODEL, IMAGE_MODEL, policyRoom } from "./verbs/imagery-policy-room.fixtures.ts";
 
 const IMAGE_GENERATIONS_SUFFIX = "/images/generations";
@@ -104,8 +106,13 @@ function imageCalls(messages: readonly MessageView[]): readonly ToolCallRecord[]
   return messages.flatMap((view) => view.toolCalls).filter(({ name }) => name === IMAGERY_GENERATE_IMAGE_TOOL_NAME);
 }
 
+// The pictures the tool's model-facing result names; extra result keys are dropped.
+const toolPicturesSchema = z.object({ assetIds: z.array(typeIdSchema(ID_PREFIX.asset)) }).strip() satisfies z.ZodType<
+  Pick<GenerateImageToolResult, "assetIds">
+>;
+
 function picturesOf(record: ToolCallRecord | undefined): readonly AssetId[] {
-  return generateImageToolPicturesSchema.parse(JSON.parse(record?.result ?? "null")).assetIds;
+  return toolPicturesSchema.parse(JSON.parse(record?.result ?? "null")).assetIds;
 }
 
 function replyOf(messages: readonly MessageView[]): MessageView {

@@ -14,6 +14,8 @@ declare const brand: unique symbol;
 declare const sessionVerified: unique symbol;
 /** The phantom key carried only by {@link ConsentingHostId}, distinct for the same reason as `sessionVerified`. */
 declare const hostConsented: unique symbol;
+/** The phantom key carried only by {@link HostOwnedAssetId}, distinct for the same reason as `sessionVerified`. */
+declare const hostOwned: unique symbol;
 
 /** A `string` tagged with a phantom `B` marker (erased at runtime). */
 export type Branded<B extends string> = string & { readonly [brand]: B };
@@ -215,6 +217,16 @@ export type WorldEntryId = TypeIdOf<"world_entry">;
 export type RegexScriptId = TypeIdOf<"regex_script">;
 export type TagId = TypeIdOf<"tag">;
 export type AssetId = TypeIdOf<"asset">;
+/**
+ * A picture a room picture call stored or reused under the room host it ran as (D298). The chat reply links only this
+ * brand, so a model turn cannot attach an asset its host does not own to the room's canon.
+ *
+ * Assignable to `AssetId`, never the reverse, and it carries its own phantom key (see {@link VerifiedUserId}).
+ *
+ * ONE MINT: `roomPicture` in `packages/server/src/domain/imagery/verbs/generate-picture.ts`, a `castId` that
+ * `orb/no-unsafe-cast` refuses in every other file.
+ */
+export type HostOwnedAssetId = AssetId & { readonly [hostOwned]: true };
 export type ImageryGenerationId = TypeIdOf<"imagery_generation">;
 export type ImageryCallId = TypeIdOf<"imagery_call">;
 export type GalleryItemId = TypeIdOf<"gallery_item">;

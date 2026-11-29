@@ -28,10 +28,14 @@ const JOIN_GAP_MS = 60_000;
 type Room = Awaited<ReturnType<typeof policyRoom>>;
 type ToolCall = (args: unknown) => Promise<ToolHandlerResult>;
 
+function ignorePictures(): void {
+  // intentionally empty — no reply in these cases.
+}
+
 /** The tool as a turn of `room` runs it: under the host principal, started by `startedBy`. */
 function toolTurn(root: ServerTestHarness, room: Room, startedBy: Principal): ToolCall {
   const [tool] = imageryToolDefinitions({
-    generatePicture: (params) => root.services.imagery.generatePicture(params),
+    generatePicture: root.services.imagery.generatePicture,
     resolvePrincipal: root.principalFor,
   });
   if (tool === undefined) {
@@ -41,6 +45,8 @@ function toolTurn(root: ServerTestHarness, room: Room, startedBy: Principal): To
     tool.handler(tool.argsSchema.parse(args), {
       principal: room.host,
       triggeredBy: startedBy.userId,
+      // These cases read the tool's own result; `teaching-contribution.int.test.ts` follows the pictures into a reply.
+      attachReplyPictures: ignorePictures,
       chatId: room.chat.id,
       turnId: root.idSource.typeId(ID_PREFIX.chatTurn),
       membership: null,

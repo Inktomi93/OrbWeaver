@@ -6,11 +6,12 @@
 
 import type { RoomRunAs } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { PromptSource } from "@orb/contracts/imagery";
+import type { PromptSource, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
 import { isPortraitMode } from "@orb/contracts/imagery";
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { acceptsImageEdit } from "@orb/contracts/inference";
-import type { CharacterId } from "@orb/kit/ids";
+import type { CharacterId, HostOwnedAssetId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { ImageryNotConfiguredError } from "../contract/errors.ts";
 import type { GeneratePictureParams } from "../contract/params.ts";
 import type { GeneratedPicture, ImageryWarning, ReuseRow } from "../contract/results.ts";
@@ -205,7 +206,27 @@ async function runAsFor(ctx: ImageryContext, p: GeneratePictureParams): Promise<
     : { principal: p.caller, reuseFloorAt: null, mayJoinGallery: true };
 }
 
+/** The one mint of {@link HostOwnedAssetId}. Every image of a room picture was stored or reused under `runAs`, which
+ *  chat's `resolveRoomRunAs` answered as the room's host: new images are stored with `owner: runAs`, and the reuse
+ *  gate searches only `runAs`'s own rows. */
+function roomPicture(picture: GeneratedPicture): RoomPicture {
+  return { ...picture, images: picture.images.map(({ assetId }) => ({ assetId: castId<HostOwnedAssetId>(assetId) })) };
+}
+
+type SignalledParams = GeneratePictureParams & { readonly signal: AbortSignal };
+
 export function createGeneratePicture(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): ImageryService["generatePicture"] {
+  const generate = createGenerate(ctx, deps);
+  function generatePicture(p: RoomPictureParams & { readonly signal: AbortSignal }): Promise<RoomPicture>;
+  function generatePicture(p: SignalledParams): Promise<GeneratedPicture>;
+  async function generatePicture(p: SignalledParams): Promise<GeneratedPicture> {
+    const picture = await generate(p);
+    return p.room === true ? roomPicture(picture) : picture;
+  }
+  return generatePicture;
+}
+
+function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): (p: SignalledParams) => Promise<GeneratedPicture> {
   return async (p): Promise<GeneratedPicture> => {
     const room = await runAsFor(ctx, p);
     const runAs = room.principal;
