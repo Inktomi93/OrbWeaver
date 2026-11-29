@@ -1,4 +1,4 @@
-// The workbench's resource bounds. The host enforces every one of them; the Worker's own copies are a first refusal.
+// The workbench's resource bounds. The host enforces every one of them; the child's own copies are a first refusal.
 
 /** Bytes `/work` may hold: the seed, and everything a run writes there. */
 export const WORK_BYTES_MAX = 8_388_608;
@@ -18,11 +18,11 @@ export const OUTPUT_CHARS_MAX = 1_048_576;
 /** The run's wall time when the caller sets none. */
 export const WORKBENCH_DEADLINE_MS = 60_000;
 
-/** The bash Worker's V8 old-generation heap. */
+/** The bash child's V8 old-generation heap. */
 export const WORKBENCH_HEAP_MB = 256;
 
-/** The wall time one `check` may take; its checker Worker is terminated when it passes. */
+/** The wall time one `check` may take; its checker child is killed when it passes. */
 export const CHECK_DEADLINE_MS = 30_000;
 
-/** The checker Worker's V8 old-generation heap, sized for one strict compile against the SDK. */
+/** The checker child's V8 old-generation heap, sized for one strict compile against the SDK. */
 export const CHECK_HEAP_MB = 512;
