@@ -2,9 +2,10 @@
 // Paths are composed with node:path and every spawn is node plus a JS file, so no plan needs a shell.
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import type { EnvKey } from "@orb/server/foundation/env/record";
 import { DEV_PORTS, MAX_TCP_PORT } from "../../floor/host/ports.ts";
-import { SERVER_ENTRY_IN_PACKAGE, SERVER_NODE_FLAGS } from "../../floor/process/server-entry.ts";
+import { SERVER_ENTRY_IN_PACKAGE } from "../../floor/process/server-entry.ts";
 import type { DevChildName, DevParse, DevSpawnPlan, PortParse, WorkspacePackage } from "../contract/types.ts";
 
 export const DEV_USAGE = "usage: pnpm dev";

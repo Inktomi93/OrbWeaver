@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { ANTHROPIC_API_KEY_ENV, ANTHROPIC_AUTH_TOKEN_ENV, CLAUDE_OAUTH_TOKEN_ENV, RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { DATA_LAYOUT_DIRS, DATABASE_URL_KEY, SECRET_FILE_NAMES } from "@orb/server/foundation/data-layout";
 import { APP_SECRET_ENV_KEYS } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
@@ -76,7 +77,10 @@ interface BootOutcome {
 
 // Boot the real entry once. A server that reaches listening is stopped there, so a boot that should refuse cannot hang.
 async function bootOnce(env: NodeJS.ProcessEnv): Promise<BootOutcome> {
-  const child = spawn(process.execPath, [ENTRY], { env: { ...env, ["PORT"]: String(await freeLoopbackPort()) }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...SERVER_NODE_FLAGS, ENTRY], {
+    env: { ...env, ["PORT"]: String(await freeLoopbackPort()) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   const closed = once(child, "close");
   let output = "";
   let listened = false;
@@ -111,7 +115,7 @@ test("a booted server starts its children without one app secret, provider crede
   tags: "slow",
 }, async ({ importStagingDir }) => {
   const planted = [...new Set<string>([...APP_SECRET_ENV_KEYS, ...UNREAD_PROVIDER_CREDENTIALS, ...RESERVED_CLAUDE_ENV_KEYS])];
-  const child = spawn(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(CHILD_ENV_PROBE)}`, ENTRY], {
+  const child = spawn(process.execPath, [...SERVER_NODE_FLAGS, `--import=data:text/javascript,${encodeURIComponent(CHILD_ENV_PROBE)}`, ENTRY], {
     env: {
       ...entryEnv(importStagingDir),
       ["PORT"]: String(await freeLoopbackPort()),

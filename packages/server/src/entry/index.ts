@@ -4,8 +4,20 @@
 
 import process from "node:process";
 import { EnvRefusedError } from "#foundation/env/refusal";
+import { missingServerNodeFlags, SERVER_NODE_FLAGS } from "./node-flags.ts";
 
 const EXIT_BOOT_FAILURE = 1;
+
+// Security: a process started without these flags hands its inspector to any process running as its user
+// (node-flags.ts says how), so the entry refuses before anything loads. Every launcher passes them; this catches a
+// hand-written start, an operator's own container `command:` and a launcher that drifted.
+const missingFlags = missingServerNodeFlags(process.execArgv);
+if (missingFlags.length > 0) {
+  process.stderr.write(
+    `entry: refusing to boot without the Node flags ${missingFlags.join(" ")}. Start the app with \`pnpm start\`, or put ${SERVER_NODE_FLAGS.join(" ")} before the entry file on the node command line.\n`,
+  );
+  process.exit(EXIT_BOOT_FAILURE);
+}
 
 // The lifecycle graph parses the environment as it loads, so a refused key surfaces as this import's rejection. It
 // prints as the named refusal alone; any other load failure keeps its stack.

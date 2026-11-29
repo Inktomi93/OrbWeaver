@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { freeLoopbackPort } from "@orb/testkit/node/helpers";
@@ -50,7 +51,7 @@ test("the bug report's git child starts without one reserved agent SDK key, and 
   await chmod(join(binDir, "git"), EXECUTABLE_MODE);
   const port = await freeLoopbackPort();
 
-  const child = spawn(process.execPath, [ENTRY], {
+  const child = spawn(process.execPath, [...SERVER_NODE_FLAGS, ENTRY], {
     cwd: importStagingDir,
     env: {
       ["PATH"]: `${binDir}${delimiter}${processEnvValue("PATH") ?? ""}`,

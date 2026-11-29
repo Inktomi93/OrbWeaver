@@ -5,8 +5,8 @@
 #   docker compose -f docker-compose.yaml -f docker/compose.build.yaml up -d --build   # builds this target and runs it
 #   docker build --target runtime -t orbweaver:dev .   # bare build (the release workflow publishes this target to GHCR)
 #
-# WHAT SHIPS: the server as SOURCE (node 26 runs .ts directly — the image CMD is the same
-# `node packages/server/src/entry/index.ts` that `pnpm stack up-fg prod` runs on bare metal), the built
+# WHAT SHIPS: the server as SOURCE (node 26 runs .ts directly — the image CMD is the same entry, under the same
+# Node flags, that `pnpm stack up-fg prod` runs on bare metal), the built
 # client bundle, and a PRUNED production node_modules. No vLLM, no CUDA, no models: local engines are an
 # external server you add as a connection (identical on bare metal and in a container; the owner
 # ruling retired the GPU all-in-one image so there is ONE engine story to maintain). The previous two-target
@@ -138,9 +138,6 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production
-# The app ignores SIGUSR1, so no process running as its user (the plugin broker included) can open its inspector.
-# NODE_OPTIONS, not a CMD flag, so an operator's own `command:` keeps it. The watchdog and broker get an explicit env.
-ENV NODE_OPTIONS=--disable-sigusr1
 # The image declares itself: the app reads this beside the Docker and Podman marker files, so a runtime that writes
 # neither (Kubernetes with containerd or CRI-O) still gets container fix text and never admits the pod name as a host.
 ENV ORB_CONTAINER=true
@@ -171,8 +168,11 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 # Exec-form so signals reach PID 1; the shim execs node, so with compose `init: true` the chain is
 # tini → node. The app reads *_FILE secrets; the shim also generates the files a fresh
 # container cannot ask a browser for (docker/entrypoint.sh).
+# The flags before the entry are SERVER_NODE_FLAGS (packages/server/src/entry/node-flags.ts), and the entry refuses
+# to boot without them, so an operator's own `command:` must carry them too. `tests/tooling/floor/process/server-entry.int.test.ts`
+# fails this line when it drifts from that home.
 ENTRYPOINT ["/app/docker/entrypoint.sh"]
-CMD ["node","packages/server/src/entry/index.ts"]
+CMD ["node","--disable-sigusr1","packages/server/src/entry/index.ts"]
 # Last, because a RUN after an ARG whose value changed misses the cache (Dockerfile reference, ARG "Impact on
 # build caching"), and the release workflow passes a new GIT_SHA and IMAGE_VERSION every time.
 ARG GIT_SHA=unknown

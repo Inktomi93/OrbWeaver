@@ -49,6 +49,14 @@ export { startFilmstripAuthFixture } from "./filmstrip-auth-fixture.ts";
 export { freeLoopbackPort } from "./free-port.ts";
 export { requestWithHost } from "./host-request.ts";
 export { warningCodes } from "./inference-warnings.ts";
+export {
+  DEBUG_SIGNAL_SENT,
+  INSPECTOR_OPENED,
+  inspectorPortOptions,
+  loopbackListening,
+  sendDebugSignalsFromSandbox,
+  startStandIn,
+} from "./inspector-signal.ts";
 export { lanAddress } from "./lan-address.ts";
 export { readLinearTime } from "./linear-time.ts";
 export { magicBytes } from "./magic-bytes.ts";
