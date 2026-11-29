@@ -10,7 +10,8 @@
 // via `use(Context)` (the sanctioned nullable read — `useRegistry()` throws), so a `SettingRow` mounted
 // outside config (or a CT without the provider) stays inert instead of crashing.
 //
-// RESET IS ONE DIRECT WRITE (`updateUserSettingsSection({section, patch: {[key]: default}})`; a list or object leaf adds an Undo toast) — the §7.7
+// RESET IS ONE DIRECT WRITE (`updateUserSettingsSection` of the key's default: nested for a dotted key, and `null` for an
+// entry of an override map that has none; a list or object leaf adds an Undo toast) — the §7.7
 // deviation from the original "the frame gets onReset from the section": the About door (the COARSE
 // path) cannot reach a section's form session, and two reset paths would be the two-writer drift trap.
 // The autosave boundary's clean server-echo reseed adopts the round-tripped value into the live control;
@@ -25,7 +26,7 @@ import { useQuery } from "@tanstack/react-query";
 import { use } from "react";
 import { useInvalidation, useTRPC } from "#data";
 import type { ContributorRegistry } from "#lib";
-import { notify, rethrowUnlessTrpcFailure, settingsValueAtPath, settingsValueDiffers } from "#lib";
+import { notify, rethrowUnlessTrpcFailure, settingsPatchAt, settingsValueAtPath, settingsValueDiffers } from "#lib";
 import type { ConfigSectionContribution, ConfigSettingRef } from "#state";
 import { configSectionRegistryContext } from "#state";
 import { useResetLeaf } from "./use-config-leaf-mutations.ts";
@@ -88,7 +89,7 @@ export function useConfigLeaf(address: ConfigSettingRef | null): ConfigLeafValue
       const typed = typeof current === "object" && current !== null;
       // The toast hangs off the write's promise, not a per-call `onSuccess`: those callbacks are dropped once the row
       // that pressed Reset unmounts, and the write still lands. The factory already toasts a failure.
-      const write = (value: unknown): Promise<unknown> => resetMutation.mutateAsync({ section, patch: { [key]: value } });
+      const write = (value: unknown): Promise<unknown> => resetMutation.mutateAsync({ section, patch: settingsPatchAt(key, value) });
       const undo = (): void => {
         write(current)
           .then((): void => after.onUndone?.())

@@ -23,6 +23,7 @@ import {
 } from "#data";
 import { AppShell } from "#features/app-shell";
 import { CharacterGalleryAnchor, JoinInviteDialog } from "#features/chat";
+import { NotificationsRoom } from "#features/notifications";
 import { FirstRunPersonaDialog, useViewerCanSpeak } from "#features/persona";
 import { useRouterUrlReplace } from "#lib";
 import { announceStatus, useActiveChatId, useActiveSection, useSelectedCharacterId, useStatusAnnouncement } from "#state";
@@ -132,6 +133,8 @@ function HydratedAppRoot({ multiHumanCapable, joinToken, setJoinToken }: Hydrate
     <>
       <AriaAnnouncer message={statusAnnouncement} />
       <AppShell />
+      {/* The inbox room, attached here and never inside the bell: on a phone the bell exists only while the You sheet is open. */}
+      <NotificationsRoom />
       {/* Renders nothing once the viewer owns a persona; forces the create flow on a fresh account. */}
       <FirstRunPersonaDialog />
       {/* The /join link landing — mounts only when a token arrived, the deployment is capable, and the viewer has a

@@ -24,9 +24,9 @@ import type { StreamRoomRef } from "@orb/contracts/stream";
 import type { Invalidation } from "#data";
 import { useBusRoom, useTRPC } from "#data";
 import { notify } from "#lib";
-import { rowCopy } from "../lib/notification-row-copy.ts";
+import { toastCopy } from "../lib/notification-row-copy.ts";
 import { OPEN_INBOX_LABEL } from "../lib/notifications-copy.ts";
-import { inboxRequests } from "../lib/notifications-requests.ts";
+import { openInbox } from "../lib/notifications-requests.ts";
 
 export interface InboxStreamDeps {
   /** The central invalidation seam (`useInvalidation()` at the caller). */
@@ -49,10 +49,7 @@ export function useInboxStream({ invalidation }: InboxStreamDeps): void {
       // The server decides who is toasted (`UserSettings.notifications.delivery`); the client never re-derives it. A replayed
       // or corrected row arrives unflagged, so it cannot raise a second toast.
       if (frame.toast) {
-        notify.info({
-          title: rowCopy(frame.event.payload, undefined),
-          action: { label: OPEN_INBOX_LABEL, onClick: (): void => inboxRequests.request() },
-        });
+        notify.info({ ...toastCopy(frame.event.payload), action: { label: OPEN_INBOX_LABEL, onClick: openInbox } });
       }
     },
     // The RE-connect / re-attach gap-heal (and a `roomLagged` shed): refetch the inbox, which subsumes every

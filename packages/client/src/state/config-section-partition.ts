@@ -159,12 +159,15 @@ function assertOneLeafKeyBinding(
       `assertSettingsKeyPartition: ${at} declares key "${bound.key}" but the contribution has no user-tier claim — a leaf binding needs an owned per-user key.`,
     );
   }
-  if (!claim.keys.includes(bound.key)) {
+  // A leaf may bind one ENTRY of a claimed override map (`delivery.kicked` inside the claimed `delivery`): the entry has
+  // no default of its own, being unset means "follows the app's default", so the claimed key is what must resolve.
+  const claimed = claim.keys.find((key) => bound.key === key || bound.key.startsWith(`${key}.`));
+  if (claimed === undefined) {
     throw new Error(
       `assertSettingsKeyPartition: ${at} declares key "${bound.key}", which is NOT in the section's claim [${claim.keys.join(", ")}] — the row would read and RESET a value its section does not own.`,
     );
   }
-  if (settingsValueAtPath(defaults, `${claim.section}.${bound.key}`) === undefined) {
+  if (settingsValueAtPath(defaults, `${claim.section}.${claimed}`) === undefined) {
     throw new Error(
       `assertSettingsKeyPartition: ${at} binds key "${claim.section}.${bound.key}", whose DEFAULT does not resolve from the contract defaults — the one home. The stripe would read permanently modified and Reset would write a hole; fix the key or the schema, never mirror a literal.`,
     );

@@ -10,7 +10,7 @@ import { Button } from "@orb/ui/button";
 import { IndicatorDot } from "@orb/ui/indicator-dot";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, Ref } from "react";
 import { useRef, useState } from "react";
@@ -33,19 +33,10 @@ import {
 
 type InboxItem = inferOutput<Trpc["notifications"]["list"]>["items"][number];
 
-/** The display name of the plugin a `plugin-disabled` row is about. The wire carries ids only, so the name is
- *  read from the owner's plugin list, and only for the row that needs one. */
-function useDisabledPluginName(payload: NotificationEvent): string | undefined {
-  const trpc = useTRPC();
-  const { data: plugins } = useQuery({ ...trpc.plugin.list.queryOptions(), enabled: payload.type === "plugin-disabled" });
-  return payload.type === "plugin-disabled" ? plugins?.find((plugin) => plugin.id === payload.pluginId)?.name : undefined;
-}
-
 /** A dismissed row: what it said and when it arrived and left. Read-only, because a dismissal is set once and
  *  the decision it carried is settled. Focusable only by script, as the landing point of a page or reveal. */
 export function DismissedInboxRow({ item, ref }: { readonly item: InboxItem; readonly ref?: Ref<HTMLDivElement> | undefined }): ReactElement {
-  const pluginName = useDisabledPluginName(item.payload);
-  const copy = rowCopy(item.payload, pluginName);
+  const copy = rowCopy(item.payload);
   return (
     <Stack aria-label={copy} gap="tight" data-slot="inbox-dismissed-row" ref={ref} role="group" tabIndex={-1}>
       <Text as="span" voice="gloss" prose={true} wrap="anywhere">
@@ -76,6 +67,33 @@ function OpenChatButton({
   return (
     <Button aria-label={openChatName(copy)} type="button" disabled={disabled} variant="outline" size="sm" onClick={(): void => onOpen(room)}>
       Open chat
+    </Button>
+  );
+}
+
+/** The door to the Plugins pane for a plugin that was turned off; nothing on any other notice. */
+function OpenPluginsButton({
+  payload,
+  disabled,
+  onOpen,
+}: {
+  readonly payload: NotificationEvent;
+  readonly disabled: boolean;
+  readonly onOpen: (pluginId: PluginId) => void;
+}): ReactElement | null {
+  if (payload.type !== "plugin-disabled") {
+    return null;
+  }
+  return (
+    <Button
+      aria-label={openPluginsName(payload.pluginName)}
+      type="button"
+      disabled={disabled}
+      variant="outline"
+      size="sm"
+      onClick={(): void => onOpen(payload.pluginId)}
+    >
+      Open Plugins
     </Button>
   );
 }
@@ -114,7 +132,6 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
   const isInvite = item.type === "invite";
   const isHandoff = item.type === "handoff-nominated";
   const isConsent = item.type === "plugins-awaiting-consent";
-  const disabledPluginName = useDisabledPluginName(item.payload);
   const isPending = accept.isPending || decline.isPending || dismiss.isPending;
   // The handoff's own in-flight copy moved to the confirm with the verb (#1762): the only write this row
   // still owns for a nomination is the dismiss.
@@ -200,7 +217,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
     // enough that the cluster read as belonging to whichever row you looked at first. 4px against 12px is
     // unambiguous without a rule between rows.
     <Stack
-      aria-label={rowCopy(item.payload, disabledPluginName)}
+      aria-label={rowCopy(item.payload)}
       gap="tight"
       data-slot="inbox-row"
       ref={ref}
@@ -220,7 +237,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
         ) : null}
         <Stack gap="tight" minWidth="shrinks">
           <Text as="span" voice={item.readAt === null || item.actionable ? "label" : "gloss"} prose={true} wrap="anywhere">
-            {rowCopy(item.payload, disabledPluginName)}
+            {rowCopy(item.payload)}
           </Text>
           <Text as="span" voice="gloss" ink="muted">
             {stampWhen(timeLib, item.createdAt)}
@@ -255,37 +272,15 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
             Review
           </Button>
         ) : null}
-        <OpenChatButton copy={rowCopy(item.payload, disabledPluginName)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
-        {disabledPluginName === undefined ? null : (
-          <Button
-            aria-label={openPluginsName(disabledPluginName)}
-            type="button"
-            disabled={isPending}
-            variant="outline"
-            size="sm"
-            onClick={(): void => {
-              if (item.payload.type === "plugin-disabled") {
-                onOpenPlugin(item.payload.pluginId);
-              }
-            }}
-          >
-            Open Plugins
-          </Button>
-        )}
+        <OpenChatButton copy={rowCopy(item.payload)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
+        <OpenPluginsButton disabled={isPending} onOpen={onOpenPlugin} payload={item.payload} />
         {/* DISMISS STAYS GHOST, and that is a deviation from the brief's "Decline/Dismiss = secondary" with
             a reason: Dismiss is on EVERY row, including the nine-strong run of notices and consent asks a
             fresh boot lands, and at `secondary` that run is a wall of bordered boxes with no focal point
             left for the one row that actually asks something. Decline DID move up — it is Accept's peer, a
             real second answer — but Dismiss is the escape hatch, never the row's point. */}
         {isInvite && !acted ? null : (
-          <Button
-            aria-label={dismissRowName(rowCopy(item.payload, disabledPluginName))}
-            type="button"
-            disabled={isPending}
-            variant="ghost"
-            size="sm"
-            onClick={dismissRow}
-          >
+          <Button aria-label={dismissRowName(rowCopy(item.payload))} type="button" disabled={isPending} variant="ghost" size="sm" onClick={dismissRow}>
             Dismiss
           </Button>
         )}

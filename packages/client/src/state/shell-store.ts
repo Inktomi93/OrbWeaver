@@ -403,6 +403,11 @@ export function useMobileViewport(): boolean {
   return useShellStore((s) => s.mobileViewport);
 }
 
+/** Non-rendering read of the published MOBILE regime, for an action that must know it as it fires. */
+export function mobileViewportNow(): boolean {
+  return useShellStore.getState().mobileViewport;
+}
+
 /** The shell's published content-floor regime — the `useNarrowViewport` twin, for the CONTEXT projection. */
 export function useContextContentConstrained(): boolean {
   return useShellStore((s) => s.contextContentConstrained);

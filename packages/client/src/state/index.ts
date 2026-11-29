@@ -432,6 +432,7 @@ export {
   getAvailableContextTabs,
   getContextTab,
   hideContextPanel,
+  mobileViewportNow,
   openModal,
   type PublishedContextTab,
   publishContextTabs,

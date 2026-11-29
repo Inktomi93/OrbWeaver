@@ -22,7 +22,7 @@ export const useInboxCollection = createCollectionSurface({
 
 export interface InboxRead {
   /** The active inbox rows (newest-first), `[]` until the read lands (the bell never suspends chrome). */
-  readonly items: InboxPage["items"];
+  readonly items: readonly InboxPage["items"][number][];
   /** `readAt === null` rows — the NEW half of the bell's indicator, and the half opening the inbox clears. */
   readonly unreadCount: number;
   /** Rows still waiting on a DECISION — the pending half of the indicator (#1799). Read straight off the

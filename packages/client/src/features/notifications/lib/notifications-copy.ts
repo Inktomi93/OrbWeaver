@@ -63,8 +63,8 @@ export const ACCEPT_HANDOFF_NAME = "Accept the host handoff";
 /** The consent ask's Review, which opens the Plugins group. */
 export const REVIEW_PLUGIN_CONSENT_NAME = "Review what your plugins ask for";
 
-export function openPluginsName(pluginName: string): string {
-  return `Open Plugins, ${pluginName}`;
+export function openPluginsName(pluginName: string | undefined): string {
+  return pluginName === undefined ? "Open Plugins" : `Open Plugins, ${pluginName}`;
 }
 
 /** The lead of a notice's Open chat name, before the row's own copy. */

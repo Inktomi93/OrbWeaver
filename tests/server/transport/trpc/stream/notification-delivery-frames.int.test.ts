@@ -112,6 +112,33 @@ test("a toast kind arrives flagged, an inbox-only kind unflagged, and a muted ki
   }
 });
 
+test("with nothing chosen, an invitation arrives flagged toast and a removal arrives unflagged", async () => {
+  await using harness = await ownerRoot();
+  const chatId = harness.idSource.typeId(ID_PREFIX.chat);
+  const handle = (await harness.principalFor(harness.ownerId)).handle;
+  const invited = await harness.services.notifications.record({
+    event: { type: "invite", recipientUserId: harness.ownerId, chatId, inviteId: harness.idSource.typeId(ID_PREFIX.chatInvite), invitedByHandle: handle },
+  });
+  const removed = await harness.services.notifications.record({ event: { type: "kicked", recipientUserId: harness.ownerId, chatId } });
+  const subscribe = harness.app.liveBuses.notifications.subscribeNotifications;
+  const subscriptions = vi
+    .spyOn(harness.app.liveBuses.notifications, "subscribeNotifications")
+    .mockImplementation((userId, signal): ReturnType<typeof subscribe> => subscribe.call(harness.app.liveBuses.notifications, userId, signal));
+  const stop = new AbortController();
+  try {
+    const room = await attachOwnerRoom(harness, stop);
+    await expect.poll(() => subscriptions.mock.calls.length).toBe(1);
+    harness.app.liveBuses.notifications.publishNotification(invited);
+    harness.app.liveBuses.notifications.publishNotification(removed);
+    await room.readThrough(removed.id);
+
+    expect(frameNaming(room.bytes(), invited.id)).toContain('"toast":true');
+    expect(frameNaming(room.bytes(), removed.id)).toContain('"toast":false');
+  } finally {
+    stop.abort();
+  }
+});
+
 test("a standing ask set to toast toasts once when raised, never when its count is corrected or it is retracted", async () => {
   await using harness = await ownerRoot();
   const owner = await harness.internalCallerFor(harness.ownerId);

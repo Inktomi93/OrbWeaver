@@ -33,10 +33,9 @@ import { DIALOG_VERBS, testId, useOpenRequests } from "#lib";
 import type { ChromePresentation } from "#state";
 import { closeModal, openConfigTo, openInstalledPlugin, selectChat, setActiveSection } from "#state";
 import { useInbox, useMarkAllNotificationsRead } from "../hooks/use-inbox.ts";
-import { useInboxStream } from "../hooks/use-inbox-stream.ts";
 import { usePageFocus } from "../hooks/use-page-focus.ts";
 import { INBOX_CAUGHT_UP_TITLE, NOTIFICATIONS_BELL_NAME, notificationsBellLabel } from "../lib/notifications-copy.ts";
-import { inboxRequests } from "../lib/notifications-requests.ts";
+import { inboxRequests, revealPendingInbox } from "../lib/notifications-requests.ts";
 import { HandoffAcceptConfirm } from "./handoff-accept-confirm.tsx";
 import { DismissedRows, DismissedToggle, InboxLoadMore } from "./notification-inbox-older.tsx";
 import { InboxRow } from "./notification-inbox-row.tsx";
@@ -113,7 +112,6 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
   const { items, unreadCount, pendingCount, hasNextPage, isFetchingNextPage, loading, readFailed, loadMoreFailed, loadMore, retry } = useInbox();
   const pageFocus = usePageFocus({ rowCount: items.length, loadMore });
   const popupRef = useRef<HTMLDivElement>(null);
-  useInboxStream({ invalidation });
   const markAllRead = useMarkAllNotificationsRead({ trpc, invalidation });
   const [open, setOpen] = useState(false);
   const [dismissedOpen, setDismissedOpen] = useState(false);
@@ -160,8 +158,20 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
       markAllRead.mutate(undefined);
     }
   };
+  // THE SHEET LENS IS BROUGHT INTO VIEW, never "opened": a toast's action on a phone opens the You sheet and leaves a
+  // standing request, which a lens that mounts with the sheet takes here and a lens already mounted takes from the
+  // channel. Focus lands on the block itself, a named group, so a keyboard or screen-reader reader starts at the inbox
+  // rather than on `<body>`.
+  const sheetRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (isSheet) {
+      revealPendingInbox(sheetRef.current);
+    }
+  }, [isSheet]);
   useOpenRequests(inboxRequests, (): void => {
-    if (!isSheet) {
+    if (isSheet) {
+      revealPendingInbox(sheetRef.current);
+    } else {
       onOpenChange(true);
     }
   });
@@ -297,7 +307,9 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
           aria-labelledby={SHEET_HEADING_ID}
           data-testid={testId("notificationsInbox")}
           kicker={<span id={SHEET_HEADING_ID}>{bellLabel}</span>}
+          ref={sheetRef}
           role="group"
+          tabIndex={-1}
         >
           {inbox}
         </Section>

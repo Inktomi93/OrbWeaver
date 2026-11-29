@@ -46,7 +46,7 @@ export function createCrashPolicy(ctx: PluginContext, deactivate: (pluginId: Plu
             // "the owner is notified" — the closed `plugin-disabled` member (recipient = the installing
             // owner; a human, an agent has no inbox). Rides the SAME injected notifications emit an automation
             // action uses (one durable-first inbox path — never a re-rolled delivery).
-            await ctx.ops.notifications.emit({ type: "plugin-disabled", recipientUserId, pluginId });
+            await ctx.ops.notifications.emit({ type: "plugin-disabled", recipientUserId, pluginId, ...(row === undefined ? {} : { pluginName: row.name }) });
           }
           return;
         }

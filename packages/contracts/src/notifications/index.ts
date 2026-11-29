@@ -16,6 +16,7 @@ import type { ChatId, ChatInviteId, NotificationId, UserId } from "@orb/kit/ids"
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { handoffOfferContentsSchema } from "../chat/roster.ts";
+import { PLUGIN_NAME_MAX } from "../plugin/manifest.ts";
 import { pageDirectionShape } from "../rpc/index.ts";
 
 const recipientUserIdSchema = brandedId("UserId");
@@ -165,14 +166,17 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
     .strip(),
   // A resident plugin the crash policy AUTO-DISABLED after the consecutive-crash threshold (the owner is
   // notified). Delivered to the plugin's installing OWNER (a human — an agent has no
-  // inbox). Ids only: `pluginId` deep-links the owner's plugin-management surface where `lastError` /
+  // inbox). `pluginId` deep-links the owner's plugin-management surface where `lastError` /
   // `consecutiveCrashes` already live (no free error string on the wire — the detail is read there, never
-  // smuggled through the durable payload). NOT chat-scoped (a plugin is owner-installed, not room-bound).
+  // smuggled through the durable payload). `pluginName` is the manifest's display name, so the inbox row and a toast
+  // name the plugin from the one payload; it is absent when the producer had no name to give. NOT chat-scoped (a
+  // plugin is owner-installed, not room-bound).
   z
     .object({
       type: z.literal("plugin-disabled"),
       recipientUserId: recipientUserIdSchema,
       pluginId: pluginIdSchema,
+      pluginName: z.string().min(1).max(PLUGIN_NAME_MAX).optional(),
     })
     .strip(),
   // THE STANDING CONSENT ASK, AGGREGATED. Installed plugins the recipient has not answered
@@ -240,15 +244,16 @@ export const NOTIFICATION_DELIVERIES = ["toast", "inbox", "mute"] as const;
 export type NotificationDelivery = (typeof NOTIFICATION_DELIVERIES)[number];
 
 /** The delivery of a kind its recipient never chose. A mapped Record, so a new kind fails `tsc` until it says how
- *  it reaches someone who did not ask for it. Inbox-only is the shipped behavior: a kind never pushes at a user
- *  that did not opt it in. */
+ *  it reaches someone who did not ask for it. A kind pops up by default only when someone or something is waiting
+ *  on the recipient and the bell alone would leave it unseen (owner ruling): a chat invite, a host-handoff offer and
+ *  an automation notice, whose rule exists to get in front of its author. Every other kind is inbox-only. */
 export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, NotificationDelivery>> = {
-  invite: "inbox",
+  invite: "toast",
   kicked: "inbox",
-  "handoff-nominated": "inbox",
+  "handoff-nominated": "toast",
   "handoff-accepted": "inbox",
   "deferred-turn-dropped": "inbox",
-  "automation-notice": "inbox",
+  "automation-notice": "toast",
   "plugin-disabled": "inbox",
   "plugins-awaiting-consent": "inbox",
 };

@@ -12,6 +12,7 @@ import { addDocumentModal, databankSection } from "#features/databank";
 import { makeCorpusSection } from "#features/discovery";
 import { makeHomeSection } from "#features/home";
 import { imageDetailModal, imageEditModal, imagineModal } from "#features/imagery";
+import { notificationsGroup } from "#features/notifications";
 import { personasGroup } from "#features/persona";
 import { extensionsSection, pluginCommandArgsModal, pluginDialogModal, pluginsGroup } from "#features/plugin";
 import { presetsSection } from "#features/preset";
@@ -44,6 +45,7 @@ const configGroups = createRegistry("config-groups", CONFIG_GROUP_IDS, {
   personas: personasGroup,
   appearance: appearanceGroup,
   "chat-behavior": chatBehaviorGroup,
+  notifications: notificationsGroup,
   workloads: workloadsGroup,
   backup: backupGroup,
   connections: connectionsGroup,

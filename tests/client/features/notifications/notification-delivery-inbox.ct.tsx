@@ -5,7 +5,7 @@
 // corpus root runs. Red: the settings-change invalidation leaving the inbox read out, so the bell keeps counting a row its owner muted.
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { TrpcRoutes } from "@orb/testkit/ct";
-import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeAuthConfig, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { DELIVERY_ITEMS, deliveryKindLabel } from "#client/features/notifications/lib/notification-delivery-model.ts";
@@ -27,12 +27,13 @@ const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
   "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
 };
 
-test("muting a kind takes its unread row off the open bell without a reload", async ({ mount, page }) => {
+test("muting a kind takes its unread row off the open bell without a reload", async ({ corpus, mount, page }) => {
   await using cleanup = new AsyncDisposableStack();
   const root = cleanup.use(await createCorpusHarness());
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.notifications.markAllRead();
   await root.services.notifications.record({ event: { type: "kicked", recipientUserId: root.ownerId, chatId: root.idSource.typeId(ID_PREFIX.chat) } });
+  await routeAuthConfig(page, { ...corpus.auth.signedInConfig, multiHumanCapable: true });
   await routeTrpc(page, { ...serveCorpusProcedures(caller, PROCEDURES), ...STREAM_ROUTES });
   await forwardUserEvent(page, root, "settingsChanged", cleanup);
   await mount<typeof NotificationDeliveryInboxStory>(STORY, {});

@@ -16,6 +16,17 @@ export function settingsValueAtPath(bag: unknown, path: string): unknown {
   return node;
 }
 
+/** The section patch that writes `value` at a dotted `path` inside a section ("a" or "a.b"). An `undefined` value (an entry
+ *  of an override map with nothing stored) goes out as `null`, the only clear a merge patch can express: a JSON body drops
+ *  `undefined`, and `{}` merges to nothing. */
+export function settingsPatchAt(path: string, value: unknown): Record<string, unknown> {
+  const dot = path.indexOf(".");
+  if (dot === -1) {
+    return { [path]: value === undefined ? null : value };
+  }
+  return { [path.slice(0, dot)]: settingsPatchAt(path.slice(dot + 1), value) };
+}
+
 /** Structural comparison over settings values — small JSON blobs, so the stringify form is exact enough
  *  (key order is stable: both sides come from the same schema's parse). */
 export function settingsValueDiffers(a: unknown, b: unknown): boolean {

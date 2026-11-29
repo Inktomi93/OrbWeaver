@@ -16,7 +16,7 @@ export { CtModalAsDrawer, CtModalCommit } from "./ct-modals.tsx";
 export { CtNoticeControl } from "./ct-notice-control.tsx";
 export { CtProviders } from "./ct-providers.tsx";
 export { SettingsCompositionStory } from "./ct-settings-composition-stories.tsx";
-export { ShellAmbientStory, ShellBusStory } from "./ct-shell-reads-stories.tsx";
+export { ShellAmbientStory, ShellBusStory, ShellRoomsStory } from "./ct-shell-reads-stories.tsx";
 export { CtShellRoom } from "./ct-shell-room.tsx";
 export { CtUserBus } from "./ct-user-bus.tsx";
 export type { SeedScopeProps } from "./seed-scope.tsx";

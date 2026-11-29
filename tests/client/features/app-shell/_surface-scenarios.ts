@@ -27,6 +27,7 @@ import {
   CORPUS_UNDERSTANDING_HEADING,
 } from "#client/features/discovery/lib/corpus-control-names.ts";
 import { IMAGE_DETAIL_EMPTY_TEXT, IMAGE_EDIT_EMPTY_TEXT, IMAGINE_EMPTY_TEXT } from "#client/features/imagery/lib/imagine-names.ts";
+import { deliveryKindLabel } from "#client/features/notifications/lib/notification-delivery-model.ts";
 import { PERSONA_NEW_NAME } from "#client/features/persona/lib/persona-copy.ts";
 import { EXTENSIONS_OPEN_PLUGINS_ACTION } from "#client/features/plugin/lib/extensions-copy.ts";
 import { PLUGIN_NO_COMMAND_SELECTED_TEXT } from "#client/features/plugin/lib/plugin-command-copy.ts";
@@ -98,6 +99,8 @@ const GROUP_WITNESSES = {
     page.getByRole("tablist", { name: WORKLOAD_FILTER_TABS_NAME, exact: true }),
     page.getByRole("button", { name: new RegExp(`^${RegExp.escape(SCHEDULE_NEW_NAME)}`, "u") }).first(),
   ],
+  // The Shared chats rows are hidden on a single-human install, so the witness is a kind every install shows.
+  notifications: (page): Witnesses => [page.getByRole("combobox", { name: deliveryKindLabel("plugin-disabled"), exact: true })],
   backup: (page): Witnesses => [
     page.getByRole("group", { name: EXPORT_INCLUDE_LEGEND, exact: true }).getByRole("checkbox").first(),
     page.getByRole("button", { name: IMPORT_FOLDER_NAME, exact: true }),
