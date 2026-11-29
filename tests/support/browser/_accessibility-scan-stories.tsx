@@ -60,7 +60,7 @@ export function DroppedWordsStory({ described = false }: { readonly described?: 
     <CtIsolation subject="Dropped shown words" isolates="What the label-content-name-mismatch rule reports for a control whose name lacks its shown words">
       <main>
         <h1>Dropped shown words</h1>
-        <button aria-label="Save" type="button" {...(described ? { "aria-describedby": descriptionId } : {})}>
+        <button aria-label="Shelve" type="button" {...(described ? { "aria-describedby": descriptionId } : {})}>
           <span id={descriptionId}>Discard the draft</span>
         </button>
       </main>

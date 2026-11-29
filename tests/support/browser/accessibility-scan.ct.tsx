@@ -182,7 +182,7 @@ for (const { title, described } of [
 ] as const) {
   test(`${title} stays a name mismatch`, async ({ mount, page }) => {
     await mount<typeof DroppedWordsStory>(DROPPED_WORDS_STORY, { described });
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Shelve", exact: true })).toBeVisible();
     expect(await nameRuleFindings(page)).toEqual({ violations: 1, incomplete: 0, raw: 1, reclassified: 0 });
   });
 }
