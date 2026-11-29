@@ -7,11 +7,12 @@
 // disabled controls, and the settings door refuses their write to anyone but the owner.
 
 import type { GlobalAction } from "#identity";
-import type { CONFIG_CATALOG } from "./index.ts";
+import { CONFIG_CATALOG } from "./tree.ts";
 
 type CatalogGroupId = keyof typeof CONFIG_CATALOG;
 type CatalogSectionId<G extends CatalogGroupId> = keyof (typeof CONFIG_CATALOG)[G] & string;
 
+/** The shape of {@link CATALOG_ROLE_GATES}: per group, a gate on the whole group and gates on its own sections. */
 type CatalogRoleGates = {
   readonly [G in CatalogGroupId]?: {
     /** Asked of every section in the group. */
@@ -20,18 +21,25 @@ type CatalogRoleGates = {
   };
 };
 
-export const CATALOG_ROLE_GATES = {
+const CATALOG_ROLE_GATES = {
   admin: { group: "admin" },
   about: { sections: { updates: "admin" } },
   plugins: { sections: { distribute: "admin" } },
 } as const satisfies CatalogRoleGates;
 
 /** The global action a viewer needs to see `section` of `group`, or `null` when every signed-in user sees it. A group
- *  gate outranks a section's own row. */
-export function catalogRequiredAction<G extends CatalogGroupId>(group: G, section: CatalogSectionId<G>): GlobalAction | null {
-  const gates: CatalogRoleGates[G] = (CATALOG_ROLE_GATES as CatalogRoleGates)[group];
-  if (gates === undefined) {
-    return null;
+ *  gate outranks a section's own row. `section` is a string because its readers walk a group's section ids at run
+ *  time.
+ *  @throws Error for a section the group does not hold, unless a group gate answers first: a misspelled or stale id
+ *  never reads as ungated. */
+export function catalogRequiredAction(group: CatalogGroupId, section: string): GlobalAction | null {
+  const gates: CatalogRoleGates[CatalogGroupId] = (CATALOG_ROLE_GATES as CatalogRoleGates)[group];
+  if (gates?.group !== undefined) {
+    return gates.group;
   }
-  return gates.group ?? gates.sections?.[section] ?? null;
+  if (!Object.hasOwn(CONFIG_CATALOG[group], section)) {
+    throw new Error(`the settings catalog has no section ${group}/${section}`);
+  }
+  const rows: Readonly<Partial<Record<string, GlobalAction>>> = gates?.sections ?? {};
+  return rows[section] ?? null;
 }

@@ -54,3 +54,48 @@ export function catalogTeachingGaps(tree: CatalogTree): readonly string[] {
     Object.entries(group).flatMap(([sectionId, section]) => sectionGaps(tree, section, `${groupId}/${sectionId}`)),
   );
 }
+
+/** A user setting by its settings section and key, as the settings schema names it. */
+export interface CatalogServedSetting {
+  readonly section: string;
+  readonly key: string;
+}
+
+/** Where a catalog leaf sits: its group, section and leaf ids. */
+interface CatalogLeafAddress {
+  readonly group: string;
+  readonly sub: string;
+  readonly setting: string;
+}
+
+// A leaf's key is the setting's key below the section its pane claims: dotted when the leaf names that section, bare
+// when the pane's own section is implied.
+const leafWrites = (leaf: CatalogLeaf, setting: CatalogServedSetting): boolean => leaf.key === `${setting.section}.${setting.key}` || leaf.key === setting.key;
+
+/** Every leaf that writes `setting`, in catalog order. */
+export function catalogLeavesOf(tree: CatalogTree, setting: CatalogServedSetting): readonly CatalogLeafAddress[] {
+  return Object.entries(tree).flatMap(([group, sections]) =>
+    Object.entries(sections).flatMap(([sub, section]) =>
+      Object.entries(section.settings ?? {}).flatMap(([id, leaf]) => (leafWrites(leaf, setting) ? [{ group, sub, setting: id }] : [])),
+    ),
+  );
+}
+
+/** Every setting the buddy explains that the catalog does not place, one line each; empty when each one has exactly one
+ *  leaf. A keyed leaf always teaches ({@link catalogTeachingGaps} refuses one that does not), so with both checks empty
+ *  every served setting has teaching.
+ *
+ *  The buddy explains a setting from its leaf's teaching alone, so a served setting with no leaf, or with two (a bare
+ *  key two sections share), leaves it nothing true to say. */
+export function catalogServedGaps(tree: CatalogTree, served: readonly CatalogServedSetting[]): readonly string[] {
+  return served.flatMap((setting) => {
+    const name = `${setting.section}.${setting.key}`;
+    const leaves = catalogLeavesOf(tree, setting);
+    if (leaves.length === 0) {
+      return [`${name} is explained to the buddy and no catalog leaf writes it`];
+    }
+    return leaves.length === 1
+      ? []
+      : [`${name} is written by ${leaves.length} catalog leaves: ${leaves.map((at) => `${at.group}/${at.sub}::${at.setting}`).join(", ")}`];
+  });
+}

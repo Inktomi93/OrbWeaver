@@ -1,28 +1,30 @@
 // verbs: the chat area's expert tools (D364), registered at compose on the tool-use registry's agent partition, area
-// `chat`. They answer from the live registries (the settings schema, the rule proposal schema, the rule mint's own
-// condition check) and never touch a workspace, so they run in a chat turn with no session.
+// `chat`. They answer from the live registries (the settings schema, the settings catalog's places and teaching copy,
+// the rule proposal schema, the rule mint's own condition check) and never touch a workspace, so they run in a chat
+// turn with no session.
 //
 // SECURITY: every answer is for the human the buddy acts for, read through that human's own doors, and the agent
-// principal never gains a role of its own. A setting's stored value is shown only for a setting the buddy may propose,
-// so the excluded classes the security note names stay out of the model's context. A draft goes through `writeDraft`,
-// which re-reads the kind's grant and stores only what the kind's parse admits; the user applies it, never the buddy.
+// principal never gains a role of its own. A role-gated place in the catalog shows only when the kernel allows the
+// human its action, asked on every call of the human's principal as read at that call, so a role change applies at
+// the buddy's next step; a place hidden by role answers as a place that does not exist. A setting's stored value is
+// shown only for a setting the buddy may propose, so the excluded classes the security note names stay out of the
+// model's context. A draft goes through `writeDraft`, which re-reads the kind's grant and stores only what the kind's
+// parse admits; the user applies it, never the buddy. An instance setting drafts only through its own tool, which a
+// turn whose human is not an admin is never offered, and its draft parses for the human's role as read at that call.
 
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
 import { BUDDY_OFFERED_TRIGGERS, buddyRuleProposalSchema, buddySettingsReference, buddySettingsSectionSchema } from "@orb/contracts/buddy";
+import { CONFIG_CATALOG, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
 import { BUDDY_INSTANCE_SETTINGS_TOOL } from "../contract/loop.ts";
 import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import type { AllowsGlobal } from "../substrate/catalog.ts";
+import { visiblePane, visiblePanes, visiblePlace, visiblePlaceOf } from "../substrate/catalog.ts";
 
 // The kinds draft_proposal writes. Every other kind has its own drafting tool, so each kind has one way in.
 const DRAFT_PROPOSAL_KINDS = ["rule", "settings"] as const satisfies readonly BuddyProposalKind[];
-
-/** The expert tools' names, in the order a chat turn offers them. */
-export const BUDDY_CHAT_TOOL_NAMES = ["find_settings", "explain_setting", "describe_rule", "check_condition", "draft_proposal"] as const;
-
-// The one source the settings tools read. The settings catalog replaces this line when it lands.
-const settingsReference = buddySettingsReference;
 
 // A schema as JSON Schema for the model; a part JSON Schema cannot state reads as any value.
 const jsonSchemaOf = (schema: z.ZodType): unknown => z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
@@ -41,6 +43,14 @@ const checkConditionArgs = z.strictObject({
   condition: z.string().min(1).describe("The rule's CEL condition."),
   global: z.boolean().describe("True for a rule with no chat, which may not read a room's state."),
 });
+const listPaneArgs = z.strictObject({
+  group: z.string().optional().describe("A settings pane such as chat-behavior; leave it out to list every pane."),
+});
+const linkSettingArgs = z.strictObject({
+  group: z.string().describe("The pane, such as chat-behavior."),
+  sub: z.string().describe("The section in that pane, such as streaming."),
+  setting: z.string().optional().describe("One setting in that section, such as smooth-stream; leave it out to point at the section."),
+});
 const draftProposalArgs = z.strictObject({
   kind: z.enum(DRAFT_PROPOSAL_KINDS).describe("What the draft proposes."),
   json: z.string().describe("The draft as JSON text, in the shape a proposal file of this kind holds."),
@@ -49,20 +59,60 @@ const draftInstanceSettingsArgs = z.strictObject({
   json: z.string().describe('The draft as JSON text: {"changes":[{"key":"logLevel","value":"debug"}]}. A value of null clears the override.'),
 });
 
-const listed = (entry: BuddySettingReference): { readonly section: string; readonly key: string; readonly proposable: boolean } => ({
-  section: entry.section,
-  key: entry.key,
-  proposable: entry.proposable,
-});
+// The kernel's answer for the human the buddy acts for, as their principal reads now rather than when the turn began.
+async function allowsFor(ctx: BuddyContext, exec: AgentToolExecutionData<"chat">): Promise<AllowsGlobal> {
+  const principal = await ctx.resolvePrincipal(exec.principal.userId);
+  return (action) => ctx.allowsGlobal(principal, action);
+}
+
+// A setting as the lists show it, with the place in Settings that holds it when the human can see one.
+function listed(allows: AllowsGlobal, entry: BuddySettingReference): Record<string, unknown> {
+  const place = visiblePlaceOf(allows, entry);
+  return {
+    section: entry.section,
+    key: entry.key,
+    proposable: entry.proposable,
+    ...(place === undefined ? {} : { label: place.label, place: place.address }),
+  };
+}
 
 async function explainSetting(ctx: BuddyContext, exec: AgentToolExecutionData<"chat">, args: z.infer<typeof explainSettingArgs>): Promise<ToolHandlerResult> {
-  const entry = settingsReference().find((candidate) => candidate.section === args.section && candidate.key === args.key);
+  const entry = buddySettingsReference().find((candidate) => candidate.section === args.section && candidate.key === args.key);
   if (entry === undefined) {
     return { ok: false, error: `explain_setting: there is no setting ${args.section}.${args.key}; find_settings lists them` };
   }
+  const allows = await allowsFor(ctx, exec);
   const section = buddySettingsSectionSchema.safeParse(entry.section);
   const value = entry.proposable && section.success ? await ctx.expertOps.readSetting(exec.principal, section.data, entry.key) : undefined;
-  return { ok: true, value: { ...listed(entry), schema: jsonSchemaOf(entry.schema), ...(value === undefined ? {} : { value }) } };
+  const teach = visiblePlaceOf(allows, entry)?.teach;
+  return {
+    ok: true,
+    value: {
+      ...listed(allows, entry),
+      ...(teach === undefined || teach === null ? {} : { teach }),
+      schema: jsonSchemaOf(entry.schema),
+      ...(value === undefined ? {} : { value }),
+    },
+  };
+}
+
+function listPane(allows: AllowsGlobal, group: string | undefined): ToolHandlerResult {
+  if (group === undefined) {
+    return { ok: true, value: visiblePanes(allows) };
+  }
+  const sections = visiblePane(allows, group);
+  return sections === undefined
+    ? { ok: false, error: `list_pane: there is no pane ${group}; list_pane with no group lists them` }
+    : { ok: true, value: { group, sections } };
+}
+
+function linkSetting(allows: AllowsGlobal, args: z.infer<typeof linkSettingArgs>): ToolHandlerResult {
+  const place = visiblePlace(allows, args.group, args.sub, args.setting);
+  if (place === undefined) {
+    const named = [args.group, args.sub, ...(args.setting === undefined ? [] : [args.setting])].join("/");
+    return { ok: false, error: `link_setting: there is no place ${named} in Settings; list_pane lists them` };
+  }
+  return { ok: true, value: { link: place.address, label: place.label, ...(place.teach === null ? {} : { teach: place.teach }) } };
 }
 
 function describeRule(args: z.infer<typeof describeRuleArgs>): ToolHandlerResult {
@@ -79,20 +129,30 @@ function describeRule(args: z.infer<typeof describeRuleArgs>): ToolHandlerResult
 type WriteDraft = BuddyService["writeDraft"];
 
 export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraft): (register: RegisterAgentTool<"chat">) => void {
+  // The settings tools explain a setting from its catalog leaf alone, so a proposable setting with no single leaf
+  // fails registration instead of leaving the buddy nothing true to say.
+  const gaps = catalogServedGaps(
+    CONFIG_CATALOG,
+    buddySettingsReference().filter((entry) => entry.proposable),
+  );
+  if (gaps.length > 0) {
+    throw new Error(`the buddy's settings tools have no teaching for: ${gaps.join("; ")}`);
+  }
   return (register) => {
     register({
       name: "find_settings",
       source: "agent",
       area: "chat",
-      description: "List the user's settings by section and key, and which of them you may propose a change to.",
+      description: "List the user's settings by section and key, which of them you may propose a change to, and the place in Settings that holds each one.",
       argsSchema: findSettingsArgs,
       handler: async ({ section }, exec) => {
         await requireCallerAgent(ctx, exec.principal.userId);
+        const allows = await allowsFor(ctx, exec);
         return {
           ok: true,
-          value: settingsReference()
+          value: buddySettingsReference()
             .filter((entry) => section === undefined || entry.section === section)
-            .map(listed),
+            .map((entry) => listed(allows, entry)),
         };
       },
     });
@@ -100,7 +160,8 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       name: "explain_setting",
       source: "agent",
       area: "chat",
-      description: "Explain one setting: its schema, whether you may propose it, and, when you may, the value the user holds now.",
+      description:
+        "Explain one setting in the app's own words: what it does and what it affects, its schema, whether you may propose it, and, when you may, the value the user holds now.",
       argsSchema: explainSettingArgs,
       handler: async (args, exec) => {
         await requireCallerAgent(ctx, exec.principal.userId);
@@ -160,7 +221,31 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       description:
         "Draft a change to this server's instance settings for your user, an admin, to approve. The host checks it against your user's role; a draft that passes waits on their approval screen, and nothing changes until they approve it.",
       argsSchema: draftInstanceSettingsArgs,
-      handler: ({ json }, exec) => draftInstanceSettings(writeDraft, exec.principal, json),
+      handler: async ({ json }, exec) => draftInstanceSettings(writeDraft, await ctx.resolvePrincipal(exec.principal.userId), json),
+    });
+    register({
+      name: "list_pane",
+      source: "agent",
+      area: "chat",
+      description:
+        "List the panes of Settings the user can open, or one pane's sections with what each is for and the settings in it, by the ids link_setting takes.",
+      argsSchema: listPaneArgs,
+      handler: async ({ group }, exec) => {
+        await requireCallerAgent(ctx, exec.principal.userId);
+        return listPane(await allowsFor(ctx, exec), group);
+      },
+    });
+    register({
+      name: "link_setting",
+      source: "agent",
+      area: "chat",
+      description:
+        "Point the user at a section or a setting in Settings. The chat shows the link as a card that opens it; the answer also carries what the app teaches about that place.",
+      argsSchema: linkSettingArgs,
+      handler: async (args, exec) => {
+        await requireCallerAgent(ctx, exec.principal.userId);
+        return linkSetting(await allowsFor(ctx, exec), args);
+      },
     });
   };
 }

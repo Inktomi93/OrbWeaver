@@ -43,6 +43,9 @@ import { CONFIG_CATALOG, catalogRequiredAction } from "../settings-catalog/index
 export const BUDDY_RULE_PROPOSALS_DIR = "proposals/rules/";
 /** The one settings proposal file of a session. */
 export const BUDDY_SETTINGS_PROPOSAL_PATH = "proposals/settings.json";
+
+/** The item path the plugin bundle is pinned and applied under, beside the proposal files' own paths. */
+export const BUDDY_PLUGIN_ITEM = "plugin";
 const PROPOSAL_FILE_SUFFIX = ".json";
 /** How many rules one session may propose. */
 const BUDDY_RULE_PROPOSALS_MAX = 16;
@@ -240,7 +243,7 @@ const OWNER_GATED_FIELDS: readonly string[] = APP_SETTINGS_OWNER_GATED_FIELDS;
 function gatedAppKeys(group: keyof typeof CONFIG_CATALOG): readonly (readonly [AppSettingsKey, GlobalAction])[] {
   const sections: CatalogGroup = CONFIG_CATALOG[group];
   return Object.entries(sections).flatMap(([sectionId, section]) => {
-    const action = catalogRequiredAction(group, sectionId as keyof (typeof CONFIG_CATALOG)[typeof group] & string);
+    const action = catalogRequiredAction(group, sectionId);
     if (action === null) {
       return [];
     }

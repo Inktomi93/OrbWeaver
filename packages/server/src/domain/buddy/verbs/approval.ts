@@ -29,7 +29,7 @@
 // OWNER-ONLY: each verb acts for its caller's own buddy on one of the caller's sessions, so another user's session
 // reads as not found, whatever the caller's role. The buddy has no door to any of them.
 
-import { isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
+import { BUDDY_PLUGIN_ITEM, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
@@ -48,7 +48,6 @@ import type {
   BuddyPluginApproval,
   BuddyProposalCard,
 } from "../contract/fork.ts";
-import { BUDDY_PLUGIN_ITEM } from "../contract/fork.ts";
 import type { ApplyBuddyProposalsParams, BuddySessionParams, InstallBuddySessionParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
