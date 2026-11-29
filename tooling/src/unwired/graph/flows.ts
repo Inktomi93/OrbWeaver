@@ -2187,10 +2187,13 @@ export class Flows {
     }
     // a pair goes deeper when either member is declared in the tree: the walk follows the value's own members, a library
     // slot names its nested fields as it names its top ones (an SDK block's `source.data`), and a library value filling
-    // our slot runs the library's code behind each of our function members, so their parameters pair with the library's
+    // our slot runs the library's code behind each of our function members, so their parameters pair with the library's.
+    // A member a mapped type makes over literal keys (`Record<State, Entry>`, `Readonly` of it) declares nothing and
+    // stands for the mapped type's template, so it goes deeper too, keyed by its symbol.
     const deeper = matched.filter(({ slot, value, site }, y) => {
-      const key = `${declarationKeys(slot).join(",")}>${declarationKeys(value).join(",")}${this.#siteMark(site)}`;
-      if ((valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) === 0 || this.#doneMembers.has(key)) {
+      const key = `${mappedMemberKey(slot)}>${mappedMemberKey(value)}${this.#siteMark(site)}`;
+      const mapped = slot.declarations.length === 0 || value.declarations.length === 0;
+      if ((!mapped && (valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) === 0) || this.#doneMembers.has(key)) {
         return false;
       }
       this.#doneMembers.add(key);
@@ -2210,6 +2213,11 @@ export class Flows {
     ];
   }
 }
+
+// A member's identity for the deeper walk: its declarations, or its own symbol where a mapped type made it with none, so
+// two such members of one pair (`off` and `on` of a `Record`) each go deeper.
+const mappedMemberKey = (member: NativeSymbol): string =>
+  member.declarations.length === 0 ? `symbol ${String(member.id)}` : declarationKeys(member).join(",");
 
 // The member path of the pair a member of `pair` fills: one more step below a site's own value, or none once a step
 // was no member pair.
