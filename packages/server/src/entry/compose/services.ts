@@ -249,9 +249,8 @@ export interface ServicesDeps {
   /** The `.env` file the owner's in-app sign-in switch rewrites (`createProcessSeams`: the one this process loaded). */
   readonly envFilePath: string;
   readonly pluginExecution?: AutomationPluginComposeDeps["pluginExecution"];
-  /** Reads a shipped showcase bundle's bytes for the example-plugin seeder and a buddy's showcase fork; absent ⇒ the
-   *  `@orb/showcase-plugins` pack.
-   *  A test root withholds a bundle here to reach the seeder's missing-bundle retry, or serves a newer one as a fork's upstream. */
+  /** Reads a shipped showcase bundle's bytes for the example-plugin seeder; absent ⇒ the `@orb/showcase-plugins` pack.
+   *  A test root withholds a bundle here to reach the seeder's missing-bundle retry. */
   readonly showcaseBundles?: typeof packShowcaseBundle;
   /** Versions laid over the shipped per-format extractor versions; the one merged table is both stamped onto documents
    *  and compared by the databank banner and re-extract sweep. A test root raises one format's version here to reach

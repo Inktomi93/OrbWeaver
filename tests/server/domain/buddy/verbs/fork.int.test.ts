@@ -5,7 +5,13 @@
 // installs or a shipped showcase plugin and records its source and version. The upstream merge is file-level and
 // three-way: one-side changes merge by themselves, both-side changes wait for the caller's choice pinned to that
 // upstream, and the result installs through the plugin domain's own consent path.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { copyFile, cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability, PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -22,9 +28,11 @@ import {
   seedChatInvite,
   seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
+import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Session = Awaited<ReturnType<Caller["buddy"]["forkPlugin"]>>;
@@ -33,6 +41,10 @@ const SLOW = { tags: ["slow" as const], timeout: 120_000 };
 const SLUG = "forked";
 const SHOWCASE = "scene-chips";
 const ICON = "ui/assets/icon.png";
+const SHOWCASE_PACKAGE = fileURLToPath(new URL("../../../../../packages/showcase-plugins", import.meta.url));
+const COMPOSED_DOOR = new URL("../../../../support/node/composed.ts", import.meta.url).href;
+
+const execNode = promisify(execFile);
 
 interface User {
   readonly principal: Principal;
@@ -228,6 +240,82 @@ test("a showcase fork carries its authored source alone and reads as current aga
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toEqual({ kind: "current", version });
 });
 
+// The server reads the shipped showcase source beside the `@orb/showcase-plugins` module, so a newer shipped version
+// is a newer package on disk. The case copies that package, unchanged, into a temp layout and runs the composed root in
+// a fresh Node process whose resolve hook loads the copy: no in-process import can move where the module reads from.
+// The driver changes the copy's files between verbs, as a server upgrade changes what ships.
+test("a showcase fork follows a newer shipped source, and refuses one that breaks the workspace rules", SLOW, async () => {
+  await using resources = new AsyncDisposableStack();
+  const layout = await mkdtemp(join(tmpdir(), "buddy-showcase-upstream-"));
+  resources.defer(() => rm(layout, { recursive: true, force: true }));
+  const shipped = join(layout, "showcase-plugins");
+  await mkdir(join(shipped, "src"), { recursive: true });
+  await copyFile(join(SHOWCASE_PACKAGE, "package.json"), join(shipped, "package.json"));
+  await copyFile(join(SHOWCASE_PACKAGE, "src", "index.ts"), join(shipped, "src", "index.ts"));
+  await cp(join(SHOWCASE_PACKAGE, "bundles"), join(shipped, "bundles"), { recursive: true });
+  await symlink(join(SHOWCASE_PACKAGE, "dist"), join(shipped, "dist"), "junction");
+  await symlink(join(SHOWCASE_PACKAGE, "node_modules"), join(shipped, "node_modules"), "junction");
+  const sourceDir = join(shipped, "bundles", SHOWCASE);
+  const version = (await requireShowcaseManifest(SHOWCASE)).version;
+  const newer = "99.0.0";
+
+  const hooks = [
+    'import { registerHooks } from "node:module";',
+    `const copy = ${JSON.stringify(pathToFileURL(join(shipped, "src", "index.ts")).href)};`,
+    'registerHooks({ resolve: (specifier, context, next) => (specifier === "@orb/showcase-plugins" ? { url: copy, shortCircuit: true } : next(specifier, context)) });',
+  ].join("\n");
+  const driver = join(layout, "driver.mjs");
+  await writeFile(
+    driver,
+    [
+      'import { readFile, writeFile } from "node:fs/promises";',
+      'import { join } from "node:path";',
+      `const { createServerHarness } = await import(${JSON.stringify(COMPOSED_DOOR)});`,
+      "const [sourceDir, slug, newer, oversize] = process.argv.slice(2);",
+      "const codeOf = (call) => call.then(() => null, (error) => error.cause?.code ?? String(error));",
+      "await using root = await createServerHarness();",
+      "await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });",
+      "const account = await root.actor();",
+      "const caller = await root.internalCallerFor(account.id);",
+      "await caller.buddy.hatch();",
+      "const principal = await root.principalFor(account.id);",
+      'const session = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "showcase", slug } });',
+      "const shell = async (script) => (await root.services.buddy.runWorkbench({ principal, sessionId: session.id, script })).stdout;",
+      "const before = await caller.buddy.mergeUpstream({ sessionId: session.id });",
+      "await shell(\"printf '// mine\\\\n' >> main.ts\");",
+      'const manifestPath = join(sourceDir, "manifest.json");',
+      'const shippedManifest = JSON.parse(await readFile(manifestPath, "utf8"));',
+      "await writeFile(manifestPath, JSON.stringify({ ...shippedManifest, version: newer }));",
+      'await writeFile(join(sourceDir, "notes.ts"), "// upstream\\n");',
+      "const merged = await caller.buddy.mergeUpstream({ sessionId: session.id });",
+      'const files = await shell("tail -n 1 main.ts && cat notes.ts && grep -c " + newer + " manifest.json");',
+      'await writeFile(join(sourceDir, "big.bin"), new Uint8Array(Number(oversize)));',
+      'const forkRefused = await codeOf(caller.buddy.forkPlugin({ name: "too-big", source: { kind: "showcase", slug } }));',
+      "const mergeRefused = await codeOf(caller.buddy.mergeUpstream({ sessionId: session.id }));",
+      "const sessions = (await caller.buddy.listSessions()).map((listed) => listed.name);",
+      "process.stdout.write(JSON.stringify({ before, merged, files, forkRefused, mergeRefused, sessions }));",
+    ].join("\n"),
+  );
+  const { stdout } = await execNode(
+    process.execPath,
+    [`--import=data:text/javascript,${encodeURIComponent(hooks)}`, driver, sourceDir, SHOWCASE, newer, String(WORK_BYTES_MAX + 1)],
+    {
+      cwd: layout,
+      env: testProcessEnv(),
+    },
+  );
+
+  expect(JSON.parse(stdout)).toMatchObject({
+    before: { kind: "current", version },
+    merged: { kind: "merged", fromVersion: version, toVersion: newer, handedToBuddy: [] },
+    // The buddy's own edit and upstream's new file both survive the merge.
+    files: "// mine\n// upstream\n1\n",
+    forkRefused: BUDDY_OP_CODES.importRefused,
+    mergeRefused: BUDDY_OP_CODES.importRefused,
+    sessions: ["fork"],
+  });
+});
+
 test("forking another user's install is NOT_FOUND for the owner, an admin, a room host and a co-member", async () => {
   await using root = await buddyRoot();
   const victim = await hatchedUser(root);
@@ -239,7 +327,7 @@ test("forking another user's install is NOT_FOUND for the owner, an admin, a roo
     });
     return (await root.services.chat.startChat({ principal: opener.principal, characterIds: [character.id], opening: "none" })).chat.id;
   };
-  const join = async (inviter: User, member: User, chatId: Awaited<ReturnType<typeof roomOf>>): Promise<void> => {
+  const joinRoom = async (inviter: User, member: User, chatId: Awaited<ReturnType<typeof roomOf>>): Promise<void> => {
     const invite = await seedChatInvite(root, { principal: inviter.principal, chatId, input: { invitedHandle: member.principal.handle } });
     await seedInvitedChatParticipant(root, { principal: member.principal, inviteId: invite.inviteId });
   };
@@ -249,8 +337,8 @@ test("forking another user's install is NOT_FOUND for the owner, an admin, a roo
   const admin = await hatchedUser(root, "admin");
   const host = await hatchedUser(root);
   const coMember = await hatchedUser(root);
-  await join(host, victim, await roomOf(host, "host-room"));
-  await join(victim, coMember, await roomOf(victim, "victim-room"));
+  await joinRoom(host, victim, await roomOf(host, "host-room"));
+  await joinRoom(victim, coMember, await roomOf(victim, "victim-room"));
 
   const refused = { owner, admin, host, coMember } satisfies Record<string, User>;
   for (const [label, user] of Object.entries(refused)) {
