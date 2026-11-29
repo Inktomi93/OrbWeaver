@@ -196,8 +196,14 @@ export function buildGraph(root: string, world: NativeWorld, roots: Roots, sessi
   // the walk, the resolver and the role readers read library names from any file, so they settle before any of them
   libraryNames(world);
   const state = new GraphState(root, world, roots, session);
+  const configsApart = programsApart(world.worldConfigs);
+  for (const config of configsApart) {
+    // opened again for its walk: holding it open would keep its compiler resident through the merged walk
+    using apartWorld = NativeWorld.open(root, config);
+    state.includeProductModules(apartWorld);
+  }
   const merged = new Builder(state).build(judgedFiles(state));
-  const apart = (): readonly WorldGraph[] => programsApart(world.worldConfigs).map((config) => buildApart(state, config, new Set(merged.files)));
+  const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
   const parts = session.profile === null ? apart() : session.profile.time("apart", apart);
   state.enter(world);
   const all = [merged, ...parts];
