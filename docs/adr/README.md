@@ -308,3 +308,8 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D359 | [Own-server samplers and the antislop proxy are connection opt-ins](0359-own-server-sampler-opt-ins.md) | active |
 | D360 | [A member picked by name for a reader outside the product counts as read](0360-unwired-reads-outside-the-product.md) | active |
 | D361 | [The database runs on node:sqlite through our own Drizzle driver](0361-node-sqlite-driver.md) | active |
+| D362 | [The buddy is opt-in, private to its user and independent of core](0362-buddy-is-opt-in-private-and-independent-of-core.md) | active |
+| D363 | [The buddy builds in a sandboxed bash Worker with one QuickJS engine and a workspace database](0363-buddy-runs-in-a-sandboxed-bash-worker-with-one-quickjs-engine.md) | active |
+| D364 | [A buddy build is a capped background job, and its result waits for the user](0364-buddy-builds-are-capped-background-jobs.md) | active |
+| D365 | [Buddy sessions are branches over a snapshot graph, and a fork follows its upstream](0365-buddy-sessions-are-snapshot-branches-and-forks-follow-upstream.md) | active |
+| D366 | [The buddy loop is Orbweaver's own, with a user-set context, compaction and deterministic output compression](0366-buddy-loop-is-orbweavers-own-with-user-set-context-and-compression.md) | active |
