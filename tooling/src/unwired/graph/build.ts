@@ -883,6 +883,36 @@ class Builder {
         state.overrides.push([key, base]);
       }
     }
+    this.#sharedBases(sites);
+  }
+
+  // `interface Detail extends Authored, Resolved`, both declaring `name`: the checker resolves `detail.name` to one
+  // base's declaration, yet a Detail value holds both, so a read of either reads the other, as a redeclared member's does.
+  #sharedBases(sites: FileSites): void {
+    const state = this.#state;
+    const joins = sites.extendingInterfaces
+      .map((node) => (node.heritageClauses ?? []).flatMap((clause) => [...clause.types]))
+      .filter((bases) => bases.length > 1);
+    if (joins.length === 0) {
+      return;
+    }
+    const types = state.world.typesAt(joins.flat());
+    const members = state.batch(types.map((type) => state.membersOf(type)));
+    const keys = state.declarations(members.flat());
+    let next = 0;
+    const declared = members.map((list) => list.map((member) => ({ name: member.name, keys: keys[next++] ?? [] })));
+    let base = 0;
+    for (const bases of joins) {
+      const byName = Map.groupBy(declared.slice(base, base + bases.length).flat(), ({ name }) => name);
+      base += bases.length;
+      for (const [first, ...others] of byName.values()) {
+        for (const a of (first?.keys ?? []).filter((key) => state.decls.has(key))) {
+          for (const b of others.flatMap((other) => other.keys).filter((key) => key !== a && state.decls.has(key))) {
+            state.overrides.push([a, b]);
+          }
+        }
+      }
+    }
   }
 
   // A zod parse of a Drizzle row copies out the columns its output names, so it reads them at the parse method.
