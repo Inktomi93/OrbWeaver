@@ -5,7 +5,7 @@
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type { BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
@@ -67,6 +67,10 @@ export interface BuddyContext {
   /** Reads `users.enabled` for the agent row and for its owner. */
   readonly resolveUserEnabled: ResolveUserEnabled;
   readonly canAgent: CanAgent;
+  /** Whether the authorization kernel allows the human `principal` the global `action`, asked fresh on each call. What
+   *  the buddy sees of a role-gated catalog row follows this answer, the one the human's own doors read; the agent
+   *  principal never gains a role of its own. */
+  readonly allowsGlobal: (principal: Principal, action: GlobalAction) => boolean;
   /** The plugin host's guest-script run: no grants, no chat and no host bridge. */
   readonly runScript: ProcessPluginHost["runScript"];
   /** What one owner's plugin runs hold at the broker against their limits; the buddy asks for its own principal only. */

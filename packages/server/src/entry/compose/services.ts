@@ -44,7 +44,7 @@ import { resolve } from "node:path";
 import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
-import type { AuthModeSource, Principal } from "@orb/contracts/identity";
+import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
@@ -64,7 +64,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
 import type { WorkbenchMounts } from "@orb/workbench";
-import { can, canAgent, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
+import { can, canAgent, createEnabledUserIds, isAdmin, isOwner, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -462,6 +462,9 @@ function inferenceSpanOf(deps: ServicesDeps): InferenceDeps["span"] {
     (<T>(name: string, fn: () => Promise<T> | T, attrs?: Parameters<InferenceDeps["span"]>[2]): Promise<T> => span(name, () => fn(), attrs))
   );
 }
+
+// The kernel's verdict for each global action, so a role-gated catalog row asks exactly what that action's doors ask.
+const GLOBAL_ACTION_VERDICTS = { admin: isAdmin, owner: isOwner } as const satisfies Record<GlobalAction, (principal: Principal) => boolean>;
 
 /** Construct the full service graph + the boot handles. Async: the runtime loads the provider registry's
  *  runtime rows (`provider_rows`) before any consumer that resolves against it is built. */
@@ -1472,6 +1475,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
+    allowsGlobal: (principal, action) => GLOBAL_ACTION_VERDICTS[action](principal),
     runScript: automationPlugin.runScript,
     ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),

@@ -72,4 +72,5 @@ export {
 } from "./notifications.ts";
 export { PERSONA_LIST_SUB } from "./personas.ts";
 export { INSTALLED_PLUGINS_SUBCATEGORY_ID } from "./plugins.ts";
+export { CATALOG_ROLE_GATES, catalogRequiredAction } from "./roles.ts";
 export type { CatalogGroup, CatalogLeaf, CatalogSection, CatalogSettingRef, CatalogTeach } from "./types.ts";

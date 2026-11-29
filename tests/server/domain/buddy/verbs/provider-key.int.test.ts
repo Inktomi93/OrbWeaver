@@ -10,7 +10,7 @@
 // run output, no model request the buddy's loop sent, no server log line and no mount file.
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { finiteReplies, makePluginProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -33,7 +33,7 @@ const LOG_SCAN_LIMIT = 2000;
 const SLUG = "vendor-plugin";
 const VENDOR_HOST = "api.vendor.example";
 const VENDOR_BASE_URL = `https://${VENDOR_HOST}/v1`;
-const VENDOR_MODEL = "vendor-model";
+const VENDOR_MODEL = modelIdSchema.parse("vendor-model");
 const PROVIDER = makePluginProviderRow(SLUG, "hosted", { label: "Vendor", auth: "apiKey", baseUrl: VENDOR_BASE_URL, serves: ["chat"] });
 // The search script spells the key in three parts, so the key appears whole only where the key itself went.
 const CANARY_PARTS = ["sk-orb-can", "ary-0b5e", "7d"] as const;
