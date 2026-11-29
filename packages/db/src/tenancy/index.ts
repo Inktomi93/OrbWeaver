@@ -403,6 +403,11 @@ export const TABLE_SCOPING = {
     scope: "parent",
     why: "D60 — a buddy's grant set: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.",
   },
+  buddySettings: {
+    sqlName: "buddy_settings",
+    scope: "parent",
+    why: "D366 — a buddy's settings (its context size): scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.",
+  },
   automationRuleState: {
     sqlName: "automation_rule_state",
     scope: "parent",
