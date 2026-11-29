@@ -417,13 +417,16 @@ async function notifyEnd(ctx: BuddyContext, principal: Principal, sessionId: Bud
   await ctx.emitNotification({ type: proposes ? "buddy-proposal-waiting" : END_KIND[end], recipientUserId: principal.userId, sessionId });
 }
 
-// A thrown build the user learns of. A cancel is the user's own act; a switched-off instance, a deleted buddy and a
-// deleted session leave nobody to tell.
+// A thrown build the user learns of. A cancel and the user's own off toggle are the user's acts; a switched-off
+// instance, a deleted buddy and a deleted session leave nobody to tell.
 function reportsFailure(err: unknown, signal: AbortSignal): boolean {
   if (signal.aborted || err instanceof DomainNotFoundError) {
     return false;
   }
-  return !(err instanceof DomainOperationError && (err.code === BUDDY_OP_CODES.disabled || err.code === BUDDY_OP_CODES.notHatched));
+  return !(
+    err instanceof DomainOperationError &&
+    (err.code === BUDDY_OP_CODES.disabled || err.code === BUDDY_OP_CODES.notHatched || err.code === BUDDY_OP_CODES.off)
+  );
 }
 
 interface LoopRun {

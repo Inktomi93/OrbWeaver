@@ -236,7 +236,13 @@ export const buddyRouter = t.router({
         ...(input.resolutions === undefined ? {} : { resolutions: input.resolutions }),
       }),
     ),
-  status: authedProcedure.output(z.strictObject({ hatched: z.boolean() })).query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  status: authedProcedure
+    .output(z.strictObject({ hatched: z.boolean(), on: z.boolean() }))
+    .query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  setOn: authedProcedure
+    .input(z.strictObject({ on: z.boolean() }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setOn({ principal: ctx.auth, on: input.on })),
   listProposals: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listProposals({ principal: ctx.auth })),
   reviewSession: authedProcedure
     .input(sessionInputSchema)

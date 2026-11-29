@@ -13,6 +13,11 @@ export interface HatchBuddyParams {
   readonly principal: Principal;
 }
 
+export interface SetBuddyOnParams {
+  readonly principal: Principal;
+  readonly on: boolean;
+}
+
 export interface SetBuddyGrantsParams {
   readonly principal: Principal;
   /** The whole approved set; an action left out is revoked. */

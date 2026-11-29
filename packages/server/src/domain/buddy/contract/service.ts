@@ -8,7 +8,13 @@ import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/ide
 import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
-import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
+import type {
+  DeleteAgentPrincipalOp,
+  FindAgentPrincipalOp,
+  LoadUserByIdOp,
+  ProvisionAgentPrincipalOp,
+  SetAgentPrincipalEnabledOp,
+} from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
@@ -41,6 +47,7 @@ import type {
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
   SetBuddyLimitParams,
+  SetBuddyOnParams,
   StartBuddySessionParams,
 } from "./params.ts";
 import type { BuddySession } from "./workspace.ts";
@@ -57,6 +64,7 @@ export interface BuddyContext {
   readonly provisionAgentPrincipal: ProvisionAgentPrincipalOp;
   readonly findAgentPrincipal: FindAgentPrincipalOp;
   readonly deleteAgentPrincipal: DeleteAgentPrincipalOp;
+  readonly setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The orphan sweep's existence read: `null` for a user row that is gone. */
@@ -150,11 +158,23 @@ export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" |
   readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
 };
 
+/** Whether the caller holds a buddy, and whether they have it turned on. */
+export interface BuddyStatus {
+  /** Hatched while the instance switch is on. */
+  readonly hatched: boolean;
+  /** The user's own toggle; `false` for a buddy not hatched. */
+  readonly on: boolean;
+}
+
 export interface BuddyService {
   /** Opt the caller in: mint their buddy's agent principal, or keep the one they have. The caller is the only
    *  target, so no user reaches another user's buddy through this verb.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off; nothing is written. */
   readonly hatch: (params: HatchBuddyParams) => Promise<void>;
+  /** Turn the caller's buddy on or off through its agent principal's own `users.enabled` (D60). Off, every buddy door
+   *  but this one, `status` and `delete` refuses with `BUDDY_OP_CODES.off`, and a running build stops at its next step.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
+  readonly setOn: (params: SetBuddyOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
@@ -171,7 +191,7 @@ export interface BuddyService {
   readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
   /** Whether the caller has a buddy they can use: hatched, and the instance switch on. Never refuses, so a surface asks
    *  it before it shows anything of the buddy (D362). */
-  readonly status: (params: ListBuddySessionsParams) => Promise<{ readonly hatched: boolean }>;
+  readonly status: (params: ListBuddySessionsParams) => Promise<BuddyStatus>;
   /** @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly deleteSession: (params: BuddySessionParams) => Promise<void>;
   /** Start a session from a plugin: its root is an import snapshot of the source's files that records the source
