@@ -2,6 +2,7 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
+import type { BuddyProposalKind, BuddyProposalValues } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
@@ -17,14 +18,15 @@ import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import type { IdSource, PluginId, UserId } from "@orb/kit/ids";
-import type { Clock } from "@orb/kit/time";
+import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyApproval, BuddyUpstreamMerge } from "./fork.ts";
+import type { BuddyApplied, BuddyApproval, BuddyProposalViews, BuddyUpstreamMerge } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
+  ApplyBuddyProposalsParams,
   BuddyContextParams,
   BuddySendParams,
   BuddySessionParams,
@@ -109,7 +111,19 @@ export interface BuddyContext {
   readonly resolvePrincipal: (userId: UserId) => Promise<Principal>;
   /** stats' spend-ledger write, in the caller's batch: a priced buddy call has no canon row of its own. */
   readonly recordLedgerSpend: RecordLedgerSpend<BatchStmt[], Db>;
+  /** Each proposal kind's card view and apply, through the owning domain's own door for the approving user. */
+  readonly proposalOps: BuddyProposalOps;
 }
+
+/** One proposal kind's ops. `apply` runs as the user's own act through the door the user's own edit uses, so the
+ *  owning domain's validation and gates apply unchanged; the buddy never calls it. */
+export interface BuddyProposalOp<K extends BuddyProposalKind> {
+  readonly view: (caller: Principal, value: BuddyProposalValues[K]) => Promise<BuddyProposalViews[K]>;
+  readonly apply: (caller: Principal, value: BuddyProposalValues[K], timeZone: IanaTimeZone) => Promise<void>;
+}
+
+/** One row per proposal kind; a kind added to `BUDDY_PROPOSAL_KINDS` fails `tsc` here until compose gives it ops. */
+export type BuddyProposalOps = { readonly [K in BuddyProposalKind]: BuddyProposalOp<K> };
 
 /** An area's resolved tools: their definitions for the model, and the registry's one execute path for a call, which
  *  takes only that area's context. */
@@ -175,6 +189,15 @@ export interface BuddyService {
    *  pinned one, and `notBundle` when the head holds nothing to install, its source does not compile, or its build
    *  output is missing or stale. */
   readonly installSession: (params: InstallBuddySessionParams) => Promise<PluginView>;
+  /** Apply the named items of a reviewed session: approve-all names every pinned item, a card tap names one. Each
+   *  item must still sit in the head with its pinned digest. Each kind's grant is re-read now, each file is parsed again
+   *  from the pinned snapshot, which is immutable, and each applies through its kind's op as the caller's own act. An
+   *  applied proposal file leaves the session in a snapshot the caller authors. A rule is created enabled, because
+   *  this approval is the user's consent.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for an item the pin does not name or whose
+   *  digest moved, and `approvalRefused` when its kind's grant is gone or its file no longer parses, before any item
+   *  applies. */
+  readonly applyProposals: (params: ApplyBuddyProposalsParams) => Promise<BuddyApplied>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;

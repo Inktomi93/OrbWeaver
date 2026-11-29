@@ -2,6 +2,9 @@
 // takes no target user. Thin: `ctx.services.buddy.<verb>`. The workbench run has no procedure: the buddy's loop is
 // its caller, never a user's request. `send` starts a build; its row is read and stopped through the workloads doors.
 
+import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
+import type { BuddyProposalKind } from "@orb/contracts/buddy";
+import { buddyRuleProposalSchema, buddySettingsSectionSchema } from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
 import { modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
@@ -9,10 +12,21 @@ import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin"
 import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { jsonValueSchema } from "@orb/kit/json";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { HOST_COMMANDS } from "@orb/workbench";
 import { z } from "zod";
-import type { BuddyApproval, BuddyBudgetView, BuddyContextView, BuddySession, BuddySessionFile, BuddyTranscriptEntry, BuddyUpstreamMerge } from "#domain/buddy";
+import type {
+  BuddyApplied,
+  BuddyApproval,
+  BuddyBudgetView,
+  BuddyContextView,
+  BuddyProposalViews,
+  BuddySession,
+  BuddySessionFile,
+  BuddyTranscriptEntry,
+  BuddyUpstreamMerge,
+} from "#domain/buddy";
 import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
 import { authedProcedure, t } from "../trpc.ts";
 
@@ -48,16 +62,44 @@ const upstreamMergeSchema = z.discriminatedUnion("kind", [
 
 const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string() });
 
+const proposalsPinSchema = z.strictObject({
+  snapshotId: snapshotIdSchema,
+  items: z.array(z.strictObject({ path: z.string(), digest: z.string() })).readonly(),
+});
+
+// One schema per proposal kind's card view; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here until it has one.
+const proposalViewSchemas = {
+  rule: buddyRuleProposalSchema,
+  settings: z.array(z.strictObject({ section: buddySettingsSectionSchema, key: z.string(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
+} satisfies { readonly [K in BuddyProposalKind]: z.ZodType<BuddyProposalViews[K]> };
+
+const proposalCardSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("rule"), path: z.string(), digest: z.string(), view: proposalViewSchemas.rule }),
+  z.strictObject({ kind: z.literal("settings"), path: z.string(), digest: z.string(), view: proposalViewSchemas.settings }),
+]);
+
 const approvalSchema = z.strictObject({
   sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
-  pin: approvalPinSchema,
-  review: strictTwin(pluginBundleReviewSchema),
-  diffBase: z.enum(BUDDY_DIFF_BASES),
-  files: z
-    .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
-    .readonly(),
+  pin: proposalsPinSchema,
+  plugin: z
+    .strictObject({
+      pin: approvalPinSchema,
+      review: strictTwin(pluginBundleReviewSchema),
+      diffBase: z.enum(BUDDY_DIFF_BASES),
+      files: z
+        .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
+        .readonly(),
+    })
+    .nullable(),
+  proposals: z.array(proposalCardSchema).readonly(),
+  issues: z.array(z.string()).readonly(),
   buddySays: z.string(),
 }) satisfies z.ZodType<BuddyApproval>;
+
+const appliedSchema = z.strictObject({
+  plugin: strictTwin(pluginViewSchema).nullable(),
+  applied: z.array(z.string()).readonly(),
+}) satisfies z.ZodType<BuddyApplied>;
 
 const contextViewSchema = z.strictObject({
   size: z.number(),
@@ -198,6 +240,12 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
     .output(strictTwin(pluginViewSchema))
     .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+  applyProposals: authedProcedure
+    .input(automationRuleTimeZoneSchema.extend({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
+    .output(appliedSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.services.buddy.applyProposals({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, items: input.items, timeZone: input.timeZone }),
+    ),
   context: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
     .output(contextViewSchema)

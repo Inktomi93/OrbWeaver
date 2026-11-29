@@ -8,8 +8,9 @@
 // A snapshot is immutable: a path-to-blob map with up to two parents (a merge has two), a message and its author. A
 // branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
 
-import { BUDDY_BUILD_OUTCOMES } from "@orb/contracts/buddy";
-import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyProposalKind } from "@orb/contracts/buddy";
+import { BUDDY_BUILD_OUTCOMES, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
+import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
@@ -137,6 +138,25 @@ export const buddyLoopEntries = sqliteTable(
     createdAt: stampColumn("created_at"),
   },
   (t) => [primaryKey({ columns: [t.branchId, t.seq] }), index("buddy_loop_entries_owner_idx").on(t.ownerUserId)],
+);
+
+/** A draft the buddy made in chat (D364): one proposal item the host parsed with its kind's schema, waiting for its
+ *  user's approval. It has no workspace: the row is immutable, so it is its own pin, and approving deletes it. */
+export const buddyDrafts = sqliteTable(
+  "buddy_drafts",
+  {
+    id: nulFreeText("id").$type<BuddyDraftId>().primaryKey(),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    kind: nulFreeText("kind").$type<BuddyProposalKind>().notNull(),
+    /** The item value as its kind's parse admitted it; the approval parses it again before it applies. */
+    value: storedJsonText("value").$type<JsonValue | UnreadableJsonText>().notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [
+    index("buddy_drafts_owner_idx").on(t.ownerUserId, t.createdAt),
+    check("buddy_drafts_kind_check", sql.raw(`kind in (${checkList(BUDDY_PROPOSAL_KINDS)})`)),
+  ],
 );
 
 /** A build the workloads queue runs (D366): the session it works in and where in the record it started, so a rerun
