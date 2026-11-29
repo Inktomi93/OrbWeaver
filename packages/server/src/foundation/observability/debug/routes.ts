@@ -1,6 +1,6 @@
 // The /api/_debug surface: observability's read side. The two-tier auth gate (admin-session
-// short-circuit → DEBUG_TOKEN fallback), the route registrar, and the structural-injection ports
-// (`AssetInspector`, `AdminAuthChecker`) whose impls entry/ supplies. Settings reads use their owner's
+// short-circuit → DEBUG_TOKEN fallback), the route registrar, and the structural-injection port
+// (`AdminAuthChecker`) whose impl entry/ supplies. Settings reads use their owner's
 // injected operation; the remaining DB probes read downward.
 //
 // THIS GATE IS THE ENTIRE BOUNDARY for every route below. The probes are deliberately principal-BLIND
@@ -283,7 +283,6 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
   const {
     db: handle,
     appSettingRows,
-    assets,
     rpgTrace,
     memoryRecall,
     sockets,
@@ -573,9 +572,6 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
       });
       return c.json({ count: fires.length, fires });
     });
-  }
-  if (assets !== undefined) {
-    app.get("/api/_debug/db/assets", async (c) => c.json(await assets.fsck({ signal: c.req.raw.signal })));
   }
   if (rpgTrace !== undefined) {
     // The rpg flight recorder: the per-turn trace stream, filterable by `chatId` (a chat's events) or
