@@ -61,6 +61,7 @@ import {
   isCallExpression,
   isFunctionExpression,
   isFunctionLikeDeclaration,
+  isFunctionTypeNode,
   isIdentifier,
   isLiteralExpression,
   isMethodDeclaration,
@@ -71,6 +72,7 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isReturnStatement,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
@@ -265,12 +267,48 @@ function outsideThis(node: Node): boolean {
   if (at.kind !== SyntaxKind.ThisKeyword) {
     return false;
   }
-  let owner: Node = at.parent;
+  return thisFromOutside(thisOwner(at.parent));
+}
+
+// The nearest function that binds `this` at or above a node, past arrows.
+function thisOwner(node: Node): Node {
+  let owner = node;
   while (owner.kind !== SyntaxKind.SourceFile && !(isFunctionLikeDeclaration(owner) && !isArrowFunction(owner))) {
     owner = owner.parent;
   }
+  return owner;
+}
+
+// Whether a function types its `this` `unknown`.
+function thisFromOutside(owner: Node): boolean {
   const [first] = isFunctionLikeDeclaration(owner) ? owner.parameters : [];
   return first !== undefined && isIdentifier(first.name) && first.name.text === THIS && first.type?.kind === SyntaxKind.UnknownKeyword;
+}
+
+// Whether a value is an `unknown` parameter of a closure a function returns whose `this` an outside caller binds
+// (`outsideThis`): the library that calls the plugin calls the transformer it returns, as unified calls a remark plugin's
+// transformer with its tree. The parameter is `unknown` by its own annotation or the plugin's declared return type.
+function outsideTree(node: Node): boolean {
+  const at = unasserted(node);
+  if (!isIdentifier(at)) {
+    return false;
+  }
+  let closure: Node = at.parent;
+  while (
+    closure.kind !== SyntaxKind.SourceFile &&
+    !(isFunctionLikeDeclaration(closure) && closure.parameters.some(({ name }) => isIdentifier(name) && name.text === at.text))
+  ) {
+    closure = closure.parent;
+  }
+  if (!((isArrowFunction(closure) || isFunctionExpression(closure)) && isReturnStatement(closure.parent))) {
+    return false;
+  }
+  const factory = thisOwner(closure.parent);
+  const index = closure.parameters.findIndex(({ name }) => isIdentifier(name) && name.text === at.text);
+  const declared =
+    closure.parameters[index]?.type ??
+    (isFunctionLikeDeclaration(factory) && factory.type !== undefined && isFunctionTypeNode(factory.type) ? factory.type.parameters[index]?.type : undefined);
+  return declared?.kind === SyntaxKind.UnknownKeyword && thisFromOutside(factory);
 }
 
 // Whether a type is the platform's global object, `typeof globalThis`, alone or as an arm of `Window & typeof globalThis`.
@@ -503,7 +541,7 @@ export class Flows {
     const names = libraryNames(state.world);
     const platform = assertions.flatMap((assertion, at) => {
       const type = asserted[at];
-      const supplied = platformSupplied(assertion.expression, names) || outsideThis(assertion.expression);
+      const supplied = platformSupplied(assertion.expression, names) || outsideThis(assertion.expression) || outsideTree(assertion.expression);
       return type !== undefined && supplied ? [{ type, node: assertion.type, file: sites.file }] : [];
     });
     this.#standIns(platform);

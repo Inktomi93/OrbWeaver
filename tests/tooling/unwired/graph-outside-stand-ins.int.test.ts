@@ -39,3 +39,37 @@ test("a stand-in for a value an outside caller hands in is the library's, and ou
   });
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, FILE).map((label) => `${bucket} ${label}`))).toEqual(["member-sent-only Ours.unread"]);
 });
+
+// The transformer such a plugin returns is called by the same library, so its `unknown` tree is the library's value: a
+// local node type it is asserted to, with the nested node types it holds, stands in for the library's tree, as
+// packages/ui/src/markdown/dice-inline.tsx asserts the mdast root. A factory no outside `this` marks keeps its send.
+test("a returned transformer's unknown tree is the library's when the factory's this is", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...libraryModule([
+      "export type Plugin = (this: unknown) => ((tree: unknown, file: { value: unknown }) => void) | undefined;",
+      "export declare function use(plugins: readonly Plugin[]): void;",
+      "export declare function hand(factory: () => (value: unknown) => void): void;",
+    ]),
+    [FILE]: [
+      'import { hand, use } from "lib";',
+      'interface Leaf { type: "element"; children: { type: "text"; value: string }[] }',
+      "interface TreeNode { type: string; value?: string; children?: TreeNode[]; data?: { hName: string; hChildren: Leaf[] } }",
+      "function walk(node: TreeNode, source: string): void {",
+      "  if (node.children === undefined) { return; }",
+      '  node.children = [{ type: "text", value: source, data: { hName: "span", hChildren: [{ type: "element", children: [{ type: "text", value: source }] }] } }];',
+      "}",
+      "export function plugin(this: unknown): (tree: unknown, file: { value: unknown }) => void {",
+      "  return (tree, file): void => { walk(tree as TreeNode, String(file.value)); };",
+      "}",
+      "use([plugin]);",
+      // the same transformer from a factory no outside `this` marks
+      "interface Ours { readonly kept: string; readonly unread: string }",
+      "function factory(): (value: unknown) => void {",
+      "  return (value): void => { void (value as Ours).kept; };",
+      "}",
+      "hand(factory);",
+      'export const mine: Ours = { kept: "k", unread: "u" };',
+    ].join("\n"),
+  });
+  expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, FILE).map((label) => `${bucket} ${label}`))).toEqual(["member-sent-only Ours.unread"]);
+});
