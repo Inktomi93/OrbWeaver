@@ -246,6 +246,8 @@ async function openStream(
   };
   try {
     await readThrough("serverReady");
+    // The connect request is an authed request, so it queued a per-user seed run; it settles before the attach writes.
+    await root.settleBackground();
     await caller.stream.attach({ socketId, ref: { channel: "notifications" }, sinceSeq: afterSeq });
     await readThrough("attached");
   } catch (error) {
