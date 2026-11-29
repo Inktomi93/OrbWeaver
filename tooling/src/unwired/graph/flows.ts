@@ -88,14 +88,25 @@ import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, T
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
 import { MODEL_READS } from "../boundaries.ts";
 import { rowColumns } from "../drizzle-rows.ts";
-import { constituents, declarationKeys, hasFlag, propertyNamed, returnsOf, sameNode, slotProperties } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, platformMember, propertyNamed, returnsOf, sameNode, slotProperties } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { GLOBAL_OBJECT_NAMES, isGlobalScope, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE, ZOD_PARSES } from "./library-names.ts";
+import {
+  GLOBAL_OBJECT_NAMES,
+  isGlobalScope,
+  LIST_WRITES,
+  libraryNames,
+  PLATFORM,
+  REFLECT,
+  REFLECT_GET,
+  WEAK_COLLECTIONS,
+  ZOD_PACKAGE,
+  ZOD_PARSES,
+} from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText, unwrap } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
@@ -826,7 +837,7 @@ export class Flows {
     // a library slot typed `unknown` takes the value by identity (open-sends.ts identitySlot): the value is neither read nor sent
     const identityAsks = [...slots.entries()].flatMap(([at, slot]) => (slot !== undefined && calls.library.has(at) ? [{ at, slot }] : []));
     const identity = state.batch(identityAsks.map(({ slot }) => identitySlot(state.world, slot)));
-    const taken = new Set(identityAsks.flatMap(({ at }, y) => (identity[y] === true ? [at] : [])));
+    const taken = new Set([...identityAsks.flatMap(({ at }, y) => (identity[y] === true ? [at] : [])), ...this.#weakKeys(handed, slots, nodes, sites.file)]);
     const spreads = this.#spreadPairs(handed, values);
     const holders = this.#parameterHolders(handed);
     const armed = this.#objectArmsOfOpaque(handed.map((_, at) => ({ slot: slots.get(at), value: values[at] })));
@@ -864,6 +875,27 @@ export class Flows {
       }),
     );
     return { pairs: [...validated, ...spreads.pairs, ...pairs], taken: [...taken].flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])) };
+  }
+
+  // A WeakMap or WeakSet holds its key by identity and never hands it back, so a key fills nothing of the key type: each
+  // member of that type takes a key use where the key is handed, as tsc holds the key to it. A Map's keys come back
+  // through iteration, so a Map key still pairs.
+  #weakKeys(handed: readonly HandedWhole[], slots: ReadonlyMap<number, Type | undefined>, nodes: readonly Node[], file: string): readonly number[] {
+    const state = this.#state;
+    const asks = handed.flatMap(({ call, spread }, x) => {
+      const callee = call?.node.expression;
+      return call?.index === 0 && !spread && callee !== undefined && isPropertyAccessExpression(callee) ? [{ x, name: callee.name }] : [];
+    });
+    const symbols = state.world.symbolsAt(asks.map(({ name }) => name));
+    const members = state.batch(symbols.map((symbol) => platformMember(state.world, symbol)));
+    const weak = asks.filter((_, y) => WEAK_COLLECTIONS.has(members[y]?.container ?? "")).map(({ x }) => x);
+    for (const x of weak) {
+      const slot = slots.get(x);
+      if (slot !== undefined) {
+        state.roleAll(this.deepMembers(slot, false), "key", file, nodes[x]?.pos ?? 0);
+      }
+    }
+    return weak;
   }
 
   // The slots a value handed on whole fills: the object arms an opaque union of a type parameter takes it into, else the
