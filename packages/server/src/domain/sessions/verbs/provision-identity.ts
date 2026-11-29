@@ -7,6 +7,7 @@ import { getLog, groupsLogFields, securityEvent } from "#foundation/observabilit
 import { captureUserRole } from "#primitives/role-data";
 import type { ProvisionIdentityOptions } from "../contract/params.ts";
 import type { ProvisionCandidate, ProvisionDecision, ProvisionDenyCause, ProvisionInsert, ProvisionResult, ProvisionUpdate } from "../contract/results.ts";
+import { INSERT_MISS_EVENTS } from "../contract/results.ts";
 import type { SessionsContext, SessionsService } from "../contract/service.ts";
 import {
   claimExternalIdIfUnbound,
@@ -14,6 +15,7 @@ import {
   selectForProvisionByExternalId,
   selectForProvisionByHandle,
   selectForProvisionById,
+  selectHandleKeyHolderKind,
   selectIdByHandleKey,
   selectOwnerUserId,
   selectUserIdByEmail,
@@ -200,17 +202,33 @@ const LOST_RACE_ADVICE: Readonly<Record<"exact" | "key-only" | "none", string>> 
  * `admin.linkSsoIdentity`, B5) from a KEY-ONLY one (D257: a different account that merely looks alike, which
  * must never be linked) and from the owner singleton.
  */
-async function lostRaceMatch(ctx: SessionsContext, handle: Handle): Promise<keyof typeof LOST_RACE_ADVICE> {
+async function lostRaceMatch(ctx: SessionsContext, handle: Handle): Promise<keyof typeof LOST_RACE_ADVICE | "agent"> {
   if ((await selectForProvisionByHandle(ctx.db, handle)) !== undefined) {
     return "exact";
   }
-  return (await selectIdByHandleKey(ctx.db, handle)) === undefined ? "none" : "key-only";
+  const holder = await selectHandleKeyHolderKind(ctx.db, handle);
+  if (holder === undefined) {
+    return "none";
+  }
+  return holder === "agent" ? "agent" : "key-only";
 }
 
 async function refuseLostInsertRace(ctx: SessionsContext, identity: ResolvedIdentity): Promise<ProvisionResult> {
   const match = await lostRaceMatch(ctx, identity.handle);
+  // D60: the sign-in reads skip agent rows, so a login presenting an agent's handle, or a look-alike of it, reaches
+  // the insert and meets the agent's handle key. No race happened, and no admin can link an agent, so it is a
+  // plain refusal under its own event.
+  if (match === "agent") {
+    securityEvent(
+      INSERT_MISS_EVENTS.agentHandle,
+      { handle: identity.handle, externalId: identity.externalId },
+      "security: an SSO login presented a handle held by an agent principal, which never signs in (D60); refused, no account was created",
+      ctx.logger,
+    );
+    return { outcome: "denied" };
+  }
   securityEvent(
-    "sso_insert_lost_race",
+    INSERT_MISS_EVENTS.lostRace,
     { handle: identity.handle, externalId: identity.externalId, match },
     `security: SSO first-login INSERT was absorbed by a concurrent writer that does NOT carry this stable subject — refusing the login rather than adopting the winning row; ${LOST_RACE_ADVICE[match]}`,
     ctx.logger,

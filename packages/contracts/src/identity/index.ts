@@ -28,6 +28,7 @@ export const userRoleSchema = z.enum(USER_ROLES) satisfies z.ZodType<UserRole>;
 // than an `if`-branch at every reader. An `agent` row is a buddy's principal: owned by its human, loginless, and
 // never a `Principal` (the `users_agent_shape` CHECK in `@orb/db` and the sessions sign-in reads hold that).
 export const USER_KINDS = ["human", "agent"] as const;
+export type UserKind = (typeof USER_KINDS)[number];
 
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
 export const handleSchema = brandedId("Handle");

@@ -347,9 +347,10 @@ The sanctioned `Principal`/credential construction and cookie sites; everything 
   row a few lines earlier, and the Principal reads it back, so a box whose owner row is somehow below
   `owner` seeds at its honest role instead of overriding the table from memory.
 - `packages/server/src/entry/compose/chat.ts` — the frozen-host bridge (`resolveHostPrincipal`/`hostPrincipal`); mints
-  synthetic Principals for role-irrelevant and owner-gated host-ops when no request `Principal` exists.
+  synthetic Principals for role-irrelevant and owner-gated host-ops when no request `Principal` exists. `hostPrincipal`
+  reads no row and keys only on the owner of a character, persona or card, which only a `Principal` writes (D60).
 - `packages/server/src/entry/compose/services.ts` — wires `createHostPrincipalResolver`, minting synthetic Principals for
-  the same offline host-ops seam. It also wires the buddy's agent-principal mint into `domain/buddy`; that mint
+  the same offline host-ops seam. The resolver throws for an agent row (D60). It also wires the buddy's agent-principal mint into `domain/buddy`; that mint
   writes a `users` row and constructs no `Principal` (see §4).
 
 ## 4. Agents as first-class principals (D60)
@@ -361,11 +362,13 @@ D60 is the ruling. This section states what is on the tree.
   (`packages/db/src/schema/users.ts`). `provisionAgentPrincipal` in `domain/sessions` is the one writer of an
   agent row, and `buddy.hatch` (`packages/server/src/domain/buddy/verbs/hatch.ts`) is its one caller, behind
   the `EffectiveAppConfig.buddyEnabled` switch.
-- **No agent becomes a `Principal`.** `sessions.validate` joins only human rows, and every handle-keyed
+- **No agent becomes a `Principal`.** `sessions.validate` joins only human rows, every handle-keyed
   sign-in, provisioning and invite read in `packages/server/src/domain/sessions/persistence/users.ts` matches
-  only humans. `admin.listUsers` lists humans only, and every admin verb that loads a target answers
-  not-found for an agent row. `tests/server/domain/sessions/persistence/agent-principal.int.test.ts` and
-  `tests/server/domain/admin/persistence/agent-principal-unreachable.int.test.ts` hold both. Every live
+  only humans, and the frozen-host bridge in `packages/server/src/entry/auth/seam.ts` throws for an agent id.
+  `admin.listUsers` lists humans only, and every admin verb that loads a target answers not-found for an agent
+  row. `tests/server/domain/sessions/persistence/agent-principal.int.test.ts`,
+  `tests/server/entry/auth/agent-principal-bridge.int.test.ts` and
+  `tests/server/domain/admin/persistence/agent-principal-unreachable.int.test.ts` hold these. Every live
   `Principal` is human.
 - **Not yet built:** the agent's grant set and the seat wave.
   `chat_participants_kind_shape` carries the dormant `agent` (userId-backed) and `observer` (both-null)

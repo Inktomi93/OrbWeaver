@@ -1,4 +1,4 @@
-import type { UserRole } from "@orb/contracts/identity";
+import type { UserKind, UserRole } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { users } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
@@ -8,7 +8,10 @@ import { handleKey } from "@orb/kit/handle-key";
 import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { ProvisionCandidate } from "../contract/results.ts";
+
+const agentOwner = alias(users, "agent_owner");
 
 // The `users`-row resolution queries. Lookups for `ensureUser` (by handle) + `provisionIdentity` (by
 // externalId, then handle). Race-tolerant inserts via `onConflictDoNothing`. Timestamps arrive as params.
@@ -43,6 +46,7 @@ const PROVISION_COLS = {
   email: users.email,
   role: users.role,
   enabled: users.enabled,
+  kind: users.kind,
 } as const;
 
 // SECURITY (D60): a handle reaches these lookups from a login form, a proxy header or an IdP claim, and an agent
@@ -53,10 +57,11 @@ function signsInByHandle(handle: Handle): SQL | undefined {
   return and(eq(users.handle, handle), eq(users.kind, "human"));
 }
 
-/** Trusted boot convenience seeding covers every account, including disabled and nonhuman accounts. */
+/** Trusted boot convenience seeding covers every human account, disabled ones included. An agent row (D60) is never a
+ *  `Principal`, so no one could use the connections a seed would write for it. */
 export function createListSeedAccountIds(input: BootDatabaseHandle): () => Promise<readonly UserId[]> {
   const db = bootDatabaseForOwner(input);
-  return async () => (await db.select({ id: users.id }).from(users)).map((row) => row.id);
+  return async () => (await db.select({ id: users.id }).from(users).where(eq(users.kind, "human"))).map((row) => row.id);
 }
 
 /** Any account's password depends on the current pepper, not merely the owner's credential. */
@@ -193,6 +198,12 @@ export async function selectHandleKeyTaken(db: Db, handle: Handle): Promise<bool
   return (await selectIdByHandleKey(db, handle)) !== undefined;
 }
 
+/** The kind of the row holding this handle's key, if any: a first-login insert that missed names an agent holder apart. */
+export async function selectHandleKeyHolderKind(db: Db, handle: Handle): Promise<UserKind | undefined> {
+  const rows = await db.select({ kind: users.kind }).from(users).where(holdsHandleKeyOf(handle)).limit(1);
+  return rows.at(0)?.kind;
+}
+
 /** The row holding this handle's key, if any: `provisionIdentity` refuses to rename a row onto another's key. */
 export async function selectIdByHandleKey(db: Db, handle: Handle): Promise<UserId | undefined> {
   const rows = await db.select({ id: users.id }).from(users).where(holdsHandleKeyOf(handle)).limit(1);
@@ -289,12 +300,14 @@ export async function insertAgentPrincipal(
     );
 }
 
-/** D60 — the id of the agent principal `ownerUserId` owns, if any. */
+/** D60 — the id of the agent principal `ownerUserId` owns, while that owner is an enabled human. A disabled owner's
+ *  agent row stays, and this read hides it, as the mint's insert guard does. */
 export async function selectAgentPrincipalId(db: Db, ownerUserId: UserId): Promise<UserId | undefined> {
   const rows = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.ownerUserId, ownerUserId), eq(users.kind, "agent")))
+    .innerJoin(agentOwner, eq(agentOwner.id, users.ownerUserId))
+    .where(and(eq(users.ownerUserId, ownerUserId), eq(users.kind, "agent"), eq(agentOwner.kind, "human"), eq(agentOwner.enabled, true)))
     .limit(1);
   return rows.at(0)?.id;
 }

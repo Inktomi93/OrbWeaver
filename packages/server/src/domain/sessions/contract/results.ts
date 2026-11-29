@@ -2,7 +2,7 @@
 // from: `validate` → `ValidatedSession`, `provisionIdentity` → `ProvisionResult`, `ensureUser` → a bare
 // `UserId`. None is a `Principal` itself — the seam adds `via` and mints it.
 
-import type { UserRole, UserRoleState } from "@orb/contracts/identity";
+import type { UserKind, UserRole, UserRoleState } from "@orb/contracts/identity";
 import type { AwaitableStatementToken, StatementToken } from "@orb/db/wiring";
 import type { ExternalId, Handle, SessionId, SessionToken, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
@@ -62,7 +62,11 @@ export interface ProvisionCandidate {
   readonly email: string | null;
   readonly role: UserRole;
   readonly enabled: boolean;
+  readonly kind: UserKind;
 }
+
+/** The security events a first-login insert raises when a held handle (or a look-alike of it) absorbs it. */
+export const INSERT_MISS_EVENTS = { lostRace: "sso_insert_lost_race", agentHandle: "sso_handle_names_agent" } as const;
 
 /** Which ruled refusal `decideProvision` reached. The verb maps each to its log line and its `ProvisionResult`. */
 const PROVISION_DENY_CAUSES = ["subject-mismatch", "access-gate", "handle-collision", "jit-closed", "owner-claim-unproven"] as const;
