@@ -1154,3 +1154,48 @@ test("a type pair a spread narrows still hands every member on where the value i
   // `label` is no member of Delta, so no hand-off reads it
   expect([...bucketsIn(scan, contract), ...bucketsIn(scan)]).toEqual(["member-write-only Spend.label"]);
 });
+
+// `overrideFromCharacterThemeForm` in packages/client/src/features/character/lib/character-theme-form-model.ts assigns a
+// helper's restated bubble into the override's member, which a reader reads: the assignment fills the member as an
+// argument fills a parameter. `Bubble.spare` is written by nobody and read by nobody.
+test("a value assigned into a typed member fills the member's type", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Bubble { readonly bg?: string; readonly spare?: string }",
+      "export interface Override { userBubble?: Bubble }",
+      'const bubbleOf = (bg: string): { bg: string } | undefined => (bg === "" ? undefined : { bg });',
+      "export function build(bg: string): Override {",
+      "  const o: Override = {};",
+      "  const bubble = bubbleOf(bg);",
+      "  if (bubble !== undefined) {",
+      "    o.userBubble = bubble;",
+      "  }",
+      "  return o;",
+      "}",
+      "export const shown = (o: Override): string | undefined => o.userBubble?.bg;",
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual(["member-untouched Bubble.spare"]);
+});
+
+// A port's op filled by a service's generic op, as `AutomationRuntimeDeps.toolUse.executeToolCalls` in
+// packages/server/src/domain/automation/contract/runtime-ops.ts takes tool-use's `<E extends ToolExecutionContext>`: the
+// port's frame lands in the op's type parameter, which holds what its constraint requires, so the body's reads through
+// the constraint read the port's frame. `spare` is written by the caller and read by nobody.
+test("a port's parameter filled by an op whose parameter is its own type parameter flows into that parameter's constraint", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Frame { readonly principal: string; readonly chatId: string | null }",
+      "export interface Service { readonly run: <E extends Frame>(exec: E) => string }",
+      "const service: Service = { run: (exec) => exec.principal + String(exec.chatId) };",
+      "export interface Port { readonly run: (exec: { readonly principal: string; readonly chatId: string | null; readonly spare: string }) => string }",
+      "const port: Port = { run: service.run };",
+      'export const ran = port.run({ principal: "p", chatId: null, spare: "s" });',
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual(["member-write-only Port.run.spare"]);
+});

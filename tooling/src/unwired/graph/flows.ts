@@ -318,7 +318,7 @@ function siteNodesOf(sites: FileSites): ReadonlyMap<number, Node> {
       add(branch.pos, branch);
     }
   }
-  for (const { value } of sites.typePairs) {
+  for (const { value } of [...sites.typePairs, ...sites.narrowings]) {
     add(value.pos, value);
   }
   for (const { value, type } of sites.checkedValues) {
@@ -327,6 +327,7 @@ function siteNodesOf(sites: FileSites): ReadonlyMap<number, Node> {
   return out;
 }
 const CHECKED_MARK = "!checked";
+const NARROWED_MARK = "!narrowed";
 
 export class Flows {
   readonly #state: GraphState;
@@ -341,6 +342,7 @@ export class Flows {
   #heldTypes: ReadonlySet<number> = NO_HELD_TYPES;
   // The sites of the file's `satisfies` checks, each at its type node: a pair made there also carries reads to the slot.
   #checkSites: ReadonlySet<number> = NO_CHECK_SITES;
+  #narrowSites: ReadonlySet<number> = NO_CHECK_SITES;
   // The value each of the file's flow sites hands on, by the site's position: an escape found deeper in the walk is
   // chased from there.
   #siteNodes: ReadonlyMap<number, Node> = NO_SITE_NODES;
@@ -396,11 +398,14 @@ export class Flows {
     const taken = (node: Node): boolean => held.node(node) || handed.taken.some((whole) => node.pos >= whole.pos && node.end <= whole.end);
     const checked = this.#checkedPairs(sites);
     this.#checkSites = new Set(checked.map(({ site }) => site));
-    this.link([...handed.pairs, ...this.#flowSites(sites, taken), ...this.#typePairs(sites), ...checked], sites.file);
+    const narrowed = this.#typePairs(sites.narrowings);
+    this.#narrowSites = new Set(narrowed.map(({ site }) => site));
+    this.link([...handed.pairs, ...this.#flowSites(sites, taken), ...this.#typePairs(sites.typePairs), ...checked, ...narrowed], sites.file);
     this.#assertions(sites);
     this.#walking = false;
     this.#heldTypes = NO_HELD_TYPES;
     this.#checkSites = NO_CHECK_SITES;
+    this.#narrowSites = NO_CHECK_SITES;
     this.#siteNodes = NO_SITE_NODES;
   }
 
@@ -492,14 +497,22 @@ export class Flows {
   // carries reads, and a spread's pair is apart by the keys set over it, since it hands those members to nothing.
   #pairKey({ slot, value, site, whole }: FlowPair): string {
     const shadowed = whole === true ? [...shadowedBySpread(this.#siteNodes.get(site))].sort() : [];
-    return `${String(slot.id)}>${String(value.id)}${this.#checkSites.has(site) ? CHECKED_MARK : ""}${shadowed.length > 0 ? `-${shadowed.join(",")}` : ""}`;
+    return `${String(slot.id)}>${String(value.id)}${this.#siteMark(site)}${shadowed.length > 0 ? `-${shadowed.join(",")}` : ""}`;
   }
 
-  #typePairs(sites: FileSites): readonly FlowPair[] {
+  // A checked or a narrowed pair carries other roles than a plain flow of the same types, so it walks apart.
+  #siteMark(site: number): string {
+    if (this.#checkSites.has(site)) {
+      return CHECKED_MARK;
+    }
+    return this.#narrowSites.has(site) ? NARROWED_MARK : "";
+  }
+
+  #typePairs(pairs: FileSites["typePairs"]): readonly FlowPair[] {
     const { world } = this.state;
-    const values = world.typesAt(sites.typePairs.map(({ value }) => value));
-    const slots = world.typesAt(sites.typePairs.map(({ slot }) => slot));
-    return sites.typePairs.flatMap((pair, at) => {
+    const values = world.typesAt(pairs.map(({ value }) => value));
+    const slots = world.typesAt(pairs.map(({ slot }) => slot));
+    return pairs.flatMap((pair, at) => {
       const value = values[at];
       const slot = slots[at];
       return value === undefined || slot === undefined ? [] : [{ slot, value, site: pair.value.pos }];
@@ -1331,13 +1344,18 @@ export class Flows {
     const { checker } = this.#state.world;
     const slotParameters = yield* slot.getParameters.gen();
     const valueParameters = yield* value.getParameters.gen();
+    const own = new Set((yield* value.getTypeParameters.gen()).map(({ id }) => id));
     const out: Step[] = [];
     for (let at = 0; at < Math.min(slotParameters.length, valueParameters.length); at++) {
       const slotParameter = slotParameters[at];
       const valueParameter = valueParameters[at];
       if (slotParameter !== undefined && valueParameter !== undefined) {
+        const taken = yield* checker.getTypeOfSymbol.gen(valueParameter);
+        // a generic op's own type parameter (`<E extends Frame>(exec: E)`) binds to the argument and holds what its
+        // constraint requires, so the body reads the argument through the constraint
+        const constraint = taken.isTypeParameter() && own.has(taken.id) ? yield* taken.getConstraint.gen() : undefined;
         out.push({
-          slot: yield* checker.getTypeOfSymbol.gen(valueParameter),
+          slot: constraint ?? taken,
           value: yield* checker.getTypeOfSymbol.gen(slotParameter),
           at: { kind: "parameter", name: String(at) },
         });
@@ -1390,6 +1408,13 @@ export class Flows {
   // One matched member pair: the slot's declarations flow from the value's; a slot with none leaves the value member read.
   #memberFlow(slots: readonly DeclKey[], values: readonly DeclKey[], file: string, site: number): void {
     const checked = this.#checkSites.has(site);
+    if (this.#narrowSites.has(site)) {
+      // a narrowed member is the parameter's own: its reads are the parameter's, and it requires nothing of the caller
+      for (const slot of slots) {
+        this.#state.checks.push(...values.filter((value) => value !== slot).map((value) => [slot, value] as const));
+      }
+      return;
+    }
     for (const slot of slots) {
       for (const value of values) {
         if (slot !== value) {
@@ -1679,7 +1704,7 @@ export class Flows {
     // slot names its nested fields as it names its top ones (an SDK block's `source.data`), and a library value filling
     // our slot runs the library's code behind each of our function members, so their parameters pair with the library's
     const deeper = matched.filter(({ slot, value, site }, y) => {
-      const key = `${declarationKeys(slot).join(",")}>${declarationKeys(value).join(",")}${this.#checkSites.has(site) ? CHECKED_MARK : ""}`;
+      const key = `${declarationKeys(slot).join(",")}>${declarationKeys(value).join(",")}${this.#siteMark(site)}`;
       if ((valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) === 0 || this.#doneMembers.has(key)) {
         return false;
       }
