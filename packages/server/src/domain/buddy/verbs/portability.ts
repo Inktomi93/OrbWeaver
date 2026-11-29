@@ -46,6 +46,10 @@ const ONLY_ITS_MAKER = "and a buddy restores only into the account that made it"
 const FOREIGN_OWNER_TEXT: Record<RecordedAccountRefusal, string> = {
   "id-held": `this buddy was backed up by another account on this server, ${ONLY_ITS_MAKER}`,
   "no-identity": `this buddy was backed up by another account, and its file is too old to name the account's sign-in, ${ONLY_ITS_MAKER}`,
+  "made-by-sso-account": `this buddy was backed up by an account that signs in through single sign-on, and this account signs in with a username, ${ONLY_ITS_MAKER}`,
+  "made-by-local-account": `this buddy was backed up by an account that signs in with a username, and this account signs in through single sign-on, ${ONLY_ITS_MAKER}`,
+  "other-issuer": `this buddy was backed up by an account from another identity provider, ${ONLY_ITS_MAKER}`,
+  "issuer-unknown": `this server signs no one in through a single identity provider, so it cannot tell whether this buddy's single sign-on account is yours, ${ONLY_ITS_MAKER}`,
   "other-identity": `this buddy was backed up by an account that signs in as someone else, ${ONLY_ITS_MAKER}`,
 };
 

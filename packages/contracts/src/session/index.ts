@@ -95,10 +95,11 @@ export type DeleteAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | n
 export const LOGIN_PROVIDERS = ["sso", "local"] as const;
 export type LoginProvider = (typeof LOGIN_PROVIDERS)[number];
 
-/** An account's login identity: its SSO subject, or its handle when it has none. Never a secret, a token or an email.
- *  The handle is bounded before anyone computes its key (D257). */
+/** An account's login identity: its SSO subject and the identity provider that issued it, or its handle when it has no
+ *  subject. Never a secret, a token or an email. `issuer` is absent when the box that wrote it verifies no single
+ *  provider. The handle is bounded before anyone computes its key (D257). */
 export const loginIdentitySchema = z.discriminatedUnion("provider", [
-  z.strictObject({ provider: z.literal("sso" satisfies LoginProvider), subject: externalIdSchema }),
+  z.strictObject({ provider: z.literal("sso" satisfies LoginProvider), issuer: z.string().min(1).optional(), subject: externalIdSchema }),
   z.strictObject({ provider: z.literal("local" satisfies LoginProvider), handle: handleSchema.refine(withinHandleLength) }),
 ]);
 export type LoginIdentity = z.infer<typeof loginIdentitySchema>;
@@ -110,14 +111,28 @@ export interface RecordedAccount {
   readonly identity: LoginIdentity | null;
 }
 
-/** Why a file's recorded account is not the caller: its id names another account on this box, the file carries no
- *  login identity to match by, or the identity is another one. */
-export const RECORDED_ACCOUNT_REFUSALS = ["id-held", "no-identity", "other-identity"] as const;
+/** Why a file's recorded account is not the caller:
+ *  - `id-held`: its id names another account on this box.
+ *  - `no-identity`: the file carries no login identity to match by.
+ *  - `made-by-sso-account`: the file's account signed in through SSO, and the caller signs in by handle.
+ *  - `made-by-local-account`: the file's account signed in by handle, and the caller signs in through SSO.
+ *  - `other-issuer`: the subject is the caller's, but another identity provider issued it.
+ *  - `issuer-unknown`: the subject is the caller's, but this box verifies no single identity provider.
+ *  - `other-identity`: another subject or another handle. */
+export const RECORDED_ACCOUNT_REFUSALS = [
+  "id-held",
+  "no-identity",
+  "made-by-sso-account",
+  "made-by-local-account",
+  "other-issuer",
+  "issuer-unknown",
+  "other-identity",
+] as const;
 export type RecordedAccountRefusal = (typeof RECORDED_ACCOUNT_REFUSALS)[number];
 
 export type RecordedAccountMatch = { readonly match: true } | { readonly match: false; readonly refusal: RecordedAccountRefusal };
 
-/** The login identity of a human account, or `null` for an unknown id or an agent row (D60). */
+/** The login identity of a human account on this box, or `null` for an unknown id or an agent row (D60). */
 export type LoadLoginIdentityOp = (userId: UserId) => Promise<LoginIdentity | null>;
 
 /** Whether `recorded` names the account `userId`: by id first, then by login identity. */

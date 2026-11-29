@@ -156,7 +156,7 @@ import {
 } from "#foundation/observability";
 import { versionIdentity } from "#foundation/version";
 import type { AuthConfig, ForwardJwtVerifier } from "#infra/auth";
-import { createForwardJwtVerifier, createOperatorKeys, createPasswordHasher } from "#infra/auth";
+import { createForwardJwtVerifier, createOperatorKeys, createPasswordHasher, subjectIssuerOf } from "#infra/auth";
 import type { SecretBox } from "#infra/crypto";
 import { createSecretBox } from "#infra/crypto";
 import { createExtractText, EXTRACTOR_VERSIONS } from "#infra/extraction";
@@ -549,6 +549,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir = deps.env.DATA_LAYOUT.reports,
   } = deps;
   const authMode = authConfig.mode;
+  // The one identity provider whose subjects this box's sign-in verifies; `users` stores no issuer per account.
+  const subjectIssuer = subjectIssuerOf(authMode, deps.env);
   const presence = createPresenceRegistry(now);
   const sockets = createSocketRegistry(now, newOpaqueId);
 
@@ -1425,8 +1427,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       getEffectiveConfig: () => settings.getEffectiveConfig(),
       provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
       findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
-      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId),
-      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
+      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId, subjectIssuer),
+      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded, subjectIssuer),
     }),
     imageryPortability: createImageryPortability({
       db,

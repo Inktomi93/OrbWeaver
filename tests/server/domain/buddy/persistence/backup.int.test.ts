@@ -28,6 +28,7 @@ import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
+import { loginIdentitySchema } from "@orb/contracts/session";
 import type { BuddyDb } from "@orb/db";
 import { agentGrants, buddySettings, users } from "@orb/db";
 import { buddyBlobs, buddyBranches, buddyBuildLogs, buddyBuilds, buddyLoopEntries, buddySnapshotFiles, buddySnapshots } from "@orb/db/buddy-schema";
@@ -36,6 +37,8 @@ import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SeededIds } from "@orb/testkit/iso";
 import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import type { AuthModeRoot } from "@orb/testkit/node/auth";
+import { createAuthModeRoot } from "@orb/testkit/node/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
@@ -74,6 +77,8 @@ const HASH_OF_A = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee4
 // The version every part had before parts recorded their maker's login identity: a file users may still hold.
 const PRE_IDENTITY_VERSION = 1;
 const AGENT_FILE = "agent.json";
+// An identity provider no box in this suite signs anyone in through.
+const OTHER_ISSUER = "https://other-idp.example/";
 
 const subject = (text: string): ExternalId => externalIdSchema.parse(text);
 const handle = (text: string): Handle => handleSchema.parse(text);
@@ -499,47 +504,145 @@ const IDENTITY_CASES: readonly IdentityCase[] = [
   },
 ];
 
+/** An account minted on `root` from `spec`, its buddy hatched with `GRANTS` and one session, and the files its backup writes. */
+interface ActorBackup {
+  readonly userId: UserId;
+  readonly sessionId: BuddyBranchId;
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
+async function actorBackup(root: ServerTestHarness, spec: ActorSpec, name: string): Promise<ActorBackup> {
+  const account = await root.actor(spec);
+  const caller = await root.internalCallerFor(account.id);
+  await caller.buddy.hatch();
+  await caller.buddy.setGrants({ actions: GRANTS });
+  const session = await caller.buddy.startSession({ name });
+  return { userId: account.id, sessionId: session.id, files: await exportedFiles(root, account.id) };
+}
+
+/** What an account holds after a case restores into it. */
+interface RestoreView {
+  readonly sameId: boolean;
+  readonly outcomes: readonly unknown[];
+  readonly status: { readonly hatched: boolean };
+  readonly sessions: readonly BuddyBranchId[];
+  readonly grants: readonly string[];
+  readonly counts: Counts;
+}
+
+/** The account a case restores into, on its box. */
+interface RestoreTarget {
+  readonly root: ServerTestHarness;
+  readonly buddyDb: BuddyDb;
+  readonly userId: UserId;
+}
+
+/** Restore both parts of `backup`, each rewritten by `rewrite`, into `into`, and what that account holds after: each
+ *  part's creation or refusal code, the buddy's status, sessions, grants and rows. */
+async function restoreInto(
+  { root, buddyDb, userId }: RestoreTarget,
+  backup: ActorBackup,
+  rewrite: (bytes: Uint8Array) => Uint8Array = (bytes) => bytes,
+): Promise<RestoreView> {
+  const port = buddyPort(root);
+  const outcomes = [
+    await port.importFile(userId, { filename: AGENT_FILE, bytes: rewrite(backup.files.get(AGENT_FILE) ?? new Uint8Array()) }),
+    await port.importFile(userId, { filename: `session-${backup.sessionId}.json`, bytes: rewrite(sessionFile(backup.files, backup.sessionId)) }),
+  ];
+  const caller = await root.internalCallerFor(userId);
+  const status = await caller.buddy.status();
+  const agent = await agentIdOf(root, userId);
+  return {
+    // A restore by id would prove nothing about the login, so every case restores under a new id.
+    sameId: userId === backup.userId,
+    outcomes: outcomes.map((outcome) => (outcome.ok ? { created: outcome.created } : outcome.error.split(":")[0])),
+    status,
+    // Only a hatched buddy has sessions to list; the status above says which this is.
+    sessions: status.hatched ? (await caller.buddy.listSessions()).map((restored) => restored.id) : [],
+    grants: agent === undefined ? [] : await grantsOf(root, agent),
+    counts: await countsOf(buddyDb, userId),
+  };
+}
+
+function restoredView(backup: ActorBackup): RestoreView {
+  return {
+    sameId: false,
+    outcomes: [{ created: true }, { created: true }],
+    status: { hatched: true },
+    sessions: [backup.sessionId],
+    grants: [...GRANTS].toSorted(),
+    counts: { ...NOTHING, branches: 1, snapshots: 1 },
+  };
+}
+
+const REFUSED: RestoreView = {
+  sameId: false,
+  outcomes: [BUDDY_OP_CODES.backupForeignOwner, BUDDY_OP_CODES.backupForeignOwner],
+  status: { hatched: false },
+  sessions: [],
+  grants: [],
+  counts: NOTHING,
+};
+
+/** A box that signs people in through the scripted OIDC issuer, so every SSO subject it holds comes from that provider. */
+async function ssoBox(buddyDb: BuddyDb, ids?: SeededIds): Promise<AuthModeRoot> {
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(await createAuthModeRoot("oidc", { buddyDb, startJobs: false, ...(ids === undefined ? {} : { ids }) }));
+  await setBuddyEnabled(root, true);
+  construction.move();
+  return root;
+}
+
 test("a backup restores on another box only into the account with the same login: its SSO subject, else its handle", SLOW, async () => {
   using sourceHeld = await freshBuddyDb();
   using targetHeld = await freshBuddyDb();
-  await using source = await box(sourceHeld.db);
-  await using target = await box(targetHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR) });
-  const targetBuddy = buddyPort(target.root);
+  await using source = await ssoBox(sourceHeld.db);
+  await using target = await ssoBox(targetHeld.db, createSeededIds(FIXTURE_ID_CURSOR));
 
   for (const { label, source: made, target: restoring, restores } of IDENTITY_CASES) {
-    const maker = await source.root.actor(made);
-    const makerCaller = await source.root.internalCallerFor(maker.id);
-    await makerCaller.buddy.hatch();
-    await makerCaller.buddy.setGrants({ actions: GRANTS });
-    const session = await makerCaller.buddy.startSession({ name: label });
-    const files = await exportedFiles(source.root, maker.id);
-    const account = await target.root.actor(restoring);
-    const accountCaller = await target.root.internalCallerFor(account.id);
+    const backup = await actorBackup(source, made, label);
+    const account = await target.actor(restoring);
 
-    const outcomes = [
-      await targetBuddy.importFile(account.id, { filename: AGENT_FILE, bytes: files.get(AGENT_FILE) ?? new Uint8Array() }),
-      await targetBuddy.importFile(account.id, { filename: `session-${session.id}.json`, bytes: sessionFile(files, session.id) }),
-    ];
-    const agent = await agentIdOf(target.root, account.id);
-    const status = await accountCaller.buddy.status();
-
-    expect({
+    expect({ label, ...(await restoreInto({ root: target, buddyDb: targetHeld.db, userId: account.id }, backup)) }).toEqual({
       label,
-      outcomes: outcomes.map((outcome) => (outcome.ok ? { created: outcome.created } : outcome.error.split(":")[0])),
-      status,
-      // Only a hatched buddy has sessions to list; the status above says which this is.
-      sessions: status.hatched ? (await accountCaller.buddy.listSessions()).map((restored) => restored.id) : [],
-      grants: agent === undefined ? [] : await grantsOf(target.root, agent),
-      counts: await countsOf(targetHeld.db, account.id),
-    }).toEqual({
-      label,
-      outcomes: restores ? [{ created: true }, { created: true }] : [BUDDY_OP_CODES.backupForeignOwner, BUDDY_OP_CODES.backupForeignOwner],
-      status: { hatched: restores },
-      sessions: restores ? [session.id] : [],
-      grants: restores ? [...GRANTS].toSorted() : [],
-      counts: restores ? { ...NOTHING, branches: 1, snapshots: 1 } : NOTHING,
+      ...(restores ? restoredView(backup) : REFUSED),
     });
   }
+});
+
+test("an SSO backup restores only where the same identity provider signs its subject in", SLOW, async () => {
+  using sourceHeld = await freshBuddyDb();
+  using targetHeld = await freshBuddyDb();
+  using plainHeld = await freshBuddyDb();
+  await using source = await ssoBox(sourceHeld.db);
+  await using target = await ssoBox(targetHeld.db, createSeededIds(FIXTURE_ID_CURSOR));
+  // A third id range, so no account on one box shares an id with an account on another.
+  await using plain = await box(plainHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR + FIXTURE_ID_CURSOR / 2) });
+  const heron = subject("sub-heron");
+  const viaProvider = await actorBackup(source, { handle: handle("heron-sso"), externalId: heron }, "provider");
+  const viaNone = await actorBackup(plain.root, { handle: handle("heron-plain"), externalId: heron }, "none");
+  const identityOf = (backup: ActorBackup): LoginIdentity =>
+    loginIdentitySchema.parse(headerWireSchema.parse(JSON.parse(new TextDecoder().decode(backup.files.get(AGENT_FILE) ?? new Uint8Array()))).ownerIdentity);
+
+  // The OIDC box records the provider beside the subject; the box that verifies no provider records the subject alone.
+  expect({ viaProvider: identityOf(viaProvider), viaNone: identityOf(viaNone) }).toEqual({
+    viaProvider: { provider: "sso", issuer: expect.any(String), subject: heron },
+    viaNone: { provider: "sso", subject: heron },
+  });
+
+  // The box that verifies no provider cannot tell whose subject it holds, so it restores neither file.
+  await (await plain.root.internalCallerFor(viaNone.userId)).buddy.delete();
+  expect(await restoreInto({ root: plain.root, buddyDb: plainHeld.db, userId: viaNone.userId }, viaProvider)).toEqual(REFUSED);
+
+  const account = await target.actor({ handle: handle("heron-target"), externalId: heron });
+  const accountCaller = await target.internalCallerFor(account.id);
+  const otherProvider = (bytes: Uint8Array): Uint8Array =>
+    rewrittenHeader(bytes, (header) => ({ ...header, ownerIdentity: { ...loginIdentitySchema.parse(header.ownerIdentity), issuer: OTHER_ISSUER } }));
+  expect(await restoreInto({ root: target, buddyDb: targetHeld.db, userId: account.id }, viaProvider, otherProvider)).toEqual(REFUSED);
+  // A file that names no provider restores by its subject on a box with exactly one provider.
+  expect(await restoreInto({ root: target, buddyDb: targetHeld.db, userId: account.id }, viaNone)).toEqual(restoredView(viaNone));
+  await accountCaller.buddy.delete();
+  expect(await restoreInto({ root: target, buddyDb: targetHeld.db, userId: account.id }, viaProvider)).toEqual(restoredView(viaProvider));
 });
 
 test("a part from before parts named their maker's login restores by id only, and a part whose version and identity disagree is refused", SLOW, async () => {
