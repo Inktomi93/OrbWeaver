@@ -9,6 +9,7 @@ import process from "node:process";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, DEFAULT_USER_HANDLE_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
+import type { Db } from "@orb/db";
 import { createDb, localPath, pendingMigrations, runMigrations, users } from "@orb/db";
 import { brandedId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { resolveDataLayout } from "@orb/server/foundation/data-layout";
@@ -17,6 +18,7 @@ import { budget } from "@orb/tooling/floor/host/load-budget";
 import { spawnNicedTranscript } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { LONG_TEST_TIMEOUT_BASE_MS } from "@orb/tooling/floor/testing/test-tags";
+import { getTableColumns, getTableName, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createSeededIds } from "../iso/ids.ts";
 import { present } from "../iso/non-empty.ts";
@@ -27,7 +29,8 @@ import { ownFileDb, SHIPPED_MIGRATIONS } from "./db.ts";
 import { createTestEnv } from "./env.ts";
 import { makeAssetBytes } from "./factories/asset.ts";
 import { makePluginBundle } from "./factories/plugin.ts";
-import { capturePluginRows, seedUser } from "./factories/rows.ts";
+import type { UserRow } from "./factories/rows.ts";
+import { capturePluginRows, makeUser, seedUser } from "./factories/rows.ts";
 import { expect, test } from "./fixtures.ts";
 import { createServerHarness } from "./server.ts";
 import { createTestLogger } from "./test-logger.ts";
@@ -234,6 +237,53 @@ test("private intake retains the existing singleton owner and nonempty content i
   expect((await readFile(database)).equals(beforeRefusal)).toBe(true);
 });
 
+interface TableColumn {
+  readonly name: string;
+  readonly type: string;
+  readonly notNull: number;
+  readonly defaultValue: string | null;
+}
+
+// What a column the shipped schema no longer maps holds when the older schema refuses it NULL and gives it no default.
+const DECLARED_TYPE_ZERO: Readonly<Record<string, string | number>> = { integer: 0, text: "" };
+
+async function usersColumns(db: Db): Promise<readonly TableColumn[]> {
+  return await db.all<TableColumn>(sql`SELECT name, type, "notnull" AS "notNull", dflt_value AS "defaultValue" FROM pragma_table_info(${getTableName(users)})`);
+}
+
+/** Insert `row` into a users table one migration behind the shipped schema, spelled from that database's own columns: each
+ *  column the shipped schema maps carries the row's driver value, and one only the older schema holds carries its type's zero. */
+async function seedLaggingUser(db: Db, row: UserRow): Promise<void> {
+  const mapped = new Map(Object.entries(getTableColumns(users)).map(([key, column]) => [column.name, { key, column }]));
+  const values = new Map<string, unknown>(Object.entries(row));
+  const written = (await usersColumns(db)).flatMap((info) => {
+    const shipped = mapped.get(info.name);
+    if (shipped !== undefined) {
+      const value = values.get(shipped.key);
+      return value === undefined ? [] : [{ name: info.name, value: value === null ? null : shipped.column.mapToDriverValue(value) }];
+    }
+    if (info.notNull === 0 || info.defaultValue !== null) {
+      return [];
+    }
+    const zero = DECLARED_TYPE_ZERO[info.type.toLowerCase()];
+    if (zero === undefined) {
+      throw new Error(`no zero for the older users column ${info.name} of type ${info.type}`);
+    }
+    return [{ name: info.name, value: zero }];
+  });
+  await db.run(
+    sql`INSERT INTO ${users} (${sql.join(
+      written.map(({ name }) => sql.identifier(name)),
+      sql`, `,
+    )}) VALUES (${sql.join(
+      written.map(({ value }) => sql`${value}`),
+      sql`, `,
+    )})`,
+  );
+}
+
+const columnNames = (columns: readonly TableColumn[]): readonly string[] => columns.map((column) => column.name).toSorted();
+
 // The lagging source holds only a directly seeded owner: no production service can run on a schema behind the shipped chain.
 test("private intake applies a pending migration to its copy and leaves the source behind", { tags: "slow", timeout: 180_000 }, async () => {
   const parent = await mkdtemp(join(tmpdir(), "orb-private-corpus-lag-"));
@@ -248,13 +298,18 @@ test("private intake applies a pending migration to its copy and leaves the sour
     .loose()
     .parse(JSON.parse(await readFile(journalPath, "utf8")));
   await writeFile(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, -1) }));
-  let owner: Awaited<ReturnType<typeof seedUser>>;
+  const owner = makeUser({ handle: brandedId("Handle").parse("lagging-owner"), role: "owner" }, createIdSource(createSeededIds(100_000).next));
+  let laggingColumns: readonly string[];
   {
     await using held = ownFileDb(await createDb(layout.databaseUrl));
     await runMigrations(held.db, olderMigrations);
-    owner = await seedUser(held.db, { handle: brandedId("Handle").parse("lagging-owner"), role: "owner" }, createIdSource(createSeededIds(100_000).next));
+    await seedLaggingUser(held.db, owner);
+    laggingColumns = columnNames(await usersColumns(held.db));
     expect(await pendingMigrations(held.db, SHIPPED_MIGRATIONS)).toHaveLength(1);
   }
+  const shippedColumns = Object.values(getTableColumns(users))
+    .map((column) => column.name)
+    .toSorted();
   const intakeParent = join(parent, "intake");
   await mkdir(intakeParent, { mode: 0o700 });
   const { options } = await createCorpusRecipe(parent);
@@ -271,7 +326,9 @@ test("private intake applies a pending migration to its copy and leaves the sour
   {
     await using captured = ownFileDb(await createDb(capsule.layout.databaseUrl));
     expect(await pendingMigrations(captured.db, SHIPPED_MIGRATIONS)).toEqual([]);
+    expect(columnNames(await usersColumns(captured.db))).toEqual(shippedColumns);
   }
   await using source = ownFileDb(await createDb(layout.databaseUrl));
   expect(await pendingMigrations(source.db, SHIPPED_MIGRATIONS)).toHaveLength(1);
+  expect(columnNames(await usersColumns(source.db))).toEqual(laggingColumns);
 });
