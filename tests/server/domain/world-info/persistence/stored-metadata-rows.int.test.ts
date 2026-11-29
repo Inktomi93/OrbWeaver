@@ -49,8 +49,9 @@ const CHARACTER = "Harbor Keeper";
 const CONFLICT = 409;
 const OK = 200;
 
-const unreadable = (kind: PortableExportNote["kind"], item: string): PortableExportNote => ({
+const unreadable = (kind: PortableExportNote["kind"], rowId: PortableExportNote["rowId"], item: string): PortableExportNote => ({
   kind,
+  rowId,
   item,
   code: STORED_CONFIG_UNREADABLE,
   failure: VERSIONED_PARSE_FAILURES.notJson,
@@ -106,7 +107,9 @@ test("lore entry metadata holding text that is not JSON is carried without it an
   expect(await stored()).toEqual([{ text: notJson, content: "It floods at dusk." }]);
 
   const library = await readLibraryExport(box, ["world-info", "character"]);
-  expect(library.report).toEqual({ notes: [unreadable("world-info", `${BOOK}: ${ENTRY}`), unreadable("character", `${CHARACTER}: ${ENTRY}`)] });
+  expect(library.report).toEqual({
+    notes: [unreadable("world-info", entry.id, `${BOOK}: ${ENTRY}`), unreadable("character", entry.id, `${CHARACTER}: ${ENTRY}`)],
+  });
   const bookPath = `${PORTABLE_DIRECTORIES["world-info"]}${slugifyHandle(BOOK)}.json`;
   const bytes = library.files.get(bookPath);
   if (bytes === undefined) {

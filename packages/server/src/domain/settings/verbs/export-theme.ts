@@ -30,6 +30,7 @@ export function createExportTheme(input: SettingsAssemblyContext): (ownerId: Use
       if (row.override instanceof UnreadableJsonText) {
         note({
           kind: "theme",
+          rowId: row.id,
           item: row.name,
           code: STORED_CONFIG_UNREADABLE,
           failure: VERSIONED_PARSE_FAILURES.notJson,

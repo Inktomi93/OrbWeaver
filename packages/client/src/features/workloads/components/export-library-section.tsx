@@ -130,7 +130,7 @@ function LibraryExportPreviewBody({ preview, onRetry }: { readonly preview: Libr
           {notes.length === 0 ? null : (
             <Stack aria-label={EXPORT_NOTES_LIST_NAME} cap="prose" gap="field" role="list">
               {notes.map((note) => (
-                <Text key={`${note.kind}:${note.item}:${note.carried}`} voice="gloss" role="listitem" wrap="anywhere">
+                <Text key={`${note.kind}:${note.rowId ?? ""}`} voice="gloss" role="listitem" wrap="anywhere">
                   {exportNoteLine(PORTABLE_KIND_LABELS[note.kind], note.item, note.carried === PORTABLE_EXPORT_CARRY.leftOut)}
                 </Text>
               ))}
