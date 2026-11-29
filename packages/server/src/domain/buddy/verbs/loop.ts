@@ -202,6 +202,7 @@ async function executeCall(
 ): Promise<Extract<BuddyLoopEntryWrite, { kind: "tool" }>> {
   live.call = { seen: [], asked: [], checks: [] };
   const record = await offer.execute(call, {
+    area: "workspace",
     principal: live.principal,
     chatId: null,
     turnId: null,
@@ -326,7 +327,7 @@ function failedCheckRun(record: readonly BuddyLoopEntry[]): BuddyFailedCheck | u
   return failing.length >= BUDDY_FAILED_CHECKS_MAX ? failing.at(-1) : undefined;
 }
 
-function pastCap(spend: BuddyBuildSpend, build: BuddyBuild): boolean {
+function pastCap(spend: BuddyBuildSpend, build: BuddyBuildRunParams["params"]): boolean {
   return spend.tokens >= build.tokenCap || (spend.costUsd !== null && build.usdCap !== null && spend.costUsd >= build.usdCap);
 }
 
@@ -343,7 +344,7 @@ function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, end: B
 }
 
 // Why the build must stop before its next step, or `undefined` to run it.
-function stopBefore(record: readonly BuddyLoopEntry[], build: BuddyBuild, metered: boolean): BuddyBuildResult["end"] | undefined {
+function stopBefore(record: readonly BuddyLoopEntry[], build: BuddyBuildRunParams["params"], metered: boolean): BuddyBuildResult["end"] | undefined {
   if (failedCheckRun(record) !== undefined) {
     return "failed-checks";
   }
@@ -363,11 +364,11 @@ async function openBuild(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuild
     await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, open, ctx.now());
     return found;
   }
-  const { text, tokenCap, usdCap } = run.params;
+  const { text } = run.params;
   return await beginBuild(ctx.buddyDb, {
     owner: owned.owner,
     workloadId: run.workloadId,
-    build: { branchId: owned.session.id, startSeq: 0, tokenCap, usdCap },
+    build: { branchId: owned.session.id, startSeq: 0, pluginSlug: null },
     // The companion block is piece 14's, not yet built: every build stores an empty one until it lands.
     preamble: "",
     entries: text === null ? open : [...open, { kind: "user", text }],
@@ -464,8 +465,8 @@ async function runLoop(ctx: BuddyContext, { owned, run, live, resolved, metered,
     await requireCallerAgent(ctx, live.principal.userId);
     const before = await record();
     const progress = buildResult(before, metered, "replied");
-    run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens, total: build.tokenCap });
-    const stop = stopBefore(before, build, metered);
+    run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens, total: run.params.tokenCap });
+    const stop = stopBefore(before, run.params, metered);
     if (stop !== undefined) {
       return buildResult(before, metered, stop);
     }

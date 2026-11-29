@@ -53,7 +53,7 @@ async function sessionBuild(
   return {
     workloadId: build.workloadId,
     sessionId: build.branchId,
-    caps: { tokenCap: build.tokenCap, usdCap: hasNoCost(connection) ? null : build.usdCap },
+    caps: { tokenCap: BUDDY_BUILD_TOKEN_CAP_DEFAULT, usdCap: hasNoCost(connection) ? null : BUDDY_BUILD_USD_CAP_DEFAULT },
     spend: spendOf(recordUsages(record), connection?.metered ?? false),
   };
 }

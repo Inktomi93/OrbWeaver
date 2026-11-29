@@ -16,7 +16,7 @@ import { createResolveDrivableTools, createResolveTools } from "./verbs/resolve-
 import { createToToolDefinitions } from "./verbs/to-tool-definitions.ts";
 
 export function createToolUseService(ctx: ToolUseContext): ToolUseService {
-  const registry: ToolRegistry = { shelves: new Map(), agent: new Map() };
+  const registry: ToolRegistry = { shelves: new Map(), agent: { workspace: new Map(), chat: new Map() } };
   const executeToolCalls = createExecuteToolCalls(ctx);
   return {
     register: createRegister(registry),

@@ -1,5 +1,5 @@
 // domain/buddy/persistence/builds — a build's row (D364): which session it works in, the entry it started after and
-// its caps. A build begins in one batch with the entries it appends, so a rerun after a restart either finds the row
+// the project it works on. A build begins in one batch with the entries it appends, so a rerun after a restart either finds the row
 // and its user entry together or finds neither.
 
 import type { BuddyDb } from "@orb/db";
@@ -17,13 +17,13 @@ export interface BuddyBuild {
   readonly branchId: BuddyBranchId;
   /** The last entry before the build's own; the build's record and spend are the entries after it. */
   readonly startSeq: number;
-  readonly tokenCap: number;
-  readonly usdCap: number | null;
+  /** The project's slug when the build was queued, or `null` before its session held a manifest. */
+  readonly pluginSlug: string | null;
 }
 
 export async function selectBuild(db: BuddyDb, ownerUserId: UserId, workloadId: WorkloadId): Promise<BuddyBuild | undefined> {
   const rows = await db
-    .select({ branchId: buddyBuilds.branchId, startSeq: buddyBuilds.startSeq, tokenCap: buddyBuilds.tokenCap, usdCap: buddyBuilds.usdCap })
+    .select({ branchId: buddyBuilds.branchId, startSeq: buddyBuilds.startSeq, pluginSlug: buddyBuilds.pluginSlug })
     .from(buddyBuilds)
     .where(and(eq(buddyBuilds.workloadId, workloadId), eq(buddyBuilds.ownerUserId, ownerUserId)))
     .limit(1);
@@ -40,8 +40,7 @@ export async function selectLatestSessionBuild(
       workloadId: buddyBuilds.workloadId,
       branchId: buddyBuilds.branchId,
       startSeq: buddyBuilds.startSeq,
-      tokenCap: buddyBuilds.tokenCap,
-      usdCap: buddyBuilds.usdCap,
+      pluginSlug: buddyBuilds.pluginSlug,
     })
     .from(buddyBuilds)
     .where(and(eq(buddyBuilds.branchId, scope.branchId), eq(buddyBuilds.ownerUserId, scope.ownerUserId)))

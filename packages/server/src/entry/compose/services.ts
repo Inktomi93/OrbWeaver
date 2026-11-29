@@ -1492,7 +1492,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
     agentTools: (names) => {
-      const set = toolUse.resolveAgentTools(names);
+      const set = toolUse.resolveAgentTools("workspace", names);
       return {
         definitions: toolUse.toToolDefinitions(set),
         execute: async (call, exec) => {

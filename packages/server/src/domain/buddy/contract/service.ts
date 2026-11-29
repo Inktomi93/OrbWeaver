@@ -10,7 +10,7 @@ import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrial
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
-import type { AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
+import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
 import type { StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -101,7 +101,7 @@ export interface BuddyContext {
   readonly resolveBuddyConnection: (principal: Principal, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
   /** One loop step through the provider executor, which funds it as the buddy role (background spend). */
   readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
-  /** The loop's tools, resolved through the tool-use registry's agent partition (D366). */
+  /** The workspace loop's tools, resolved through the workspace area of the tool-use registry's agent partition (D366). */
   readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
   /** The workloads domain's enqueue door, which a send starts its build through. */
   readonly startWorkload: StartWorkloadOp;
@@ -111,14 +111,15 @@ export interface BuddyContext {
   readonly recordLedgerSpend: RecordLedgerSpend<BatchStmt[], Db>;
 }
 
-/** The loop's resolved tools: their definitions for the model, and the registry's one execute path for a call. */
-export interface BuddyToolOffer {
+/** An area's resolved tools: their definitions for the model, and the registry's one execute path for a call, which
+ *  takes only that area's context. */
+export interface BuddyToolOffer<Area extends AgentToolArea = "workspace"> {
   readonly definitions: readonly ChatToolDefinition[];
-  readonly execute: (call: ToolCallInput, exec: AgentToolExecutionData & { readonly signal: AbortSignal }) => Promise<ToolCallRecord>;
+  readonly execute: (call: ToolCallInput, exec: AgentToolExecutionData<Area> & { readonly signal: AbortSignal }) => Promise<ToolCallRecord>;
 }
 
-/** How compose registers the loop's tools on the tool-use registry's agent partition. */
-export type RegisterAgentTool = <A>(def: AgentToolHandlerDefinition<A, AbortSignal>) => void;
+/** How compose registers the buddy's tools into one area of the tool-use registry's agent partition. */
+export type RegisterAgentTool<Area extends AgentToolArea> = <A>(def: AgentToolHandlerDefinition<A, AbortSignal, Area>) => void;
 
 /** The composition root's input: both databases arrive as wiring handles. */
 export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" | "recordLedgerSpend"> & {
@@ -203,7 +204,7 @@ export interface BuddyService {
    *  @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly budget: (params: BuddyContextParams) => Promise<BuddyBudgetView>;
   /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
-  readonly registerAgentTools: (register: RegisterAgentTool) => void;
+  readonly registerAgentTools: (register: RegisterAgentTool<"workspace">) => void;
   /** Compose-time only: the `buddy-build` kind the workloads registry runs builds through. */
   readonly workloadContribution: WorkloadContribution<"buddy-build">;
 }
