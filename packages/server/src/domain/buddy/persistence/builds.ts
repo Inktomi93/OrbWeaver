@@ -9,7 +9,7 @@ import { buddyBuilds, buddyLoopEntries } from "@orb/db/buddy-schema";
 import { batchMany } from "@orb/db/query";
 import type { BuddyBranchId, UserId, WorkloadId } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import type { BuddyLoopEntryWrite } from "../contract/loop.ts";
 import { loopEntryBody } from "./loop.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
@@ -64,12 +64,13 @@ export async function selectLatestSessionBuild(
   return rows[0];
 }
 
-/** The owner's builds that ended after `since`, newest first; every build when `since` is `null`. */
+/** The owner's builds that ended at or after `since`, newest first; every build when `since` is `null`. A build that
+ *  ends in the same millisecond as the visit counts, so none is missed. */
 export async function selectBuildsEndedSince(db: BuddyDb, ownerUserId: UserId, since: number | null): Promise<readonly BuddyBuild[]> {
   return await db
     .select(BUILD_COLUMNS)
     .from(buddyBuilds)
-    .where(and(eq(buddyBuilds.ownerUserId, ownerUserId), since === null ? undefined : gt(buddyBuilds.endedAt, since)))
+    .where(and(eq(buddyBuilds.ownerUserId, ownerUserId), since === null ? undefined : gte(buddyBuilds.endedAt, since)))
     .orderBy(desc(buddyBuilds.endedAt));
 }
 

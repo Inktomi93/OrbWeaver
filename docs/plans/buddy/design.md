@@ -33,6 +33,7 @@ Settled with the project owner in the concept session (the buddy concept report 
 - The buddy gets git inside its sandbox, over the workspace's own snapshot graph. Each commit is a snapshot, each session is a branch, and undo is a checkout.
 - The buddy only builds and changes plugins. No core feature depends on it, and a core failure reports its own error instead of sending the user to the buddy.
 - A workspace can carry an optional spend limit, and every model call in that workspace draws on it. Its spend is shown before a build and while it runs, and at the limit the build stops and asks the user. Chat outside a workspace has no limit.
+- Chat is its own area. It never runs workspace tools (bash, write, edit, check, build), and no workspace limit meters it; it still counts in the ledger.
 - Installing a project puts an ordinary plugin into Orbweaver, under the same install, consent, update and removal rules as any other. The project keeps its workspace, so the user goes on changing the plugin there, and each later install is a normal update with its own review. A fork is only for a user who wants a separate copy. The limit belongs to the workspace and never follows the plugin: an installed plugin carries no limit, and a fork starts with its own.
 - The buddy runs on the server, so it keeps working with no tab open. The user sets how long it may run:
   - the optional spend limit of each workspace;

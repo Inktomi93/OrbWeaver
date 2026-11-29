@@ -18,11 +18,11 @@ import type { BuddyBudgetConnection, BuddyBudgetView, BuddyBuildBudget } from ".
 import type { BuddyContextParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { selectLatestSessionBuild } from "../persistence/builds.ts";
+import { workspaceBudget } from "../persistence/limits.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { recordUsages, spendOf } from "../substrate/context.ts";
-import { workspaceBudget } from "./limits.ts";
 
 // The buddy role's bound connection, or `null` when the role has no model. Any other failure is a real one. A
 // connection with no cost shows no rates: money is never shown for it.
@@ -73,7 +73,7 @@ export function createPaneReadVerbs(ctx: BuddyContext): Pick<BuddyService, "test
       const metered = connection?.metered ?? true;
       return {
         connection,
-        workspace: session === undefined ? null : await workspaceBudget(ctx, principal.userId, session, metered),
+        workspace: session === undefined ? null : await workspaceBudget(ctx.buddyDb, principal.userId, session.id, metered),
         build: session === undefined ? null : await sessionBuild(ctx, { ownerUserId: principal.userId, branchId: session.id }, metered),
       };
     },

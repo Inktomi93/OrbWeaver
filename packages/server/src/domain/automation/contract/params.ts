@@ -154,3 +154,9 @@ export interface ResolveStreamAuthorityParams extends AutomationActorParams {
 
 /** The buddy kill switch's input: the caller, whose own buddy-made rules all turn off. */
 export type DisableBuddyRulesParams = AutomationActorParams;
+
+export interface CheckConditionParams {
+  /** A rule with no chat, whose condition may not read a room's state. */
+  readonly global: boolean;
+  readonly predicateCel: string;
+}

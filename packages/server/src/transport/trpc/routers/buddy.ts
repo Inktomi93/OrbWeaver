@@ -4,10 +4,17 @@
 
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
-import { buddyLimitSchema, buddyRuleProposalSchema, buddySettingsSectionSchema } from "@orb/contracts/buddy";
+import {
+  buddyCompanionViewSchema,
+  buddyGreetingSchema,
+  buddyHatchFormSchema,
+  buddyLimitSchema,
+  buddyRuleProposalSchema,
+  buddySettingsSectionSchema,
+} from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
-import { modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
+import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
 import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
@@ -21,6 +28,7 @@ import type {
   BuddyApproval,
   BuddyBudgetView,
   BuddyContextView,
+  BuddyDraftsReview,
   BuddyProposalViews,
   BuddySession,
   BuddySessionFile,
@@ -71,11 +79,13 @@ const proposalsPinSchema = z.strictObject({
 const proposalViewSchemas = {
   rule: buddyRuleProposalSchema,
   settings: z.array(z.strictObject({ section: buddySettingsSectionSchema, key: z.string(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
+  connection: connectionDraftCheckSchema,
 } satisfies { readonly [K in BuddyProposalKind]: z.ZodType<BuddyProposalViews[K]> };
 
 const proposalCardSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("rule"), path: z.string(), digest: z.string(), view: proposalViewSchemas.rule }),
   z.strictObject({ kind: z.literal("settings"), path: z.string(), digest: z.string(), view: proposalViewSchemas.settings }),
+  z.strictObject({ kind: z.literal("connection"), path: z.string(), digest: z.string(), view: proposalViewSchemas.connection }),
 ]);
 
 const approvalSchema = z.strictObject({
@@ -100,6 +110,11 @@ const appliedSchema = z.strictObject({
   plugin: strictTwin(pluginViewSchema).nullable(),
   applied: z.array(z.string()).readonly(),
 }) satisfies z.ZodType<BuddyApplied>;
+
+const draftsReviewSchema = z.strictObject({
+  drafts: z.array(proposalCardSchema).readonly(),
+  issues: z.array(z.string()).readonly(),
+}) satisfies z.ZodType<BuddyDraftsReview>;
 
 const contextViewSchema = z.strictObject({
   size: z.number(),
@@ -190,7 +205,13 @@ const budgetViewSchema = z.strictObject({
 }) satisfies z.ZodType<BuddyBudgetView>;
 
 export const buddyRouter = t.router({
-  hatch: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.hatch({ principal: ctx.auth })),
+  hatch: authedProcedure
+    .input(buddyHatchFormSchema.optional())
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.hatch({ principal: ctx.auth, ...(input === undefined ? {} : { form: input }) })),
+  companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
+  greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
+  feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),
   setGrants: authedProcedure
     .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
     .output(z.void())
@@ -252,6 +273,11 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
     .output(strictTwin(pluginViewSchema))
     .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+  reviewDrafts: authedProcedure.output(draftsReviewSchema).query(({ ctx }) => ctx.services.buddy.reviewDrafts({ principal: ctx.auth })),
+  applyDrafts: authedProcedure
+    .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
+    .output(appliedSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.applyDrafts({ principal: ctx.auth, draftIds: input.draftIds, timeZone: input.timeZone })),
   applyProposals: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
     .output(appliedSchema)

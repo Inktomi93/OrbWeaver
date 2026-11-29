@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fcda24d2-ce50-4f9c-b133-c34bc7559d1c",
+  "id": "0cfac129-d208-41aa-ae14-de404f398232",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "buddy_blobs": {
@@ -288,13 +288,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "plugin_slug": {
-          "name": "plugin_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "preamble": {
           "name": "preamble",
           "type": "text",
@@ -472,7 +465,7 @@
       "checkConstraints": {
         "buddy_drafts_kind_check": {
           "name": "buddy_drafts_kind_check",
-          "value": "kind in ('rule', 'settings')"
+          "value": "kind in ('rule', 'settings', 'connection')"
         }
       }
     },

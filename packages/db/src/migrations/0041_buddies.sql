@@ -28,16 +28,4 @@ CREATE TABLE `buddies` (
 	CONSTRAINT "buddies_bond_xp_check" CHECK("buddies"."bond_xp" >= 0)
 );
 --> statement-breakpoint
-CREATE INDEX `buddies_pet_sheet_asset_idx` ON `buddies` (`pet_sheet_asset_id`);--> statement-breakpoint
-CREATE TABLE `buddy_project_limits` (
-	`owner_id` text NOT NULL,
-	`plugin_slug` text NOT NULL,
-	`token_limit` integer,
-	`usd_limit` real,
-	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	PRIMARY KEY(`owner_id`, `plugin_slug`),
-	FOREIGN KEY (`owner_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "buddy_project_limits_token_limit_check" CHECK("buddy_project_limits"."token_limit" is null or "buddy_project_limits"."token_limit" > 0),
-	CONSTRAINT "buddy_project_limits_usd_limit_check" CHECK("buddy_project_limits"."usd_limit" is null or "buddy_project_limits"."usd_limit" > 0),
-	CONSTRAINT "buddy_project_limits_set_check" CHECK("buddy_project_limits"."token_limit" is not null or "buddy_project_limits"."usd_limit" is not null)
-);
+CREATE INDEX `buddies_pet_sheet_asset_idx` ON `buddies` (`pet_sheet_asset_id`);

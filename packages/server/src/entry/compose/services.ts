@@ -42,6 +42,7 @@
 
 import { resolve } from "node:path";
 import type { ServerRestartPort } from "@orb/contracts/admin";
+import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/buddy";
 import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, Principal } from "@orb/contracts/identity";
@@ -184,7 +185,7 @@ import type { AutomationPluginComposeDeps, AutomationPluginComposeResult } from 
 import { buildAutomationPlugin } from "./automation-plugin.ts";
 import { createAutomationWatcherEnv } from "./automation-watcher.ts";
 import { readAuthorMounts } from "./buddy-mounts.ts";
-import { createBuddyProposalOps } from "./buddy-proposal-ops.ts";
+import { createBuddyExpertOps, createBuddyProposalOps } from "./buddy-proposal-ops.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { buildChatService, createSignupMinterCheck } from "./chat.ts";
 import { createExportCurrentCard, createExportCurrentChats, createOwnedChatTitle } from "./current-export.ts";
@@ -1473,6 +1474,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
     setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
+    ownsImageAsset: async (ownerId, assetId) => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1,
+    // `buddy.idleMinutes` joins the user settings catalog in its own change; until then every user has the default.
+    readIdleMinutes: () => Promise.resolve(BUDDY_IDLE_MINUTES_DEFAULT),
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),
@@ -1497,7 +1501,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     startWorkload: (params) => workloads.start(params),
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
-    proposalOps: createBuddyProposalOps({ automation, settings }),
+    // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so
+    // no buddy path tests a connection or lists a server's models (docs/plans/buddy/design.md, The Orbweaver expert).
+    checkConnectionDraft: (principal, draft) => connection.checkDraft({ principal, draft }),
+    readConnectionCatalog: (principal) => connection.agentCatalog({ principal }),
+    proposalOps: createBuddyProposalOps({ automation, settings, connection }),
+    expertOps: createBuddyExpertOps({ automation, settings }),
     agentTools: (names) => {
       const set = toolUse.resolveAgentTools("workspace", names);
       return {
@@ -1526,6 +1535,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
   });
   buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
+  buddy.registerChatTools((def) => toolUse.registerAgentTool(def));
 
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({
