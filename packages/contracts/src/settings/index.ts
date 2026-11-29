@@ -296,6 +296,14 @@ export const appSettingsSchema = z.object(appSettingsShape).strip();
 
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 
+/** The owner-box governance fields: `updateAppSettings` refuses a patch that names any of them, even as a `null`
+ *  clear, to anyone but the owner, and the buddy's instance settings proposals read the same tuple. */
+export const APP_SETTINGS_OWNER_GATED_FIELDS = [
+  "privateEndpointAllowlist",
+  "localMultiUser",
+  "ipCertificate",
+] as const satisfies readonly (keyof AppSettings)[];
+
 const APP_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Record<string, unknown>> = {
   1: (config) => {
     const summarizer = config["memorySummarizer"];

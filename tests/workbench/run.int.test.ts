@@ -60,6 +60,8 @@ async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): 
   return await runWorkbench({
     principal: AGENT,
     grants: () => Promise.resolve({ allowed: true }),
+    // The agent's human holds no global action unless a case says so.
+    reach: () => Promise.resolve(new Set()),
     runGuestScript: refusingGuest,
     git: refusingGit,
     output: recordingLog,

@@ -3,7 +3,8 @@
 //
 // SECURITY: a chat turn's tools resolve only through the chat area of the tool-use registry's agent partition, so no
 // chat message reaches `bash`, `write`, `edit`, check or build: a call the model names outside the area answers
-// "unknown tool" from the registry and runs nothing. Building happens only in a workspace session, through `send`.
+// "unknown tool" from the registry and runs nothing. Building happens only in a workspace session, through `send`. A
+// role-gated chat tool is withheld from a turn whose human lacks its role, so it is neither offered nor resolvable.
 //
 // A chat turn is never metered by a project limit (D364): it charges the spend ledger like any model call, and its
 // usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
@@ -15,7 +16,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
 import { generationOf, resolveCarryReasoning } from "@orb/inference";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
-import { BUDDY_CARRY, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
+import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
@@ -148,7 +149,8 @@ export function createChatVerbs(ctx: BuddyContext): Pick<BuddyService, "chat" | 
       const signal = new AbortController().signal;
       const resolved = await loopConnection(ctx, principal, signal);
       const { size } = await contextViewOf(ctx, agentUserId, resolved);
-      const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(), size, signal };
+      const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
+      const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal };
       await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], ctx.now());
       for (let index = 1; ; index += 1) {
         const { reply, called } = await runRound(round, index < CHAT_ROUNDS_MAX);

@@ -125,8 +125,9 @@ export interface BuddyContext {
   readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
   /** The workspace loop's tools, resolved through the workspace area of the tool-use registry's agent partition (D366). */
   readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
-  /** Every tool in the chat area of the agent partition: what a chat turn offers. No workspace tool is among them. */
-  readonly chatTools: () => BuddyToolOffer<"chat">;
+  /** Every tool in the chat area of the agent partition but the `withheld` names: what a chat turn offers. No workspace
+   *  tool is among them. A withheld tool is not resolved, so the offer cannot run it. */
+  readonly chatTools: (withheld: readonly string[]) => BuddyToolOffer<"chat">;
   /** The workloads domain's enqueue door, which a send starts its build through. */
   readonly startWorkload: StartWorkloadOp;
   /** A build's user as the principal its loop acts for: the run knows only the workload row's owner. */

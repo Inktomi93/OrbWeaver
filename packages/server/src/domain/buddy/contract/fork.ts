@@ -1,7 +1,7 @@
 // domain/buddy/contract/fork — the shapes of a fork and its upstream merge (D365). A fork is a session whose root is an
 // import snapshot of the source plugin's files; the merge is a file-level three-way merge against a fresh import.
 
-import type { BuddyProposalKind, BuddyRuleProposal, BuddySettingsSection } from "@orb/contracts/buddy";
+import type { BuddyInstanceSettingChange, BuddyProposalKind, BuddyRuleProposal, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ConnectionDraftCheck } from "@orb/contracts/inference";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import type { BuddyBranchId, BuddyDraftId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
@@ -117,10 +117,19 @@ export interface BuddySettingChangeView {
   readonly after: JsonValue;
 }
 
+/** One proposed instance setting change beside the value the instance runs with now. An `after` of `null` clears the
+ *  stored override, so the setting falls back to the deployment's own default. */
+export interface BuddyInstanceSettingChangeView {
+  readonly key: BuddyInstanceSettingChange["key"];
+  readonly before: JsonValue;
+  readonly after: JsonValue;
+}
+
 /** What a card shows for each proposal kind, built by the host from the parsed file, never from the buddy's words. */
 export interface BuddyProposalViews {
   readonly rule: BuddyRuleProposal;
   readonly settings: readonly BuddySettingChangeView[];
+  readonly instanceSettings: readonly BuddyInstanceSettingChangeView[];
   /** The connection door's admitting judgement for the approving user, made again at each review: the provider's label,
    *  where requests and any key would go, and whether the provider takes a key. */
   readonly connection: Extract<ConnectionDraftCheck, { readonly admitted: true }>;

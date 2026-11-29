@@ -11,6 +11,7 @@ import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/bu
 import { BUDDY_OFFERED_TRIGGERS, buddyRuleProposalSchema, buddySettingsReference, buddySettingsSectionSchema } from "@orb/contracts/buddy";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
+import { BUDDY_INSTANCE_SETTINGS_TOOL } from "../contract/loop.ts";
 import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 
@@ -43,6 +44,9 @@ const checkConditionArgs = z.strictObject({
 const draftProposalArgs = z.strictObject({
   kind: z.enum(DRAFT_PROPOSAL_KINDS).describe("What the draft proposes."),
   json: z.string().describe("The draft as JSON text, in the shape a proposal file of this kind holds."),
+});
+const draftInstanceSettingsArgs = z.strictObject({
+  json: z.string().describe('The draft as JSON text: {"changes":[{"key":"logLevel","value":"debug"}]}. A value of null clears the override.'),
 });
 
 const listed = (entry: BuddySettingReference): { readonly section: string; readonly key: string; readonly proposable: boolean } => ({
@@ -149,5 +153,32 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
           : { ok: false, error: `draft_proposal: refused:\n${written.issues.join("\n")}` };
       },
     });
+    register({
+      name: BUDDY_INSTANCE_SETTINGS_TOOL,
+      source: "agent",
+      area: "chat",
+      description:
+        "Draft a change to this server's instance settings for your user, an admin, to approve. The host checks it against your user's role; a draft that passes waits on their approval screen, and nothing changes until they approve it.",
+      argsSchema: draftInstanceSettingsArgs,
+      handler: ({ json }, exec) => draftInstanceSettings(writeDraft, exec.principal, json),
+    });
   };
+}
+
+// The tool's role gate is the turn's offer; writeDraft parses the draft for the human's role again, so a call that
+// reached this handler without the role is still refused by name.
+async function draftInstanceSettings(writeDraft: WriteDraft, principal: AgentToolExecutionData<"chat">["principal"], json: string): Promise<ToolHandlerResult> {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      return { ok: false, error: `${BUDDY_INSTANCE_SETTINGS_TOOL}: the json is not valid JSON: ${err.message}` };
+    }
+    throw err;
+  }
+  const written = await writeDraft({ principal, kind: "instanceSettings", value });
+  return written.kind === "stored"
+    ? { ok: true, value: { draftId: written.draftId, waiting: "on the user's approval screen" } }
+    : { ok: false, error: `${BUDDY_INSTANCE_SETTINGS_TOOL}: refused:\n${written.issues.join("\n")}` };
 }

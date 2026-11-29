@@ -2,10 +2,10 @@
 // user (D364): the host-rendered card of each kind, the kind's grant re-read at approval, and the apply through the
 // kind's op. A file and a draft of one kind therefore show, gate and apply the same way.
 
-import type { BuddyProposalItemOf, BuddyProposalKind } from "@orb/contracts/buddy";
+import type { BuddyHumanReach, BuddyProposalItemOf, BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
 import type { AgentStanding, Principal } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
+import { agentRefusalLabel, GLOBAL_ACTIONS } from "@orb/contracts/identity";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
@@ -39,7 +39,14 @@ export const cardBuilders = (ctx: BuddyContext, principal: Principal): BuddyCard
     shown(item, await ctx.proposalOps.settings.view(principal, item.value), (view) => ({ kind: item.kind, path: item.path, digest, view })),
   connection: async (item, digest) =>
     shown(item, await ctx.proposalOps.connection.view(principal, item.value), (view) => ({ kind: item.kind, path: item.path, digest, view })),
+  instanceSettings: async (item, digest) =>
+    shown(item, await ctx.proposalOps.instanceSettings.view(principal, item.value), (view) => ({ kind: item.kind, path: item.path, digest, view })),
 });
+
+/** The global actions the authorization kernel allows the human `principal` now: what a role-following kind parses
+ *  against. Read at each parse, never kept, so a role change between a draft and its approval reaches the approval. */
+export const humanReach = (ctx: BuddyContext, principal: Principal): BuddyHumanReach =>
+  new Set(GLOBAL_ACTIONS.filter((action) => ctx.allowsGlobal(principal, action)));
 
 export const cardOf = <K extends BuddyProposalKind>(builders: BuddyCardBuilders, item: ItemOf<K>, digest: string): Promise<BuddyCardOrIssues> =>
   builders[item.kind](item, digest);

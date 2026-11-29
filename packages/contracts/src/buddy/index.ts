@@ -16,6 +16,12 @@
 // by name, and so is any value the setting's own schema would heal into something else, because the settings write
 // heals a malformed value silently and the user would approve one value and get another.
 //
+// SECURITY: an instance settings proposal follows its human's role (BuddyHumanReach, read fresh at every parse). For a
+// human who is not an admin the whole file is refused by name. Otherwise a change names an app setting only when an
+// admin-gated catalog row writes it (`appKey`) and no class in BUDDY_INSTANCE_SETTINGS_EXCLUDED holds it. An owner-gated
+// field is refused to anyone but the owner before the allowlist is read, so a wrong allowlist cannot hand an admin an
+// owner's field; the settings door refuses it again at apply.
+//
 // The companion (D362): a temperament picked at the hatch, five stats and a bond grown by host events, and a mood
 // worked out when it is read. Nothing in it comes from model text. Growth is flavor and never an unlock.
 
@@ -25,11 +31,13 @@ import { MS_PER_HOUR, MS_PER_MINUTE } from "@orb/kit/time";
 import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
 import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
-import type { AgentAction } from "../identity/index.ts";
+import type { AgentAction, GlobalAction } from "../identity/index.ts";
 import type { ConnectionDraft } from "../inference/index.ts";
 import { connectionDraftSchema } from "../inference/index.ts";
-import type { UserSettings, UserSettingsSection } from "../settings/index.ts";
-import { userSettingsSchema } from "../settings/index.ts";
+import type { AppSettings, UserSettings, UserSettingsSection } from "../settings/index.ts";
+import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, userSettingsSchema } from "../settings/index.ts";
+import type { CatalogGroup } from "../settings-catalog/index.ts";
+import { CONFIG_CATALOG, catalogRequiredAction } from "../settings-catalog/index.ts";
 
 /** The session directory a rule proposal file sits in, one JSON file per rule. */
 export const BUDDY_RULE_PROPOSALS_DIR = "proposals/rules/";
@@ -187,6 +195,126 @@ function parseSettingsFile(path: string, json: unknown): BuddyProposalFileParse<
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: changes };
 }
 
+/** The one instance settings proposal file of a session. */
+export const BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH = "proposals/instance-settings.json";
+
+/** The global actions the human a buddy acts for holds, asked of the authorization kernel at each parse. A kind that
+ *  follows the human's role reads it, so the same file parses differently for a user, an admin and the owner. */
+export type BuddyHumanReach = ReadonlySet<GlobalAction>;
+
+type AppSettingsKey = keyof AppSettings;
+
+/**
+ * The app settings a buddy never proposes, for any role, by class. Sessions, credentials and connection secrets, and
+ * plugin distribution hold no app setting: they are other doors, and this kind writes only through `updateAppSettings`.
+ */
+const BUDDY_INSTANCE_SETTINGS_EXCLUDED = [
+  { name: "accounts and roles", fields: ["localMultiUser"], reason: "it decides who may hold an account: more human accounts in local mode" },
+  {
+    name: "sign-in and SSO",
+    fields: ["discreetLogin", "rateLimits"],
+    reason: "it shapes the login screen and the login-attempt caps that slow a password guess",
+  },
+  {
+    name: "the private-endpoint allowlist",
+    fields: ["privateEndpointAllowlist"],
+    reason: "it is the SSRF guard's input: the private hosts a connection may dial",
+  },
+  {
+    name: "certificates and share",
+    fields: ["ipCertificate"],
+    reason: "it is the box's public certificate, which only the share verbs write, after their own checks",
+  },
+  {
+    name: "character trust",
+    fields: ["defaultHtmlStep", "forbidExternalMedia"],
+    reason: "it is every account's consent to card scripts and internet media, as chat.runCardScripts is one user's",
+  },
+  { name: "the buddy", fields: ["buddyEnabled"], reason: "it is the instance switch that turns every buddy off" },
+] as const satisfies readonly { readonly name: string; readonly fields: readonly AppSettingsKey[]; readonly reason: string }[];
+
+const OWNER_GATED_FIELDS: readonly string[] = APP_SETTINGS_OWNER_GATED_FIELDS;
+
+// The admin-gated rows of one catalog group that write one app setting, each with the role it asks: its group's or
+// section's gate, and the owner's for a governance field.
+function gatedAppKeys(group: keyof typeof CONFIG_CATALOG): readonly (readonly [AppSettingsKey, GlobalAction])[] {
+  const sections: CatalogGroup = CONFIG_CATALOG[group];
+  return Object.entries(sections).flatMap(([sectionId, section]) => {
+    const action = catalogRequiredAction(group, sectionId as keyof (typeof CONFIG_CATALOG)[typeof group] & string);
+    if (action === null) {
+      return [];
+    }
+    return Object.values(section.settings ?? {}).flatMap((leaf) =>
+      leaf.appKey === undefined ? [] : [[leaf.appKey, OWNER_GATED_FIELDS.includes(leaf.appKey) ? "owner" : action] as const],
+    );
+  });
+}
+
+// Every app setting an admin-gated catalog row writes, with the role it asks. The catalog is the one list.
+const CATALOG_APP_KEYS: ReadonlyMap<string, GlobalAction> = new Map(
+  (Object.keys(CONFIG_CATALOG) as (keyof typeof CONFIG_CATALOG)[]).flatMap((group) => gatedAppKeys(group)),
+);
+
+const isAppSettingsKey = (key: string): key is AppSettingsKey => Object.hasOwn(appSettingsSchema.shape, key);
+
+const excludedClassOf = (key: string): (typeof BUDDY_INSTANCE_SETTINGS_EXCLUDED)[number] | undefined =>
+  BUDDY_INSTANCE_SETTINGS_EXCLUDED.find((row) => (row.fields as readonly string[]).includes(key));
+
+// The app settings a human with `reach` may have the buddy propose, for a refusal to name.
+const proposableAppKeys = (reach: BuddyHumanReach): readonly string[] =>
+  [...CATALOG_APP_KEYS].flatMap(([key, action]) => (reach.has(action) && excludedClassOf(key) === undefined ? [key] : []));
+
+// Why the buddy may not propose `key` = `value` for a human with `reach`, or `null`. The owner gate reads the governance
+// tuple before the allowlist does, so a wrong allowlist still cannot hand an admin an owner's field.
+function instanceSettingRefusal(key: string, value: z.core.util.JSONType, reach: BuddyHumanReach): string | null {
+  if (!isAppSettingsKey(key)) {
+    return `${key} is not an instance setting`;
+  }
+  if (OWNER_GATED_FIELDS.includes(key) && !reach.has("owner")) {
+    return `${key} is the instance owner's to change`;
+  }
+  const excluded = excludedClassOf(key);
+  if (excluded !== undefined) {
+    return `the buddy never proposes ${key}: ${excluded.name}`;
+  }
+  const action = CATALOG_APP_KEYS.get(key);
+  if (action === undefined || !reach.has(action)) {
+    return `the buddy may not propose ${key}; it may propose ${proposableAppKeys(reach).join(", ")}`;
+  }
+  const parsed = appSettingsSchema.shape[key].safeParse(value);
+  return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(value) ? null : `${key} cannot hold ${JSON.stringify(value)}`;
+}
+
+/** One proposed instance setting change: an app setting and the value it would hold; `null` clears the override. */
+export interface BuddyInstanceSettingChange {
+  readonly key: AppSettingsKey;
+  readonly value: z.core.util.JSONType;
+}
+
+const instanceSettingsProposalSchema = z.strictObject({ changes: z.array(z.strictObject({ key: z.string(), value: z.json() })).min(1) });
+
+function parseInstanceSettingsFile(path: string, json: unknown, reach: BuddyHumanReach): BuddyProposalFileParse<readonly BuddyInstanceSettingChange[]> {
+  if (!reach.has("admin")) {
+    return { ok: false, issues: [`${path}: instance settings are an admin's to change, and your user is not an admin`] };
+  }
+  const parsed = instanceSettingsProposalSchema.safeParse(json);
+  if (!parsed.success) {
+    return { ok: false, issues: zodIssues(path, parsed.error) };
+  }
+  const changes: BuddyInstanceSettingChange[] = [];
+  const issues: string[] = [];
+  for (const change of parsed.data.changes) {
+    // One change per setting, so the card the user approves shows the value that applies.
+    const refusal = changes.some((kept) => kept.key === change.key) ? `${change.key} is named twice` : instanceSettingRefusal(change.key, change.value, reach);
+    if (refusal === null && isAppSettingsKey(change.key)) {
+      changes.push({ key: change.key, value: change.value });
+    } else {
+      issues.push(`${path}: ${refusal ?? ""}`);
+    }
+  }
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: changes };
+}
+
 function parseRuleFile(path: string, json: unknown): BuddyProposalFileParse<BuddyRuleProposal> {
   const parsed = buddyRuleProposalSchema.safeParse(json);
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: zodIssues(path, parsed.error) };
@@ -198,7 +326,7 @@ function parseConnectionFile(path: string, json: unknown): BuddyProposalFilePars
 }
 
 /** Every kind of file a buddy may propose. Append a kind here, then give it its rows. */
-export const BUDDY_PROPOSAL_KINDS = ["rule", "settings", "connection"] as const;
+export const BUDDY_PROPOSAL_KINDS = ["rule", "settings", "connection", "instanceSettings"] as const;
 export type BuddyProposalKind = (typeof BUDDY_PROPOSAL_KINDS)[number];
 
 /** Each kind's item value. */
@@ -206,6 +334,7 @@ export interface BuddyProposalValues {
   readonly rule: BuddyRuleProposal;
   readonly settings: readonly BuddySettingChange[];
   readonly connection: ConnectionDraft;
+  readonly instanceSettings: readonly BuddyInstanceSettingChange[];
 }
 
 /** One admitted proposal file of kind `K`. */
@@ -219,11 +348,11 @@ export interface BuddyProposalItemOf<K extends BuddyProposalKind> {
 export type BuddyProposalItem = { readonly [K in BuddyProposalKind]: BuddyProposalItemOf<K> }[BuddyProposalKind];
 
 /** One kind's row: the paths it owns, the agent action its files need at `check` and at approval, its parse of a
- *  file's JSON into an item, and at most how many items one session may hold. */
+ *  file's JSON into an item for a human with `reach`, and at most how many items one session may hold. */
 interface BuddyProposalKindDef<K extends BuddyProposalKind> {
   readonly action: AgentAction;
   readonly matches: (path: string) => boolean;
-  readonly parse: (path: string, json: unknown) => BuddyProposalFileParse<BuddyProposalItemOf<K>>;
+  readonly parse: (path: string, json: unknown, reach: BuddyHumanReach) => BuddyProposalFileParse<BuddyProposalItemOf<K>>;
   readonly max?: number;
 }
 
@@ -252,6 +381,11 @@ export const BUDDY_PROPOSAL_DEFS: { readonly [K in BuddyProposalKind]: BuddyProp
     parse: (path, json) => admitted("connection", path, parseConnectionFile(path, json)),
     max: BUDDY_CONNECTION_PROPOSALS_MAX,
   },
+  instanceSettings: {
+    action: "settings",
+    matches: (path) => path === BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH,
+    parse: (path, json, reach) => admitted("instanceSettings", path, parseInstanceSettingsFile(path, json, reach)),
+  },
 };
 
 /** The kind that owns a session path, or `undefined` for a path no kind owns. */
@@ -278,9 +412,9 @@ function parseJsonText(text: string): { readonly ok: true; readonly value: unkno
   }
 }
 
-/** Parse every proposal file in `texts` (path to UTF-8 text); other paths are ignored. A kind past its `max` keeps
- *  its first files in path order and names the cap. */
-export function parseBuddyProposals(texts: ReadonlyMap<string, string>): BuddyProposals {
+/** Parse every proposal file in `texts` (path to UTF-8 text) for a human with `reach`; other paths are ignored. A kind
+ *  past its `max` keeps its first files in path order and names the cap. */
+export function parseBuddyProposals(texts: ReadonlyMap<string, string>, reach: BuddyHumanReach): BuddyProposals {
   const items: BuddyProposalItem[] = [];
   const issues: string[] = [];
   const counts = new Map<BuddyProposalKind, number>();
@@ -294,7 +428,7 @@ export function parseBuddyProposals(texts: ReadonlyMap<string, string>): BuddyPr
       issues.push(`${path}: not valid JSON`);
       continue;
     }
-    const parsed = BUDDY_PROPOSAL_DEFS[kind].parse(path, json.value);
+    const parsed = BUDDY_PROPOSAL_DEFS[kind].parse(path, json.value, reach);
     if (!parsed.ok) {
       issues.push(...parsed.issues);
       continue;

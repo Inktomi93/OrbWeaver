@@ -67,7 +67,7 @@ import {
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { isBundleEntry, manifestIdentityOf, storedBundle, zipBundle } from "../substrate/bundle.ts";
 import { filesDigest, forkHistory } from "../substrate/fork.ts";
-import { applyItem, approvalRefused, cardBuilders, cardOf, holdsInstallOf, requireKindGrants } from "../substrate/proposals.ts";
+import { applyItem, approvalRefused, cardBuilders, cardOf, holdsInstallOf, humanReach, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash, sameFiles } from "../substrate/workspace.ts";
 
 type Files = ReadonlyMap<string, Uint8Array>;
@@ -296,7 +296,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       if (plugin === null && texts.size === 0 && textIssues.length === 0) {
         throw notBundle(`holds no ${PLUGIN_MANIFEST_ENTRY} and no proposal to review`);
       }
-      const { items, issues } = parseBuddyProposals(texts);
+      const { items, issues } = parseBuddyProposals(texts, humanReach(ctx, params.principal));
       const builders = cardBuilders(ctx, params.principal);
       const proposals: BuddyProposalCard[] = [];
       const viewIssues: string[] = [];
@@ -366,6 +366,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
             }),
           ),
         ).texts,
+        humanReach(ctx, principal),
       );
       if (issues.length > 0 || items.length !== proposalPaths.length) {
         throw approvalRefused(`your buddy's proposal no longer passes its check:\n${issues.join("\n")}`);

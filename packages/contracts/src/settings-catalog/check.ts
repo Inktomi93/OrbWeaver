@@ -30,8 +30,10 @@ function leafGaps(tree: CatalogTree, leaf: CatalogLeaf, subject: string): readon
   if (leaf.teach.none.trim().length === 0) {
     gaps.push(`${subject} opts out of teaching without a reason`);
   }
-  if (leaf.key !== undefined) {
-    gaps.push(`${subject} writes "${leaf.key}" and has no teaching summary`);
+  for (const written of [leaf.key, leaf.appKey]) {
+    if (written !== undefined) {
+      gaps.push(`${subject} writes "${written}" and has no teaching summary`);
+    }
   }
   return gaps;
 }
@@ -44,7 +46,7 @@ function sectionGaps(tree: CatalogTree, section: CatalogSection, at: string): re
 
 /** Every way the catalog fails to teach, one line each; empty when it teaches everything.
  *
- *  A leaf with a settings `key` must carry a non-blank teaching summary and a non-empty `affects`: a `none` opt-out is for
+ *  A leaf with a settings `key` or an `appKey` must carry a non-blank teaching summary and a non-empty `affects`: a `none` opt-out is for
  *  a row that writes no single key. Any teaching, a section's included, must be non-blank, and a `related` ref must name a
  *  setting the catalog holds. The buddy answers from this text, so a key that teaches nothing leaves it nothing to say. */
 export function catalogTeachingGaps(tree: CatalogTree): readonly string[] {

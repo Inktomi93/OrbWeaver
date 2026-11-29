@@ -196,6 +196,14 @@ The Orbweaver expert (not yet built). The buddy knows the app from the app's own
 - The buddy calls that reference through agent tools on its own tool partition: look up a setting and its explanation, list what a pane holds, describe a rule field, validate a CEL predicate against the real environment.
 - It can point the user to a setting with a deep link that opens that pane, and explain the setting with the app's own teaching copy.
 - It can draft a settings change, an automation rule or a CEL predicate. The host validates each draft against the same schema the user's own door uses, so the buddy cannot produce an invalid value. The user applies it with one tap on a host-rendered card that shows the old and new value. The buddy never applies a change itself.
+- For an admin or the owner, it can draft an instance settings change: the `instanceSettings` kind in `packages/contracts/src/buddy/index.ts`, applied through `updateAppSettings` as the human. Its allowlist is the admin-gated catalog rows that carry an `appKey`, minus the classes in `BUDDY_INSTANCE_SETTINGS_EXCLUDED`. A user's buddy is never offered the kind.
+- The instance settings card (not yet built) composes existing parts only:
+  - A `Section` (`@orb/ui/layout`) headed by each change's catalog row label, found by its `appKey` in `CONFIG_CATALOG`.
+  - A `MutedLine` that says the change applies to the whole server, for every account.
+  - One `Row` per change: the `before` value, then the `after` value, each a `Text` (`@orb/ui/text`). An `after` of `null` reads as the server default.
+  - One `Button` (`@orb/ui/button`) that applies the card: `buddy.applyProposals` with the card's path for a session file, `buddy.applyDrafts` with the draft id for a chat draft.
+  - On success it invalidates `settings.getAppSettingsWithOverrides`. On failure it shows the refusal through `rethrowUnlessTrpcFailure` and `QueryErrorState`, as the proposals section does.
+  - Every string in `issues` renders as inert text in the screen's issue list, as `buddySays` does. The host never builds this card for a user who is not an admin, so the client adds no role gate of its own.
 - It can help add a custom connection: it fills the non-secret fields (name, base URL, model ids, features) as a validated draft the user applies. When a key is needed, the host opens its own credential form and the user types the key there. The buddy never reads a credential, never sees the form's value, and never calls a connection's test or models endpoint, because either path could carry a key out.
 - A new setting, rule field or provider reaches the buddy the moment it is in its registry. A check fails when a registry entry has no teaching copy the reference can serve.
 
