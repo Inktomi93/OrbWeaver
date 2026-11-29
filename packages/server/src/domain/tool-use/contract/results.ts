@@ -6,7 +6,7 @@
 import type { ToolCapability, ToolSource } from "@orb/contracts/tool-use";
 import type { UserId } from "@orb/kit/ids";
 import type { ZodRawShape } from "zod";
-import type { ChatToolExecutionContext, ToolExecutionContext } from "./params.ts";
+import type { AgentToolExecutionContext, ChatToolExecutionContext, ToolExecutionContext } from "./params.ts";
 
 /** One erased call's terminal shape. */
 export type RunOutcome =
@@ -57,7 +57,13 @@ export interface PluginRegisteredTool extends RegisteredTool<ToolExecutionContex
   readonly owner: UserId;
 }
 
-export type ToolRegistryEntry = BuiltinRegisteredTool | PluginRegisteredTool;
+/** An agent loop's entry: it runs only under that loop's context, and `owner: null` keeps it off every user's shelf. */
+export interface AgentRegisteredTool extends RegisteredTool<AgentToolExecutionContext> {
+  readonly source: "agent";
+  readonly owner: null;
+}
+
+export type ToolRegistryEntry = BuiltinRegisteredTool | PluginRegisteredTool | AgentRegisteredTool;
 
 declare const toolRegistryKeyBrand: unique symbol;
 
@@ -85,3 +91,6 @@ export interface ResolvedToolSet<E extends ToolExecutionContext = ChatToolExecut
 
 /** The set an off-turn driver holds: contributor entries only, runnable under any execution context. */
 export type DrivableToolSet = ResolvedToolSet<ToolExecutionContext>;
+
+/** The set an agent loop holds: its own entries only, runnable only under its context. */
+export type AgentToolSet = ResolvedToolSet<AgentToolExecutionContext>;

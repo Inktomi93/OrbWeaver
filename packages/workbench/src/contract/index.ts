@@ -78,6 +78,9 @@ export interface WorkbenchRunInput {
   readonly script: string;
   /** The wall time the whole run may take; the child is ended when it passes. */
   readonly deadlineMs?: number;
+  /** The host commands this run loads; absent loads every one. A command left out runs nothing, answers that it is
+   *  not loaded, and is named in the finished result's `asked`, so the caller can load it for the next run. */
+  readonly loaded?: ReadonlySet<HostCommand>;
 }
 
 /** Why the host stopped a run: a limit it enforced, a child that broke the protocol, or a protection that was missing. */
@@ -102,5 +105,7 @@ export type WorkbenchRunResult =
       readonly shown: { readonly stdout: string; readonly stderr: string };
       /** The id `logs` reads this run's full output by. */
       readonly logId: string;
+      /** The host commands the script called that this run had not loaded, in first-call order. */
+      readonly asked: readonly HostCommand[];
     }
   | { readonly kind: "stopped"; readonly limit: WorkbenchStop; readonly detail: string };

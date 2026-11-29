@@ -37,6 +37,23 @@ export interface RunBuddyWorkbenchParams extends BuddySessionParams {
   readonly script: string;
 }
 
+export interface BuddySendParams extends BuddySessionParams {
+  /** The user's message to the buddy. */
+  readonly text: string;
+}
+
+export interface BuddyContextParams {
+  readonly principal: Principal;
+  /** The session whose fill the view reads; absent reads the size alone. */
+  readonly sessionId?: BuddyBranchId;
+}
+
+export interface SetBuddyContextSizeParams {
+  readonly principal: Principal;
+  /** Tokens, or `null` for the assigned model's window. */
+  readonly tokens: number | null;
+}
+
 export interface ForkBuddyPluginParams {
   readonly principal: Principal;
   /** The new session's name. */

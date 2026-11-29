@@ -15,4 +15,12 @@ export const BUDDY_OP_CODES = {
   handOffBinary: "buddy_merge_hand_off_binary",
   /** The session's head holds no installable bundle (`manifest.json` and `main.js`). */
   notBundle: "buddy_session_not_bundle",
+  /** The buddy role has no model assigned. */
+  modelUnset: "buddy_model_unset",
+  /** The buddy role's model makes no tool calls, and the loop needs them. */
+  modelNoTools: "buddy_model_no_tools",
+  /** The session's context stays past its size after compaction, so no step can start inside it. */
+  contextOver: "buddy_context_over",
+  /** Nothing follows the session's last compaction, so a compaction has nothing to summarize. */
+  nothingToCompact: "buddy_nothing_to_compact",
 } as const;

@@ -46,6 +46,7 @@ import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, Principal } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
 import type { ImportCardScripts } from "@orb/contracts/regex";
 import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/settings";
@@ -54,8 +55,8 @@ import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal } from "@orb/inference";
-import { availableClaudeExecutable, createInferenceRuntime } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal } from "@orb/inference";
+import { availableClaudeExecutable, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -1557,7 +1558,25 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
     readShowcaseBundle: deps.showcaseBundles ?? packShowcaseBundle,
     installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
+    resolveBuddyConnection: async (principal, signal) =>
+      (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
+    runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
+    agentTools: (names) => {
+      const set = toolUse.resolveAgentTools(names);
+      return {
+        definitions: toolUse.toToolDefinitions(set),
+        execute: async (call, exec) => {
+          const [record] = await toolUse.executeToolCalls(set, [call], exec);
+          if (record === undefined) {
+            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
+          }
+          return record;
+        },
+      };
+    },
   });
+  buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
 
   const services: Services = {
     admin,

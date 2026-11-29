@@ -15,7 +15,16 @@ import type { CommandOutput } from "@orb/kit/output-compression";
 import { compressCommandOutput } from "@orb/kit/output-compression";
 import { runCheckCommand } from "./check-command.ts";
 import { HOST_COMMAND_ACTION } from "./commands.ts";
-import type { GitAnswer, WorkbenchGit, WorkbenchOutputLog, WorkbenchRunInput, WorkbenchRunResult, WorkbenchStop, WorkspaceFiles } from "./contract/index.ts";
+import type {
+  GitAnswer,
+  HostCommand,
+  WorkbenchGit,
+  WorkbenchOutputLog,
+  WorkbenchRunInput,
+  WorkbenchRunResult,
+  WorkbenchStop,
+  WorkspaceFiles,
+} from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 import { HOST_REFUSED_EXIT } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
@@ -102,35 +111,17 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
 export async function superviseBashChild(
   sandbox: Sandbox,
   seed: BashSeed,
-  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output">,
+  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output" | "loaded">,
   deadlineMs: number,
 ): Promise<WorkbenchRunResult> {
   const ended = new AbortController();
   let settled: RunEnd | undefined;
-  let ranLogs = false;
+  const seen: HostCommandsSeen = { ranLogs: false, asked: new Set() };
   const stop = (limit: WorkbenchStop, detail: string): void => {
     settled ??= { kind: "stopped", limit, detail };
     sandbox.kill();
   };
-  const hostCommand = async (request: HostCommandRequest): Promise<HostAnswer> => {
-    const action = HOST_COMMAND_ACTION[request.command];
-    const verdict = await input.grants(input.principal, action);
-    if (!verdict.allowed) {
-      return { stdout: "", stderr: `${request.command}: refused: ${agentRefusalLabel(verdict.refusal, action)}\n`, exitCode: HOST_REFUSED_EXIT };
-    }
-    if (request.command === "js") {
-      return request.source === undefined ? malformed(request.command) : await runJsCommand(input.runGuestScript, request.source);
-    }
-    if (request.command === "git") {
-      return await runGitHostCommand(input.git, request);
-    }
-    if (request.command === "logs") {
-      ranLogs = true;
-      return await runLogsCommand(input.output, request);
-    }
-    const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
-    return files === undefined ? malformed(request.command) : await runCheckCommand([...files], input.mounts.sdk, ended.signal);
-  };
+  const hostCommand = (request: HostCommandRequest): Promise<HostAnswer> => runHostCommand(input, request, ended.signal, seen);
   // One host command at a time: an honest child waits for each answer, so a second request while one is open can
   // only come from a script that escaped the interpreter, and it would otherwise start one checker per request.
   let open = false;
@@ -203,12 +194,48 @@ export async function superviseBashChild(
     return settled;
   }
   const { readWork, ...run } = settled;
-  return { ...run, ...(await shownOutput(input.output, seed.script, run, readWork || ranLogs)) };
+  return { ...run, asked: [...seen.asked], ...(await shownOutput(input.output, seed.script, run, readWork || seen.ranLogs)) };
+}
+
+// What a run's host commands did that changes how its result is shown.
+interface HostCommandsSeen {
+  ranLogs: boolean;
+  readonly asked: Set<HostCommand>;
+}
+
+// One host command: loaded, then granted, then run. A command that is not loaded or not granted runs nothing.
+async function runHostCommand(
+  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output" | "loaded">,
+  request: HostCommandRequest,
+  signal: AbortSignal,
+  seen: HostCommandsSeen,
+): Promise<HostAnswer> {
+  if (input.loaded !== undefined && !input.loaded.has(request.command)) {
+    seen.asked.add(request.command);
+    return { stdout: "", stderr: `${request.command}: not loaded yet; your next run loads it\n`, exitCode: HOST_REFUSED_EXIT };
+  }
+  const action = HOST_COMMAND_ACTION[request.command];
+  const verdict = await input.grants(input.principal, action);
+  if (!verdict.allowed) {
+    return { stdout: "", stderr: `${request.command}: refused: ${agentRefusalLabel(verdict.refusal, action)}\n`, exitCode: HOST_REFUSED_EXIT };
+  }
+  if (request.command === "js") {
+    return request.source === undefined ? malformed(request.command) : await runJsCommand(input.runGuestScript, request.source);
+  }
+  if (request.command === "git") {
+    return await runGitHostCommand(input.git, request);
+  }
+  if (request.command === "logs") {
+    seen.ranLogs = true;
+    return await runLogsCommand(input.output, request);
+  }
+  const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
+  return files === undefined ? malformed(request.command) : await runCheckCommand([...files], input.mounts.sdk, signal);
 }
 
 // How the run ended, before its output is logged and shown.
 type RunEnd =
-  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId"> & { readonly readWork: boolean })
+  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked"> & { readonly readWork: boolean })
   | Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
 
 // The previous run is read before this one is recorded, so a run never repeats itself.

@@ -1,0 +1,126 @@
+// domain/buddy/contract/loop — the buddy loop's shapes (D366): the stored session record, the context it sends, and
+// the numbers its context size sets. The record is what happened; every trim, nudge and compaction cut applies only
+// to the copy one step sends.
+
+import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
+import type { HostCommand } from "@orb/workbench";
+
+/** The three tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
+export const BUDDY_TOOL_NAMES = ["bash", "write", "edit"] as const;
+export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
+
+/** One step's reported usage. `null` where the connection reported none; a budget never estimates it. */
+export interface BuddyStepUsage {
+  readonly tokensIn: number | null;
+  readonly tokensOut: number | null;
+  readonly costUsd: number | null;
+}
+
+export interface BuddyToolCall {
+  readonly toolCallId: ToolCallId;
+  readonly name: string;
+  readonly arguments: string;
+  /** Opaque transport provenance a wire needs back on the next round. */
+  readonly thoughtSignature?: string | undefined;
+}
+
+/** The session record, in order. `seq` orders entries within one session. */
+export type BuddyLoopEntry =
+  | { readonly kind: "user"; readonly seq: number; readonly text: string }
+  | {
+      readonly kind: "assistant";
+      readonly seq: number;
+      readonly text: string;
+      readonly reasoning: readonly ChatReasoningPart[];
+      readonly calls: readonly BuddyToolCall[];
+      readonly usage: BuddyStepUsage;
+      /** The step after a compaction, offered no tools so it restates where it is before it acts. */
+      readonly restatement: boolean;
+    }
+  | {
+      readonly kind: "tool";
+      readonly seq: number;
+      readonly toolCallId: ToolCallId;
+      readonly name: string;
+      readonly arguments: string;
+      /** The text the model read. */
+      readonly result: string;
+      readonly isError: boolean;
+      /** The workspace text this call showed the model verbatim: what a later `edit` may name as old text. */
+      readonly seen: readonly string[];
+      /** The host commands a small-window run asked for that it had not loaded. */
+      readonly asked: readonly HostCommand[];
+    }
+  | {
+      readonly kind: "compaction";
+      readonly seq: number;
+      /** The model's summary. Context for the next steps only: the host never reads state out of it. */
+      readonly summary: string;
+      /** The open state the host wrote from its own rows when it compacted. */
+      readonly openState: string;
+      /** The last entry the summary covers; the sent copy starts after it. */
+      readonly throughSeq: number;
+      readonly manual: boolean;
+      /** The compaction turn's own reported usage: it is spend like any step. */
+      readonly usage: BuddyStepUsage;
+    };
+
+/** An entry as the pane reads it: a step's reasoning as its text, without the wire's opaque provenance. */
+export type BuddyTranscriptEntry =
+  | Exclude<BuddyLoopEntry, { readonly kind: "assistant" }>
+  | (Omit<Extract<BuddyLoopEntry, { readonly kind: "assistant" }>, "reasoning"> & { readonly reasoning: string });
+
+/** A stored entry before its sequence number is assigned. */
+type WithoutSeq<E> = E extends unknown ? Omit<E, "seq"> : never;
+export type BuddyLoopEntryWrite = WithoutSeq<BuddyLoopEntry>;
+
+/** Below this context size the loop runs small-window: the compact prompt and only the core commands. */
+export const SMALL_WINDOW_TOKENS = 16_384;
+/** The host commands a small-window run loads before the model asks for more. */
+export const SMALL_WINDOW_CORE_COMMANDS: readonly HostCommand[] = ["check", "git"];
+/** Trimming old bulk starts when the fill passes this share of the context size. */
+export const TRIM_START_SHARE = 0.5;
+/** Compaction runs when the fill passes this share of the context size. */
+export const COMPACT_AT_SHARE = 0.8;
+/** The share of the context size a step keeps free for the model's reply. */
+export const REPLY_RESERVE_SHARE = 0.15;
+/** Trimming never touches the newest steps, and it trims old steps in blocks of this many, so the sent history moves
+ *  only at a block boundary. */
+export const KEEP_RECENT_STEPS = 2;
+/** After this many consecutive steps of one `bash` call each, the next step's copy asks the model to batch. */
+export const BATCH_NUDGE_AFTER = 3;
+/** The most model steps one `send` runs before it stops and reports. */
+export const LOOP_STEPS_MAX = 40;
+
+/** Why a `send` ended. */
+export const BUDDY_LOOP_ENDS = ["replied", "step-limit", "stopped"] as const;
+export type BuddyLoopEnd = (typeof BUDDY_LOOP_ENDS)[number];
+
+/** A loop run's spend, from the connection's reported usage. Money counts only on a metered connection. */
+export interface BuddyLoopSpend {
+  readonly tokens: number;
+  /** `null` on a connection with no money check (a local one). */
+  readonly costUsd: number | null;
+}
+
+export interface BuddySendResult {
+  readonly end: BuddyLoopEnd;
+  readonly reply: string;
+  readonly steps: number;
+  readonly spend: BuddyLoopSpend;
+}
+
+/** What the pane reads: the user's size against the model's window, and the current fill. */
+export interface BuddyContextView {
+  /** The size the loop runs on: the user's size clamped to the window, or the window when the user set none. */
+  readonly size: number;
+  /** The assigned model's window. */
+  readonly window: number;
+  /** The size the user set, or `null` for the default. */
+  readonly requested: number | null;
+  /** Why the size is below what the user set, or `null` when it is not. */
+  readonly clampReason: string | null;
+  readonly smallWindow: boolean;
+  /** The session's fill in tokens, or `null` for a view not read against a session. */
+  readonly fill: number | null;
+}

@@ -16,10 +16,11 @@ import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
-import type { WorkbenchOutputLog, WorkbenchRunResult } from "@orb/workbench";
+import type { HostCommand, WorkbenchOutputLog, WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
 import type { RunBuddyWorkbenchParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
+import type { BuddySession } from "../contract/workspace.ts";
 import { insertBuildLog, selectBuildLog, selectLatestBuildLog } from "../persistence/build-logs.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
@@ -49,6 +50,34 @@ function sessionOutputLog(ctx: BuddyContext, owner: WorkspaceOwner, branchId: Bu
   };
 }
 
+/** One script on a session the caller already owns: the buddy loop's `bash` tool and the verb below both run here.
+ *  `loaded` limits the host commands a small-window run loads. */
+export async function runSessionScript(
+  ctx: BuddyContext,
+  run: WorkspaceOwner & { readonly session: BuddySession },
+  script: string,
+  loaded?: ReadonlySet<HostCommand>,
+): Promise<WorkbenchRunResult> {
+  const { ownerUserId, agentUserId, session } = run;
+  const seed = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
+  const history = createSessionHistory(ctx, sessionStore(ctx.buddyDb, { ownerUserId, agentUserId }, session.id), agentUserId, { session, files: seed });
+  const result = await runWorkbench({
+    principal: agentUserId,
+    grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
+    runGuestScript: (code) => ctx.runScript({ code, owner: ownerUserId }),
+    git: history.git,
+    output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
+    work: seed,
+    mounts: await ctx.readMounts(),
+    script,
+    ...(loaded === undefined ? {} : { loaded }),
+  });
+  if (result.kind === "finished") {
+    await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), RUN_COMMIT_MESSAGE);
+  }
+  return result;
+}
+
 export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbench"] {
   return async ({ principal, sessionId, script }: RunBuddyWorkbenchParams): Promise<WorkbenchRunResult> => {
     const ownerUserId = principal.userId;
@@ -57,21 +86,6 @@ export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbenc
     if (session === undefined) {
       throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
     }
-    const seed = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
-    const history = createSessionHistory(ctx, sessionStore(ctx.buddyDb, { ownerUserId, agentUserId }, session.id), agentUserId, { session, files: seed });
-    const result = await runWorkbench({
-      principal: agentUserId,
-      grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
-      runGuestScript: (code) => ctx.runScript({ code, owner: ownerUserId }),
-      git: history.git,
-      output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
-      work: seed,
-      mounts: await ctx.readMounts(),
-      script,
-    });
-    if (result.kind === "finished") {
-      await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), RUN_COMMIT_MESSAGE);
-    }
-    return result;
+    return await runSessionScript(ctx, { ownerUserId, agentUserId, session }, script);
   };
 }

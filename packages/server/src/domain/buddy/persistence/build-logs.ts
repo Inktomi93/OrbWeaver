@@ -53,6 +53,20 @@ export async function selectLatestBuildLog(db: BuddyDb, scope: BuildLogScope, co
   return row === undefined ? undefined : outputOf(row);
 }
 
+/** The session's latest run of any script: its log id and exit code, for the open state a compaction records. */
+export async function selectLatestSessionRun(
+  db: BuddyDb,
+  scope: BuildLogScope,
+): Promise<{ readonly id: BuddyBuildLogId; readonly exitCode: number } | undefined> {
+  const rows = await db
+    .select({ id: buddyBuildLogs.id, exitCode: buddyBuildLogs.exitCode })
+    .from(buddyBuildLogs)
+    .where(and(eq(buddyBuildLogs.ownerUserId, scope.ownerUserId), eq(buddyBuildLogs.branchId, scope.branchId)))
+    .orderBy(desc(buddyBuildLogs.createdAt), desc(buddyBuildLogs.id))
+    .limit(1);
+  return rows.at(0);
+}
+
 export async function selectBuildLog(db: BuddyDb, scope: BuildLogScope, id: BuddyBuildLogId): Promise<CommandOutput | undefined> {
   const rows = await db
     .select(OUTPUT_COLUMNS)

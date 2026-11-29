@@ -2,19 +2,25 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
+import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { ReleaseBuddyRoleOp } from "@orb/contracts/inference";
+import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
+import type { AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
 import type { BuddyDb, Db } from "@orb/db";
 import type { BuddyDatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
+import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import type { IdSource, PluginId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type { BuddyUpstreamMerge } from "./fork.ts";
+import type { BuddyContextView, BuddySendResult, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type {
+  BuddyContextParams,
+  BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
   ForkBuddyPluginParams,
@@ -22,6 +28,7 @@ import type {
   ListBuddySessionsParams,
   MergeBuddyUpstreamParams,
   RunBuddyWorkbenchParams,
+  SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
   StartBuddySessionParams,
 } from "./params.ts";
@@ -67,7 +74,23 @@ export interface BuddyContext {
   /** Install bundle bytes as the caller's plugin, or update the caller's row with its slug, through the plugin
    *  domain's own install and consent path. */
   readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
+  /** The caller's buddy role connection, through the connection domain's resolve.
+   *  @throws the runtime's `NoConnectionError` when the role has no model. */
+  readonly resolveBuddyConnection: (principal: Principal, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
+  /** One loop step through the provider executor, which funds it as the buddy role (background spend). */
+  readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
+  /** The loop's tools, resolved through the tool-use registry's agent partition (D366). */
+  readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
 }
+
+/** The loop's resolved tools: their definitions for the model, and the registry's one execute path for a call. */
+export interface BuddyToolOffer {
+  readonly definitions: readonly ChatToolDefinition[];
+  readonly execute: (call: ToolCallInput, exec: AgentToolExecutionData & { readonly signal: AbortSignal }) => Promise<ToolCallRecord>;
+}
+
+/** How compose registers the loop's tools on the tool-use registry's agent partition. */
+export type RegisterAgentTool = <A>(def: AgentToolHandlerDefinition<A, AbortSignal>) => void;
 
 /** The composition root's input: both databases arrive as wiring handles. */
 export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb"> & { readonly buddyDb: BuddyDatabaseHandle };
@@ -110,4 +133,20 @@ export interface BuddyService {
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;
+  /** Send the caller's message to their buddy on one of their sessions and run the loop until the buddy replies with
+   *  no tool call, or the step limit. One loop runs per session at a time.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.modelUnset`, `modelNoTools` or `contextOver` before any
+   *  step runs, and `DomainConflictError` while another loop runs on the session. */
+  readonly send: (params: BuddySendParams) => Promise<BuddySendResult>;
+  /** Compact the session now, whatever its fill. The record keeps every entry; only what later steps send changes.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.nothingToCompact` when nothing follows the last compaction. */
+  readonly compact: (params: BuddySessionParams) => Promise<void>;
+  /** The caller's context size against the assigned model's window, and the session's fill when a session is named. */
+  readonly context: (params: BuddyContextParams) => Promise<BuddyContextView>;
+  /** Set the caller's context size, or return it to the model's window with `null`. */
+  readonly setContextSize: (params: SetBuddyContextSizeParams) => Promise<void>;
+  /** The session's record, in order: what the pane's console shows. */
+  readonly transcript: (params: BuddySessionParams) => Promise<readonly BuddyTranscriptEntry[]>;
+  /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
+  readonly registerAgentTools: (register: RegisterAgentTool) => void;
 }

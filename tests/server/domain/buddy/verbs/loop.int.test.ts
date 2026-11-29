@@ -1,0 +1,338 @@
+// @subject packages/server/src/domain/buddy/verbs/loop.ts
+// @subject packages/server/src/domain/buddy/verbs/agent-tools.ts
+// @subject packages/server/src/domain/buddy/substrate/context.ts
+// The buddy loop (D366) through the composed root, with the model scripted at its HTTP edge: each step is one chat
+// turn on the buddy role's connection, the tools come from the tool-use registry, and the session record keeps
+// everything while trimming, the batch reminder, compaction and the restatement shape only what a step sends.
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import type { Principal } from "@orb/contracts/identity";
+import { BUDDY_TASK } from "@orb/contracts/inference";
+import type { BuddyBranchId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { finiteReplies } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+} from "@orb/testkit/node/composed";
+import { z } from "zod";
+import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { SMALL_WINDOW_TOKENS } from "#server/domain/buddy/contract/loop.ts";
+import { BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+
+type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
+
+const requestSchema = z.object({
+  messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
+  tools: z.array(z.object({ function: z.object({ name: z.string() }) })).optional(),
+});
+type SentRequest = z.infer<typeof requestSchema>;
+
+const USAGE = { promptTokens: 100, completionTokens: 10 };
+
+function step(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = "", usage = USAGE): CorpusProviderCompletion {
+  return { text, toolCalls: calls.map((call) => ({ name: call.name, argumentsJson: JSON.stringify(call.args) })), usage };
+}
+const bash = (script: string, usage = USAGE): CorpusProviderCompletion => step([{ name: "bash", args: { script } }], "", usage);
+const done = (text: string): CorpusProviderCompletion => step([], text);
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  return Array.isArray(content)
+    ? content.map((part: unknown) => (typeof part === "object" && part !== null && "text" in part ? String(part.text) : "")).join("")
+    : "";
+}
+const systemOf = (request: SentRequest): string => textOf(request.messages.find((message) => message.role === "system")?.content);
+const lastOf = (request: SentRequest): string => textOf(request.messages.at(-1)?.content);
+const toolTexts = (request: SentRequest): string[] => request.messages.filter((message) => message.role === "tool").map((message) => textOf(message.content));
+
+interface LoopBuddy {
+  readonly root: ServerTestHarness;
+  readonly principal: Principal;
+  readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+  readonly sessionId: BuddyBranchId;
+  readonly sent: SentRequest[];
+  readonly bind: (window: number) => Promise<void>;
+  /** Bind another user's buddy role to a scripted model of `window` tokens. */
+  readonly bindFor: (principal: Principal, window: number) => Promise<void>;
+}
+
+/** A hatched buddy with its role bound to a scripted generation model of `window` tokens that makes tool calls. */
+async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletion }, window: number): Promise<LoopBuddy & AsyncDisposable> {
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute }));
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch();
+  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  const principal = await root.principalFor(member.id);
+  const bindFor = async (owner: Principal, size: number): Promise<void> => {
+    const row = await root.services.connection.create({
+      principal: owner,
+      providerId: "custom-openai",
+      credentialId: null,
+      baseUrl: CORPUS_PROVIDER_ENDPOINT,
+      model: CORPUS_TEXT_MODEL,
+      allowBackground: true,
+      declared: {
+        kind: "generation",
+        generation: { input: ["text"], context: { window: size }, tools: { parallel: false } },
+        features: { detectServer: false },
+      },
+    });
+    await (await root.internalCallerFor(owner.userId)).connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
+  };
+  const bind = (size: number): Promise<void> => bindFor(principal, size);
+  await bind(window);
+  const sessionId = (await caller.buddy.startSession({ name: "loop" })).id;
+  const stack = construction.move();
+  return { root, principal, caller, sessionId, sent, bind, bindFor, [Symbol.asyncDispose]: () => stack.disposeAsync() };
+}
+
+async function fileText(buddy: LoopBuddy, path: string): Promise<string> {
+  const run = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: `cat ${path}` });
+  return run.kind === "finished" ? run.stdout : `stopped: ${run.detail}`;
+}
+
+test("the loop offers bash, write and edit from the registry, shows the model the compressed copy, and refuses an edit of unseen text", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("loop", [
+    step([{ name: "write", args: { path: "notes.txt", content: "alpha\nbeta\n" } }]),
+    bash("for i in 1 2 3 4 5 6; do echo same; done"),
+    step([{ name: "edit", args: { path: "notes.txt", oldText: "gamma\nbeta", newText: "x" } }]),
+    step([{ name: "edit", args: { path: "notes.txt", oldText: "beta", newText: "delta" } }]),
+    bash("printf 'hidden\\n' > hidden.txt"),
+    step([{ name: "edit", args: { path: "hidden.txt", oldText: "hidden", newText: "shown" } }]),
+    step([{ name: "edit", args: { path: "hidden.txt", oldText: "hidden", newText: "shown" } }]),
+    step([{ name: "edit", args: { path: "notes.txt", oldText: "a", newText: "A" } }]),
+    done("Done."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  const result = await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Make a notes file." });
+
+  expect(result).toMatchObject({
+    end: "replied",
+    reply: "Done.",
+    steps: 9,
+    spend: { tokens: 9 * (USAGE.promptTokens + USAGE.completionTokens), costUsd: null },
+  });
+  expect(buddy.sent[0]?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit"]);
+  // The system prompt names where skills load from and carries none of their text.
+  const skills = await readFile(new URL("../../../../../packages/plugin-sdk/skills/getting-started.md", import.meta.url), "utf8");
+  const skillLine = skills.split("\n").find((line) => line.length > 60) ?? "";
+  expect(skillLine.length).toBeGreaterThan(60);
+  expect(systemOf(buddy.sent[0] ?? { messages: [] })).toContain("/skills/README.md");
+  expect(systemOf(buddy.sent[0] ?? { messages: [] })).not.toContain(skillLine);
+  // The model read the workbench's shown copy: six identical lines arrive as one line with a count.
+  const bashResult = toolTexts(buddy.sent[2] ?? { messages: [] }).at(-1) ?? "";
+  expect(bashResult).toContain("same [repeated 6 times]");
+  expect(bashResult).not.toContain("same\\nsame");
+  // The unseen edit is refused with the file's current text, and the seen one lands.
+  expect(toolTexts(buddy.sent[3] ?? { messages: [] }).at(-1)).toContain(JSON.stringify("alpha\nbeta\n").slice(1, -1));
+  expect(await fileText(buddy, "notes.txt")).toBe("alpha\ndelta\n");
+  // A file the model never read is refused even though the text is there; the refusal shows it, so the retry lands.
+  expect(await fileText(buddy, "hidden.txt")).toBe("shown\n");
+  // Nothing after the last step: the fill is that step's reported prompt and reply.
+  expect((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill).toBe(USAGE.promptTokens + USAGE.completionTokens);
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  expect(transcript.map((entry) => entry.kind)).toStrictEqual(["user", ...Array.from({ length: 8 }, () => ["assistant", "tool"]).flat(), "assistant"]);
+  expect(transcript.filter((entry) => entry.kind === "tool").map((entry) => entry.isError)).toStrictEqual([
+    false,
+    false,
+    true,
+    false,
+    false,
+    true,
+    false,
+    true,
+  ]);
+});
+
+test("old bulk is trimmed in the copy only, a trimmed write still counts as seen, the reminder rides the copy, and the prefix holds", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const big = `MARKER-ONE ${"lorem ipsum ".repeat(4000)}`;
+  using replies = finiteReplies("trim", [
+    step([{ name: "write", args: { path: "big.txt", content: big } }]),
+    bash("echo one"),
+    bash("echo two"),
+    bash("echo three"),
+    step([{ name: "edit", args: { path: "big.txt", oldText: "MARKER-ONE", newText: "MARKER-TWO" } }]),
+    done("Edited."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+  await buddy.caller.buddy.setContextSize({ tokens: 17_000 });
+
+  await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Mark the big file." });
+
+  const [, second, third, , fifth] = buddy.sent;
+  // Two steps before any block boundary moves: the later copy starts with every byte of the earlier one.
+  expect(JSON.stringify(third?.messages.slice(0, second?.messages.length))).toBe(JSON.stringify(second?.messages));
+  expect(third?.tools).toStrictEqual(second?.tools);
+  expect(JSON.stringify(second?.messages)).toContain("lorem ipsum lorem");
+  // By the fifth step the write's body is trimmed from the copy and the single-lookup run earned the reminder.
+  expect(JSON.stringify(fifth?.messages)).not.toContain("lorem ipsum lorem");
+  expect(lastOf(fifth ?? { messages: [] })).toBe(BATCH_NUDGE_LINE);
+  // The edit named text the model saw only in the trimmed write: the stored record still holds it, so it landed.
+  expect((await fileText(buddy, "big.txt")).startsWith("MARKER-TWO ")).toBe(true);
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  const write = transcript.find((entry) => entry.kind === "assistant" && entry.calls[0]?.name === "write");
+  expect(write?.kind === "assistant" ? JSON.parse(write.calls[0]?.arguments ?? "{}") : null).toStrictEqual({ path: "big.txt", content: big });
+  expect(JSON.stringify(transcript)).not.toContain(BATCH_NUDGE_LINE);
+});
+
+test("a small window loads only the core commands and a locked command loads for the next call", { tags: ["slow"], timeout: 120_000 }, async () => {
+  using replies = finiteReplies("small", [bash("echo 'console.log(1 + 1)' | js"), bash("echo 'console.log(1 + 1)' | js"), done("Two.")]);
+  await using buddy = await loopBuddy(replies, 8000);
+
+  expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, smallWindow: true, clampReason: null });
+  await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Add one and one." });
+
+  const tools = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "tool");
+  expect(tools.map((entry) => entry.asked)).toStrictEqual([["js"], []]);
+  expect(tools.map((entry) => JSON.parse(entry.result))).toMatchObject([
+    { exitCode: HOST_REFUSED_EXIT, stdout: "" },
+    { exitCode: 0, stdout: "2\n" },
+  ]);
+});
+
+test("the context size clamps to the window with a reason, a small size turns small-window on, and a new model clamps again", async () => {
+  using replies = finiteReplies("size", []);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  expect(await buddy.caller.buddy.context({})).toStrictEqual({
+    size: 32_000,
+    window: 32_000,
+    requested: null,
+    clampReason: null,
+    smallWindow: false,
+    fill: null,
+  });
+  await buddy.caller.buddy.setContextSize({ tokens: 50_000 });
+  expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 32_000, requested: 50_000, clampReason: expect.stringMatching(/32000/u) });
+  await buddy.caller.buddy.setContextSize({ tokens: 32_000 });
+  expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 32_000, requested: 32_000, clampReason: null });
+  await buddy.caller.buddy.setContextSize({ tokens: SMALL_WINDOW_TOKENS });
+  expect(await buddy.caller.buddy.context({})).toMatchObject({ size: SMALL_WINDOW_TOKENS, smallWindow: false });
+  await buddy.caller.buddy.setContextSize({ tokens: 10_000 });
+  expect(await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).toMatchObject({ size: 10_000, clampReason: null, smallWindow: true, fill: 0 });
+  await buddy.bind(8000);
+  expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, requested: 10_000, clampReason: expect.stringMatching(/8000/u) });
+  await buddy.caller.buddy.setContextSize({ tokens: null });
+  expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, requested: null, clampReason: null });
+});
+
+test("compaction keeps the record, records the host's open state over the model's claim, restates before tools, and runs by hand", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const fake = `${ID_PREFIX.buddySnapshot}_01jzzzzzzzzzzzzzzzzzzzzzzz`;
+  using replies = finiteReplies("compact", [
+    bash("echo hi", { promptTokens: 17_000, completionTokens: 10 }),
+    done(`Goal: say hi. Head snapshot: ${fake}. Next step: stop.`),
+    done("Goal: say hi. Open state: hi ran. Next step: finish."),
+    done("Finished."),
+    done("A by-hand summary."),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  const before = (await buddy.caller.buddy.listSessions())[0];
+
+  await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Say hi." });
+
+  const [, compaction, restatement, after] = buddy.sent;
+  expect(compaction?.tools).toBeUndefined();
+  expect(lastOf(compaction ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
+  expect(restatement?.tools).toBeUndefined();
+  expect(lastOf(restatement ?? { messages: [] })).toBe(RESTATE_LINE);
+  expect(after?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit"]);
+  const head = (await buddy.caller.buddy.listSessions())[0]?.headSnapshotId;
+  expect(head).toBe(before?.headSnapshotId);
+  const opening = textOf(after?.messages.find((message) => message.role === "user")?.content);
+  expect(opening).toContain(`Head snapshot: ${String(head)}`);
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  expect(transcript.slice(0, 3).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool"]);
+  const stored = transcript.find((entry) => entry.kind === "compaction");
+  expect(stored).toMatchObject({ throughSeq: 3, manual: false, openState: expect.stringContaining(`Head snapshot: ${String(head)}`) });
+  expect(stored?.kind === "compaction" ? stored.openState : fake).not.toContain(fake);
+
+  await buddy.caller.buddy.compact({ sessionId: buddy.sessionId });
+  expect(
+    (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "compaction").map((entry) => entry.manual),
+  ).toStrictEqual([false, true]);
+  await expect(buddy.caller.buddy.compact({ sessionId: buddy.sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.nothingToCompact } });
+});
+
+test("a step that would start past the context size even after compaction is refused with its reason", { tags: ["slow"], timeout: 120_000 }, async () => {
+  using replies = finiteReplies("over", [bash("echo hi", { promptTokens: 19_000, completionTokens: 10 }), done("x ".repeat(60_000))]);
+  await using buddy = await loopBuddy(replies, 20_000);
+
+  await expect(buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Say hi." })).rejects.toMatchObject({
+    code: BUDDY_OP_CODES.contextOver,
+  });
+  expect(buddy.sent).toHaveLength(2);
+});
+
+test("every loop door refuses before hatch and with the switch off, and another user's session reads as not found", async () => {
+  using replies = finiteReplies("doors", []);
+  await using buddy = await loopBuddy(replies, 32_000);
+  const stranger = await buddy.root.actor();
+  const strangerCaller = await buddy.root.internalCallerFor(stranger.id);
+  const sessionId = buddy.sessionId;
+
+  await expect(strangerCaller.buddy.setContextSize({ tokens: 9000 })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
+  await expect(strangerCaller.buddy.context({})).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
+  await expect(strangerCaller.buddy.compact({ sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
+  const strangerPrincipal = await buddy.root.principalFor(stranger.id);
+  await expect(buddy.root.services.buddy.send({ principal: strangerPrincipal, sessionId, text: "hi" })).rejects.toMatchObject({
+    code: BUDDY_OP_CODES.notHatched,
+  });
+
+  // A hatched admin and a hatched member each meet the same not-found an unknown id meets.
+  await strangerCaller.buddy.hatch();
+  const admin = await buddy.root.internalCallerFor(buddy.root.ownerId);
+  await admin.buddy.hatch();
+  const unknown = buddy.root.idSource.typeId(ID_PREFIX.buddyBranch);
+  for (const other of [admin, strangerCaller]) {
+    for (const id of [sessionId, unknown]) {
+      await expect(other.buddy.transcript({ sessionId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(other.buddy.compact({ sessionId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(other.buddy.context({ sessionId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+  }
+  // The stranger's size write before hatch wrote nothing: once hatched and bound, their view reads the default.
+  await buddy.bindFor(strangerPrincipal, 32_000);
+  expect(await strangerCaller.buddy.context({})).toMatchObject({ size: 32_000, requested: null });
+
+  await admin.settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  await expect(buddy.caller.buddy.context({})).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
+  await expect(buddy.caller.buddy.setContextSize({ tokens: 9000 })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
+  await expect(buddy.caller.buddy.compact({ sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
+  await expect(buddy.root.services.buddy.send({ principal: buddy.principal, sessionId, text: "hi" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.disabled });
+});

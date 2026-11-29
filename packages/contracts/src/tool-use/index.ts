@@ -7,8 +7,10 @@ import type { ChatAction, ChatMembership, GlobalAction, Principal } from "../ide
 import type { ChatAuthority } from "../plugin/index.ts";
 
 /** Where a tool came from. `plugin` tools are registered at activation through `RegisterPluginToolOp`,
- *  namespaced `plugin_<slug>_<name>`; their ceiling resolves the INSTALLER's present role in the invocation chat. */
-const TOOL_SOURCES = ["builtin", "plugin"] as const;
+ *  namespaced `plugin_<slug>_<name>`; their ceiling resolves the INSTALLER's present role in the invocation chat.
+ *  `agent` tools are a server agent loop's own (the buddy's `bash`, `write` and `edit`, D366): registered at compose,
+ *  resolved only by that loop, and never offered on a chat turn. */
+const TOOL_SOURCES = ["builtin", "plugin", "agent"] as const;
 export type ToolSource = (typeof TOOL_SOURCES)[number];
 
 /** The declarative can() ceiling the execute path checks before invoking the handler; the owning domain's
@@ -67,6 +69,22 @@ export interface ToolHandlerDefinition<A = unknown> extends ToolDescriptor<A> {
  *  runtime's abort type, which this isomorphic package cannot name; the server binds `AbortSignal`. */
 export interface SignalledToolHandlerDefinition<A, Signal> extends ToolDescriptor<A> {
   readonly handler: (args: A, exec: ChatToolExecutionData & { readonly signal: Signal }) => Promise<ToolHandlerResult>;
+}
+
+/** What an agent loop's tool receives: the human the loop acts for as `principal`, no chat, and the key of the live
+ *  loop run, which the registrant reads its run state by. */
+export interface AgentToolExecutionData extends ToolExecutionData {
+  readonly chatId: null;
+  readonly turnId: null;
+  readonly membership: null;
+  readonly runKey: string;
+}
+
+/** An agent loop's compose-time tool. It carries no `can()` ceiling: the loop's own agent gate (`canAgent`, D60)
+ *  decides what each act may do. */
+export interface AgentToolHandlerDefinition<A, Signal> extends Omit<ToolDescriptor<A>, "source" | "capability"> {
+  readonly source: Extract<ToolSource, "agent">;
+  readonly handler: (args: A, exec: AgentToolExecutionData & { readonly signal: Signal }) => Promise<ToolHandlerResult>;
 }
 
 /** A RUNTIME plugin-tool registration, less the guest `invoke` closure (it takes an `AbortSignal`, so the

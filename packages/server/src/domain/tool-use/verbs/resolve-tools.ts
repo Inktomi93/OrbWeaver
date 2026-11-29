@@ -25,7 +25,8 @@ export function createResolveTools(registry: ToolRegistry): (driverUserId: UserI
     const entries: RegisteredTool[] = [];
     for (const name of names) {
       const entry = lookupForDriver(registry, driverUserId, name);
-      if (entry === undefined) {
+      // The driver lookup never reaches the agent partition; the source check states it where the set is built.
+      if (entry === undefined || entry.source === "agent") {
         throw new ToolNotFoundError(name);
       }
       entries.push(entry);

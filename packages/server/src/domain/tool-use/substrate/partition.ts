@@ -33,6 +33,15 @@ export function toolRegistryKey(owner: UserId | null, name: string): ToolRegistr
   return `${owner ?? ""}:${name}` as ToolRegistryKey;
 }
 
+// The agent partition's owner half. `@` is outside the TypeID charset, so no UserId and not the empty first-party
+// half can equal it: no chat or rule lookup (`lookupForDriver`, the user-shelf reads) can ever reach an agent entry.
+const AGENT_PARTITION = "@agent";
+
+/** The key of an agent loop's tool (D366). Only the agent verbs mint it. */
+export function agentToolRegistryKey(name: string): ToolRegistryKey {
+  return `${AGENT_PARTITION}:${name}` as ToolRegistryKey;
+}
+
 /** What `name` resolves to FOR `driverUserId`: their own contributor entry if they have one, otherwise the
  *  first-party entry. Never another user's — a name another user installed and this driver did not is simply
  *  absent, which is the whole point of the partition (their turn, their rule, their tools).
