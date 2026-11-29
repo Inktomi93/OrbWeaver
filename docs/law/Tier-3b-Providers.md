@@ -165,6 +165,9 @@ OpenRouter complete-response replay is separate from prefix caching. Explicit re
 
 `packages/contracts/src/inference/usage.ts` owns normalized response-cache facts. Reported cost takes precedence; an observed OpenRouter response-cache hit establishes free billing when cost is absent. Missing token counters remain unknown. Prefix-read counts, replayed context size and response-cache facts remain separate.
 
+The cache controls a turn sends are the vendors' own members. Anthropic's `cache_control` block is a `type` with an optional `ttl` of `5m` or `1h` ([Messages API](https://platform.claude.com/docs/en/api/messages)).
+OpenAI's `prompt_cache_options` carries `mode`, `implicit` or `explicit`, and a `ttl` that defaults to `30m` ([Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/index.md)).
+
 ### Native Google
 
 The `google` provider uses `google-generative-ai` through the low-level V4 models from `@ai-sdk/google` (D279). Shared callers, prompt planning, stream reduction and task dispatch remain the runtime boundary. Native model discovery contributes method-derived kinds and advertised limits through the endpoint catalog mirror. `packages/inference/src/capability/sources/curated/google.ts` owns shared Gemini model facts; route-specific rows describe transport differences.
@@ -184,6 +187,9 @@ The resolved encoder configuration defines vector compatibility. Embeddings reta
 Connection writes compare the same concrete fingerprint used by generation identity, plus the stated width. Changes trigger reindexing even when a native MRL setting changes but the width does not. A matching model name on another backend does not bypass this comparison. Preserve fingerprint serialization and unchanged stored generation identities.
 
 The embed and imageEmbed surfaces carry model and dimensions through to storage. Caption requests may explicitly permit same-encoder text fallback through `allowTextFallback`; generic multimodal requests remain strict. This package does not compare vectors. Cluster ownership lives in [`Knowledge-Cluster.md`](Knowledge-Cluster.md).
+
+A multimodal pooling request spells vLLM's chat content parts. An image embed posts `messages` of `role` and `content`, each part a `type` with its `text` or `image_url.url` ([Embedding Usages](https://docs.vllm.ai/en/stable/models/pooling_models/embed/)).
+A multimodal rerank query or document passes its parts as `content`, our `ScoreParam.content` ([Scoring Usages](https://docs.vllm.ai/en/stable/models/pooling_models/scoring/)).
 
 ## 10. Esoteric / detailed rules (preserve exactly — the numbering is cited from code and from the inference program doc; do not renumber)
 

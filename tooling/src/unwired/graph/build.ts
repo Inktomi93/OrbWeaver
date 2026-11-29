@@ -63,7 +63,7 @@ import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
 import type { ValueSelector } from "./selectors.ts";
-import { valueSelectors } from "./selectors.ts";
+import { DATA, valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey } from "./sites.ts";
 import { fileSlotWrites, settleOpaqueWrites } from "./slots.ts";
@@ -143,6 +143,8 @@ export interface Graph {
   readonly variants: readonly VariantAxis[];
   /** Every exact data-* value selector the sheets and the product strings spell, which a variant value's row names. */
   readonly variantSelectors: readonly ValueSelector[];
+  /** The data-* names a member declares that a counted reader reads by attribute name (./dom.ts `attributeReads`). */
+  readonly readAttributes: ReadonlySet<string>;
   readonly kept: readonly KeptExport[];
   readonly sdk: SdkSurface;
   readonly urlSpawns: readonly UrlSpawn[];
@@ -150,7 +152,7 @@ export interface Graph {
 }
 
 // What one program's build yields; the tree's sheets are read once, beside the programs.
-type WorldGraph = Omit<Graph, "variantSelectors">;
+type WorldGraph = Omit<Graph, "variantSelectors" | "readAttributes">;
 
 // The type a destructuring pattern's keys read: its source's, the element type for a for-of target, then down each step
 // (a tuple's element by its index, else the list's element type).
@@ -210,12 +212,22 @@ export function buildGraph(root: string, world: NativeWorld, roots: Roots, sessi
   const graph: Graph = {
     ...merged,
     variantSelectors: valueSelectors(root, world),
+    readAttributes:
+      session.profile === null
+        ? readAttributes(() => session.attributes(root, world), state)
+        : session.profile.time("dom", () => readAttributes(() => session.attributes(root, world), state)),
     variants: all.flatMap(({ variants }) => variants),
     kept: all.flatMap(({ kept }) => kept),
     urlSpawns: all.flatMap(({ urlSpawns }) => urlSpawns),
     files: all.flatMap(({ files }) => files),
   };
   return { graph, why: state.why?.entries(state.decls) ?? [] };
+}
+
+// The data-* member names a counted reader reads: the DOM pass's reader collection, asked once per name.
+function readAttributes(reader: () => (name: string) => boolean, state: GraphState): ReadonlySet<string> {
+  const names = new Set([...[...state.decls.values()].map(({ name }) => name), ...state.memberKeyNames.values()].filter((name) => name.startsWith(DATA)));
+  return names.size === 0 ? names : new Set([...names].filter(reader()));
 }
 
 // The files a program holds that the build judges: knip's population, a module root or a root-level file.
@@ -384,6 +396,7 @@ class Builder {
     this.#links.file(sites.file);
     this.#parses(sites);
     this.#parameterHomes(sites);
+    this.#memberKeyNames(sites);
     this.#hookTuples(sites);
     this.#docs(sites);
     this.#shorthands(sites);
@@ -871,6 +884,36 @@ class Builder {
         state.overrides.push([key, base]);
       }
     }
+    this.#sharedBases(sites);
+  }
+
+  // `interface Detail extends Authored, Resolved`, both declaring `name`: the checker resolves `detail.name` to one
+  // base's declaration, yet a Detail value holds both, so a read of either reads the other, as a redeclared member's does.
+  #sharedBases(sites: FileSites): void {
+    const state = this.#state;
+    const joins = sites.extendingInterfaces
+      .map((node) => (node.heritageClauses ?? []).flatMap((clause) => [...clause.types]))
+      .filter((bases) => bases.length > 1);
+    if (joins.length === 0) {
+      return;
+    }
+    const types = state.world.typesAt(joins.flat());
+    const members = state.batch(types.map((type) => state.membersOf(type)));
+    const keys = state.declarations(members.flat());
+    let next = 0;
+    const declared = members.map((list) => list.map((member) => ({ name: member.name, keys: keys[next++] ?? [] })));
+    let base = 0;
+    for (const bases of joins) {
+      const byName = Map.groupBy(declared.slice(base, base + bases.length).flat(), ({ name }) => name);
+      base += bases.length;
+      for (const [first, ...others] of byName.values()) {
+        for (const a of (first?.keys ?? []).filter((key) => state.decls.has(key))) {
+          for (const b of others.flatMap((other) => other.keys).filter((key) => key !== a && state.decls.has(key))) {
+            state.overrides.push([a, b]);
+          }
+        }
+      }
+    }
   }
 
   // A zod parse of a Drizzle row copies out the columns its output names, so it reads them at the parse method.
@@ -889,6 +932,20 @@ class Builder {
     for (const keys of state.declarations(state.world.symbolsAt(sites.parameterTypes))) {
       for (const key of keys) {
         state.parameterHomes.add(key);
+      }
+    }
+  }
+
+  // A member under a computed key is named at run time by the literal its key's type names. A key type of several
+  // literals names no one member.
+  #memberKeyNames(sites: FileSites): void {
+    const state = this.#state;
+    const types = state.world.typesAt(sites.computedMembers.map(({ key }) => key));
+    const names = state.batch(types.map((type) => computedKeyNames(type)));
+    for (const [at, { decl }] of sites.computedMembers.entries()) {
+      const [name, ...more] = names[at] ?? [];
+      if (name !== undefined && more.length === 0) {
+        state.memberKeyNames.set(decl, name);
       }
     }
   }
