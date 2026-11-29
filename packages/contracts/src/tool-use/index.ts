@@ -38,6 +38,9 @@ export interface ToolExecutionData {
 export interface ChatToolExecutionData extends ToolExecutionData {
   readonly chatId: ChatId;
   readonly turnId: ChatTurnId;
+  /** The human who started the turn (D19). `principal` is the host the turn runs as; a handler that spends the host's
+   *  authority on the starter's behalf asks the room what the starter may ask for. */
+  readonly triggeredBy: UserId;
 }
 
 /** What a handler returns: `ok:false` is a legality result the model narrates, distinct from a genuine bug

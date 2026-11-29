@@ -422,11 +422,11 @@ interface GeneratePictureFields {
 export type GeneratePicturePrompt =
   | { readonly mode: "free"; readonly prompt: string }
   | { readonly mode: Exclude<PromptTemplateMode, "free">; readonly prompt?: string | undefined };
-/** Whose authority a picture spends. `room: true` is a person's picture in a room (chat's picture op): imagery
- *  takes its run-as principal from chat's `resolveRoomRunAs`, which answers the host for a member only after the
- *  seat and member-pictures checks (D298). Without it the caller funds, styles and owns its own picture: the
- *  automation, plugin and model-tool lanes (D204). `chatId` is provenance and the extraction shaper's history scope,
- *  REQUIRED unless `mode:"free"` with a `prompt`. */
+/** Whose authority a picture spends. `room: true` is a person's picture in a room (chat's picture op, and the model's
+ *  image tool on behalf of the human who started the turn): imagery takes its run-as principal from chat's
+ *  `resolveRoomRunAs`, which answers the host for a member only after the seat and member-pictures checks (D298).
+ *  Without it the caller funds, styles and owns its own picture: the automation and plugin lanes (D204). `chatId` is
+ *  provenance and the extraction shaper's history scope, REQUIRED unless `mode:"free"` with a `prompt`. */
 type GeneratePictureScope = { readonly room: true; readonly chatId: ChatId } | { readonly room?: undefined; readonly chatId?: ChatId | undefined };
 export type GeneratePictureParams = GeneratePictureFields & GeneratePicturePrompt & GeneratePictureScope;
 /** `Signal` cancels the prompt extraction and the provider call; a type parameter because this package cannot name

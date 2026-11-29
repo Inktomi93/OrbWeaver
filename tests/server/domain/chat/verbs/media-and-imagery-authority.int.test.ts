@@ -92,7 +92,7 @@ test("room admission and subject seating run before host principal, card or Util
   });
   await seatMember(harness, host, room.id, member);
   const portrait = { mode: "character", subjectCharacterId: subject.id } as const;
-  const asHost = { principal: host, reuseFloorAt: null };
+  const asHost = { principal: host, reuseFloorAt: null, mayJoinGallery: true };
   await expect(access.resolveRoomRunAs(outsider, room.id, portrait)).rejects.toMatchObject({ name: "DomainNotFoundError" });
   expect(resolveConsentingHostUserId).not.toHaveBeenCalled();
   await expect(access.resolveRoomRunAs(member, room.id, portrait)).rejects.toMatchObject({ ref: { kind: "character", id: subject.id } });
@@ -104,7 +104,8 @@ test("room admission and subject seating run before host principal, card or Util
   expect(await access.callerInChat(outsider, room.id)).toBe(false);
 
   // The host's switch withholds its characters from members before the host is loaded: a named subject and a
-  // subjectless portrait, which portrays the room's first character. A scene picture and the host's own still run.
+  // subjectless portrait, which portrays the room's first character. A scene picture and the host's own still run,
+  // and the member's scene joins no host gallery.
   expect(await services.chat.setMemberCharacterPictures({ principal: host, chatId: room.id, enabled: false })).toBe(false);
   resolveHostPrincipal.mockClear();
   const switchedOff = { code: MEMBER_CHARACTER_PICTURES_OFF_OP_CODE };
@@ -112,7 +113,7 @@ test("room admission and subject seating run before host principal, card or Util
   await expect(access.resolveRoomRunAs(member, room.id, { mode: "face_multimodal", subjectCharacterId: undefined })).rejects.toMatchObject(switchedOff);
   await expect(access.resolveRoomRunAs(member, room.id, { mode: "scenario", subjectCharacterId: subject.id })).rejects.toMatchObject(switchedOff);
   expect(resolveHostPrincipal).not.toHaveBeenCalled();
-  expect(await access.resolveRoomRunAs(member, room.id, { mode: "scenario", subjectCharacterId: undefined })).toEqual(asHost);
+  expect(await access.resolveRoomRunAs(member, room.id, { mode: "scenario", subjectCharacterId: undefined })).toEqual({ ...asHost, mayJoinGallery: false });
   expect(await access.resolveRoomRunAs(host, room.id, portrait)).toEqual(asHost);
 });
 

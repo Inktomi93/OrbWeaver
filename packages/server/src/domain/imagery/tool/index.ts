@@ -1,6 +1,9 @@
 // tool — the D48 `generate_image` tool projection. Registered ONCE at entry/compose
 // (the owning-domain closure idiom — tool-use never imports imagery); the handler closes over the injected
 // `imagery.generatePicture` op and reads the acting principal + chat from the exec context per invocation.
+// The picture is a room picture asked for by the human who started the turn (D298): the handler passes that starter
+// to chat's one seat check, so a member-started portrait refuses while the host's member-pictures switch is off and
+// the member stays the extraction viewer. The turn's own host principal is the starter only when the host started it.
 // The automation `generate_image` action arm is a SEPARATE consumer of the SAME `generateImageActionArgsSchema`
 // + op; this file only wires the tool. The capability ceiling is `null` (member floor — any present member may
 // generate).
@@ -14,6 +17,7 @@
 //     targeting is the human/config-authored automation arm's surface, not the model's;
 //   • `useAvatarReference` — inert without a `subjectCharacterId` (B3 needs a subject), so it rides the arm too.
 
+import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import { DEFAULT_ACTION_MODE, generateImageActionArgsSchema, IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION, promptTemplateModeSchema } from "@orb/contracts/imagery";
 import type { SignalledToolHandlerDefinition, ToolHandlerResult } from "@orb/contracts/tool-use";
 import type { GeneratePictureParams } from "../contract/params.ts";
@@ -26,6 +30,8 @@ const generateImageToolArgsSchema = generateImageActionArgsSchema.options[1]
 
 interface ImageryToolDeps {
   readonly generatePicture: ImageryService["generatePicture"];
+  /** The row-derived Principal of a member who started a turn (`createHostPrincipalResolver`); it stamps no role. */
+  readonly resolvePrincipal: ResolveHostPrincipalOp;
 }
 
 type ImageryToolDefinition<A = unknown> = SignalledToolHandlerDefinition<A, AbortSignal>;
@@ -48,8 +54,10 @@ export function imageryToolDefinitions(deps: ImageryToolDeps): readonly ImageryT
       source: "builtin",
       handler: async (args, exec): Promise<ToolHandlerResult> => {
         const p = generateImageActionArgsSchema.parse(args);
+        const starter = exec.triggeredBy === exec.principal.userId ? exec.principal : await deps.resolvePrincipal(exec.triggeredBy);
         const params: GeneratePictureParams & { readonly signal: AbortSignal } = {
-          caller: exec.principal,
+          caller: starter,
+          room: true,
           signal: exec.signal,
           chatId: exec.chatId,
           automationDepth: exec.automationDepth,

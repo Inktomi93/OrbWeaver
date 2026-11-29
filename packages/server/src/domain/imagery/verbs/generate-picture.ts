@@ -173,13 +173,13 @@ async function reuseGate(
 }
 
 /** Step 1 — the gallery the pictures join: the requested character when the picture's owner (the run-as
- *  principal) owns it, else none. Runs before any spend, so a picture never lands in the gallery of a
- *  character its owner does not hold. */
-async function galleryTarget(ctx: ImageryContext, p: GeneratePictureParams, runAs: Principal): Promise<CharacterId | null> {
-  if (p.gallery === undefined) {
+ *  principal) owns it and the room's seat check lets the picture in, else none. Runs before any spend, so a picture
+ *  never lands in the gallery of a character its owner does not hold or has withheld from members. */
+async function galleryTarget(ctx: ImageryContext, p: GeneratePictureParams, room: RoomRunAs): Promise<CharacterId | null> {
+  if (p.gallery === undefined || !room.mayJoinGallery) {
     return null;
   }
-  const owned = await ctx.ownsCharacter(runAs.userId, p.gallery.subjectCharacterId);
+  const owned = await ctx.ownsCharacter(room.principal.userId, p.gallery.subjectCharacterId);
   return owned ? p.gallery.subjectCharacterId : null;
 }
 
@@ -202,14 +202,14 @@ async function curate(ctx: ImageryContext, runAs: Principal, target: CharacterId
 async function runAsFor(ctx: ImageryContext, p: GeneratePictureParams): Promise<RoomRunAs> {
   return p.room === true
     ? await ctx.resolveRoomRunAs(p.caller, p.chatId, { mode: p.mode, subjectCharacterId: p.subjectCharacterId })
-    : { principal: p.caller, reuseFloorAt: null };
+    : { principal: p.caller, reuseFloorAt: null, mayJoinGallery: true };
 }
 
 export function createGeneratePicture(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): ImageryService["generatePicture"] {
   return async (p): Promise<GeneratedPicture> => {
     const room = await runAsFor(ctx, p);
     const runAs = room.principal;
-    const target = await galleryTarget(ctx, p, runAs);
+    const target = await galleryTarget(ctx, p, room);
     // The subject the reuse gate + the provenance columns key on — only for a portrait mode carrying a subject.
     const subjectCharacterId = isPortraitMode(p.mode) && p.subjectCharacterId !== undefined ? p.subjectCharacterId : null;
     // Step 2: B2 reuse gate — a hit short-circuits before any provider call.
