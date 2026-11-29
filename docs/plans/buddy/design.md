@@ -39,7 +39,7 @@ Settled with the project owner in the concept session (the buddy concept report 
 - A result never opens on its own. A landed build, a failed build, a reached cap and a waiting proposal each raise a notification through the notifications domain (`packages/server/src/domain/notifications/`), addressed to the owning user.
 - The buddy's kinds join `NOTIFICATION_TYPES` in `packages/contracts/src/notifications/index.ts`. Each carries a deep link that opens the result where it shows up.
 - The done message names that place, and nothing tells the user to refresh. An open buddy pane may show the result inline; nothing else navigates on its own.
-- Users control the buddy's kinds through the notifications domain's per-kind preference, never a separate buddy setting. That preference is a prerequisite: [4217](../../work/4217-users-choose-how-each-notification-kind-reaches-them.md), "Users choose how each notification kind reaches them".
+- Users control the buddy's kinds through the notifications domain's per-kind preference, never a separate buddy setting. That preference is `NOTIFICATION_DELIVERY_DEFAULTS` and the per-kind delivery setting in `packages/contracts/src/notifications/index.ts`.
 - The model picker shows the connection's own pricing and capability, and makes no claims about a vendor's terms.
 - Workspace content lives in its own SQLite file: snapshots, workspace files, the commit graph and build logs, keyed by the buddy's user id and its agent principal id. Everything else stays in the main database (see "The buddy database").
 - The product has one QuickJS engine: the vendored quickjs-ng build the plugin guests run. The buddy's `js` command uses it, and just-bash's python, javascript and sqlite3 stay off.
@@ -261,7 +261,7 @@ Where it diverges from the rulings:
 - packages/db/src/client/index.ts: the client opens the buddy database as a second file, and `backupBeforeMigrate` (`VACUUM INTO`) and backup retention cover it beside the main file.
 - packages/server/src/entry/boot/migrate.ts: boot migrates and backs up the buddy database too.
 - The user-delete path and the buddy-delete verb call the buddy-database purge. No verb under `packages/` deletes a `users` row yet (`rg "delete\(users\)"`), so the purge lands with whichever path first does.
-- packages/contracts/src/notifications/index.ts: the buddy kinds join `NOTIFICATION_TYPES` and the `NotificationEvent` union as ids-only events. The tuple feeds the `notifications.type` CHECK, so the new kinds ship a numbered migration. Work item 4217 adds the per-kind preference they rely on.
+- packages/contracts/src/notifications/index.ts: the buddy kinds join `NOTIFICATION_TYPES` and the `NotificationEvent` union as ids-only events. The tuple feeds the `notifications.type` CHECK, so the new kinds ship a numbered migration. Each new kind also gets its delivery default there.
 - packages/server/src/domain/settings/effective-config/layer.ts and `EffectiveAppConfig` in packages/contracts/src/settings/index.ts: the instance switch for the buddy feature.
 - Backup and restore (the stored-data and portability homes), per the restore question.
 
@@ -295,7 +295,7 @@ Where it diverges from the rulings:
 - The buddy database: deleting a user and deleting a buddy each purge that user's workspace rows; the orphan sweep removes rows whose user or agent principal is gone and keeps every live one; a boot backup holds both files.
 - Build caps: the token and money cap shows before and during a build, and at the cap the build stops and asks; after the fixed number of failed check-and-fix rounds the build stops and shows the failing output.
 - Failure output: a failed check, build or run shows the real checker, build or run output to the user.
-- Notifications: a landed build, a failed build, a reached cap and a waiting proposal each raise their own kind for the buddy's user, with a deep link that opens the result; the done message names that place; nothing navigates on its own; a muted kind raises no toast (with 4217).
+- Notifications: a landed build, a failed build, a reached cap and a waiting proposal each raise their own kind for the buddy's user, with a deep link that opens the result; the done message names that place; nothing navigates on its own; a muted kind raises no toast.
 - Core independence: a core failure reports its own error with the buddy not hatched, and no core path calls the buddy.
 - Model picker: the picker shows the bound connection's own pricing and capability.
 - Cache-friendly context: two turns of one build send byte-identical prompt prefixes.
