@@ -85,8 +85,9 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
+import { MODEL_READS } from "../boundaries.ts";
 import { rowColumns } from "../drizzle-rows.ts";
-import { constituents, declarationKeys, hasFlag, propertyNamed, returnsOf, sameNode } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, propertyNamed, returnsOf, sameNode, slotProperties } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
@@ -97,7 +98,7 @@ import { GLOBAL_OBJECT_NAMES, isGlobalScope, LIST_WRITES, libraryNames, PLATFORM
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText, unwrap } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
-import { branchesOf } from "./sites.ts";
+import { branchesOf, isDeclKey } from "./sites.ts";
 import { libraryNarrowings, subtypeSupplies } from "./stand-ins.ts";
 import type { GraphState } from "./state.ts";
 import { isPrimitive, UNCLASSIFIED } from "./state.ts";
@@ -1721,7 +1722,9 @@ export class Flows {
   // pair too (a port's op filled by another service's op), so the next level is returned until no pair is new.
   #linkLevel(raw: readonly FlowPair[], file: string): readonly FlowPair[] {
     const { state } = this;
-    const unwrapped = state.batch(raw.map((pair) => this.#operands(pair, file))).flat();
+    const leaves = state.batch(raw.map((pair) => this.#operands(pair, file)));
+    const unwrapped = leaves.flat();
+    const modelRead = this.#modelReadLeaves(raw, leaves);
     // a value landing, after unwrapping, in a slot that names none of its members escapes whole, as an opaque argument does
     this.#opaqueOf(unwrapped.map(({ slot }) => slot));
     const pairs: FlowPair[] = [];
@@ -1733,13 +1736,12 @@ export class Flows {
         escaping.push(pair);
       }
     }
-    const outcomes = this.#pairDestinations(escaping);
-    const checked = this.#pairCheckedTypes(escaping);
-    this.#recordSinks(file, escaping);
-    for (const [y, pair] of escaping.entries()) {
-      for (const type of [pair.value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
-        this.#settle(type, false, { file, at: pair.site }, outcomes[y]);
-      }
+    this.#settleEscapes(
+      escaping.filter((pair) => !modelRead.has(pair)),
+      file,
+    );
+    for (const pair of escaping.filter((leaf) => modelRead.has(leaf))) {
+      state.roleAll(this.deepMembers(pair.value, false), "read", file, pair.site);
     }
     // a union value fills the slot arm by arm: each object arm pairs its own members with the slot's
     const unions = pairs.filter(({ value }) => value.isUnionType());
@@ -1755,6 +1757,58 @@ export class Flows {
       this.#done.add(this.#pairKey(pair));
     }
     return this.#memberPairs(fresh, file);
+  }
+
+  // Each escaping pair's value, and the type a `satisfies` checks it against, settled where its chase decides.
+  #settleEscapes(escaping: readonly FlowPair[], file: string): void {
+    const outcomes = this.#pairDestinations(escaping);
+    const checked = this.#pairCheckedTypes(escaping);
+    this.#recordSinks(file, escaping);
+    for (const [y, pair] of escaping.entries()) {
+      for (const type of [pair.value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
+        this.#settle(type, false, { file, at: pair.site }, outcomes[y]);
+      }
+    }
+  }
+
+  // The leaves of the pairs that fill a member the model reads whole: a member pair the member holds, or a site's own
+  // value written as a literal's member, `{ ok: true, value }`. Unwrapping keeps no holder, so the leaves are marked here.
+  #modelReadLeaves(raw: readonly FlowPair[], leaves: readonly (readonly FlowPair[])[]): ReadonlySet<FlowPair> {
+    const { state } = this;
+    const filled = state.batch(raw.map(({ site, whole }) => this.#literalSlotMembers(whole === true ? this.#siteNodes.get(site) : undefined)));
+    return new Set(leaves.flatMap((found, x) => (this.#modelRead([...(raw[x]?.holder ?? []), ...state.declarations(filled[x] ?? []).flat()]) ? found : [])));
+  }
+
+  // The slot members a value handed on as a literal's member fills, `{ ok: true, value }`: the members of that name the
+  // literal's contextual type declares.
+  *#literalSlotMembers(node: Node | undefined): APIRequestGenerator<readonly NativeSymbol[]> {
+    const property = node?.parent;
+    if (
+      property === undefined ||
+      !(isPropertyAssignment(property) || isShorthandPropertyAssignment(property)) ||
+      !isObjectLiteralExpression(property.parent) ||
+      !isIdentifier(property.name)
+    ) {
+      return [];
+    }
+    const { checker } = this.#state.world;
+    const slot = yield* checker.getContextualType.gen(property.parent);
+    return slot === undefined ? [] : yield* slotProperties(checker, slot, property.name.text);
+  }
+
+  // Whether a pair fills a member the model reads whole (MODEL_READS), by the member's declaring file and home.
+  #modelRead(holder: readonly DeclKey[]): boolean {
+    const { decls } = this.#state;
+    return holder.some((key) => {
+      const info = decls.get(key);
+      // a model-read home is a top-level type, so the member's holder is the home itself
+      const home = info === undefined || !isDeclKey(info.holder) ? undefined : decls.get(info.holder);
+      return (
+        info !== undefined &&
+        home?.top === true &&
+        MODEL_READS.some(({ file, home: name, member }) => info.file === file && info.name === member && home.name === name)
+      );
+    });
   }
 
   // One matched member pair: the slot's declarations flow from the value's; a slot with none leaves the value member read.

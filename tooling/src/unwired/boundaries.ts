@@ -47,6 +47,13 @@ export const NESTED_READS: readonly { readonly file: string; readonly name: stri
   { file: "packages/kit/src/cel/index.ts", name: "evalCel", argument: 1 },
 ];
 
+/** Members the model reads whole, by their declaring file and home: tool-use serializes a handler's ok `value` into the
+ *  tool result the model reads (packages/server/src/domain/tool-use/verbs/register.ts), so a value filling it is read at
+ *  every depth. A member of the same name declared anywhere else is no model read. */
+export const MODEL_READS: readonly { readonly file: string; readonly home: string; readonly member: string }[] = [
+  { file: "packages/contracts/src/tool-use/index.ts", home: "ToolHandlerResult", member: "value" },
+];
+
 /** A Drizzle write: the table expression, the value it stores (an object literal or any other expression), and the
  *  builder method's name, where the library fills the columns a whole value carries. */
 export interface StoreWrite {
