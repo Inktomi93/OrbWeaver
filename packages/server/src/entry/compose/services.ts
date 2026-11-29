@@ -464,7 +464,7 @@ function inferenceSpanOf(deps: ServicesDeps): InferenceDeps["span"] {
 }
 
 // The kernel's verdict for each global action, so a role-gated catalog row asks exactly what that action's doors ask.
-const GLOBAL_ACTION_VERDICTS = { admin: isAdmin, owner: isOwner } as const satisfies Record<GlobalAction, (principal: Principal) => boolean>;
+const GLOBAL_ACTION_VERDICTS = { admin: isAdmin, owner: isOwner } as const satisfies Record<GlobalAction, typeof isAdmin>;
 
 /** Construct the full service graph + the boot handles. Async: the runtime loads the provider registry's
  *  runtime rows (`provider_rows`) before any consumer that resolves against it is built. */

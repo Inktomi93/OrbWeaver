@@ -9,6 +9,7 @@
 // The `buddy` group is catalogued ahead of its client group: the client's group registry is total over `ConfigGroupId`
 // only, so a catalogued group outside it renders nowhere until the client declares it.
 
+import type { GlobalAction } from "#identity";
 import { ABOUT_CATALOG } from "./about.ts";
 import { ADMIN_CATALOG } from "./admin.ts";
 import { APPEARANCE_CATALOG } from "./appearance.ts";
@@ -21,6 +22,8 @@ import type { ConfigGroupId } from "./group-ids.ts";
 import { NOTIFICATIONS_CATALOG } from "./notifications.ts";
 import { PERSONAS_CATALOG } from "./personas.ts";
 import { PLUGINS_CATALOG } from "./plugins.ts";
+import type { CatalogRoleGates } from "./roles.ts";
+import { CATALOG_ROLE_GATES } from "./roles.ts";
 import type { CatalogGroup } from "./types.ts";
 import { WORKLOADS_CATALOG } from "./workloads.ts";
 
@@ -42,6 +45,23 @@ export const CONFIG_CATALOG = {
   buddy: BUDDY_CATALOG,
 } as const satisfies Record<ConfigGroupId | "buddy", CatalogGroup>;
 
+/** The global action a viewer needs to see `section` of `group`, or `null` when every signed-in user sees it. A group
+ *  gate outranks a section's own row. `section` is a string because its readers walk a group's section ids at run
+ *  time.
+ *  @throws Error for a section the group does not hold, unless a group gate answers first: a misspelled or stale id
+ *  never reads as ungated. */
+export function catalogRequiredAction(group: keyof typeof CONFIG_CATALOG, section: string): GlobalAction | null {
+  const gates: CatalogRoleGates[keyof typeof CONFIG_CATALOG] = (CATALOG_ROLE_GATES as CatalogRoleGates)[group];
+  if (gates?.group !== undefined) {
+    return gates.group;
+  }
+  if (!Object.hasOwn(CONFIG_CATALOG[group], section)) {
+    throw new Error(`the settings catalog has no section ${group}/${section}`);
+  }
+  const rows: Readonly<Partial<Record<string, GlobalAction>>> = gates?.sections ?? {};
+  return rows[section] ?? null;
+}
+
 export {
   DEFAULT_HTML_STEP_CONFIG_SETTING,
   FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
@@ -49,7 +69,8 @@ export {
   MULTI_USER_CONFIG_SUB,
 } from "./admin.ts";
 export { MESSAGE_HANDLING_CONFIG_SUB, RUN_CARD_SCRIPTS_CONFIG_SETTING } from "./chat-behavior.ts";
-export { catalogTeachingGaps } from "./check.ts";
+export type { CatalogLeafAddress, CatalogServedSetting } from "./check.ts";
+export { catalogLeavesOf, catalogServedGaps, catalogTeachingGaps } from "./check.ts";
 export {
   ADD_CONNECTION_SETTING,
   CHAT_MODEL_SETTING,
@@ -72,5 +93,5 @@ export {
 } from "./notifications.ts";
 export { PERSONA_LIST_SUB } from "./personas.ts";
 export { INSTALLED_PLUGINS_SUBCATEGORY_ID } from "./plugins.ts";
-export { CATALOG_ROLE_GATES, catalogRequiredAction } from "./roles.ts";
+export { CATALOG_ROLE_GATES } from "./roles.ts";
 export type { CatalogGroup, CatalogLeaf, CatalogSection, CatalogSettingRef, CatalogTeach } from "./types.ts";
