@@ -452,6 +452,22 @@ export function* meaningStep(checker: Checker, symbol: NativeSymbol): APIRequest
   return symbol.declarations.length === 0 ? yield* checker.getTargetSymbol.gen(symbol) : undefined;
 }
 
+/** What a symbol means at the end of its {@link meaningStep} chain, the one walk {@link Resolver.declarations} takes too;
+ *  undefined for an import nothing resolves. */
+export function* meaningOf(checker: Checker, symbol: NativeSymbol | undefined): APIRequestGenerator<NativeSymbol | undefined> {
+  const seen = new Set<number>();
+  let at = symbol;
+  while (at !== undefined && !seen.has(at.id)) {
+    seen.add(at.id);
+    const next = yield* meaningStep(checker, at);
+    if (next === undefined) {
+      return hasFlag(at.flags, SymbolFlags.Alias) ? undefined : at;
+    }
+    at = next;
+  }
+  return at;
+}
+
 /** The declarations, origin walks and key spellings of one program. Answers depend only on the snapshot, so every
  *  cache lives for the build. */
 export class Resolver {
