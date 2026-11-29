@@ -177,9 +177,6 @@ export const buddyBuilds = sqliteTable(
     startSeq: integer("start_seq").notNull(),
     /** The build's place among its session's builds, from 0: the tier-0 block of the memory it leaves. */
     ordinal: integer("ordinal").notNull(),
-    /** The project the build works on: the head manifest's slug when the build was queued, or `null` before the session
-     *  holds a manifest. Its spend draws on that project's limit, or on the session's limit while it is `null` (D364). */
-    pluginSlug: nulFreeText("plugin_slug"),
     /** The companion block every step of the build sends, written once when the build begins, so a rerun after a
      *  restart sends the same bytes. */
     preamble: nulFreeText("preamble").notNull(),
@@ -223,8 +220,8 @@ export const buddyMemories = sqliteTable(
   ],
 );
 
-/** The limit on a session's builds before its head holds a manifest (D364). Once a build is queued with a manifest,
- *  the project's own limit in the main database applies instead. An absent row is no limit. */
+/** A workspace's limit (D364): every model call in the session draws on it, and it belongs to the session alone, so a
+ *  plugin installed from it carries none. An absent row is no limit. */
 export const buddySessionLimits = sqliteTable(
   "buddy_session_limits",
   {
@@ -247,7 +244,7 @@ export const buddySessionLimits = sqliteTable(
 );
 
 /** The chat area's record: talk with the buddy outside any workspace, in `seq` order per buddy. A chat turn never runs a
- *  workspace tool and no project limit meters it; its usage is here and in the spend ledger. Append-only. */
+ *  workspace tool and no workspace limit meters it; its usage is here and in the spend ledger. Append-only. */
 export const buddyChatEntries = sqliteTable(
   "buddy_chat_entries",
   {
