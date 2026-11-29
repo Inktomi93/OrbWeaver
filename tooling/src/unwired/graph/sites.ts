@@ -390,6 +390,23 @@ function typesOnlyASatisfies(member: Node): boolean {
 // A property signature's annotation: the AST types it as always present, but `{ x; }` parses with none.
 const signatureType = (node: PropertySignatureDeclaration): TypeNode | undefined => node.type;
 
+// The type a type predicate narrows its guarded parameter to, where `value` names that parameter inside the predicate's
+// own body: the nearest function that binds the name is the predicate itself.
+function guardedType(value: Node): TypeNode | undefined {
+  if (!isIdentifier(value)) {
+    return undefined;
+  }
+  for (let at: Node = value.parent; at.kind !== SyntaxKind.SourceFile; at = at.parent) {
+    if (isFunctionLikeDeclaration(at) && at.parameters.some(({ name }) => isIdentifier(name) && name.text === value.text)) {
+      const predicate = at.type;
+      return predicate !== undefined && isTypePredicateNode(predicate) && isIdentifier(predicate.parameterName) && predicate.parameterName.text === value.text
+        ? predicate.type
+        : undefined;
+    }
+  }
+  return undefined;
+}
+
 function shapeOnlyOf(node: Node): ShapeOnly | null {
   if (isAmbientPrivateMember(node)) {
     return "brand-marker";
@@ -1361,6 +1378,17 @@ class Walker {
     }
   }
 
+  // `"k" in x` keys the member of x's type, and inside a type predicate on x, the member of the type it narrows to: the
+  // guard admits a value as that type by the key, so it names the type's member (`"type" in value` for `value is Node`).
+  #keyTest(key: Node, receiver: Node): void {
+    const keys = keyLiterals(key);
+    this.#sites.keyTests.push({ receiver, keys, argument: key });
+    const guarded = guardedType(receiver);
+    if (guarded !== undefined) {
+      this.#sites.keyTests.push({ receiver: guarded, keys, argument: key });
+    }
+  }
+
   // The value a type predicate narrows is the guarded parameter's own, so a read through the narrowed type, as
   // `filter((p): p is Recorded => …)` hands on, reads the parameter's member. The parameter name binds in its own
   // signature, so its text names it.
@@ -1710,7 +1738,7 @@ class Walker {
       });
     }
     if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.InKeyword && !inType) {
-      this.#sites.keyTests.push({ receiver: node.right, keys: keyLiterals(node.left), argument: node.left });
+      this.#keyTest(node.left, node.right);
     }
     this.#typePatterns(node);
     // `T[K]`: a literal key names one member of T; a generic or union key reads T as a dispatch table

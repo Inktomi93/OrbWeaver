@@ -59,6 +59,7 @@ import {
   isBindingElement,
   isCallExpression,
   isFunctionExpression,
+  isFunctionLikeDeclaration,
   isIdentifier,
   isLiteralExpression,
   isMethodDeclaration,
@@ -76,6 +77,7 @@ import {
   isTypeAssertion,
   isTypeReferenceNode,
   isVariableDeclaration,
+  SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
@@ -205,6 +207,7 @@ const NO_HELD_TYPES: ReadonlySet<number> = new Set();
 const NO_CHECK_SITES: ReadonlySet<number> = new Set();
 const NO_SITE_NODES: ReadonlyMap<number, Node> = new Map();
 const PROVIDER_SEND: Destination = { destination: "provider", receiver: null };
+const THIS = "this";
 const UNFOLLOWED: Chase = { to: [], dropped: false, read: false, stopped: false, crossed: [] };
 
 // A value through its parentheses and assertions.
@@ -248,6 +251,21 @@ function platformSupplied(node: Node, names: LibraryNames): boolean {
     target !== undefined &&
     platformSupplied(target, names)
   );
+}
+
+// Whether a value is `this` in a function that types it `unknown`: a caller outside the tree binds it, as unified binds
+// a remark plugin's processor. The nearest function that binds `this`, past arrows, declares it.
+function outsideThis(node: Node): boolean {
+  const at = unasserted(node);
+  if (at.kind !== SyntaxKind.ThisKeyword) {
+    return false;
+  }
+  let owner: Node = at.parent;
+  while (owner.kind !== SyntaxKind.SourceFile && !(isFunctionLikeDeclaration(owner) && !isArrowFunction(owner))) {
+    owner = owner.parent;
+  }
+  const [first] = isFunctionLikeDeclaration(owner) ? owner.parameters : [];
+  return first !== undefined && isIdentifier(first.name) && first.name.text === THIS && first.type?.kind === SyntaxKind.UnknownKeyword;
 }
 
 // Whether a type is the platform's global object, `typeof globalThis`, alone or as an arm of `Window & typeof globalThis`.
@@ -463,7 +481,8 @@ export class Flows {
   // `unknown` parameter), the asserted type's members go to that library (or the closure's unseen caller), which hands
   // the object in and reads it back (open-sends.ts assertedDestination). Into an opaque type the operand is handed on
   // and escapes only where the chase names a receiver or a provider request: an unfollowed cast is no send. Of the
-  // platform's own value, the asserted type stands in for the platform's declaration: the browser supplies the object,
+  // platform's own value, or `this` an outside caller binds (`outsideThis`), the asserted type stands in for the
+  // platform's or the library's declaration: the platform or the library supplies the object,
   // so it writes each member the product reads and reads each member the product writes or passes in, through calls and
   // constructions (state.ts `hostSupplied`). Only a member declared in the asserting file, or in the file of a type the
   // assertion names, is the stand-in's: a product type a stand-in's signature names from elsewhere is a value the product
@@ -478,7 +497,8 @@ export class Flows {
     const names = libraryNames(state.world);
     const platform = assertions.flatMap((assertion, at) => {
       const type = asserted[at];
-      return type !== undefined && platformSupplied(assertion.expression, names) ? [{ assertion, type }] : [];
+      const supplied = platformSupplied(assertion.expression, names) || outsideThis(assertion.expression);
+      return type !== undefined && supplied ? [{ assertion, type }] : [];
     });
     const named = platform.map(({ assertion }) => typeNamesIn(assertion.type));
     const symbols = state.batch(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
