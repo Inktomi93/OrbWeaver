@@ -1,6 +1,6 @@
 // A member the product never reads and sends only to an observability sink is observed, never judged: a log line the
 // checker resolves to a logging library through an in-tree port the composition root fills, or a callee or receiver
-// declared in the observability home. A member the dev bridge's declared contract names is read, so it is neither
+// declared in the observability home. A member the dev bridge publishes is read, so it is neither
 // observed nor a finding. The sink is each send's resolved target:
 // a logger-named function that writes a file, a console look-alike and a send from the observability home to the
 // network stay findings.
