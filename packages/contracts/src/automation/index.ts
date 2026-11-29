@@ -129,6 +129,11 @@ export function automationTriggerFor(type: ChatTriggerType | DomainTriggerType):
 export const AUTOMATION_TRIGGER_BUSES = ["chat", "domain"] as const satisfies readonly AutomationTrigger["bus"][];
 export type AutomationTriggerBus = (typeof AUTOMATION_TRIGGER_BUSES)[number];
 
+/** Who made a rule: its user through the rule editor or a preset, or their buddy through an approved proposal (D364).
+ *  Only the buddy's approval path stamps `buddy`; no rule input carries the field. */
+export const RULE_ORIGINS = ["user", "buddy"] as const;
+export type RuleOrigin = (typeof RULE_ORIGINS)[number];
+
 /** Every terminal a dispatch can record for a rule×event: the fire log is the per-hour RATE-cap source
  *  + the host's "why didn't my rule fire" answer + testRun provenance. `budget_refused` = the fire-rate
  *  cap (cooldown / per-rule-hour / per-chat-hour) turned the rule away this event — the rule stays healthy. */
