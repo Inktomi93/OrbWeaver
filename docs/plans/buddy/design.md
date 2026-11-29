@@ -33,6 +33,7 @@ Settled with the project owner in the concept session (the buddy concept report 
 - The buddy gets git inside its sandbox, over the workspace's own snapshot graph. Each commit is a snapshot, each session is a branch, and undo is a checkout.
 - The buddy only builds and changes plugins. No core feature depends on it, and a core failure reports its own error instead of sending the user to the buddy.
 - The buddy runs under the same budget rules as automation. A project is a plugin the buddy builds, and each project can carry a spend limit, shown before a build and while it runs. At the limit the build stops and asks the user.
+- A project leaves the workshop when its user installs it. From then on it is an ordinary plugin, under the same install, consent, update and removal rules as any other. Bringing it back is a fork of the user's own install (piece 4's import), which starts a new project round on the plugin's current version; the next install is a normal update with its own review.
 - The buddy runs on the server, so it keeps working with no tab open. The user sets how long it may run:
   - an optional spend limit per project (per plugin), which every build of that plugin draws on;
   - an idle timer, after which the buddy goes to sleep, or "never" to let it run as long as the user wants.
