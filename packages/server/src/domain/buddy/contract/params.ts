@@ -52,7 +52,7 @@ export interface BuddySendParams extends BuddySessionParams {
 }
 
 export interface SetBuddyLimitParams extends BuddySessionParams {
-  /** The limit on the session's project, or `null` to clear it. */
+  /** The session's workspace limit, or `null` to clear it. */
   readonly limit: BuddyLimit | null;
 }
 

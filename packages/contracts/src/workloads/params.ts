@@ -123,14 +123,12 @@ export const importBundleWorkloadParams = z
 export const emptyWorkloadParams = noParams;
 
 /** buddy-build: one build in one of the user's buddy sessions (D364). `text` is the user's message; `null` continues
- *  the session where an earlier build stopped. `pluginSlug` is the project whose limit the build draws on, read from
- *  the head manifest when it was queued, or `null` for the session's own limit. `resumes` names the build a raised
- *  limit continues from its next step; absent starts a new one. */
+ *  the session where an earlier build stopped. `resumes` names the build a raised limit continues from its next
+ *  step; absent starts a new one. */
 export const buddyBuildWorkloadParams = z
   .object({
     sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
     text: z.string().min(1).nullable(),
-    pluginSlug: z.string().min(1).nullable(),
     resumes: typeIdSchema(ID_PREFIX.workload).optional(),
   })
   .strip();

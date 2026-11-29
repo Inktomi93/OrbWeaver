@@ -1,6 +1,6 @@
 // domain/buddy/contract/pane — what the pane's workspace and budget readouts read.
 
-import type { BuddyProjectBudget } from "@orb/contracts/buddy";
+import type { BuddyWorkspaceBudget } from "@orb/contracts/buddy";
 import type { TokenPricing } from "@orb/contracts/inference";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
 import type { BuddyBranchId, ModelId, UserConnectionId, WorkloadId } from "@orb/kit/ids";
@@ -39,13 +39,13 @@ export interface BuddyBuildBudget {
   readonly turns: readonly BuddyTurnSpend[];
 }
 
-/** What the pane reads beside the model picker: the bound connection's own pricing, the named session's project limit
- *  against what the project's builds have spent, and the session's latest build. A chat turn draws on no limit. */
+/** What the pane reads beside the model picker: the bound connection's own pricing, the named session's workspace limit
+ *  against what its model calls have spent, and the session's latest build. A chat turn draws on no limit. */
 export interface BuddyBudgetView {
   /** `null` while the buddy role has no model. */
   readonly connection: BuddyBudgetConnection | null;
   /** `null` for a read not made against a session. */
-  readonly project: BuddyProjectBudget | null;
+  readonly workspace: BuddyWorkspaceBudget | null;
   /** `null` for a read not made against a session, or a session that has run no build. */
   readonly build: BuddyBuildBudget | null;
 }

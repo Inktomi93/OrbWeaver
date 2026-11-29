@@ -12,7 +12,7 @@ A build runs on the server while the user's tab is idle or closed, on a model th
 
 ## Decision
 
-A buddy build is a durable, capped, unattended job. It parks at the user's approval and reports through notifications. Built: the role and its spend, the job with its project limit and broker share, and the chat area.
+A buddy build is a durable, capped, unattended job. It parks at the user's approval and reports through notifications. Built: the role and its spend, the job with its workspace limit and broker share, and the chat area.
 
 **The role and its spend.**
 
@@ -23,11 +23,11 @@ A buddy build is a durable, capped, unattended job. It parks at the user's appro
 **The job and its caps.**
 
 - A build is a durable job in the workloads domain (D117). It survives an idle or closed tab, and after a restart it resumes or fails with a named reason. Each build charges the spend ledger in `packages/server/src/domain/stats/write/ledger-spend.ts`.
-- Building happens only in a workspace: `buddy.send` queues a build, and every build step meets the project limit.
-- Chat is its own area. `buddy.chat` runs a turn with only the chat area's tools (D363), records it in `buddy_chat_entries` and charges the ledger. No project limit meters it, and it never reaches a workspace tool.
+- Building happens only in a workspace: `buddy.send` queues a build, and every model call in a workspace meets its limit.
+- Chat is its own area. `buddy.chat` runs a turn with only the chat area's tools (D363), records it in `buddy_chat_entries` and charges the ledger. No workspace limit meters it, and it never reaches a workspace tool.
 - A build's row is its owner's alone. An admin meets another user's build as not found at every workloads door. The admin's control over builds is the instance switch, which stops a running build at its next step and fails a queued one.
-- A project carries an optional token or money limit, keyed on the user and plugin slug in `buddy_project_limits`, so it outlives install and uninstall. A session with no manifest yet keys on itself in `buddy_session_limits`. A build takes its project from the head manifest when queued.
-- Every build of a project draws on its limit. Spend is derived from the builds' loop entries, never stored, so a lost ledger charge cannot lift it. The limit is checked at queue time and before each step.
+- A workspace carries an optional token or money limit in `buddy_session_limits`. It belongs to the session alone: an installed plugin carries none, and a fork starts with none.
+- Every model call in the workspace draws on it: each build step and each plain message turn. Spend is derived from the loop entries, never stored, so a lost ledger charge cannot lift it. The limit is checked at send and before each step.
 - The pane shows the limit and each step's spend. A build stops with a warning before a step would cross the token limit. A no-cost connection meets no money limit.
 - The limit guards an unattended loop, in the family D155 keeps beside the fire-rate cap and the runaway-loop freeze. It never polices the user's spend: the user raises it and the same build continues from its next step.
 - After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output. A failure shows the real checker, build or run output, never a paraphrase.

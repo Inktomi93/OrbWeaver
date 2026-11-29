@@ -545,7 +545,7 @@ export const buddyMemoryViewSchema = z.strictObject({
   createdAt: z.int(),
 }) satisfies z.ZodType<BuddyMemoryView>;
 
-/** A token and money limit. `usd` is `null` for no money limit; a connection with no cost never meets one. */
+/** A workspace's token and money limit. `usd` is `null` for no money limit; a connection with no cost never meets one. */
 export interface BuddyLimit {
   readonly tokens: number | null;
   readonly usd: number | null;
@@ -555,19 +555,17 @@ export const buddyLimitSchema = z
   .strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() })
   .refine((limit) => limit.tokens !== null || limit.usd !== null, { error: "set a token limit, a money limit or both" }) satisfies z.ZodType<BuddyLimit>;
 
-/** What a project's builds have spent, from the connection's reported usage. `usd` is `null` on a connection with no
- *  cost. */
+/** What a workspace's model calls have spent, from the connection's reported usage. `usd` is `null` on a connection
+ *  with no cost. */
 export interface BuddySpend {
   readonly tokens: number;
   readonly usd: number | null;
 }
 
-/** The project a session's builds draw on: the plugin's slug once the head holds a manifest, else the session itself. */
-export type BuddyProjectKey = { readonly slug: string } | { readonly sessionId: BuddyBranchId };
-
-/** A project's limit against what its builds have spent. */
-export interface BuddyProjectBudget {
-  readonly key: BuddyProjectKey;
+/** A workspace's limit against what every model call in it has spent (D364). The limit belongs to the workspace alone:
+ *  a plugin installed from it carries none, and a fork starts with none. */
+export interface BuddyWorkspaceBudget {
+  readonly sessionId: BuddyBranchId;
   /** `null` while the user set none. On a connection with no cost the money half is always `null`. */
   readonly limit: BuddyLimit | null;
   readonly spent: BuddySpend;

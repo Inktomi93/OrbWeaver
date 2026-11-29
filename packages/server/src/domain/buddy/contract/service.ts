@@ -75,7 +75,7 @@ export interface BuddyContext {
   /** The plugin host's guest-script run: no grants, no chat and no host bridge. */
   readonly runScript: ProcessPluginHost["runScript"];
   /** What one owner's plugin runs hold at the broker against their limits; the buddy asks for its own principal only. */
-  readonly ownerBudgets: (owner: UserId) => PluginOwnerBudgets;
+  readonly ownerBudgets: ProcessPluginHost["ownerBudgets"];
   /** One of the caller's installs: its slug, version and stored bundle entries. The plugin domain's owner-scoped read,
    *  so another user's id throws its leak-free NOT_FOUND. */
   readonly readPluginBundle: (
@@ -236,9 +236,8 @@ export interface BuddyService {
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`
    *  before anything is queued, and a `DomainConflictError` while another of the caller's builds is active. */
   readonly send: (params: BuddySendParams) => Promise<WorkloadRef>;
-  /** Set or clear the limit on the session's project: its plugin's slug once the head holds a manifest, else the session
-   *  itself (D364). When the session's last build stopped at that limit and the new one leaves room, the same build
-   *  continues from its next step: the answer is its queued run, else `null`. */
+  /** Set or clear the session's workspace limit (D364). When the session's last build stopped at the limit and the new
+   *  one leaves room, the same build continues from its next step: the answer is its queued run, else `null`. */
   readonly setLimit: (params: SetBuddyLimitParams) => Promise<WorkloadRef | null>;
   /** Compact the session now, whatever its fill. The record keeps every entry; only what later steps send changes.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.nothingToCompact` when nothing follows the last compaction. */
@@ -248,7 +247,7 @@ export interface BuddyService {
   /** Set the caller's context size, or return it to the model's window with `null`. */
   readonly setContextSize: (params: SetBuddyContextSizeParams) => Promise<void>;
   /** One chat-area turn: the buddy answers outside any workspace, with only the chat area's tools. Never refused by a
-   *  project limit; charged to the spend ledger.
+   *  workspace limit; charged to the spend ledger.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`. */
   readonly chat: (params: BuddyChatParams) => Promise<BuddyChatReply>;
   /** The chat area's record, in order. */

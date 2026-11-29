@@ -28,7 +28,7 @@ forEachNonEmpty(
 test("a buddy build the domain door takes has no wire form: only `buddy.send` queues one", ({ ids }) => {
   const input = {
     kind: BUDDY_BUILD_WORKLOAD_KIND,
-    params: { sessionId: mintTypeId(ID_PREFIX.buddyBranch, ids.next), text: "hi", pluginSlug: null },
+    params: { sessionId: mintTypeId(ID_PREFIX.buddyBranch, ids.next), text: "hi" },
   };
   expect(startWorkloadEnvelope.parse(input)).toEqual(input);
   expect(wireStartWorkloadEnvelope.safeParse(input).success).toBe(false);

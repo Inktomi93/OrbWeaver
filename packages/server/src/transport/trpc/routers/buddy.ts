@@ -172,9 +172,9 @@ const budgetViewSchema = z.strictObject({
       pricing: tokenPricingSchema.nullable(),
     })
     .nullable(),
-  project: z
+  workspace: z
     .strictObject({
-      key: z.union([z.strictObject({ slug: z.string() }), z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch) })]),
+      sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
       limit: z.strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() }).nullable(),
       spent: z.strictObject({ tokens: z.number().nonnegative(), usd: z.number().nonnegative().nullable() }),
     })

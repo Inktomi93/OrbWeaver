@@ -1,5 +1,5 @@
-// domain/buddy/persistence/builds — a build's row (D364): which session it works in, the entry it started after, the
-// project it draws on, its companion block and how it ended. A build begins in one batch with the entries it appends,
+// domain/buddy/persistence/builds — a build's row (D364): which session it works in, the entry it started after, its
+// companion block and how it ended. A build begins in one batch with the entries it appends,
 // so a rerun after a restart either finds the row and its user entry together or finds neither. A build stopped at its
 // limit keeps its row; a raised limit reopens it, so the same build continues.
 
@@ -23,8 +23,6 @@ export interface BuddyBuild {
   readonly startSeq: number;
   /** The build's place among its session's builds, from 0. */
   readonly ordinal: number;
-  /** The project's slug when the build was queued, or `null` before its session held a manifest. */
-  readonly pluginSlug: string | null;
   /** The companion block every step sends, written when the build began. */
   readonly preamble: string;
   readonly outcome: BuddyBuildOutcome | null;
@@ -37,7 +35,6 @@ const BUILD_COLUMNS = {
   branchId: buddyBuilds.branchId,
   startSeq: buddyBuilds.startSeq,
   ordinal: buddyBuilds.ordinal,
-  pluginSlug: buddyBuilds.pluginSlug,
   preamble: buddyBuilds.preamble,
   outcome: buddyBuilds.outcome,
   endedAt: buddyBuilds.endedAt,
@@ -94,7 +91,6 @@ export async function beginBuild(
     readonly owner: WorkspaceOwner;
     readonly workloadId: WorkloadId;
     readonly branchId: BuddyBranchId;
-    readonly pluginSlug: string | null;
     /** The companion block for the build's ordinal; the ordinal is assigned here. */
     readonly preamble: (ordinal: number) => Promise<string>;
     readonly entries: readonly BuddyLoopEntryWrite[];
@@ -115,7 +111,6 @@ export async function beginBuild(
     branchId,
     startSeq,
     ordinal,
-    pluginSlug: args.pluginSlug,
     preamble: await args.preamble(ordinal),
     outcome: null,
     endedAt: null,
