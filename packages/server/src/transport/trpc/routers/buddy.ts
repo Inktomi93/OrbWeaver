@@ -20,6 +20,7 @@ import { agentActionSchema } from "@orb/contracts/identity";
 import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
 import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
+import { appSettingsSchema } from "@orb/contracts/settings";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -38,7 +39,7 @@ import type {
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
-import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
+import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -71,24 +72,27 @@ const upstreamMergeSchema = z.discriminatedUnion("kind", [
   }),
 ]) satisfies z.ZodType<BuddyUpstreamMerge>;
 
-const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string() });
+const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string(), installedDigest: z.string().nullable() });
 
 const proposalsPinSchema = z.strictObject({
   snapshotId: snapshotIdSchema,
   items: z.array(z.strictObject({ path: z.string(), digest: z.string() })).readonly(),
+  installedDigest: z.string().nullable(),
 });
 
 // One schema per proposal kind's card view; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here until it has one.
 const proposalViewSchemas = {
   rule: buddyRuleProposalSchema,
   settings: z.array(z.strictObject({ section: buddySettingsSectionSchema, key: z.string(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
-  connection: connectionDraftCheckSchema,
+  connection: connectionDraftCheckSchema.options[0],
+  instanceSettings: z.array(z.strictObject({ key: appSettingsSchema.keyof(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
 } satisfies { readonly [K in BuddyProposalKind]: z.ZodType<BuddyProposalViews[K]> };
 
 const proposalCardSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("rule"), path: z.string(), digest: z.string(), view: proposalViewSchemas.rule }),
   z.strictObject({ kind: z.literal("settings"), path: z.string(), digest: z.string(), view: proposalViewSchemas.settings }),
   z.strictObject({ kind: z.literal("connection"), path: z.string(), digest: z.string(), view: proposalViewSchemas.connection }),
+  z.strictObject({ kind: z.literal("instanceSettings"), path: z.string(), digest: z.string(), view: proposalViewSchemas.instanceSettings }),
 ]);
 
 const approvalSchema = z.strictObject({
@@ -263,6 +267,7 @@ export const buddyRouter = t.router({
   mergeUpstream: authedProcedure
     .input(
       sessionInputSchema.extend({
+        from: z.enum(BUDDY_MERGE_FROM).optional(),
         resolutions: z
           .strictObject({
             upstream: z.strictObject({ version: z.string(), digest: z.string() }),
@@ -276,6 +281,7 @@ export const buddyRouter = t.router({
       ctx.services.buddy.mergeUpstream({
         principal: ctx.auth,
         sessionId: input.sessionId,
+        ...(input.from === undefined ? {} : { from: input.from }),
         ...(input.resolutions === undefined ? {} : { resolutions: input.resolutions }),
       }),
     ),

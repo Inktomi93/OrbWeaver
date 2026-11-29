@@ -5,21 +5,27 @@
 // rule, then turned on through `setRuleEnabled`, the user's own toggle. A settings change goes through
 // `updateUserSettingsSection`, the write every settings pane uses, one call per section.
 //
+// SECURITY: an instance settings change goes through `updateAppSettings` as the approving human, the admin pane's own
+// write, so its admin gate and its owner gate on the governance fields run as for the human's own edit. The change was
+// parsed for that human's role at this approval; the door is the second check.
+//
 // SECURITY: a connection is created through `connection.create`, the add dialog's own door, with no credential, so the
 // door's F12 address admission and registry rules run as for the user's own add. Its key goes in afterwards through
 // the key form, and nothing here tests the connection; the view re-runs the draft check, which dials nothing.
 
-import type { BuddySettingChange, BuddySettingsSection } from "@orb/contracts/buddy";
+import type { BuddyInstanceSettingChange, BuddySettingChange, BuddySettingsSection } from "@orb/contracts/buddy";
+import type { AppSettings } from "@orb/contracts/settings";
+import { appSettingsSchema } from "@orb/contracts/settings";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { AutomationService } from "#domain/automation";
-import type { BuddyExpertOps, BuddyProposalOps, BuddyProposalViews } from "#domain/buddy";
+import type { BuddyExpertOps, BuddyProposalOps, BuddyProposalViews, BuddyViewRefusal } from "#domain/buddy";
 import type { ConnectionService } from "#domain/connection";
 import type { SettingsService } from "#domain/settings";
 
 interface BuddyProposalOpsDeps {
   readonly automation: Pick<AutomationService, "createRule" | "setRuleEnabled">;
-  readonly settings: Pick<SettingsService, "getUserSettings" | "updateUserSettingsSection">;
+  readonly settings: Pick<SettingsService, "getUserSettings" | "updateUserSettingsSection" | "getAppSettingsWithOverrides" | "updateAppSettings">;
   readonly connection: Pick<ConnectionService, "checkDraft" | "create">;
 }
 
@@ -33,6 +39,11 @@ function patchesBySection(changes: readonly BuddySettingChange[]): ReadonlyMap<B
   }
   return patches;
 }
+
+// The changes as one app settings patch. Each value already holds exactly under its field's schema, so this parse
+// heals nothing.
+const instancePatch = (changes: readonly BuddyInstanceSettingChange[]): AppSettings =>
+  appSettingsSchema.parse(Object.fromEntries(changes.map((change) => [change.key, change.value])));
 
 export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposalOps {
   return {
@@ -59,8 +70,24 @@ export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposa
         }
       },
     },
+    instanceSettings: {
+      view: async (caller, changes): Promise<BuddyProposalViews["instanceSettings"]> => {
+        const { resolved } = await deps.settings.getAppSettingsWithOverrides({ principal: caller });
+        return changes.map((change) => ({
+          key: change.key,
+          before: settingValue(Object.fromEntries(Object.entries(resolved)), change.key),
+          after: change.value,
+        }));
+      },
+      apply: async (caller, changes): Promise<void> => {
+        await deps.settings.updateAppSettings({ principal: caller, partial: instancePatch(changes) });
+      },
+    },
     connection: {
-      view: (caller, draft) => deps.connection.checkDraft({ principal: caller, draft }),
+      view: async (caller, draft): Promise<BuddyProposalViews["connection"] | BuddyViewRefusal> => {
+        const check = await deps.connection.checkDraft({ principal: caller, draft });
+        return check.admitted ? check : { refusedBecause: check.issues };
+      },
       apply: async (caller, draft): Promise<void> => {
         await deps.connection.create({ principal: caller, ...draft, credentialId: null });
       },

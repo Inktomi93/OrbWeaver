@@ -2,6 +2,7 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
+import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
   BuddyGreeting,
@@ -13,7 +14,7 @@ import type {
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicture } from "@orb/contracts/imagery";
 import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
@@ -39,7 +40,7 @@ import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, WrittenBuddyDraft } from "./fork.ts";
+import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, BuddyViewRefusal, WrittenBuddyDraft } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
@@ -96,6 +97,10 @@ export interface BuddyContext {
   /** Reads `users.enabled` for the agent row and for its owner. */
   readonly resolveUserEnabled: ResolveUserEnabled;
   readonly canAgent: CanAgent;
+  /** Whether the authorization kernel allows the human `principal` the global `action`, asked fresh on each call. What
+   *  the buddy sees of a role-gated catalog row follows this answer, the one the human's own doors read; the agent
+   *  principal never gains a role of its own. */
+  readonly allowsGlobal: (principal: Principal, action: GlobalAction) => boolean;
   /** The plugin host's guest-script run: no grants, no chat and no host bridge. */
   readonly runScript: ProcessPluginHost["runScript"];
   /** What one owner's plugin runs hold at the broker against their limits; the buddy asks for its own principal only. */
@@ -110,6 +115,17 @@ export interface BuddyContext {
     readonly version: string;
     readonly files: ReadonlyMap<string, Uint8Array>;
   }>;
+  /** The caller's own install with `slug` and its stored bundle entries, or `null` when the caller holds none. The
+   *  plugin domain's owner-scoped read, so another user's install with that slug is never read. */
+  readonly readInstalledBundle: (
+    caller: Principal,
+    slug: string,
+  ) => Promise<{
+    readonly pluginId: PluginId;
+    readonly slug: string;
+    readonly version: string;
+    readonly files: ReadonlyMap<string, Uint8Array>;
+  } | null>;
   /** A shipped showcase plugin's authored files, or `null` for a slug this build does not ship. */
   readonly readShowcaseSource: (slug: string) => Promise<ReadonlyMap<string, Uint8Array> | null>;
   /** The workbench's read-only mounts: the SDK's declarations, its plugin-author skill set and the showcase sources. */
@@ -139,8 +155,9 @@ export interface BuddyContext {
   readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
   /** The workspace loop's tools, resolved through the workspace area of the tool-use registry's agent partition (D366). */
   readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
-  /** Every tool in the chat area of the agent partition: what a chat turn offers. No workspace tool is among them. */
-  readonly chatTools: () => BuddyToolOffer<"chat">;
+  /** Every tool in the chat area of the agent partition but the `withheld` names: what a chat turn offers. No workspace
+   *  tool is among them. A withheld tool is not resolved, so the offer cannot run it. */
+  readonly chatTools: (withheld: readonly string[]) => BuddyToolOffer<"chat">;
   /** The workloads domain's enqueue door, which a send starts its build through. */
   readonly startWorkload: StartWorkloadOp;
   /** A build's user as the principal its loop acts for: the run knows only the workload row's owner. */
@@ -160,7 +177,8 @@ export interface BuddyContext {
 /** One proposal kind's ops. `apply` runs as the user's own act through the door the user's own edit uses, so the
  *  owning domain's validation and gates apply unchanged; the buddy never calls it. */
 export interface BuddyProposalOp<K extends BuddyProposalKind> {
-  readonly view: (caller: Principal, value: BuddyProposalValues[K]) => Promise<BuddyProposalViews[K]>;
+  /** The card's view, or the reasons the item is refused at this review. */
+  readonly view: (caller: Principal, value: BuddyProposalValues[K]) => Promise<BuddyProposalViews[K] | BuddyViewRefusal>;
   readonly apply: (caller: Principal, value: BuddyProposalValues[K], timeZone: IanaTimeZone) => Promise<void>;
 }
 
@@ -169,7 +187,7 @@ export interface BuddyExpertOps {
   /** The caller's stored value of one setting the buddy may propose. */
   readonly readSetting: (caller: Principal, section: BuddySettingsSection, key: string) => Promise<JsonValue>;
   /** Why the rule mint would refuse this condition in this scope, or `null` when it passes. */
-  readonly checkCondition: (params: { readonly global: boolean; readonly predicateCel: string }) => string | null;
+  readonly checkCondition: CheckRuleCondition;
 }
 
 /** One row per proposal kind; a kind added to `BUDDY_PROPOSAL_KINDS` fails `tsc` here until compose gives it ops. */

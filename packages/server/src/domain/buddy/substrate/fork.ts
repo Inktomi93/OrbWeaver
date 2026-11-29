@@ -46,6 +46,15 @@ interface ForkHistory {
  * newest is the one no other reachable import descends from. Stamps cannot order them: two land in one millisecond.
  */
 export function forkHistory(graph: readonly BuddySnapshotNode[], headId: BuddySnapshotId): ForkHistory | undefined {
+  const seen = new Set(reachableFrom(graph, headId));
+  const imports = graph.flatMap(({ sourceVersion, ...node }) => (sourceVersion !== null && seen.has(node.id) ? [{ ...node, sourceVersion }] : []));
+  const followed = new Set(imports.map((node) => node.parentId));
+  const base = imports.find((node) => !followed.has(node.id));
+  return base === undefined ? undefined : { base, reachable: [...seen] };
+}
+
+/** Every snapshot `headId` reaches through first and merge parents, itself included. */
+export function reachableFrom(graph: readonly BuddySnapshotNode[], headId: BuddySnapshotId): readonly BuddySnapshotId[] {
   const byId = new Map(graph.map((node) => [node.id, node]));
   const seen = new Set<BuddySnapshotId>();
   const pending: BuddySnapshotId[] = [headId];
@@ -57,10 +66,7 @@ export function forkHistory(graph: readonly BuddySnapshotNode[], headId: BuddySn
     seen.add(id);
     pending.push(...[node.parentId, node.mergeParentId].filter((parent) => parent !== null));
   }
-  const imports = graph.flatMap(({ sourceVersion, ...node }) => (sourceVersion !== null && seen.has(node.id) ? [{ ...node, sourceVersion }] : []));
-  const followed = new Set(imports.map((node) => node.parentId));
-  const base = imports.find((node) => !followed.has(node.id));
-  return base === undefined ? undefined : { base, reachable: [...seen] };
+  return [...seen];
 }
 
 const sameBytes = (a: Uint8Array | undefined, b: Uint8Array | undefined): boolean =>

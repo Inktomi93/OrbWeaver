@@ -89,6 +89,7 @@ export type { PluginBuiltAgainst, PluginBundleHash, PluginCapability, PluginMani
 export {
   NET_HOSTS_MAX,
   PLUGIN_BUNDLE_MAX_BYTES,
+  PLUGIN_BUNDLE_ROUTE,
   PLUGIN_CAPABILITIES,
   PLUGIN_HOST_VERSIONS,
   PLUGIN_MAIN_ENTRY,

@@ -220,7 +220,7 @@ interface HostCommandsSeen {
 }
 
 // The run input a host command reads.
-type HostCommandInput = Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output" | "plugin" | "loaded">;
+type HostCommandInput = Pick<WorkbenchRunInput, "principal" | "grants" | "reach" | "runGuestScript" | "git" | "mounts" | "output" | "plugin" | "loaded">;
 
 // One host command: loaded, then granted, then run. A command that is not loaded or not granted runs nothing.
 async function runHostCommand(input: HostCommandInput, request: HostCommandRequest, signal: AbortSignal, seen: HostCommandsSeen): Promise<HostAnswer> {
@@ -311,7 +311,7 @@ async function proposalAnswer(input: HostCommandInput, files: WorkspaceFiles): P
   if (refusals.length > 0) {
     return { stdout: "", stderr: refusals.join(""), exitCode: HOST_REFUSED_EXIT };
   }
-  const { items, issues } = parseBuddyProposals(texts);
+  const { items, issues } = parseBuddyProposals(texts, await input.reach());
   return issues.length > 0
     ? { stdout: "", stderr: issues.map((issue) => `${issue}\n`).join(""), exitCode: PROPOSAL_FAILED_EXIT }
     : { stdout: `check: proposals passed (${items.map((item) => item.path).join(", ")})\n`, stderr: "", exitCode: 0 };

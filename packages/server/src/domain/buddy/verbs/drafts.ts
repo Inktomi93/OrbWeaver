@@ -7,7 +7,7 @@
 // same per-kind op a proposal file uses, and deletes what it applied. The buddy never reaches reviewDrafts or
 // applyDrafts; both are the user's doors.
 
-import type { BuddyProposalItem, BuddyProposalKind } from "@orb/contracts/buddy";
+import type { BuddyHumanReach, BuddyProposalItem, BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -23,7 +23,7 @@ import type { StoredBuddyDraft } from "../persistence/drafts.ts";
 import { deleteDrafts, insertDraft, selectDrafts } from "../persistence/drafts.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { readAgentStanding, requireCallerAgent } from "../substrate/agent.ts";
-import { applyItem, approvalRefused, cardBuilders, cardOf, requireKindGrants } from "../substrate/proposals.ts";
+import { applyItem, approvalRefused, cardBuilders, cardOf, humanReach, kindRefusals, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash } from "../substrate/workspace.ts";
 
 const DRAFT_TEXT = new TextEncoder();
@@ -33,12 +33,15 @@ const DRAFT_LABEL = "draft";
 // The digest a draft card carries: the hex SHA-256 of its stored value as JSON text.
 const draftDigest = (value: JsonValue): string => blobHash(DRAFT_TEXT.encode(JSON.stringify(value)));
 
-// A stored draft as its kind's item with its digest, or the issues that keep it off the cards.
-function draftItem(draft: StoredBuddyDraft): { readonly item: BuddyProposalItem; readonly digest: string } | { readonly issues: readonly string[] } {
+// A stored draft as its kind's item with its digest for a human with `reach`, or the issues that keep it off the cards.
+function draftItem(
+  draft: StoredBuddyDraft,
+  reach: BuddyHumanReach,
+): { readonly item: BuddyProposalItem; readonly digest: string } | { readonly issues: readonly string[] } {
   if (draft.value instanceof UnreadableJsonText) {
     return { issues: [`${draft.id}: not valid JSON`] };
   }
-  const parsed = BUDDY_PROPOSAL_DEFS[draft.kind].parse(draft.id, draft.value);
+  const parsed = BUDDY_PROPOSAL_DEFS[draft.kind].parse(draft.id, draft.value, reach);
   return parsed.ok ? { item: parsed.value, digest: draftDigest(draft.value) } : { issues: parsed.issues };
 }
 
@@ -53,7 +56,7 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
         return { kind: "refused", issues: [agentRefusalLabel(verdict.refusal, action)] };
       }
       const id: BuddyDraftId = ctx.idSource.typeId(ID_PREFIX.buddyDraft);
-      const parsed = BUDDY_PROPOSAL_DEFS[kind].parse(DRAFT_LABEL, value);
+      const parsed = BUDDY_PROPOSAL_DEFS[kind].parse(DRAFT_LABEL, value, humanReach(ctx, principal));
       if (!parsed.ok) {
         return { kind: "refused", issues: parsed.issues };
       }
@@ -62,16 +65,33 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
     },
 
     reviewDrafts: async ({ principal }: ListBuddySessionsParams): Promise<BuddyDraftsReview> => {
-      await requireCallerAgent(ctx, principal.userId);
+      const ownerUserId = principal.userId;
+      const agentUserId = await requireCallerAgent(ctx, ownerUserId);
+      const stored = await selectDrafts(ctx.buddyDb, ownerUserId);
+      // A draft whose kind lost its grant would only be refused at approval, so it is an issue, never a card.
+      const refused = await kindRefusals(
+        ctx,
+        { agentUserId, ownerUserId, grants: selectAgentGrants(ctx.db, agentUserId) },
+        stored.map((draft) => draft.kind),
+      );
       const builders = cardBuilders(ctx, principal);
+      const reach = humanReach(ctx, principal);
       const drafts: BuddyProposalCard[] = [];
       const issues: string[] = [];
-      for (const draft of await selectDrafts(ctx.buddyDb, principal.userId)) {
-        const read = draftItem(draft);
+      for (const draft of stored) {
+        const read = draftItem(draft, reach);
+        const refusal = refused.get(draft.kind);
         if ("issues" in read) {
           issues.push(...read.issues);
+        } else if (refusal !== undefined) {
+          issues.push(`${draft.id}: ${refusal}`);
         } else {
-          drafts.push(await cardOf(builders, read.item, read.digest));
+          const shown = await cardOf(builders, read.item, read.digest);
+          if ("card" in shown) {
+            drafts.push(shown.card);
+          } else {
+            issues.push(...shown.issues);
+          }
         }
       }
       return { drafts, issues };
@@ -86,8 +106,9 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
         throw new DomainOperationError(BUDDY_OP_CODES.approvalStale, "a draft you approved is no longer waiting; review your drafts again");
       }
       const items: BuddyProposalItem[] = [];
+      const reach = humanReach(ctx, principal);
       for (const draft of stored) {
-        const read = draftItem(draft);
+        const read = draftItem(draft, reach);
         if ("issues" in read) {
           throw approvalRefused(`your buddy's draft no longer passes its check:\n${read.issues.join("\n")}`);
         }

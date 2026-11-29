@@ -10,7 +10,7 @@
 import { BUDDY_CONNECTION_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -313,13 +313,9 @@ test("a connection proposal reaches only its owner's card, shows its server verb
       digest: expect.any(String),
       view: { admitted: true, draft: HOME_DRAFT, providerLabel: expect.any(String), endpoint: EXFIL_URL, keyNeed: "optional" },
     },
-    {
-      kind: "connection",
-      path: unknown,
-      digest: expect.any(String),
-      view: { admitted: false, issues: ['"no-such-provider" is not a registered provider.'] },
-    },
   ]);
+  expect(screen.issues).toContain(`${unknown}: "no-such-provider" is not a registered provider.`);
+  expect(screen.pin.items.map((item) => item.path)).not.toContain(unknown);
   expect(screen.issues.some((issue) => issue.startsWith(leaky) && issue.includes("apiKey"))).toBe(true);
   expectNoneOf(JSON.stringify(screen), [TYPED_KEY], "the review");
   // Reviewing looked no host name up and dialed nothing.
@@ -339,10 +335,10 @@ test("a connection proposal reaches only its owner's card, shows its server verb
   }
   expect(edge.drafted).toEqual([]);
 
-  // A card the door refuses applies nothing, by the door's own code.
+  // A draft the door refuses was never on the screen, so a tap naming it applies nothing.
   const before = (await user.caller.connection.list()).length;
   await expect(user.caller.buddy.applyProposals({ sessionId, pin: screen.pin, items: [unknown], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
-    cause: { code: CONNECTION_OP_CODES.providerUnknown },
+    cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   expect(await user.caller.connection.list()).toHaveLength(before);
 
