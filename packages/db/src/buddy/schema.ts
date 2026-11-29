@@ -8,12 +8,16 @@
 // A snapshot is immutable: a path-to-blob map with up to two parents (a merge has two), a message and its author. A
 // branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
 
+import { BUDDY_BUILD_OUTCOMES } from "@orb/contracts/buddy";
 import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
-import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { bytesBlob, nulFreeText, stampColumn, storedJsonText } from "../custom-types/index.ts";
+import { checkList } from "../query/check-list.ts";
+
+const OUTCOME_CHECK_LIST = checkList(BUDDY_BUILD_OUTCOMES);
 
 export const buddyBlobs = sqliteTable(
   "buddy_blobs",
@@ -151,13 +155,51 @@ export const buddyBuilds = sqliteTable(
       .references(() => buddyBranches.id, { onDelete: "cascade" }),
     /** The last entry before the build's own: the build's record and spend are the entries after it. */
     startSeq: integer("start_seq").notNull(),
+    /** The build's place among its session's builds, from 0: the tier-0 block of the memory it leaves. */
+    ordinal: integer("ordinal").notNull(),
     tokenCap: integer("token_cap").notNull(),
     usdCap: real("usd_cap"),
+    /** The companion block every step of the build sends, written once when the build begins, so a rerun after a
+     *  restart sends the same bytes. */
+    preamble: nulFreeText("preamble").notNull(),
+    /** How the build ended, or `null` while it has not. */
+    outcome: text("outcome", { enum: BUDDY_BUILD_OUTCOMES }),
+    endedAt: integer("ended_at"),
     createdAt: stampColumn("created_at"),
   },
   (t) => [
     index("buddy_builds_owner_idx").on(t.ownerUserId, t.branchId),
+    uniqueIndex("buddy_builds_branch_ordinal_unique").on(t.branchId, t.ordinal),
     check("buddy_builds_token_cap_check", sql`${t.tokenCap} > 0`),
     check("buddy_builds_usd_cap_check", sql`${t.usdCap} is null or ${t.usdCap} > 0`),
+    check("buddy_builds_outcome_check", sql.raw(`outcome is null or outcome in (${OUTCOME_CHECK_LIST})`)),
+    check("buddy_builds_ended_check", sql`(${t.outcome} is null) = (${t.endedAt} is null)`),
+  ],
+);
+
+// buddy_memories — what the buddy remembers of its work with its user, on chat memory's principles (D55): a tier-0
+// digest per build, and a consolidation per run of `fanOut` children one tier up. A row with no `kept_at` is a
+// proposal the user has not kept: recall never reads it. A consolidation is built only over kept children, so it is
+// kept when written. A memory dies with its session.
+export const buddyMemories = sqliteTable(
+  "buddy_memories",
+  {
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .notNull()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    tier: integer("tier").notNull(),
+    blockIdx: integer("block_idx").notNull(),
+    text: nulFreeText("text").notNull(),
+    /** When the user kept the memory, or `null` while it waits for them. */
+    keptAt: integer("kept_at"),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.branchId, t.tier, t.blockIdx] }),
+    index("buddy_memories_owner_idx").on(t.ownerUserId),
+    check("buddy_memories_grid_check", sql`${t.tier} >= 0 and ${t.blockIdx} >= 0`),
   ],
 );
