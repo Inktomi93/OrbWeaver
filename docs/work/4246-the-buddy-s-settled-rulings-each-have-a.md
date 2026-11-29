@@ -1,10 +1,11 @@
 ---
 kind: decision
-status: open
+status: doing
 updated: 2026-11-29
 priority: P2
 challenge: C
 area: buddy
+lane: wt/agent-a063af35c0f6b4772
 plan: buddy
 ---
 
