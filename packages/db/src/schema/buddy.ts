@@ -13,18 +13,20 @@
 // buddy_settings — the buddy settings its user sets (D366). An absent row is every default: the context size is then
 // the assigned model's window. Keyed on the agent principal, so a user who never hatched has no row to find (D362).
 
-import { BUDDY_MOODS, BUDDY_NAME_MAX, BUDDY_STAT_MAX, BUDDY_STATS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
+import { BUDDY_MOODS, BUDDY_NAME_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_PACK_IDS, BUDDY_STAT_MAX, BUDDY_STATS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
-import type { UserId } from "@orb/kit/ids";
+import type { AssetId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
-import { check, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
+import { assets } from "./assets.ts";
 import { users } from "./users.ts";
 
 const ACTION_CHECK_LIST = checkList(AGENT_ACTIONS);
 const TEMPERAMENT_CHECK_LIST = checkList(BUDDY_TEMPERAMENTS);
 const MOOD_CHECK_LIST = checkList(BUDDY_MOODS);
+const PET_PACK_CHECK_LIST = checkList(BUDDY_PET_PACK_IDS);
 // Every stat column holds 0 to the stat maximum; the columns are named by the stat tuple.
 const STATS_CHECK = BUDDY_STATS.map((stat) => `${stat} between 0 and ${String(BUDDY_STAT_MAX)}`).join(" and ");
 
@@ -51,6 +53,15 @@ export const buddies = sqliteTable(
     /** The hatch form's name, or `null` when the user gave none. */
     name: nulFreeText("name"),
     temperament: text("temperament", { enum: BUDDY_TEMPERAMENTS }).notNull(),
+    /** The hatch's pet: a bundled pack's creature and variant (checked against the pack registry at the hatch), or
+     *  `own` with the caller's own sheet. */
+    petPack: text("pet_pack", { enum: BUDDY_PET_PACK_IDS }).notNull(),
+    petCreature: nulFreeText("pet_creature"),
+    petVariant: nulFreeText("pet_variant"),
+    /** A made-your-own sheet. An asset delete nulls it, and the pet then shows the default. */
+    petSheetAssetId: nulFreeText("pet_sheet_asset_id")
+      .$type<AssetId>()
+      .references(() => assets.id, { onDelete: "set null" }),
     lore: integer("lore").notNull(),
     wit: integer("wit").notNull(),
     warmth: integer("warmth").notNull(),
@@ -69,6 +80,13 @@ export const buddies = sqliteTable(
   (t) => [
     check("buddies_temperament_check", sql.raw(`temperament in (${TEMPERAMENT_CHECK_LIST})`)),
     check("buddies_mood_check", sql.raw(`mood in (${MOOD_CHECK_LIST})`)),
+    check("buddies_pet_pack_check", sql.raw(`pet_pack in (${PET_PACK_CHECK_LIST})`)),
+    // A bundled pet names its creature and variant; a made-your-own one names neither.
+    check(
+      "buddies_pet_shape_check",
+      sql`(${t.petPack} = ${BUDDY_OWN_PET_PACK}) = (${t.petCreature} is null) and (${t.petCreature} is null) = (${t.petVariant} is null)`,
+    ),
+    index("buddies_pet_sheet_asset_idx").on(t.petSheetAssetId),
     check("buddies_name_check", sql`${t.name} is null or length(${t.name}) between 1 and ${sql.raw(String(BUDDY_NAME_MAX))}`),
     check("buddies_stats_check", sql.raw(STATS_CHECK)),
     check("buddies_bond_xp_check", sql`${t.bondXp} >= 0`),
