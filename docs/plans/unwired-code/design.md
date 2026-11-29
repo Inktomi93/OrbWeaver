@@ -123,7 +123,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 - A primary-key column, built with `.primaryKey()` or listed by `primaryKey({ columns })`, that production never reads is listed apart under `primaryKeys`, never as a finding: the key is the row's identity, which an upsert on a natural key never selects.
 - A store of a whole value writes the columns of its required members. An optional column that the value's type only allows is a write only where the value's construction sets it. A store is a builder call drizzle-orm declares, never a same-named method. A table is a schema call typed as drizzle-orm's table, so a wrapper defines one.
 - A row that carries a subset of its table's columns outside a mapped type over the row matches no table. A member of it named as a column is listed as unresolved.
-- A column that only raw SQL writes is listed as deliberate with its reason.
+- A drizzle `sql` template writes the columns its INSERT column list and SET lists name, matched by table and column SQL name.
 
 ## Error codes nothing throws or handles
 
