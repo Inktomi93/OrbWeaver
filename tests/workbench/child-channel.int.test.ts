@@ -4,8 +4,8 @@
 // A bash child that a script has taken over can say anything on its channel to the host. Each case starts the real
 // bash child under the production flags with a hostile observer preloaded before its entry, then lets the production
 // host half supervise it: a Node-internal message, bytes that do not deserialize, a frame past the cap, a second host
-// command while one is open, and a defense layer below full protection each end that child's run with a named stop,
-// and the host keeps serving the next run.
+// command while one is open, a host command after the finished frame, and a defense layer below full protection
+// each end that child's run with a named stop, and the host keeps serving the next run.
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
@@ -39,6 +39,9 @@ process.stdout.write(encodeFrame({ cmd: "NODE_HANDLE_ACK" }));`,
 const request = (id) => encodeFrame({ kind: "host-command", id, command: "check", args: [], files: [] });
 process.stdout.write(request(0));
 process.stdout.write(request(1));`,
+  "a host command after the finished frame": `const { encodeFrame } = await import(${JSON.stringify(FRAMES)});
+process.stdout.write(encodeFrame({ kind: "finished", stdout: "", stderr: "", exitCode: 0, written: [], removed: [] }));
+process.stdout.write(encodeFrame({ kind: "host-command", id: 0, command: "js", args: [], source: "1" }));`,
 } as const;
 
 function hostileHost(granted: string[]): Host {
@@ -64,19 +67,25 @@ async function honestRunStillFinishes(): Promise<void> {
   expect(result).toMatchObject({ kind: "finished", stdout: "served\n", exitCode: 0 });
 }
 
+// Each row names the grant checks the host may reach: the open-request case reaches the first command's check and no
+// other, and every other case reaches none.
 test.for([
-  ["a Node-internal IPC message", "the bash child sent a malformed message"],
-  ["bytes that do not deserialize", "the bash child broke the message framing: a frame does not deserialize"],
-  ["a frame past the cap", `the bash child broke the message framing: a frame of 4294967295 bytes passes the ${String(CHILD_FRAME_BYTES_MAX)} byte limit`],
-  ["a second host command while one is open", "the bash child sent a host command while another was open"],
-] as const satisfies readonly (readonly [keyof typeof HOSTILE, string])[])("%s ends only its own run", { tags: ["slow"] }, async ([mode, detail]) => {
-  const granted: string[] = [];
-  const result = await superviseBashChild(preloaded(HOSTILE[mode]), seed, hostileHost(granted), DEADLINE_MS);
-  expect(result).toEqual({ kind: "stopped", limit: "crashed", detail });
-  // At most the first command reached its grant check; nothing behind it ran.
-  expect(granted.length).toBeLessThanOrEqual(1);
-  await honestRunStillFinishes();
-});
+  ["a Node-internal IPC message", "the bash child sent a malformed message", 0],
+  ["bytes that do not deserialize", "the bash child broke the message framing: a frame does not deserialize", 0],
+  ["a frame past the cap", `the bash child broke the message framing: a frame of 4294967295 bytes passes the ${String(CHILD_FRAME_BYTES_MAX)} byte limit`, 0],
+  ["a second host command while one is open", "the bash child sent a host command while another was open", 1],
+  ["a host command after the finished frame", "the bash child sent a message after it finished", 0],
+] as const satisfies readonly (readonly [keyof typeof HOSTILE, string, number])[])(
+  "%s ends only its own run",
+  { tags: ["slow"] },
+  async ([mode, detail, reached]) => {
+    const granted: string[] = [];
+    const result = await superviseBashChild(preloaded(HOSTILE[mode]), seed, hostileHost(granted), DEADLINE_MS);
+    expect(result).toEqual({ kind: "stopped", limit: "crashed", detail });
+    expect(granted).toHaveLength(reached);
+    await honestRunStillFinishes();
+  },
+);
 
 test("a defense layer below full protection refuses the script before it runs", { tags: ["slow"] }, async () => {
   // Without module.registerHooks, as on an older Node, just-bash cannot deny builtin imports per context and reports

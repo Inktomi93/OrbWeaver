@@ -797,6 +797,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/compose/home-tiles.ts": "homeTiles: the shipped home tile registry",
   "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
   "packages/workbench/src/host-result.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/just-bash-dropped.ts": "JUST_BASH_DROPPED: the just-bash dependencies the overrides drop and the grant walk skips",
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
   "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",

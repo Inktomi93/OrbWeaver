@@ -13,6 +13,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { z } from "zod";
+import { JUST_BASH_DROPPED } from "./just-bash-dropped.ts";
 import { CHECK_HEAP_MB, WORKBENCH_HEAP_MB } from "./limits.ts";
 
 /** The two child processes a run starts: the bash interpreter, and the checker `check` asks for. */
@@ -23,16 +24,13 @@ interface SandboxSpec {
   readonly heapMb: number;
   /** The packages the entry's module graph imports at run time; the grants follow their dependencies. */
   readonly packages: readonly string[];
-  /** Declared dependencies the child never loads, so the walk does not follow them even when Node would find one. */
+  /** Declared dependencies the child never loads, so the walk does not follow them even when Node would find one, such
+   *  as the root's hoisted typescript. */
   readonly unloaded: readonly string[];
 }
 
-// just-bash declares these, and the pnpm-workspace.yaml overrides drop them from its chain. An install still holds a
-// hoisted typescript, which Node's upward lookup would find, so the walk skips each name by declaration.
-const DROPPED_FROM_JUST_BASH = ["run", "sql.js", "typescript", "node-liblzma", "@mongodb-js/zstd"];
-
 const SANDBOXES = {
-  bash: { entry: "bash-child.ts", heapMb: WORKBENCH_HEAP_MB, packages: ["just-bash", "zod"], unloaded: DROPPED_FROM_JUST_BASH },
+  bash: { entry: "bash-child.ts", heapMb: WORKBENCH_HEAP_MB, packages: ["just-bash", "zod"], unloaded: JUST_BASH_DROPPED },
   check: { entry: "check-child.ts", heapMb: CHECK_HEAP_MB, packages: ["@orb/plugin-toolchain", "zod"], unloaded: [] },
 } as const satisfies Record<SandboxKind, SandboxSpec>;
 

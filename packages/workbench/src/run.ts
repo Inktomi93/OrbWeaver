@@ -129,6 +129,16 @@ export async function superviseBashChild(
   const deadline = setTimeout(() => stop("deadline", `the run passed its ${String(deadlineMs)} ms deadline`), deadlineMs);
   sandbox.listen(
     (value) => {
+      // `finished` is the last frame an honest child sends. Anything after it is refused unrun, and the run's changes
+      // are dropped, because only a child a script took over can send it.
+      if (settled?.kind === "finished") {
+        settled = { kind: "stopped", limit: "crashed", detail: "the bash child sent a message after it finished" };
+        sandbox.kill();
+        return;
+      }
+      if (settled !== undefined) {
+        return;
+      }
       const message = childMessageSchema.safeParse(value);
       if (!message.success) {
         stop("crashed", "the bash child sent a malformed message");
