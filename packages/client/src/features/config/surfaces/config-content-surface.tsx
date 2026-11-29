@@ -95,7 +95,7 @@ export function ConfigContentSurface({ groups, hostContentRef }: ConfigContentSu
   const { contentRef, suppressSpyRef } = useConfigScrollSpy(activeGroup);
   const target = useConfigTarget();
   const sectionRegistry = useConfigSectionRegistry();
-  const { isAdmin, isOwner, multiHumanCapable } = useSettingsViewerView();
+  const { isAdmin, isOwner, multiHumanCapable, buddyHatched } = useSettingsViewerView();
   // THIS PANE STANDS DOWN WHEN NOTHING IS OPEN (side-eye 2026-08-19 ARIA): with nothing selected the LIST is
   // the surface the reader arrived for, and the moment a member or a group IS open this pane is where they
   // asked to be, so it takes focus. Which pane wins has to be a DECISION, not effect-order roulette.
@@ -126,7 +126,7 @@ export function ConfigContentSurface({ groups, hostContentRef }: ConfigContentSu
   // GROWS. Flags, not the projection object: it is a fresh literal per render, so depending on it re-fired the
   // landing on unrelated re-renders, after the reader had moved focus.
   useEffect((): (() => void) => {
-    const viewer = { isAdmin, isOwner, multiHumanCapable };
+    const viewer = { isAdmin, isOwner, multiHumanCapable, buddyHatched };
     // The cleanup marks this landing superseded, so its late focus below stands down.
     let superseded = false;
     let cancelJump: (() => void) | undefined;
@@ -200,7 +200,7 @@ export function ConfigContentSurface({ groups, hostContentRef }: ConfigContentSu
     return supersede;
     // The two refs are DECLARED now that they arrive from the spy hook rather than being minted here: they
     // are stable identities, so naming them re-fires nothing, and the alternative is a suppression.
-  }, [target, groups, sectionRegistry, isAdmin, isOwner, multiHumanCapable, contentRef, suppressSpyRef]);
+  }, [target, groups, sectionRegistry, isAdmin, isOwner, multiHumanCapable, buddyHatched, contentRef, suppressSpyRef]);
 
   const regionLabel = shownGroup === null ? CONFIG_SECTION_LABEL : configGroupRegionName(shownGroup.label);
   return (

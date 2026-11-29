@@ -60,6 +60,7 @@ export function createPlanRule(ctx: AutomationContext): PlanRule {
       chatId,
       name: params.name,
       description: params.description ?? null,
+      origin: params.origin ?? "user",
       triggerBus: params.trigger.bus,
       triggerType: params.trigger.type,
       predicateCel: params.predicateCel ?? null,

@@ -6,7 +6,7 @@ import { MODAL_SLOT_IDS } from "@orb/client/state";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ThemeId } from "@orb/kit/ids";
 import { seedShellState, setRootFontScale } from "@orb/testkit/browser/spec";
-import { channelName, SECTION_LABELS } from "@orb/testkit/ct";
+import { channelName, SECTION_LABELS, SETTINGS_VIEWER_PROCEDURES } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { forEachNonEmpty, nameShape } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -27,7 +27,7 @@ const NESTED_SCOPE_STORY = `${SHELL_STORIES}/AppShellNestedScopeStory`;
 const POPUP = '[data-slot="dialog-popup"], [data-slot="drawer-popup"]';
 // Past Home: the Chats section, every modal body and the shell's theme reads.
 const SERVED = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "chat.listChats",
   "chat.countChats",
   "character.list",

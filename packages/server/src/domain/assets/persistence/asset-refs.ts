@@ -10,6 +10,7 @@ import type { Db } from "@orb/db";
 import {
   adminDistributedPlugins,
   assets,
+  buddies,
   characters,
   chatParticipants,
   chats,
@@ -43,6 +44,8 @@ const ASSET_ID = typeIdSchema(ID_PREFIX.asset);
 const ASSET_REFS: readonly AssetRef[] = [
   { table: characters, column: characters.avatarAssetId },
   { table: personas, column: personas.avatarAssetId },
+  // A buddy's made-your-own pet sheet (SET NULL on purge; the pet then shows the default).
+  { table: buddies, column: buddies.petSheetAssetId },
   { table: galleryItems, column: galleryItems.assetId },
 
   { table: imageryGenerations, column: imageryGenerations.assetId },

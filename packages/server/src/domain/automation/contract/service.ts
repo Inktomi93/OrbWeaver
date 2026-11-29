@@ -49,6 +49,7 @@ import type {
   ConfirmSuggestionParams,
   CreateRuleParams,
   DeleteGlobalVariableParams,
+  DisableBuddyRulesParams,
   DismissSuggestionParams,
   GetGlobalVariableParams,
   GetOwnerBudgetsParams,
@@ -166,6 +167,8 @@ export interface AutomationService {
   /** Enable/disable a rule (host-only) — the watcher's chat-Set is maintained off this. Turning a disabled
    *  rule on resets `consecutive_errors`, so a re-enabled rule gets the full auto-disable ceiling again. */
   readonly setRuleEnabled: SetRuleEnabledOp;
+  /** Turn off every enabled rule the caller's buddy made, answering how many it turned off (D364). */
+  readonly disableBuddyRules: (params: DisableBuddyRulesParams) => Promise<number>;
   /** RULED F4's per-rule opt-out (host-only; spec row B4) — flip whether a RATE REFUSAL of this rule still
    *  offers the host the "run it now?" invitation. Touches ONE column: the rule's authored shape, its
    *  enablement and its mint provenance are all untouched. */

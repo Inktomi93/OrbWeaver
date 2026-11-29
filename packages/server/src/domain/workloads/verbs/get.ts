@@ -11,14 +11,14 @@ import { DomainNotFoundError } from "@orb/kit/errors";
 import type { GetWorkloadParams } from "../contract/params.ts";
 import type { WorkloadService, WorkloadServiceContext } from "../contract/service.ts";
 import { loadWorkload } from "../persistence/queries.ts";
-import { isVisibleToCaller } from "../substrate/authorize.ts";
+import { isRowVisibleToCaller } from "../substrate/authorize.ts";
 import { workloadReads } from "../substrate/params.ts";
 
 const ENTITY = "workload";
 
 export function createGet(ctx: WorkloadServiceContext): Pick<WorkloadService, "get"> {
   async function get(params: GetWorkloadParams): Promise<WorkloadRowAnyKind> {
-    const row = await loadWorkload(ctx.db, workloadReads(ctx), params.id, (access) => isVisibleToCaller(ctx.isAdmin, params.caller, access.ownerId));
+    const row = await loadWorkload(ctx.db, workloadReads(ctx), params.id, (access) => isRowVisibleToCaller(ctx, params.caller, access));
     if (row === null) {
       throw new DomainNotFoundError({ kind: ENTITY, id: params.id });
     }
