@@ -90,7 +90,7 @@ export const ZOD_TYPE = "ZodType";
 /** zod's schema that no value passes: a key built on it bans the key on its union option. */
 export const ZOD_NEVER: ReadonlySet<string> = new Set(["never"]);
 /** zod's builder methods that make a key optional or give it a default. */
-export const ZOD_OPTIONAL: ReadonlySet<string> = new Set(["optional", "nullish", "default", "prefault", "catch"]);
+export const ZOD_OPTIONAL: ReadonlySet<string> = new Set(["optional", "exactOptional", "nullish", "default", "prefault", "catch"]);
 /** zod's enum builder (`z.enum(T)`), whose tuple is the parsed value's literals. */
 export const ZOD_ENUM = "enum";
 /** zod's enum doors: `schema.enum.k` on `schema = z.enum(T)` reads T's member. */

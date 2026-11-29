@@ -13,7 +13,7 @@ const scan = (root: string, judged?: readonly JudgedEntry[]): Promise<ColumnsRep
 const named = (report: ColumnsReport): string[] => report.unwired.map(({ home, member, kind }) => `${home}.${member} ${kind}`).toSorted();
 
 const DRIZZLE = [
-  "export interface Column<R extends boolean> { readonly required: R; primaryKey(): Column<R> }",
+  "export interface Column<R extends boolean> { readonly required: R; primaryKey(): Column<R>; notNull(): Column<R> }",
   "export declare const text: () => Column<false>;",
   "export declare const required: () => Column<true>;",
   "type RequiredKeys<C> = { [K in keyof C]: C[K] extends Column<true> ? K : never }[keyof C] & string;",
@@ -382,35 +382,73 @@ test("a primary-key column production never reads is reported apart from the unw
   ]);
 });
 
-// The verb's own door with the shipped deliberate list: plugin-kv's raw INSERT is the only writer of `pluginId`,
-// `ownerId` and `key`, which list as deliberate with their reason. `stray` has the same shape and stays reported.
+// Raw SQL in a drizzle `sql` template writes the columns its statement names, matched by table and column SQL name, as
+// plugin-kv's capped upsert writes `plugin_kv`: the INSERT's column list and the upsert's SET list. An UPDATE's SET
+// writes `plugin_notes.seen_at`, and its WHERE writes nothing, so `pluginNotes.pluginId` stays never written. Through
+// the verb's own door with the shipped deliberate list, nothing lists as deliberate.
+// - `otherKv` spells the same column SQL names under another table, so the plugin_kv INSERT writes none of them.
+// - A local function named `sql` is no drizzle tag, so its INSERT writes no `ghostKv` column.
+// - `stray` is never named by any statement.
 const RAW_SQL = {
   ...graphTree({ "packages/db/src/x.ts": "", "packages/server/src/x.ts": "" }),
   ...DRIZZLE_PKG,
   "packages/db/src/schema/plugin.ts": [
     'import { sqliteTable, text } from "drizzle-orm";',
-    'export const pluginKv = sqliteTable("plugin_kv", { pluginId: text(), ownerId: text(), key: text(), value: text(), stray: text() });',
+    "const nulFreeText = (name: string) => text(name);",
+    "export const pluginKv = sqliteTable(",
+    '  "plugin_kv",',
+    '  { pluginId: nulFreeText("plugin_id").notNull(), ownerId: text("owner_id"), key: text("key"), value: text("value"), stray: text("stray") },',
+    ");",
+    'export const pluginNotes = sqliteTable("plugin_notes", { pluginId: text("plugin_id"), seen: text("seen_at") });',
+    'export const otherKv = sqliteTable("other_kv", { pluginId: text("plugin_id"), key: text("key") });',
+    'export const ghostKv = sqliteTable("ghost_kv", { pluginId: text("plugin_id") });',
   ].join("\n"),
   "packages/server/src/domain/plugin/persistence/plugin-kv.ts": [
     'import { db, rawDb, sql } from "drizzle-orm";',
-    'import { pluginKv } from "../../../../../db/src/schema/plugin.ts";',
-    "export const put = (): void => { rawDb.run(sql`INSERT INTO plugin_kv (plugin_id, owner_id, key, value) VALUES ('p', 'o', 'k', 'v')`); };",
-    "export const update = (value: string): void => { db.update(pluginKv).set({ value }); };",
+    'import { ghostKv, otherKv, pluginKv, pluginNotes } from "../../../../../db/src/schema/plugin.ts";',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the scan reads.
+    "const admits = (pluginId: string): unknown => sql`(SELECT count(*) FROM plugin_kv AS held WHERE held.plugin_id = ${pluginId}) < 256`;",
+    "export const put = (pluginId: string, ownerId: string, key: string, value: string): void => {",
+    "  rawDb.run(sql`",
+    "    INSERT INTO plugin_kv (plugin_id, owner_id, key, value)",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the scan reads.
+    "    SELECT ${pluginId}, ${ownerId}, ${key}, ${value}",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the scan reads.
+    "    WHERE ${admits(pluginId)}",
+    "    ON CONFLICT (plugin_id, key) DO UPDATE",
+    "      SET value = excluded.value",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the scan reads.
+    "      WHERE plugin_kv.owner_id = ${ownerId}",
+    "  `);",
+    "};",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the scan reads.
+    "export const seen = (pluginId: string, at: string): void => { rawDb.run(sql`UPDATE plugin_notes SET seen_at = ${at} WHERE plugin_id = ${pluginId}`); };",
     "export const read = db.select().from(pluginKv).map((row) => [row.pluginId, row.ownerId, row.key, row.value, row.stray]);",
+    "export const notes = db.select().from(pluginNotes).map((row) => [row.pluginId, row.seen]);",
+    "export const others = db.select().from(otherKv).map((row) => [row.pluginId, row.key]);",
+    "export const ghosts = db.select().from(ghostKv).map((row) => row.pluginId);",
+  ].join("\n"),
+  "packages/server/src/domain/plugin/persistence/local-sql.ts": [
+    "const sql = (parts: TemplateStringsArray, ...values: readonly unknown[]): string => parts.join(String(values.length));",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the scan reads.
+    "export const ghost = (pluginId: string): string => sql`INSERT INTO ghost_kv (plugin_id) VALUES (${pluginId})`;",
   ].join("\n"),
 };
 
-test("a column only raw SQL writes lists as deliberate, and its twin stays reported", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("raw SQL in a drizzle template writes the columns its statement names in its own table", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(RAW_SQL);
   const out = join(root, "columns.json");
   expect(await runUnwired(["columns", `--root=${root}`, `--out=${out}`])).toBe(0);
   const report = JSON.parse(readFileSync(out, "utf8")) as ColumnsReport;
-  expect(named(report)).toEqual(["pluginKv.stray never-written"]);
-  expect(report.deliberate.map(({ member, kind }) => `${member} ${kind}`).toSorted()).toEqual([
-    "key never-written",
-    "ownerId never-written",
-    "pluginId never-written",
+  expect(named(report)).toEqual([
+    "ghostKv.pluginId never-written",
+    "otherKv.key never-written",
+    "otherKv.pluginId never-written",
+    "pluginKv.stray never-written",
+    "pluginNotes.pluginId never-written",
   ]);
+  expect(report.deliberate).toEqual([]);
+  expect(report.columns.find(({ key }) => key.endsWith("pluginKv.value"))).toMatchObject({ writes: 1 });
 });
 
 // A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer

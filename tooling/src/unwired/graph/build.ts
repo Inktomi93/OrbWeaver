@@ -58,6 +58,7 @@ import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, T
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
+import { rawSqlWrites } from "./raw-sql.ts";
 import { addAll, allOf, answer, keyText, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
@@ -392,6 +393,7 @@ class Builder {
     const state = this.#state;
     this.#names(sites);
     this.#stores(sites);
+    rawSqlWrites(state, sites.file);
     fileSlotWrites(state, this.#variants, sites);
     this.#narrowingAssertions(sites);
     this.#flows.file(sites, this.#doors.held(sites.file));

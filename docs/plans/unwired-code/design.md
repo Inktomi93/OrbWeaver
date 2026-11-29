@@ -123,7 +123,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 - A primary-key column, built with `.primaryKey()` or listed by `primaryKey({ columns })`, that production never reads is listed apart under `primaryKeys`, never as a finding: the key is the row's identity, which an upsert on a natural key never selects.
 - A store of a whole value writes the columns of its required members. An optional column that the value's type only allows is a write only where the value's construction sets it. A store is a builder call drizzle-orm declares, never a same-named method. A table is a schema call typed as drizzle-orm's table, so a wrapper defines one.
 - A row that carries a subset of its table's columns outside a mapped type over the row matches no table. A member of it named as a column is listed as unresolved.
-- A column that only raw SQL writes is listed as deliberate with its reason.
+- A drizzle `sql` template writes the columns its INSERT column list and SET lists name, matched by table and column SQL name.
 
 ## Error codes nothing throws or handles
 
@@ -182,6 +182,7 @@ Each item step 2 lists gives every finding of one scan in one domain a class (wi
 | unions | `unbuilt` | delete | delete the member and the branches, checks and keys that name it |
 | unions | `parsed` | unknown | keep the member only while the parsed source can produce it |
 | shapes | `restated`, both sides a verb's `…Params` or `…Result` | deliberate | `docs/law/Core-0-Architecture-and-Structure.md` §4 |
+| shapes | `restated`, a side is a contracts op's params, or a base of them, and two server domains read the op | deliberate | `docs/adr/0367-an-injected-op-two-domains-read-keeps-its-params-in-contracts.md` |
 | shapes | `restated` | unknown | judge by concept; keep one home only when both name one concept |
 | shapes | `reexport-chain` | delete | export from the home |
 | shapes | `renamed-reexport` | delete | use the home name |

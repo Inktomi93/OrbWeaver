@@ -6,6 +6,7 @@
 // carries a registry row — a nameless capability with no help line and no declared owner is exactly the
 // thing that goes missing in a refactor (`--no-deadcss` had no help row for its whole life until this
 // registry made one mandatory).
+import type { OrbSnapSummary } from "@orb/client/agent-bridge-contract";
 import type { Page } from "@playwright/test";
 import { aggregateScope } from "../../../floor/artifacts/artifact-scope.ts";
 import type { ResultPair } from "../../../floor/artifacts/artifacts.ts";
@@ -51,6 +52,8 @@ export async function capturePerfEvidence(page: Pick<Page, "evaluate">, ratePost
       ...perfEvidence(
         await page.evaluate(() => {
           const nav = (performance as unknown as BrowserPerformance).getEntriesByType("navigation")[0];
+          // Each member the report shows is read by name, so what `snap()` publishes and nothing here shows is visible as unread.
+          const snap = globalThis.__orb?.snap();
           return {
             navigation:
               nav === undefined
@@ -60,7 +63,27 @@ export async function capturePerfEvidence(page: Pick<Page, "evaluate">, ratePost
                     loadMs: Math.round(nav.loadEventEnd),
                     responseMs: Math.round(nav.responseEnd),
                   },
-            orb: globalThis.__orb?.snap() ?? null,
+            orb:
+              snap === undefined
+                ? null
+                : ({
+                    ready: snap.ready,
+                    shell: snap.shell,
+                    bus: { live: snap.bus.live, events: snap.bus.events },
+                    queries: { total: snap.queries.total, fetching: snap.queries.fetching },
+                    perf: snap.perf,
+                    renders: snap.renders,
+                    motion: {
+                      cls: snap.motion.cls,
+                      loafs: snap.motion.loafs,
+                      nonVirtualizedCls: snap.motion.nonVirtualizedCls,
+                      observedCls: snap.motion.observedCls,
+                      worstBlocking: snap.motion.worstBlocking,
+                    },
+                    flags: snap.flags,
+                    consoleErrors: snap.consoleErrors,
+                    themeFallbacks: snap.themeFallbacks,
+                  } satisfies Record<keyof OrbSnapSummary, unknown>),
           };
         }),
       ),
