@@ -6,7 +6,8 @@ import type { AppearanceSettings } from "@orb/contracts/settings";
 import { routeTrpc } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
-import { BACKGROUND_BLUR_LABEL, BACKGROUND_FIT_LABEL, BACKGROUND_UNPICKED_REASON } from "#client/features/app-shell/lib/app-shell-names.ts";
+import { BACKGROUND_UNPICKED_REASON } from "#client/features/app-shell/lib/app-shell-names.ts";
+import { BACKGROUND_BLUR_LABEL, BACKGROUND_FIT_LABEL } from "#client/features/app-shell/lib/appearance-background-labels.ts";
 import type { BackgroundSectionStory } from "./_background-upload-stories.tsx";
 
 const STORY = "tests/client/features/app-shell/components/_background-upload-stories/BackgroundSectionStory";

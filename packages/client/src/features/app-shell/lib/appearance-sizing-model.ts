@@ -5,61 +5,12 @@
 
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 import { DENSITY_ITEMS, ELEVATION_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_SIZING_SUBCATEGORY: ConfigSubcategory = {
-  id: "sizing",
-  label: "Sizing",
-  teach: {
-    summary: "Global layout knobs: chat column width, text scale, density and surface elevation.",
-    affects: ["the entire app's spacing and depth, on this account"],
-  },
-  settings: [
-    {
-      id: "chat-width",
-      key: "chatWidthPct",
-      label: "Chat width (%)",
-      keywords: ["width", "column", "reading"],
-      teach: {
-        summary: "How wide the reading column may grow on large screens. Narrower columns are easier to read; wider ones fit more of a long turn.",
-        affects: ["the chat reading column on large screens", "nothing below the width where the column already fills the pane"],
-      },
-    },
-    {
-      id: "font-scale",
-      key: "fontScale",
-      label: "Text size",
-      keywords: ["font", "scale", "zoom"],
-      teach: {
-        summary: "A global multiplier for all text (1 = default). The whole app scales together.",
-        affects: ["every piece of text in the app"],
-        related: [{ group: "appearance", sub: "reading-typography", setting: "body-scale" }],
-      },
-    },
-    {
-      id: "density",
-      key: "density",
-      label: "Density",
-      options: DENSITY_ITEMS,
-      keywords: ["compact", "comfortable", "spacing"],
-      teach: {
-        summary: "Compact tightens spacing throughout the app; Comfortable keeps the default breathing room.",
-        affects: ["row heights and padding across every panel and list"],
-      },
-    },
-    {
-      id: "elevation",
-      key: "elevation",
-      label: "Surface elevation",
-      options: ELEVATION_ITEMS,
-      keywords: ["layered", "depth", "flat", "hairline"],
-      teach: {
-        summary: "Flat parts the regions with hairlines; Layered drops them for a brightness ladder. Clickable cards and panels never cast a shadow.",
-        affects: ["panel backgrounds and region borders app-wide"],
-      },
-    },
-  ],
-};
+export const APPEARANCE_SIZING_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "sizing", {
+  leaves: { density: { options: DENSITY_ITEMS }, elevation: { options: ELEVATION_ITEMS } },
+});
 
 /** The `appearance` keys this section — and ONLY this section — WRITES (SET-SEAMS §2.3 S1/S2). ONE
  *  spelling, three consumers: the body's `pickKeys` projection + seeded defaults, its `Pick`-derived form

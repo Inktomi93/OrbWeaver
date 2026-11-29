@@ -7,6 +7,7 @@ import type { ChatSettings } from "@orb/contracts/settings";
 import { STREAM_SCROLL_MODES } from "@orb/contracts/settings";
 import type { SelectOption } from "@orb/ui/select/items";
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 
 const STREAM_SCROLL_MODE_LABELS: Record<ChatSettings["streamScrollMode"], string> = {
   follow: "Follow the reply",
@@ -19,51 +20,9 @@ export const STREAM_SCROLL_MODE_ITEMS: readonly SelectOption[] = STREAM_SCROLL_M
   label: STREAM_SCROLL_MODE_LABELS[value],
 }));
 
-export const CHAT_STREAMING_SUBCATEGORY: ConfigSubcategory = {
-  id: "streaming",
-  label: "Streaming",
-  keywords: ["stream", "reveal", "typing"],
-  teach: {
-    summary: "How replies appear while they stream: scroll behavior, smooth reveal pacing and whether reasoning traces auto-collapse.",
-    affects: ["the streaming experience in every chat, on this account"],
-  },
-  settings: [
-    {
-      id: "stream-follow",
-      key: "streamScrollMode",
-      options: STREAM_SCROLL_MODE_ITEMS,
-      label: "While a reply streams",
-      keywords: ["follow", "pin", "scroll", "anchor"],
-      teach: {
-        summary:
-          "Follow keeps the newest text in view. Pin scrolls your just-sent message to the top and holds it there while the reply grows below (ChatGPT-style).",
-        affects: ["the transcript's scroll behavior while a reply streams"],
-      },
-    },
-    {
-      id: "smooth-stream",
-      key: "smoothStreamCps",
-      label: "Smooth reveal speed",
-      keywords: ["smooth", "reveal", "pace", "fade", "typing", "speed", "cps", "rate", "characters"],
-      teach: {
-        summary:
-          "Reveals replies at a steady pace, at least this many characters per second, instead of raw network chunks. The reveal speeds up automatically when the model gets ahead. 0 turns smoothing off.",
-        affects: ["how streaming text paints: never what arrives"],
-      },
-    },
-    {
-      id: "reasoning-auto-collapse",
-      key: "reasoningAutoCollapse",
-      label: "Auto-collapse reasoning",
-      keywords: ["reasoning", "thinking", "collapse", "trace"],
-      teach: {
-        summary:
-          "Folds a reasoning-capable model's thinking trace to a 'Thought for Ns' summary the moment its answer starts. Off keeps the trace open until you close it.",
-        affects: ["reasoning-capable models' messages"],
-      },
-    },
-  ],
-};
+export const CHAT_STREAMING_SUBCATEGORY: ConfigSubcategory = configSubcategory("chat-behavior", "streaming", {
+  leaves: { "stream-follow": { options: STREAM_SCROLL_MODE_ITEMS } },
+});
 
 /** The `chat` keys this section — and ONLY this section — WRITES (SET-SEAMS §2.3 S1/S2). ONE spelling,
  *  four consumers: the body's `pickKeys` projection + seeded defaults, its `Pick`-derived form type, and the

@@ -3,7 +3,7 @@
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { CONNECTIONS_LIST_NAME } from "#client/features/credentials/lib/connections-copy.ts";
+import { CONNECTIONS_LIST_NAME } from "#client/features/credentials/lib/connections-list-labels.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";

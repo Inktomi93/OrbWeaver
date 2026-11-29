@@ -5,9 +5,9 @@
 // read by the config host (LIST rows + search) and by each host group's surface (render, at the position
 // IT owns).
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { ContributorRegistry } from "#lib";
 import { createRegistryContext } from "#lib";
-import type { ConfigGroupId } from "./config-group-ids.ts";
 import type { SettingsViewerView } from "./config-group-registry.ts";
 import type { ConfigSectionContribution, ConfigSectionPartition, ResolvedConfigSection } from "./config-section-registry.ts";
 import { resolveConfigSections } from "./config-section-registry.ts";

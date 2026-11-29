@@ -9,38 +9,6 @@
 // it would break both for a label change) and takes the honest LABEL.
 
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 
-export const APPEARANCE_LOOKS_SUBCATEGORY: ConfigSubcategory = {
-  id: "looks",
-  label: "Looks",
-  keywords: ["theme", "palette", "color", "dark", "light", "appearance"],
-  teach: {
-    summary:
-      "Picking a look applies it right away; there is no mode to enter or leave. Shipped and self-made themes live in ONE collection and wear the same card; whether a theme shipped with the app is a property of that theme, not a different kind of thing.",
-    affects: ["the whole app's palette, on this account everywhere you sign in"],
-  },
-  settings: [
-    {
-      id: "shipped-looks",
-      label: "Themes",
-      keywords: ["hearth", "mocha", "light", "built-in", "default", "switch theme", "custom", "imported", "my themes", "apply", "export", "delete"],
-      teach: {
-        summary:
-          "Every theme, in one place and in one shape. The ones that ship with the app and the ones you build or import. Picking one applies it. What differs is what a theme LETS you do: a shipped theme can be applied, duplicated and exported; one of yours adds editing and deleting.",
-        affects: ["the whole app's palette, on this account everywhere you sign in"],
-        related: [{ group: "appearance", sub: "looks", setting: "theme-builder" }],
-      },
-    },
-    {
-      id: "theme-builder",
-      label: "Theme builder",
-      keywords: ["builder", "editor", "custom css", "accent", "new theme", "customize colors"],
-      teach: {
-        summary:
-          "Starts from the look you are on and opens every token. Saving mints a NAMED THEME of yours. It never edits the shipped look, and there is no freestanding color knob anywhere else: a color decision always becomes a theme.",
-        affects: ["a new card in the collection above; the app only changes when you apply it"],
-        related: [{ group: "appearance", sub: "looks", setting: "shipped-looks" }],
-      },
-    },
-  ],
-};
+export const APPEARANCE_LOOKS_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "looks");

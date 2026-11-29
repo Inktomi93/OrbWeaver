@@ -3,6 +3,17 @@
 // devtools-instrumented + action-labeled: `createGatedStore` (hook-shaped singletons), `createEntityDraftStore` (persist-shaped,
 // per-entity vanilla factories), and `createPersistedStore` (hook-shaped singletons that persist to storage).
 
+export type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+export {
+  CONFIG_GROUP_IDS,
+  DEFAULT_HTML_STEP_CONFIG_SETTING,
+  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
+  INSTALLED_PLUGINS_SUBCATEGORY_ID,
+  MEDIA_TRUST_CONFIG_SUB,
+  MESSAGE_HANDLING_CONFIG_SUB,
+  MULTI_USER_CONFIG_SUB,
+  RUN_CARD_SCRIPTS_CONFIG_SETTING,
+} from "@orb/contracts/settings-catalog";
 export {
   activeChatId,
   chatDeletedFromList,
@@ -118,19 +129,9 @@ export {
 } from "./composer-draft-store.ts";
 export { requestComposerFocus, useComposerFocusRequest } from "./composer-focus-store.ts";
 export { notePendingAttachments, takePendingAttachments } from "./composer-pending-attachments.ts";
+export { configSubcategory } from "./config-catalog.ts";
 export type { ConfigFocus } from "./config-focus-store.ts";
 export { setConfigFocus, useConfigFocus } from "./config-focus-store.ts";
-export type { ConfigGroupId, ConfigShelf } from "./config-group-ids.ts";
-export {
-  CONFIG_GROUP_IDS,
-  CONFIG_SHELVES,
-  DEFAULT_HTML_STEP_CONFIG_SETTING,
-  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
-  MEDIA_TRUST_CONFIG_SUB,
-  MESSAGE_HANDLING_CONFIG_SUB,
-  MULTI_USER_CONFIG_SUB,
-  RUN_CARD_SCRIPTS_CONFIG_SETTING,
-} from "./config-group-ids.ts";
 export { setConfigGroupFoldOpen, useConfigGroupFoldOpen, useConfigGroupOpen } from "./config-group-open-store.ts";
 export type {
   CollectionGroupDefinition,
@@ -195,6 +196,8 @@ export {
   selectCollectionMemberFromList,
   useCollectionSelection,
 } from "./config-selection-store.ts";
+export type { ConfigShelf } from "./config-shelves.ts";
+export { CONFIG_SHELVES } from "./config-shelves.ts";
 export { assertTeachHonesty } from "./config-teach.ts";
 export type { ConnectionEditorFact } from "./connection-editor-request-store.ts";
 export { clearConnectionEditorRequest, requestConnectionEditor, useRequestedConnectionEditor } from "./connection-editor-request-store.ts";
@@ -330,7 +333,7 @@ export { clearPluginCommandArgs, openPluginCommandArgs, usePluginCommandArgsSubj
 export { clearPluginDialog, openPluginDialog, usePluginDialogSubject } from "./plugin-dialog-store.ts";
 export type { PluginPageKey } from "./plugin-page-selection-store.ts";
 export { pluginPageKey, pluginPageSectionSelection, selectPluginPageFromList, usePluginPageKey } from "./plugin-page-selection-store.ts";
-export { INSTALLED_PLUGINS_SUBCATEGORY_ID, installedPluginControlId, openInstalledPlugin } from "./plugin-settings-navigation.ts";
+export { installedPluginControlId, openInstalledPlugin } from "./plugin-settings-navigation.ts";
 export { setPresetEditorView, setPresetReadoutTarget, usePresetEditorView, usePresetReadoutTarget } from "./preset-editor-view-store.ts";
 export type { PresetKnobTarget } from "./preset-knob-request-store.ts";
 export { clearPresetKnobRequest, requestPresetKnob, useRequestedPresetKnob } from "./preset-knob-request-store.ts";
