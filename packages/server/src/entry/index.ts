@@ -4,6 +4,7 @@
 
 import process from "node:process";
 import { EnvRefusedError } from "#foundation/env/refusal";
+import { missingServerNodeFlags, nodeFlagsRefusal } from "./node-flags.ts";
 
 const EXIT_BOOT_FAILURE = 1;
 
@@ -18,7 +19,18 @@ const { createLifecycle } = await import("./lifecycle.ts").catch((err: unknown) 
 });
 const { HANGUP_DRAIN_MS } = await import("#infra/network");
 const { getLog } = await import("#foundation/observability");
-const { scrubAppSecretsFromProcessEnv } = await import("#foundation/env");
+const { LAUNCH_NODE_OPTIONS, scrubAppSecretsFromProcessEnv } = await import("#foundation/env");
+
+// Security: a process started without these flags hands its inspector to any process running as its user
+// (node-flags.ts says how), so the entry refuses before boot starts the plugin broker or any other child. Every
+// launcher passes them; this catches a hand-written start, an operator's own container `command:` and a launcher that
+// drifted. The flags count from either place Node reads them: the command line or the NODE_OPTIONS it started with.
+const missingFlags = missingServerNodeFlags(process.execArgv, LAUNCH_NODE_OPTIONS);
+if (missingFlags.length > 0) {
+  process.stderr.write(`${nodeFlagsRefusal(missingFlags)}\n`);
+  process.exit(EXIT_BOOT_FAILURE);
+}
+
 // The parse above holds every secret in the frozen `env`. Removing them from `process.env` keeps them out of every
 // child the server starts without an explicit env: cloudflared, tar, git, and any spawn added later.
 scrubAppSecretsFromProcessEnv();

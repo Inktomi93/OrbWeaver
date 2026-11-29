@@ -12,6 +12,7 @@ import { AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import { createDb, userSettings, users } from "@orb/db";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { expect, test } from "@orb/testkit/node";
 import { ownFileDb } from "@orb/testkit/node/composed";
 import { freeLoopbackPort } from "@orb/testkit/node/helpers";
@@ -36,7 +37,7 @@ interface BootedEntry extends AsyncDisposable {
 /** Boot the real server entry on `databaseUrl` and resolve once it listens; a boot that exits first fails the case. */
 async function bootEntry(dataDir: string, databaseUrl: string): Promise<BootedEntry> {
   const port = await freeLoopbackPort();
-  const child = spawn(process.execPath, [ENTRY], {
+  const child = spawn(process.execPath, [...SERVER_NODE_FLAGS, ENTRY], {
     env: {
       ["PATH"]: processEnvValue("PATH"),
       ["HOME"]: processEnvValue("HOME"),

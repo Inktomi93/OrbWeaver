@@ -7,10 +7,12 @@
 // operator's live dev stack holds — and killing/booting it from a test would take the box down mid-run.
 // The launcher is proven by argv/env snapshots + the pure decision logic; the dev supervisor's live cycle
 // runs on a private run dir in index.int.test.ts.
+
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
 import { SHUTDOWN_MESSAGES } from "@orb/server/infra/network";
 import { expect, test } from "@orb/testkit/tooling";
-import { SERVER_ENTRY_REL, SERVER_NODE_FLAGS } from "@orb/tooling/floor/process/server-entry";
+import { SERVER_ENTRY_REL } from "@orb/tooling/floor/process/server-entry";
 import type { ObservedInstance, ProdRecord } from "../../../tooling/src/stack/index.ts";
 import {
   buildProdSpawnPlan,

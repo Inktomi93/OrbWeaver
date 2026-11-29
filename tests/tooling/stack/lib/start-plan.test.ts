@@ -22,9 +22,10 @@ import {
 import { ALLOWED_HOSTS_KEY } from "@orb/kit/allowed-hosts";
 import { ENV_FROM_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
 import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { exportsOwnerFallback, OPENROUTER_API_KEY_ENV } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/tooling";
-import { SERVER_ENTRY_REL, SERVER_NODE_FLAGS } from "@orb/tooling/floor/process/server-entry";
+import { SERVER_ENTRY_REL } from "@orb/tooling/floor/process/server-entry";
 import type { StartLaunch } from "../../../../tooling/src/stack/index.ts";
 import {
   decideStartBuild,

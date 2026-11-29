@@ -26,6 +26,7 @@
     "./entry/auth": "./src/entry/auth/index.ts",
     "./entry/compose": "./src/entry/compose/index.ts",
     "./entry/compose/process-seams": "./src/entry/compose/process-seams.ts",
+    "./entry/node-flags": "./src/entry/node-flags.ts",
     "./foundation/data-layout": "./src/foundation/data-layout/index.ts",
     "./foundation/env": "./src/foundation/env/index.ts",
     "./foundation/env/names": "./src/foundation/env/names/index.ts",

@@ -10,6 +10,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { SHUTDOWN_MESSAGES } from "@orb/server/infra/network";
 import { expect, test } from "@orb/testkit/node";
 import { servePhysicalPeer } from "@orb/testkit/node/composed";
@@ -65,7 +66,7 @@ interface ServerChild {
 
 /** Boot the real server entry with `observer` preloaded and `env` laid over the shared boot posture. */
 function spawnServer(observer: string, dataDir: string, port: number, env: Readonly<Record<string, string>> = {}): ServerChild {
-  const child = spawn(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(observer)}`, SERVER_ENTRY], {
+  const child = spawn(process.execPath, [...SERVER_NODE_FLAGS, `--import=data:text/javascript,${encodeURIComponent(observer)}`, SERVER_ENTRY], {
     env: {
       ["PATH"]: processEnvValue("PATH"),
       ["HOME"]: processEnvValue("HOME"),

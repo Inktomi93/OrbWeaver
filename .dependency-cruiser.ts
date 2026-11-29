@@ -939,6 +939,9 @@ const SERVER_TEST_REACHES = {
   "tests/server/foundation/observability/bug-report-diagnostics.test.ts": {
     "foundation/data-layout": "DATABASE_URL_KEY: the suite sets the database key by its production name",
   },
+  "tests/server/foundation/observability/debug/bug-report-child-env.int.test.ts": {
+    entry: "SERVER_NODE_FLAGS: the suite boots the real entry, which refuses to start without them",
+  },
   "tests/server/entry/compose/share-acme.int.test.ts": {
     "foundation/data-layout": "IP_CERTIFICATE_FILE_NAMES: the suite reads and corrupts the stored certificate files by their production names",
   },
