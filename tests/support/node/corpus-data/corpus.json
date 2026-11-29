@@ -7149,6 +7149,7 @@
           "localMultiUser": false,
           "discreetLogin": false,
           "buddyEnabled": false,
+          "buddyIdleCeilingMinutes": 1440,
           "ipCertificate": null,
           "maxImageBytes": 5000000,
           "maxDatabankBytes": 20971520,
