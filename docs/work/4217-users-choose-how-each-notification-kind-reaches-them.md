@@ -1,7 +1,7 @@
 ---
 kind: work
 status: doing
-updated: 2026-11-28
+updated: 2026-11-29
 priority: P2
 challenge: B
 area: notifications
@@ -16,7 +16,7 @@ The notifications domain records, lists, dismisses and replays notifications but
 
 ## Why
 
-Owner ruling: people keep control over what shows up; new kinds such as the buddy's must not push themselves at a user who did not ask for them.
+Every notification kind reached the user the same way. Owner ruling: users choose per kind between pop-up with inbox, inbox only, or off. Chat invites, handoff offers and automation notices default to pop-up, because someone or something waits on the recipient. Every other kind defaults to inbox only.
 
 ## Done when
 
