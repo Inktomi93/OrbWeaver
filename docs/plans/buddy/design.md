@@ -58,6 +58,9 @@ Stages, in order, each shippable alone.
 1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a spend cap, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
 2. Providers and proposals. Provider plugins (a manifest `providers` entry, claimed per installing user under D265) with the host's own credential form, plus settings and automation proposals through the same approval screen.
 3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory through the existing memory subsystem with consent before a memory about the user is written, and time awareness from last-seen stamps.
+   - Every user hatches a pet from a bundled set of animated sprites that ship with Orbweaver under a license that allows redistribution (CC0), so no user needs an image model to get a cute, expressive buddy. Each bundled pack maps its atlas rows onto the buddy's states through one mapping table per pack.
+   - "Make your own" is an option at hatch for a user with an image model: the hatch skill generates a sheet to the same atlas contract on that user's own image connection.
+   - There are no evolutions.
 4. Sharing. Buddy-made plugins publish through the existing plugin distribution, which is the contribution path.
 
 How a build runs:
