@@ -10,6 +10,7 @@ import inferencePackage from "./packages/inference/package.json" with { type: "j
 import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
+import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -237,13 +238,14 @@ const SUBPATH_LEAF_IMPORTERS = [
   ...Object.keys(CONFIRMED_ACTION_MINT_HOMES),
 ].map((path) => `^${path.replaceAll(".", "\\.")}$`);
 
-// The packages kit, contracts, db, inference and client may import; a test tree of the package runs production only from the same set. Server, default-content and showcase-plugins keep their rows below.
+// The packages kit, contracts, db, inference, client and workbench may import; a test tree of the package runs production only from the same set. Server, default-content and showcase-plugins keep their rows below.
 const CAKE = {
   kit: "^packages/kit/",
   contracts: "^packages/(contracts|kit)/",
   db: "^packages/(db|contracts|kit)/",
   inference: "^packages/(inference|contracts|kit)/",
   client: "^packages/(client|contracts|kit|ui)/",
+  workbench: "^packages/(workbench|contracts|kit|plugin-toolchain)/",
 } as const;
 
 const PACKAGE_DIRECTION = [
@@ -251,9 +253,10 @@ const PACKAGE_DIRECTION = [
   { name: "contracts-cake", from: "^packages/contracts/", allowed: CAKE.contracts },
   { name: "db-cake", from: "^packages/db/", allowed: CAKE.db },
   { name: "inference-cake", from: "^packages/inference/", allowed: CAKE.inference },
+  { name: "workbench-cake", from: "^packages/workbench/", allowed: CAKE.workbench },
   { name: "default-content-cake", from: "^packages/default-content/", allowed: "^packages/(default-content|kit)/" },
   { name: "showcase-plugins-cake", from: "^packages/showcase-plugins/", allowed: "^packages/(showcase-plugins|kit|contracts)/" },
-  { name: "server-cake", from: "^packages/server/", allowed: "^packages/(server|contracts|db|default-content|inference|kit|showcase-plugins)/" },
+  { name: "server-cake", from: "^packages/server/", allowed: "^packages/(server|contracts|db|default-content|inference|kit|showcase-plugins|workbench)/" },
   { name: "plugin-sdk-cake", from: "^packages/plugin-sdk/", allowed: "^packages/plugin-sdk/" },
   // D266: the toolchain validates a pack through the contracts' own schemas; the release build bundles them into its self-contained tarball.
   { name: "plugin-toolchain-cake", from: "^packages/plugin-toolchain/", allowed: "^packages/(plugin-toolchain|contracts)/" },
@@ -1050,6 +1053,7 @@ const PACKAGE_DOORS = [
     ...exportedDoors("kit", kitPackage.exports),
     ...exportedDoors("server", serverPackage.exports),
     ...exportedDoors("ui", uiPackage.exports),
+    ...exportedDoors("workbench", workbenchPackage.exports),
   ]),
 ];
 const TEST_TYPE_CONTRACT = "\\.test-d\\.ts$";

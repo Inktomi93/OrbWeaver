@@ -17,6 +17,7 @@
     { "path": "./packages/showcase-plugins/tsconfig.author-ui.json" },
     { "path": "./packages/showcase-plugins/tsconfig.json" },
     { "path": "./packages/ui/tsconfig.json" },
+    { "path": "./packages/workbench/tsconfig.json" },
     { "path": "./tooling/src/codemods/tsconfig.json" },
     { "path": "./tooling/tsconfig.json" },
     { "path": "./tsconfig.node.json" },

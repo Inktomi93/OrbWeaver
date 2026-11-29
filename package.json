@@ -107,6 +107,7 @@
     "@orb/testkit": "workspace:*",
     "@orb/tooling": "workspace:*",
     "@orb/ui": "workspace:*",
+    "@orb/workbench": "workspace:*",
     "@playwright/test": "catalog:",
     "@stryker-mutator/core": "catalog:",
     "@stryker-mutator/vitest-runner": "catalog:",

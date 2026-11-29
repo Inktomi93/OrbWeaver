@@ -1,0 +1,205 @@
+// @subject packages/workbench/src/run.ts
+// @subject packages/workbench/src/bash-worker.ts
+// The workbench run through its package door: a real bash Worker over a seeded /work, the files it hands back, the
+// boundaries a hostile script meets (the workspace, the read-only mounts, the turned-off interpreters, the byte cap, the
+// deadline) and the host commands' grant re-check. The plugin guest runtime is the server's, so these cases script it
+// as the package's external edge.
+import { readdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { AgentAction } from "@orb/contracts/identity";
+import type { SnippetResult } from "@orb/contracts/plugin";
+import type { UserId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
+import { createSeededIds } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { RunGuestScript, WorkbenchRunInput, WorkbenchRunResult, WorkspaceFiles } from "@orb/workbench";
+import { HOST_COMMAND_ACTION, HOST_REFUSED_EXIT, runWorkbench, WORK_BYTES_MAX, WorkbenchInputError } from "@orb/workbench";
+
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const COMMAND_NOT_FOUND_EXIT = 127;
+// The agent principal the run acts for; the workbench only hands it to the grant check.
+const AGENT = castId<UserId>(createSeededIds().uuid());
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+const files = (entries: Readonly<Record<string, string>>): WorkspaceFiles =>
+  new Map(Object.entries(entries).map(([path, text]) => [path, encoder.encode(text)]));
+const textOf = (changes: WorkspaceFiles): Record<string, string> => Object.fromEntries([...changes].map(([path, bytes]) => [path, decoder.decode(bytes)]));
+
+async function directoryFiles(directory: string, keep: (name: string) => boolean): Promise<WorkspaceFiles> {
+  const names = (await readdir(directory)).filter(keep).toSorted();
+  return new Map(await Promise.all(names.map(async (name) => [name, new Uint8Array(await readFile(join(directory, name)))] as const)));
+}
+
+const sdkFiles = (): Promise<WorkspaceFiles> => directoryFiles(join(REPO, "packages/plugin-sdk"), (name) => name.endsWith(".d.ts"));
+
+const refusingGuest: RunGuestScript = () => Promise.reject(new Error("this case runs no guest script"));
+
+async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): Promise<WorkbenchRunResult> {
+  return await runWorkbench({
+    principal: AGENT,
+    grants: () => Promise.resolve(true),
+    runGuestScript: refusingGuest,
+    work: files({ "notes.txt": "seed\n" }),
+    mounts: { sdk: files({ "main.d.ts": "declare const orb: unknown;\n" }), skills: new Map(), examples: new Map() },
+    script,
+    ...overrides,
+  });
+}
+
+function finished(result: WorkbenchRunResult): Extract<WorkbenchRunResult, { readonly kind: "finished" }> {
+  if (result.kind !== "finished") {
+    throw new Error(`the run stopped: ${result.limit}: ${result.detail}`);
+  }
+  return result;
+}
+
+test("a script over a seeded /work returns exactly the regular files it wrote, changed and removed", { tags: ["slow"] }, async () => {
+  const result = finished(
+    await run("cat a.txt; echo changed > a.txt; rm b.txt; echo new > c.txt; mkdir -p d && echo deep > d/e.txt; ln -s c.txt link; echo same > same.txt", {
+      work: files({ "a.txt": "first\n", "b.txt": "gone\n", "same.txt": "same\n" }),
+    }),
+  );
+  expect(result).toMatchObject({ stdout: "first\n", exitCode: 0 });
+  expect(textOf(result.changes.written)).toEqual({ "a.txt": "changed\n", "c.txt": "new\n", "d/e.txt": "deep\n" });
+  expect(result.changes.removed).toEqual(["b.txt"]);
+});
+
+test("a script reaches no host file, no host environment and no path out of the workspace", { tags: ["slow"] }, async () => {
+  const result = finished(
+    await run(
+      [
+        "cat notes.txt",
+        "ls /",
+        "cat /etc/passwd || echo no-passwd",
+        "cat ../../../../../../etc/hostname || echo no-hostname",
+        `cat ${REPO}package.json || echo no-repo-file`,
+        "ln -s /etc/passwd /work/passwd && cat /work/passwd || echo no-link-target",
+        "printenv",
+      ].join("\n"),
+    ),
+  );
+  const lines = result.stdout.split("\n");
+  // The positive control: the seeded workspace file is readable.
+  expect(lines[0]).toBe("seed");
+  expect(lines).toEqual(expect.arrayContaining(["no-passwd", "no-hostname", "no-repo-file", "no-link-target"]));
+  expect(result.stdout).not.toContain(homedir());
+  expect(result.stdout).not.toContain(REPO);
+  expect(textOf(result.changes.written)).toEqual({});
+});
+
+test("a read-only mount serves its files", { tags: ["slow"] }, async () => {
+  expect(finished(await run("cat /sdk/main.d.ts"))).toMatchObject({ stdout: "declare const orb: unknown;\n", exitCode: 0 });
+});
+
+test.for([
+  "echo x > /sdk/main.d.ts",
+  "echo x >> /sdk/main.d.ts",
+  "rm /sdk/main.d.ts",
+  "mkdir /sdk/more",
+  "cp notes.txt /sdk/",
+  "mv notes.txt /sdk/",
+  "touch /sdk/new",
+])("a read-only mount refuses %s", { tags: ["slow"] }, async (command) => {
+  const result = finished(await run(`${command}; echo "after=$?"; cat /sdk/main.d.ts`));
+  expect(result.stdout).not.toContain("after=0");
+  expect(result.stderr).toContain("read-only file system");
+  expect(textOf(result.changes.written)).toEqual({});
+});
+
+test.for(["python3 -c 1", "python -c 1", "js-exec -c 1", "sqlite3 :memory: 'select 1'", "curl https://example.com"])(
+  "the turned-off command %s does not exist",
+  { tags: ["slow"] },
+  async (command) => {
+    const result = finished(await run(`echo control; ${command}`));
+    expect(result.stdout).toBe("control\n");
+    expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
+  },
+);
+
+test("a write past the /work byte cap is refused and /work stays under the cap", { tags: ["slow"] }, async () => {
+  const headroom = 16;
+  const result = finished(
+    await run("echo ok > small.txt; printf '%040d' 0 > big.txt", { work: new Map([["fill.bin", new Uint8Array(WORK_BYTES_MAX - headroom)]]) }),
+  );
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr).toContain(`byte limit exceeded (${String(WORK_BYTES_MAX)} bytes)`);
+  // The write under the cap landed; the one past it left at most an empty file.
+  expect(textOf(result.changes.written)["small.txt"]).toBe("ok\n");
+  expect(result.changes.written.get("big.txt")?.byteLength ?? 0).toBe(0);
+});
+
+test("a seed over the /work byte cap or with a path outside the workspace starts no Worker", async () => {
+  await expect(run("true", { work: new Map([["fill.bin", new Uint8Array(WORK_BYTES_MAX + 1)]]) })).rejects.toThrow(WorkbenchInputError);
+  await expect(run("true", { work: files({ "../escape.txt": "x" }) })).rejects.toThrow(WorkbenchInputError);
+  await expect(run("true", { work: files({ "/abs.txt": "x" }) })).rejects.toThrow(WorkbenchInputError);
+});
+
+test("a run past its deadline is stopped by terminating its Worker and returns no files", { tags: ["slow"] }, async () => {
+  const deadlineMs = 500;
+  const started = performance.now();
+  const result = await run("echo partial > half.txt; sleep 30", { deadlineMs });
+  expect(result).toMatchObject({ kind: "stopped", limit: "deadline" });
+  expect(performance.now() - started).toBeLessThan(10_000);
+});
+
+const okGuest = (lines: readonly string[]): { readonly port: RunGuestScript; readonly sent: string[] } => {
+  const sent: string[] = [];
+  return {
+    sent,
+    port: (code): Promise<SnippetResult> => {
+      sent.push(code);
+      return Promise.resolve({ logLines: [...lines] });
+    },
+  };
+};
+
+test("js and node run the script file once in the guest port and print what it logged", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] hello", "[warn] careful"]);
+  const result = finished(
+    await run("echo 'console.log(\"hello\")' > hello.js; js hello.js; node hello.js; echo 'console.log(1)' | js", {
+      runGuestScript: guest.port,
+    }),
+  );
+  expect(result.stdout).toBe("hello\nhello\nhello\n");
+  expect(result.stderr).toBe("careful\ncareful\ncareful\n");
+  expect(guest.sent).toHaveLength(3);
+  expect(guest.sent[0]?.endsWith('console.log("hello")\n')).toBe(true);
+  expect(guest.sent[2]?.endsWith("console.log(1)\n")).toBe(true);
+});
+
+test("a host command is refused and runs nothing when the principal lacks its action's grant", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const asked: AgentAction[] = [];
+  const result = finished(
+    await run("echo 1 | js; echo js=$?; check; echo check=$?", {
+      runGuestScript: guest.port,
+      grants: (_principal, action) => {
+        asked.push(action);
+        return Promise.resolve(false);
+      },
+    }),
+  );
+  expect(asked).toEqual([HOST_COMMAND_ACTION.js, HOST_COMMAND_ACTION.check]);
+  expect(result.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\ncheck=${String(HOST_REFUSED_EXIT)}\n`);
+  expect(result.stderr).toContain(`no ${HOST_COMMAND_ACTION.js} grant`);
+  expect(guest.sent).toEqual([]);
+});
+
+test("check compiles a showcase plugin under /work against /sdk and prints the compiler's diagnostics", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const plugin = await directoryFiles(join(REPO, "packages/showcase-plugins/bundles/draft-polish"), (name) => name !== "README.md");
+  const sdk = await sdkFiles();
+  const mounts = { sdk, skills: new Map<string, Uint8Array>(), examples: new Map<string, Uint8Array>() };
+  const passed = finished(await run("check", { work: plugin, mounts }));
+  expect(passed).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(passed.stdout).toMatch(/^check: passed \(main/u);
+
+  const main = plugin.get("main.ts");
+  expect(main).toBeDefined();
+  const broken = new Map([...plugin, ["main.ts", encoder.encode(`${decoder.decode(main)}\nconst wrong: number = "text";\n`)]]);
+  const failed = finished(await run("check", { work: broken, mounts }));
+  expect(failed.exitCode).toBe(1);
+  expect(failed.stderr).toMatch(/^\/work\/main\.ts:\d+:\d+ Type 'string' is not assignable to type 'number'\./mu);
+});
