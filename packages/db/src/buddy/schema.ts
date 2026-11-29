@@ -9,9 +9,10 @@
 // branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
 
 import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId } from "@orb/kit/ids";
+import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { foreignKey, index, integer, primaryKey, sqliteTable, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { bytesBlob, nulFreeText, stampColumn } from "../custom-types/index.ts";
+import { bytesBlob, nulFreeText, stampColumn, storedJsonText } from "../custom-types/index.ts";
 
 export const buddyBlobs = sqliteTable(
   "buddy_blobs",
@@ -107,4 +108,23 @@ export const buddyBuildLogs = sqliteTable(
     createdAt: stampColumn("created_at"),
   },
   (t) => [index("buddy_build_logs_owner_idx").on(t.ownerUserId, t.createdAt), index("buddy_build_logs_branch_idx").on(t.branchId, t.createdAt)],
+);
+
+/** A session's record (D366): every user message, model step, tool result and compaction, in `seq` order. Append-only:
+ *  trimming and compaction change only what a step sends, never these rows. */
+export const buddyLoopEntries = sqliteTable(
+  "buddy_loop_entries",
+  {
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .notNull()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    /** The entry, its kind included; the buddy domain parses it on read. */
+    body: storedJsonText("body").$type<JsonValue | UnreadableJsonText>().notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.branchId, t.seq] }), index("buddy_loop_entries_owner_idx").on(t.ownerUserId)],
 );
