@@ -694,7 +694,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/app-shell/lib/app-shell-names.ts":
     "BUG_REPORT_NAME and its siblings: the bug report door and form, the command chip, the skip link, the You sheet groups and the Background section's names",
   "packages/client/src/features/user-admin/lib/user-admin-names.ts":
-    "ADMIN_CREATE_USER_NAME and its siblings: the Admin pane's create-user, approvals, sessions, embed and reset names and its override field names",
+    "ADMIN_CREATE_USER_NAME and its siblings: the Admin pane's create-user, approvals, sessions, embed and reset names, the Users sort labels and its override field names",
   "packages/client/src/features/auth/lib/pending-join-names.ts":
     "PENDING_JOIN_NOT_NOW_NAME and its siblings: the sign-in card's headings and presses, and the invite arms' headings, notes and persona field",
   "packages/client/src/features/discovery/lib/character-facet.ts": "characterFacetLine: the genre, tone and setting line a browse row prints",

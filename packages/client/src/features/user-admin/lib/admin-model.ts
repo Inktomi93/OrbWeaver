@@ -2,9 +2,12 @@
 // options (never `owner` — the setRole verb refuses minting a second owner) and the badge-tone maps. DOM-free; presentation-only labels, the enforceable truth stays server-side.
 
 import type { UserRole } from "@orb/contracts/identity";
+import { compareUserRoleRank } from "@orb/contracts/identity";
 import type { Handle, UserId } from "@orb/kit/ids";
 import type { SelectItems } from "@orb/ui/select/items";
 import { DIALOG_VERBS, ITEM_ENABLED_SETTING, itemSwitchName } from "#lib";
+import type { AdminUserSort } from "./user-admin-names.ts";
+import { ADMIN_USER_SORT_LABELS, ADMIN_USER_SORTS } from "./user-admin-names.ts";
 
 /** The props of an admin dialog that acts on one account (link SSO, reset password, sessions). */
 export interface AdminUserDialogProps {
@@ -33,6 +36,32 @@ export const ROLE_ITEMS: SelectItems = [
   { value: "user", label: "User" },
   { value: "admin", label: "Admin" },
 ];
+
+interface SortableAdminUser {
+  readonly handle: Handle;
+  readonly role: UserRole;
+  readonly enabled: boolean;
+  readonly createdAt: number;
+}
+
+type AdminUserOrder = (a: SortableAdminUser, b: SortableAdminUser) => number;
+
+const byHandle: AdminUserOrder = (a, b) => a.handle.localeCompare(b.handle);
+
+// A tie on the picked key falls back to the handle. Creation ties keep the server's order: the sort is stable.
+const ADMIN_USER_ORDERS: Record<AdminUserSort, AdminUserOrder> = {
+  created: (a, b) => a.createdAt - b.createdAt,
+  account: byHandle,
+  role: (a, b) => compareUserRoleRank(a.role, b.role) || byHandle(a, b),
+  disabled: (a, b) => Number(a.enabled) - Number(b.enabled) || byHandle(a, b),
+};
+
+/** The Users rows in the picked order. The list is the whole account set (`admin.listUsers` does not page), so it sorts here. */
+export function sortAdminUsers<T extends SortableAdminUser>(users: readonly T[], sort: AdminUserSort): readonly T[] {
+  return users.toSorted(ADMIN_USER_ORDERS[sort]);
+}
+
+export const ADMIN_USER_SORT_ITEMS: SelectItems<AdminUserSort> = ADMIN_USER_SORTS.map((sort) => ({ value: sort, label: ADMIN_USER_SORT_LABELS[sort] }));
 
 // The Admin pane's ACCESSIBLE-NAME builders. Every per-row control here repeats the row's handle (or the
 // handle) because the pane renders N otherwise-identical controls, and an unqualified name would hand a

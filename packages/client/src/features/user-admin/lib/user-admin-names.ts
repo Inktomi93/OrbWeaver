@@ -40,6 +40,17 @@ export function adminCreateUserLabel(creating: boolean): string {
   return creating ? CREATING_USER_NAME : CREATE_USER_NAME;
 }
 
+/** The orders the Users list offers, and the label each option prints. */
+export const ADMIN_USER_SORTS = ["created", "account", "role", "disabled"] as const;
+export type AdminUserSort = (typeof ADMIN_USER_SORTS)[number];
+export const ADMIN_USER_SORT_LABELS: Record<AdminUserSort, string> = {
+  created: "Oldest first",
+  account: "Account",
+  role: "Role",
+  disabled: "Disabled first",
+};
+export const ADMIN_USERS_SORT_NAME = "Sort by";
+
 /** The Approvals section's lead, which says who lands there and why. */
 export const ADMIN_APPROVALS_NOTE =
   "Accounts awaiting approval can't sign in until you enable them. New sign-ins through your identity provider land here when approval is required.";
