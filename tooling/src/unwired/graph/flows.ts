@@ -43,22 +43,27 @@
 //   one (values.ts): that type fills the slot too, so a member a narrower type dropped reaches only the slots its own
 //   value reaches.
 // - An escape names where the value goes, chased from the value at the site that handed it on, at any depth of the walk
-//   (open-sends.ts sendDestinations). Inside the provider backends a value no destination takes is a provider send only
-//   when it reaches a request the backends make (open-sends.ts providerReach); elsewhere it is unclassified.
+//   (open-sends.ts sendDestinations). Inside the provider backends a value no destination takes, or one sent on the
+//   wire, is a provider send only when it, or the part of its site's literal a member path names, reaches a request the
+//   backends make (open-sends.ts providerReach); elsewhere it is unclassified or stays wire.
 //
 // A call zod declares takes schema input, not a send: a builder's arguments are shapes (the schema itself, whose keys
 // are the members of the type it satisfies, build.ts zodTwins), and a validator hands its input to no receiver but the
-// schema's own keys. The exceptions are the calls whose argument is data parse returns as its output
-// (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
+// schema's own keys: a typed value a validator takes (`wire.safeParse(summary)`) fills the schema's `_input` as its slot,
+// member by member, as a literal does (slots.ts validatedSlots). The exceptions are the calls whose argument is data
+// parse returns as its output (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
 
 import type { CallExpression, Expression, NewExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
+  isBinaryExpression,
   isBindingElement,
   isCallExpression,
   isFunctionExpression,
+  isFunctionLikeDeclaration,
+  isFunctionTypeNode,
   isIdentifier,
   isLiteralExpression,
   isMethodDeclaration,
@@ -69,6 +74,7 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isReturnStatement,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
@@ -76,22 +82,37 @@ import {
   isTypeAssertion,
   isTypeReferenceNode,
   isVariableDeclaration,
+  SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
+import { MODEL_READS } from "../boundaries.ts";
 import { rowColumns } from "../drizzle-rows.ts";
-import { constituents, declarationKeys, hasFlag, propertyNamed, returnsOf, sameNode } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, platformMember, propertyNamed, returnsOf, sameNode, slotProperties } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { GLOBAL_OBJECT_NAMES, isGlobalScope, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE } from "./library-names.ts";
+import {
+  GLOBAL_OBJECT_NAMES,
+  isGlobalScope,
+  LIST_WRITES,
+  libraryNames,
+  PLATFORM,
+  REFLECT,
+  REFLECT_GET,
+  WEAK_COLLECTIONS,
+  ZOD_PACKAGE,
+  ZOD_PARSES,
+} from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText, unwrap } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
-import { branchesOf } from "./sites.ts";
+import { branchesOf, isDeclKey } from "./sites.ts";
+import { schemaInput } from "./slots.ts";
+import { libraryNarrowings, subtypeSupplies } from "./stand-ins.ts";
 import type { GraphState } from "./state.ts";
 import { isPrimitive, UNCLASSIFIED } from "./state.ts";
 import type { TraceRequest } from "./values.ts";
@@ -111,6 +132,8 @@ export interface FlowPair extends TypePair {
   readonly site: number;
   readonly whole?: boolean;
   readonly elements?: number;
+  /** The member names from the site's own value down to this pair's value, where every step is a member pair. */
+  readonly path?: readonly string[];
   /** The declarations of the binding the slot is: the parameter an argument lands in, the variable an initializer fills,
    *  the member a member pair fills. */
   readonly holder?: readonly DeclKey[];
@@ -157,6 +180,18 @@ function* declarationOf(type: Type): APIRequestGenerator<string> {
 const GLOBAL_SCOPE = "global";
 // The platform's mutable list, whose `push` and index writes land in the list a slot of it holds.
 const MUTABLE_ARRAY = "Array";
+
+// The member name `o.member = value` assigns `value` into.
+function assignedMember(value: Expression): Node | undefined {
+  const { parent } = value;
+  return isBinaryExpression(parent) &&
+    parent.operatorToken.kind === SyntaxKind.EqualsToken &&
+    sameNode(parent.right, value) &&
+    isPropertyAccessExpression(parent.left)
+    ? parent.left.name
+    : undefined;
+}
+
 const OPAQUE_FLAGS = [TypeFlags.Any, TypeFlags.Unknown, TypeFlags.NonPrimitive] as const;
 // zod's methods whose argument is a value parse returns in place of the input: a default, a fallback on failure.
 const ZOD_OUTPUT_VALUES: ReadonlySet<string> = new Set(["default", "prefault", "catch"]);
@@ -205,6 +240,8 @@ const NO_HELD_TYPES: ReadonlySet<number> = new Set();
 const NO_CHECK_SITES: ReadonlySet<number> = new Set();
 const NO_SITE_NODES: ReadonlyMap<number, Node> = new Map();
 const PROVIDER_SEND: Destination = { destination: "provider", receiver: null };
+const WIRE: Destination["destination"] = "wire";
+const THIS = "this";
 const UNFOLLOWED: Chase = { to: [], dropped: false, read: false, stopped: false, crossed: [] };
 
 // A value through its parentheses and assertions.
@@ -248,6 +285,57 @@ function platformSupplied(node: Node, names: LibraryNames): boolean {
     target !== undefined &&
     platformSupplied(target, names)
   );
+}
+
+// Whether a value is `this` in a function that types it `unknown`: a caller outside the tree binds it, as unified binds
+// a remark plugin's processor. The nearest function that binds `this`, past arrows, declares it.
+function outsideThis(node: Node): boolean {
+  const at = unasserted(node);
+  if (at.kind !== SyntaxKind.ThisKeyword) {
+    return false;
+  }
+  return thisFromOutside(thisOwner(at.parent));
+}
+
+// The nearest function that binds `this` at or above a node, past arrows.
+function thisOwner(node: Node): Node {
+  let owner = node;
+  while (owner.kind !== SyntaxKind.SourceFile && !(isFunctionLikeDeclaration(owner) && !isArrowFunction(owner))) {
+    owner = owner.parent;
+  }
+  return owner;
+}
+
+// Whether a function types its `this` `unknown`.
+function thisFromOutside(owner: Node): boolean {
+  const [first] = isFunctionLikeDeclaration(owner) ? owner.parameters : [];
+  return first !== undefined && isIdentifier(first.name) && first.name.text === THIS && first.type?.kind === SyntaxKind.UnknownKeyword;
+}
+
+// Whether a value is an `unknown` parameter of a closure a function returns whose `this` an outside caller binds
+// (`outsideThis`): the library that calls the plugin calls the transformer it returns, as unified calls a remark plugin's
+// transformer with its tree. The parameter is `unknown` by its own annotation or the plugin's declared return type.
+function outsideTree(node: Node): boolean {
+  const at = unasserted(node);
+  if (!isIdentifier(at)) {
+    return false;
+  }
+  let closure: Node = at.parent;
+  while (
+    closure.kind !== SyntaxKind.SourceFile &&
+    !(isFunctionLikeDeclaration(closure) && closure.parameters.some(({ name }) => isIdentifier(name) && name.text === at.text))
+  ) {
+    closure = closure.parent;
+  }
+  if (!((isArrowFunction(closure) || isFunctionExpression(closure)) && isReturnStatement(closure.parent))) {
+    return false;
+  }
+  const factory = thisOwner(closure.parent);
+  const index = closure.parameters.findIndex(({ name }) => isIdentifier(name) && name.text === at.text);
+  const declared =
+    closure.parameters[index]?.type ??
+    (isFunctionLikeDeclaration(factory) && factory.type !== undefined && isFunctionTypeNode(factory.type) ? factory.type.parameters[index]?.type : undefined);
+  return declared?.kind === SyntaxKind.UnknownKeyword && thisFromOutside(factory);
 }
 
 // Whether a type is the platform's global object, `typeof globalThis`, alone or as an arm of `Window & typeof globalThis`.
@@ -320,6 +408,18 @@ function* indexValueTypes(state: GraphState, slot: Type): APIRequestGenerator<re
   for (const arm of yield* constituents(slot)) {
     const info = isPrimitive(arm) ? undefined : yield* state.world.checker.getIndexInfoOfType.gen(arm, IndexKind.String);
     if (info !== undefined && !isPrimitive(info.valueType) && (yield* state.membersOf(info.valueType)).length > 0) {
+      out.push(info.valueType);
+    }
+  }
+  return out;
+}
+
+// The value type of each string index signature a type's object arms declare.
+function* ownIndexValues(checker: Checker, type: Type): APIRequestGenerator<readonly Type[]> {
+  const out: Type[] = [];
+  for (const arm of yield* constituents(type)) {
+    const info = isPrimitive(arm) ? undefined : yield* checker.getIndexInfoOfType.gen(arm, IndexKind.String);
+    if (info !== undefined) {
       out.push(info.valueType);
     }
   }
@@ -440,6 +540,7 @@ export class Flows {
     this.#narrowSites = new Set(narrowed.map(({ site }) => site));
     this.link([...handed.pairs, ...this.#flowSites(sites, taken), ...this.#typePairs(sites.typePairs), ...checked, ...narrowed], sites.file);
     this.#assertions(sites);
+    this.#predicateStandIns(sites);
     this.#walking = false;
     this.#heldTypes = NO_HELD_TYPES;
     this.#checkSites = NO_CHECK_SITES;
@@ -451,7 +552,8 @@ export class Flows {
   // `unknown` parameter), the asserted type's members go to that library (or the closure's unseen caller), which hands
   // the object in and reads it back (open-sends.ts assertedDestination). Into an opaque type the operand is handed on
   // and escapes only where the chase names a receiver or a provider request: an unfollowed cast is no send. Of the
-  // platform's own value, the asserted type stands in for the platform's declaration: the browser supplies the object,
+  // platform's own value, or `this` an outside caller binds (`outsideThis`), the asserted type stands in for the
+  // platform's or the library's declaration: the platform or the library supplies the object,
   // so it writes each member the product reads and reads each member the product writes or passes in, through calls and
   // constructions (state.ts `hostSupplied`). Only a member declared in the asserting file, or in the file of a type the
   // assertion names, is the stand-in's: a product type a stand-in's signature names from elsewhere is a value the product
@@ -466,18 +568,10 @@ export class Flows {
     const names = libraryNames(state.world);
     const platform = assertions.flatMap((assertion, at) => {
       const type = asserted[at];
-      return type !== undefined && platformSupplied(assertion.expression, names) ? [{ assertion, type }] : [];
+      const supplied = platformSupplied(assertion.expression, names) || outsideThis(assertion.expression) || outsideTree(assertion.expression);
+      return type !== undefined && supplied ? [{ type, node: assertion.type, file: sites.file }] : [];
     });
-    const named = platform.map(({ assertion }) => typeNamesIn(assertion.type));
-    const symbols = state.batch(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
-    const files = state.declarations(symbols).map((keys) => keys.map((key) => declKeyParts(key).file));
-    let next = 0;
-    for (const [y, { type }] of platform.entries()) {
-      const count = named[y]?.length ?? 0;
-      const standIn = new Set([sites.file, ...files.slice(next, next + count).flat()]);
-      next += count;
-      state.hostSupply(this.#deepMembers(type, "signatures").filter((key) => standIn.has(declKeyParts(key).file)));
-    }
+    this.#standIns(platform);
     const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
     const libraries = state.batch(assertions.map((assertion) => assertedDestination(state.world, assertion)));
     this.#opaqueOf(asserted);
@@ -507,6 +601,38 @@ export class Flows {
       }
       this.#cross(() => this.deepMembers(operand, false), site, chases[y]?.crossed ?? []);
     }
+  }
+
+  // Each stand-in type's members, at any depth through signatures, as the platform's or a library's: only a member
+  // declared in the file that made the type a stand-in, or in the file of a type its type node names.
+  #standIns(found: readonly { readonly type: Type; readonly node: Node; readonly file: string }[]): void {
+    const { state } = this;
+    const named = found.map(({ node }) => typeNamesIn(node));
+    const symbols = state.batch(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
+    const files = state.declarations(symbols).map((keys) => keys.map((key) => declKeyParts(key).file));
+    let next = 0;
+    for (const [y, { type, file }] of found.entries()) {
+      const count = named[y]?.length ?? 0;
+      const standIn = new Set([file, ...files.slice(next, next + count).flat()]);
+      next += count;
+      state.hostSupply(this.#deepMembers(type, "signatures").filter((key) => standIn.has(declKeyParts(key).file)));
+    }
+  }
+
+  // A type predicate's narrowed type over a value read off a library's or the platform's declaration (stand-ins.ts
+  // `libraryNarrowings`) stands in for that object, as an asserted platform value's type does.
+  #predicateStandIns(sites: FileSites): void {
+    const narrowings = libraryNarrowings(this.#state, sites.inferredCalls);
+    if (narrowings.length === 0) {
+      return;
+    }
+    const types = this.#state.world.typesAt(narrowings.map(({ narrowed }) => narrowed));
+    this.#standIns(
+      narrowings.flatMap(({ narrowed, file }, at) => {
+        const type = types[at];
+        return type === undefined ? [] : [{ type, node: narrowed, file }];
+      }),
+    );
   }
 
   // Where a cast's operand goes: every place its chase names, else a provider request it reaches, else nowhere. A path
@@ -695,9 +821,11 @@ export class Flows {
   // A value handed on whole: into an opaque slot it escapes; into a slot naming its members it pairs member by member.
   #handedWhole(sites: FileSites, held: (node: Node) => boolean): { readonly pairs: readonly FlowPair[]; readonly taken: readonly Node[] } {
     const { state } = this;
-    const handed = [...this.#zodCallsDropped(sites.handedWhole.filter(({ node }) => !held(node))), ...this.#published(sites)];
+    const zod = this.#zodCallsDropped(sites.handedWhole.filter(({ node }) => !held(node)));
+    const validated = this.#validatedPairs(zod.validated);
+    const handed = [...zod.kept, ...this.#published(sites)];
     if (handed.length === 0) {
-      return { pairs: [], taken: [] };
+      return { pairs: validated, taken: [] };
     }
     const calls = this.#libraryCalls(handed);
     const nodes = handed.map(({ node }) => (isSpreadElement(node) ? node.expression : node));
@@ -709,7 +837,7 @@ export class Flows {
     // a library slot typed `unknown` takes the value by identity (open-sends.ts identitySlot): the value is neither read nor sent
     const identityAsks = [...slots.entries()].flatMap(([at, slot]) => (slot !== undefined && calls.library.has(at) ? [{ at, slot }] : []));
     const identity = state.batch(identityAsks.map(({ slot }) => identitySlot(state.world, slot)));
-    const taken = new Set(identityAsks.flatMap(({ at }, y) => (identity[y] === true ? [at] : [])));
+    const taken = new Set([...identityAsks.flatMap(({ at }, y) => (identity[y] === true ? [at] : [])), ...this.#weakKeys(handed, slots, nodes, sites.file)]);
     const spreads = this.#spreadPairs(handed, values);
     const holders = this.#parameterHolders(handed);
     const armed = this.#objectArmsOfOpaque(handed.map((_, at) => ({ slot: slots.get(at), value: values[at] })));
@@ -746,7 +874,28 @@ export class Flows {
         return slot === undefined ? [] : [{ slot, value }];
       }),
     );
-    return { pairs: [...spreads.pairs, ...pairs], taken: [...taken].flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])) };
+    return { pairs: [...validated, ...spreads.pairs, ...pairs], taken: [...taken].flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])) };
+  }
+
+  // A WeakMap or WeakSet holds its key by identity and never hands it back, so a key fills nothing of the key type: each
+  // member of that type takes a key use where the key is handed, as tsc holds the key to it. A Map's keys come back
+  // through iteration, so a Map key still pairs.
+  #weakKeys(handed: readonly HandedWhole[], slots: ReadonlyMap<number, Type | undefined>, nodes: readonly Node[], file: string): readonly number[] {
+    const state = this.#state;
+    const asks = handed.flatMap(({ call, spread }, x) => {
+      const callee = call?.node.expression;
+      return call?.index === 0 && !spread && callee !== undefined && isPropertyAccessExpression(callee) ? [{ x, name: callee.name }] : [];
+    });
+    const symbols = state.world.symbolsAt(asks.map(({ name }) => name));
+    const members = state.batch(symbols.map((symbol) => platformMember(state.world, symbol)));
+    const weak = asks.filter((_, y) => WEAK_COLLECTIONS.has(members[y]?.container ?? "")).map(({ x }) => x);
+    for (const x of weak) {
+      const slot = slots.get(x);
+      if (slot !== undefined) {
+        state.roleAll(this.deepMembers(slot, false), "key", file, nodes[x]?.pos ?? 0);
+      }
+    }
+    return weak;
   }
 
   // The slots a value handed on whole fills: the object arms an opaque union of a type parameter takes it into, else the
@@ -1003,23 +1152,38 @@ export class Flows {
 
   // What each escaping value's chase decides (Outcome). The chase runs whether or not the build keeps role sites, since a
   // drop or a read decides a bucket. The call a site's value is handed to takes everything inside it, but the request
-  // reach marks expressions one by one, so only a value that is the site's own (`whole`) can be a provider send.
-  #destinations(nodes: readonly (Node | undefined)[], whole: (at: number) => boolean = () => true): readonly Outcome[] {
+  // reach marks expressions one by one, so a provider send is asked of the expression that holds the pair's own value
+  // (`held`): the site's value, or the part a member path names inside its literal.
+  #destinations(nodes: readonly (Node | undefined)[], held: (at: number) => Node | undefined = (at) => nodes[at]): readonly Outcome[] {
     const { state } = this;
     const found = state.batch(nodes.map((node) => (node === undefined ? answer<Chase>(UNFOLLOWED) : sendChase(state.world, node, this.#scope))));
     this.#countStops(found);
     return found.map(({ to, dropped, read, stopped, crossed }, at) => {
-      const node = nodes[at];
       // a value that only crosses a door is placed where the crossing settles
       if (dropped || (to.length === 0 && !stopped && (read || crossed.length > 0))) {
         return { read, sends: [], crossed };
       }
       // a path the depth bound stopped is unclassified even beside the places other paths reach
       if (to.length > 0) {
-        return { read, sends: distinctSends(stopped ? [...to, UNCLASSIFIED] : to), crossed };
+        const sends = this.#requestBody(held(at), distinctSends(to));
+        return { read, sends: stopped ? distinctSends([...sends, UNCLASSIFIED]) : sends, crossed };
       }
-      return { read, sends: [node !== undefined && whole(at) && this.#providerReach().has(node) ? PROVIDER_SEND : UNCLASSIFIED], crossed };
+      return { read, sends: [this.#requested(held(at)) ? PROVIDER_SEND : UNCLASSIFIED], crossed };
     });
+  }
+
+  #requested(node: Node | undefined): boolean {
+    return node !== undefined && this.#providerReach().has(node);
+  }
+
+  // A wire or unclassified send of a value the backends' request reach holds is the request body a provider receives, as
+  // an `extraBody` record the wrapped fetch spreads into the body is. A chase the depth bound stopped stays unclassified.
+  #requestBody(node: Node | undefined, sends: readonly Destination[]): readonly Destination[] {
+    const toBody = (send: Destination): boolean => send.destination === WIRE || send.destination === UNCLASSIFIED.destination;
+    if (!(sends.some(toBody) && this.#requested(node))) {
+      return sends;
+    }
+    return distinctSends(sends.map((send) => (toBody(send) ? PROVIDER_SEND : send)));
   }
 
   // The type a `satisfies` holds each escaping value to, through parentheses: whoever takes the value takes that shape,
@@ -1041,7 +1205,10 @@ export class Flows {
   #pairDestinations(pairs: readonly FlowPair[]): readonly Outcome[] {
     return this.#destinations(
       pairs.map(({ site }) => this.#siteNodes.get(site)),
-      (at) => pairs[at]?.whole === true,
+      (at) => {
+        const pair = pairs[at];
+        return pair === undefined ? undefined : heldPart(this.#siteNodes.get(pair.site), pair);
+      },
     );
   }
 
@@ -1166,8 +1333,8 @@ export class Flows {
   }
 
   // A call zod declares takes its argument as schema input, not as a send (the module header holds the reason); a value
-  // the schema returns as its output still fills its slot.
-  #zodCallsDropped(handed: readonly HandedWhole[]): readonly HandedWhole[] {
+  // the schema returns as its output still fills its slot. A validator's first argument is kept apart as `validated`.
+  #zodCallsDropped(handed: readonly HandedWhole[]): { readonly kept: readonly HandedWhole[]; readonly validated: readonly HandedWhole[] } {
     const names = handed.map(({ call }) => {
       const name = calleeName(call?.node);
       return name !== undefined && "text" in name && typeof name.text === "string" && ZOD_OUTPUT_VALUES.has(name.text) ? undefined : name;
@@ -1178,10 +1345,37 @@ export class Flows {
       symbols.map((symbol) => symbol?.declarations ?? []),
       ZOD_PACKAGE,
     );
-    const validators = new Set(asked.filter((_, at) => zod[at] === true));
-    return handed.filter((_, at) => {
+    const calls = new Set(asked.filter((_, at) => zod[at] === true));
+    const dropped = (at: number): boolean => {
       const name = names[at];
-      return name === undefined || !validators.has(name);
+      return name !== undefined && calls.has(name);
+    };
+    return {
+      kept: handed.filter((_, at) => !dropped(at)),
+      validated: handed.filter(({ call, spread }, at) => {
+        const name = names[at];
+        return dropped(at) && !spread && call?.index === 0 && name !== undefined && isIdentifier(name) && ZOD_PARSES.has(name.text);
+      }),
+    };
+  }
+
+  // A typed value a zod validator takes fills the validated schema's input as its slot (the module header holds the reason).
+  #validatedPairs(validated: readonly HandedWhole[]): readonly FlowPair[] {
+    const { state } = this;
+    // a literal is typed by the schema's input where it is written (slots.ts validatedSlots)
+    const asks = validated.flatMap(({ node, call }) => {
+      const callee = call?.node.expression;
+      return callee !== undefined && isPropertyAccessExpression(callee) && !isObjectLiteralExpression(unwrap(node))
+        ? [{ node, schema: callee.expression }]
+        : [];
+    });
+    const values = state.world.typesAt(asks.map(({ node }) => node));
+    const schemas = state.world.typesAt(asks.map(({ schema }) => schema));
+    const inputs = state.batch(schemas.map((schema) => schemaInput(state, schema)));
+    return asks.flatMap(({ node }, at) => {
+      const value = values[at];
+      const slot = inputs[at];
+      return value === undefined || slot === undefined || isPrimitive(value) ? [] : [{ slot, value, site: node.pos, holder: [] }];
     });
   }
 
@@ -1270,7 +1464,16 @@ export class Flows {
     // handed straight to that parameter does
     const inferred = this.#libraryInferred(sites.flowSites.map((site) => (site.slot === "contextual" ? argumentHolding(site.whole) : undefined)));
     const variables = state.declarations(state.world.symbolsAt(declared.map(({ node }) => node)));
-    const holders = new Map(declared.map(({ at }, y) => [at, variables[y] ?? []]));
+    // a list assigned into a member is the list the member holds, so a push through the member adds to it
+    const assigned = sites.flowSites.flatMap((site, at) => {
+      const member = assignedMember(site.whole);
+      return member === undefined ? [] : [{ at, node: member }];
+    });
+    const members = state.declarations(state.world.symbolsAt(assigned.map(({ node }) => node)));
+    const holders = new Map([
+      ...declared.map(({ at }, y) => [at, variables[y] ?? []] as const),
+      ...assigned.map(({ at }, y) => [at, members[y] ?? []] as const),
+    ]);
     return sites.flowSites.flatMap((site, at) => {
       const slot = slots.get(at);
       const value = values[at];
@@ -1288,11 +1491,13 @@ export class Flows {
   // The walk is a worklist that ends on its seen-set, keyed by the declarations of the slot and the value and the step
   // that reached them, never by type: a recursive generic instantiates a new type at every level (`Deep<Box<T>>`), so a
   // type key never repeats, while its declarations do.
-  *#operands({ slot, value, site, whole, holder }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
+  *#operands({ slot, value, site, whole, holder, path }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
     const { checker } = this.#state.world;
     // a step that keeps the value (an arm of the slot or of the value) leaves it the site's own, and a list element step
     // reaches its elements, one list deeper; any other step reaches a part of it
-    const own = new Map<number, number>(whole === true ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
+    // a part a member path names stays that part through the same steps
+    const part = partOf(whole, path);
+    const own = new Map<number, number>(tracksOwn(whole, part) ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
     const seen = new Set<string>();
     const visits = new Map<string, number>();
     const out: FlowPair[] = [];
@@ -1320,7 +1525,7 @@ export class Flows {
       // member is held by something else
       const inner = yield* this.#innerOperands(a, b, heldBy(next.at.kind, holder));
       if (inner === null) {
-        out.push(ownPair({ slot: a, value: b }, site, own.get(b.id)));
+        out.push(leafPair({ slot: a, value: b }, site, own.get(b.id), part));
       } else {
         keepOwn(own, b, inner);
         work.push(...this.#walked(inner, site, file));
@@ -1356,24 +1561,13 @@ export class Flows {
 
   // The steps one slot and value pair flows through, or null when the pair is itself a leaf.
   *#innerOperands(a: Type, b: Type, holder: readonly DeclKey[] | undefined): APIRequestGenerator<readonly Step[] | null> {
-    const { checker } = this.#state.world;
     const arms = yield* this.#armSteps(a, b);
     if (arms !== null) {
       return arms;
     }
-    if (a.isTypeReference() && b.isTypeReference() && (yield* checker.isArrayLikeType.gen(a)) && (yield* checker.isArrayLikeType.gen(b))) {
-      const [elementA] = yield* checker.getTypeArguments.gen(a);
-      const [elementB] = yield* checker.getTypeArguments.gen(b);
-      if (elementA === undefined || elementB === undefined) {
-        return [];
-      }
-      const step = { kind: "element", name: "" } as const;
-      const forward = { slot: elementA, value: elementB, at: step };
-      // the element's way back holds only where something writes into the binding that holds this list, known once every
-      // file is walked (settle)
-      return holder !== undefined && holder.length > 0 && (yield* this.#mutableArray(a))
-        ? [forward, { slot: elementB, value: elementA, at: { kind: "pushed", name: "" }, holder }]
-        : [forward];
+    const lists = yield* this.#listSteps(a, b, holder);
+    if (lists !== null) {
+      return lists;
     }
     const instances = yield* this.#sameGeneric(a, b);
     if (instances !== null) {
@@ -1406,6 +1600,35 @@ export class Flows {
       steps.push(...(yield* this.#signatureOperands(slotSignature, valueSignature)));
     }
     return steps;
+  }
+
+  // The element steps of a list into a list slot, or null when either side is no list. A tuple fills a tuple slot
+  // position by position, as fflate's `[Uint8Array, ZipOptions]` file entry is read.
+  *#listSteps(a: Type, b: Type, holder: readonly DeclKey[] | undefined): APIRequestGenerator<readonly Step[] | null> {
+    const { checker } = this.#state.world;
+    const step = { kind: "element", name: "" } as const;
+    if (a.isTupleType() && b.isTupleType()) {
+      const slotElements = yield* checker.getTypeArguments.gen(a);
+      const valueElements = yield* checker.getTypeArguments.gen(b);
+      return valueElements.flatMap((value, at): Step[] => {
+        const slot = slotElements[at];
+        return slot === undefined ? [] : [{ slot, value, at: step }];
+      });
+    }
+    if (!(a.isTypeReference() && b.isTypeReference() && (yield* checker.isArrayLikeType.gen(a)) && (yield* checker.isArrayLikeType.gen(b)))) {
+      return null;
+    }
+    const [elementA] = yield* checker.getTypeArguments.gen(a);
+    const [elementB] = yield* checker.getTypeArguments.gen(b);
+    if (elementA === undefined || elementB === undefined) {
+      return [];
+    }
+    const forward = { slot: elementA, value: elementB, at: step };
+    // the element's way back holds only where something writes into the binding that holds this list, known once every
+    // file is walked (settle)
+    return holder !== undefined && holder.length > 0 && (yield* this.#mutableArray(a))
+      ? [forward, { slot: elementB, value: elementA, at: { kind: "pushed", name: "" }, holder }]
+      : [forward];
   }
 
   // Whether a list slot is the platform's mutable `Array`: what is pushed through it lands in the list handed in, so its
@@ -1562,7 +1785,9 @@ export class Flows {
   // pair too (a port's op filled by another service's op), so the next level is returned until no pair is new.
   #linkLevel(raw: readonly FlowPair[], file: string): readonly FlowPair[] {
     const { state } = this;
-    const unwrapped = state.batch(raw.map((pair) => this.#operands(pair, file))).flat();
+    const leaves = state.batch(raw.map((pair) => this.#operands(pair, file)));
+    const unwrapped = leaves.flat();
+    const modelRead = this.#modelReadLeaves(raw, leaves);
     // a value landing, after unwrapping, in a slot that names none of its members escapes whole, as an opaque argument does
     this.#opaqueOf(unwrapped.map(({ slot }) => slot));
     const pairs: FlowPair[] = [];
@@ -1574,13 +1799,12 @@ export class Flows {
         escaping.push(pair);
       }
     }
-    const outcomes = this.#pairDestinations(escaping);
-    const checked = this.#pairCheckedTypes(escaping);
-    this.#recordSinks(file, escaping);
-    for (const [y, pair] of escaping.entries()) {
-      for (const type of [pair.value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
-        this.#settle(type, false, { file, at: pair.site }, outcomes[y]);
-      }
+    this.#settleEscapes(
+      escaping.filter((pair) => !modelRead.has(pair)),
+      file,
+    );
+    for (const pair of escaping.filter((leaf) => modelRead.has(leaf))) {
+      state.roleAll(this.deepMembers(pair.value, false), "read", file, pair.site);
     }
     // a union value fills the slot arm by arm: each object arm pairs its own members with the slot's
     const unions = pairs.filter(({ value }) => value.isUnionType());
@@ -1596,6 +1820,58 @@ export class Flows {
       this.#done.add(this.#pairKey(pair));
     }
     return this.#memberPairs(fresh, file);
+  }
+
+  // Each escaping pair's value, and the type a `satisfies` checks it against, settled where its chase decides.
+  #settleEscapes(escaping: readonly FlowPair[], file: string): void {
+    const outcomes = this.#pairDestinations(escaping);
+    const checked = this.#pairCheckedTypes(escaping);
+    this.#recordSinks(file, escaping);
+    for (const [y, pair] of escaping.entries()) {
+      for (const type of [pair.value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
+        this.#settle(type, false, { file, at: pair.site }, outcomes[y]);
+      }
+    }
+  }
+
+  // The leaves of the pairs that fill a member the model reads whole: a member pair the member holds, or a site's own
+  // value written as a literal's member, `{ ok: true, value }`. Unwrapping keeps no holder, so the leaves are marked here.
+  #modelReadLeaves(raw: readonly FlowPair[], leaves: readonly (readonly FlowPair[])[]): ReadonlySet<FlowPair> {
+    const { state } = this;
+    const filled = state.batch(raw.map(({ site, whole }) => this.#literalSlotMembers(whole === true ? this.#siteNodes.get(site) : undefined)));
+    return new Set(leaves.flatMap((found, x) => (this.#modelRead([...(raw[x]?.holder ?? []), ...state.declarations(filled[x] ?? []).flat()]) ? found : [])));
+  }
+
+  // The slot members a value handed on as a literal's member fills, `{ ok: true, value }`: the members of that name the
+  // literal's contextual type declares.
+  *#literalSlotMembers(node: Node | undefined): APIRequestGenerator<readonly NativeSymbol[]> {
+    const property = node?.parent;
+    if (
+      property === undefined ||
+      !(isPropertyAssignment(property) || isShorthandPropertyAssignment(property)) ||
+      !isObjectLiteralExpression(property.parent) ||
+      !isIdentifier(property.name)
+    ) {
+      return [];
+    }
+    const { checker } = this.#state.world;
+    const slot = yield* checker.getContextualType.gen(property.parent);
+    return slot === undefined ? [] : yield* slotProperties(checker, slot, property.name.text);
+  }
+
+  // Whether a pair fills a member the model reads whole (MODEL_READS), by the member's declaring file and home.
+  #modelRead(holder: readonly DeclKey[]): boolean {
+    const { decls } = this.#state;
+    return holder.some((key) => {
+      const info = decls.get(key);
+      // a model-read home is a top-level type, so the member's holder is the home itself
+      const home = info === undefined || !isDeclKey(info.holder) ? undefined : decls.get(info.holder);
+      return (
+        info !== undefined &&
+        home?.top === true &&
+        MODEL_READS.some(({ file, home: name, member }) => info.file === file && info.name === member && home.name === name)
+      );
+    });
   }
 
   // One matched member pair: the slot's declarations flow from the value's; a slot with none leaves the value member read.
@@ -1776,8 +2052,12 @@ export class Flows {
     const unnamed = open.map(({ named }, y) => (values[y] ?? []).filter(({ name }) => !named.has(name)));
     const types = state.batch(unnamed.map((members) => allOf(members.map((member) => checker.getTypeOfSymbol.gen(member)))));
     const entryTypes = state.batch(open.map(({ pair }) => indexValueTypes(state, pair.slot)));
+    // a value that is a record itself, `Record<string, Entry>`, hands its own entries in: its index value type fills each
+    const valueEntries = state.batch(open.map(({ pair }) => ownIndexValues(checker, pair.value)));
     const typed = open.flatMap(({ pair }, y) =>
-      (entryTypes[y] ?? []).flatMap((slot) => (types[y] ?? []).filter((value) => !isPrimitive(value)).map((value) => ({ slot, value, site: pair.site }))),
+      (entryTypes[y] ?? []).flatMap((slot) =>
+        [...(types[y] ?? []), ...(valueEntries[y] ?? [])].filter((value) => !isPrimitive(value)).map((value) => ({ slot, value, site: pair.site })),
+      ),
     );
     const decls = unnamed.map((members) => state.declarations(members).flat());
     const escaping = open.flatMap(({ pair }, y) => ((decls[y]?.length ?? 0) === 0 || (entryTypes[y]?.length ?? 0) > 0 ? [] : [{ pair, y }]));
@@ -1859,6 +2139,19 @@ export class Flows {
     this.#siteNodes = NO_SITE_NODES;
   }
 
+  // An optional member of ours a library's or the platform's value lacks, written by the value where a subtype of its
+  // type declares the member (stand-ins.ts `subtypeSupplies`).
+  #subtypeSupplied(missing: readonly { readonly pair: FlowPair; readonly member: NativeSymbol }[], file: string): void {
+    const { state } = this;
+    const asked = missing.filter(({ pair }) => !isPrimitive(pair.value));
+    const supplied = state.batch(asked.map(({ pair, member }) => subtypeSupplies(state, pair.value, member)));
+    const written = asked.filter((_, at) => supplied[at] === true);
+    const keys = state.declarations(written.map(({ member }) => member));
+    for (const [at, { pair }] of written.entries()) {
+      state.roleAll(keys[at] ?? [], "write", file, pair.site);
+    }
+  }
+
   #memberPairs(fresh: readonly FlowPair[], file: string): readonly FlowPair[] {
     const { state } = this;
     const { checker } = state.world;
@@ -1869,15 +2162,14 @@ export class Flows {
       return (slotMembers[x] ?? []).filter((member) => !shadowed.has(member.name)).map((member) => ({ pair, member, x }));
     });
     const valueMembers = state.batch(asks.map(({ pair, member }) => propertyNamed(checker, pair.value, member.name)));
-    this.#recordTraces(
-      asks.filter((_, y) => valueMembers[y] === undefined),
-      file,
-    );
+    const missing = asks.filter((_, y) => valueMembers[y] === undefined);
+    this.#recordTraces(missing, file);
+    this.#subtypeSupplied(missing, file);
     const matched = asks.flatMap(({ pair, member, x }, y) => {
       const valueMember = valueMembers[y];
       return valueMember === undefined || valueMember.id === member.id
         ? []
-        : [{ holder: pair.value, slotType: pair.slot, slot: member, value: valueMember, site: pair.site, x }];
+        : [{ holder: pair.value, slotType: pair.slot, slot: member, value: valueMember, site: pair.site, x, path: memberPath(pair, member.name) }];
     });
     // a Drizzle row slot's members declare nothing, as the row type remaps its table's columns: each stands for its
     // column, so a row handed to a row slot hands each column on and reads none (resolve.ts `rowHomesOf`)
@@ -1912,11 +2204,38 @@ export class Flows {
         const slot = types[2 * y];
         const value = types[2 * y + 1];
         return slot !== undefined && value !== undefined && slot.id !== value.id && !isPrimitive(slot)
-          ? [{ slot, value, site: entry.site, holder: holders.get(entry) ?? [] }]
+          ? [{ slot, value, site: entry.site, holder: holders.get(entry) ?? [], ...(entry.path === undefined ? {} : { path: entry.path }) }]
           : [];
       }),
     ];
   }
+}
+
+// The member path of the pair a member of `pair` fills: one more step below a site's own value, or none once a step
+// was no member pair.
+function memberPath(pair: FlowPair, member: string): readonly string[] | undefined {
+  if (pair.whole === true) {
+    return [member];
+  }
+  return pair.path === undefined ? undefined : [...pair.path, member];
+}
+
+// The expression that holds a pair's value: the site's own, or the part its member path names through the object
+// literals that spell it. A step the literal does not spell by a plain key names no part.
+function heldPart(site: Node | undefined, pair: FlowPair): Node | undefined {
+  if (pair.whole === true) {
+    return site;
+  }
+  let at = site;
+  for (const name of pair.path ?? [undefined]) {
+    const literal = unwrap(at);
+    const property =
+      name === undefined || literal === undefined || !isObjectLiteralExpression(literal)
+        ? undefined
+        : literal.properties.find((each) => isPropertyAssignment(each) && isIdentifier(each.name) && each.name.text === name);
+    at = property !== undefined && isPropertyAssignment(property) ? property.initializer : undefined;
+  }
+  return at;
 }
 
 // The parameter a member path's root name stands for, and the path from the parameter to it: the parameter itself, or a
@@ -1984,6 +2303,21 @@ function signaturePairs(slot: readonly Signature[], value: readonly Signature[])
 // A leaf pair, marked by how many lists down from the site's own value its value sits, when it is part of that value.
 const ownPair = (pair: TypePair, site: number, depth: number | undefined): FlowPair =>
   depth === undefined || depth === 0 ? { ...pair, site, whole: depth === 0 } : { ...pair, site, whole: false, elements: depth };
+
+// The member path of a pair that is a part of its site's value, or null for the site's own value or an unnamed part.
+const partOf = (whole: boolean | undefined, path: readonly string[] | undefined): readonly string[] | null => (whole === true ? null : (path ?? null));
+
+// Whether the walk tracks which of its types are still the pair's value: the site's own, or a named part of it.
+const tracksOwn = (whole: boolean | undefined, part: readonly string[] | null): boolean => whole === true || part !== null;
+
+// A leaf pair: of the site's own value, or of the part a member path names, still that part only where no list or
+// member step came between.
+function leafPair(pair: TypePair, site: number, depth: number | undefined, part: readonly string[] | null): FlowPair {
+  if (part === null) {
+    return ownPair(pair, site, depth);
+  }
+  return depth === 0 ? { ...pair, site, whole: false, path: part } : { ...pair, site, whole: false };
+}
 
 // An arm of the site's own value is still that value, narrowed, so a step that keeps the value keeps it the site's own;
 // a list element step reaches its elements, one list deeper.

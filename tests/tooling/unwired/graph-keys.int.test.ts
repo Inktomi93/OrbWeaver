@@ -539,9 +539,10 @@ test("a value a schema validates is sent to no receiver; a default the schema re
       "export const nameOf = (row: Row): string => rowSchema.parse(row).name;",
     ]),
   });
-  // parse takes unknown, so a hand-off would send Row whole; the default's name is read through the output it fills
+  // parse takes unknown, so a hand-off would send Row whole; Row fills the schema's input, so its name is read through the
+  // output and only spare stays untouched; the default's name is read through the output it fills
   expect(bare(labelsIn(scan, "member-sent-only", FILE))).toEqual([]);
-  expect(bare(labelsIn(scan, "member-untouched", FILE))).toEqual(["Row.name", "Row.spare"]);
+  expect(bare(labelsIn(scan, "member-untouched", FILE))).toEqual(["Row.spare"]);
   expect(bare(labelsIn(scan, "member-write-only", FILE))).toEqual(["Fallback.unused"]);
 });
 
@@ -567,7 +568,7 @@ test("no argument of any zod call is a send", { timeout: 120_000 }, async ({ pla
     written: bare(labelsIn(scan, "member-write-only", FILE)),
   }).toEqual({
     sent: [],
-    untouched: ["Row.name", "Row.spare"],
+    untouched: ["Row.spare"],
     written: ["BuildOptions.error", "BuildOptions.spare", "RefineOptions.error", "RefineOptions.spare"],
   });
 });
@@ -857,6 +858,44 @@ test("a field bound by a template path writes the member the path names, resolve
     untouched: labelsIn(scan, "member-untouched", form),
     writeOnly: labelsIn(scan, "member-write-only", form),
   }).toEqual({ readOnly: [], untouched: ["Macro.spare", "Macro.ghost"], writeOnly: [] });
+});
+
+// A template path through a list of union rows, as the rule editor's `actions[${index}].speakerCharacterId` in
+// packages/client/src/features/automation/components/rule-action-fields.tsx walks its action union: a segment names the
+// member of each row option that declares it, two options' `speaker` included. `ghost` and `size` are named by no
+// path, and `ghostly` by none of the options.
+test("a template path through a list of union rows binds the member each option declares", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const form = `${GRAPH_SOURCE}/actions.tsx`;
+  const scan = await graphScan(
+    plantedTree,
+    {
+      ...FORM_API,
+      [form]: [
+        `import { useForm } from "${FORM_CORE}";`,
+        "export interface Turn { readonly speaker?: string; readonly text?: string }",
+        "export interface Note { readonly text?: string; readonly ghost?: string }",
+        "export interface Image { readonly speaker?: string; readonly text?: string; readonly size?: number }",
+        "export interface Values { readonly macros: readonly (Turn | Note | Image)[] }",
+        "export function Editor({ index }: { readonly index: number }): JSX.Element {",
+        "  const form = useForm<Values>({ defaultValues: { macros: [] } });",
+        "  const shown = form.getFieldValue('macros');",
+        "  return (",
+        "    <>",
+        boundField("index", "speaker"),
+        boundField("index", "text"),
+        boundField("index", "ghostly"),
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+    },
+    { jsx: true },
+  );
+  expect({
+    readOnly: labelsIn(scan, "member-read-only", form),
+    untouched: labelsIn(scan, "member-untouched", form),
+    writeOnly: labelsIn(scan, "member-write-only", form),
+  }).toEqual({ readOnly: [], untouched: ["Note.ghost", "Image.size"], writeOnly: [] });
 });
 
 // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted source spells a template path

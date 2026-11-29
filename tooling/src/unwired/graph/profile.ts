@@ -23,7 +23,7 @@ import type { ProfileKind } from "./options.ts";
 import type { PprofSummary } from "./pprof.ts";
 
 /** The phases a profile times, each emitted on every run (0 when the run did not enter it). */
-export const PROFILE_PHASES = ["open", "walk", "resolve", "origin", "fixpoint", "apart", "analyse", "verify"] as const;
+export const PROFILE_PHASES = ["open", "walk", "resolve", "origin", "fixpoint", "apart", "dom", "analyse", "verify"] as const;
 export type ProfilePhase = (typeof PROFILE_PHASES)[number];
 
 export interface FileTime {
@@ -309,6 +309,7 @@ export class GraphProfile {
         origin: phase("origin"),
         fixpoint: phase("fixpoint"),
         apart: phase("apart"),
+        dom: phase("dom"),
         analyse: phase("analyse"),
         verify: phase("verify"),
       },

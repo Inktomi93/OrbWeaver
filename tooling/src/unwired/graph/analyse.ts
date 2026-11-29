@@ -130,8 +130,9 @@ const RUNTIME_UNITS: ReadonlySet<SyntaxKind> = new Set([
 ]);
 const TYPE_UNITS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.InterfaceDeclaration, SyntaxKind.TypeAliasDeclaration]);
 const AMBIENT_KINDS: ReadonlySet<SyntaxKind> = new Set([...TYPE_UNITS, ...RUNTIME_UNITS, SyntaxKind.PropertySignature, SyntaxKind.MethodSignature]);
-// A written `data-*` member reaches the DOM as an attribute: a send whose receiver reads it by attribute name (a CSS
-// selector, a test locator). A written `aria-*` member is read by the platform's accessibility tree.
+// A written `data-*` member reaches the DOM as an attribute: used where a counted reader reads that attribute by name (a
+// sheet or string selector, an attribute call, a `dataset` read, a test id lookup), else a send no receiver reads. A
+// written `aria-*` member is read by the platform's accessibility tree.
 const DATA_ATTRIBUTE = /^data-/u;
 const ARIA_ATTRIBUTE = /^aria-/u;
 // What another world's role does to a member, as its note says it; a write there adds nothing to a product bucket.
@@ -531,12 +532,14 @@ class Analyser {
       }
       const cite = this.#published(info);
       const role = roles.get(key);
+      const name = runtimeName(state, key, info);
       const shape = {
-        name: info.name,
+        name,
         schemaKey: info.schemaKey,
         // an optional member a caller may leave unset, or one of a home no product code writes, is no default the tree chose
         defaulted: info.optional && !state.parameterHomes.has(info.holder) && written.has(info.holder) && !merged.has(key),
         reachedOtherwise: info.kind === SyntaxKind.EnumMember || (dispatched.has(key) && !stored.has(key)) || fills.has(key),
+        attributeRead: this.#graph.readAttributes.has(name),
       };
       const bucket = usedOutside(state, key, role) ? null : memberBucket(shape, role);
       if (bucket !== null && cite !== null) {
@@ -767,6 +770,8 @@ interface MemberShape {
   readonly schemaKey: boolean;
   readonly defaulted: boolean;
   readonly reachedOtherwise: boolean;
+  /** A data-* name a counted reader reads by attribute name (./dom.ts `attributeReads`). */
+  readonly attributeRead: boolean;
 }
 
 /** Whether a declaration is a member a member bucket judges: a type, interface or class member, or a zod schema key. */
@@ -805,22 +810,37 @@ function writtenHomes(state: GraphFacts, roles: ReadonlyMap<DeclKey, MemberRoles
 const usedOutside = (state: GraphFacts, key: DeclKey, role: MemberRoles | undefined): boolean =>
   state.unseenCalls.has(key) || (state.hostSupplied.has(key) && (role?.product.size ?? 0) > 0);
 
+// The name a member carries at run time: the literal a computed key's type names, else its declared name.
+const runtimeName = (state: GraphFacts, key: DeclKey, info: DeclInfo): string => state.memberKeyNames.get(key) ?? info.name;
+
+// The bucket of a written or sent attribute member the DOM carries, or undefined for any other member.
+function attributeBucket(name: string, attributeRead: boolean, product: ReadonlySet<Role>): MemberBucket | null | undefined {
+  if (ARIA_ATTRIBUTE.test(name) && product.has("write")) {
+    return null;
+  }
+  if (DATA_ATTRIBUTE.test(name) && (product.has("write") || product.has("escape"))) {
+    return attributeRead ? null : "member-sent-only";
+  }
+  return undefined;
+}
+
 // The member bucket a member's product roles put it in, or null when the product uses it. A key use (an arm selector's
 // pattern, a member `Pick` names) touches a member without reading its data. A member read and never written reports
 // only when every read sees a default. A schema key nothing reads or writes only validates outside input (owner ruling:
 // a sent field needs a receiver read), so it reports apart from the dead.
-function memberBucket({ name, schemaKey, defaulted, reachedOtherwise }: MemberShape, role: MemberRoles | undefined): MemberBucket | null {
+function memberBucket({ name, schemaKey, defaulted, reachedOtherwise, attributeRead }: MemberShape, role: MemberRoles | undefined): MemberBucket | null {
   const product = role?.product ?? NO_ROLES;
   if (readsIn(product)) {
     return product.has("write") || !defaulted ? null : "member-read-only";
   }
-  if (ARIA_ATTRIBUTE.test(name) && product.has("write")) {
-    return null;
-  }
   if (schemaKey && !product.has("write")) {
     return "member-validated";
   }
-  if (product.has("escape") || (DATA_ATTRIBUTE.test(name) && product.has("write"))) {
+  const attribute = attributeBucket(name, attributeRead, product);
+  if (attribute !== undefined) {
+    return attribute;
+  }
+  if (product.has("escape")) {
     return "member-sent-only";
   }
   if (product.has("write")) {
