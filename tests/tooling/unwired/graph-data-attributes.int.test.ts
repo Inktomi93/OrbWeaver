@@ -57,3 +57,44 @@ test("a written data attribute a counted reader reads by name is used; an unread
     ),
   ).toEqual(["member-sent-only Props.data-test-read", "member-sent-only Props.data-unread"]);
 });
+
+// packages/ui/src/lib/overlay-relation.ts: a member keyed `[OVERLAY_RELATION_ATTRIBUTE]` returns the attribute its
+// callers spread onto a box, and the ui-audit walker substitutes the constant into its page script. The member is the
+// attribute its key's literal type names, whatever its source spells.
+test("a member keyed by a constant is the data attribute the constant names", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const overlay = `${GRAPH_SOURCE}/overlay-relation.ts`;
+  const scan = await graphScan(
+    plantedTree,
+    {
+      "tsconfig.world-browser.json": plantedTsconfig({ lib: DOM_LIB, include: [], jsx: "preserve" }),
+      [WORLD]: plantedTsconfig({ lib: DOM_LIB, include: ["../*/src", "../../tooling"], jsx: "preserve" }),
+      [`${GRAPH_SOURCE}/jsx-env.ts`]: JSX_NAMESPACE,
+      [overlay]: [
+        'export const OVERLAY_RELATION_ATTRIBUTE = "data-overlay-relation";',
+        'export const UNREAD_RELATION_ATTRIBUTE = "data-unread-relation";',
+        'type OverlayRelation = "row-actions-over-body" | "message-controls-over-art";',
+        "export function declaresOverlay(relation: OverlayRelation): { readonly [OVERLAY_RELATION_ATTRIBUTE]: OverlayRelation } {",
+        "  return { [OVERLAY_RELATION_ATTRIBUTE]: relation };",
+        "}",
+        "export function declaresUnread(relation: OverlayRelation): { readonly [UNREAD_RELATION_ATTRIBUTE]: OverlayRelation } {",
+        "  return { [UNREAD_RELATION_ATTRIBUTE]: relation };",
+        "}",
+      ].join("\n"),
+      [FILE]: [
+        'import { declaresOverlay, declaresUnread } from "./overlay-relation.ts";',
+        'export const Row = (): unknown => <div {...declaresOverlay("row-actions-over-body")} />;',
+        'export const Art = (): unknown => <div {...declaresUnread("message-controls-over-art")} />;',
+      ].join("\n"),
+      "tooling/src/ui-audit/ops/walker/obscured-reach.ts": [
+        'import { OVERLAY_RELATION_ATTRIBUTE } from "../../../../../packages/a/src/overlay-relation.ts";',
+        `export const WALKER = \`var OVERLAY_RELATION = \${JSON.stringify(OVERLAY_RELATION_ATTRIBUTE)}; el.closest("[" + OVERLAY_RELATION + "]");\`;`,
+      ].join("\n"),
+    },
+    { jsx: true },
+  );
+  expect(
+    MEMBER_BUCKETS.flatMap((bucket) =>
+      scan.analysis[bucket].filter(({ label }) => label.startsWith(overlay)).map(({ label }) => `${bucket} ${label.slice(overlay.length + 1)}`),
+    ),
+  ).toEqual(["member-sent-only declaresUnread.[UNREAD_RELATION_ATTRIBUTE]"]);
+});

@@ -532,13 +532,14 @@ class Analyser {
       }
       const cite = this.#published(info);
       const role = roles.get(key);
+      const name = runtimeName(state, key, info);
       const shape = {
-        name: info.name,
+        name,
         schemaKey: info.schemaKey,
         // an optional member a caller may leave unset, or one of a home no product code writes, is no default the tree chose
         defaulted: info.optional && !state.parameterHomes.has(info.holder) && written.has(info.holder) && !merged.has(key),
         reachedOtherwise: info.kind === SyntaxKind.EnumMember || (dispatched.has(key) && !stored.has(key)) || fills.has(key),
-        attributeRead: this.#graph.readAttributes.has(info.name),
+        attributeRead: this.#graph.readAttributes.has(name),
       };
       const bucket = usedOutside(state, key, role) ? null : memberBucket(shape, role);
       if (bucket !== null && cite !== null) {
@@ -808,6 +809,9 @@ function writtenHomes(state: GraphFacts, roles: ReadonlyMap<DeclKey, MemberRoles
 // the product only sends, or the platform supplies the stand-in it belongs to and the product touches it.
 const usedOutside = (state: GraphFacts, key: DeclKey, role: MemberRoles | undefined): boolean =>
   state.unseenCalls.has(key) || (state.hostSupplied.has(key) && (role?.product.size ?? 0) > 0);
+
+// The name a member carries at run time: the literal a computed key's type names, else its declared name.
+const runtimeName = (state: GraphFacts, key: DeclKey, info: DeclInfo): string => state.memberKeyNames.get(key) ?? info.name;
 
 // The bucket of a written or sent attribute member the DOM carries, or undefined for any other member.
 function attributeBucket(name: string, attributeRead: boolean, product: ReadonlySet<Role>): MemberBucket | null | undefined {

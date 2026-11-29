@@ -751,6 +751,9 @@ export class FileSites {
   readonly exportedLocals = new Set<string>();
   readonly literalProperties: LiteralProperty[] = [];
   readonly computedKeys: ComputedKeyProperty[] = [];
+  /** Members declared under a computed key, `readonly [KEY]: T`, with the key's expression: build.ts names each by the
+   *  literal its key's type names (state.ts `memberKeyNames`). */
+  readonly computedMembers: { readonly decl: DeclKey; readonly key: Expression }[] = [];
   /** The Drizzle writes by their syntax: each stored value and the table it lands in; build.ts confirms each by its
    *  declaration. */
   readonly stores: StoreWrite[] = [];
@@ -1495,6 +1498,10 @@ class Walker {
       presenceFlag: isPropertySignatureDeclaration(node) && isPresenceFlag(node),
       docTags: [],
     });
+    const computed = computedKey(name);
+    if (computed !== undefined) {
+      this.#sites.computedMembers.push({ decl: key, key: computed });
+    }
     if (hasJsDoc(node) && (top || isClassDeclaration(node.parent))) {
       this.#sites.tagged.push(node);
     }

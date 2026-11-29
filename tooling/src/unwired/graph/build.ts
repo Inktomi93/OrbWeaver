@@ -226,7 +226,7 @@ export function buildGraph(root: string, world: NativeWorld, roots: Roots, sessi
 
 // The data-* member names a counted reader reads: the DOM pass's reader collection, asked once per name.
 function readAttributes(reader: () => (name: string) => boolean, state: GraphState): ReadonlySet<string> {
-  const names = new Set([...state.decls.values()].flatMap(({ name }) => (name.startsWith(DATA) ? [name] : [])));
+  const names = new Set([...[...state.decls.values()].map(({ name }) => name), ...state.memberKeyNames.values()].filter((name) => name.startsWith(DATA)));
   return names.size === 0 ? names : new Set([...names].filter(reader()));
 }
 
@@ -396,6 +396,7 @@ class Builder {
     this.#links.file(sites.file);
     this.#parses(sites);
     this.#parameterHomes(sites);
+    this.#memberKeyNames(sites);
     this.#hookTuples(sites);
     this.#docs(sites);
     this.#shorthands(sites);
@@ -931,6 +932,20 @@ class Builder {
     for (const keys of state.declarations(state.world.symbolsAt(sites.parameterTypes))) {
       for (const key of keys) {
         state.parameterHomes.add(key);
+      }
+    }
+  }
+
+  // A member under a computed key is named at run time by the literal its key's type names. A key type of several
+  // literals names no one member.
+  #memberKeyNames(sites: FileSites): void {
+    const state = this.#state;
+    const types = state.world.typesAt(sites.computedMembers.map(({ key }) => key));
+    const names = state.batch(types.map((type) => computedKeyNames(type)));
+    for (const [at, { decl }] of sites.computedMembers.entries()) {
+      const [name, ...more] = names[at] ?? [];
+      if (name !== undefined && more.length === 0) {
+        state.memberKeyNames.set(decl, name);
       }
     }
   }
