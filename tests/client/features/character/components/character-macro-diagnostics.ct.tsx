@@ -10,7 +10,6 @@ import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import { CHARACTER_DESCRIPTION_FACET_NAME } from "#client/features/character/lib/character-names.ts";
 import { CHARACTER_FACET_LABELS } from "#client/lib/character-facet-labels.ts";
 import { MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS, macroLineWords } from "#client/lib/macro-diagnostic-names.ts";
 import type { CharacterMacroCompletionStory } from "./_macro-completion-stories.tsx";
@@ -53,7 +52,7 @@ test("the description field lists an unknown macro and an expression that does n
     characterId: characterDetailSchema.shape.id.parse(character.id),
   });
   await page.getByRole("button", { name: CHARACTER_FACET_LABELS.description }).click();
-  const field = page.getByRole("textbox", { name: CHARACTER_DESCRIPTION_FACET_NAME, exact: true });
+  const field = page.getByRole("textbox", { name: CHARACTER_FACET_LABELS.description, exact: true });
   const entries = page.locator(`[data-slot="${MACRO_DIAGNOSTIC_SLOT}"]`);
 
   await field.fill("Hello {{house_rule}} {{char}}");

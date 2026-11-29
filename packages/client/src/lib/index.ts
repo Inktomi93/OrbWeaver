@@ -6,7 +6,7 @@ export { cn } from "@orb/ui/lib";
 export { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME } from "./account-field-names.ts";
 export { AppFailureSurface } from "./app-failure-surface.tsx";
 export { APP_READY_ATTR } from "./app-ready-attribute.ts";
-export { APPEARANCE_OWNER_KEYS, clearAppearanceChannel, writeAppearanceChannel } from "./appearance-carrier-manifest.ts";
+export { APPEARANCE_OWNER_KEYS, appearanceDependenciesSet, clearAppearanceChannel, writeAppearanceChannel } from "./appearance-carrier-manifest.ts";
 export {
   AVATAR_CONTROL_NAME,
   AVATAR_DROP_A_FILE,
@@ -28,7 +28,7 @@ export { cacheTokensLabel } from "./cache-tokens-label.ts";
 export { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportPartialLine, cardImportRefusalLine } from "./card-import-copy.ts";
 export type { ScreenTitle } from "./census-title.ts";
 export { censusSuffix, censusTitle } from "./census-title.ts";
-export { CHARACTER_FACET_LABELS } from "./character-facet-labels.ts";
+export { CHARACTER_FACET_LABELS, CHARACTER_PROMPT_SLOT_LABELS } from "./character-facet-labels.ts";
 export {
   BLANK_CHAT_NAME,
   CHARACTER_NEW_CHAT_NAME,
