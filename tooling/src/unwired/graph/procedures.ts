@@ -293,6 +293,7 @@ const mountOf = ({ member }: RecordMember): PropertyAssignment | null =>
 
 function* procedureType(world: NativeWorld, value: Expression): APIRequestGenerator<ProcedureType | null> {
   const { checker } = world;
+  // tRPC declares `_def` and its `type`: library members, so no resolver lookup
   const definition = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(value), TRPC_DEF);
   const kind = definition === undefined ? undefined : yield* checker.getPropertyOfType.gen(yield* checker.getTypeOfSymbol.gen(definition), TRPC_DEF_TYPE);
   const literal = kind === undefined ? null : yield* literalsOf(yield* checker.getTypeOfSymbol.gen(kind));

@@ -457,6 +457,7 @@ export class MessageDoors implements DoorCrossings {
     const { checker } = this.#state.world;
     const { name } = parameter;
     const declared = yield* checker.getTypeAtLocation.gen(name);
+    // the platform's message event declares `data`: a library member, so no resolver lookup
     const data = event ? yield* checker.getPropertyOfType.gen(declared, EVENT_DATA) : undefined;
     const typed = data === undefined ? declared : yield* checker.getTypeOfSymbol.gen(data);
     if (!(yield* opaqueSlot(this.#state, typed))) {

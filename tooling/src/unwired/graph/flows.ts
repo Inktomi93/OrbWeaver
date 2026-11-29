@@ -1824,7 +1824,7 @@ function* memberAtPath(state: GraphState, value: Type, path: readonly string[]):
   let at: Type | undefined = value;
   let member: NativeSymbol | undefined;
   for (const name of path) {
-    member = at === undefined ? undefined : yield* checker.getPropertyOfType.gen(yield* checker.getNonNullableType.gen(at), name);
+    member = at === undefined ? undefined : yield* propertyNamed(checker, yield* checker.getNonNullableType.gen(at), name);
     at = member === undefined ? undefined : yield* checker.getTypeOfSymbol.gen(member);
   }
   return member;
@@ -1879,7 +1879,7 @@ function* declaredPropertyType(state: GraphState, signature: Signature, { index,
     if (at === undefined || (yield* typeParameterArms(at)) !== null) {
       return at;
     }
-    const property = yield* checker.getPropertyOfType.gen(yield* checker.getNonNullableType.gen(at), name);
+    const property = yield* propertyNamed(checker, yield* checker.getNonNullableType.gen(at), name);
     at = property === undefined ? undefined : yield* withoutNullish(checker, yield* checker.getTypeOfSymbol.gen(property));
   }
   return at;

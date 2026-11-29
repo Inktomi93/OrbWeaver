@@ -746,8 +746,8 @@ export class Resolver {
       return [];
     }
     const holder = yield* checker.getTypeAtLocation.gen(node.objectType);
-    const member = yield* checker.getPropertyOfType.gen(holder, index.literal.text);
-    return yield* this.#keysOf(member?.declarations ?? []);
+    const members = yield* this.named(holder, index.literal.text);
+    return yield* this.#keysOf(members.flatMap((member) => member.declarations));
   }
 
   // `z.infer<typeof S>` over `S = z.enum(T)`: T's declarations, or S's own for an inline array.
@@ -1161,7 +1161,9 @@ export class Resolver {
       }
       const { checker } = this.#world;
       const source = yield* checker.getTypeAtLocation.gen(declaration.parent);
-      out.push(...(yield* this.#ownDeclarations(yield* checker.getPropertyOfType.gen(source, member))));
+      for (const symbol of yield* this.named(source, member)) {
+        out.push(...(yield* this.#ownDeclarations(symbol)));
+      }
     }
     return out;
   }
@@ -1173,8 +1175,8 @@ export class Resolver {
       const literal = unassertedInitializer(declaration);
       const spreads = literal !== undefined && isObjectLiteralExpression(literal) ? literal.properties.filter((property) => isSpreadAssignment(property)) : [];
       for (const spread of spreads) {
-        const member = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(spread.expression), name);
-        const declared = yield* this.#declaredWalk(member?.declarations ?? []);
+        const members = yield* this.named(yield* checker.getTypeAtLocation.gen(spread.expression), name);
+        const declared = yield* this.#declaredWalk(members.flatMap((member) => member.declarations));
         // a spread value whose own member has no declaration is answered the way a read of it would be
         const walk = declared.end === "exhausted" ? yield* this.annotationOrigin(spread.expression, name) : declared;
         if (walk.end !== "exhausted") {

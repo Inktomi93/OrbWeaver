@@ -45,7 +45,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
-import { hasFlag, sameNode, slotProperties } from "../native.ts";
+import { hasFlag, propertyNamed, sameNode, slotProperties } from "../native.ts";
 import { PLUGIN_CONTRACT } from "../plugin-surface.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
@@ -635,7 +635,7 @@ function* keyInput(
   const { checker } = state.world;
   const name = keyText(property.name);
   const value = unwrap(property.initializer);
-  const member = name === undefined ? undefined : yield* checker.getPropertyOfType.gen(yield* checker.getNonNullableType.gen(input), name);
+  const member = name === undefined ? undefined : yield* propertyNamed(checker, yield* checker.getNonNullableType.gen(input), name);
   if (member === undefined) {
     return undefined;
   }
@@ -666,6 +666,7 @@ function validatedSpreadWrites(state: GraphState, validated: Validated): readonl
 
 // The input type a zod schema declares, the type of its `_input`.
 function* schemaInput(state: GraphState, schema: Type): APIRequestGenerator<Type | undefined> {
+  // zod declares `_input`: a library member, so no resolver lookup
   const input = yield* state.world.checker.getPropertyOfType.gen(schema, ZOD_INPUT);
   return input === undefined ? undefined : yield* state.world.checker.getTypeOfSymbol.gen(input);
 }

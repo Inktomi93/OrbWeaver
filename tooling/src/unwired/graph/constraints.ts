@@ -45,7 +45,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle, Signature, Type, TypeParameter } from "@typescript/native/sync";
 import { SymbolFlags } from "@typescript/native/sync";
-import { hasFlag } from "../native.ts";
+import { hasFlag, propertyNamed } from "../native.ts";
 import type { FlowPair } from "./flows.ts";
 import { unparenType } from "./resolve.ts";
 import type { TypeArgumentSite } from "./sites.ts";
@@ -521,7 +521,7 @@ export class Constraints {
     if (object === undefined || !index.isStringLiteralType()) {
       return undefined;
     }
-    const property = yield* this.#state.world.checker.getPropertyOfType.gen(object, index.value);
+    const property = yield* propertyNamed(this.#state.world.checker, object, index.value);
     return property === undefined ? undefined : yield* this.#state.world.checker.getTypeOfSymbol.gen(property);
   }
 }

@@ -1,6 +1,6 @@
 // Uses no name joins to the member it uses: a member or binding typed `Owner["m"]`, an overload's parameter beside its
-// implementation's, a class member that implements an interface member, and a literal a `satisfies` holds to a string-
-// indexed type. Each found case has an unused sibling beside it as its control.
+// implementation's, a class member that implements an interface member, a literal method in a union slot, and a literal
+// a `satisfies` holds to a string-indexed type. Each found case has an unused sibling beside it as its control.
 import { expect, test } from "@orb/testkit/tooling";
 import { GRAPH_SOURCE, graphScan, labelsIn } from "./_planted.ts";
 
@@ -158,6 +158,23 @@ test("a class member that implements an interface member supplies it", { timeout
   );
   expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["Clock.implementedOnly"]);
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Clock.unimplemented"]);
+});
+
+// The whole union has no `run`, so the literal's methods fill only through the arm that declares them.
+test("an object literal method in a union slot fills the arm that declares it", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      'export interface Runner { readonly kind: "runner"; run(): number; idle(): number }',
+      'export interface Waiter { readonly kind: "waiter"; wait(): number }',
+      'const job: Runner | Waiter = { kind: "runner", run(): number { return 1; }, idle(): number { return 2; } };',
+      'if (job.kind === "runner") job.run();',
+    ]),
+    { entries: [FILE] },
+  );
+  // the literal's idle is judged at the slot member it fills, Runner.idle, which nothing reads
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Waiter.wait"]);
+  expect(members(labelsIn(scan, "member-write-only", FILE))).toEqual(["Runner.idle", "Waiter.kind"]);
 });
 
 test("a literal a satisfies holds to a string-indexed type is read through the index type's members", { timeout: 120_000 }, async ({ plantedTree }) => {

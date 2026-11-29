@@ -48,7 +48,7 @@ import { sortDeliberate } from "../deliberate.ts";
 import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import { sortJudged } from "../judged.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, sameNode } from "../native.ts";
+import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, propertyNamed, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
@@ -425,7 +425,7 @@ function* slotHolds(world: NativeWorld, node: StringLiteral, role: LiteralRole):
 // A `Record<Union, …>` key: the literal's contextual type has the property, and no declaration writes it.
 function* isRecordKey(world: NativeWorld, literal: ObjectLiteralExpression, text: string): APIRequestGenerator<boolean> {
   const type = yield* world.checker.getContextualType.gen(literal);
-  const property = type === undefined ? undefined : yield* world.checker.getPropertyOfType.gen(type, text);
+  const property = type === undefined ? undefined : yield* propertyNamed(world.checker, type, text);
   return property !== undefined && property.declarations.length === 0;
 }
 

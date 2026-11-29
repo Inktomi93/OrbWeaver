@@ -74,6 +74,7 @@ import {
   nodeKey,
   platformMember,
   propertiesNamed,
+  propertyNamed,
   returnsOf,
   sameNode,
 } from "../native.ts";
@@ -266,7 +267,7 @@ function* foldTemplate(world: NativeWorld, template: TemplateExpression, path: F
         const value = unwrap(span.expression);
         const own =
           member !== undefined && isPropertyAccessExpression(value) && isIdentifier(value.expression) && value.expression.text === shared?.text
-            ? yield* checker.getPropertyOfType.gen(member, value.name.text)
+            ? yield* propertyNamed(checker, member, value.name.text)
             : undefined;
         const head = own === undefined ? yield* fold(world, span.expression, path) : ((yield* literalsOf(yield* checker.getTypeOfSymbol.gen(own))) ?? UNKNOWN);
         return cross([head, [[span.literal.text]]]);
@@ -459,6 +460,7 @@ function* initMethod(world: NativeWorld, init: Expression | undefined): APIReque
     return DEFAULT_METHOD;
   }
   const { checker } = world;
+  // the platform's `RequestInit` declares `method`: a library member, so no resolver lookup
   const member = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(init), INIT_METHOD);
   if (member === undefined) {
     return DEFAULT_METHOD;

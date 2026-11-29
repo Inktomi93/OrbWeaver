@@ -318,6 +318,7 @@ function acknowledgements(world: NativeWorld, facts: GraphFacts): ReadonlySet<De
   const { checker } = world;
   const keys = world.batch(
     mutationOutputs(world).map(function* (schema): APIRequestGenerator<NativeSymbol | undefined> {
+      // zod declares `shape`: a library member, so no resolver lookup
       const shape = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(schema), ZOD_SHAPE);
       const members = shape === undefined ? [] : yield* checker.getPropertiesOfType.gen(yield* checker.getTypeOfSymbol.gen(shape));
       return members.length === 1 ? members[0] : undefined;

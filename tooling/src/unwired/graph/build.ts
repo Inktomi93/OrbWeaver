@@ -43,7 +43,7 @@ import { tableCalls } from "../drizzle-rows.ts";
 import { inScope } from "../files-scope.ts";
 import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
-import { constituents, hasFlag, isPropertyName, NativeWorld, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
+import { constituents, hasFlag, isPropertyName, NativeWorld, propertyNamed, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
@@ -784,6 +784,7 @@ class Builder {
   *#outputPairs(schema: Type, declared: Type): APIRequestGenerator<readonly (readonly [NativeSymbol, NativeSymbol])[]> {
     const state = this.#state;
     const { checker } = state.world;
+    // zod declares `_output`: a library member, so no resolver lookup
     const output = yield* checker.getPropertyOfType.gen(schema, ZOD_OUTPUT);
     if (output === undefined) {
       return [];
@@ -857,13 +858,10 @@ class Builder {
       }),
     ];
     const bases = state.world.typesAt(asks.map(({ base }) => base));
-    const props = state.batch(
-      asks.map(({ name }, at) => {
-        const type = bases[at];
-        return type === undefined ? answer<NativeSymbol | undefined>(undefined) : state.world.checker.getPropertyOfType.gen(type, name);
-      }),
+    const { decls } = namedDeclarations(
+      state,
+      asks.map(({ name }, at) => ({ type: bases[at], name })),
     );
-    const decls = state.declarations(props);
     for (const [at, { key }] of asks.entries()) {
       for (const base of (decls[at] ?? []).filter((decl) => decl !== key && state.decls.has(decl))) {
         state.overrides.push([key, base]);
@@ -1069,8 +1067,7 @@ class Builder {
     const state = this.#state;
     const members = [...(side === "instance" ? facts.members : facts.statics)];
     const asks = types.flatMap((type) => (type === undefined ? [] : members.map(([name, key]) => ({ type, name, key }))));
-    const props = state.batch(asks.map(({ type, name }) => state.world.checker.getPropertyOfType.gen(type, name)));
-    const decls = state.declarations(props);
+    const { found, decls } = namedDeclarations(state, asks);
     for (const [y, { key }] of asks.entries()) {
       const others = (decls[y] ?? []).filter((decl) => decl !== key);
       const ours = others.filter((decl) => state.decls.has(decl));
@@ -1079,7 +1076,7 @@ class Builder {
         state.role(other, "write", declKeyParts(key).file, declaredNameOf(state.world, key)?.pos ?? declKeyParts(key).pos);
         state.count("dispatch edges");
       }
-      if (ours.length < others.length || (others.length === 0 && props[y] !== undefined)) {
+      if (ours.length < others.length || (others.length === 0 && found[y] === true)) {
         state.edge("run", facts.key, key);
         state.unseenCalls.add(key);
         state.count("platform-called members");
@@ -1094,9 +1091,8 @@ class Builder {
     const state = this.#state;
     const literals = sites.literals.filter(({ members }) => members.size > 0);
     const slots = state.contextualTypes(literals.map(({ node }) => node));
-    const asks = literals.flatMap((literal, x) => [...literal.members].map(([name, key]) => ({ literal, slot: slots[x], name, key })));
-    const props = state.batch(asks.map(({ slot, name }) => (slot === undefined ? answer(undefined) : state.world.checker.getPropertyOfType.gen(slot, name))));
-    const decls = state.declarations(props);
+    const asks = literals.flatMap((literal, x) => [...literal.members].map(([name, key]) => ({ literal, type: slots[x], name, key })));
+    const { decls } = namedDeclarations(state, asks);
     for (const [y, { literal, key }] of asks.entries()) {
       const filled = (decls[y] ?? []).filter((decl) => decl !== key);
       const ours = filled.filter((decl) => state.decls.has(decl));
@@ -1257,9 +1253,24 @@ function storedKey(at: number, property: Node): readonly StoredKey[] {
   return isPropertyAssignment(property) && isPropertyName(property.name) ? [{ at, name: property.name, reads: copiedReads(property.initializer) }] : [];
 }
 
+// The declarations of the members each name names on its type, as the resolver names them (a union's arms when the
+// whole union has none), and whether it named any member at all.
+function namedDeclarations(
+  state: GraphState,
+  asks: readonly { readonly type: Type | undefined; readonly name: string }[],
+): { readonly found: readonly boolean[]; readonly decls: readonly DeclKey[][] } {
+  const named = state.batch(asks.map(({ type, name }) => (type === undefined ? answer<readonly NativeSymbol[]>([]) : state.resolver.named(type, name))));
+  const declared = state.declarations(named.flat());
+  let next = 0;
+  return {
+    found: named.map((members) => members.length > 0),
+    decls: named.map((members) => [...new Set(members.flatMap(() => declared[next++] ?? []))]),
+  };
+}
+
 // The column a stored key names on its table.
 function* columnOf(checker: Checker, table: Type | undefined, name: string): APIRequestGenerator<NativeSymbol | undefined> {
-  return table === undefined ? undefined : yield* checker.getPropertyOfType.gen(table, name);
+  return table === undefined ? undefined : yield* propertyNamed(checker, table, name);
 }
 
 // Each member of a stored value, a list's through its element type, beside the same-named column of the table.
@@ -1277,7 +1288,7 @@ function* storedMembers(
   const out: { readonly member: NativeSymbol; readonly column: NativeSymbol }[] = [];
   for (const arm of yield* constituents(element ?? type)) {
     for (const member of yield* state.membersOf(arm)) {
-      const column = yield* checker.getPropertyOfType.gen(table, member.name);
+      const column = yield* propertyNamed(checker, table, member.name);
       if (column !== undefined) {
         out.push({ member, column });
       }
