@@ -19,10 +19,10 @@ import {
   LOOPBACK_BIND_HOST,
   MIN_PASSWORD_LENGTH,
   OWNER_FALLBACK,
+  SIGN_IN_SWITCH_CODES,
 } from "@orb/contracts/identity";
 import { settings } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
-import { SIGN_IN_SWITCH_CODES } from "@orb/server/domain/share";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";

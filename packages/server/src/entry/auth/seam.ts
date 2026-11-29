@@ -33,9 +33,10 @@
 // resolution at that door is what closed it to the owner's own dev session. It is OWNER-only, deliberately
 // narrower than every other privileged surface in the app (D17 — see the verdict's own doc).
 
-import type { Principal, RequestTransport } from "@orb/contracts/identity";
+import type { Principal, RequestTransport, UserKind } from "@orb/contracts/identity";
 import { handleSchema, isCookieAuthMode } from "@orb/contracts/identity";
 import type { UserPrincipalFields } from "@orb/contracts/session";
+import { DomainForbiddenError } from "@orb/kit/errors";
 import type { Handle, SessionId, SessionToken, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { isOwner } from "#domain/admin";
@@ -48,6 +49,7 @@ import type { LiveBuses } from "#transport/trpc";
 import { mintPrincipal } from "./principal-mint.ts";
 
 const SESSION_TOKEN = brandedId("SessionToken");
+const AGENT_KIND = "agent" satisfies UserKind;
 
 /** The boot-time deps the seam binds once. `config` is the root's one `AuthConfig` (`authConfigFromEnv` over its
  *  parsed env record). `verifyForwardJwt` is the port the signed forward-header path needs; absent ⇒ that layer is
@@ -266,9 +268,21 @@ function principalFromRow(userId: UserId, fields: UserPrincipalFields | null): P
  * DELIBERATELY UN-GATED on `enabled`, unlike {@link createFallbackPrincipalResolver}: nobody is
  * authenticating here, and a disabled (or merely offline) host's row must still answer "what is this room's
  * authority" for the members still reading it. The gate is the CALLER's, and this caller's answer is no.
+ *
+ * SECURITY (D60): an agent row is refused, whatever the caller. No `Principal` exists for an agent, and this
+ * bridge has no `null` to answer with, so it throws instead of minting one. A caller that hands it an agent id
+ * (a roster seat or an author column the seat design fills) must decide that agent's authority itself.
+ *
+ * @throws DomainForbiddenError when `userId` names an agent row.
  */
 export function createHostPrincipalResolver(sessions: Pick<SessionsService, "loadUserById">): (userId: UserId) => Promise<Principal> {
-  return async (userId: UserId): Promise<Principal> => principalFromRow(userId, await sessions.loadUserById(userId));
+  return async (userId: UserId): Promise<Principal> => {
+    const fields = await sessions.loadUserById(userId);
+    if (fields?.kind === AGENT_KIND) {
+      throw new DomainForbiddenError("an agent principal never acts as a user");
+    }
+    return principalFromRow(userId, fields);
+  };
 }
 
 /**
@@ -282,12 +296,12 @@ export function createHostPrincipalResolver(sessions: Pick<SessionsService, "loa
  *
  * `null` fields ⇒ deny: `ensureUser` just guaranteed the row, so its absence means the row vanished
  * mid-request — anonymous is the fail-closed answer for a REQUEST (the bridge above, which has no admission
- * decision to make, keeps degrading instead).
+ * decision to make, keeps degrading instead). An agent row is anonymous too (D60), as on the other request paths.
  */
 function createFallbackPrincipalResolver(sessions: Pick<SessionsService, "loadUserById">): (userId: UserId) => Promise<Principal | null> {
   return async (userId: UserId): Promise<Principal | null> => {
     const fields = await sessions.loadUserById(userId);
-    if (fields === null || !fields.enabled) {
+    if (fields === null || !fields.enabled || fields.kind === AGENT_KIND) {
       return null;
     }
     return principalFromRow(userId, fields);

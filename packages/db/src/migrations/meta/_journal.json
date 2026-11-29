@@ -225,6 +225,13 @@
       "when": 1795896861831,
       "tag": "0031_drop-embedding-response-cache",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1795913427081,
+      "tag": "0032_agent-user-kind",
+      "breakpoints": true
     }
   ]
 }

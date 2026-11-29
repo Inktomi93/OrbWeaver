@@ -66,6 +66,7 @@ Each domain lives at `packages/server/src/domain/<name>/` and follows the folder
 | `admin` | admin surfaces and gating |
 | `assets` | the content-addressed asset index and the gallery verbs; the blob store is `infra/storage` |
 | `automation` | owner rules, watchers, dispatch, budgets and global variables |
+| `buddy` | the companion each user may hatch; its principal is a D60 agent `users` row its user owns |
 | `character` | the character card as a flat row, and a snapshot log that gates nothing |
 | `chat` | the turn lifecycle, canon, prompt assembly and arbitration; stateless first |
 | `chat/memory` | recall for chat; it delegates vectors to `embeddings` (`Knowledge-Cluster.md`) |
@@ -105,7 +106,7 @@ Each domain lives at `packages/server/src/domain/<name>/` and follows the folder
 
 ### Participants, agents and identity
 
-Read `Spine-Identity-and-Auth.md`. Agent principals are not built; D60 records the design.
+Read `Spine-Identity-and-Auth.md`. D60 rules agent principals; the buddy's principal is the one built.
 
 ### Knowledge and derived data
 

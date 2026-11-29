@@ -2,17 +2,15 @@
 // fields collapse into one principal: Principal (resolved at the entry seam) — the verb gates on the
 // principal it is handed. Handle/password strings are raw here, validated at the verb/transport boundary.
 
-import type { Principal, UserKind, UserRole } from "@orb/contracts/identity";
+import type { Principal, UserRole } from "@orb/contracts/identity";
 import type { CharacterId, ExternalId, Handle, SessionId, UserId } from "@orb/kit/ids";
 
 export interface AdminActorParams {
   readonly principal: Principal;
 }
 
-export interface ListUsersParams extends AdminActorParams {
-  /** Absent = all — an invisible principal is the one thing the containment surface must never have. */
-  readonly kind?: UserKind;
-}
+/** Human accounts only: an agent principal is its owner's alone (D60). */
+export type ListUsersParams = AdminActorParams;
 
 export interface SetRoleParams extends AdminActorParams {
   readonly userId: UserId;

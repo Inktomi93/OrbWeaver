@@ -71,7 +71,7 @@ const logLevelSchema = z.enum(LOG_LEVELS) satisfies z.ZodType<LogLevel>;
 // AppSettings — the admin-runtime override tier. Every field nullable+optional (null=CLEAR).
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
 
-export const APP_SETTINGS_SCHEMA_VERSION = 12;
+export const APP_SETTINGS_SCHEMA_VERSION = 13;
 
 const SCORE_FLOOR = 0;
 const SCORE_CEIL = 1;
@@ -203,6 +203,8 @@ const durationMs = (): z.ZodOptional<z.ZodNumber> => z.int().positive().optional
 // Runtime-flippable, so AppSettings rather than ENV.
 export const DEFAULT_LOCAL_MULTI_USER = false;
 export const DEFAULT_DISCREET_LOGIN = false;
+/** The buddy is opt-in per instance (D60): off until an admin turns it on. */
+export const DEFAULT_BUDDY_ENABLED = false;
 
 export const MAX_IMAGE_BYTES_FLOOR = 100_000;
 export const MAX_IMAGE_BYTES_CEIL = 100_000_000;
@@ -279,6 +281,8 @@ const appSettingsShape = {
   privateEndpointAllowlist: z.array(z.string().min(1)).nullable().optional().catch(undefined),
   localMultiUser: z.boolean().nullable().optional().catch(undefined),
   discreetLogin: z.boolean().nullable().optional().catch(undefined),
+  // The instance switch for the buddy (D60). Off is the floor; off refuses a hatch.
+  buddyEnabled: z.boolean().nullable().optional().catch(undefined),
   // The owner's IP certificate choice (D275). Absent or null is off; only the share domain's verbs write it, after
   // refusing a non-public address, and every start re-checks it, because this generic door can write any shape.
   ipCertificate: ipCertificateSettingSchema.nullable().optional().catch(undefined),
@@ -352,6 +356,8 @@ const APP_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Re
     const step = defaultHtmlStepFromLegacy(allowInteractiveCards, trustHtml);
     return { ...rest, ...(step === undefined ? {} : { defaultHtmlStep: step }), schemaVersion: 12 };
   },
+  // v12→v13: `buddyEnabled` is purely additive/optional; an absent field reads back as off.
+  12: (config) => ({ ...config, schemaVersion: 13 }),
 };
 
 /**
@@ -982,6 +988,7 @@ export interface EffectiveAppConfig {
   privateEndpointAllowlist: string[];
   localMultiUser: boolean;
   discreetLogin: boolean;
+  buddyEnabled: boolean;
   /** Null is off: no certificate is asked for and no https listener opens. */
   ipCertificate: IpCertificateSetting | null;
   maxImageBytes: number;
@@ -1070,6 +1077,7 @@ export const effectiveAppConfigSchema = z.strictObject({
   privateEndpointAllowlist: z.array(z.string()),
   localMultiUser: z.boolean(),
   discreetLogin: z.boolean(),
+  buddyEnabled: z.boolean(),
   ipCertificate: ipCertificateSettingSchema.nullable(),
   maxImageBytes: z.number(),
   maxDatabankBytes: z.number(),
