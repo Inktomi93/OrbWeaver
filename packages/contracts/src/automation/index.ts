@@ -1186,6 +1186,8 @@ export interface RuleView {
   readonly name: string;
   readonly description: string | null;
   readonly enabled: boolean;
+  /** Who made the rule; a surface labels a buddy-made rule, and the buddy kill switch disables exactly those. */
+  readonly origin: RuleOrigin;
   readonly position: number;
   readonly trigger: AutomationTrigger;
   readonly predicateCel: string | null;
@@ -1302,6 +1304,7 @@ export const ruleViewSchema = z.strictObject({
   name: z.string(),
   description: z.string().nullable(),
   enabled: z.boolean(),
+  origin: z.enum(RULE_ORIGINS),
   position: z.number(),
   trigger: automationTriggerViewSchema,
   predicateCel: z.string().nullable(),
