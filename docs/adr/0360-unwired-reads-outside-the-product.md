@@ -1,18 +1,18 @@
 ---
 kind: adr
 status: active
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # A member picked by name for a reader outside the product counts as read
 
 ## Context
 
-Some readers of a member live outside the product code the unwired graph walks: a person reading a bug bundle or a debug route, the dev tooling, SillyTavern reading an exported file, a provider or a model filling a schema, and an operator reading a log. The scans reported those members as unread, and the judged keeps cited only dated owner rulings.
+Some readers of a member live outside the product code the unwired graph walks: a person reading a bug bundle or a debug route, the dev tooling, SillyTavern reading an exported file, a provider or a model filling a schema, and an operator reading a log. The scans reported those members as unread, and the judged keeps cited only dated owner rulings. The owner ruled on 2026-10-28 that snap runs against the dev build with the `__orb` bridge installed and that production never ships the bridge, and on 2026-11-22 that whatever snap reads counts as used and that the dev bridge exists for tooling to read. Snap's `--eval` is how agents drive the app, and its script text is runtime input the graph cannot see.
 
 ## Decision
 
-A member counts as read when production picks it by name for one of these readers. The bug-report bundle a user downloads. A debug route's projection. A dev-bridge member that a tooling script reads by name, or a member a script under tooling/src/snap/ reads. A member of a running server's answer that the stack tooling under tooling/src/stack/ reads by name. A field picked by name into a log call's fields; a log call that spreads a scope object built only for that line reads each of that object's fields. A key an outside input fills, such as a provider reply, a card file, a model's structured output or a row an earlier release stored, stays in the schema that validates it. A member of a file the SillyTavern export writes counts as read when SillyTavern's parser of that file reads it. A member that only rides a whole-object dump, such as a whole record, a whole error or a whole response body, is not read. Where the graph can see the pick, a reported row is a tool false positive and gets a tool fix; a deliberate entry in tooling/src/unwired/deliberate.ts that cites this decision holds the row until that fix lands. Homes: tooling/src/unwired/deliberate.ts, docs/law/unwired-fields-scan.md.
+A member counts as read when production picks it by name for one of these readers. The bug-report bundle a user downloads. A debug route's projection. Every member our own `declare global` dev bridge publishes, read by name or not, because snap's `--eval` drives read it, and a member a script under tooling/src/snap/ reads. A member of a global no publish of ours fills stays judged. A member of a running server's answer that the stack tooling under tooling/src/stack/ reads by name. A field picked by name into a log call's fields; a log call that spreads a scope object built only for that line reads each of that object's fields. A key an outside input fills, such as a provider reply, a card file, a model's structured output or a row an earlier release stored, stays in the schema that validates it. A member of a file the SillyTavern export writes counts as read when SillyTavern's parser of that file reads it. A member that only rides a whole-object dump, such as a whole record, a whole error or a whole response body, is not read. Where the graph can see the pick, a reported row is a tool false positive and gets a tool fix; a deliberate entry in tooling/src/unwired/deliberate.ts that cites this decision holds the row until that fix lands. Homes: tooling/src/unwired/deliberate.ts, docs/law/unwired-fields-scan.md.
 
 ## Consequences
 
