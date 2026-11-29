@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
-updated: 2026-11-28
+status: doing
+updated: 2026-11-29
 priority: P3
 challenge: C
 area: embeddings
+lane: wt/agent-a99deab098b100b12
 plan: unwired-code
 ---
 

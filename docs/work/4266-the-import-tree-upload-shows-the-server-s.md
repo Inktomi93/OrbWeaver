@@ -1,10 +1,11 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-11-29
 priority: P3
 challenge: C
 area: import
+lane: wt/agent-a99deab098b100b12
 plan: unwired-code
 ---
 
