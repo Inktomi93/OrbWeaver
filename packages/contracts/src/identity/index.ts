@@ -485,7 +485,7 @@ export type AuthLogoutResult = z.infer<typeof authLogoutResultSchema>;
 
 // Global-scope authority actions. `admin` = requires an administrator (owner passes too); `owner` =
 //  requires the box owner.
-const GLOBAL_ACTIONS = ["admin", "owner"] as const;
+export const GLOBAL_ACTIONS = ["admin", "owner"] as const;
 export type GlobalAction = (typeof GLOBAL_ACTIONS)[number];
 
 // Chat-resource authority actions. `read` = the present-member floor; `host` = room authority.

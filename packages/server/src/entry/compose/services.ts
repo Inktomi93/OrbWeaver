@@ -1525,8 +1525,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
         },
       };
     },
-    chatTools: () => {
-      const set = toolUse.resolveAgentTools("chat", toolUse.listAgentToolNames("chat"));
+    chatTools: (withheld) => {
+      const set = toolUse.resolveAgentTools(
+        "chat",
+        toolUse.listAgentToolNames("chat").filter((name) => !withheld.includes(name)),
+      );
       return {
         definitions: toolUse.toToolDefinitions(set),
         execute: async (call, exec) => {

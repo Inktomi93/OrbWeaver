@@ -1,4 +1,5 @@
 // The workbench's public shapes: what a run takes, what it returns, and the ports the host injects.
+import type { BuddyHumanReach } from "@orb/contracts/buddy";
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
 import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
@@ -87,6 +88,8 @@ export interface WorkbenchRunInput {
   /** The agent principal the run acts for. */
   readonly principal: UserId;
   readonly grants: GrantCheck;
+  /** The global actions the agent's human holds now, which a role-following proposal kind parses against at `check`. */
+  readonly reach: () => Promise<BuddyHumanReach>;
   readonly runGuestScript: RunGuestScript;
   readonly git: WorkbenchGit;
   readonly output: WorkbenchOutputLog;

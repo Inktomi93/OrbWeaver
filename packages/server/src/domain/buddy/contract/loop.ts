@@ -3,6 +3,7 @@
 // to the copy one step sends.
 
 import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
+import type { GlobalAction } from "@orb/contracts/identity";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
 import type { ToolCallInput } from "@orb/inference";
@@ -11,6 +12,13 @@ import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 /** The three tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
 export const BUDDY_TOOL_NAMES = ["bash", "write", "edit"] as const;
 export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
+
+/** The chat tool that drafts an instance settings change. */
+export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
+
+/** The chat tools a turn offers only when its human holds the global action. A turn for anyone else is never offered
+ *  the tool, so a call to it by name answers "unknown tool" from the registry and runs nothing. */
+export const BUDDY_ROLE_GATED_CHAT_TOOLS = { [BUDDY_INSTANCE_SETTINGS_TOOL]: "admin" } as const satisfies Readonly<Record<string, GlobalAction>>;
 
 /** One step's reported usage. `null` where the connection reported none; a budget never estimates it. */
 export interface BuddyStepUsage {

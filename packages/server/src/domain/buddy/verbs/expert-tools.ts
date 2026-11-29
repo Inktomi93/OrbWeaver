@@ -9,13 +9,15 @@
 // the buddy's next step; a place hidden by role answers as a place that does not exist. A setting's stored value is
 // shown only for a setting the buddy may propose, so the excluded classes the security note names stay out of the
 // model's context. A draft goes through `writeDraft`, which re-reads the kind's grant and stores only what the kind's
-// parse admits; the user applies it, never the buddy. No kind drafts an instance setting, for any role.
+// parse admits; the user applies it, never the buddy. An instance setting drafts only through its own tool, which a
+// turn whose human is not an admin is never offered, and its draft parses for the human's role as read at that call.
 
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
 import { BUDDY_OFFERED_TRIGGERS, buddyRuleProposalSchema, buddySettingsReference, buddySettingsSectionSchema } from "@orb/contracts/buddy";
 import { CONFIG_CATALOG, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
+import { BUDDY_INSTANCE_SETTINGS_TOOL } from "../contract/loop.ts";
 import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import type { AllowsGlobal } from "../substrate/catalog.ts";
@@ -52,6 +54,9 @@ const linkSettingArgs = z.strictObject({
 const draftProposalArgs = z.strictObject({
   kind: z.enum(DRAFT_PROPOSAL_KINDS).describe("What the draft proposes."),
   json: z.string().describe("The draft as JSON text, in the shape a proposal file of this kind holds."),
+});
+const draftInstanceSettingsArgs = z.strictObject({
+  json: z.string().describe('The draft as JSON text: {"changes":[{"key":"corpusAutoindex","value":false}]}. A value of null clears the override.'),
 });
 
 // The kernel's answer for the human the buddy acts for, as their principal reads now rather than when the turn began.
@@ -210,6 +215,15 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       },
     });
     register({
+      name: BUDDY_INSTANCE_SETTINGS_TOOL,
+      source: "agent",
+      area: "chat",
+      description:
+        "Draft a change to this server's instance settings for your user, an admin, to approve. The host checks it against your user's role; a draft that passes waits on their approval screen, and nothing changes until they approve it.",
+      argsSchema: draftInstanceSettingsArgs,
+      handler: async ({ json }, exec) => draftInstanceSettings(writeDraft, await ctx.resolvePrincipal(exec.principal.userId), json),
+    });
+    register({
       name: "list_pane",
       source: "agent",
       area: "chat",
@@ -234,4 +248,22 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       },
     });
   };
+}
+
+// The tool's role gate is the turn's offer; writeDraft parses the draft for the human's role again, so a call that
+// reached this handler without the role is still refused by name.
+async function draftInstanceSettings(writeDraft: WriteDraft, principal: AgentToolExecutionData<"chat">["principal"], json: string): Promise<ToolHandlerResult> {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      return { ok: false, error: `${BUDDY_INSTANCE_SETTINGS_TOOL}: the json is not valid JSON: ${err.message}` };
+    }
+    throw err;
+  }
+  const written = await writeDraft({ principal, kind: "instanceSettings", value });
+  return written.kind === "stored"
+    ? { ok: true, value: { draftId: written.draftId, waiting: "on the user's approval screen" } }
+    : { ok: false, error: `${BUDDY_INSTANCE_SETTINGS_TOOL}: refused:\n${written.issues.join("\n")}` };
 }
