@@ -31,6 +31,7 @@
     "stack": "node tooling/src/stack/cli.ts",
     "fixture": "node tooling/src/stack/cli.ts fixture",
     "seed:demo": "node tooling/src/seed/cli.ts demo",
+    "art:cozy-pixel": "node tooling/src/art/cozy-pixel.ts",
     "snap": "node tooling/src/snap/cli.ts",
     "snap:devtools-assets": "node tooling/src/snap/cli.ts --materialize-devtools-assets",
     "bug:reports": "node tooling/src/bug-reports/cli.ts",
