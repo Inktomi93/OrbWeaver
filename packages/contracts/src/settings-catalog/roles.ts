@@ -3,8 +3,8 @@
 // gates and this table are kept equal by `tests/client/state/settings-catalog-roles.dom.test.ts`; the server asks the
 // kernel itself for the action a row names, so no reader holds a role table of its own.
 //
-// A leaf has no row: the owner-only app settings (`OWNER_GATED_FIELDS` in the settings domain) show to an admin as
-// disabled controls, and the settings door refuses their write to anyone but the owner.
+// A leaf has no row: the owner-only app settings (`APP_SETTINGS_OWNER_GATED_FIELDS` in `@orb/contracts/settings`)
+// show to an admin as disabled controls, and the settings door refuses their write to anyone but the owner.
 
 import type { GlobalAction } from "#identity";
 import { CONFIG_CATALOG } from "./tree.ts";
