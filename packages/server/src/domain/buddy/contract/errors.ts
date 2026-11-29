@@ -9,6 +9,8 @@ export const BUDDY_OP_CODES = {
   importRefused: "buddy_import_refused",
   /** The session has no import snapshot, so it has no upstream to merge. */
   notFork: "buddy_session_not_fork",
+  /** A merge from the install found no install of the session's plugin among the caller's plugins. */
+  notInstalled: "buddy_session_not_installed",
   /** The merge's choices were made against an upstream that has changed since. */
   mergeStale: "buddy_merge_stale",
   /** `hand-to-buddy` was chosen for a file that is not UTF-8 text, so it cannot carry conflict markers. */

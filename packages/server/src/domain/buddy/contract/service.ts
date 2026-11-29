@@ -81,6 +81,17 @@ export interface BuddyContext {
     readonly version: string;
     readonly files: ReadonlyMap<string, Uint8Array>;
   }>;
+  /** The caller's own install with `slug` and its stored bundle entries, or `null` when the caller holds none. The
+   *  plugin domain's owner-scoped read, so another user's install with that slug is never read. */
+  readonly readInstalledBundle: (
+    caller: Principal,
+    slug: string,
+  ) => Promise<{
+    readonly pluginId: PluginId;
+    readonly slug: string;
+    readonly version: string;
+    readonly files: ReadonlyMap<string, Uint8Array>;
+  } | null>;
   /** A shipped showcase plugin's authored files, or `null` for a slug this build does not ship. */
   readonly readShowcaseSource: (slug: string) => Promise<ReadonlyMap<string, Uint8Array> | null>;
   /** The workbench's read-only mounts: the SDK's declarations, its plugin-author skill set and the showcase sources. */

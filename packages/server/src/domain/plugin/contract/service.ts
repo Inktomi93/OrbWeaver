@@ -55,6 +55,7 @@ import type {
 import type {
   ApplyDistributedPluginsParams,
   CheckForUpdatesParams,
+  GetBundleBySlugParams,
   GetBundleParams,
   GetFrameAssetParams,
   GetFrameBodyParams,
@@ -523,6 +524,9 @@ export interface PluginService {
    *  Owner-scoped twice (the row AND the CAS read): a foreign or missing id is a leak-free `PluginNotFoundError`.
    *  Its caller is the buddy's fork import (D365). */
   readonly getBundle: (params: GetBundleParams) => Promise<PluginBundleFiles>;
+  /** The caller's own install with this slug and its stored bundle entries, read as {@link getBundle} reads them;
+   *  `null` when the caller holds none. Its callers are the buddy's approval pin and its merge from the install (D365). */
+  readonly getBundleBySlug: (params: GetBundleBySlugParams) => Promise<PluginBundleFiles | null>;
   /** Install bundle bytes the caller approved as their own plugin, or apply them as an update to the caller's row with
    *  the same manifest slug. A new row is {@link install} with the whole declared grant and lands off; an update is
    *  {@link upgrade}, and a widening it raises is answered through {@link setGrant} with the bundle's declared reach,

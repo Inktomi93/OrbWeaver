@@ -1475,6 +1475,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     runScript: automationPlugin.runScript,
     ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
+    readInstalledBundle: (caller, slug) => automationPlugin.plugin.getBundleBySlug({ caller, slug }),
     readShowcaseSource,
     readMounts: () => {
       authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });

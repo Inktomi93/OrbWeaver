@@ -18,7 +18,13 @@
 // because the approval is the user's consent; the buddy never reaches either door.
 //
 // THE DIFF BASE (design.md, sessions): the snapshot this session last installed while the caller's row still holds
-// that snapshot's bundle; else the fork's import when the row is the plugin it forked; else the empty root.
+// that snapshot's bundle; else the fork's import while the row is the plugin it forked and still holds the import; else,
+// when the row holds neither, the row's own bundle (`outside`: the plugin changed outside the buddy, and approving
+// overwrites that change); else, with no row, the empty root.
+//
+// THE PIN NAMES THE INSTALL TOO. The plugin pin carries the digest of the row's bundle as the screen showed it, so a
+// change to the install after the review, inside or outside the buddy, stales the approval instead of overwriting an
+// edit the user never saw on the screen.
 //
 // OWNER-ONLY: each verb acts for its caller's own buddy on one of the caller's sessions, so another user's session
 // reads as not found, whatever the caller's role. The buddy has no door to any of them.
@@ -59,7 +65,7 @@ import {
   selectSnapshotGraph,
 } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { isBundleEntry, storedBundle, zipBundle } from "../substrate/bundle.ts";
+import { isBundleEntry, manifestIdentityOf, storedBundle, zipBundle } from "../substrate/bundle.ts";
 import { filesDigest, forkHistory } from "../substrate/fork.ts";
 import { applyItem, approvalRefused, cardBuilders, cardOf, holdsInstallOf, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash, sameFiles } from "../substrate/workspace.ts";
@@ -137,25 +143,40 @@ interface DiffBase {
   readonly files: Files;
 }
 
-async function diffBase(ctx: BuddyContext, params: BuddySessionParams, headId: BuddySnapshotId, installed: PluginView | null): Promise<DiffBase> {
+type InstalledRow = NonNullable<Awaited<ReturnType<BuddyContext["readInstalledBundle"]>>>;
+
+/** The caller's install with the slug `entries` name, or `null` when the caller holds none. */
+async function installedRow(ctx: BuddyContext, principal: Principal, entries: Files): Promise<InstalledRow | null> {
+  const identity = manifestIdentityOf(entries.get(PLUGIN_MANIFEST_ENTRY));
+  return identity === undefined ? null : await ctx.readInstalledBundle(principal, identity.id);
+}
+
+async function installedDigestOf(ctx: BuddyContext, principal: Principal, entries: Files): Promise<string | null> {
+  const row = await installedRow(ctx, principal, entries);
+  return row === null ? null : bundleDigest(row.files);
+}
+
+async function diffBase(ctx: BuddyContext, params: BuddySessionParams, headId: BuddySnapshotId, row: InstalledRow | null): Promise<DiffBase> {
   const ownerUserId = params.principal.userId;
-  if (installed === null) {
+  if (row === null) {
     return { kind: "empty", files: new Map() };
   }
-  const installedBundle = (await ctx.readPluginBundle(params.principal, installed.id)).files;
   const last = await selectInstalledSnapshot(ctx.buddyDb, ownerUserId, params.sessionId);
   if (last !== null && last !== undefined) {
     const files = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, last);
     const stored = storedBundle(files);
-    if (stored !== undefined && sameFiles(stored, installedBundle)) {
+    if (stored !== undefined && sameFiles(stored, row.files)) {
       return { kind: "installed", files };
     }
   }
   const history = forkHistory(await selectSnapshotGraph(ctx.buddyDb, ownerUserId), headId);
-  if (history !== undefined && history.base.sourcePluginId === installed.id) {
-    return { kind: "import", files: await selectSnapshotFiles(ctx.buddyDb, ownerUserId, history.base.id) };
+  if (history !== undefined && history.base.sourcePluginId === row.pluginId) {
+    const files = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, history.base.id);
+    if (sameFiles(files, row.files)) {
+      return { kind: "import", files };
+    }
   }
-  return { kind: "empty", files: new Map() };
+  return { kind: "outside", files: row.files };
 }
 
 async function lastReply(ctx: BuddyContext, params: BuddySessionParams): Promise<string> {
@@ -198,8 +219,13 @@ async function pluginApproval(ctx: BuddyContext, params: BuddySessionParams, ses
   }
   const entries = await installable(ctx, head);
   const review: PluginBundleReview = await ctx.reviewPluginBundle(params.principal, zipBundle(entries));
-  const base = await diffBase(ctx, params, session.headSnapshotId, review.installed);
-  const pin: BuddyApprovalPin = { snapshotId: session.headSnapshotId, digest: bundleDigest(entries) };
+  const row = await installedRow(ctx, params.principal, entries);
+  const base = await diffBase(ctx, params, session.headSnapshotId, row);
+  const pin: BuddyApprovalPin = {
+    snapshotId: session.headSnapshotId,
+    digest: bundleDigest(entries),
+    installedDigest: row === null ? null : bundleDigest(row.files),
+  };
   return { pin, review, diffBase: base.kind, files: fileChanges(base.files, head) };
 }
 
@@ -213,9 +239,11 @@ async function checkedItems(ctx: BuddyContext, params: ApplyBuddyProposalsParams
       throw stale(`${path} is not on the screen you reviewed; review it again`);
     }
     if (path === BUDDY_PLUGIN_ITEM) {
-      if (bundleDigest(await installable(ctx, pinned)) !== item.digest || bundleDigest(await installable(ctx, head)) !== item.digest) {
+      const entries = await installable(ctx, pinned);
+      if (bundleDigest(entries) !== item.digest || bundleDigest(await installable(ctx, head)) !== item.digest) {
         throw stale("this session's plugin is not the one you reviewed; review it again");
       }
+      await requireInstallAsReviewed(ctx, params.principal, entries, params.pin.installedDigest);
     } else {
       const now = head.get(path);
       const then = pinned.get(path);
@@ -226,6 +254,13 @@ async function checkedItems(ctx: BuddyContext, params: ApplyBuddyProposalsParams
     checked.push(item);
   }
   return checked;
+}
+
+// The caller's install still holds the bundle the screen showed, or still holds none.
+async function requireInstallAsReviewed(ctx: BuddyContext, principal: Principal, entries: Files, reviewed: string | null): Promise<void> {
+  if ((await installedDigestOf(ctx, principal, entries)) !== reviewed) {
+    throw stale("your installed plugin changed after you reviewed this; review it again");
+  }
 }
 
 // Take the applied proposal files out of the session's current head, in one snapshot the user authors.
@@ -282,7 +317,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       ];
       return {
         sessionId: session.id,
-        pin: { snapshotId: session.headSnapshotId, items: pinned },
+        pin: { snapshotId: session.headSnapshotId, items: pinned, installedDigest: plugin?.pin.installedDigest ?? null },
         plugin,
         proposals,
         issues: [...textIssues, ...issues, ...viewIssues],
@@ -306,6 +341,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       if (bundleDigest(entries) !== pin.digest) {
         throw stale("this session's plugin is not the one you reviewed; review it again");
       }
+      await requireInstallAsReviewed(ctx, principal, entries, pin.installedDigest);
       const view = await ctx.installPluginBundle(principal, zipBundle(entries));
       await markInstalled(ctx.buddyDb, principal.userId, { branchId: session.id, snapshotId: pin.snapshotId, at: ctx.now() });
       return view;

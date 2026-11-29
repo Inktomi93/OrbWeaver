@@ -12,6 +12,12 @@ import type { JsonValue } from "@orb/kit/json";
 export const BUDDY_MERGE_CHOICES = ["keep-theirs", "take-upstream", "hand-to-buddy"] as const;
 export type BuddyMergeChoice = (typeof BUDDY_MERGE_CHOICES)[number];
 
+/** Which upstream a merge reads. `source` is what the fork started from: the install it forked, or the showcase plugin
+ *  this server ships. `install` is the caller's install with the session's slug as it stands now, merged against what
+ *  the session last installed, so an edit made to the install outside the buddy can come into the session. */
+export const BUDDY_MERGE_FROM = ["source", "install"] as const;
+export type BuddyMergeFrom = (typeof BUDDY_MERGE_FROM)[number];
+
 /** What a fork starts from: one of the caller's own installs, or a shipped showcase plugin. */
 export type BuddyForkSource = { readonly kind: "install"; readonly pluginId: PluginId } | { readonly kind: "showcase"; readonly slug: string };
 
@@ -28,7 +34,8 @@ export interface BuddyMergeResolutions {
 }
 
 export type BuddyUpstreamMerge =
-  /** Upstream holds the import's files or one of the session's own snapshots, such as a fork the user installed. */
+  /** Upstream holds the import's files or one of the session's own snapshots, such as a fork the user installed or an
+   *  install an earlier merge from the install read. */
   | { readonly kind: "current"; readonly version: string }
   /** Files changed on both sides; nothing was written. */
   | {
@@ -47,15 +54,21 @@ export type BuddyUpstreamMerge =
       readonly handedToBuddy: readonly string[];
     };
 
-/** What the user approves: the session head they reviewed and the digest of the bundle it installs. */
+/** What the user approves: the session head they reviewed, the digest of the bundle it installs, and the digest of the
+ *  bundle the user's install held then. */
 export interface BuddyApprovalPin {
   readonly snapshotId: BuddySnapshotId;
   /** The hex SHA-256 over the bundle's sorted path and blob-hash list. */
   readonly digest: string;
+  /** The same digest over the bundle the caller's install with this slug held when the screen rendered, or `null` when
+   *  the caller held none. A change to the install after the review stales the approval. */
+  readonly installedDigest: string | null;
 }
 
-/** Where a session's approval diff starts: the snapshot it last installed, the import it forked, or nothing. */
-export const BUDDY_DIFF_BASES = ["installed", "import", "empty"] as const;
+/** Where a session's approval diff starts: the snapshot it last installed while the install still holds it, the import
+ *  it forked while its source install still holds that, the install as it stands when it holds neither (`outside`: the
+ *  plugin changed outside the buddy), or nothing when the caller holds no install with the slug. */
+export const BUDDY_DIFF_BASES = ["installed", "import", "outside", "empty"] as const;
 export type BuddyDiffBase = (typeof BUDDY_DIFF_BASES)[number];
 
 export const BUDDY_FILE_CHANGES = ["added", "changed", "removed"] as const;
@@ -92,6 +105,8 @@ export interface BuddyPinnedItem {
 export interface BuddyProposalsPin {
   readonly snapshotId: BuddySnapshotId;
   readonly items: readonly BuddyPinnedItem[];
+  /** {@link BuddyApprovalPin.installedDigest} of the plugin half, or `null` when the screen held no plugin. */
+  readonly installedDigest: string | null;
 }
 
 /** One proposed setting change beside the value the user holds now. */

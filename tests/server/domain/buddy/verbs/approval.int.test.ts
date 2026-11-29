@@ -244,7 +244,7 @@ test("an approval names the reviewed head: a head that moved after the review is
   await expect(
     member.caller.buddy.installSession({
       sessionId: member.sessionId,
-      pin: { snapshotId: pluginOf(current).pin.snapshotId, digest: pluginOf(reviewed).pin.digest },
+      pin: { ...pluginOf(current).pin, digest: pluginOf(reviewed).pin.digest },
     }),
   ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale } });
   expect(await member.caller.plugin.list()).toEqual([]);

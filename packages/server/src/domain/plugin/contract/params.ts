@@ -307,6 +307,13 @@ export interface GetBundleParams {
   readonly pluginId: PluginId;
 }
 
+/** `getBundleBySlug` — the caller's own install with this manifest slug and its stored bundle entries, for a buddy
+ *  approval and merge (D365). Owner-scoped on the slug. */
+export interface GetBundleBySlugParams {
+  readonly caller: Principal;
+  readonly slug: string;
+}
+
 /** `installOrUpgrade` — bundle bytes the caller approved, installed or applied as an update by manifest slug. */
 export interface InstallOrUpgradeParams {
   readonly caller: Principal;

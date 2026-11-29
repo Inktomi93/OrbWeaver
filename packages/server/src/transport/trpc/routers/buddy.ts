@@ -28,7 +28,7 @@ import type {
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
-import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
+import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
 import { authedProcedure, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -61,11 +61,12 @@ const upstreamMergeSchema = z.discriminatedUnion("kind", [
   }),
 ]) satisfies z.ZodType<BuddyUpstreamMerge>;
 
-const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string() });
+const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string(), installedDigest: z.string().nullable() });
 
 const proposalsPinSchema = z.strictObject({
   snapshotId: snapshotIdSchema,
   items: z.array(z.strictObject({ path: z.string(), digest: z.string() })).readonly(),
+  installedDigest: z.string().nullable(),
 });
 
 // One schema per proposal kind's card view; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here until it has one.
@@ -222,6 +223,7 @@ export const buddyRouter = t.router({
   mergeUpstream: authedProcedure
     .input(
       sessionInputSchema.extend({
+        from: z.enum(BUDDY_MERGE_FROM).optional(),
         resolutions: z
           .strictObject({
             upstream: z.strictObject({ version: z.string(), digest: z.string() }),
@@ -235,6 +237,7 @@ export const buddyRouter = t.router({
       ctx.services.buddy.mergeUpstream({
         principal: ctx.auth,
         sessionId: input.sessionId,
+        ...(input.from === undefined ? {} : { from: input.from }),
         ...(input.resolutions === undefined ? {} : { resolutions: input.resolutions }),
       }),
     ),

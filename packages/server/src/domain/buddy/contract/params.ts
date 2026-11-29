@@ -7,7 +7,7 @@ import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { BuddyBranchId, BuddyDraftId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
-import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
+import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
@@ -116,6 +116,8 @@ export interface ApplyBuddyDraftsParams {
 }
 
 export interface MergeBuddyUpstreamParams extends BuddySessionParams {
+  /** Absent: `source`. */
+  readonly from?: BuddyMergeFrom;
   /** Absent: merge only when no file changed on both sides. */
   readonly resolutions?: BuddyMergeResolutions;
 }
