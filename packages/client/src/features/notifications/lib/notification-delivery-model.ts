@@ -23,6 +23,10 @@ const KIND_COPY: Readonly<Record<NotificationType, { readonly label: string; rea
   "automation-notice": { label: "Automation notices", summary: "An automation rule or a plugin posted a notice, or a rule turned itself off." },
   "plugin-disabled": { label: "Plugins turned off", summary: "A plugin was turned off after it kept failing." },
   "plugins-awaiting-consent": { label: "Plugins waiting for permission", summary: "Installed plugins are waiting for you to allow what they ask for." },
+  "buddy-proposal-waiting": { label: "Buddy plugins waiting for approval", summary: "Your buddy built a plugin change that waits for you to review it." },
+  "buddy-build-landed": { label: "Buddy builds that finished", summary: "Your buddy finished a build that changed nothing to install." },
+  "buddy-build-failed": { label: "Buddy builds that failed", summary: "A build your buddy ran stopped with an error." },
+  "buddy-cap-reached": { label: "Buddy builds that reached their cap", summary: "A build your buddy ran reached its token or money cap and waits for you." },
 };
 
 const DELIVERY_LABELS: Readonly<Record<NotificationDelivery, string>> = {
@@ -38,19 +42,21 @@ export const DELIVERY_ITEMS: readonly SelectOption<NotificationDelivery>[] = NOT
 }));
 
 /** The groups the pane sorts its kinds into: who or what raises them. Each is one settings section. */
-const DELIVERY_GROUP_IDS = ["shared-chats", "plugins-and-automations", "replies"] as const;
+const DELIVERY_GROUP_IDS = ["shared-chats", "plugins-and-automations", "replies", "buddy"] as const;
 type DeliveryGroupId = (typeof DELIVERY_GROUP_IDS)[number];
 
 const GROUP_LABELS: Readonly<Record<DeliveryGroupId, string>> = {
   "shared-chats": "Shared chats",
   "plugins-and-automations": "Plugins and automations",
   replies: "Replies",
+  buddy: "Your buddy",
 };
 
 const GROUP_SUMMARIES: Readonly<Record<DeliveryGroupId, string>> = {
   "shared-chats": "How the notices about chats you share with other people reach you: invitations, removals and hosting changes.",
   "plugins-and-automations": "How the notices from your plugins and automations reach you.",
   replies: "How a notice that an AI reply could not run reaches you.",
+  buddy: "How the notices about your buddy's builds reach you.",
 };
 
 const KIND_GROUP: Readonly<Record<NotificationType, DeliveryGroupId>> = {
@@ -62,6 +68,10 @@ const KIND_GROUP: Readonly<Record<NotificationType, DeliveryGroupId>> = {
   "plugin-disabled": "plugins-and-automations",
   "plugins-awaiting-consent": "plugins-and-automations",
   "deferred-turn-dropped": "replies",
+  "buddy-proposal-waiting": "buddy",
+  "buddy-build-landed": "buddy",
+  "buddy-build-failed": "buddy",
+  "buddy-cap-reached": "buddy",
 };
 
 export function deliveryKindLabel(type: NotificationType): string {
