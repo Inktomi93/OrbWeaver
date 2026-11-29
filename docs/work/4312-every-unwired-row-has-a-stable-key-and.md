@@ -12,11 +12,11 @@ plan: unwired-code
 
 ## What
 
-Give every unwired scan's row a key that survives line and offset moves, keep one committed review ledger that marks each row as owned by an item, deliberate with a reason, or a scanner gap, and store each run's results by commit so two runs can be diffed.
+Give every unwired scan's row a key that survives line and offset moves, and keep one committed ledger for every scan. Each entry holds the key, the scan, first and last seen with date and commit, the reviewer's reasoning and the verdict. Recover the owner's earlier hand review into it, and store each run's results by commit so two runs can be diffed.
 
 ## Why
 
-The owner needs to mark and review each result durably. Today only the fields scan has a judged list, procedures rows are keyed by character offsets, duplicate members get an ordinal suffix, and results live in untracked files with no history.
+The owner reviewed about 1500 rows by hand, and the verdicts kept getting lost. Only the fields scan has a judged list, procedures rows are keyed by character offsets, duplicate members get an ordinal suffix, and results live in untracked files with no history.
 
 ## Done when
 
