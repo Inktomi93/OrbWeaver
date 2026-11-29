@@ -12,6 +12,7 @@ export {
   processMacros,
   processMacrosOutcome,
 } from "./engine.ts";
+export { unknownMacroMessage } from "./evaluator.ts";
 export { queryMacros } from "./metadata.ts";
 // MACRO_NAME_RE: the fully-anchored macro-name shape — user-macro registration + the contracts-side
 // authoring schema both validate against it (one vocabulary with the parser's identifier scan).

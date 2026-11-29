@@ -3,7 +3,7 @@
 // @subject packages/kit/src/macro/registry.ts
 
 import type { MacroContext, MacroDiagnostic } from "@orb/kit/macro";
-import { processMacros } from "@orb/kit/macro";
+import { processMacros, unknownMacroMessage } from "@orb/kit/macro";
 import { expect, test } from "@orb/testkit/node";
 
 function diagnose(text: string, fields: { readonly description?: string; readonly personality?: string; readonly scenario?: string }): MacroDiagnostic[] {
@@ -25,9 +25,9 @@ test("each card field names itself on what it carries, and a macro in the call's
   ]);
   // Each message names the macro it flags, so the field it carries is not read off a different diagnostic.
   expect(diagnostics.map(({ message }) => message)).toEqual([
-    expect.stringContaining("{{unknownhere}}"),
-    expect.stringContaining("{{nosuchone}}"),
-    expect.stringContaining("{{nosuchtwo}}"),
+    unknownMacroMessage("unknownhere"),
+    unknownMacroMessage("nosuchone"),
+    unknownMacroMessage("nosuchtwo"),
   ]);
 });
 
