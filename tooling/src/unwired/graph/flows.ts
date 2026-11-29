@@ -200,15 +200,28 @@ const NO_SITE_NODES: ReadonlyMap<number, Node> = new Map();
 const PROVIDER_SEND: Destination = { destination: "provider", receiver: null };
 const UNFOLLOWED: Chase = { to: [], dropped: false, read: false, stopped: false, crossed: [] };
 
-// Whether a value is the platform's own: its global object, or a member `Reflect.get` reads off it, through parentheses
-// and assertions.
-function platformSupplied(node: Node, names: LibraryNames): boolean {
+// A value through its parentheses and assertions.
+function unasserted(node: Node): Node {
   let at = node;
   while (isParenthesizedExpression(at) || isAsExpression(at) || isTypeAssertion(at)) {
     at = at.expression;
   }
+  return at;
+}
+
+// Whether a value is the platform's global object itself, `globalThis`, `window` or `self`, through parentheses and
+// assertions.
+function platformGlobal(node: Node, names: LibraryNames): boolean {
+  const at = unasserted(node);
+  return isIdentifier(at) && GLOBAL_OBJECT_NAMES.has(at.text) && names.declaredBy(at, PLATFORM);
+}
+
+// Whether a value is the platform's own: its global object, or a member `Reflect.get` reads off it, through parentheses
+// and assertions.
+function platformSupplied(node: Node, names: LibraryNames): boolean {
+  const at = unasserted(node);
   if (isIdentifier(at)) {
-    return GLOBAL_OBJECT_NAMES.has(at.text) && names.declaredBy(at, PLATFORM);
+    return platformGlobal(at, names);
   }
   if (!(isCallExpression(at) && isPropertyAccessExpression(at.expression))) {
     return false;
@@ -674,10 +687,17 @@ export class Flows {
     const armed = this.#objectArmsOfOpaque(handed.map((_, at) => ({ slot: slots.get(at), value: values[at] })));
     const pairs: FlowPair[] = [];
     const escaping: { readonly at: number; readonly value: Type; readonly door: boolean }[] = [];
+    const names = libraryNames(state.world);
     for (const [at, entry] of handed.entries()) {
       const value = values[at];
       const slot = slots.get(at);
       if (spreads.paired.has(at) || taken.has(at) || value === undefined || isPrimitive(value)) {
+        continue;
+      }
+      // The platform's global object handed on whole, as `Reflect.get(globalThis, k)` or `listen.call(globalThis, …)`
+      // do, moves nothing the platform does not hold already: a global published on it is read by name, never by this.
+      const node = nodes[at];
+      if (!entry.door && node !== undefined && platformGlobal(node, names)) {
         continue;
       }
       const into = entry.spread || entry.door || calls.generic.has(at) ? null : this.#slotsTaking(slot, armed[at] ?? []);
