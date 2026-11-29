@@ -121,6 +121,9 @@ export const ELEMENT_CALLBACKS: ReadonlySet<string> = new Set(["map", "flatMap",
 /** The global objects a page script reads its own globals off. */
 export const GLOBAL_OBJECTS = ["window", "globalThis", "self"] as const;
 export const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(GLOBAL_OBJECTS);
+/** The checker's own global scope, `globalThis`, is a module symbol with no declaration; a binding of ours under that
+ *  name declares one. */
+export const isGlobalScope = (symbol: NativeSymbol): boolean => symbol.declarations.length === 0 && hasFlag(symbol.flags, SymbolFlags.ValueModule);
 /** The platform's reflection namespace and its member read, `Reflect.get(globalThis, "MutationObserver")`. */
 export const REFLECT = "Reflect";
 export const REFLECT_GET = "get";
@@ -377,9 +380,7 @@ export function libraryNames(world: NativeWorld): LibraryNames {
   const members = world.batch(byContext.map((key) => contextualMembers(world, key)));
   const names = [...bySymbol, ...byContext];
   const handles = [...symbols.map((symbol) => symbol?.declarations ?? []), ...members.map((found) => found.flatMap((member) => member.declarations))];
-  // The checker's own global scope, `globalThis`, is a module symbol with no declaration; a binding of ours under that
-  // name declares one.
-  const globalScope = symbols.map((symbol) => symbol !== undefined && symbol.declarations.length === 0 && hasFlag(symbol.flags, SymbolFlags.ValueModule));
+  const globalScope = symbols.map((symbol) => symbol !== undefined && isGlobalScope(symbol));
   const libraries = world
     .batch(handles.map((found) => librariesOf(world, found)))
     .map((found, at): readonly Library[] => (globalScope[at] === true ? [PLATFORM] : found));

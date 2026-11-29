@@ -13,7 +13,7 @@
 //   README line names it (field-sort.ts providerCite); with no such line it stays a judged row.
 // - A tRPC mutation's one-member output is the procedure's whole answer: its unread member is acknowledged, never judged.
 // - A member the product never reads and sends only to an observability sink (boundaries.ts OBSERVABILITY_SINKS: a log
-//   line, the observability home's declarations, the dev bridge) is observed by the operator, and needs no judging. The
+//   line, the observability home's declarations) is observed by the operator, and needs no judging. The
 //   sink is each send's resolved target, never the member's or the value's name. The judged list outranks the observed
 //   split as the deliberate list does: an observed row an open item owns reports as judged.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so

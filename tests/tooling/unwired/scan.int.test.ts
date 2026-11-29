@@ -225,24 +225,25 @@ test("a judged row reports apart with its open item, and an entry for a done ite
 });
 
 // A floor instrument is the probe code snap drives (D357: snap drives the real app, so what it reads is the product's), and
-// it calls the dev bridge through a local alias as a product reader does. Nothing imports either probe here, so only where
-// the file lives decides: the member the instrument calls is wired, the same call from other tooling is a test-style read,
-// and a member nothing calls stays builder-only.
+// it calls the dev bridge through a local alias as a product reader does. The published `__orb` is read whole by its
+// publish (D360), so only `__peek`, declared and never published, shows the door: a call through our own global from
+// any tooling is a product read (tooling/src/unwired/graph/build.ts `#doorReads`), and a member nothing calls stays
+// unreferenced.
 const BRIDGE = "packages/a/src/bridge.ts";
 const INSTRUMENT = "tooling/src/floor/instrument/probe.ts";
 const ELSEWHERE = "tooling/src/other/probe.ts";
 
-test("a bridge member called through a local alias in a floor instrument is wired; one called in other tooling is not", { timeout: 120_000 }, async ({
-  plantedTree,
-}) => {
+test("a member called through our own global is wired from a floor instrument and from other tooling", { timeout: 120_000 }, async ({ plantedTree }) => {
   const report = await memberScan(
     await plantedTree(
       graphTree({
         ...WITH_TESTS,
         [BRIDGE]: [
           "export interface Bridge { readonly aliased: () => string; readonly elsewhere: () => string; readonly unread: () => string }",
+          "export interface Peek { readonly aliased: () => string; readonly elsewhere: () => string; readonly unread: () => string }",
           "declare global {",
           "  var __orb: Bridge | undefined;",
+          "  var __peek: Peek | undefined;",
           "}",
           'export const install = (): void => { globalThis.__orb = { aliased: () => "a", elsewhere: () => "e", unread: () => "u" }; };',
         ].join("\n"),
@@ -251,16 +252,17 @@ test("a bridge member called through a local alias in a floor instrument is wire
           "  const bridge = globalThis.__orb;",
           "  return bridge?.aliased();",
           "};",
+          "export const peekAliased = (): string | undefined => globalThis.__peek?.aliased();",
         ].join("\n"),
         [ELSEWHERE]: [
           "export const elsewhereCall = (): string | undefined => {",
           "  const bridge = globalThis.__orb;",
           "  return bridge?.elsewhere();",
           "};",
+          "export const peekElsewhere = (): string | undefined => globalThis.__peek?.elsewhere();",
         ].join("\n"),
       }),
     ),
   );
-  // the published global's declared contract reads every member it names (flows.ts #escapeHanded)
-  expect(rows(report)).toEqual([]);
+  expect(rows(report)).toEqual(["Peek.unread unreferenced 0"]);
 });

@@ -23,8 +23,7 @@ import { unwrap } from "./graph/resolve.ts";
 const SEND_DESTINATIONS = ["wire", "http", "log", "observability", "file", "error", "stored", "column", "provider", "dependency", "unclassified"] as const;
 /** Where a serialized value goes. `wire`: a request body or a message to another realm. `http`: a server response.
  *  `log`: the platform console or a logging library, as the checker resolves the callee, directly or through an
- *  in-tree logger port. `observability`: a callee or receiver declared in {@link OBSERVABILITY_HOME}, or a global our
- *  own `declare global` publishes (the dev bridge).
+ *  in-tree logger port. `observability`: a callee or receiver declared in {@link OBSERVABILITY_HOME}.
  *  `stored`: a SQL parameter, so the column's reader parses it. `column`: a Drizzle write; on a reported field no query reads the column back.
  *  `provider`: a provider request the backends make. `dependency`: a library outside the tree, named as the receiver.
  *  `unclassified`: a return or a binding the scan cannot follow. */

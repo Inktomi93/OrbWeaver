@@ -70,7 +70,7 @@ const FIELD_LIMITS: readonly string[] = [
   "A type-position read (Registry[K] in a type) is no data read unless K can be the entry's key.",
   "A read inside a string (a JSON scenario file, a SQL fragment, a plugin template) is invisible; the literal stage lists such a spelling and moves a dead row to ask.",
   "A send's receiver outside the tree (an HTTP or wire reader, a file reader) is not followed: those rows sort as ask with the destination named. A provider send is received only where a doc names the member (field-sort.ts providerCite).",
-  "A row sent only to an observability sink (a log line the checker resolves to the console or a logging library, a callee or receiver declared in the observability home, the dev bridge) is observed, not judged. A value that reaches such a sink only through a return or a generic helper's body is unclassified and stays reported.",
+  "A row sent only to an observability sink (a log line the checker resolves to the console or a logging library, a callee or receiver declared in the observability home) is observed, not judged. A value that reaches such a sink only through a return or a generic helper's body is unclassified and stays reported.",
   "A plugin contract member the SDK publishes is received, never judged; the SDK surface is matched by home and member name or by slot path (tooling/src/unwired/plugin-surface.ts).",
   "unresolved lists only product reads off an any receiver (state.ts LOST_SLOTS 'any-receiver'), by name. A lost read in another slot is not listed, and the graph records no lost write, so a never-written row lists no candidate writer. No count of unplaced keys by reason is kept.",
   "No second engine audits a row: the query has no --cross-check and no disagreements list.",
