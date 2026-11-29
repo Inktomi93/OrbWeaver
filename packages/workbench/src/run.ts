@@ -11,7 +11,7 @@
 // full output goes to the session's output log first. A run that read a /work file or ran `logs` is shown in full,
 // because the model may edit against what it read.
 
-import { BUDDY_SETTINGS_PROPOSAL_PATH, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
+import { BUDDY_PROPOSAL_DEFS, BUDDY_PROPOSAL_KINDS, buddyProposalKindOf, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { PluginTrialCall } from "@orb/contracts/plugin";
@@ -299,10 +299,8 @@ async function proposalAnswer(input: HostCommandInput, files: WorkspaceFiles): P
   if (texts.size === 0) {
     return undefined;
   }
-  const asks: AgentAction[] = [
-    ...([...texts.keys()].some((path) => path !== BUDDY_SETTINGS_PROPOSAL_PATH) ? (["propose"] as const) : []),
-    ...(texts.has(BUDDY_SETTINGS_PROPOSAL_PATH) ? (["settings"] as const) : []),
-  ];
+  const present = new Set([...texts.keys()].map((path) => buddyProposalKindOf(path)));
+  const asks = new Set<AgentAction>(BUDDY_PROPOSAL_KINDS.filter((kind) => present.has(kind)).map((kind) => BUDDY_PROPOSAL_DEFS[kind].action));
   const refusals: string[] = [];
   for (const action of asks) {
     const verdict = await input.grants(input.principal, action);
@@ -313,10 +311,10 @@ async function proposalAnswer(input: HostCommandInput, files: WorkspaceFiles): P
   if (refusals.length > 0) {
     return { stdout: "", stderr: refusals.join(""), exitCode: HOST_REFUSED_EXIT };
   }
-  const { rules, settings, issues } = parseBuddyProposals(texts);
+  const { items, issues } = parseBuddyProposals(texts);
   return issues.length > 0
     ? { stdout: "", stderr: issues.map((issue) => `${issue}\n`).join(""), exitCode: PROPOSAL_FAILED_EXIT }
-    : { stdout: `check: proposals passed (${String(rules.length)} rules, ${String(settings.length)} settings)\n`, stderr: "", exitCode: 0 };
+    : { stdout: `check: proposals passed (${items.map((item) => item.path).join(", ")})\n`, stderr: "", exitCode: 0 };
 }
 
 const TRIAL_ARGS_DEFAULT = "{}";

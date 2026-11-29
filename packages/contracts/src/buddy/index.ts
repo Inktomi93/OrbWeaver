@@ -1,6 +1,11 @@
 // The buddy's proposals (D364): automation rules and user-setting changes it writes as JSON files in its session, which
 // the workbench `check` and the approval screen parse with the same schemas. Nothing here is read out of model prose.
 //
+// ONE FILE IS ONE PROPOSAL ITEM. Each kind in BUDDY_PROPOSAL_KINDS has one row in BUDDY_PROPOSAL_DEFS: the paths it
+// owns, the agent action its files need, and its parse. A new kind adds its tuple member and its row; `check`, the
+// approval screen and the apply path read the row, so nothing else in this module changes. A file with any issue is
+// no item at all, so the user never approves a part of a file.
+//
 // SECURITY: a settings proposal names a setting only from BUDDY_SETTINGS_ALLOWLIST. Every other user setting is refused
 // by name, and so is any value the setting's own schema would heal into something else, because the settings write
 // heals a malformed value silently and the user would approve one value and get another.
@@ -9,6 +14,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
 import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
+import type { AgentAction } from "../identity/index.ts";
 import type { UserSettings, UserSettingsSection } from "../settings/index.ts";
 import { userSettingsSchema } from "../settings/index.ts";
 
@@ -20,10 +26,9 @@ const PROPOSAL_FILE_SUFFIX = ".json";
 /** How many rules one session may propose. */
 const BUDDY_RULE_PROPOSALS_MAX = 16;
 
-/** Whether a session path is a proposal file. */
-export const isBuddyProposalPath = (path: string): boolean =>
-  path === BUDDY_SETTINGS_PROPOSAL_PATH ||
-  (path.startsWith(BUDDY_RULE_PROPOSALS_DIR) && path.endsWith(PROPOSAL_FILE_SUFFIX) && !path.slice(BUDDY_RULE_PROPOSALS_DIR.length).includes("/"));
+/** Whether `path` is a JSON file directly inside `dir`, the shape of a kind that holds one file per item. */
+export const isProposalFileIn = (dir: string, path: string): boolean =>
+  path.startsWith(dir) && path.endsWith(PROPOSAL_FILE_SUFFIX) && !path.slice(dir.length).includes("/");
 
 type TriggerType = ChatTriggerType | DomainTriggerType;
 
@@ -39,10 +44,10 @@ export const BUDDY_OFFERED_TRIGGERS: readonly TriggerType[] = [...CHAT_TRIGGER_T
 
 /** One proposed rule: the editor's authored fields plus its scope. Its zone comes from the approving browser, and its
  *  origin from the approval path, so neither is the buddy's to write. */
-const buddyRuleProposalSchema = automationRuleEditableSchema
+export const buddyRuleProposalSchema = automationRuleEditableSchema
   .extend({ chatId: typeIdSchema(ID_PREFIX.chat).nullable() })
   .refine((rule) => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type), { error: "the buddy is not offered this trigger", path: ["trigger"] });
-type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
+export type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
 
 /**
  * The user settings a buddy may propose, by section. Left out on purpose (the security note names each class): the
@@ -68,20 +73,24 @@ const BUDDY_SETTINGS_ALLOWLIST = {
   theme: ["selectedThemeId"],
 } as const satisfies { readonly [S in UserSettingsSection]?: readonly (keyof UserSettings[S] & string)[] };
 
-type AllowedSection = keyof typeof BUDDY_SETTINGS_ALLOWLIST;
+/** A section the buddy may propose a change in. */
+export type BuddySettingsSection = keyof typeof BUDDY_SETTINGS_ALLOWLIST;
 
 /** One proposed setting change: a section, a key in it and the value it would hold. */
 const settingChangeSchema = z.strictObject({ section: z.string(), key: z.string(), value: z.json() });
 const settingsProposalSchema = z.strictObject({ changes: z.array(settingChangeSchema).min(1) });
 
 /** An allowlisted setting change, checked against the setting's own schema. */
-interface BuddySettingChange {
-  readonly section: AllowedSection;
+export interface BuddySettingChange {
+  readonly section: BuddySettingsSection;
   readonly key: string;
   readonly value: z.core.util.JSONType;
 }
 
-const isAllowedSection = (section: string): section is AllowedSection => Object.hasOwn(BUDDY_SETTINGS_ALLOWLIST, section);
+const isAllowedSection = (section: string): section is BuddySettingsSection => Object.hasOwn(BUDDY_SETTINGS_ALLOWLIST, section);
+
+/** A section the buddy may propose a change in, as a wire field. */
+export const buddySettingsSectionSchema = z.custom<BuddySettingsSection>((value) => typeof value === "string" && isAllowedSection(value));
 
 // A section's object schema under the default and catch wrappers the settings blob gives it.
 function objectOf(schema: z.ZodType): z.ZodObject | undefined {
@@ -92,17 +101,22 @@ function objectOf(schema: z.ZodType): z.ZodObject | undefined {
   return inner instanceof z.ZodType ? objectOf(inner) : undefined;
 }
 
-// The setting's own field schema, for an allowlisted section and key.
-function fieldSchema(section: AllowedSection, key: string): z.ZodType | undefined {
-  const allowed: readonly string[] = BUDDY_SETTINGS_ALLOWLIST[section];
-  const field: unknown = allowed.includes(key) ? objectOf(userSettingsSchema.shape[section])?.shape[key] : undefined;
+/** The stored field schema of a user setting, under its default and catch wrappers, or `undefined` for a key the
+ *  section does not hold. */
+export function userSettingFieldSchema(section: UserSettingsSection, key: string): z.ZodType | undefined {
+  const field: unknown = objectOf(userSettingsSchema.shape[section])?.shape[key];
   return field instanceof z.ZodType ? field : undefined;
 }
+
+/** Whether the buddy may propose `section.key`. */
+export const isBuddyProposableSetting = (section: string, key: string): boolean =>
+  isAllowedSection(section) && (BUDDY_SETTINGS_ALLOWLIST[section] as readonly string[]).includes(key);
 
 /** Why a proposed change is refused, or `null` when it is admitted. */
 function buddySettingRefusal(change: z.output<typeof settingChangeSchema>): string | null {
   const name = `${change.section}.${change.key}`;
-  const schema = isAllowedSection(change.section) ? fieldSchema(change.section, change.key) : undefined;
+  const schema =
+    isAllowedSection(change.section) && isBuddyProposableSetting(change.section, change.key) ? userSettingFieldSchema(change.section, change.key) : undefined;
   if (schema === undefined) {
     return `the buddy may not propose ${name}`;
   }
@@ -110,10 +124,94 @@ function buddySettingRefusal(change: z.output<typeof settingChangeSchema>): stri
   return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(change.value) ? null : `${name} cannot hold ${JSON.stringify(change.value)}`;
 }
 
-/** A session's proposals, parsed from its proposal files' text, with every issue named by file. */
-export interface BuddyProposals {
-  readonly rules: readonly { readonly path: string; readonly rule: BuddyRuleProposal }[];
+const zodIssues = (path: string, error: z.ZodError): string[] => error.issues.map((issue) => `${path}: ${issue.path.join(".") || "(file)"}: ${issue.message}`);
+
+/** One file's parse: its item value, or every issue it carries. */
+export type BuddyProposalFileParse<V> = { readonly ok: true; readonly value: V } | { readonly ok: false; readonly issues: readonly string[] };
+
+function parseSettingsFile(path: string, json: unknown): BuddyProposalFileParse<readonly BuddySettingChange[]> {
+  const parsed = settingsProposalSchema.safeParse(json);
+  if (!parsed.success) {
+    return { ok: false, issues: zodIssues(path, parsed.error) };
+  }
+  const changes: BuddySettingChange[] = [];
+  const issues: string[] = [];
+  for (const change of parsed.data.changes) {
+    const refusal = buddySettingRefusal(change);
+    if (refusal === null && isAllowedSection(change.section)) {
+      changes.push({ section: change.section, key: change.key, value: change.value });
+    } else {
+      issues.push(`${path}: ${refusal ?? ""}`);
+    }
+  }
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, value: changes };
+}
+
+function parseRuleFile(path: string, json: unknown): BuddyProposalFileParse<BuddyRuleProposal> {
+  const parsed = buddyRuleProposalSchema.safeParse(json);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: zodIssues(path, parsed.error) };
+}
+
+/** Every kind of file a buddy may propose. Append a kind here, then give it its rows. */
+export const BUDDY_PROPOSAL_KINDS = ["rule", "settings"] as const;
+export type BuddyProposalKind = (typeof BUDDY_PROPOSAL_KINDS)[number];
+
+/** Each kind's item value. */
+export interface BuddyProposalValues {
+  readonly rule: BuddyRuleProposal;
   readonly settings: readonly BuddySettingChange[];
+}
+
+/** One admitted proposal file of kind `K`. */
+export interface BuddyProposalItemOf<K extends BuddyProposalKind> {
+  readonly kind: K;
+  readonly path: string;
+  readonly value: BuddyProposalValues[K];
+}
+
+/** One admitted proposal file. */
+export type BuddyProposalItem = { readonly [K in BuddyProposalKind]: BuddyProposalItemOf<K> }[BuddyProposalKind];
+
+/** One kind's row: the paths it owns, the agent action its files need at `check` and at approval, its parse of a
+ *  file's JSON into an item, and at most how many items one session may hold. */
+interface BuddyProposalKindDef<K extends BuddyProposalKind> {
+  readonly action: AgentAction;
+  readonly matches: (path: string) => boolean;
+  readonly parse: (path: string, json: unknown) => BuddyProposalFileParse<BuddyProposalItemOf<K>>;
+  readonly max?: number;
+}
+
+const admitted = <K extends BuddyProposalKind>(
+  kind: K,
+  path: string,
+  parsed: BuddyProposalFileParse<BuddyProposalValues[K]>,
+): BuddyProposalFileParse<BuddyProposalItemOf<K>> => (parsed.ok ? { ok: true, value: { kind, path, value: parsed.value } } : parsed);
+
+/** The rows `check`, the approval screen and the apply path read. */
+export const BUDDY_PROPOSAL_DEFS: { readonly [K in BuddyProposalKind]: BuddyProposalKindDef<K> } = {
+  rule: {
+    action: "propose",
+    matches: (path) => isProposalFileIn(BUDDY_RULE_PROPOSALS_DIR, path),
+    parse: (path, json) => admitted("rule", path, parseRuleFile(path, json)),
+    max: BUDDY_RULE_PROPOSALS_MAX,
+  },
+  settings: {
+    action: "settings",
+    matches: (path) => path === BUDDY_SETTINGS_PROPOSAL_PATH,
+    parse: (path, json) => admitted("settings", path, parseSettingsFile(path, json)),
+  },
+};
+
+/** The kind that owns a session path, or `undefined` for a path no kind owns. */
+export const buddyProposalKindOf = (path: string): BuddyProposalKind | undefined =>
+  BUDDY_PROPOSAL_KINDS.find((kind) => BUDDY_PROPOSAL_DEFS[kind].matches(path));
+
+/** Whether a session path is a proposal file. */
+export const isBuddyProposalPath = (path: string): boolean => buddyProposalKindOf(path) !== undefined;
+
+/** A session's proposals: every admitted file as an item, and every issue named by file. */
+export interface BuddyProposals {
+  readonly items: readonly BuddyProposalItem[];
   readonly issues: readonly string[];
 }
 
@@ -128,49 +226,37 @@ function parseJsonText(text: string): { readonly ok: true; readonly value: unkno
   }
 }
 
-const zodIssues = (path: string, error: z.ZodError): string[] => error.issues.map((issue) => `${path}: ${issue.path.join(".") || "(file)"}: ${issue.message}`);
-
-// One settings file's admitted changes and issues.
-function settingsFile(path: string, value: unknown): Pick<BuddyProposals, "settings" | "issues"> {
-  const parsed = settingsProposalSchema.safeParse(value);
-  if (!parsed.success) {
-    return { settings: [], issues: zodIssues(path, parsed.error) };
-  }
-  const settings: BuddySettingChange[] = [];
-  const issues: string[] = [];
-  for (const change of parsed.data.changes) {
-    const refusal = buddySettingRefusal(change);
-    if (refusal === null && isAllowedSection(change.section)) {
-      settings.push({ section: change.section, key: change.key, value: change.value });
-    } else {
-      issues.push(`${path}: ${refusal ?? ""}`);
-    }
-  }
-  return { settings, issues };
-}
-
-// One proposal file's contribution.
-function proposalFile(path: string, text: string): BuddyProposals {
-  const json = parseJsonText(text);
-  if (!json.ok) {
-    return { rules: [], settings: [], issues: [`${path}: not valid JSON`] };
-  }
-  if (path === BUDDY_SETTINGS_PROPOSAL_PATH) {
-    return { rules: [], ...settingsFile(path, json.value) };
-  }
-  const parsed = buddyRuleProposalSchema.safeParse(json.value);
-  return parsed.success
-    ? { rules: [{ path, rule: parsed.data }], settings: [], issues: [] }
-    : { rules: [], settings: [], issues: zodIssues(path, parsed.error) };
-}
-
-/** Parse every proposal file in `texts` (path to UTF-8 text); other paths are ignored. */
+/** Parse every proposal file in `texts` (path to UTF-8 text); other paths are ignored. A kind past its `max` keeps
+ *  its first files in path order and names the cap. */
 export function parseBuddyProposals(texts: ReadonlyMap<string, string>): BuddyProposals {
-  const files = [...texts]
-    .filter(([path]) => isBuddyProposalPath(path))
-    .toSorted(([a], [b]) => a.localeCompare(b))
-    .map(([path, text]) => proposalFile(path, text));
-  const rules = files.flatMap((file) => file.rules);
-  const cap = rules.length > BUDDY_RULE_PROPOSALS_MAX ? [`${BUDDY_RULE_PROPOSALS_DIR}: at most ${String(BUDDY_RULE_PROPOSALS_MAX)} rules per session`] : [];
-  return { rules, settings: files.flatMap((file) => file.settings), issues: [...files.flatMap((file) => file.issues), ...cap] };
+  const items: BuddyProposalItem[] = [];
+  const issues: string[] = [];
+  const counts = new Map<BuddyProposalKind, number>();
+  for (const [path, text] of [...texts].toSorted(([a], [b]) => a.localeCompare(b))) {
+    const kind = buddyProposalKindOf(path);
+    if (kind === undefined) {
+      continue;
+    }
+    const json = parseJsonText(text);
+    if (!json.ok) {
+      issues.push(`${path}: not valid JSON`);
+      continue;
+    }
+    const parsed = BUDDY_PROPOSAL_DEFS[kind].parse(path, json.value);
+    if (!parsed.ok) {
+      issues.push(...parsed.issues);
+      continue;
+    }
+    const count = (counts.get(kind) ?? 0) + 1;
+    counts.set(kind, count);
+    const max = BUDDY_PROPOSAL_DEFS[kind].max;
+    if (max !== undefined && count > max) {
+      if (count === max + 1) {
+        issues.push(`${kind}: at most ${String(max)} per session`);
+      }
+      continue;
+    }
+    items.push(parsed.value);
+  }
+  return { items, issues };
 }
