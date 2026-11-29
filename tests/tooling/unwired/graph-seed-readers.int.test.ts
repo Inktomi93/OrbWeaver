@@ -1,10 +1,13 @@
-// The seed tooling (tooling/src/seed/) builds the product's own composition root and drives it as the dev seed does, so a
-// member it reads off that root is read. A read from any other tooling only annotates: the control keeps its row.
+// The seed tooling (tooling/src/seed/) builds the product's own composition root and joins its background work before it
+// exits, so that one member, `ServicesResult.settleBackground`, is read. Any other seed read only annotates: a seed is no
+// outside reader D360 names, so a member only the seed reads keeps its row, whether it sits on the composition root or on a
+// plain product type. A read from another tool is the control for the join.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, LIB, labelsIn, plantedKnip } from "./_planted.ts";
+import { graphScan, LIB, labelsIn, plantedKnip } from "./_planted.ts";
 
-const ROOT = `${GRAPH_SOURCE}/compose.ts`;
+const COMPOSE = "packages/server/src/entry/compose/services.ts";
+const REPORT = "packages/server/src/entry/compose/report.ts";
 const SEED = "tooling/src/seed/ops/chat.ts";
 const OTHER = "tooling/src/other/ops.ts";
 
@@ -14,31 +17,45 @@ const WITH_TOOLING = {
   "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tooling"] }),
   "knip.ts": plantedKnip({
     workspaces: {
-      "packages/a": { entry: ["src/**/*.ts!"], project: ["src/**/*.ts!"], ignoreIssues: { "src/**/*.ts": ["exports"] } },
+      "packages/server": { entry: ["src/**/*.ts!"], project: ["src/**/*.ts!"], ignoreIssues: { "src/**/*.ts": ["exports"] } },
       ".": { project: ["tooling/**/*.ts"] },
     },
   }),
 };
 
-test("a member the seed tooling reads off the composition root is read; another tool's read is not", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a seed read credits the composition root's background join and nothing else", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     ...WITH_TOOLING,
-    [ROOT]: [
+    [COMPOSE]: [
       "export interface ServicesResult {",
       "  readonly settleBackground: () => Promise<void>;",
       "  readonly detach: () => void;",
-      "  readonly unread: () => void;",
+      "  readonly ingest: () => void;",
       "}",
-      "export const createServices = (): ServicesResult => ({ settleBackground: async () => undefined, detach: () => undefined, unread: () => undefined });",
+      "export const createServices = (): ServicesResult => ({ settleBackground: async () => undefined, detach: () => undefined, ingest: () => undefined });",
+    ].join("\n"),
+    [REPORT]: [
+      "export interface Report { readonly shown: string; readonly hidden: string }",
+      'export const report = (): Report => ({ shown: "s", hidden: "h" });',
+      "export const show = (): string => report().shown;",
     ].join("\n"),
     [SEED]: [
-      'import { createServices } from "../../../../packages/a/src/compose.ts";',
-      "export const seed = async (): Promise<void> => { await createServices().settleBackground(); };",
+      'import { createServices } from "../../../../packages/server/src/entry/compose/services.ts";',
+      'import { report } from "../../../../packages/server/src/entry/compose/report.ts";',
+      "export const seed = async (): Promise<void> => {",
+      "  const built = createServices();",
+      "  await built.settleBackground();",
+      "  built.ingest();",
+      "  report().hidden.trim();",
+      "};",
     ].join("\n"),
-    [OTHER]: ['import { createServices } from "../../../packages/a/src/compose.ts";', "export const other = (): void => { createServices().detach(); };"].join(
-      "\n",
-    ),
+    [OTHER]: [
+      'import { createServices } from "../../../packages/server/src/entry/compose/services.ts";',
+      "export const other = (): void => { createServices().detach(); };",
+    ].join("\n"),
   });
-  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, ROOT).map((label) => `${bucket} ${label.split("  ")[0] ?? label}`));
-  expect(rows.toSorted()).toEqual(["member-write-only ServicesResult.detach", "member-write-only ServicesResult.unread"]);
+  const rows = MEMBER_BUCKETS.flatMap((bucket) =>
+    [COMPOSE, REPORT].flatMap((file) => labelsIn(scan, bucket, file).map((label) => `${bucket} ${label.split("  ")[0] ?? label}`)),
+  );
+  expect(rows.toSorted()).toEqual(["member-write-only Report.hidden", "member-write-only ServicesResult.detach", "member-write-only ServicesResult.ingest"]);
 });
