@@ -2389,8 +2389,10 @@ async function runInLockWithHeartbeat(ctx: EngineContext, deps: OwnedEngineDeps,
   }
 }
 
-function dropPictures(): void {
-  // intentionally empty — a non-persisting generation has no reply to attach a picture to.
+// A non-persisting generation writes no reply, so the image tool is never offered to it (`writesReply` on the teaching
+// context). A tool that still hands it a picture is a defect, and it fails loudly instead of linking nothing.
+function refuseReplyPictures(): never {
+  throw new Error("a non-persisting generation has no reply to attach a picture to");
 }
 
 /** The delta sink for a non-persisting generation with no streaming consumer — chunks are dropped (the
@@ -2454,8 +2456,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
       toolExecFrame: {
         runAsUserId: prep.runAsUserId,
         triggeredBy: prep.triggeredBy,
-        // An unpersisted generation writes no reply, so a picture its tools make has nothing to join.
-        attachReplyPictures: dropPictures,
+        attachReplyPictures: refuseReplyPictures,
         chatId: prep.chatId,
         membership: prep.toolMembership ?? null,
         turnId,

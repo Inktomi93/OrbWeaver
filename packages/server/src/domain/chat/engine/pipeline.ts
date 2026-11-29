@@ -187,10 +187,10 @@ interface RunTurnPipelineArgs {
   readonly attachedToolNames: readonly string[];
   /** TERMINAL wire tools for this turn (the R1 folded-extraction seam) — attached with `tool_choice:"auto"`
    *  and NEVER resolved/executed/recursed on. Their co-emitted calls come back on
-   *  {@link TurnPipelineResult.terminalToolCalls}. Absent/empty ⇒ byte-identical to today (every turn but a
-   *  folded-mode game's character turn). Today's gather contributes these OR `attachedToolNames`, never both —
-   *  but that is a CALLER's habit, not an invariant, so the two classes are partitioned by tool NAME at
-   *  {@link attachTerminalTools} and every reader downstream is blind to the other class. */
+   *  {@link TurnPipelineResult.terminalToolCalls}. Absent/empty ⇒ byte-identical to a turn without them (every
+   *  turn but a folded-mode game's character turn). A turn may carry both these and `attachedToolNames`, so the two
+   *  classes are partitioned by tool NAME at {@link attachTerminalTools} and every reader downstream is blind to the
+   *  other class. */
   readonly terminalTools?: readonly WireTool[] | undefined;
   /** A structured-output request for this turn (D79). Absent on every turn today — the chat loop sets `tools`,
    *  never `responseFormat` (mutually exclusive by construction, 04 §8); a future structured chat consumer

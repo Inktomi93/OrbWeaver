@@ -8,7 +8,7 @@ import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { MODEL_PICTURES_LABEL } from "#client/features/chat/lib/chat-settings-names.ts";
+import { CHAT_HOST_CONTROLS_NAME, CHAT_REGEX_SECTION_LABEL, MODEL_PICTURES_LABEL } from "#client/features/chat/lib/chat-settings-names.ts";
 import type { ChatContextTabStory } from "./_chat-forks-stories.tsx";
 
 const TAB_STORY = "tests/client/features/chat/components/_chat-forks-stories/ChatContextTabStory";
@@ -30,8 +30,6 @@ const TAB_PROCEDURES = [
   "chat.getVariablePicks",
   "preset.get",
 ] as const;
-// The host band's disclosure; its kicker is spelled only in the tab's `.tsx`, so no production module exports it.
-const HOST_CONTROLS = /^Host controls/u;
 
 type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
@@ -79,7 +77,7 @@ async function serveAs(
 /** The model-pictures switch, with the host band open. The band's open state persists across mounts, so a remount
  *  may find it open already. */
 async function modelPicturesSwitch(page: Page): Promise<ReturnType<Page["getByRole"]>> {
-  const band = page.getByRole("button", { name: HOST_CONTROLS });
+  const band = page.getByRole("button", { name: CHAT_HOST_CONTROLS_NAME });
   await expect(band).toBeVisible();
   if ((await band.getAttribute("aria-expanded")) !== "true") {
     await band.click();
@@ -122,7 +120,7 @@ test("a member's tab omits the host's switch, even while the host has it on", as
   await mount<typeof ChatContextTabStory>(TAB_STORY, props);
 
   // The positive control: the member's tab did render its own sections.
-  await expect(page.getByRole("button", { name: /^Regex/u })).toBeVisible();
-  await expect(page.getByRole("button", { name: HOST_CONTROLS })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: new RegExp(`^${CHAT_REGEX_SECTION_LABEL}`, "u") })).toBeVisible();
+  await expect(page.getByRole("button", { name: CHAT_HOST_CONTROLS_NAME })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: MODEL_PICTURES_LABEL, exact: true })).toHaveCount(0);
 });

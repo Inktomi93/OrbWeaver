@@ -58,6 +58,7 @@ import {
   CHAT_DOCUMENTS_SECTION_LABEL,
   CHAT_FORKS_SECTION_LABEL,
   CHAT_GROUP_BEHAVIOR_NAME,
+  CHAT_HOST_CONTROLS_NAME,
   CHAT_WORLD_BOOKS_SECTION_LABEL,
 } from "../lib/chat-settings-names.ts";
 import type { GroupBehaviorScope } from "../lib/roster.ts";
@@ -361,7 +362,7 @@ function HostControls({
     // whose default posture is CLOSED while its own children stay open: one press opens the host's knobs
     // and every one of them is already there, rather than eight more doors behind the door (#830).
     <Stack gap="section">
-      <DisclosureSection defaultOpen={CLOSED_BY_DEFAULT} kicker="Host controls" sectionId={CHAT_CONTEXT_SECTION_IDS.hostControls}>
+      <DisclosureSection defaultOpen={CLOSED_BY_DEFAULT} kicker={CHAT_HOST_CONTROLS_NAME} sectionId={CHAT_CONTEXT_SECTION_IDS.hostControls}>
         <Stack gap="section">
           <DisclosureSection defaultOpen={OPEN_BY_DEFAULT} kicker="Background" sectionId="background">
             <ChatBackgroundSection chatId={chatId} background={background} />

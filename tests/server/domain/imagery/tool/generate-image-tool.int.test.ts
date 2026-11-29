@@ -9,10 +9,11 @@
 // drives the same gate through a real chat turn.
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { PromptTemplateMode } from "@orb/contracts/imagery";
+import { isPortraitMode, PROMPT_TEMPLATE_MODES } from "@orb/contracts/imagery";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { imageryToolDefinitions } from "@orb/server/domain/imagery";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, seedChatInvite, seedInvitedChatParticipant } from "@orb/testkit/node/composed";
@@ -73,20 +74,20 @@ test("on a turn a member started, with the host's switch off, the tool refuses e
   const memberTurn = toolTurn(root, room, room.member);
   expect(await root.services.chat.setMemberCharacterPictures({ principal: room.host, chatId: room.chat.id, enabled: false })).toBe(false);
 
-  const portraits: readonly PromptTemplateMode[] = ["character", "face", "character_multimodal"];
-  for (const mode of portraits) {
+  for (const mode of nonEmpty(PROMPT_TEMPLATE_MODES.filter(isPortraitMode))) {
     expect(await memberTurn({ mode }), mode).toMatchObject({ ok: false, error: expect.stringContaining(MEMBER_CHARACTER_PICTURES_OFF_OP_CODE) });
   }
   expect(execution.requests).toEqual([]);
 
   const drawn: string[] = [];
-  for (const args of [{ mode: "scenario" }, { mode: "background" }, { mode: "free", prompt: "the loom at dusk" }]) {
+  const moments = nonEmpty(PROMPT_TEMPLATE_MODES.filter((mode) => !isPortraitMode(mode)));
+  for (const args of moments.map((mode) => (mode === "free" ? { mode, prompt: "the loom at dusk" } : { mode }))) {
     execution.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
     const pictures = assetIdsOf(await memberTurn(args));
     expect(pictures, args.mode).toHaveLength(1);
     drawn.push(...pictures);
   }
-  expect(posts(execution.requests, IMAGE_GENERATIONS_SUFFIX)).toHaveLength(3);
+  expect(posts(execution.requests, IMAGE_GENERATIONS_SUFFIX)).toHaveLength(moments.length);
   const hostsPictures = await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 });
   expect(hostsPictures.map(({ assetId }) => assetId).toSorted()).toEqual(drawn.toSorted());
 });

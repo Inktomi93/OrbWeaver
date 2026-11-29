@@ -87,7 +87,7 @@ import type { ChatService } from "../contract/service.ts";
 import { requireHandoffAcceptance, requireHandoffNominee, requireHost, requireParticipant } from "../guard.ts";
 import { carriedBackgroundAvailable, ownedBackgroundAvailable } from "../persistence/background-write.ts";
 import { isRetainedParentFenceViolation, restampChatCharacterStatement, retainedChatFenceStatement } from "../persistence/canon-write.ts";
-import { chatMetadataSetStatement } from "../persistence/chat-metadata-write.ts";
+import { chatMetadataDropStatement, chatMetadataSetStatement } from "../persistence/chat-metadata-write.ts";
 import { buildGreetingSeed } from "../persistence/greeting-seed.ts";
 import { clearHandoffResumptionStatement, insertHandoffResumptionStatement } from "../persistence/handoff-resume.ts";
 import {
@@ -1325,6 +1325,9 @@ function createAcceptHostHandoff(ctx: ChatContext, emit: EmitChatEvent): ChatSer
       statementForOwner(ctx.detachHandoffRegexScripts({ chatId, hostUserId: principal.userId })),
       statementForOwner(ctx.detachHandoffDocuments({ chatId, hostUserId: principal.userId })),
       ...droppedSeatIds.map((id) => markParticipantLeftStatement(ctx.db, id, dropSeq)),
+      // The model-pictures toggle is the old funder's consent to spend their image connection (D298); the new host
+      // funds the room now and opts in on their own. Dropping a key carries no background reference, so no guard.
+      chatMetadataDropStatement(ctx.db, { chatId, key: "modelPictures", guard: sql`1`, now: acceptedAt }),
       ...rpgHeal,
       insertHandoffResumptionStatement(ctx.db, {
         chatId,

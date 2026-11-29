@@ -561,6 +561,17 @@ const VOICE_FOR_KIND: Record<TurnKind, TurnVoice> = {
   impersonate: "trigger",
 };
 
+/** Whether a turn of each kind writes a reply. The composer fill writes into the composer and never into canon. */
+const WRITES_REPLY_FOR_KIND: Record<TurnKind, boolean> = {
+  send: true,
+  generate: true,
+  force: true,
+  auto: true,
+  swipe: true,
+  continue: true,
+  impersonate: false,
+};
+
 /** The per-turn user-macro registry build (WAVE MU delivery) + the D53 loud-degrade for a refused def.
  *  A top-level helper so its branch (rejected-log) stays OUT of `buildTurnContext`'s cognitive-complexity
  *  budget. `null` ⇒ the preset authored no user macros (the byte-identical singleton fast path).
@@ -819,6 +830,7 @@ async function buildTurnContext(
     runAsUserId: args.runAsUserId,
     // B1 — the room's own posture over the frozen host's per-user default; ONE precedence home.
     knobs: resolveTeachingKnobs(args.chatMetadata, foreign.chatBehavior ?? DEFAULT_CHAT_BEHAVIOR),
+    writesReply: WRITES_REPLY_FOR_KIND[args.kind],
     prose: turnProse,
     identity: teachIdentity,
     rpgGather: rpg,
@@ -893,8 +905,7 @@ async function buildTurnContext(
     regexNotices,
     chatBehavior: foreign.chatBehavior ?? DEFAULT_CHAT_BEHAVIOR,
     // R2 — the wire attach set is the UNION over the teaching contributions' `toolNames` (teach and attach
-    // travel together). Today every contributor pins `[]`, so this is byte-identical to the old
-    // `rpg?.tools ?? []`; the first non-empty contributor attaches through this one seam.
+    // travel together), and this is the one seam a contributor attaches through.
     attachedToolNames: teaching.toolNames,
     terminalTools: rpg?.terminalTools,
     respondsToLatestUserTurn: args.respondsToLatestUserTurn ?? false,

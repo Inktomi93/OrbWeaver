@@ -34,6 +34,9 @@ export interface TeachingContext {
   readonly chatId: ChatId;
   readonly runAsUserId: UserId;
   readonly knobs: TeachingKnobs;
+  /** Whether this turn writes a reply. False for the composer fill, which writes into the composer, so a contribution
+   *  whose tool's output joins the reply offers nothing then. */
+  readonly writesReply: boolean;
   /** The turn preset's composed prose overrides. Required, so a contribution cannot emit different bytes than
    *  another contributor resolving the same slot, which would defeat the double-teach collapse on content. */
   readonly prose: ProseOverrides;

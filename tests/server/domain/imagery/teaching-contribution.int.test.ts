@@ -10,7 +10,8 @@
 // recovers from a prose-less answer keeps the picture its first pass made. Every turn runs through the tRPC door on
 // the composed root; only the provider is scripted.
 import type { MessageView, ToolCallRecord } from "@orb/contracts/chat";
-import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
+import { CHAT_NOT_HOST_OP_CODE, MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { GenerateImageToolResult } from "@orb/contracts/imagery";
 import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
 import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
@@ -235,6 +236,57 @@ test("on a turn a member started, with the host's member-pictures switch off, th
   expect((await memberCaller.assets.resolveChatBlobRefs({ chatId: room.chat.id, assetIds: made })).map(({ assetId }) => assetId).toSorted()).toEqual(
     made.toSorted(),
   );
+});
+
+test("a member's composer fill is not offered the image tool, which the room's replies are offered, and the member cannot turn the toggle", async () => {
+  const wire = scriptedTurns();
+  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await toolRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+  const memberCaller = await root.internalCallerFor(room.member.userId);
+  await expect(memberCaller.chat.setModelPictures({ chatId: room.chat.id, enabled: true })).rejects.toMatchObject({ cause: { code: CHAT_NOT_HOST_OP_CODE } });
+  expect((await hostCaller.chat.getChat({ chatId: room.chat.id })).modelPictures).toBe(false);
+  expect(await hostCaller.chat.setModelPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
+
+  // The positive control: a reply in the same room is offered the tool.
+  await hostCaller.chat.send({ chatId: room.chat.id, content: "Describe the loom.", timeZone: UTC_TIME_ZONE });
+  expect(wire.bodies.filter(offeredImageTool).length).toBeGreaterThan(0);
+  const before = wire.bodies.length;
+
+  const fill: string[] = [];
+  for await (const delta of await memberCaller.chat.impersonateStream({ chatId: room.chat.id, timeZone: UTC_TIME_ZONE })) {
+    fill.push(JSON.stringify(delta));
+  }
+  expect(fill.length).toBeGreaterThan(0);
+  const fillBodies = wire.bodies.slice(before);
+  expect(fillBodies.length).toBeGreaterThan(0);
+  expect(fillBodies.filter(offeredImageTool)).toEqual([]);
+});
+
+test("the toggle is the funder's consent, so a host handoff and a fork each start it off for the new funder", async () => {
+  const wire = scriptedTurns();
+  // A handoff is a multi-human door, so this deployment authenticates by forwarded header.
+  await using root = await createServerHarness({
+    startJobs: false,
+    providerFetch: wire.execute,
+    secretBoxKey: Buffer.alloc(32, 3),
+    env: { [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" },
+  });
+  const room = await toolRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+  const memberCaller = await root.internalCallerFor(room.member.userId);
+  expect(await hostCaller.chat.setModelPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
+
+  // A fork is funded by its forker; the source keeps the host's own consent.
+  const fork = await hostCaller.chat.forkChat({ chatId: room.chat.id });
+  expect((await hostCaller.chat.getChat({ chatId: fork.chat.id })).modelPictures).toBe(false);
+  expect((await hostCaller.chat.getChat({ chatId: room.chat.id })).modelPictures).toBe(true);
+
+  await hostCaller.invites.nominateHostHandoff({ chatId: room.chat.id, userId: room.member.userId });
+  await memberCaller.invites.acceptHostHandoff({ chatId: room.chat.id });
+  const handedOver = await memberCaller.chat.getChat({ chatId: room.chat.id });
+  expect(handedOver.viewerIsHost).toBe(true);
+  expect(handedOver.modelPictures).toBe(false);
 });
 
 test("a game turn that makes a picture and then answers with tool calls and no prose recovers, and the recovered reply carries the picture", async () => {
