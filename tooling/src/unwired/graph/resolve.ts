@@ -442,17 +442,17 @@ function receiverName(at: Node | undefined): Node | undefined {
   return at !== undefined && isIdentifier(at) ? at : undefined;
 }
 
-/** One step toward what a symbol means: an alias's target ({@link aliasTarget}), or, for a symbol the checker built
- *  without declarations (an instantiated member), the target it was instantiated from; undefined where the symbol is
- *  its own end or an import nothing resolves. */
-export function* meaningStep(checker: Checker, symbol: NativeSymbol): APIRequestGenerator<NativeSymbol | undefined> {
+// One step toward what a symbol means: an alias's target (aliasTarget), or, for a symbol the checker built without
+// declarations (an instantiated member), the target it was instantiated from; undefined where the symbol is its own
+// end or an import nothing resolves.
+function* meaningStep(checker: Checker, symbol: NativeSymbol): APIRequestGenerator<NativeSymbol | undefined> {
   if (hasFlag(symbol.flags, SymbolFlags.Alias)) {
     return yield* aliasTarget(checker, symbol);
   }
   return symbol.declarations.length === 0 ? yield* checker.getTargetSymbol.gen(symbol) : undefined;
 }
 
-/** What a symbol means at the end of its {@link meaningStep} chain, the one walk {@link Resolver.declarations} takes too;
+/** What a symbol means at the end of its alias and instantiation chain, the one walk {@link Resolver.declarations} takes too;
  *  undefined for an import nothing resolves. */
 export function* meaningOf(checker: Checker, symbol: NativeSymbol | undefined): APIRequestGenerator<NativeSymbol | undefined> {
   const seen = new Set<number>();
