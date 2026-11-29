@@ -3,7 +3,7 @@
 // erases each into a RegisteredTool whose run closes over the typed pair (schema + handler) — zero casts,
 // variance-sound by construction.
 
-import type { ToolCapability, ToolSource } from "@orb/contracts/tool-use";
+import type { AgentToolArea, ToolCapability, ToolSource } from "@orb/contracts/tool-use";
 import type { UserId } from "@orb/kit/ids";
 import type { ZodRawShape } from "zod";
 import type { AgentToolExecutionContext, ChatToolExecutionContext, ToolExecutionContext } from "./params.ts";
@@ -57,8 +57,9 @@ export interface PluginRegisteredTool extends RegisteredTool<ToolExecutionContex
   readonly owner: UserId;
 }
 
-/** An agent loop's entry: it runs only under that loop's context, and `owner: null` keeps it off every user's shelf. */
-export interface AgentRegisteredTool extends RegisteredTool<AgentToolExecutionContext> {
+/** An agent's entry in one area: it runs only under that area's context, and `owner: null` keeps it off every user's
+ *  shelf. */
+export interface AgentRegisteredTool<Area extends AgentToolArea = AgentToolArea> extends RegisteredTool<AgentToolExecutionContext<Area>> {
   readonly source: "agent";
   readonly owner: null;
 }
@@ -82,12 +83,13 @@ export type ToolRegistryKey = string & { readonly [toolRegistryKeyBrand]: true }
  *  exists once per installing user (`substrate/partition.ts` carries the why). Iteration order stays insertion
  *  order, so `listDrivableToolNames` still reports registration order within an owner.
  *
- *  `agent` holds an agent loop's own tools (D366), keyed by name. It is a partition of its own TYPE, not of its key:
- *  every chat and rule read takes `shelves`, whose entry type cannot hold an agent entry, so no driver-scoped lookup
- *  can return one and none needs to refuse one. */
+ *  `agent` holds an agent's own tools (D366), one map per area, keyed by name. It is a partition of its own TYPE, not of
+ *  its key: every chat and rule read takes `shelves`, whose entry type cannot hold an agent entry, so no driver-scoped
+ *  lookup can return one and none needs to refuse one. The areas are separate maps whose entries need different
+ *  contexts, so the agent's chat area cannot resolve or run a workspace tool. */
 export interface ToolRegistry {
   readonly shelves: Map<ToolRegistryKey, ShelfRegisteredTool>;
-  readonly agent: Map<string, AgentRegisteredTool>;
+  readonly agent: { readonly [Area in AgentToolArea]: Map<string, AgentRegisteredTool<Area>> };
 }
 
 /** The opaque ordered set resolveTools returns and both projections + executeToolCalls accept — resolving
@@ -100,5 +102,5 @@ export interface ResolvedToolSet<E extends ToolExecutionContext = ChatToolExecut
 /** The set an off-turn driver holds: contributor entries only, runnable under any execution context. */
 export type DrivableToolSet = ResolvedToolSet<ToolExecutionContext>;
 
-/** The set an agent loop holds: its own entries only, runnable only under its context. */
-export type AgentToolSet = ResolvedToolSet<AgentToolExecutionContext>;
+/** The set an agent holds in one area: that area's entries only, runnable only under that area's context. */
+export type AgentToolSet<Area extends AgentToolArea = AgentToolArea> = ResolvedToolSet<AgentToolExecutionContext<Area>>;

@@ -1473,6 +1473,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
     runScript: automationPlugin.runScript,
+    ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
     readShowcaseSource,
     readMounts: () => {
@@ -1493,7 +1494,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
     proposalOps: createBuddyProposalOps({ automation, settings }),
     agentTools: (names) => {
-      const set = toolUse.resolveAgentTools(names);
+      const set = toolUse.resolveAgentTools("workspace", names);
       return {
         definitions: toolUse.toToolDefinitions(set),
         execute: async (call, exec) => {

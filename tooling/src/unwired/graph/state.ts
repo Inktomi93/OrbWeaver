@@ -264,6 +264,9 @@ export interface GraphFacts {
   readonly roleSites: ReadonlyMap<DeclKey, readonly RoleSite[]>;
   /** The types a production parameter is annotated with: a caller may leave their optional members unset. */
   readonly parameterHomes: ReadonlySet<DeclKey>;
+  /** The name a member declared under a computed key carries at run time, `readonly [KEY]: T` with `KEY = "data-x"`: the
+   *  one literal its key's type names. Its label keeps the source spelling. */
+  readonly memberKeyNames: ReadonlyMap<DeclKey, string>;
   /** Members every product write of which is a key beside a spread, `{ ...value, key }`: the copy builds no home, so
    *  such a write leaves its home's optional members unset by nobody. */
   readonly copyOnlyWrites: ReadonlySet<DeclKey>;
@@ -333,6 +336,9 @@ export interface BuildSession {
   /** Declaring homes: a site in one on a declaration the same home holds gives no role, since the home declares what it
    *  names there. A Drizzle schema file's table definition declares its columns and never reads or writes them. */
   readonly declaringHomes: readonly string[];
+  /** Whether a reader whose read counts reads a data-* attribute by name over the tree (./dom.ts `attributeReads`). The
+   *  session hands it in, since the DOM pass reads the owner-CSS surface, whose module reads the graph. */
+  readonly attributes: (root: string, world: NativeWorld) => (name: string) => boolean;
 }
 
 /** The value types whose apparent type is a lib wrapper interface: they carry no member of ours. */
@@ -374,6 +380,7 @@ export class GraphState implements GraphFacts {
   readonly roles = new Map<DeclKey, MemberRoles>();
   readonly roleSites = new Map<DeclKey, RoleSite[]>();
   readonly parameterHomes = new Set<DeclKey>();
+  readonly memberKeyNames = new Map<DeclKey, string>();
   readonly copyOnlyWrites = new Set<DeclKey>();
   readonly mergedOver = new Set<DeclKey>();
   // Members some product write builds a value of, and the `file:at` of each key beside a spread in this build.

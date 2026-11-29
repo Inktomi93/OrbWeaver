@@ -1,14 +1,15 @@
-// verbs: startSession, listSessions and deleteSession — a session is a branch in the buddy database (D365). Each verb
+// verbs: startSession, listSessions, deleteSession and sessionFiles — a session is a branch in the buddy database (D365). Each verb
 // acts for its caller's own buddy only: the branch read and delete both name the caller's user id, so another user's
 // session reads as not found, whatever the caller's role.
 
 import { isConstraintViolation } from "@orb/db/query";
 import { DomainConflictError, DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
 import { ID_PREFIX } from "@orb/kit/ids";
+import type { BuddySessionFile } from "../contract/pane.ts";
 import type { BuddySessionParams, ListBuddySessionsParams, StartBuddySessionParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession, StartNamedSession } from "../contract/workspace.ts";
-import { deleteSessionBranch, insertSession, selectSessions } from "../persistence/workspace.ts";
+import { deleteSessionBranch, insertSession, selectSession, selectSessions, selectSnapshotFileSizes } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 
 export function createStartNamedSession(ctx: BuddyContext): StartNamedSession {
@@ -38,7 +39,7 @@ export function createStartNamedSession(ctx: BuddyContext): StartNamedSession {
 export function createSessionVerbs(
   ctx: BuddyContext,
   startNamedSession: StartNamedSession,
-): Pick<BuddyService, "startSession" | "listSessions" | "deleteSession"> {
+): Pick<BuddyService, "startSession" | "listSessions" | "deleteSession" | "sessionFiles"> {
   return {
     startSession: async ({ principal, name }: StartBuddySessionParams): Promise<BuddySession> => {
       const ownerUserId = principal.userId;
@@ -54,6 +55,14 @@ export function createSessionVerbs(
       if (!(await deleteSessionBranch(ctx.buddyDb, principal.userId, sessionId))) {
         throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
       }
+    },
+    sessionFiles: async ({ principal, sessionId }: BuddySessionParams): Promise<readonly BuddySessionFile[]> => {
+      await requireCallerAgent(ctx, principal.userId);
+      const session = await selectSession(ctx.buddyDb, principal.userId, sessionId);
+      if (session === undefined) {
+        throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
+      }
+      return await selectSnapshotFileSizes(ctx.buddyDb, principal.userId, session.headSnapshotId);
     },
   };
 }

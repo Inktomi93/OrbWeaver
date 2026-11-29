@@ -10,7 +10,7 @@ import { NO_ROLES, withRoles } from "./roles.ts";
 import type { GraphFacts } from "./state.ts";
 
 /** The dump format this build writes and reads. Raise it with any change to {@link Graph} or {@link GraphFacts}. */
-export const GRAPH_DUMP_FORMAT = 19;
+export const GRAPH_DUMP_FORMAT = 21;
 
 /** When and from which commit a dump was built; `head` is null outside a git checkout. */
 export interface DumpStamp {
@@ -35,6 +35,7 @@ const plainFacts = (facts: GraphFacts): GraphFacts => ({
   roles: facts.roles,
   roleSites: facts.roleSites,
   parameterHomes: facts.parameterHomes,
+  memberKeyNames: facts.memberKeyNames,
   copyOnlyWrites: facts.copyOnlyWrites,
   mergedOver: facts.mergedOver,
   flows: facts.flows,

@@ -7,6 +7,8 @@ import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import { buddyRuleProposalSchema, buddySettingsSectionSchema } from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
+import { modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
+import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -17,10 +19,12 @@ import { z } from "zod";
 import type {
   BuddyApplied,
   BuddyApproval,
+  BuddyBudgetView,
   BuddyContextView,
   BuddyDraftsReview,
   BuddyProposalViews,
   BuddySession,
+  BuddySessionFile,
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
@@ -148,6 +152,43 @@ const loopEntrySchema = z.discriminatedUnion("kind", [
   }),
 ]) satisfies z.ZodType<BuddyTranscriptEntry>;
 
+const sessionFileSchema = z.strictObject({ path: z.string(), size: z.int().nonnegative() }) satisfies z.ZodType<BuddySessionFile>;
+
+const budgetUseSchema = z.strictObject({ used: z.int().nonnegative(), limit: z.int().positive() }) satisfies z.ZodType<PluginBudgetUse>;
+
+const testRunBudgetsSchema = z.strictObject({
+  workers: budgetUseSchema,
+  queue: budgetUseSchema,
+  run: z.strictObject({
+    scriptCpuMs: z.int().positive(),
+    scriptWallMs: z.int().positive(),
+    devRunCpuMs: z.int().positive(),
+    devRunWallMs: z.int().positive(),
+  }),
+}) satisfies z.ZodType<PluginOwnerBudgets>;
+
+const spendCapsSchema = z.strictObject({ tokenCap: z.int().positive(), usdCap: z.number().positive().nullable() });
+
+const budgetViewSchema = z.strictObject({
+  defaultCaps: spendCapsSchema,
+  connection: z
+    .strictObject({
+      connectionId: typeIdSchema(ID_PREFIX.userConnection),
+      model: modelIdSchema,
+      metered: z.boolean(),
+      pricing: tokenPricingSchema.nullable(),
+    })
+    .nullable(),
+  build: z
+    .strictObject({
+      workloadId: typeIdSchema(ID_PREFIX.workload),
+      sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+      caps: spendCapsSchema,
+      spend: z.strictObject({ tokens: z.number().nonnegative(), costUsd: z.number().nonnegative().nullable() }),
+    })
+    .nullable(),
+}) satisfies z.ZodType<BuddyBudgetView>;
+
 export const buddyRouter = t.router({
   hatch: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.hatch({ principal: ctx.auth })),
   setGrants: authedProcedure
@@ -250,4 +291,13 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema)
     .output(z.array(loopEntrySchema).readonly())
     .query(({ ctx, input }) => ctx.services.buddy.transcript({ principal: ctx.auth, sessionId: input.sessionId })),
+  sessionFiles: authedProcedure
+    .input(sessionInputSchema)
+    .output(z.array(sessionFileSchema).readonly())
+    .query(({ ctx, input }) => ctx.services.buddy.sessionFiles({ principal: ctx.auth, sessionId: input.sessionId })),
+  testRunBudgets: authedProcedure.output(testRunBudgetsSchema).query(({ ctx }) => ctx.services.buddy.testRunBudgets({ principal: ctx.auth })),
+  budget: authedProcedure
+    .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
+    .output(budgetViewSchema)
+    .query(({ ctx, input }) => ctx.services.buddy.budget({ principal: ctx.auth, ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }) })),
 });
