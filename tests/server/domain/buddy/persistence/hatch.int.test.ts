@@ -1,8 +1,11 @@
 // D60: `buddy.hatch` mints its caller's one agent principal only while the instance switch is on, and only for an
-// enabled caller. Storage-subject suite: the agent row has no production read by design.
+// enabled caller; `buddy.status`, which every settings mount asks, is a pure read that mints nothing (D362).
+// Storage-subject suite: the agent row has no production read by design.
 // @subject packages/server/src/domain/buddy/verbs/hatch.ts
+// @subject packages/server/src/domain/sessions/verbs/provision-agent-principal.ts
 import { users } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -61,4 +64,48 @@ test("a disabled caller's hatch is refused and writes nothing, while an enabled 
   expect(await agentRowsOf(root, disabled.id)).toEqual([]);
   await hatch(root, enabled.id);
   expect(await agentRowsOf(root, enabled.id)).toHaveLength(1);
+});
+
+test("the status read before a hatch answers not hatched and writes no agent row, on or off; the hatch is what writes one", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false });
+  await turnBuddyOn(root);
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false });
+  expect(await agentRowsOf(root, member.id)).toEqual([]);
+
+  await hatch(root, member.id);
+  expect(await agentRowsOf(root, member.id)).toHaveLength(1);
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: true, on: true });
+  // The switch turns the buddy off for a hatched user too, and leaves the user's own toggle as it was.
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: true });
+});
+
+test("the toggle turns only the agent row's own enabled flag, and an admin meets that row as not found and never lists it", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  await turnBuddyOn(root);
+  await hatch(root, member.id);
+  const caller = await root.internalCallerFor(member.id);
+  const admin = await root.internalCallerFor(root.ownerId);
+  const [agent] = await agentRowsOf(root, member.id);
+  const agentUserId = present(agent).id;
+
+  await caller.buddy.setOn({ on: false });
+  expect((await agentRowsOf(root, member.id)).map((row) => row.enabled)).toStrictEqual([false]);
+  // The owner's own row is untouched.
+  expect((await root.db.select().from(users).where(eq(users.id, member.id))).map((row) => row.enabled)).toStrictEqual([true]);
+
+  await expect(admin.admin.setEnabled({ userId: agentUserId, enabled: true })).toThrowTRPCError("NOT_FOUND");
+  expect((await agentRowsOf(root, member.id)).map((row) => row.enabled)).toStrictEqual([false]);
+  const listed = (await admin.admin.listUsers()).map((user) => user.id);
+  expect(listed).toContain(member.id);
+  expect(listed).not.toContain(agentUserId);
+
+  await caller.buddy.setOn({ on: true });
+  expect((await agentRowsOf(root, member.id)).map((row) => row.enabled)).toStrictEqual([true]);
 });

@@ -9,7 +9,7 @@ import { exportCharacterPath, PORTABILITY_ROUTES } from "@orb/contracts/portabil
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { CADENCE_INTERVAL_MS } from "@orb/contracts/workloads";
 import { actionGroupGeometry, resolvedLength, settledBox } from "@orb/testkit/browser/spec";
-import { routeAuthConfig, routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -137,7 +137,7 @@ for (const regime of REGIMES) {
       expect(exported.status).toBe(200);
       const bytes = Buffer.from(await exported.arrayBuffer());
       await routeImportReads(page, root);
-      await routeTrpc(page, serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me"]));
+      await routeTrpc(page, serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES]));
       await mount<typeof WorkloadActionGroupsStory>(STORY, { sectionId: "backup-import", width: regime.width, appearance: regime.appearance });
       const intro = page.getByText(new RegExp(`^${RegExp.escape(IMPORT_INTRO_LEAD)}`, "u"));
       await expect(intro).toBeVisible();
@@ -202,7 +202,7 @@ for (const regime of REGIMES) {
       );
       await routeImportReads(page, root);
       await using _review = await routeNativeReview(page, root, baseURL);
-      await routeTrpc(page, serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me"]));
+      await routeTrpc(page, serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES]));
       await mount<typeof WorkloadActionGroupsStory>(STORY, { sectionId: "backup-import", width: regime.width, appearance: regime.appearance });
       const chooserPromise = page.waitForEvent("filechooser");
       const picker = page.getByRole("button", { name: IMPORT_FOLDER_NAME, exact: true });
@@ -261,7 +261,7 @@ for (const regime of REGIMES) {
         page,
         serveCorpusProcedures(caller, [
           "settings.getUserSettings",
-          "sessions.me",
+          ...SETTINGS_VIEWER_PROCEDURES,
           "workloads.listSchedules",
           "admin.listUsers",
           "connection.listBindings",
@@ -311,7 +311,7 @@ for (const regime of REGIMES) {
         page,
         serveCorpusProcedures(caller, [
           "settings.getUserSettings",
-          "sessions.me",
+          ...SETTINGS_VIEWER_PROCEDURES,
           "workloads.list",
           "workloads.get",
           "admin.listUsers",
@@ -373,7 +373,7 @@ test.describe("narrow phone at enlarged text", () => {
       page,
       serveCorpusProcedures(caller, [
         "settings.getUserSettings",
-        "sessions.me",
+        ...SETTINGS_VIEWER_PROCEDURES,
         "workloads.listSchedules",
         "admin.listUsers",
         "connection.listBindings",

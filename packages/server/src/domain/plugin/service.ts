@@ -29,6 +29,7 @@ import type {
 import { createPluginInvocationWork } from "./substrate/invocation-work.ts";
 import { createPluginLifecycleLanes } from "./substrate/lifecycle-lanes.ts";
 import { createApplyDistributedPlugins } from "./verbs/apply-distributed-plugins.ts";
+import { createGetBundle, createInstallOrUpgrade } from "./verbs/bundle-files.ts";
 import { createCheckForUpdates } from "./verbs/check-for-updates.ts";
 import { createGetFrameAsset } from "./verbs/get-frame-asset.ts";
 import { createGetFrameBody } from "./verbs/get-frame-body.ts";
@@ -51,10 +52,12 @@ import { createListSurfaces } from "./verbs/list-surfaces.ts";
 import { createPreviewFromUrl } from "./verbs/preview-from-url.ts";
 import { createPreviewStoredUpgrade } from "./verbs/preview-stored-upgrade.ts";
 import { createReportUiCrash } from "./verbs/report-ui-crash.ts";
+import { createReviewBundle } from "./verbs/review-bundle.ts";
 import { createRunSnippet } from "./verbs/run-snippet.ts";
 import { createSetEnabled } from "./verbs/set-enabled.ts";
 import { createSetGrant } from "./verbs/set-grant.ts";
 import { createTransformForDisplay } from "./verbs/transform-for-display.ts";
+import { createGetLogBySlug, createTrialRun } from "./verbs/trial-run.ts";
 import { createUiHostCall } from "./verbs/ui-host-call.ts";
 import { createUninstall } from "./verbs/uninstall.ts";
 import { createUninstallForAllUsers } from "./verbs/uninstall-for-all-users.ts";
@@ -107,6 +110,7 @@ export function createPluginService(
   const uninstall: PluginService["uninstall"] = (params) => lanes.run(params.pluginId, () => rawUninstall(params));
   const fanout = { ...distribution, install, setGrant };
   const gitSource = createGitSource(ctx, { install, upgrade });
+  const getLog = createGetPluginLog(ctx, registry, failedActivationLogs);
   return {
     [Symbol.asyncDispose]: (): Promise<void> => lifetime.disposeAsync(),
     install,
@@ -138,7 +142,7 @@ export function createPluginService(
     uninstallForAllUsers: createUninstallForAllUsers(ctx, { ...distribution, uninstall }),
     listDistributedPlugins: createListDistributedPlugins(ctx, distribution),
     applyDistributedPlugins: createApplyDistributedPlugins(ctx, fanout),
-    getLog: createGetPluginLog(ctx, registry, failedActivationLogs),
+    getLog,
     runSnippet: createRunSnippet(ctx),
     // The UI-surface read side: listSurfaces + invokeUiAction drive the SAME resident
     // registry the lifecycle owns; getSurfaceState reads the shared surface-state plane off the context.
@@ -157,6 +161,14 @@ export function createPluginService(
     // server-side throw one counter rather than two.
     uiHostCall: createUiHostCall(ctx),
     getUiBundle: createGetUiBundle(ctx),
+    // A buddy fork's two doors (D365): the owned bundle it imports, and the same install or upgrade funnel for what
+    // the user installs from a session.
+    getBundle: createGetBundle(ctx),
+    installOrUpgrade: createInstallOrUpgrade({ ctx, install, upgrade, setGrant }),
+    reviewBundle: createReviewBundle(ctx),
+    // …and a buddy's dev run and its plugin-log read (D364).
+    trialRun: createTrialRun(ctx),
+    getLogBySlug: createGetLogBySlug(ctx, getLog),
     reportUiCrash: createReportUiCrash(ctx, crashPolicy),
     // …and the U5 COMMAND pair (§4.5), the same two shapes over the same registry: an owner-scoped list the
     // `/plugin` dispatcher + the command palette both read, and a crash-policy'd round-trip that returns the

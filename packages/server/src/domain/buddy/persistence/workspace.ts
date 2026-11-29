@@ -1,0 +1,287 @@
+// domain/buddy/persistence/workspace — the buddy database's rows (D363, D365): blobs, snapshots, their files and the
+// session branches. Every read and write names the caller's own user id, so no statement here reaches another user's
+// rows; the agent id rides along for the orphan sweep.
+//
+// A commit is ONE batch: the new blobs, the snapshot, its file map and the branch head move together or not at all.
+
+import type { BuddyDb } from "@orb/db";
+import {
+  buddyBlobs,
+  buddyBranches,
+  buddyBuildLogs,
+  buddyBuilds,
+  buddyChatEntries,
+  buddyDrafts,
+  buddyLoopEntries,
+  buddyMemories,
+  buddySessionLimits,
+  buddySnapshotFiles,
+  buddySnapshots,
+} from "@orb/db/buddy-schema";
+import type { BatchStmt } from "@orb/db/query";
+import { batchMany, isConstraintViolation } from "@orb/db/query";
+import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
+import type { SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { BuddySessionFile } from "../contract/pane.ts";
+import type { BuddySession, BuddySessionRoot, BuddySessionStore, BuddySnapshotNode, BuddySnapshotSummary, BuddySnapshotWrite } from "../contract/workspace.ts";
+
+/** The buddy's user and its agent principal: the key every buddy-database row carries. */
+export interface WorkspaceOwner {
+  readonly ownerUserId: UserId;
+  readonly agentUserId: UserId;
+}
+
+type SnapshotWrite = BuddySnapshotWrite;
+
+function snapshotStatements(db: BuddyDb, owner: WorkspaceOwner, write: SnapshotWrite): readonly BatchStmt[] {
+  const blobRows = [...write.blobs].map(([hash, bytes]) => ({ ...owner, hash, bytes, createdAt: write.at }));
+  const fileRows = [...write.files].map(([path, blobHash]) => ({ snapshotId: write.id, ...owner, path, blobHash }));
+  const snapshot = db.insert(buddySnapshots).values({
+    id: write.id,
+    ...owner,
+    parentId: write.parentId,
+    mergeParentId: write.mergeParentId ?? null,
+    sourcePluginId: write.source?.pluginId ?? null,
+    sourceVersion: write.source?.version ?? null,
+    message: write.message,
+    authorUserId: write.authorUserId,
+    createdAt: write.at,
+  });
+  return [
+    snapshot,
+    ...(blobRows.length === 0 ? [] : [db.insert(buddyBlobs).values(blobRows).onConflictDoNothing()]),
+    ...(fileRows.length === 0 ? [] : [db.insert(buddySnapshotFiles).values(fileRows)]),
+  ];
+}
+
+/** A new session: its root snapshot (empty, or a fork's import) and the branch that names it, in one batch. */
+export async function insertSession(
+  db: BuddyDb,
+  owner: WorkspaceOwner,
+  session: { readonly branchId: BuddyBranchId; readonly name: string; readonly rootId: BuddySnapshotId; readonly at: number },
+  root: BuddySessionRoot = { files: new Map(), blobs: new Map() },
+): Promise<void> {
+  const rootRows = snapshotStatements(db, owner, {
+    ...root,
+    id: session.rootId,
+    parentId: null,
+    message: root.message ?? session.name,
+    authorUserId: owner.ownerUserId,
+    at: session.at,
+  });
+  const branch = db
+    .insert(buddyBranches)
+    .values({ id: session.branchId, ...owner, name: session.name, headSnapshotId: session.rootId, createdAt: session.at, updatedAt: session.at });
+  await db.batch(batchMany([...rootRows, branch]));
+}
+
+/** Commit several snapshots on a branch, in order, and move the branch head to the last, in one batch. An upstream
+ *  merge writes the new import and the merge commit this way. */
+export async function commitSnapshots(
+  db: BuddyDb,
+  owner: WorkspaceOwner,
+  branchId: BuddyBranchId,
+  writes: readonly [SnapshotWrite, ...SnapshotWrite[]],
+): Promise<void> {
+  const last = writes.at(-1) ?? writes[0];
+  const head = db
+    .update(buddyBranches)
+    .set({ headSnapshotId: last.id, updatedAt: last.at })
+    .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, owner.ownerUserId)));
+  await db.batch(batchMany([...writes.flatMap((write) => snapshotStatements(db, owner, write)), head]));
+}
+
+/** Every snapshot the owner holds, as graph nodes: the merge walks them from a head. */
+export async function selectSnapshotGraph(db: BuddyDb, ownerUserId: UserId): Promise<readonly BuddySnapshotNode[]> {
+  return await db
+    .select({
+      id: buddySnapshots.id,
+      parentId: buddySnapshots.parentId,
+      mergeParentId: buddySnapshots.mergeParentId,
+      sourcePluginId: buddySnapshots.sourcePluginId,
+      sourceVersion: buddySnapshots.sourceVersion,
+    })
+    .from(buddySnapshots)
+    .where(eq(buddySnapshots.ownerUserId, ownerUserId));
+}
+
+/** The path-to-blob-hash map of each of the owner's snapshots in `ids`. */
+export async function selectSnapshotHashes(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  ids: readonly BuddySnapshotId[],
+): Promise<ReadonlyMap<BuddySnapshotId, ReadonlyMap<string, string>>> {
+  const maps = new Map<BuddySnapshotId, Map<string, string>>(ids.map((id) => [id, new Map()]));
+  if (ids.length === 0) {
+    return maps;
+  }
+  const rows = await db
+    .select({ snapshotId: buddySnapshotFiles.snapshotId, path: buddySnapshotFiles.path, blobHash: buddySnapshotFiles.blobHash })
+    .from(buddySnapshotFiles)
+    .where(and(eq(buddySnapshotFiles.ownerUserId, ownerUserId), inArray(buddySnapshotFiles.snapshotId, ids)));
+  for (const row of rows) {
+    maps.get(row.snapshotId)?.set(row.path, row.blobHash);
+  }
+  return maps;
+}
+
+const SESSION_COLUMNS = {
+  id: buddyBranches.id,
+  name: buddyBranches.name,
+  headSnapshotId: buddyBranches.headSnapshotId,
+  createdAt: buddyBranches.createdAt,
+  updatedAt: buddyBranches.updatedAt,
+};
+
+export async function selectSessions(db: BuddyDb, ownerUserId: UserId): Promise<readonly BuddySession[]> {
+  return await db
+    .select(SESSION_COLUMNS)
+    .from(buddyBranches)
+    .where(eq(buddyBranches.ownerUserId, ownerUserId))
+    .orderBy(asc(buddyBranches.createdAt), asc(buddyBranches.id));
+}
+
+export async function selectSession(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<BuddySession | undefined> {
+  const rows = await db
+    .select(SESSION_COLUMNS)
+    .from(buddyBranches)
+    .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)));
+  return rows.at(0);
+}
+
+/** The snapshot the session last installed, or `null`; `undefined` when the owner holds no such session. */
+export async function selectInstalledSnapshot(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<BuddySnapshotId | null | undefined> {
+  const rows = await db
+    .select({ installedSnapshotId: buddyBranches.installedSnapshotId })
+    .from(buddyBranches)
+    .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)));
+  return rows.at(0)?.installedSnapshotId;
+}
+
+/** Record that the session installed `snapshotId`. */
+export async function markInstalled(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  installed: { readonly branchId: BuddyBranchId; readonly snapshotId: BuddySnapshotId; readonly at: number },
+): Promise<void> {
+  await db
+    .update(buddyBranches)
+    .set({ installedSnapshotId: installed.snapshotId, updatedAt: installed.at })
+    .where(and(eq(buddyBranches.id, installed.branchId), eq(buddyBranches.ownerUserId, ownerUserId)));
+}
+
+// One of the owner's snapshots, or undefined when the owner holds no snapshot by that id.
+async function selectSnapshot(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId): Promise<BuddySnapshotSummary | undefined> {
+  const rows = await db
+    .select({ id: buddySnapshots.id, parentId: buddySnapshots.parentId, message: buddySnapshots.message })
+    .from(buddySnapshots)
+    .where(and(eq(buddySnapshots.id, snapshotId), eq(buddySnapshots.ownerUserId, ownerUserId)));
+  return rows.at(0);
+}
+
+// A new branch at an existing snapshot; a name the owner already uses is "taken".
+async function insertBranch(db: BuddyDb, owner: WorkspaceOwner, branch: Parameters<BuddySessionStore["startBranch"]>[0]): Promise<"started" | "taken"> {
+  try {
+    await db
+      .insert(buddyBranches)
+      .values({ id: branch.id, ...owner, name: branch.name, headSnapshotId: branch.headSnapshotId, createdAt: branch.at, updatedAt: branch.at });
+  } catch (err) {
+    if (isConstraintViolation(err)?.kind === "unique") {
+      return "taken";
+    }
+    throw err;
+  }
+  return "started";
+}
+
+/** The history rows of one of the owner's sessions, for a workbench run's `git`. */
+export function sessionStore(db: BuddyDb, owner: WorkspaceOwner, branchId: BuddyBranchId): BuddySessionStore {
+  return {
+    commit: (write) => commitSnapshots(db, owner, branchId, [write]),
+    snapshot: (id) => selectSnapshot(db, owner.ownerUserId, id),
+    files: (id) => selectSnapshotFiles(db, owner.ownerUserId, id),
+    sessions: () => selectSessions(db, owner.ownerUserId),
+    startBranch: (branch) => insertBranch(db, owner, branch),
+  };
+}
+
+/** A snapshot's file map with each file's bytes. */
+export async function selectSnapshotFiles(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId): Promise<ReadonlyMap<string, Uint8Array>> {
+  const rows = await db
+    .select({ path: buddySnapshotFiles.path, bytes: buddyBlobs.bytes })
+    .from(buddySnapshotFiles)
+    .innerJoin(buddyBlobs, and(eq(buddyBlobs.ownerUserId, buddySnapshotFiles.ownerUserId), eq(buddyBlobs.hash, buddySnapshotFiles.blobHash)))
+    .where(and(eq(buddySnapshotFiles.snapshotId, snapshotId), eq(buddySnapshotFiles.ownerUserId, ownerUserId)));
+  return new Map(rows.map((row) => [row.path, row.bytes]));
+}
+
+/** A snapshot's files by path, each with its size in bytes: the blobs themselves are never read. */
+export async function selectSnapshotFileSizes(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId): Promise<readonly BuddySessionFile[]> {
+  return await db
+    .select({ path: buddySnapshotFiles.path, size: sql<number>`length(${buddyBlobs.bytes})` })
+    .from(buddySnapshotFiles)
+    .innerJoin(buddyBlobs, and(eq(buddyBlobs.ownerUserId, buddySnapshotFiles.ownerUserId), eq(buddyBlobs.hash, buddySnapshotFiles.blobHash)))
+    .where(and(eq(buddySnapshotFiles.snapshotId, snapshotId), eq(buddySnapshotFiles.ownerUserId, ownerUserId)))
+    .orderBy(asc(buddySnapshotFiles.path));
+}
+
+/** Delete a session's branch. Its snapshots stay as history the other sessions may share; the blob sweep is the
+ *  graph's own concern. */
+export async function deleteSessionBranch(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<boolean> {
+  const rows = await db
+    .delete(buddyBranches)
+    .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)))
+    .returning({ id: buddyBranches.id });
+  return rows.length > 0;
+}
+
+/**
+ * Delete every row the buddy database holds for one owner, or for one of its agents, in one batch. The owner is always
+ * part of the match, so no call can empty the whole file. Children go first so no statement leaves a dangling
+ * reference: file maps and branches name snapshots, file maps name blobs, builds, build logs and loop entries name branches.
+ */
+export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUserId: UserId; readonly agentUserId?: UserId }): Promise<void> {
+  const { ownerUserId, agentUserId } = match;
+  const by = (
+    table:
+      | typeof buddyBlobs
+      | typeof buddySnapshots
+      | typeof buddySnapshotFiles
+      | typeof buddyBranches
+      | typeof buddyBuildLogs
+      | typeof buddyLoopEntries
+      | typeof buddyBuilds
+      | typeof buddyDrafts
+      | typeof buddyMemories
+      | typeof buddySessionLimits
+      | typeof buddyChatEntries,
+  ): SQL | undefined => and(eq(table.ownerUserId, ownerUserId), agentUserId === undefined ? undefined : eq(table.agentUserId, agentUserId));
+  await db.batch(
+    batchMany([
+      db.delete(buddySnapshotFiles).where(by(buddySnapshotFiles)),
+      db.delete(buddyBuilds).where(by(buddyBuilds)),
+      db.delete(buddyDrafts).where(by(buddyDrafts)),
+      db.delete(buddyBuildLogs).where(by(buddyBuildLogs)),
+      db.delete(buddyLoopEntries).where(by(buddyLoopEntries)),
+      db.delete(buddyMemories).where(by(buddyMemories)),
+      db.delete(buddySessionLimits).where(by(buddySessionLimits)),
+      db.delete(buddyChatEntries).where(by(buddyChatEntries)),
+      db.delete(buddyBranches).where(by(buddyBranches)),
+      db.delete(buddySnapshots).where(by(buddySnapshots)),
+      db.delete(buddyBlobs).where(by(buddyBlobs)),
+    ]),
+  );
+}
+
+/** Every distinct (owner, agent) pair the buddy database holds a row for, across its tables. */
+export async function selectWorkspaceOwners(db: BuddyDb): Promise<readonly WorkspaceOwner[]> {
+  const pairs = new Map<string, WorkspaceOwner>();
+  for (const table of [buddyBlobs, buddySnapshots, buddySnapshotFiles, buddyBranches, buddyBuildLogs, buddyChatEntries, buddyDrafts]) {
+    const rows = await db.selectDistinct({ ownerUserId: table.ownerUserId, agentUserId: table.agentUserId }).from(table);
+    for (const row of rows) {
+      pairs.set(`${row.ownerUserId}|${row.agentUserId}`, row);
+    }
+  }
+  return [...pairs.values()];
+}

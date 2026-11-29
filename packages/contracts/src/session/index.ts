@@ -80,3 +80,13 @@ export type IsReservedSignupHandleOp = (handle: Handle) => boolean;
  *  `ownerUserId`, idempotent per owner. `null` when `ownerUserId` names no enabled human row, including an owner
  *  disabled after the mint. */
 export type ProvisionAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
+
+/** The agent principal a human owns, minting none (D60). `null` when there is none, or the owner is no enabled human. */
+export type FindAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
+
+/** Delete the agent principal a human owns, and its grants with it (D60). The deleted id, or `null` when there was none. */
+export type DeleteAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
+
+/** Turn the agent principal a human owns on or off: its own `users.enabled`, D60's third switch. Only the owner's
+ *  buddy toggle calls it. The agent's id, or `null` when the owner holds none. */
+export type SetAgentPrincipalEnabledOp = (ownerUserId: UserId, enabled: boolean) => Promise<UserId | null>;

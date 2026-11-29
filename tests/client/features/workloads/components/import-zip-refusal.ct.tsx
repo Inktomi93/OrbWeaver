@@ -12,7 +12,7 @@ import type { ProfileZipRefusal } from "@orb/contracts/import";
 import { profileZipRefusalSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeAuthConfig, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, servePhysicalPeer } from "@orb/testkit/node/composed";
@@ -129,7 +129,7 @@ async function openImportPane(page: Page, root: ServerTestHarness, signedInConfi
   const caller = await root.internalCallerFor(root.ownerId);
   await routeAuthConfig(page, signedInConfig);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.list"]),
+    ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.list"]),
     "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
   });

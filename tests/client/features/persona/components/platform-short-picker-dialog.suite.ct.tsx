@@ -2,7 +2,7 @@
 // Layer: CT. Production entry: the Personas section's own "New persona from a character" door over the corpus root's reads.
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { PERSONA_FROM_CHARACTER_NAME } from "#client/features/persona/lib/persona-copy.ts";
@@ -10,7 +10,7 @@ import type { PersonaActionGroupsStory } from "./_persona-action-groups-stories.
 
 const STORY = "tests/client/features/persona/components/_persona-action-groups-stories/PersonaActionGroupsStory";
 const READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "persona.list",
   "worldInfo.listBooks",

@@ -330,7 +330,13 @@ export { clearPluginCommandArgs, openPluginCommandArgs, usePluginCommandArgsSubj
 export { clearPluginDialog, openPluginDialog, usePluginDialogSubject } from "./plugin-dialog-store.ts";
 export type { PluginPageKey } from "./plugin-page-selection-store.ts";
 export { pluginPageKey, pluginPageSectionSelection, selectPluginPageFromList, usePluginPageKey } from "./plugin-page-selection-store.ts";
-export { INSTALLED_PLUGINS_SUBCATEGORY_ID, installedPluginControlId, openInstalledPlugin } from "./plugin-settings-navigation.ts";
+export {
+  BUDDY_PROPOSALS_SUBCATEGORY_ID,
+  INSTALLED_PLUGINS_SUBCATEGORY_ID,
+  installedPluginControlId,
+  openBuddyProposals,
+  openInstalledPlugin,
+} from "./plugin-settings-navigation.ts";
 export { setPresetEditorView, setPresetReadoutTarget, usePresetEditorView, usePresetReadoutTarget } from "./preset-editor-view-store.ts";
 export type { PresetKnobTarget } from "./preset-knob-request-store.ts";
 export { clearPresetKnobRequest, requestPresetKnob, useRequestedPresetKnob } from "./preset-knob-request-store.ts";

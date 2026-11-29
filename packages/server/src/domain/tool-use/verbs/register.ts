@@ -69,9 +69,9 @@ export function createRegister(registry: ToolRegistry): <A>(def: ToolDefinition<
     // only, which runs before any activation, and the runtime registrar refuses a name a builtin already holds
     // (`register-plugin-tool.ts`). The two partitions therefore never hold the same name.
     const key = toolRegistryKey(null, def.name);
-    if (registry.has(key)) {
+    if (registry.shelves.has(key)) {
       throw new ToolNameCollisionError(def.name);
     }
-    registry.set(key, eraseDefinition(def));
+    registry.shelves.set(key, eraseDefinition(def));
   };
 }
