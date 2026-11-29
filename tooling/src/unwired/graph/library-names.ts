@@ -83,6 +83,8 @@ export const ZOD_UNION_BUILDERS: ReadonlySet<string> = new Set(["union", "discri
 export const ZOD_EXTENDERS: ReadonlySet<string> = new Set(["extend", "safeExtend"]);
 /** zod's lazy builder: the arrow it takes returns the schema. */
 export const ZOD_LAZY = "lazy";
+/** zod's literal builder (`z.literal(v)`): a schema that admits one value. */
+export const ZOD_LITERAL = "literal";
 /** The zod type a schema is checked against. */
 export const ZOD_TYPE = "ZodType";
 /** zod's schema that no value passes: a key built on it bans the key on its union option. */
@@ -182,6 +184,8 @@ export const ROUTE_METHODS: ReadonlyMap<string, number> = new Map([
 /** tRPC's procedure builder: the output schema and the mutation it ends in. */
 export const TRPC_OUTPUT = "output";
 export const TRPC_MUTATION = "mutation";
+/** A tRPC procedure builder's input validator, `.input(schema)`. */
+export const TRPC_INPUT = "input";
 /** tRPC's link option a request URL is given under. */
 export const TRPC_LINK_URL = "url";
 /** The tRPC options-proxy verb for a paged query. */
@@ -258,6 +262,7 @@ const ZOD_NAMES: ReadonlySet<string> = new Set([
   ...ZOD_UNION_BUILDERS,
   ...ZOD_EXTENDERS,
   ZOD_LAZY,
+  ZOD_LITERAL,
   ZOD_TYPE,
   ...ZOD_OPTIONAL,
   ...ZOD_NEVER,
@@ -293,7 +298,7 @@ const LIBRARY_NAMES: Readonly<Record<Library, ReadonlySet<string>>> = {
   [PLATFORM]: PLATFORM_NAMES,
   [DRIZZLE_PACKAGE]: new Set([...DRIZZLE_OPENERS, ...DRIZZLE_STORES, ...DRIZZLE_SELECTS, DRIZZLE_PRIMARY_KEY, DRIZZLE_RETURNING]),
   [HONO_PACKAGE]: new Set(ROUTE_METHODS.keys()),
-  [TRPC_SERVER]: new Set([TRPC_OUTPUT, TRPC_MUTATION]),
+  [TRPC_SERVER]: new Set([TRPC_OUTPUT, TRPC_MUTATION, TRPC_INPUT]),
   [TRPC_CLIENT]: TRPC_SENDS,
   [TRPC_QUERY]: new Set([PAGED_QUERY, MUTATION_OPTIONS, ...TRPC_SENDS]),
   [QUERY_CORE]: MUTATE_CALLS,
