@@ -432,6 +432,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/automation/contract/analysis.ts":
     "ANALYSIS_PROTECT_TAIL: the newest rows a durable-write analysis route stays behind, which the lore route suite sizes its smallest settled span by",
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
+  "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
+  "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
   "packages/server/src/domain/credentials/contract/errors.ts": "CREDENTIALS_OP_CODES: the refusal codes credentials suites assert",

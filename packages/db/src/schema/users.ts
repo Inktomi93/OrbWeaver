@@ -7,28 +7,24 @@
 // esoteric #4): inbound `ownerId`/`userId` FKs inherit that plainness. It still carries a `.$type<UserId>()`
 // brand (type-safety), the brand is just not a `prefix_…` TypeID.
 //
-// AGENT PRINCIPALS (D60 — BUILD-STATE RIDER: design of record, NOT built; Spine-Identity-and-Auth.md
-// §4 is the tree). `kind` (`human|agent`) + `ownerUserId` (self-FK CASCADE) are DORMANT DDL kept deliberately so
-// the rebuild needs no second migration. `kind` defaults `'human'` — every existing row is a valid human, so
-// there is no backfill; the CHECKs are free at creation and impossible to retrofit cheaply on a populated
-// identity root. The agent flavor is loginless / unprivileged / owned BY DDL. The BEHAVIOR the columns would
-// unlock — `provisionAgentPrincipal`, the seating chokepoint, `canAgent` — does not exist on the tree; it is
-// design for the seat wave (AP3/AP4a).
+// AGENT PRINCIPALS (D60; Spine-Identity-and-Auth.md §4 is the tree). `kind` (`human|agent`) + `ownerUserId`
+// (self-FK CASCADE) carry a buddy's principal. `kind` defaults `'human'`, so every existing row stays a valid human.
+// The agent flavor is loginless, unprivileged and owned BY DDL (`users_agent_shape`). Its only writer is the
+// sessions domain's agent mint; the sessions sign-in reads and the admin reads select `kind = 'human'` only.
 
 import { USER_KINDS, USER_ROLES } from "@orb/contracts/identity";
 import type { ExternalId, Handle, HandleKey, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { nulFreeText, stampColumn } from "../custom-types/index.ts";
+import { nulFreeText } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
 
 // The default global role for a freshly-provisioned user (owner/admin are granted explicitly — D17).
 const DEFAULT_ROLE = "user";
 // CHECK list derived from the canonical tuple (NOT re-spelled): `role in ('owner', 'admin', 'user')`.
 const ROLE_CHECK_LIST = checkList(USER_ROLES);
-// CHECK list derived from the canonical KIND tuple (D60, NOT re-spelled) — tuple-derived, currently
-// 1-member (`kind in ('human')`); widens to include `'agent'` when the agent-principal wave re-lands.
+// CHECK list derived from the canonical KIND tuple (D60, NOT re-spelled): `kind in ('human', 'agent')`.
 const KIND_CHECK_LIST = checkList(USER_KINDS);
 
 export const users = sqliteTable(
@@ -51,9 +47,8 @@ export const users = sqliteTable(
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     // Local-auth path only; null for SSO-only users.
     passwordHash: nulFreeText("password_hash"),
-    // The principal-kind axis (D60). Defaults 'human' — every existing row is a valid human, no backfill. The
-    // `users_agent_shape` CHECK (below) makes the agent flavor loginless/unprivileged/owned by DDL.
-    // Born at AP0; the ONLY writer of a non-'human' row will be `provisionAgentPrincipal` (AP1, docs/work/0048).
+    // The principal-kind axis (D60). Defaults 'human'. The `users_agent_shape` CHECK (below) makes the agent
+    // flavor loginless/unprivileged/owned by DDL.
     kind: text("kind", { enum: USER_KINDS }).notNull().default("human"),
     // The human responsible for an agent principal (D60). NULL for humans (CHECK-tied to `kind`). Self-FK
     // CASCADE: owner hard-delete → agent row deleted → (existing FKs) roster CASCADE + `messages.authorUserId`
@@ -62,8 +57,8 @@ export const users = sqliteTable(
     ownerUserId: nulFreeText("owner_user_id")
       .$type<UserId>()
       .references((): AnySQLiteColumn => users.id, { onDelete: "cascade" }),
-    createdAt: stampColumn("created_at"),
-    updatedAt: stampColumn("updated_at"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
   },
   (table) => [
     uniqueIndex("users_handle_unique").on(table.handle),

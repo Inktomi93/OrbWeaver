@@ -4,7 +4,7 @@
 import type { ExternalId, Handle, SessionId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import type { UserRoleState } from "#identity";
+import type { UserKind, UserRoleState } from "#identity";
 
 /** One browser-session row as exposed to the admin device list. `revokedAt` is `null` while the device
  *  is live. Deliberately secret-free: no `tokenHash`/token/pepper/`userId`, and no `oidcIdToken*` column
@@ -60,12 +60,14 @@ export type RevokeSessionOp = (sessionId: SessionId) => Promise<UserId | null>;
 /** Revoke all of a user's live sessions → count revoked. */
 export type RevokeAllSessionsForUserOp = (userId: UserId) => Promise<number>;
 
-/** A `users` row's live principal-fields. `enabled` is a REPORT, not a gate: the caller decides what a disabled row means. */
+/** A `users` row's live principal-fields. `enabled` is a REPORT, not a gate: the caller decides what a disabled row means.
+ *  `kind` is the one exception every caller shares: an `agent` row never becomes a `Principal` (D60). */
 export interface UserPrincipalFields {
   role: UserRoleState;
   handle: Handle;
   externalId: ExternalId | null;
   enabled: boolean;
+  kind: UserKind;
 }
 
 /** Resolve a bare row id → its live principal-fields, or `null` for an unknown id. */
@@ -73,3 +75,8 @@ export type LoadUserByIdOp = (userId: UserId) => Promise<UserPrincipalFields | n
 
 /** Is this handle an `OWNER_HANDLES` seed key or a look-alike of one? No signup or admin mint may hold it. */
 export type IsReservedSignupHandleOp = (handle: Handle) => boolean;
+
+/** Mint or find the one agent principal a human owns (D60): a loginless `kind='agent'` row whose owner is
+ *  `ownerUserId`, idempotent per owner. `null` when `ownerUserId` names no enabled human row, including an owner
+ *  disabled after the mint. */
+export type ProvisionAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
