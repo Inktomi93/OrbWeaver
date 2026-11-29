@@ -2389,12 +2389,6 @@ async function runInLockWithHeartbeat(ctx: EngineContext, deps: OwnedEngineDeps,
   }
 }
 
-// A non-persisting generation writes no reply, so the image tool is never offered to it (`writesReply` on the teaching
-// context). A tool that still hands it a picture is a defect, and it fails loudly instead of linking nothing.
-function refuseReplyPictures(): never {
-  throw new Error("a non-persisting generation has no reply to attach a picture to");
-}
-
 /** The delta sink for a non-persisting generation with no streaming consumer — chunks are dropped (the
  *  reduced text is the whole product). Callers that stream (impersonateStream → the composer) pass their own. */
 function dropDelta(): void {
@@ -2456,7 +2450,8 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
       toolExecFrame: {
         runAsUserId: prep.runAsUserId,
         triggeredBy: prep.triggeredBy,
-        attachReplyPictures: refuseReplyPictures,
+        // A non-persisting generation writes no reply, so it has no sink; a tool that makes a picture reads this before it spends.
+        attachReplyPictures: null,
         chatId: prep.chatId,
         membership: prep.toolMembership ?? null,
         turnId,

@@ -1,11 +1,11 @@
 // A turn's reply links only a room picture's host-owned ids: `attachReplyPictures` takes `HostOwnedAssetId`, which a
 // plain `AssetId` does not fit, and only a room call of `generatePicture` answers that brand.
 import type { GeneratedPicture, GeneratePicture, GeneratePictureParams, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
-import type { ChatToolExecutionData } from "@orb/contracts/tool-use";
+import type { ReplyPictureSink } from "@orb/contracts/tool-use";
 import type { AssetId, HostOwnedAssetId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 
-declare const attachReplyPictures: ChatToolExecutionData["attachReplyPictures"];
+declare const attachReplyPictures: ReplyPictureSink;
 declare const plainAsset: AssetId;
 declare const hostOwnedAsset: HostOwnedAssetId;
 declare const generatePicture: GeneratePicture<AbortSignal>;

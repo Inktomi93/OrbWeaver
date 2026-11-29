@@ -8,6 +8,7 @@ import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { ANALYTICS_EMBEDDING_CALLS_NAME } from "#client/features/stats/lib/analytics-names.ts";
+import { PROVIDER_WIRE_LABELS } from "#client/lib/provider-labels.ts";
 import type { AccountingCoverageStory } from "./_accounting-coverage-stories.tsx";
 
 const STORY = "tests/client/features/stats/components/_accounting-coverage-stories/AccountingCoverageStory";
@@ -58,5 +59,6 @@ test("the Models tab lists the newest embedding calls with the model that served
   await expect(first).toContainText(label);
   // The row also says which provider served it and what kind of inputs it carried.
   await expect(first).toContainText(newest.provider);
+  await expect(first).toContainText(PROVIDER_WIRE_LABELS[newest.wire]);
   await expect(first).toContainText(`(${newest.inputModalities.join(", ")})`);
 });

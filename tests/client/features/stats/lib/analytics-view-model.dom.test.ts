@@ -6,7 +6,7 @@ import { personaRowQualifiers } from "@orb/client/lib";
 import { brandedId, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { momentumBarItems, personaBarItems } from "#client/features/stats/lib/analytics-view-model.ts";
+import { embeddingCallTokenSplit, momentumBarItems, personaBarItems } from "#client/features/stats/lib/analytics-view-model.ts";
 
 const ids = createSeededIds(FIXTURE_ID_CURSOR);
 const handle = brandedId("CharacterHandle");
@@ -63,4 +63,20 @@ test("persona bars qualify a name another persona shares, counted over the whole
     { label: "Rowan · edited 3", value: 25 },
     { label: "Sage · edited 2", value: 9 },
   ]);
+});
+
+test("an embedding call's token split names each side's kinds as the provider reported them, and nothing for a call with none", () => {
+  expect(
+    embeddingCallTokenSplit({
+      input: [
+        { modality: "text", tokens: 12 },
+        { modality: "image", tokens: 40 },
+      ],
+      output: [{ modality: "text", tokens: 3 }],
+    }),
+  ).toBe("In: text 12, image 40 · Out: text 3");
+  // A partial split names only the side it holds; an empty side and an absent split name nothing.
+  expect(embeddingCallTokenSplit({ input: [{ modality: "image", tokens: 7 }], output: [] })).toBe("In: image 7");
+  expect(embeddingCallTokenSplit({})).toBeNull();
+  expect(embeddingCallTokenSplit(null)).toBeNull();
 });

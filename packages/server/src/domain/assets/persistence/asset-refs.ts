@@ -1,6 +1,8 @@
 // Every place a live asset reference sits, and the ONE collector GC, reap and export all derive from: the FK
 // registry, the JSON pins and owner-scoped `asset:` refs in message bodies. A reference this file cannot read
-// refuses the whole sweep — "unreadable" never means "unreferenced".
+// refuses the whole sweep — "unreadable" never means "unreferenced". The one exception is an export: it ships
+// bytes, deletes none, and a settings row whose text is not JSON is left out of the export and named in its report
+// by the settings entity, so its pins have no row to restore into.
 
 import type { ThemeBackground } from "@orb/contracts/theme";
 import { BACKGROUND_IMAGE_KINDS } from "@orb/contracts/theme";
@@ -212,8 +214,9 @@ function libraryEntryAssetId(entry: unknown, row: string): AssetId | null {
   return ASSET_ID.safeParse(entry.assetId).data ?? null;
 }
 
-/** The settings JSON pins: the background pick, every background-library entry and the profile avatar. */
-async function selectSettingsReferencedAssetIds(db: Db): Promise<Set<AssetId>> {
+/** The settings JSON pins: the background pick, every background-library entry and the profile avatar. A row whose text
+ *  is not JSON refuses the sweep, or is passed over when `skipNotJson` says the caller only reads. */
+async function selectSettingsReferencedAssetIds(db: Db, skipNotJson: boolean): Promise<Set<AssetId>> {
   // query-local accumulator for GC live-set. Ends if it outlives the call.
   const live = new Set<AssetId>();
   const config = userSettings.config;
@@ -231,6 +234,9 @@ async function selectSettingsReferencedAssetIds(db: Db): Promise<Set<AssetId>> {
     .from(userSettings);
   for (const row of rows) {
     const label = `user_settings ${row.userId} config`;
+    if (skipNotJson && row.valid === 0) {
+      continue;
+    }
     assertParses(row.valid, label, JSON_ROOT);
     assertContainer(row.rootType, label, JSON_ROOT);
     assertContainer(row.appearanceType, label, APPEARANCE_PATH);
@@ -431,7 +437,7 @@ async function selectReferencedAssetIds(db: Db, ownerId: UserId | null): Promise
   const live = await selectFkReferencedAssetIds(db, ownerId);
   // query-local accumulator for the reference live-set. Ends if it outlives the call.
   const jsonPinned = new Set<AssetId>();
-  for (const id of await selectSettingsReferencedAssetIds(db)) {
+  for (const id of await selectSettingsReferencedAssetIds(db, ownerId !== null)) {
     jsonPinned.add(id);
   }
   for (const id of await selectCarriedBackgroundReferencedAssetIds(db)) {

@@ -14,6 +14,7 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
+import type { TokenDetails } from "@orb/contracts/inference";
 import type { CharacterRowIdentity, EmbeddingCallRow } from "@orb/contracts/stats";
 import type { CharacterId, PersonaId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
@@ -24,7 +25,7 @@ import type { BarListItem } from "@orb/ui/bar-list";
 import type { HeatmapMatrix } from "@orb/ui/heatmap";
 import type { HistogramBucket } from "@orb/ui/histogram";
 import { qualifiedTitleName } from "@orb/ui/list-row";
-import { characterRowQualifier } from "#lib";
+import { characterRowQualifier, PROVIDER_WIRE_LABELS } from "#lib";
 import { APPROX_DATES_MARK } from "./analytics-copy.ts";
 
 /** Sun..Sat, index 0 = Sunday — matches the server's `dayOfWeek` / heatmap row ordering.
@@ -348,11 +349,29 @@ const EMBEDDING_CALL_OUTCOME_LABELS = {
 /** The note on a call whose connection has since been deleted. */
 const EMBEDDING_CALL_CONNECTION_GONE = "connection removed";
 
-/** One call's detail line: its task, how many inputs it carried and what kind, the connection it ran under and the provider behind it. */
-export function embeddingCallSubtitle(call: Pick<EmbeddingCallRow, "task" | "inputCount" | "inputModalities" | "connectionLabel" | "provider">): string {
+/** One call's detail line: its task, how many inputs it carried and what kind, the connection it ran under, the provider behind it
+ *  and the backend the call ran over. */
+export function embeddingCallSubtitle(
+  call: Pick<EmbeddingCallRow, "task" | "inputCount" | "inputModalities" | "connectionLabel" | "provider" | "wire">,
+): string {
   const count = `${call.inputCount} ${call.inputCount === 1 ? "input" : "inputs"}`;
   const inputs = call.inputModalities.length === 0 ? count : `${count} (${call.inputModalities.join(", ")})`;
-  return `${EMBEDDING_CALL_TASK_LABELS[call.task]} · ${inputs} · ${call.connectionLabel ?? EMBEDDING_CALL_CONNECTION_GONE} · ${call.provider}`;
+  return `${EMBEDDING_CALL_TASK_LABELS[call.task]} · ${inputs} · ${call.connectionLabel ?? EMBEDDING_CALL_CONNECTION_GONE} · ${call.provider} · ${PROVIDER_WIRE_LABELS[call.wire]}`;
+}
+
+/** The provider's token split by kind of input, or `null` when it reported none. The lists may be partial, so no total is derived. */
+export function embeddingCallTokenSplit(details: TokenDetails | null): string | null {
+  if (details === null) {
+    return null;
+  }
+  const sides = [
+    { label: "In", entries: details.input ?? [] },
+    { label: "Out", entries: details.output ?? [] },
+  ].filter((side) => side.entries.length > 0);
+  if (sides.length === 0) {
+    return null;
+  }
+  return sides.map((side) => `${side.label}: ${side.entries.map((entry) => `${entry.modality} ${entry.tokens}`).join(", ")}`).join(" · ");
 }
 
 /** One call's outcome, or the plain statement that none was kept. */

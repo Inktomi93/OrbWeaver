@@ -10,7 +10,8 @@
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { isPortraitMode, PROMPT_TEMPLATE_MODES } from "@orb/contracts/imagery";
-import type { ToolHandlerResult } from "@orb/contracts/tool-use";
+import type { ReplyPictureSink, ToolHandlerResult } from "@orb/contracts/tool-use";
+import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { imageryToolDefinitions } from "@orb/server/domain/imagery";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -33,8 +34,9 @@ function ignorePictures(): void {
   // intentionally empty — no reply in these cases.
 }
 
-/** The tool as a turn of `room` runs it: under the host principal, started by `startedBy`. */
-function toolTurn(root: ServerTestHarness, room: Room, startedBy: Principal): ToolCall {
+/** The tool as a turn of `room` runs it: under the host principal, started by `startedBy`. `attach` is the turn's reply
+ *  sink, or `null` for a generation that writes no reply. */
+function toolTurn(root: ServerTestHarness, room: Room, startedBy: Principal, attach: ReplyPictureSink | null = ignorePictures): ToolCall {
   const [tool] = imageryToolDefinitions({
     generatePicture: root.services.imagery.generatePicture,
     resolvePrincipal: root.principalFor,
@@ -47,7 +49,7 @@ function toolTurn(root: ServerTestHarness, room: Room, startedBy: Principal): To
       principal: room.host,
       triggeredBy: startedBy.userId,
       // These cases read the tool's own result; `teaching-contribution.int.test.ts` follows the pictures into a reply.
-      attachReplyPictures: ignorePictures,
+      attachReplyPictures: attach,
       chatId: room.chat.id,
       turnId: root.idSource.typeId(ID_PREFIX.chatTurn),
       membership: null,
@@ -120,4 +122,21 @@ test("the host's own turn draws a portrait with the switch off, and a member's t
   expect(newcomersPrompt).toContain(JSON.stringify(NEWCOMER_LINE).slice(1, -1));
   expect(newcomersPrompt).not.toContain(JSON.stringify(PREJOIN_DETAIL).slice(1, -1));
   expect(posts(execution.requests, IMAGE_GENERATIONS_SUFFIX)).toHaveLength(2);
+});
+
+test("on a generation that writes no reply the tool refuses before any spend, and on a reply it attaches the host's pictures", async () => {
+  using execution = physicalExecution([]);
+  await using root = await createServerHarness({ startJobs: false, providerFetch: execution.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await policyRoom(root);
+  const args = { mode: "free", prompt: "the loom at dusk" };
+
+  expect(await toolTurn(root, room, room.host, null)(args)).toMatchObject({ ok: false, error: expect.stringMatching(/writes no reply/) });
+  expect(execution.requests).toEqual([]);
+  expect(await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 })).toEqual([]);
+
+  const attached: AssetId[] = [];
+  execution.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const drawn = assetIdsOf(await toolTurn(root, room, room.host, (pictures) => attached.push(...pictures))(args));
+  expect(drawn).toHaveLength(1);
+  expect(attached.map(String)).toEqual(drawn);
 });

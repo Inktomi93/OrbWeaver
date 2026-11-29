@@ -33,6 +33,10 @@ export interface ToolExecutionData {
   readonly automationDepth: number;
 }
 
+/** Collects the pictures a turn's reply links after its prose. Only a room picture's {@link HostOwnedAssetId} fits, so
+ *  the reply never links an asset the turn's host does not own. */
+export type ReplyPictureSink = (pictures: readonly HostOwnedAssetId[]) => void;
+
 /** What a first-party handler receives. Every builtin runs inside a chat turn, which `resolveDrivableTools`
  *  enforces by refusing them to every off-turn driver. */
 export interface ChatToolExecutionData extends ToolExecutionData {
@@ -41,9 +45,9 @@ export interface ChatToolExecutionData extends ToolExecutionData {
   /** The human who started the turn (D19). `principal` is the host the turn runs as; a handler that spends the host's
    *  authority on the starter's behalf asks the room what the starter may ask for. */
   readonly triggeredBy: UserId;
-  /** Attach pictures to this turn's reply, after its prose. Only a room picture's {@link HostOwnedAssetId} fits, so
-   *  the reply never links an asset the turn's host does not own. */
-  readonly attachReplyPictures: (pictures: readonly HostOwnedAssetId[]) => void;
+  /** The sink for this turn's reply pictures, `null` on a generation that writes no reply (the composer fill). A tool
+   *  that makes a picture reads it before it spends. */
+  readonly attachReplyPictures: ReplyPictureSink | null;
 }
 
 /** What a handler returns: `ok:false` is a legality result the model narrates, distinct from a genuine bug

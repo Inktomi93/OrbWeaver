@@ -38,6 +38,7 @@ import {
   byModelBarItems,
   embeddingCallOutcome,
   embeddingCallSubtitle,
+  embeddingCallTokenSplit,
   formatAccountingLabel,
   formatCompact,
   formatCompactNoun,
@@ -149,6 +150,7 @@ function EmbeddingCalls(): ReactElement | null {
         {calls.map((call, index) => {
           const served = call.servedModel ?? call.model;
           const servedName = modelDisplayName(served);
+          const tokenSplit = embeddingCallTokenSplit(call.tokenDetails);
           return (
             <Stack
               aria-posinset={index + 1}
@@ -170,6 +172,7 @@ function EmbeddingCalls(): ReactElement | null {
                   </Text>
                 }
               />
+              {tokenSplit === null ? null : <Text voice="gloss">{tokenSplit}</Text>}
               <Text voice="gloss">
                 {embeddingCallOutcome(call.outcome)} · {formatAccountingLabel("Cost", call.costUsd, call.costProvenance)} · {stampWhen(timeLib, call.at)}
               </Text>

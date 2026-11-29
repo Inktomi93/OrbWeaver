@@ -6,6 +6,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/id
 import type { ImportPreview, ImportPreviewItem } from "@orb/contracts/import";
 import {
   IMPORT_PREVIEW_KINDS,
+  importRefusalSchema,
   importStartedSchema,
   ST_SECRETS_FILE,
   ST_SETTINGS_FILE,
@@ -119,6 +120,8 @@ async function stageFolder(root: ServerTestHarness, folder: string): Promise<voi
 }
 
 const HTTP_ACCEPTED = 202;
+const HTTP_BAD_REQUEST = 400;
+const PLANTED_REFUSAL = "the planted refusal line";
 
 // A dry run is never listed (it is a transient row), so the run ids are taken off the tree route's own answers.
 const ADMITTED = new WeakMap<ServerTestHarness, WorkloadId[]>();
@@ -376,6 +379,44 @@ test("a failed dry run says so in plain words and tone, and Try again reads the 
 
   await preflight.getByRole("button", { name: RETRY_NAME, exact: true }).click();
   await expect(preflight.getByRole("group", { name: IMPORT_PREVIEW_REPORT_NAME, exact: true })).toBeVisible({ timeout: WORKLOAD_DEADLINE_MS });
+});
+
+test("a folder the server refuses at import shows the server's sentence in the result, not the JSON that carried it", async ({
+  mount,
+  page,
+  baseURL,
+}, testInfo) => {
+  await using root = await createServerHarness(ROOT_OPTIONS);
+  const folder = testInfo.outputPath("profile");
+  await stageFolder(root, folder);
+  await root.settleBackground();
+  await using _native = await routeNativeImport(page, root, baseURL);
+  await openImport(page, root);
+  // The dry run is the folder's first upload and reaches the real server; the import is the second, which the route refuses.
+  let uploads = 0;
+  await page.route(`**${PORTABILITY_ROUTES.importTree}`, async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.fallback();
+      return;
+    }
+    uploads += 1;
+    if (uploads === 1) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({ status: HTTP_BAD_REQUEST, json: importRefusalSchema.parse({ error: PLANTED_REFUSAL }) });
+  });
+  await mount<typeof ImportPreviewStory>(STORY, { width: WIDTHS[0].width, appearance: WIDTHS[0].appearance });
+
+  await pickFolder(page, folder);
+  const preflight = page.getByRole("group", { name: PREFLIGHT });
+  await expect(preflight.getByRole("group", { name: IMPORT_PREVIEW_REPORT_NAME, exact: true })).toBeVisible({ timeout: WORKLOAD_DEADLINE_MS });
+  await preflight.getByRole("button", { name: IMPORT_CONFIRM_NAMES.folder, exact: true }).click();
+
+  const result = page.getByRole("group", { name: IMPORT_RESULT_NAME, exact: true });
+  await expect(result.getByRole("alert")).toHaveText(PLANTED_REFUSAL);
+  // The control: the refusal was the import's own upload, after the dry run's.
+  expect(uploads).toBe(2);
 });
 
 test("a pick brings the preflight, with its progress bar, into view and focuses it", async ({ mount, page, baseURL }, testInfo) => {
