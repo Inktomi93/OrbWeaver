@@ -65,6 +65,7 @@ export const ACCEPT_HANDOFF_NAME = "Accept the host handoff";
 
 /** The consent ask's Review, which opens the Plugins group. */
 export const REVIEW_PLUGIN_CONSENT_NAME = "Review what your plugins ask for";
+export const REVIEW_BUDDY_PROPOSAL_NAME = "Review what your buddy built";
 
 export function openPluginsName(pluginName: string | undefined): string {
   return pluginName === undefined ? "Open Plugins" : `Open Plugins, ${pluginName}`;

@@ -9,6 +9,13 @@ import { z } from "zod";
 
 const pluginIdSchema = typeIdSchema(ID_PREFIX.plugin);
 
+/** An installed plugin's stored bundle: its slug and version, and every entry by zip path, byte for byte. */
+export interface PluginBundleFiles {
+  readonly slug: string;
+  readonly version: string;
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
 /** A Git consent preview binds the displayed manifest to the exact cloned revision. */
 export interface PluginGitPreview {
   readonly manifest: PluginManifest;

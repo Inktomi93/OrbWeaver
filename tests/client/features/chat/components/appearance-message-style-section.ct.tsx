@@ -8,7 +8,7 @@ import type { ThemeChatStyle } from "@orb/contracts/theme";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import { AA_NON_TEXT_RATIO, AA_NORMAL_RATIO } from "@orb/kit/theme-derivation";
 import { pixelContrast } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { SEED_THEME_VALUE_SETS } from "@orb/ui/tokens";
@@ -46,7 +46,7 @@ async function serveSection(page: Page): Promise<Awaited<ReturnType<typeof root.
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
   await caller.settings.updateUserSettingsSection({ section: "theme", patch: { selectedThemeId: null } });
-  await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "settings.updateUserSettingsSection"]));
+  await routeTrpc(page, serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", "settings.updateUserSettingsSection"]));
   return caller;
 }
 

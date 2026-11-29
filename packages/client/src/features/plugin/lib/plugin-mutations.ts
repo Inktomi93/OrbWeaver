@@ -70,6 +70,14 @@ export const useInstallPlugin = createEntityMutation<inferInput<Trpc["plugin"]["
   errorToast: serverReason("Couldn't install that plugin."),
 });
 
+/** The user's approval of a buddy session (D364): installs the reviewed head through the plugin domain's consent verbs.
+ *  A stale pin is the server's own sentence ("review it again"), so the toast forwards it. */
+export const useApproveBuddySession = createEntityMutation<inferInput<Trpc["buddy"]["installSession"]>, inferOutput<Trpc["buddy"]["installSession"]>>({
+  options: (trpc) => trpc.buddy.installSession.mutationOptions(),
+  invalidates: (trpc) => [trpc.plugin.list.queryFilter(), trpc.buddy.listProposals.queryFilter(), trpc.buddy.reviewSession.queryFilter()],
+  errorToast: serverReason("Couldn't install your buddy's plugin."),
+});
+
 /** PREVIEW a plugin bundle at a caller-supplied URL (U8, seam 15) — the server fetches it THROUGH the egress
  *  guard and returns its manifest plus exact-byte identity, so the SAME consent/grant screen a file install
  *  shows can be built from a URL the client never fetched itself and bound to the later install. Reconciles

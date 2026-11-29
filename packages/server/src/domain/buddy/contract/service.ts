@@ -1,20 +1,196 @@
 // domain/buddy/contract/service — the typed surface. The buddy is a companion each user may hatch; its principal is
-// a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint arrives as an injected op.
+// a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
+// read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
-import type { ProvisionAgentPrincipalOp } from "@orb/contracts/session";
+import type { ToolCallRecord } from "@orb/contracts/chat";
+import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
+import type { EmitNotification } from "@orb/contracts/notifications";
+import type { PluginBundleReview, PluginLogView, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
+import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
-import type { HatchBuddyParams } from "./params.ts";
+import type { RecordLedgerSpend } from "@orb/contracts/stats";
+import type { AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
+import type { StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
+import type { BuddyDb, Db } from "@orb/db";
+import type { BatchStmt } from "@orb/db/query";
+import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
+import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
+import type { IdSource, PluginId, UserId } from "@orb/kit/ids";
+import type { Clock } from "@orb/kit/time";
+import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
+import type { WorkloadContribution } from "#domain/workloads";
+import type { ProcessPluginHost } from "#infra/plugin-host";
+import type { BuddyApproval, BuddyUpstreamMerge } from "./fork.ts";
+import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
+import type {
+  BuddyContextParams,
+  BuddySendParams,
+  BuddySessionParams,
+  DeleteBuddyParams,
+  ForkBuddyPluginParams,
+  HatchBuddyParams,
+  InstallBuddySessionParams,
+  ListBuddySessionsParams,
+  MergeBuddyUpstreamParams,
+  RunBuddyWorkbenchParams,
+  SetBuddyContextSizeParams,
+  SetBuddyGrantsParams,
+  StartBuddySessionParams,
+} from "./params.ts";
+import type { BuddySession } from "./workspace.ts";
 
 /** The DI bundle the verbs close over, wired at the composition root. */
 export interface BuddyContext {
+  readonly db: Db;
+  /** The buddy database (D363): workspace content, keyed by the buddy's user and its agent principal. */
+  readonly buddyDb: BuddyDb;
+  readonly now: Clock;
+  readonly idSource: Pick<IdSource, "typeId">;
   /** The instance switch lives here (`EffectiveAppConfig.buddyEnabled`), read fresh per call. */
   readonly getEffectiveConfig: GetEffectiveConfigOp;
   readonly provisionAgentPrincipal: ProvisionAgentPrincipalOp;
+  readonly findAgentPrincipal: FindAgentPrincipalOp;
+  readonly deleteAgentPrincipal: DeleteAgentPrincipalOp;
+  /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
+  readonly releaseBuddyRole: ReleaseBuddyRoleOp;
+  /** The orphan sweep's existence read: `null` for a user row that is gone. */
+  readonly loadUserById: LoadUserByIdOp;
+  /** Reads `users.enabled` for the agent row and for its owner. */
+  readonly resolveUserEnabled: ResolveUserEnabled;
+  readonly canAgent: CanAgent;
+  /** The plugin host's guest-script run: no grants, no chat and no host bridge. */
+  readonly runScript: ProcessPluginHost["runScript"];
+  /** One of the caller's installs: its slug, version and stored bundle entries. The plugin domain's owner-scoped read,
+   *  so another user's id throws its leak-free NOT_FOUND. */
+  readonly readPluginBundle: (
+    caller: Principal,
+    pluginId: PluginId,
+  ) => Promise<{
+    readonly slug: string;
+    readonly version: string;
+    readonly files: ReadonlyMap<string, Uint8Array>;
+  }>;
+  /** A shipped showcase plugin's authored files, or `null` for a slug this build does not ship. */
+  readonly readShowcaseSource: (slug: string) => Promise<ReadonlyMap<string, Uint8Array> | null>;
+  /** The workbench's read-only mounts: the SDK's declarations, its plugin-author skill set and the showcase sources. */
+  readonly readMounts: () => Promise<WorkbenchMounts>;
+  /** The plugin domain's dev run for the buddy's `run` (D364): bundle bytes activated once for `caller` in a reads-only
+   *  instance on `owner`'s share of the Workers, then disposed. */
+  readonly trialPlugin: (input: {
+    readonly caller: Principal;
+    readonly owner: UserId;
+    readonly bundle: Uint8Array;
+    readonly call: PluginTrialCall;
+    readonly signal: AbortSignal;
+  }) => Promise<PluginTrialOutcome>;
+  /** The log of the caller's own installed plugin with `slug`, or `null` when the caller holds none. */
+  readonly readPluginLog: (caller: Principal, slug: string) => Promise<readonly PluginLogView[] | null>;
+  /** Install bundle bytes the caller approved as their plugin, or update the caller's row with its slug, through the
+   *  plugin domain's install, upgrade and consent verbs. */
+  readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
+  /** Bundle bytes as the plugin domain's install funnel reads them, and what they would widen on the caller's row. */
+  readonly reviewPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginBundleReview>;
+  /** The notifications domain's durable write and live publish, for the end of a build. */
+  readonly emitNotification: EmitNotification;
+  /** The caller's buddy role connection, through the connection domain's resolve.
+   *  @throws the runtime's `NoConnectionError` when the role has no model. */
+  readonly resolveBuddyConnection: (principal: Principal, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
+  /** One loop step through the provider executor, which funds it as the buddy role (background spend). */
+  readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
+  /** The loop's tools, resolved through the tool-use registry's agent partition (D366). */
+  readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
+  /** The workloads domain's enqueue door, which a send starts its build through. */
+  readonly startWorkload: StartWorkloadOp;
+  /** A build's user as the principal its loop acts for: the run knows only the workload row's owner. */
+  readonly resolvePrincipal: (userId: UserId) => Promise<Principal>;
+  /** stats' spend-ledger write, in the caller's batch: a priced buddy call has no canon row of its own. */
+  readonly recordLedgerSpend: RecordLedgerSpend<BatchStmt[], Db>;
 }
+
+/** The loop's resolved tools: their definitions for the model, and the registry's one execute path for a call. */
+export interface BuddyToolOffer {
+  readonly definitions: readonly ChatToolDefinition[];
+  readonly execute: (call: ToolCallInput, exec: AgentToolExecutionData & { readonly signal: AbortSignal }) => Promise<ToolCallRecord>;
+}
+
+/** How compose registers the loop's tools on the tool-use registry's agent partition. */
+export type RegisterAgentTool = <A>(def: AgentToolHandlerDefinition<A, AbortSignal>) => void;
+
+/** The composition root's input: both databases arrive as wiring handles. */
+export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" | "recordLedgerSpend"> & {
+  readonly buddyDb: BuddyDatabaseHandle;
+  readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
+};
 
 export interface BuddyService {
   /** Opt the caller in: mint their buddy's agent principal, or keep the one they have. The caller is the only
    *  target, so no user reaches another user's buddy through this verb.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off; nothing is written. */
   readonly hatch: (params: HatchBuddyParams) => Promise<void>;
+  /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
+  readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
+  /** Run one bash script in the workbench for the caller's buddy. Each host command it reaches asks `canAgent` over a
+   *  standing read fresh at that moment, so a switch turned off mid-run refuses the next command.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` or `notHatched` before any Worker starts. */
+  readonly runWorkbench: (params: RunBuddyWorkbenchParams) => Promise<WorkbenchRunResult>;
+  /** Delete the caller's buddy: its agent principal and grants, then its workspace. Works while the switch is off, so a
+   *  user can always remove what the buddy holds. A caller with no buddy is a no-op. */
+  readonly delete: (params: DeleteBuddyParams) => Promise<void>;
+  /** Start an empty session: a branch on a fresh empty root snapshot.
+   *  @throws a `DomainConflictError` when another of the caller's sessions has the name. */
+  readonly startSession: (params: StartBuddySessionParams) => Promise<BuddySession>;
+  readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
+  /** Whether the caller has a buddy they can use: hatched, and the instance switch on. Never refuses, so a surface asks
+   *  it before it shows anything of the buddy (D362). */
+  readonly status: (params: ListBuddySessionsParams) => Promise<{ readonly hatched: boolean }>;
+  /** @throws a `DomainNotFoundError` for a session that is not the caller's. */
+  readonly deleteSession: (params: BuddySessionParams) => Promise<void>;
+  /** Start a session from a plugin: its root is an import snapshot of the source's files that records the source
+   *  plugin and version. A showcase fork carries the authored source alone, so it installs once `build` has run.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.importRefused` when the source breaks the workspace rules,
+   *  and a NOT_FOUND for an install that is not the caller's or a slug this build does not ship. */
+  readonly forkPlugin: (params: ForkBuddyPluginParams) => Promise<BuddySession>;
+  /** Merge the fork's upstream into the session: a file changed on one side merges by itself, and a file changed on
+   *  both waits for the caller's choice. Writes nothing unless it answers `merged`.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.mergeStale` when the choices name an upstream that has
+   *  changed, `notFork` for a session with no import, and `handOffBinary` or `importRefused`. */
+  readonly mergeUpstream: (params: MergeBuddyUpstreamParams) => Promise<BuddyUpstreamMerge>;
+  /** The approval screen of the session's head: the bundle as the install funnel reads it, the diff from its base and
+   *  the buddy's last reply beside them, with the pin an approval names.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.notBundle` as {@link installSession} does. */
+  readonly reviewSession: (params: BuddySessionParams) => Promise<BuddyApproval>;
+  /** The caller's sessions whose head holds a plugin change they have not installed. Builds no bundle. */
+  readonly listProposals: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
+  /** Install the reviewed head as the caller's plugin through the plugin domain's install and consent verbs. The
+   *  caller's act, never the buddy's. It installs the pinned snapshot, which is immutable, so the bytes are the ones
+   *  the screen showed. A head with no `main.js` of its own installs its build output, and only while that output is
+   *  what its source compiles to now.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` when the head or its bundle is no longer the
+   *  pinned one, and `notBundle` when the head holds nothing to install, its source does not compile, or its build
+   *  output is missing or stale. */
+  readonly installSession: (params: InstallBuddySessionParams) => Promise<PluginView>;
+  /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
+   *  @returns how many (owner, agent) pairs it purged. */
+  readonly sweepOrphans: () => Promise<number>;
+  /** Send the caller's message to their buddy on one of their sessions as a build: a `buddy-build` workload that runs
+   *  the loop until the buddy replies with no tool call, the step limit, a cap or a run of failed checks. The build
+   *  outlives the request; its row carries its progress and result.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`
+   *  before anything is queued, and a `DomainConflictError` while another of the caller's builds is active. */
+  readonly send: (params: BuddySendParams) => Promise<WorkloadRef>;
+  /** Compact the session now, whatever its fill. The record keeps every entry; only what later steps send changes.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.nothingToCompact` when nothing follows the last compaction. */
+  readonly compact: (params: BuddySessionParams) => Promise<void>;
+  /** The caller's context size against the assigned model's window, and the session's fill when a session is named. */
+  readonly context: (params: BuddyContextParams) => Promise<BuddyContextView>;
+  /** Set the caller's context size, or return it to the model's window with `null`. */
+  readonly setContextSize: (params: SetBuddyContextSizeParams) => Promise<void>;
+  /** The session's record, in order: what the pane's console shows. */
+  readonly transcript: (params: BuddySessionParams) => Promise<readonly BuddyTranscriptEntry[]>;
+  /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
+  readonly registerAgentTools: (register: RegisterAgentTool) => void;
+  /** Compose-time only: the `buddy-build` kind the workloads registry runs builds through. */
+  readonly workloadContribution: WorkloadContribution<"buddy-build">;
 }

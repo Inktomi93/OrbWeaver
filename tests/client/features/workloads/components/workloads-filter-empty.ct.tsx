@@ -3,7 +3,7 @@
 import { testId } from "@orb/client/lib";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { WORKLOAD_FILTER_LABELS, WORKLOAD_FILTERS } from "#client/features/workloads/lib/workloads-model.ts";
@@ -17,7 +17,7 @@ const ROOT_OPTIONS = {
 } as const;
 const READS = [
   "settings.getUserSettings",
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "workloads.list",
   "admin.listUsers",
   "connection.listBindings",

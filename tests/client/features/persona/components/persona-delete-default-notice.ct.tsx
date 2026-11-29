@@ -1,7 +1,7 @@
 // Deleting the default persona moves the crown; the notice that says so follows the persona notifications setting.
 
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { absenceWindow, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { absenceWindow, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -29,7 +29,7 @@ for (const shown of [true, false]) {
     await routeTrpc(
       page,
       serveCorpusProcedures(caller, [
-        "sessions.me",
+        ...SETTINGS_VIEWER_PROCEDURES,
         "settings.getUserSettings",
         "persona.list",
         "persona.remove",
