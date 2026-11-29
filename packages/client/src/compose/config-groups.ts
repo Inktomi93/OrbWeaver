@@ -1,6 +1,7 @@
 // The canonical config-group registry, in its own `compose/` sibling (the `config-sections.ts` precedent): the door
 // hands it to `makeConfigSection` and binds it for the palette, and a test reads the same module.
 
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { automationGroup } from "#features/automation";
 import { appearanceGroup, chatBehaviorGroup } from "#features/config";
 import { connectionsGroup } from "#features/credentials";
@@ -13,7 +14,6 @@ import { aboutGroup, adminGroup } from "#features/user-admin";
 import { backupGroup, workloadsGroup } from "#features/workloads";
 import { worldInfoGroup } from "#features/world-info";
 import { createRegistry } from "#lib";
-import { CONFIG_GROUP_IDS } from "#state";
 
 /** The canonical settings vocabulary shared by every authenticated mount. */
 export const configGroups = createRegistry("config-groups", CONFIG_GROUP_IDS, {

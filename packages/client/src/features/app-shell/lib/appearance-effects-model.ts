@@ -3,55 +3,15 @@
 // neither imports the other. The `(anchor, subId)` pair is byte-identical to the pre-split pane's own subcategory
 // (§7.1).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 import { BLUR_SURFACE_ITEMS, SURFACE_TEXTURE_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_EFFECTS_SUBCATEGORY: ConfigSubcategory = {
-  id: "effects",
-  label: "Effects",
-  teach: {
-    summary: "Surface treatments layered over the app: frosted-glass blur, a texture overlay and accent tinting.",
-    affects: ["panels, dialogs, composer and message text across the app, on this account"],
-  },
-  settings: [
-    {
-      id: "frosted-glass",
-      key: "blurSurfaces",
-      options: BLUR_SURFACE_ITEMS,
-      label: "Frosted glass",
-      keywords: ["blur", "glass", "backdrop"],
-      teach: {
-        summary:
-          "Backdrop blur plus a translucent fill on the surfaces you pick. Light themes keep dialogs solid so their text stays readable. Messages carry glass poorly (scrolling prose over blur), so they stay off unless you opt in. When your device asks for reduced transparency, every surface stays solid.",
-        affects: ["the panels, topbar, dialogs and composer you switch on", "readability over a background image"],
-        related: [{ group: "appearance", sub: "background", setting: "background-image" }],
-      },
-    },
-    {
-      id: "surface-texture",
-      key: "surfaceTexture",
-      options: SURFACE_TEXTURE_ITEMS,
-      label: "Texture",
-      keywords: ["grain", "film", "noise", "surface"],
-      teach: {
-        summary:
-          "A subtle film-grain overlay across the whole app that breaks up flat-color banding. Off by default; dropped automatically if your system asks for higher contrast.",
-        affects: ["every surface in the app"],
-      },
-    },
-    {
-      id: "accent-tint",
-      key: "enableThemeColorization",
-      label: "Tint the UI with the accent color",
-      keywords: ["accent", "color", "border", "hairline"],
-      teach: {
-        summary: "Retints borders and hairlines across panels, dialogs, and the composer from your accent color.",
-        affects: ["borders and hairlines app-wide"],
-      },
-    },
-  ],
-};
+export const APPEARANCE_EFFECTS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "effects", {
+  leaves: { "frosted-glass": { options: BLUR_SURFACE_ITEMS }, "surface-texture": { options: SURFACE_TEXTURE_ITEMS } },
+});
 
 /** The `appearance` keys this section — and ONLY this section — WRITES (SET-SEAMS §2.3 S1/S2). ONE
  *  spelling, three consumers: the body's `pickKeys` projection + seeded defaults, its `Pick`-derived form

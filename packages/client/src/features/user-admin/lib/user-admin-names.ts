@@ -31,15 +31,6 @@ export function sessionsEndedText(count: number): string {
   return `${count} ${count === 1 ? "session" : "sessions"} signed out.`;
 }
 
-const CREATE_USER_NAME = "Create user";
-const CREATING_USER_NAME = "Creating…";
-
-/** The Users section's door, the create dialog's title, and its submit press by whether the write is in flight. */
-export const ADMIN_CREATE_USER_NAME = CREATE_USER_NAME;
-export function adminCreateUserLabel(creating: boolean): string {
-  return creating ? CREATING_USER_NAME : CREATE_USER_NAME;
-}
-
 /** The orders the Users list offers, and the label each option prints. */
 export const ADMIN_USER_SORTS = ["created", "account", "role", "disabled"] as const;
 export type AdminUserSort = (typeof ADMIN_USER_SORTS)[number];

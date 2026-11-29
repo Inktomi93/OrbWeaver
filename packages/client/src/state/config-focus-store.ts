@@ -9,7 +9,7 @@
 // own clear. NOT vocabulary (an open shape ONE host interprets — lockdown §5 rule 5's `contextTab` test)
 // and not persisted — a focus is a moment, not a preference.
 
-import type { ConfigGroupId } from "./config-group-ids.ts";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { createGatedStore } from "./create-gated-store.ts";
 
 /** The focused setting's address. `setting: null` = the section itself has the reader's attention (a

@@ -1,6 +1,8 @@
 import { stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DEFAULT_CHAT_SETTINGS, TEMP_CHAT_TTL_HOURS_MIN } from "@orb/contracts/settings";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { controlledPanel, diagnosticTarget } from "@orb/testkit/browser/spec";
 import type { SurfaceWitnessDisposition } from "@orb/testkit/iso";
 import { abortProcedure, attachNativeFile, SURFACE_CHECKS } from "@orb/testkit/node/helpers";
@@ -65,8 +67,6 @@ import { WORLD_INFO_DUPLICATE_BOOK_NOTICE } from "#client/lib/in-library-copy.ts
 import { ADD_CONNECTION_PATH } from "#client/lib/injection-copy.ts";
 import { ROW_DELETE_NAME, ROW_EXPORT_NAME } from "#client/lib/row-menu-names.ts";
 import { rowActionsName } from "#client/lib/row-qualifiers.ts";
-import type { ConfigGroupId } from "#client/state/config-group-ids.ts";
-import { CONFIG_GROUP_IDS } from "#client/state/config-group-ids.ts";
 import { ALERTS_REGION_NAME } from "../../../packages/ui/src/primitives/toast/toast-names.ts";
 import { waitForAppReady } from "./chat-room.ts";
 import type { SurfaceFlow } from "./surface-flow.ts";

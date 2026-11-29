@@ -12,8 +12,8 @@
 // `goToCollection(kind)` — the cross-section deep link this store used to carry — is `openConfigTo(group)`
 // in `config-nav-store.ts` now: one intent for every kind of group, not one per family.
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { CollectionMemberId } from "#lib";
-import type { ConfigGroupId } from "./config-group-ids.ts";
 import { openConfigGroup } from "./config-group-open-store.ts";
 import { createKindedSelectionStore } from "./create-kinded-selection-store.ts";
 

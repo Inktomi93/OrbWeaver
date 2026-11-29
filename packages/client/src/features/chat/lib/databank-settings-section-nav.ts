@@ -2,14 +2,8 @@
 // contribution def (databank-settings-section.tsx) and the section surface's `<Section>` anchor stamp; split
 // out so neither imports the other (the memory-settings-section-nav precedent).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 
-export const DATABANK_SETTINGS_SUBCATEGORY: ConfigSubcategory = {
-  id: "databank",
-  label: "Document retrieval",
-  keywords: ["databank", "documents", "retrieval", "rag", "chunks", "rerank", "knowledge"],
-  teach: {
-    summary: "Per-chat document retrieval: attach files the model pulls from during a conversation, with chunking and reranking for relevant context.",
-    affects: ["which documents the model can reference in this chat"],
-  },
-};
+export const DATABANK_SETTINGS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG["chat-behavior"], "databank");
