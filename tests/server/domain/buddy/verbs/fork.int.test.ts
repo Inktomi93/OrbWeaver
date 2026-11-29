@@ -12,6 +12,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability, PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -503,5 +504,20 @@ test("a session that did not start from a plugin has no upstream, and one with n
   const showcase = await user.caller.buddy.forkPlugin({ name: "showcase", source: { kind: "showcase", slug: SHOWCASE } });
   await expect(user.caller.buddy.reviewSession({ sessionId: showcase.id })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.notBundle, message: "this session holds no build of its current source; build it first" },
+  });
+});
+
+test("a fork's image is a plugin file and no issue, while an image copied to a proposal path is named as not UTF-8 and reaches no card", SLOW, async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n", { [ICON]: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) }));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ proposals: [], issues: [] });
+
+  const proposalPath = `${BUDDY_RULE_PROPOSALS_DIR}copied.json`;
+  await run(root, user, session, `mkdir -p ${BUDDY_RULE_PROPOSALS_DIR} && cp ${ICON} ${proposalPath}`);
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({
+    proposals: [],
+    issues: [`${proposalPath}: not UTF-8 text`],
   });
 });
