@@ -9170,9 +9170,6 @@
               "rowId": "chat_segment_00000000000000000000000246",
               "chunkIdx": 0
             },
-            "blockKeys": [
-              { "chatId": "chat_0000000000000000000000017n", "tier": 0, "blockIdx": 1, "scopedCharacterId": "character_0000000000000000000000017f" }
-            ],
             "chatTitle": null,
             "relevance": 0.10937517881393433,
             "score": 0,
@@ -9193,9 +9190,6 @@
               "rowId": "chat_segment_000000000000000000000001e3",
               "chunkIdx": 0
             },
-            "blockKeys": [
-              { "chatId": "chat_0000000000000000000000017n", "tier": 0, "blockIdx": 0, "scopedCharacterId": "character_0000000000000000000000017f" }
-            ],
             "chatTitle": null,
             "relevance": 0.0327908992767334,
             "score": 0,
@@ -9216,11 +9210,6 @@
               "rowId": "chat_segment_000000000000000000000005d1",
               "chunkIdx": 0
             },
-            "blockKeys": [
-              { "chatId": "chat_000000000000000000000004v7", "tier": 0, "blockIdx": 0, "scopedCharacterId": "character_000000000000000000000004x1" },
-              { "chatId": "chat_000000000000000000000004v7", "tier": 0, "blockIdx": 0, "scopedCharacterId": "character_000000000000000000000004ts" },
-              { "chatId": "chat_000000000000000000000004v7", "tier": 0, "blockIdx": 0, "scopedCharacterId": "character_000000000000000000000004tz" }
-            ],
             "chatTitle": "Native search observatory",
             "relevance": 0.0864982008934021,
             "score": 0.4135017991065979,
@@ -9241,9 +9230,6 @@
               "rowId": "chat_segment_000000000000000000000003f6",
               "chunkIdx": 0
             },
-            "blockKeys": [
-              { "chatId": "chat_000000000000000000000002k5", "tier": 0, "blockIdx": 1, "scopedCharacterId": "character_000000000000000000000002jz" }
-            ],
             "chatTitle": null,
             "relevance": 0.06621295213699341,
             "score": 0.4337870478630066,
@@ -9265,9 +9251,6 @@
               "tier": 1,
               "scopedCharacterId": "character_0000000000000000000000017f"
             },
-            "blockKeys": [
-              { "chatId": "chat_0000000000000000000000017n", "tier": 1, "blockIdx": 0, "scopedCharacterId": "character_0000000000000000000000017f" }
-            ],
             "chatTitle": null,
             "relevance": 0.03568243980407715,
             "score": 0.46431756019592285,
@@ -9289,9 +9272,6 @@
               "tier": 1,
               "scopedCharacterId": "character_000000000000000000000002jz"
             },
-            "blockKeys": [
-              { "chatId": "chat_000000000000000000000002k5", "tier": 1, "blockIdx": 0, "scopedCharacterId": "character_000000000000000000000002jz" }
-            ],
             "chatTitle": null,
             "relevance": 0.03568243980407715,
             "score": 0.46431756019592285,
@@ -9313,9 +9293,6 @@
               "tier": 1,
               "scopedCharacterId": "character_000000000000000000000002jz"
             },
-            "blockKeys": [
-              { "chatId": "chat_000000000000000000000002k5", "tier": 1, "blockIdx": 1, "scopedCharacterId": "character_000000000000000000000002jz" }
-            ],
             "chatTitle": null,
             "relevance": 0.03568243980407715,
             "score": 0.46431756019592285,

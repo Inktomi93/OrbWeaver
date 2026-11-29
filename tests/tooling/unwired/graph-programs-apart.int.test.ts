@@ -3,9 +3,9 @@
 // is walked once, in the merged program.
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { FRESH_BUILD, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import { FRESH_BUILD, MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
 import { WORLDS_APART } from "../../../tooling/src/unwired/worlds.ts";
-import { graphScan, graphTree, LIB, labelsIn, WORLD } from "./_planted.ts";
+import { graphScan, graphTree, LIB, labelsIn, plantedKnip, WORLD } from "./_planted.ts";
 
 // The world the merge leaves out because its global collides: the plugin author ui realm.
 const UI_WORLD = Object.entries(WORLDS_APART).find(([, reason]) => reason === "global-collision")?.[0] ?? "";
@@ -31,6 +31,34 @@ test("two realms that declare one global differently each read their own members
   expect(labelsIn(scan, "member-untouched", SHARED)).toEqual(["HostApi.hostSpare", "UiApi.uiSpare"]);
   // the host realm's three files in the merged walk, and the ui bundle alone in its own: shared.ts once
   expect(scan.files).toBe([SHARED, "packages/a/src/realm-host.d.ts", HOST, UI].length);
+});
+
+// A package-root module an apart program's product source imports loads with that product, as one the merged program's
+// product imports does, though the merged program walks it: `Surface.spare`, written there and read nowhere, is judged
+// write-only.
+const UI_SURFACE = "packages/showcase-plugins/ui-surface.ts";
+
+test("a package-root module an apart program's product imports is product code", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.json": FILES["tsconfig.json"],
+    // the merged program holds the root module too, so its walk records the roles there
+    [WORLD]: plantedTsconfig({ lib: LIB, include: ["src", "../showcase-plugins/ui-surface.ts"] }),
+    [UI_WORLD]: plantedTsconfig({ lib: LIB, include: ["src/bundles/*/ui.ts"] }),
+    "knip.ts": plantedKnip({
+      workspaces: {
+        "packages/a": { entry: ["src/**/*.ts!"], project: ["src/**/*.ts!"] },
+        "packages/showcase-plugins": { entry: ["src/**/*.ts!"], project: ["src/**/*.ts!", "*.ts"], ignoreIssues: { "src/**/*.ts": ["exports"] } },
+      },
+    }),
+    [HOST]: "export const host = 1;",
+    [UI_SURFACE]: ["export interface Surface { readonly id: string; readonly spare: string }", 'export const SURFACE: Surface = { id: "s", spare: "p" };'].join(
+      "\n",
+    ),
+    [UI]: 'import { SURFACE } from "../../../ui-surface.ts";\nexport const id = (): string => SURFACE.id;',
+  });
+  expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, UI_SURFACE).map((label) => `${bucket} ${label}`))).toEqual([
+    "member-write-only Surface.spare",
+  ]);
 });
 
 // The resident size read after an apart program is Node's own, so its peak is named for Node, never for the compiler.

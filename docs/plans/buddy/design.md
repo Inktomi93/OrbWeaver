@@ -13,10 +13,10 @@ A user who wants a plugin nobody makes, or a provider Orbweaver does not ship ye
 
 ## Shape
 
-Settled with the project owner in the concept session (the buddy concept report under `reports/code-reviewer/`, §2). Each needs a ledger row before stage 1 builds on it.
+Settled with the project owner in the concept session (the buddy concept report under `reports/code-reviewer/`, §2). Each ruling has a ledger row. D60 holds the principal's rules. [D362](../../adr/0362-buddy-is-opt-in-private-and-independent-of-core.md) holds the buddy's scope: opt-in, private to its user, same-user restore and core independence. [D363](../../adr/0363-buddy-runs-in-a-sandboxed-bash-worker-with-one-quickjs-engine.md) holds the runtime: the bash Worker, the one QuickJS engine, the fixed tool set and the workspace database. [D364](../../adr/0364-buddy-builds-are-capped-background-jobs.md) holds the build: the connection role, the caps, starter grants through consent and notifications. [D365](../../adr/0365-buddy-sessions-are-snapshot-branches-and-forks-follow-upstream.md) holds sessions, git history and forks. [D366](../../adr/0366-buddy-loop-is-orbweavers-own-with-user-set-context-and-compression.md) holds the loop, the context, compaction, output compression and skills.
 
 - The buddy is optional and off by default. A user opts in by hatching it. Nothing hatches or prompts on its own.
-- Declining is a lasting choice, and the user can reverse it later.
+- The buddy is a per-user toggle the user can turn on or off at any time. There is no separate declined state.
 - Until a user hatches it there is no buddy row, no workspace data, no connection role binding and no background workload. The prompt carries nothing of it, and the rail shows only an opt-in entry.
 - An admin can turn the feature off for the whole instance. The switch is a runtime toggle in `EffectiveAppConfig` (`docs/law/Spine-Config-and-Serialization.md`, nature (b)).
 - One buddy per user, locked to that user. It is never shared, exported, cloned into another account, or commanded by anyone else.
@@ -43,7 +43,7 @@ Settled with the project owner in the concept session (the buddy concept report 
 - The model picker shows the connection's own pricing and capability, and makes no claims about a vendor's terms.
 - Workspace content lives in its own SQLite file: snapshots, workspace files, the commit graph and build logs, keyed by the buddy's user id and its agent principal id. Everything else stays in the main database (see "The buddy database").
 - The product has one QuickJS engine: the vendored quickjs-ng build the plugin guests run. The buddy's `js` command uses it, and just-bash's python, javascript and sqlite3 stay off.
-- The shipped image carries TypeScript. Plugins are built with it, and Orbweaver builds them. `@orb/workbench` brings it through `@orb/plugin-toolchain`, and just-bash also declares `typescript` and `sql.js` as dependencies.
+- The shipped image carries TypeScript. Plugins are built with it, and Orbweaver builds them. `@orb/workbench` brings it only through `@orb/plugin-toolchain`. just-bash's own `typescript` and `sql.js` dependencies are not installed (see the pnpm-workspace.yaml coupled site).
 - The /skills mount is a new plugin-author skill set, built for the buddy. It is versioned with the SDK, and ships and bumps with the plugin-authoring release.
 - Skills load on demand by name. None is pasted into the prompt.
 - The buddy runs Orbweaver's own loop, never an external agent harness. The loop lives in `domain/buddy` over `@orb/inference` and the tool-use registry.
@@ -177,13 +177,11 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 
 An update to a buddy-made plugin that asks for more than it had stops for a fresh approval. Growth never gates capability: personality, memories, forms, celebrations and approved skills are flavor that records real work, never an unlock.
 
-### Owner questions
+### Owner rulings on the concept's open questions
 
-From the concept's §9, plus the forks the tree check found.
-
-- Starter grants: do buddy-built plugins start with a narrower grant set, such as UI surfaces, storage and declared egress, and earn more later?
-- Sizing: the server-wide build cap comes from a measurement of a warm compiler per active build. Measure first, then set the cap.
-- Restore: does a user's backup and restore carry the buddy and its memories? The working answer is yes, for the same user only.
+- Starter grants: a buddy-built plugin asks for the grants its manifest declares, and the normal plugin consent screen covers them, the same as a hand-installed plugin. No narrower starter set.
+- Sizing: stage 1 measures one warm compiler per active build on a standard runner, then sets the server-wide build cap from that measurement. Until the cap is set, builds run one at a time.
+- Restore: a user's backup carries the buddy row, its workspace database and its memories. A restore brings them back for the same user only, never into another account.
 
 ## Mockup
 
@@ -256,8 +254,8 @@ Where it diverges from the rulings:
 - packages/server/src/domain/tool-use/: the registry the buddy loop resolves its tools through.
 - packages/server/src/domain/chat/engine/pipeline.ts: chat's tool loop, per the open fact on a shared engine.
 - .claude/hooks/compact-instructions.sh and .claude/hooks/session-onboard.sh: the sources the buddy's compaction instruction and post-compaction restatement adapt. The buddy prompt is its own text in `domain/buddy`, so a later edit to a hook does not change it.
-- pnpm-workspace.yaml: the `just-bash` catalog entry, pinned to an exact version. Its comment names what a bump owes, like the QuickJS pins: the bash worker escape-containment and hostile-limit tests in the Test plan.
-- The release image (Dockerfile) and .dockerignore: the image carries the TypeScript build `@orb/plugin-toolchain` depends on, plus just-bash's own `typescript` and `sql.js` dependencies.
+- pnpm-workspace.yaml: the `just-bash` catalog entry, pinned to an exact version. Its comment names what a bump owes, like the QuickJS pins: the bash worker escape-containment and hostile-limit tests in the Test plan. pnpm overrides scoped to just-bash resolve `run`, `sql.js` and `typescript` to nothing and drop its native optionals `node-liblzma` and `@mongodb-js/zstd`.
+- The release image (Dockerfile) and .dockerignore: the image carries the TypeScript build `@orb/plugin-toolchain` depends on, and nothing else of TypeScript. It carries neither `sql.js` nor just-bash's own QuickJS build (`run`), because the pnpm overrides below resolve them to nothing.
 - packages/db/src/client/index.ts: the client opens the buddy database as a second file, and `backupBeforeMigrate` (`VACUUM INTO`) and backup retention cover it beside the main file.
 - packages/server/src/entry/boot/migrate.ts: boot migrates and backs up the buddy database too.
 - The user-delete path and the buddy-delete verb call the buddy-database purge. No verb under `packages/` deletes a `users` row yet (`rg "delete\(users\)"`), so the purge lands with whichever path first does.
@@ -273,7 +271,7 @@ Where it diverges from the rulings:
 - Bash worker escape containment: a script that tries to reach the host (process, require, import, the host disk, the DB, the network, the python, javascript and sqlite3 commands) gets nothing, in the style of `tests/server/infra/plugin-host/worker-escape-containment.int.test.ts`.
 - Bash worker limits: a hostile script hits each limit in turn (each `executionLimits` resource, the /work byte cap, the Worker heap and the deadline), and each run ends with that limit named while the app stays responsive.
 - The `js` command: a script that hits each limit (guest heap, CPU window, deadline) is stopped with that limit named; a script cannot reach the network; `node` behaves the same as `js`.
-- One engine: the bash Worker's module graph never loads the `run` package. The lockfile cannot carry this check, because just-bash declares `run` as a dependency.
+- One engine: the bash Worker's module graph never loads the `run` package, and the install holds no `run`, because the just-bash override resolves it to nothing.
 - Skill coverage: a declared export in `packages/plugin-sdk/` with no skill coverage fails the check; the release step packs a skill set whose version equals the SDK's; a skill loads by name and the system prompt carries none.
 - The loop: the buddy loop resolves tools only through the tool-use registry and offers only `bash`, `write` and `edit`.
 - Small-window mode: a connection under the threshold gets the compact prompt and the core commands, and a locked command unlocks on request.
@@ -291,7 +289,7 @@ Where it diverges from the rulings:
 - git: each subcommand through the production Worker and host; a commit is one snapshot on the session branch; log, branch and checkout read the host graph; a git call without the grant is refused.
 - Sessions: a session starts empty or from a fork; list, reopen and delete refuse a user with the owner role, an admin, a room host and a room co-member; deleting a session leaves other sessions' snapshots intact and their blobs referenced.
 - Forks: a fork records its source plugin and version; forking another user's install is refused; a showcase fork carries its `.ts` source; an upstream merge with no overlap merges by itself; a file changed on both sides waits for keep-theirs, take-upstream or hand-to-buddy; the merged result installs through consent and a widened grant stops for approval.
-- Opt-in: a user who never hatches a buddy has zero buddy rows, buddy-database rows, role bindings, jobs and spend, and nothing of the buddy in the prompt; declining persists and can be reversed; the instance switch off refuses a hatch and every buddy door.
+- Opt-in: a user who never hatches a buddy has zero buddy rows, buddy-database rows, role bindings, jobs and spend, and nothing of the buddy in the prompt; the per-user toggle turns the buddy off and back on; the instance switch off refuses a hatch and every buddy door.
 - The buddy database: deleting a user and deleting a buddy each purge that user's workspace rows; the orphan sweep removes rows whose user or agent principal is gone and keeps every live one; a boot backup holds both files.
 - Build caps: the token and money cap shows before and during a build, and at the cap the build stops and asks; after the fixed number of failed check-and-fix rounds the build stops and shows the failing output.
 - Failure output: a failed check, build or run shows the real checker, build or run output to the user.

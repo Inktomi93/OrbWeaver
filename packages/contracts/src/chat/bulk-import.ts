@@ -180,7 +180,7 @@ export interface BulkImportChatInput {
    *  now TRAVELS instead of being reported as lost. A knob for a character the room does not seat is refused
    *  by the write op. */
   readonly seatKnobs?: readonly BulkImportSeatKnobs[];
-  /** The room-behavior blob (`chats.metadata`) this chat is born with — the group config / opening policy a
+  /** The room-behavior blob (`chats.metadata`) this chat is born with — the group config a
    *  multi-character room needs to render and generate correctly. Absent ⇒ `metadata` stays NULL, which is
    *  exactly what an ST import writes today. Callers pass an ALREADY-PARSED {@link ChatMetadata}; the column's
    *  `$type` is this same shape, so there is one home and no re-spell. An orb-native bundle instead passes the

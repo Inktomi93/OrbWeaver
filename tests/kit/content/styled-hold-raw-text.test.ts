@@ -15,10 +15,10 @@ import {
   tokenizeContent,
 } from "@orb/kit/content";
 import { expect, test } from "@orb/testkit/node";
+import { readLinearTime } from "@orb/testkit/node/helpers";
 
 const HELD: StyledHoldSegment = { kind: "forming-markup" };
 const prose = (text: string): StyledHoldSegment => ({ kind: "text", text });
-const BUDGET_MS = 1000;
 
 // The shape of a display script's panel: the stylesheet opens after the panel's own tag on the same line, holds two
 // blank lines and a comment, and the panel markup follows its close on the close's line.
@@ -208,28 +208,36 @@ test("tag stripping leaves a code block and a code span as written", () => {
   expect(stripTags(`<b>Bold</b>\n\n${sample}\n\nUse \`<i>\` <i>here</i>.`)).toBe(`Bold\n\n${sample}\n\nUse \`<i>\` here.`);
 });
 
-test.each([
-  ["many unclosed style opens", "<style ".repeat(60_000)],
-  ["many closed styles", "<style>a{}</style>".repeat(40_000)],
-  ["many style opens inside one script", `<script>${"<style>".repeat(60_000)}`],
-  ["many comment opens", "<!--".repeat(100_000)],
-  ["a long opener line with an unbalanced quote", `<style a="${"b".repeat(400_000)}`],
-  ["many blank lines inside one style after text", `He waits. <style>${"\n\n<div>".repeat(60_000)}`],
-  ["many code block marker lines between styles", "```\n<style>a{}</style>\n".repeat(20_000)],
-  ["many tick runs before one style", `${"`a``b".repeat(50_000)}<style>x{}</style>`],
-  ["many unclosed text elements before one style", `${"<textarea>".repeat(60_000)}<style>x{}</style>`],
-  ["list markers nested deep, then blank lines", `${"- ".repeat(20_000)}x${"\n".repeat(20_000)}<style>x{}</style>`],
-  ["a nest of joined styles far past the strip's pass bound", forgedNest(30_000)],
-  ["many images inside one style, then many after it", `<style>${"![](a)".repeat(40_000)}</style>${"![](b)".repeat(40_000)}`],
-  ["list markers nested deep, then wide indents", `${"1. ".repeat(15_000)}x\n${`${" ".repeat(45_000)}z\n`.repeat(5)}<style>x{}</style>`],
-])("%s is read in linear time", (_name, body) => {
-  const started = performance.now();
+// A superlinear scan shows as a slowdown past the input's growth, which a slow machine or V8 coverage does not add.
+test.each<readonly [string, number, (units: number) => string]>([
+  ["many unclosed style opens", 15_000, (n: number): string => "<style ".repeat(n)],
+  ["many closed styles", 10_000, (n: number): string => "<style>a{}</style>".repeat(n)],
+  ["many style opens inside one script", 60_000, (n: number): string => `<script>${"<style>".repeat(n)}`],
+  ["many comment opens", 25_000, (n: number): string => "<!--".repeat(n)],
+  ["a long opener line with an unbalanced quote", 400_000, (n: number): string => `<style a="${"b".repeat(n)}`],
+  ["many blank lines inside one style after text", 15_000, (n: number): string => `He waits. <style>${"\n\n<div>".repeat(n)}`],
+  ["many code block marker lines between styles", 8000, (n: number): string => "```\n<style>a{}</style>\n".repeat(n)],
+  ["many tick runs before one style", 12_500, (n: number): string => `${"`a``b".repeat(n)}<style>x{}</style>`],
+  ["many unclosed text elements before one style", 15_000, (n: number): string => `${"<textarea>".repeat(n)}<style>x{}</style>`],
+  ["list markers nested deep, then blank lines", 5000, (n: number): string => `${"- ".repeat(n)}x${"\n".repeat(n)}<style>x{}</style>`],
+  ["a nest of joined styles far past the strip's pass bound", 7500, forgedNest],
+  ["many images inside one style, then many after it", 40_000, (n: number): string => `<style>${"![](a)".repeat(n)}</style>${"![](b)".repeat(n)}`],
+  [
+    "list markers nested deep, then wide indents",
+    15_000,
+    (n: number): string => `${"1. ".repeat(n)}x\n${`${" ".repeat(3 * n)}z\n`.repeat(5)}<style>x{}</style>`,
+  ],
+])("%s is read in linear time", (_name, units, build) => {
+  const read = readLinearTime(build, readEveryWay, units);
+  expect(read.largeMs).toBeLessThan(read.allowedMs);
+});
+
+function readEveryWay(body: string): void {
   scanStyledHold(body);
   stripStyleElements(body);
   tokenizeContent(body, { lenientHtml: true, committed: true });
   liftRawTextBodies(body, "\u{E000}");
-  expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-});
+}
 
 // Past the container depth bound the reader cannot place a line's indent, so it reads no line there as code and a
 // panel stays an element.

@@ -1,6 +1,5 @@
 import type { ChromeRegistry } from "./chrome-registry-context.ts";
 import type { CommandPaletteSourceRegistry } from "./command-palette-source-registry-context.ts";
-import type { ConfigGroupRegistry } from "./config-group-registry.ts";
 import type { ConfigSectionRegistry } from "./config-section-registry-context.ts";
 import type { MessageToolsRendererRegistry } from "./message-tools-renderer-registry-context.ts";
 import type { ModalRegistry } from "./modal-registry-context.ts";
@@ -12,7 +11,6 @@ export interface AuthedComposition {
   readonly sections: SectionRegistry;
   readonly modals: ModalRegistry;
   readonly chrome: ChromeRegistry;
-  readonly configGroups: ConfigGroupRegistry;
   readonly configSections: ConfigSectionRegistry;
   readonly messageToolsRenderers: MessageToolsRendererRegistry;
   readonly slashCommands: SlashCommandRegistry;
