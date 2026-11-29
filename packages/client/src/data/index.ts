@@ -98,7 +98,7 @@ export { usePromptMacroSuggestions } from "./use-prompt-macro-suggestions.ts";
 export { useReattributePersona } from "./use-reattribute-persona.ts";
 export type { SessionRecoveryState } from "./use-session-recovery.ts";
 export { useSessionRecovery } from "./use-session-recovery.ts";
-export { useSettingsViewerView } from "./use-settings-viewer-view.ts";
+export { useSettingsViewerView, useViewerIsAdmin } from "./use-settings-viewer-view.ts";
 export { useStartChat } from "./use-start-chat.ts";
 export { useUploadAsset } from "./use-upload-asset.ts";
 export { useWarmSavedRosters } from "./use-warm-saved-rosters.ts";

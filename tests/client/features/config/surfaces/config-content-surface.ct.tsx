@@ -1,4 +1,4 @@
-import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { holdServed, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { CONFIG_CUSTOMIZE_LOOK_NAME } from "#client/features/config/lib/config-control-names.ts";
@@ -13,7 +13,7 @@ test("a registered delayed body still receives its canonical anchor and lands vi
   const caller = await root.internalCallerFor(root.ownerId);
   const hold = holdServed();
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.listThemes"]),
+    ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.listThemes"]),
     ...serveCorpusProcedures(caller, ["settings.getUserSettings"], () => hold),
   });
   await mount<typeof ConfigAnchorStory>("tests/client/features/config/surfaces/_anchor-stories/ConfigAnchorStory", {});
@@ -37,7 +37,7 @@ test("a superseded delayed anchor cannot flash or scroll after its read arrives"
   const caller = await root.internalCallerFor(root.ownerId);
   const hold = holdServed();
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.listThemes"]),
+    ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.listThemes"]),
     ...serveCorpusProcedures(caller, ["settings.getUserSettings"], () => hold),
   });
   await mount<typeof ConfigAnchorStory>("tests/client/features/config/surfaces/_anchor-stories/ConfigAnchorStory", {});
@@ -73,7 +73,10 @@ test("a superseded delayed anchor cannot flash or scroll after its read arrives"
 
 test("the group's Advanced fold keeps its open state when the content leaves and returns", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
-  await routeTrpc(page, serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["sessions.me", "settings.getUserSettings", "settings.listThemes"]));
+  await routeTrpc(
+    page,
+    serveCorpusProcedures(await root.internalCallerFor(root.ownerId), [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", "settings.listThemes"]),
+  );
   await mount<typeof ConfigAnchorStory>("tests/client/features/config/surfaces/_anchor-stories/ConfigAnchorStory", {});
   const fold = page.getByRole("button", { name: CONFIG_CUSTOMIZE_LOOK_NAME });
   await expect(fold).toHaveAttribute("aria-expanded", "false");
@@ -90,7 +93,7 @@ test("unmount disconnects a pending anchor observer from its retired browser ele
   const caller = await root.internalCallerFor(root.ownerId);
   const hold = holdServed();
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.listThemes"]),
+    ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.listThemes"]),
     ...serveCorpusProcedures(caller, ["settings.getUserSettings"], () => hold),
   });
   await mount<typeof ConfigAnchorStory>("tests/client/features/config/surfaces/_anchor-stories/ConfigAnchorStory", {});

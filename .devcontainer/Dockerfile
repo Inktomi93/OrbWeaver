@@ -59,6 +59,7 @@ RUN mkdir -p \
       /workspace/packages/server/node_modules \
       /workspace/packages/showcase-plugins/node_modules \
       /workspace/packages/ui/node_modules \
+      /workspace/packages/workbench/node_modules \
       /workspace/tests/support/node_modules \
       /home/node/.claude /home/node/.local/share/pnpm && \
   chown -R node:node /workspace /home/node/.claude /home/node/.local

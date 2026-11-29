@@ -12,7 +12,7 @@ import type { CardImportResult, FailedCardReason } from "@orb/contracts/import";
 import { CARD_REFUSAL_CODES, cardImportResultSchema, FAILED_CARD_REASONS } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { absenceWindow, routeAuthConfig, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { absenceWindow, routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness, createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { IMPORT_RESULT_NAME } from "#client/features/workloads/lib/import-library-names.ts";
@@ -61,7 +61,7 @@ for (const upload of UPLOADS) {
     const caller = await root.internalCallerFor(root.ownerId);
     await routeAuthConfig(page, corpus.auth.signedInConfig);
     await routeTrpc(page, {
-      ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.list"]),
+      ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.list"]),
       "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
       "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     });
@@ -128,7 +128,7 @@ for (const reason of FAILED_CARD_REASONS) {
     const caller = await root.internalCallerFor(root.ownerId);
     await routeAuthConfig(page, corpus.auth.signedInConfig);
     await routeTrpc(page, {
-      ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.list"]),
+      ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.list"]),
       "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
       "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     });
