@@ -195,6 +195,14 @@ test.for([
   expect(nonEmpty([...result.changes.written.keys()]).every((path) => path.length <= 512 && !path.includes(":"))).toBe(true);
 });
 
+test("a script that fills the child's heap stops the run with the heap limit named", { tags: ["slow"] }, async () => {
+  // Each flat 8 MiB copy stays under just-bash's string limit; sixty of them pass the child's heap.
+  const fill = (copies: number): string =>
+    `x=a; for i in $(seq 23); do x=$x$x; done; for i in $(seq ${String(copies)}); do declare "v$i=\${x/a/$i}"; done; echo filled`;
+  expect(finished(await run(fill(2)))).toMatchObject({ stdout: "filled\n", exitCode: 0 });
+  expect(await run(fill(60))).toMatchObject({ kind: "stopped", limit: "heap" });
+});
+
 const okGuest = (lines: readonly string[]): { readonly port: RunGuestScript; readonly sent: string[] } => {
   const sent: string[] = [];
   return {

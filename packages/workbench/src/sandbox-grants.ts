@@ -11,6 +11,7 @@
 // falls back to a wider grant.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import { z } from "zod";
 import { CHECK_HEAP_MB, WORKBENCH_HEAP_MB } from "./limits.ts";
 
@@ -32,6 +33,8 @@ const SANDBOXES = {
 /** The file reads module resolution needs, as one platform's path module sees them. */
 export interface ModuleLayout {
   readonly path: typeof path;
+  /** The Node binary a child starts with. */
+  readonly nodePath: string;
   readonly exists: (target: string) => boolean;
   readonly realpath: (target: string) => string;
   /** The dependency names a package's manifest declares, with its development ones when `development` is set. */
@@ -55,6 +58,7 @@ const manifestSchema = z
 /** The layout of the install this process runs from. */
 export const HOST_LAYOUT: ModuleLayout = {
   path,
+  nodePath: process.execPath,
   exists: existsSync,
   realpath: (target) => realpathSync(target),
   dependencies: (packageDirectory, development) => {
@@ -137,6 +141,12 @@ function isWithin(target: string, grant: string, sep: string): boolean {
 const LOCKED_FLAGS = ["--permission", "--no-experimental-sqlite", "--disallow-code-generation-from-strings"];
 // Node warns on every start that runs under grants. The warning is deliberate here and names nothing to act on.
 const QUIET_FLAGS = ["--disable-warning=SecurityWarning", "--disable-warning=ExperimentalWarning"];
+// Windows caps a process command line at 32,767 characters. The bound leaves room for the quoting and escaping
+// Node adds per argument, so a launch that passes it can start on every platform; a launch past it is refused,
+// because a truncated grant list would start a child that cannot load its own code.
+const COMMAND_LINE_CHARS_MAX = 28_000;
+// Node quotes each argument and separates it with a space.
+const ARGUMENT_OVERHEAD_CHARS = 3;
 
 export interface SandboxLaunch {
   readonly entry: string;
@@ -145,7 +155,8 @@ export interface SandboxLaunch {
 
 /**
  * The entry and Node flags a `kind` child starts with, for the workbench sources at `sourceDirectory`.
- * @throws {@link SandboxGrantError} when a package does not resolve or the grants miss the child's own entry
+ * @throws {@link SandboxGrantError} when a package does not resolve, the grants miss the child's own entry, or the
+ *   command line passes the length every platform can start
  */
 export function buildLaunch(kind: SandboxKind, sourceDirectory: string, layout: ModuleLayout): SandboxLaunch {
   const spec = SANDBOXES[kind];
@@ -155,8 +166,12 @@ export function buildLaunch(kind: SandboxKind, sourceDirectory: string, layout: 
   if (!grants.some((grant) => isWithin(entry, grant, sep))) {
     throw new SandboxGrantError(`the ${kind} child's read grants do not hold its own entry ${entry}`);
   }
-  return {
-    entry,
-    execArgv: [...LOCKED_FLAGS, `--max-old-space-size=${String(spec.heapMb)}`, ...QUIET_FLAGS, ...grants.map((grant) => `--allow-fs-read=${grant}`)],
-  };
+  const execArgv = [...LOCKED_FLAGS, `--max-old-space-size=${String(spec.heapMb)}`, ...QUIET_FLAGS, ...grants.map((grant) => `--allow-fs-read=${grant}`)];
+  const commandLineChars = [layout.nodePath, ...execArgv, entry].reduce((total, argument) => total + argument.length + ARGUMENT_OVERHEAD_CHARS, 0);
+  if (commandLineChars > COMMAND_LINE_CHARS_MAX) {
+    throw new SandboxGrantError(
+      `the ${kind} child's command line runs to ${String(commandLineChars)} characters, past the ${String(COMMAND_LINE_CHARS_MAX)} a child may start with`,
+    );
+  }
+  return { entry, execArgv };
 }

@@ -25,6 +25,7 @@ function layoutOf(platform: typeof path, packages: Record<string, FakePackage>, 
   };
   return {
     path: platform,
+    nodePath: platform === path.win32 ? "C:\\Program Files\\nodejs\\node.exe" : "/usr/local/bin/node",
     exists: (target) => realpath(target) in packages,
     realpath,
     dependencies: (directory, development): readonly string[] => {
@@ -152,4 +153,38 @@ test("an entry that resolves outside the granted sources refuses the launch", ()
   expect(() => buildLaunch("bash", `${APP}/packages/workbench/src`, moved)).toThrow(
     expect.objectContaining({ name: SandboxGrantError.name, message: "the bash child's read grants do not hold its own entry /elsewhere/bash-child.ts" }),
   );
+});
+
+// A pnpm install on Windows under `root` whose just-bash declares `count` dependencies.
+function windowsInstallWithDependencies(root: string, count: number): ModuleLayout {
+  const store = `${root}\\node_modules\\.pnpm`;
+  const names = Array.from({ length: count }, (_, index) => `dependency-${String(index)}`);
+  return layoutOf(
+    path.win32,
+    {
+      [`${root}\\packages\\workbench`]: {},
+      [`${store}\\just-bash@3.6.1\\node_modules\\just-bash`]: { dependencies: names },
+      [`${store}\\zod@4.6.7\\node_modules\\zod`]: {},
+      ...Object.fromEntries(names.map((name) => [`${store}\\${name}@1.0.0\\node_modules\\${name}`, {}])),
+    },
+    {
+      [`${root}\\packages\\workbench\\node_modules\\just-bash`]: `${store}\\just-bash@3.6.1\\node_modules\\just-bash`,
+      [`${root}\\packages\\workbench\\node_modules\\zod`]: `${store}\\zod@4.6.7\\node_modules\\zod`,
+      ...Object.fromEntries(names.map((name) => [`${store}\\just-bash@3.6.1\\node_modules\\${name}`, `${store}\\${name}@1.0.0\\node_modules\\${name}`])),
+    },
+  );
+}
+
+test("a launch whose command line passes the Windows bound under a deep install root is refused, never truncated", () => {
+  const dependencies = 40;
+  const deep = `C:\\${Array.from({ length: 40 }, (_, index) => `level-${String(index)}`).join("\\")}`;
+  expect(() => buildLaunch("bash", `${deep}\\packages\\workbench\\src`, windowsInstallWithDependencies(deep, dependencies))).toThrow(
+    expect.objectContaining({
+      name: SandboxGrantError.name,
+      message: expect.stringMatching(/^the bash child's command line runs to \d+ characters, past the 28000 a child may start with$/u),
+    }),
+  );
+  // Positive control: the same install under a short root launches with every grant.
+  const shallow = buildLaunch("bash", `${WIN}\\packages\\workbench\\src`, windowsInstallWithDependencies(WIN, dependencies));
+  expect(grantsOf(shallow.execArgv)).toHaveLength(2 + 2 + 2 * dependencies + 2);
 });
