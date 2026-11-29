@@ -184,7 +184,7 @@ import type { AutomationPluginComposeDeps, AutomationPluginComposeResult } from 
 import { buildAutomationPlugin } from "./automation-plugin.ts";
 import { createAutomationWatcherEnv } from "./automation-watcher.ts";
 import { readAuthorMounts } from "./buddy-mounts.ts";
-import { createBuddyProposalOps } from "./buddy-proposal-ops.ts";
+import { createBuddyExpertOps, createBuddyProposalOps } from "./buddy-proposal-ops.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { buildChatService, createSignupMinterCheck } from "./chat.ts";
 import { createExportCurrentCard, createExportCurrentChats, createOwnedChatTitle } from "./current-export.ts";
@@ -1493,6 +1493,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
     proposalOps: createBuddyProposalOps({ automation, settings }),
+    expertOps: createBuddyExpertOps({ automation, settings }),
     agentTools: (names) => {
       const set = toolUse.resolveAgentTools("workspace", names);
       return {
@@ -1508,6 +1509,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
   });
   buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
+  buddy.registerChatTools((def) => toolUse.registerAgentTool(def));
 
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({

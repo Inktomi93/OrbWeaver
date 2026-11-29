@@ -9,7 +9,7 @@ import type { BuddySettingChange, BuddySettingsSection } from "@orb/contracts/bu
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { AutomationService } from "#domain/automation";
-import type { BuddyProposalOps, BuddyProposalViews } from "#domain/buddy";
+import type { BuddyExpertOps, BuddyProposalOps, BuddyProposalViews } from "#domain/buddy";
 import type { SettingsService } from "#domain/settings";
 
 interface BuddyProposalOpsDeps {
@@ -53,5 +53,19 @@ export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposa
         }
       },
     },
+  };
+}
+
+interface BuddyExpertOpsDeps {
+  readonly automation: Pick<AutomationService, "checkCondition">;
+  readonly settings: Pick<SettingsService, "getUserSettings">;
+}
+
+/** The expert tools' reads: the user's own settings door and the rule mint's own condition check. */
+export function createBuddyExpertOps(deps: BuddyExpertOpsDeps): BuddyExpertOps {
+  return {
+    readSetting: async (caller, section, key): Promise<JsonValue> =>
+      settingValue((await deps.settings.getUserSettings({ principal: caller })).config[section], key),
+    checkCondition: (params) => deps.automation.checkCondition(params),
   };
 }

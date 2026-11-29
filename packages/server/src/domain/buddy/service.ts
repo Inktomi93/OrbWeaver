@@ -7,6 +7,7 @@ import { createRegisterAgentTools } from "./verbs/agent-tools.ts";
 import { createApprovalVerbs } from "./verbs/approval.ts";
 import { createDeleteVerbs } from "./verbs/delete.ts";
 import { createDraftVerbs } from "./verbs/drafts.ts";
+import { createRegisterChatTools } from "./verbs/expert-tools.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
 import { createHatch, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
@@ -25,6 +26,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
   };
   const startNamedSession = createStartNamedSession(ctx);
   const runs: LiveRuns = new Map();
+  const drafts = createDraftVerbs(ctx);
   return {
     hatch: createHatch(ctx),
     status: createStatus(ctx),
@@ -34,10 +36,11 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     ...createSessionVerbs(ctx, startNamedSession),
     ...createForkVerbs(ctx, startNamedSession),
     ...createApprovalVerbs(ctx),
-    ...createDraftVerbs(ctx),
+    ...drafts,
     ...createLoopVerbs(ctx, runs),
     ...createPaneReadVerbs(ctx),
     registerAgentTools: createRegisterAgentTools(ctx, runs, runSessionScript),
+    registerChatTools: createRegisterChatTools(ctx, drafts.writeDraft),
     workloadContribution: createBuddyWorkloadContribution({ runBuild: createRunBuild(ctx, runs), admitBuild: createAdmitBuild(ctx) }),
   };
 }
