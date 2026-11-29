@@ -63,7 +63,7 @@ export function PixelSceneStory({ tokens, meterValue = 6 }: { readonly tokens?: 
       <Avatar frame="pixel-round" alt="">
         <Sprite pack={SPRITE_STORY_PACK} pose="running" label={null} size="sm" />
       </Avatar>
-      <Meter kind="linear" skin="pixel" label="Bond" value={meterValue} max={10} showValue={true} />
+      <Meter kind="linear" skin="pixel" label="Sample meter" value={meterValue} max={10} showValue={true} />
       <Meter kind="linear" skin="pixel" label="Low" value={1} max={10} dangerBelow={2} />
       <WebSpinner skin="pixel-leaf" label="Building" />
       <WebSpinner skin="pixel-hourglass" label="Queued" />

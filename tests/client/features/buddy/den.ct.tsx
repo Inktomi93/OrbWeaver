@@ -219,7 +219,15 @@ test("before the hatch the Den is only its offer, and hatching sends the picked 
   await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${fallback?.name ?? ""}`, exact: true })).toBeVisible();
 
   await page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
-  await page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }).click();
+  const curious = page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true });
+  // A temperament is a choice its words name: no picture area, only its emote beside the name.
+  await expect(curious.locator('[data-slot="picker-cell-art"]')).toBeHidden();
+  await expect(curious.locator('[data-slot="picker-cell-meta"] [data-slot="sprite"]')).toHaveCount(1);
+  // The pets are pictures: the picture area shows.
+  await expect(
+    page.getByRole("radio", { name: PACK.creatures[BUDDY_PET_DEFAULT.creature]?.name ?? "", exact: true }).locator('[data-slot="picker-cell-art"]'),
+  ).toBeVisible();
+  await curious.click();
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
   await page.getByRole("radio", { name: PICK.name, exact: true }).click();
   await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toBeVisible();
@@ -415,7 +423,12 @@ async function setSeed(page: Page, seed: string | null): Promise<void> {
 for (const look of LOOKS) {
   for (const regime of REGIMES) {
     test(`the hatch and the Den in the ${look.name} look at ${regime.name} width`, async ({ mount, page }, testInfo) => {
-      using replies = finiteReplies(`den-look-${look.name}-${regime.name}`, [step([], REPLY)]);
+      // A build that leaves a plugin, so the Workshop shows the approval screen and its diff of a one-line manifest.
+      using replies = finiteReplies(`den-look-${look.name}-${regime.name}`, [
+        step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: MANIFEST } }]),
+        step([{ name: "write", args: { path: PLUGIN_MAIN_ENTRY, content: "// dice\n" } }]),
+        step([], REPLY),
+      ]);
       await using root = await buddyHarness(() => replies.take());
       await page.setViewportSize(regime.viewport);
       const fresh = await buddyUser(root, false);
@@ -435,11 +448,11 @@ for (const look of LOOKS) {
       await page.unrouteAll();
       await serveDen(page, caller);
       await mount<typeof DenStory>(STORY, { width: regime.width, ...tokens });
-      await expect(page.getByText(BUILD_STATE_WORDS.finished, { exact: true })).toBeVisible();
+      await expect(page.getByText(BUILD_STATE_WORDS.proposal, { exact: true })).toBeVisible();
       await setSeed(page, seed);
       await testInfo.attach(`den-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
       await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
-      await expect(page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true })).toContainText(REPLY);
+      await expect(page.getByRole("button", { name: BUDDY_APPROVE_NAME, exact: true })).toBeVisible();
       await testInfo.attach(`workshop-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     });
   }

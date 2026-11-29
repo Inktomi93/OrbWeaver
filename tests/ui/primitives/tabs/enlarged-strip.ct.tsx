@@ -20,34 +20,42 @@ async function reachPast(tab: Locator, box: Locator): Promise<number> {
   return Math.max(outer.x - tabBox.x, tabBox.x + tabBox.width - outer.x - outer.width);
 }
 
-test("a strip of more tabs than the pane holds stays inside the pane, scrolls in its own box and shows the selected tab", async ({ mount, page }) => {
-  await using _textSize = await setPlatformTextSize(page, PLATFORM_TEXT_SCALES[2]);
-  await mount<typeof EnlargedStripStory>(STORY, { width: PHONE_WIDTH, selected: "ledger" });
-  const pane = page.getByRole("region", { name: "Pane", exact: true });
-  const list = page.getByRole("tablist", { name: "Review stages", exact: true });
-  const first = page.getByRole("tab", { name: "Opening", exact: true });
-  const last = page.getByRole("tab", { name: "Sign-off ledger", exact: true });
-  await expect(last).toHaveAttribute("aria-selected", "true");
+// Each track that lays its tabs on one line: the default fit and the strip.
+const ONE_LINE_TRACKS = [{ name: "fit" }, { name: "strip", track: "strip" }] as const;
 
-  // The control: the tabs outgrow the pane, so the list has something to scroll and the pane something to widen by.
-  const tabs = await Promise.all([first.boundingBox(), last.boundingBox()]);
-  expect((tabs[1]?.x ?? 0) + (tabs[1]?.width ?? 0) - (tabs[0]?.x ?? 0)).toBeGreaterThan(PHONE_WIDTH);
+for (const lane of ONE_LINE_TRACKS) {
+  test(`a ${lane.name} list of more tabs than the pane holds stays inside the pane, scrolls in its own box and shows the selected tab`, async ({
+    mount,
+    page,
+  }) => {
+    await using _textSize = await setPlatformTextSize(page, PLATFORM_TEXT_SCALES[2]);
+    await mount<typeof EnlargedStripStory>(STORY, { width: PHONE_WIDTH, selected: "ledger", ...("track" in lane ? { track: lane.track } : {}) });
+    const pane = page.getByRole("region", { name: "Pane", exact: true });
+    const list = page.getByRole("tablist", { name: "Review stages", exact: true });
+    const first = page.getByRole("tab", { name: "Opening", exact: true });
+    const last = page.getByRole("tab", { name: "Sign-off ledger", exact: true });
+    await expect(last).toHaveAttribute("aria-selected", "true");
 
-  const paneExtent = await pane.evaluate((node) => ({ scroll: node.scrollWidth, client: node.clientWidth }));
-  expect(paneExtent.scroll).toBe(paneExtent.client);
-  const [paneBox, listBox] = await Promise.all([pane.boundingBox(), list.boundingBox()]);
-  expect((listBox?.x ?? 0) + (listBox?.width ?? 0)).toBeLessThanOrEqual((paneBox?.x ?? 0) + (paneBox?.width ?? 0) + LAYOUT_SUBPIXEL_PX);
+    // The control: the tabs outgrow the pane, so the list has something to scroll and the pane something to widen by.
+    const tabs = await Promise.all([first.boundingBox(), last.boundingBox()]);
+    expect((tabs[1]?.x ?? 0) + (tabs[1]?.width ?? 0) - (tabs[0]?.x ?? 0)).toBeGreaterThan(PHONE_WIDTH);
 
-  // The selected tab is the one that was scrolled in, so the list moved inside its own box.
-  expect(await list.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);
-  await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
-  await expect.poll(() => reachPast(last, list)).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
+    const paneExtent = await pane.evaluate((node) => ({ scroll: node.scrollWidth, client: node.clientWidth }));
+    expect(paneExtent.scroll).toBe(paneExtent.client);
+    const [paneBox, listBox] = await Promise.all([pane.boundingBox(), list.boundingBox()]);
+    expect((listBox?.x ?? 0) + (listBox?.width ?? 0)).toBeLessThanOrEqual((paneBox?.x ?? 0) + (paneBox?.width ?? 0) + LAYOUT_SUBPIXEL_PX);
 
-  await first.focus();
-  await expect(first).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => reachPast(first, list)).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
-  await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBe(0);
-});
+    // The selected tab is the one that was scrolled in, so the list moved inside its own box.
+    expect(await list.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);
+    await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+    await expect.poll(() => reachPast(last, list)).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
+
+    await first.focus();
+    await expect(first).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => reachPast(first, list)).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
+    await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBe(0);
+  });
+}
 
 test("the strip leaves each tab the room its focus ring paints in, above and below", async ({ mount, page }) => {
   await using _textSize = await setPlatformTextSize(page, PLATFORM_TEXT_SCALES[2]);

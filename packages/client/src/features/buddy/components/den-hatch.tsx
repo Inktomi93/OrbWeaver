@@ -62,7 +62,7 @@ export function DenHatch(): ReactElement {
   };
   return (
     <Card frame="panel" data-slot="den-hatch">
-      <Stack gap="section">
+      <Stack gap="section" minWidth="shrinks">
         <Stack gap="tight">
           <Heading level={2} face="display">
             {DEN_HATCH_TITLE}
@@ -102,13 +102,14 @@ export function DenHatch(): ReactElement {
                 idPrefix={`${ids}-temperament-${id}`}
                 label={HATCH_TEMPERAMENTS[id].label}
                 description={HATCH_TEMPERAMENTS[id].description}
-                art={<Sprite pack={COZY_PIXEL_ART[HATCH_TEMPERAMENT_EMOTE[id]]} pose="play" label={null} size="pixel" frame={0} />}
+                shape="none"
+                meta={<Sprite pack={COZY_PIXEL_ART[HATCH_TEMPERAMENT_EMOTE[id]]} pose="play" label={null} size="pixel" frame={0} />}
               />
             ))}
           </RadioGroupPicker>
         </Stack>
 
-        <Stack gap="tight">
+        <Stack gap="tight" minWidth="shrinks">
           <Heading level={3} voice="kicker" id={petHeading}>
             {HATCH_PET_LABEL}
           </Heading>

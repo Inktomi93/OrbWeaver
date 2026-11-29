@@ -111,6 +111,9 @@ export const pickerCellVariants = tv({
       landscape: { art: "block-(--height-picker-art-landscape)" },
       /** A 4:3 picture with room for detailed anatomy. */
       standard: { art: "block-(--height-picker-art-standard)" },
+      /** No picture: a choice its words name, with at most a small mark beside the name (`meta`). The whole grid takes
+       *  it, so every cell keeps one geometry. */
+      none: { art: "hidden" },
       /** A square picture: one small figure, as a `tile` density cell shows. */
       square: { art: "block-(--height-picker-art-tile)" },
     },
