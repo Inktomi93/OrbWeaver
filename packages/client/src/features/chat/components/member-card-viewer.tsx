@@ -33,7 +33,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { EditableTagChip, QueryBoundary, ViewerDialog } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { CHARACTER_FACET_LABELS, testId, trpcErrorCode, viewerTimeZone } from "#lib";
+import { CHARACTER_FACET_LABELS, MEMBER_CARD_SECTION_LABELS, testId, trpcErrorCode, viewerTimeZone } from "#lib";
 import { MEMBER_CARD_GONE_TITLE, MEMBER_CARD_READ } from "../lib/members-names.ts";
 
 export interface MemberCardViewerProps {
@@ -165,7 +165,7 @@ function SheetTier({ card, onManage }: { readonly card: MemberCardView; readonly
       <GreetingsSection greetings={card.greetings} />
       <ProseSection icon={Sparkles} title={CHARACTER_FACET_LABELS.exampleMessages} text={card.exampleMessages} />
       <TagsSection tags={card.tags} editableTags={card.editableTags} onManage={onManage} />
-      <ProseSection icon={BookOpen} title="Creator's notes" text={card.creatorNotes} />
+      <ProseSection icon={BookOpen} title={MEMBER_CARD_SECTION_LABELS.creatorNotes} text={card.creatorNotes} />
     </Stack>
   );
 }
@@ -218,7 +218,7 @@ function FullTier({ card }: { readonly card: MemberCardView }): ReactElement | n
       <ProseSection icon={SlidersHorizontal} title={CHARACTER_FACET_LABELS.systemPrompt} text={card.systemPrompt} />
       <ProseSection icon={SlidersHorizontal} title={CHARACTER_FACET_LABELS.postHistoryInstructions} text={card.postHistoryInstructions} />
       {hasDepth ? (
-        <SectionShell icon={SlidersHorizontal} title="Author's note depth">
+        <SectionShell icon={SlidersHorizontal} title={MEMBER_CARD_SECTION_LABELS.depthPrompt}>
           <Text voice="gloss">{card.authorsNoteDepth} messages from the end</Text>
         </SectionShell>
       ) : null}

@@ -28,7 +28,7 @@ export { cacheTokensLabel } from "./cache-tokens-label.ts";
 export { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportPartialLine, cardImportRefusalLine } from "./card-import-copy.ts";
 export type { ScreenTitle } from "./census-title.ts";
 export { censusSuffix, censusTitle } from "./census-title.ts";
-export { CHARACTER_FACET_LABELS, CHARACTER_PROMPT_SLOT_LABELS } from "./character-facet-labels.ts";
+export { CHARACTER_FACET_LABELS, CHARACTER_PROMPT_SLOT_LABELS, MEMBER_CARD_SECTION_LABELS } from "./character-facet-labels.ts";
 export {
   BLANK_CHAT_NAME,
   CHARACTER_NEW_CHAT_NAME,
