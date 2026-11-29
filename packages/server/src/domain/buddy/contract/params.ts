@@ -20,6 +20,24 @@ export interface SetBuddyOnParams {
   readonly on: boolean;
 }
 
+/** One memory on the grid of one of the caller's sessions. */
+export interface BuddyMemoryParams extends BuddySessionParams {
+  readonly tier: number;
+  readonly blockIdx: number;
+}
+
+/** "Make your own": what the user wants their pet to look like, drawn as an own-sheet on their image connection. */
+export interface DrawBuddyPetParams {
+  readonly principal: Principal;
+  readonly description: string;
+  readonly signal: AbortSignal;
+}
+
+export interface SetBuddyMemoryOnParams {
+  readonly principal: Principal;
+  readonly on: boolean;
+}
+
 export interface SetBuddyGrantsParams {
   readonly principal: Principal;
   /** The whole approved set; an action left out is revoked. */

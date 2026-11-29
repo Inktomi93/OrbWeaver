@@ -6,6 +6,7 @@
 // the restatement adapts the post-compaction card in `.claude/hooks/session-onboard.sh`. They are the buddy's own
 // text, so an edit to either hook does not change them.
 
+import { BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
 const ROLE = [
@@ -59,4 +60,14 @@ export const CONTINUE_LINE = "Continue with the next step.";
 /** The row a compacted session's copy starts with: the model's summary, then the host's open state. */
 export function compactionRowText(summary: string, openState: string): string {
   return `Summary of the session so far, written when it was compacted:\n${summary}\n\nOpen state, from the host's records:\n${openState}`;
+}
+
+/** The own-sheet request for imagery: the user's description, then the atlas contract the sheet must follow, row by row. */
+export function petSheetPrompt(description: string): string {
+  const { columns, cellWidth, cellHeight } = BUDDY_OWN_SHEET_GRID;
+  return [
+    `A sprite sheet of one small companion creature: ${description.trim()}`,
+    `A grid of ${String(BUDDY_OWN_SHEET_ROWS.length)} rows and ${String(columns)} columns of ${String(cellWidth)}x${String(cellHeight)} pixel cells on a transparent background, the same creature in every cell.`,
+    `One animation per row, top to bottom: ${BUDDY_OWN_SHEET_ROWS.join(", ")}.`,
+  ].join("\n");
 }

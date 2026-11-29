@@ -58,7 +58,7 @@
     "sandbox": "bash scripts/dev/sandbox.sh",
     "biome:check": "node tooling/src/biome-config/cli.ts --check",
     "biome:write": "node tooling/src/biome-config/cli.ts --write",
-    "lint": "pnpm biome:check && pnpm check:plugin-author-support && biome check . --error-on-warnings",
+    "lint": "pnpm biome:check && pnpm check:plugin-author-support && pnpm check:buddy-pet-pack && biome check . --error-on-warnings",
     "lint:fix": "pnpm biome:write && biome check --write .",
     "format": "pnpm biome:write && biome format --write .",
     "format:docs": "node tooling/src/doc/cli.ts format --write",

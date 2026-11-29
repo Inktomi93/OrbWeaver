@@ -2,9 +2,19 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
-import type { BuddyCompanionView, BuddyGreeting, BuddyIdleMinutes, BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
+import type {
+  BuddyCompanionView,
+  BuddyGreeting,
+  BuddyIdleMinutes,
+  BuddyMemoryView,
+  BuddyPet,
+  BuddyProposalKind,
+  BuddyProposalValues,
+  BuddySettingsSection,
+} from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { GeneratePicture } from "@orb/contracts/imagery";
 import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
@@ -25,7 +35,7 @@ import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput 
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import type { AssetId, IdSource, PluginId, UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
-import type { Clock, IanaTimeZone } from "@orb/kit/time";
+import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
@@ -37,9 +47,11 @@ import type {
   ApplyBuddyProposalsParams,
   BuddyChatParams,
   BuddyContextParams,
+  BuddyMemoryParams,
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
+  DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
   InstallBuddySessionParams,
@@ -49,6 +61,7 @@ import type {
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
   SetBuddyLimitParams,
+  SetBuddyMemoryOnParams,
   SetBuddyOnParams,
   StartBuddySessionParams,
   WriteBuddyDraftParams,
@@ -70,6 +83,10 @@ export interface BuddyContext {
   readonly setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
   /** Whether `ownerId` owns the image asset `assetId`, through the assets domain's owner-scoped read. */
   readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
+  /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
+  readonly generatePicture: GeneratePicture<AbortSignal>;
+  /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
+  readonly scheduleTimeout: ScheduleOp;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
@@ -202,6 +219,19 @@ export interface BuddyService {
   readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
   /** Feed the buddy: a host event of its own. */
   readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
+  /** Every memory, kept or waiting for the user: the one door that shows a waiting memory. */
+  readonly listMemories: (params: ListBuddySessionsParams) => Promise<readonly BuddyMemoryView[]>;
+  /** Keep a waiting memory; a block whose children are all kept then gets its consolidation, charged to the ledger.
+   *  @throws a `DomainNotFoundError` when nothing waits there. */
+  readonly keepMemory: (params: BuddyMemoryParams) => Promise<void>;
+  /** Forget a memory and every memory that overlaps it, up and down the tiers.
+   *  @throws a `DomainNotFoundError` when there is none there. */
+  readonly forgetMemory: (params: BuddyMemoryParams) => Promise<void>;
+  /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
+   *  hatch, the hatch form names it. */
+  readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
+  /** Let the buddy remember the user's builds, or stop it. Off writes no digest and charges nothing. */
+  readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;

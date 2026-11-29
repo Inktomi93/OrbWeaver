@@ -5,10 +5,13 @@
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import {
+  BUDDY_PET_DESCRIPTION_MAX,
   buddyCompanionViewSchema,
   buddyGreetingSchema,
   buddyHatchFormSchema,
   buddyLimitSchema,
+  buddyMemoryViewSchema,
+  buddyPetSchema,
   buddyRuleProposalSchema,
   buddySettingsSectionSchema,
 } from "@orb/contracts/buddy";
@@ -36,7 +39,7 @@ import type {
   BuddyUpstreamMerge,
 } from "#domain/buddy";
 import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
-import { authedProcedure, t } from "../trpc.ts";
+import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
 const sessionInputSchema = z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch) });
@@ -204,6 +207,8 @@ const budgetViewSchema = z.strictObject({
     .nullable(),
 }) satisfies z.ZodType<BuddyBudgetView>;
 
+const memoryInputSchema = z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), tier: z.int().nonnegative(), blockIdx: z.int().nonnegative() });
+
 export const buddyRouter = t.router({
   hatch: authedProcedure
     .input(buddyHatchFormSchema.optional())
@@ -212,6 +217,23 @@ export const buddyRouter = t.router({
   companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
   greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
   feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),
+  listMemories: authedProcedure.output(z.array(buddyMemoryViewSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listMemories({ principal: ctx.auth })),
+  keepMemory: authedProcedure
+    .input(memoryInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.keepMemory({ principal: ctx.auth, ...input })),
+  forgetMemory: authedProcedure
+    .input(memoryInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.forgetMemory({ principal: ctx.auth, ...input })),
+  drawPet: authedProcedure
+    .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
+    .output(buddyPetSchema)
+    .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
+  setMemoryOn: authedProcedure
+    .input(z.strictObject({ on: z.boolean() }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setMemoryOn({ principal: ctx.auth, on: input.on })),
   setGrants: authedProcedure
     .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
     .output(z.void())

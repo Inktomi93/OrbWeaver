@@ -58,8 +58,8 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<Bu
       });
       const mood = moodAt(row, now);
       const pet = row.pet ?? BUDDY_PET_DEFAULT;
-      // A sleeping buddy shows its idle pose, whatever its mood.
-      const pose = asleep ? "idle" : BUDDY_MOOD_DEFS[mood].pose;
+      // A sleeping buddy shows its sleeping pose, whatever its mood.
+      const pose = asleep ? "sleeping" : BUDDY_MOOD_DEFS[mood].pose;
       return {
         name: row.name,
         temperament: row.temperament,

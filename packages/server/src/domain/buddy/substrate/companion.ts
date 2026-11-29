@@ -12,8 +12,7 @@ import {
   BUDDY_MOOD_HOLD_MS,
   BUDDY_OWN_PET_PACK,
   BUDDY_OWN_SHEET_POSES,
-  BUDDY_PET_DEFAULT,
-  BUDDY_PET_PACKS,
+  creaturePose,
 } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 
@@ -42,8 +41,7 @@ export function animationOf(pet: BuddyPet, pose: BuddyPose): string {
   if (pet.pack === BUDDY_OWN_PET_PACK) {
     return BUDDY_OWN_SHEET_POSES[pose];
   }
-  const creatures: Readonly<Record<string, { readonly poses: Readonly<Record<BuddyPose, string>> }>> = BUDDY_PET_PACKS[pet.pack].creatures;
-  return creatures[pet.creature]?.poses[pose] ?? BUDDY_PET_PACKS[BUDDY_PET_DEFAULT.pack].creatures[BUDDY_PET_DEFAULT.creature].poses[pose];
+  return creaturePose(pet.pack, pet.creature, pose);
 }
 
 /** Whether the buddy sleeps at `now`: nothing of it runs, and its user has been away past the shorter of their idle
@@ -57,4 +55,27 @@ export function asleepAt(args: {
 }): boolean {
   const minutes = args.idleMinutes === "never" ? args.ceilingMinutes : Math.min(args.idleMinutes, args.ceilingMinutes);
   return !args.running && args.now - args.lastActiveAt > minutes * MS_PER_MINUTE;
+}
+
+/** How long until the admin's inactivity ceiling passes for a buddy last active at `lastActiveAt`; zero or less when it
+ *  has passed. The user's own timer never stops a running build: only the ceiling does. */
+export function ceilingDueIn(args: { readonly lastActiveAt: number; readonly ceilingMinutes: number; readonly now: number }): number {
+  return args.lastActiveAt + args.ceilingMinutes * MS_PER_MINUTE - args.now;
+}
+
+/** The companion block every step of a build sends after the stable system prompt: who the buddy is, and the kept
+ *  memories of this workspace as recall shows them. Written once when the build begins, so a resume sends the same
+ *  bytes. */
+export function preambleText(
+  companion: { readonly name: string | null; readonly temperament: string } | undefined,
+  arcs: readonly { readonly text: string }[],
+): string {
+  if (companion === undefined) {
+    return "";
+  }
+  const lines = [companion.name === null ? "You have no name yet." : `Your name is ${companion.name}.`, `Your temperament is ${companion.temperament}.`];
+  if (arcs.length > 0) {
+    lines.push("What you remember of your work in this workspace:", ...arcs.map((arc) => `- ${arc.text}`));
+  }
+  return lines.join("\n");
 }

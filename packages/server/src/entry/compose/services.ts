@@ -1474,6 +1474,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
     setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
+    scheduleTimeout: timers.timeout,
+    generatePicture: imagery.generatePicture,
     ownsImageAsset: async (ownerId, assetId) => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1,
     // `buddy.idleMinutes` joins the user settings catalog in its own change; until then every user has the default.
     readIdleMinutes: () => Promise.resolve(BUDDY_IDLE_MINUTES_DEFAULT),

@@ -503,6 +503,8 @@ const BUNDLED_PACK_IDS = Object.keys(BUDDY_PET_PACKS) as [BundledPackId, ...Bund
 
 /** The pack of a made-your-own sheet. */
 export const BUDDY_OWN_PET_PACK = "own";
+/** The longest description a user may give for a pet they draw themselves. */
+export const BUDDY_PET_DESCRIPTION_MAX = 500;
 
 /** Every pet pack a buddy row may name: the bundled packs and a made-your-own sheet. */
 export const BUDDY_PET_PACK_IDS = [...BUNDLED_PACK_IDS, BUDDY_OWN_PET_PACK] as const;
@@ -526,6 +528,34 @@ export type BuddyPet = z.infer<typeof buddyPetSchema>;
 
 /** The pet a hatch with no choice takes. */
 export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" } as const satisfies BuddyPet;
+
+/** A bundled pack's id: every pet pack but a made-your-own sheet. */
+export type BuddyBundledPackId = BundledPackId;
+
+// The default pet's creature, resolved once: the generated pack data must hold it, as it must hold every atlas.
+const DEFAULT_CREATURE = Object.hasOwn(COZY_PACK.creatures, BUDDY_PET_DEFAULT.creature) ? COZY_PACK.creatures[BUDDY_PET_DEFAULT.creature] : undefined;
+if (DEFAULT_CREATURE === undefined) {
+  throw new Error(`the generated pet pack data has no "${BUDDY_PET_DEFAULT.creature}", the default pet`);
+}
+const DEFAULT_PET_CREATURE: CozyCreature = DEFAULT_CREATURE;
+
+/** The animation a bundled pet shows for `pose`, by its row name in the pack's atlas: the Cozy pack through its bound
+ *  sprite, the Pulsar pack through its pose table. A creature the pack no longer holds shows the default pet's. */
+export function creaturePose(pack: BuddyBundledPackId, creature: string, pose: BuddyPose): string {
+  switch (pack) {
+    case "cozy-pixel-animals": {
+      const found = Object.hasOwn(COZY_PACK.creatures, creature) ? COZY_PACK.creatures[creature] : undefined;
+      return (found ?? DEFAULT_PET_CREATURE).sprite.rows[pose].name;
+    }
+    case "pulsarcp-fantasy-creatures": {
+      const creatures: Readonly<Record<string, PulsarCreature>> = PULSAR_PACK.creatures;
+      const found = Object.hasOwn(creatures, creature) ? creatures[creature] : undefined;
+      return found === undefined ? DEFAULT_PET_CREATURE.sprite.rows[pose].name : found.poses[pose];
+    }
+    default:
+      return pack satisfies never;
+  }
+}
 
 const MOOD_HOLD_MINUTES = 2;
 const MOOD_DECAY_MINUTES = 15;
@@ -590,7 +620,7 @@ export const buddyHatchFormSchema = z.strictObject({
 });
 export type BuddyHatchForm = z.infer<typeof buddyHatchFormSchema>;
 
-/** A build that stopped at its project's limit and waits for the user to raise it. `warning` stopped before a step that
+/** A build that stopped at its workspace's limit and waits for the user to raise it. `warning` stopped before a step that
  *  would cross the limit; `reached` stopped at it. Raising the limit continues the same build from its next step. */
 export interface BuddyLimitStop {
   readonly sessionId: BuddyBranchId;
@@ -612,7 +642,7 @@ export interface BuddyCompanionView {
   readonly pose: BuddyPose;
   /** The pet's animation for the pose, by its name in the pack's atlas or its row on a made-your-own sheet. */
   readonly animation: string;
-  /** Worked out from the user's last visit and the running builds, never stored. A sleeping buddy shows the idle pose. */
+  /** Worked out from the user's last visit and the running builds, never stored. A sleeping buddy shows the `sleeping` pose. */
   readonly asleep: boolean;
   readonly stats: BuddyStats;
   readonly bond: { readonly xp: number; readonly tier: BuddyBondTier; readonly nextTierXp: number | null };
@@ -660,6 +690,11 @@ export const buddyGreetingSchema = z.strictObject({
   proposalsWaiting: z.int().nonnegative(),
   stopped: limitStopSchema.nullable(),
 }) satisfies z.ZodType<BuddyGreeting>;
+
+/** How many memories one tier below a memory covers: a tier-`t` memory spans `BUDDY_MEMORY_FAN_OUT ** t` builds. */
+export const BUDDY_MEMORY_FAN_OUT = 4;
+/** The highest tier a consolidation reaches. */
+export const BUDDY_MEMORY_MAX_TIER = 3;
 
 /** One memory as its user sees it. A pending one waits for the user's keep and is never recalled. */
 export interface BuddyMemoryView {
