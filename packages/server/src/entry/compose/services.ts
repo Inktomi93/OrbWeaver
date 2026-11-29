@@ -52,7 +52,7 @@ import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/s
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
-import type { DatabaseHandle } from "@orb/db/wiring";
+import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
 import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal } from "@orb/inference";
 import { availableClaudeExecutable, createInferenceRuntime } from "@orb/inference";
@@ -61,8 +61,8 @@ import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
-import { packShowcaseBundle, readShowcaseManifest } from "@orb/showcase-plugins";
-import { can, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
+import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource } from "@orb/showcase-plugins";
+import { can, canAgent, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -246,8 +246,9 @@ export interface ServicesDeps {
   /** The `.env` file the owner's in-app sign-in switch rewrites (`createProcessSeams`: the one this process loaded). */
   readonly envFilePath: string;
   readonly pluginExecution?: AutomationPluginComposeDeps["pluginExecution"];
-  /** Reads a shipped showcase bundle's bytes for the example-plugin seeder; absent ⇒ the `@orb/showcase-plugins` pack.
-   *  A test root withholds a bundle here to reach the seeder's missing-bundle retry. */
+  /** Reads a shipped showcase bundle's bytes for the example-plugin seeder and a buddy's showcase fork; absent ⇒ the
+   *  `@orb/showcase-plugins` pack.
+   *  A test root withholds a bundle here to reach the seeder's missing-bundle retry, or serves a newer one as a fork's upstream. */
   readonly showcaseBundles?: typeof packShowcaseBundle;
   /** Versions laid over the shipped per-format extractor versions; the one merged table is both stamped onto documents
    *  and compared by the databank banner and re-extract sweep. A test root raises one format's version here to reach
@@ -272,6 +273,8 @@ export interface ServicesDeps {
   /** This root's identity, minted once from its id source; the live transport publishes it so a client sees a restart. */
   readonly serverInstanceId: string;
   readonly db: DatabaseHandle;
+  /** The buddy database (D363), opened and migrated beside the main one by its physical owner. */
+  readonly buddyDb: BuddyDatabaseHandle;
   readonly now: Clock;
   /** The boot-time owner id. `undefined` in OIDC mode when no owner row exists yet (the first
    *  owner-policy OIDC login will create it). When absent, role-client binding is deferred and every
@@ -1519,10 +1522,26 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
   );
 
-  // The buddy's principal is minted by sessions, the one `users` writer; the instance switch is settings'.
+  // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
+  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker. A fork reads and installs
+  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle.
   const buddy = createBuddyService({
+    db,
+    buddyDb: deps.buddyDb,
+    now,
+    idSource,
     getEffectiveConfig: () => settings.getEffectiveConfig(),
     provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+    findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+    deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
+    loadUserById: (userId) => sessions.loadUserById(userId),
+    resolveUserEnabled: createResolveUserEnabled(sessions),
+    canAgent,
+    runScript: automationPlugin.runScript,
+    readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
+    readShowcaseSource,
+    readShowcaseBundle: deps.showcaseBundles ?? packShowcaseBundle,
+    installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
   });
 
   const services: Services = {

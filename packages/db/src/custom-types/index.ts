@@ -1,5 +1,5 @@
 // custom-types — the db's own column codecs (reserved cross-cutting db artifact): the native vector column, the
-// NUL-free text column, the stored-JSON text column and the row stamp column.
+// NUL-free text column, the stored-JSON text column, the raw bytes column and the row stamp column.
 //
 // A ROW STAMP COMES FROM THE INJECTED CLOCK. `stampColumn` is typed as a not-null column with no default, so tsc
 // requires every insert to state the stamp. The stored `(unixepoch() * 1000)` default is a backstop that nothing may
@@ -71,6 +71,13 @@ export const storedJsonText = customType<{ data: JsonValue | UnreadableJsonText;
     // `undefined` is the parse failure; a stored JSON `null` parses to `null` and reads as itself.
     const parsed = parseJsonText(value);
     return parsed === undefined ? new UnreadableJsonText(value) : parsed;
+  },
+});
+
+/** A raw BLOB column read and written as bytes. */
+export const bytesBlob = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType(): string {
+    return "blob";
   },
 });
 

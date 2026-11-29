@@ -48,7 +48,8 @@ Each `packages/*/package.json` declares its workspace deps, and Biome's `lint/co
 - `db`, `inference`: `contracts`, `kit`.
 - `default-content`, `ui`: `kit`. `showcase-plugins`: `contracts`, `kit` (D160). `plugin-sdk`: no workspace package.
 - `plugin-toolchain`: author-time only; TypeScript is its runtime dependency. Standalone templates declare `plugin-sdk` separately for editor types.
-- `server`: `contracts`, `db`, `default-content`, `inference`, `kit`, `showcase-plugins`.
+- `workbench`: `contracts`, `kit`, `plugin-toolchain`. Server-only: the buddy's bash runtime in a Worker.
+- `server`: `contracts`, `db`, `default-content`, `inference`, `kit`, `showcase-plugins`, `workbench`.
 - `client`: `contracts`, `kit`, `ui`. Type-only: `server` (the tRPC `AppRouter` bridge, a `devDependency`).
 - `testkit` (`tests/support`, above the cake beside `tooling`): any app package and `tooling`'s public doors (a tool's `index.ts`, the floor). Only tests, the test runner configs and scripts import it, through its `iso`, `node` and `browser` world subpaths.
 

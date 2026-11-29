@@ -133,6 +133,9 @@ export const ID_PREFIX = {
   rpgJournal: "rpg_journal",
   rpgCheckpoint: "rpg_checkpoint",
   rpgTurnToolCalls: "rpg_turn_tool_calls",
+  buddySnapshot: "buddy_snapshot",
+  buddyBranch: "buddy_branch",
+  buddyBuildLog: "buddy_build_log",
 } as const;
 
 // --- Identity / auth ---------------------------------------------------------
@@ -285,6 +288,11 @@ export type DocumentChunkId = TypeIdOf<"document_chunk">;
 
 // --- Plugins (D46 code sandbox) ----------------------------------------------
 export type PluginId = TypeIdOf<"plugin">;
+
+// --- Buddy workspace (the buddy database, D363 and D365) ---------------------
+export type BuddySnapshotId = TypeIdOf<"buddy_snapshot">;
+export type BuddyBranchId = TypeIdOf<"buddy_branch">;
+export type BuddyBuildLogId = TypeIdOf<"buddy_build_log">;
 
 // --- Refinery (card-refinery pipeline sessions + append-only run log) ---------
 export type RefinerySessionId = TypeIdOf<"refinery_session">;

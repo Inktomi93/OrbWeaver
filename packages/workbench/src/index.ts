@@ -1,0 +1,6 @@
+// @orb/workbench: the buddy's sandboxed build runtime. A bash script runs in a child process under Node's permission
+// model over an in-memory workspace, and every host command it reaches re-checks the agent principal's grant at the
+// host. The package holds no database or host-disk access; the server injects each port.
+export type { GitAnswer, WorkbenchGit, WorkbenchRunResult } from "./contract/index.ts";
+export { workspaceFilesRefusal } from "./paths.ts";
+export { runWorkbench } from "./run.ts";
