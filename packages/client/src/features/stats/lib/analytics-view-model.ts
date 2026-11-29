@@ -15,7 +15,7 @@ import type { TokenProvenance } from "@orb/contracts/chat";
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
 import type { EmbeddingCallRow } from "@orb/contracts/stats";
-import type { CharacterId, PersonaId } from "@orb/kit/ids";
+import type { CharacterId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { NO_VALUE } from "@orb/kit/strings";
 import type { TimeLib } from "@orb/kit/time";
@@ -205,9 +205,11 @@ export function seriesTokenProvenance(points: readonly { readonly tokensOutProve
   return points.reduce<TokenProvenance>((combined, point) => combineTokenProvenance(combined, point.tokensOutProvenance), "unrecorded");
 }
 
-/** Rising / falling momentum rows → ranked bars (magnitude of the swing; the label carries the sign). */
+/** Rising / falling momentum rows → ranked bars (magnitude of the swing; the label carries the sign). Labels go
+ *  through the character id, so two characters that share a name draw two bars a reader can tell apart. */
 export function momentumBarItems(rows: readonly { readonly characterId: CharacterId; readonly name: string; readonly delta: number }[]): BarListItem[] {
-  return rows.map((row) => ({ label: row.name, value: Math.abs(row.delta) }));
+  const names = disambiguatedNames(rows);
+  return rows.map((row) => ({ label: names[row.characterId] ?? row.name, value: Math.abs(row.delta) }));
 }
 
 /** The 7-slot weekday activity vector → labelled bars, Sun..Sat in calendar order. */
@@ -321,13 +323,7 @@ export function byModelBarItems(rows: readonly { readonly model: string; readonl
 }
 
 /** Persona-usage rows → ranked message-count bars. */
-export function personaBarItems(
-  rows: readonly {
-    readonly personaId: PersonaId;
-    readonly name: string;
-    readonly messageCount: number;
-  }[],
-): BarListItem[] {
+export function personaBarItems(rows: readonly { readonly name: string; readonly messageCount: number }[]): BarListItem[] {
   return rows.map((row) => ({ label: row.name, value: row.messageCount }));
 }
 

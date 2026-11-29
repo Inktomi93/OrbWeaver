@@ -2,19 +2,17 @@
 // `PluginHostPort` the composition root injects UP into `domain/plugin`; this file performs its guest work:
 // boot a guest + install the membrane,
 // run `main.js` under the invocation budget, collect its tool registrations, keep the instance RESIDENT, invoke
-// a collected handler under the per-invocation budget, RETAIN every drained log line in the instance's bounded
-// runtime ring (`readLog` — an operator's recent-activity view, in-memory and reset by a restart or a
-// deactivate→activate cycle; NOT an audit log of record), tear it down. Infra imports ZERO domain
+// a collected handler under the per-invocation budget, tear it down. Infra imports ZERO domain
 // (plugin-no-ambient): the returned object is STRUCTURALLY the domain's `PluginHostPort` (compose does the typed
 // assignment) and names only `@orb/contracts` + the local skeleton.
 //
-// TWO log paths, one ring (the owner's "register plugin logs centrally" ask): (1) the per-instance
-// `LogRing` is drained by every invocation AND — because a floated guest continuation logs in a post-settle
-// pump, between invocations — picked up as RESIDUE by the next `invoke` (before it runs) and by every `readLog`
-// (before it copies), so `plugin.getLog` tells the truth live; (2) every accepted line is ALSO mirrored at push
-// time into the process pino stream tagged `{ plugin: <label> }` when the domain supplied a `label` (the
-// manifest slug) — the file log and `/api/_debug/logs?q=<slug>` see it the moment the guest writes it, with no
-// read in the path. An unlabelled instance (a snippet) mirrors nothing: its lines go back to the caller's REPL.
+// Guest log lines reach the app at push time: every accepted line is mirrored into the process pino stream tagged
+// `{ plugin: <label> }` when the domain supplied a `label` (the manifest slug) — the file log and
+// `/api/_debug/logs?q=<slug>` see it the moment the guest writes it, and the process host's runtime ring (what
+// `plugin.getLog` answers with) is fed from that same mirror. The per-instance `LogRing` is bounded and refuses
+// a push once full, so every invocation drains it, and the next `invoke` first drains the lines a floated guest
+// continuation wrote between invocations (a post-settle pump runs guest bytecode). An unlabelled instance (a
+// snippet) mirrors nothing: its lines go back to the caller's REPL.
 //
 // `createInstance` consumes the membrane wiring (grants + the authority-agnostic `PluginBridge` + the invocation
 // chat + the manifest `netHosts` allowlist) and `invoke` drives a resident guest handler — the FULL membrane
@@ -43,14 +41,7 @@ import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { createLogger, getLog } from "#src/foundation/observability/logger.ts";
 import { createDetachedSupervision } from "#src/foundation/observability/tracing.ts";
 import { createAdmission } from "./admission.ts";
-import {
-  EVENT_QUEUE_DEPTH,
-  PLUGIN_LOCAL_RESIDENT_RUNTIME_MAX,
-  PLUGIN_LOG_RING_CHARS,
-  PLUGIN_LOG_RING_LINES,
-  PLUGIN_SNIPPET_LIMITS,
-  PLUGIN_SNIPPET_RUNTIME_MAX,
-} from "./budgets.ts";
+import { EVENT_QUEUE_DEPTH, PLUGIN_LOCAL_RESIDENT_RUNTIME_MAX, PLUGIN_SNIPPET_LIMITS, PLUGIN_SNIPPET_RUNTIME_MAX } from "./budgets.ts";
 import type { CreateInstanceInputIn, CreateInstanceOutcomeOut, LocalPluginHostSeams, PluginHostSeamDeps } from "./contract/port.ts";
 import { getPluginQuickJS } from "./module.ts";
 import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
@@ -118,16 +109,6 @@ interface Resident {
   readonly sandbox: Sandbox;
   /** Release the process-wide resident admission exactly once, after this sandbox is torn down. */
   readonly releaseAdmission: () => void;
-  /** The RUNTIME log ring — the activation drain PLUS every later invocation's drain, oldest-first, bounded by
-   *  `PLUGIN_LOG_RING_LINES` / `PLUGIN_LOG_RING_CHARS` and evicted from the FRONT. It is what `readLog` (and so
-   *  `getPluginLog`) answers with, so a host can see what a plugin DID rather than only its activation banner.
-   *  Before this it was a snapshot taken once at activation and every per-invocation drain was discarded.
-   *  MUTABLE by construction; `readLog` hands back a COPY so a later invoke cannot mutate a prior read.
-   *  IN-MEMORY, per instance, `ASSUMES(single-replica)` — see `PLUGIN_LOG_RING_LINES` for the honest posture. */
-  readonly log: PluginLogView[];
-  /** Retained UTF-16 code units across `log` — the volume half of the ring bound (a line bound alone lets
-   *  16 KiB single-liners sit forever; the per-invocation `LogRing` clamp is what keeps ONE line under it). */
-  chars: number;
   /** The per-instance invoke tail — the settle of the LAST-queued invoke's scope-set→run pair. The next invoke
    *  chains after it (serialized). Advances on fulfilment AND rejection (a rejected item never wedges the tail).
    *  MUTABLE: each `invoke` reassigns it to its own settle. */
@@ -165,23 +146,6 @@ async function retireFailedActivation(sandbox: Sandbox, releaseAdmission: () => 
   }
 }
 
-/** Append one invocation's drained log lines to a resident's runtime ring, then evict from the FRONT until both
- *  bounds hold again. Oldest-first eviction is the honest choice for "what did it just do?": the newest line is
- *  always present, and an activation banner is the first thing a busy plugin loses. Termination: every iteration
- *  removes one element and the loop is guarded on non-emptiness, so a single line larger than the whole char
- *  budget would empty the ring rather than spin (unreachable in practice — `LogRing` clamps one line to 16 KiB,
- *  well under `PLUGIN_LOG_RING_CHARS`). */
-function retainLog(resident: Resident, lines: readonly string[], at: number): void {
-  for (const line of toLog(lines, at)) {
-    resident.log.push(line);
-    resident.chars += line.message.length;
-  }
-  while (resident.log.length > 0 && (resident.log.length > PLUGIN_LOG_RING_LINES || resident.chars > PLUGIN_LOG_RING_CHARS)) {
-    const evicted = resident.log.shift();
-    resident.chars -= evicted === undefined ? 0 : evicted.message.length;
-  }
-}
-
 /** One resident invocation: its handler, its arguments, the chat it runs in, and its caller's cancel. */
 interface LocalInvocation {
   readonly handler: PluginHandlerRef;
@@ -193,7 +157,7 @@ interface LocalInvocation {
 }
 
 // One invocation inside its serialized queue slot (see the SERIALIZATION note above).
-async function runInSlot(resident: Resident, nowEpochMs: () => number, { handler, argsJson, chat, cancel }: LocalInvocation): Promise<string> {
+async function runInSlot(resident: Resident, { handler, argsJson, chat, cancel }: LocalInvocation): Promise<string> {
   if (resident.disposing) {
     throw new Error("plugin host: invocation refused because the instance is disposing");
   }
@@ -203,18 +167,12 @@ async function runInSlot(resident: Resident, nowEpochMs: () => number, { handler
   // The token is minted HERE, inside the serialized queue slot, and consumed on the very next line — so an
   // args builder always sees the handle of the scope this invoke just set, never a neighbour's (the
   // per-instance FIFO is what makes that true; see the SERIALIZATION note above).
-  // RESIDUE FIRST: whatever a floated continuation logged since the last pickup is retained BEFORE
-  // this invocation runs, so it reads in push order ahead of this run's own lines instead of being lost.
-  // Inside the serialized slot on purpose — the same ring the guest is about to push into.
-  // One clock read stamps both drains, taken before the guest runs, as activation does. A host call after the
-  // invocation ends can be refused, and that refusal would replace an ended outcome and its strike (D347).
-  const at = nowEpochMs();
-  retainLog(resident, resident.sandbox.drainLog(), at);
+  // RESIDUE FIRST: the lines a floated continuation logged since the last invocation are already mirrored, and the
+  // bounded ring refuses a push once full, so empty it before this run. Inside the serialized slot on purpose:
+  // the same ring the guest is about to push into.
+  resident.sandbox.drainLog();
   const chatHandle = resident.sandbox.setInvocationChat(chat);
   const outcome = await resident.sandbox.invokeHandler(handler, typeof argsJson === "string" ? argsJson : argsJson(chatHandle), cancel);
-  // RETAIN this invocation's drained lines (both arms — a crashing handler's last words are the ones an
-  // operator most wants).
-  retainLog(resident, outcome.logs, at);
   if (!outcome.ok && outcome.cancelled === true) {
     throw invocationCancelled();
   }
@@ -271,7 +229,6 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
     readonly bridge: PluginBridge;
     readonly chat: InvocationChat;
   }) => Promise<SnippetResult>;
-  readonly readLog: (instance: PluginInstance) => readonly PluginLogView[];
   readonly dispose: (instance: PluginInstance) => void;
 } {
   // This Worker's root: the app's logger cannot cross the process, so the Worker builds its own from its record; no debug surface reads it.
@@ -322,8 +279,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
           displayTransforms: [...sandbox.collectedDisplayTransforms],
           macros: [...sandbox.collectedMacros],
         };
-        const resident: Resident = { sandbox, releaseAdmission, log: [], chars: 0, tail: Promise.resolve(), queueDepth: 0, disposing: false };
-        retainLog(resident, outcome.logs, at);
+        const resident: Resident = { sandbox, releaseAdmission, tail: Promise.resolve(), queueDepth: 0, disposing: false };
         runtimes.set(instance, resident);
         return { ok: true, instance };
       } catch (error) {
@@ -352,7 +308,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
       // mutates the shared scope while a prior guest is mid-flight. `.then` runs the pair whether the prior invoke
       // FULFILLED or REJECTED (the tail catches its own rejection below, so a prior failure never poisons the
       // chain). The result promise this call returns is the run's own settle, NOT the shared tail.
-      const run = resident.tail.then(() => runInSlot(resident, seams.nowEpochMs, invocation));
+      const run = resident.tail.then(() => runInSlot(resident, invocation));
       // Advance the tail on BOTH settle arms (a rejected/deadlined invoke cannot wedge the chain). The tail is a
       // `void`-typed barrier that never rejects — it swallows this run's outcome so the NEXT invoke's `.then`
       // always fires; the caller's own `run` promise still carries the real result/rejection.
@@ -429,22 +385,6 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
       } finally {
         releaseAdmission();
       }
-    },
-
-    // A COPY, not the live ring: the ring is mutated by every later invoke, and a caller holding the array
-    // would silently watch its "snapshot" change under it (the domain's `getPluginLog` slices this result).
-    // The residue pickup FIRST: the lines a float logged since the last pickup are retained here, so the
-    // read surfaces them with no later invocation needed. Stamped at pickup (the ring's `at` was always the
-    // drain clock, never the push clock — unchanged posture). A read racing a mid-flight invocation may retain
-    // that invocation's so-far lines itself; its outcome then carries only the rest — same resident ring either
-    // way, no loss and no duplication (drains are synchronous and destructive).
-    readLog: (instance): readonly PluginLogView[] => {
-      const resident = runtimes.get(instance);
-      if (resident === undefined) {
-        return [];
-      }
-      retainLog(resident, resident.sandbox.drainLog(), seams.nowEpochMs());
-      return [...resident.log];
     },
 
     dispose: (instance): void => {

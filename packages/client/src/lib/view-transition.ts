@@ -30,11 +30,10 @@ import type { ViewTransitionVisibility } from "./view-transition-settlement.ts";
 import { isDocumentHidden, observeViewTransition } from "./view-transition-settlement.ts";
 
 type VtUpdate = () => void | Promise<void>;
-type VtStartArgument = VtUpdate | { readonly update: VtUpdate; readonly types?: readonly string[] };
 interface VtDocument extends ViewTransitionVisibility {
   readonly documentElement?: unknown;
   readonly querySelector?: (selector: string) => unknown;
-  startViewTransition?: (update: VtStartArgument) =>
+  startViewTransition?: (update: VtUpdate) =>
     | {
         readonly ready?: Promise<unknown>;
         readonly finished?: Promise<unknown>;

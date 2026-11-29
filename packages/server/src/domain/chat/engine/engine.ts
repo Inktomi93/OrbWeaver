@@ -1142,7 +1142,7 @@ async function preTurnCompactionPlan(
   ctx: EngineContext,
   prep: TurnPrep,
   canonAll: readonly MessageView[],
-): Promise<{ readonly coveragePoint: number | undefined; readonly currentCoverage: number | null; readonly instructions: string }> {
+): Promise<{ readonly coveragePoint: number | undefined; readonly instructions: string }> {
   const { compaction, maxContextTokens, maxOutputTokens } = resolveEffectiveCompaction(prep);
   const chat = await loadChatRow(ctx.db, prep.chatId);
   const currentCoverage = chat?.compactedAtSeq ?? null;
@@ -1158,7 +1158,7 @@ async function preTurnCompactionPlan(
           systemTokens: await loadRecordedSystemTokens(ctx.db, prep.chatId),
         })
       : undefined;
-  return { coveragePoint, currentCoverage, instructions: compaction.instructions ?? DEFAULT_COMPACT_INSTRUCTIONS };
+  return { coveragePoint, instructions: compaction.instructions ?? DEFAULT_COMPACT_INSTRUCTIONS };
 }
 
 /** The PRE-TURN managed-compaction orchestration (the wedge-state fix): load canon, and when the cumulative

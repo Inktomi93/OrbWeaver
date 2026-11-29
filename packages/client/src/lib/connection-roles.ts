@@ -406,7 +406,7 @@ export function roleRequirementVerdicts(row: RoleRow, capability: Capability | n
  *  slot is the FIRST enforcement point and a refusal with no adjacent remedy sends the user hunting for a
  *  switch nobody named. GATED ON THE ROLE HAVING NOTHING RUNNING: a role a turn already runs on has no
  *  problem to repair, and four background rows each offering the same door would be noise, not help. */
-export function backgroundRepairs<T extends { readonly id: string; readonly allowBackground: boolean; readonly tasks: readonly Task[] }>(args: {
+export function backgroundRepairs<T extends { readonly allowBackground: boolean; readonly tasks: readonly Task[] }>(args: {
   readonly row: RoleRow;
   readonly connections: readonly T[];
   readonly status: RoleStatus;

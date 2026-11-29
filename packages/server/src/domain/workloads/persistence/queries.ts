@@ -335,9 +335,7 @@ export async function markStarted(
     return null;
   }
   // The claim predicate establishes that a null owner originated in an ownerless admission, never FK deletion.
-  return claimed.ownerId === null
-    ? { ownerId: null, admissionSystem: true, funderUserId: claimed.funderUserId }
-    : { ownerId: claimed.ownerId, funderUserId: claimed.funderUserId };
+  return { ownerId: claimed.ownerId, funderUserId: claimed.funderUserId };
 }
 
 /** The lease tick: bump `updatedAt` for the in-flight statuses (the reaper's stale key), and — when the run

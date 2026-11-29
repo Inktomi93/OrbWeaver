@@ -424,9 +424,8 @@ export class Sandbox implements Disposable {
 
   /** Every guest log line pushed since the last drain — the lines a FLOATED continuation wrote between
    *  invocations (a post-settle pump runs guest bytecode, and that bytecode logs). Destructive, like every
-   *  drain: the port retains what this returns in the instance's runtime ring, so `readLog` and the next
-   *  `invoke` can each pick the residue up exactly once. Safe on a dead context — the ring is host
-   *  memory, not a QuickJS handle. */
+   *  drain: it empties the bounded ring, which refuses a push once full. Safe on a dead context — the ring is
+   *  host memory, not a QuickJS handle. */
   drainLog(): readonly string[] {
     return this.log.drain();
   }
