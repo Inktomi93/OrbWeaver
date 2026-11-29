@@ -21,7 +21,7 @@ An untested trigger list and depth branch can regress silently, and a false head
 
 ## Done when
 
-A CT renders the full trigger list; a unit case pins the messageHidden depth read; boundaries reads the shorthand set form or records why not; the member-visibility header names the impersonation exception.
+A CT renders the full trigger list; an int case at the composed root pins the messageHidden depth read (`tests/server/domain/automation/engine/edit-plane-triggers.int.test.ts`); boundaries reads the shorthand set form or records why not; the member-visibility header names the impersonation exception.
 
 ## Evidence
 
