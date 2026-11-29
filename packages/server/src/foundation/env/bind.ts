@@ -53,7 +53,7 @@
 // upward import is physics-illegal (§2).
 
 import type { SignInTargetMode } from "@orb/contracts/identity";
-import { signInModeEnvLines } from "@orb/contracts/identity";
+import { LOOPBACK_BIND_HOST, signInModeEnvLines } from "@orb/contracts/identity";
 import { settingInstruction } from "./container.ts";
 import type { BindPosture, BindPostureInput } from "./contract.ts";
 
@@ -61,7 +61,7 @@ import type { BindPosture, BindPostureInput } from "./contract.ts";
 const PASSWORD_MODE: SignInTargetMode = "local";
 
 /** Non-production default: the loopback interface, and nothing else. */
-const LOOPBACK_HOST = "127.0.0.1";
+const LOOPBACK_HOST = LOOPBACK_BIND_HOST;
 
 /** Loopback spellings that are not the IPv4 /8 (matched exactly, lower-cased). */
 const LOOPBACK_ALIASES: ReadonlySet<string> = new Set(["localhost", "::1", "[::1]", "::ffff:127.0.0.1"]);
@@ -151,8 +151,7 @@ function refusalFor(nodeEnv: string, bindHost: string): string {
 
 // The one instruction both single-user messages end with: how other devices get a login on this install.
 function otherDevicesSentence(inContainer: boolean): string {
-  const lines = signInModeEnvLines(PASSWORD_MODE, inContainer ? "container" : "bare-metal");
-  return `To let other devices sign in (a session secret is generated for you), ${settingInstruction(inContainer, lines)}`;
+  return `To let other devices sign in (a session secret is generated for you), ${settingInstruction(inContainer, signInModeEnvLines(PASSWORD_MODE))}`;
 }
 
 function singleUserRefusal(inContainer: boolean): string {

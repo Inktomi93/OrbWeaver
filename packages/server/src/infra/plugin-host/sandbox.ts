@@ -35,6 +35,7 @@ import type {
   PluginPubsubSubscription,
   PluginSurfaceRegistration,
   PluginToolRegistration,
+  PluginTransformAnswer,
   PluginTransformRegistration,
 } from "@orb/contracts/plugin";
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle, QuickJSWASMModule, VmCallResult } from "quickjs-emscripten-core";
@@ -207,6 +208,27 @@ function serializeGuest(marshal: GuestMarshal, handle: QuickJSHandle): string | 
     return read.value;
   }
   return read.value === undefined ? "undefined" : JSON.stringify(read.value);
+}
+
+/** How a settled guest value becomes the invocation's `value` string. */
+type SerializeGuest = (marshal: GuestMarshal, handle: QuickJSHandle) => string | null;
+
+/** A prompt transform's answer as the host classifies it. A guest string is the draft verbatim and an object holding a
+ *  string `abort` refuses the turn, the two read off the guest's own value, so a draft whose text parses as an abort
+ *  stays a draft. Anything else answers nothing: the registry skips it. */
+function serializeTransformAnswer(marshal: GuestMarshal, handle: QuickJSHandle): string | null {
+  const read = readOutcome(marshal, handle);
+  if (!read.ok) {
+    return null;
+  }
+  const { value } = read;
+  let answer: PluginTransformAnswer = { kind: "none" };
+  if (typeof value === "string") {
+    answer = { kind: "draft", text: value };
+  } else if (typeof value === "object" && value !== null && "abort" in value && typeof value.abort === "string") {
+    answer = { kind: "abort", reason: value.abort };
+  }
+  return JSON.stringify(answer);
 }
 
 /** The mutable per-instance state the membrane reads (shared between the realm-installed host fns and the
@@ -642,7 +664,7 @@ export class Sandbox implements Disposable {
   /** Drive one guest computation (an eval or a resident-handler call) under the per-invocation budget: pump the
    *  promise bridge to settlement, project the result to a string, contain any throw/deadline/OOM as `ok:false`.
    *  Shared by `evalGuest` + `invokeHandler`. */
-  private async runToSettlement(produce: GuestProduce, cancel: AbortSignal): Promise<EvalOutcome> {
+  private async runToSettlement(produce: GuestProduce, cancel: AbortSignal, serialize: SerializeGuest = serializeGuest): Promise<EvalOutcome> {
     if (!this.ctx.alive) {
       // A prior invocation hit its settlement wall and took the realm with it (see `endInvocation`). Report the
       // same contained failure rather than touching a dead context — the caller's FIFO advances, the crash
@@ -673,7 +695,7 @@ export class Sandbox implements Disposable {
     let outcome: EvalOutcome;
     let interrupted: boolean;
     try {
-      outcome = await this.runInvocation(produce, cancel);
+      outcome = await this.runInvocation(produce, cancel, serialize);
     } finally {
       // Unguarded on purpose — this touches no runtime, only the guard's own state, so a dead context is harmless.
       interrupted = closeInvocation();
@@ -690,7 +712,7 @@ export class Sandbox implements Disposable {
 
   // One invocation inside its open CPU account: the synchronous run, the race against its settlement wall, and the read
   // of what it settled to.
-  private async runInvocation(produce: GuestProduce, cancel: AbortSignal): Promise<EvalOutcome> {
+  private async runInvocation(produce: GuestProduce, cancel: AbortSignal, serialize: SerializeGuest): Promise<EvalOutcome> {
     const started = this.startGuest(produce);
     if ("outcome" in started) {
       return started.outcome;
@@ -706,7 +728,7 @@ export class Sandbox implements Disposable {
     // Reading the settled value can run its getters and proxy traps: guest code, so a span on the same account.
     const closeSpan = openCpuWindow(this.ctx);
     try {
-      return this.readSettled(handle, settled);
+      return this.readSettled(handle, settled, serialize);
     } finally {
       closeSpan();
     }
@@ -737,14 +759,14 @@ export class Sandbox implements Disposable {
     }
   }
 
-  private readSettled(handle: QuickJSHandle, settled: VmCallResult<QuickJSHandle>): EvalOutcome {
+  private readSettled(handle: QuickJSHandle, settled: VmCallResult<QuickJSHandle>, serialize: SerializeGuest): EvalOutcome {
     handle.dispose();
     if (settled.error) {
       const error = readError(this.marshal, settled.error);
       settled.error.dispose();
       return { ok: false, error, logs: this.log.drain() };
     }
-    const value = serializeGuest(this.marshal, settled.value);
+    const value = serialize(this.marshal, settled.value);
     settled.value.dispose();
     if (value === null) {
       return { ok: false, error: { name: "Error", message: UNREADABLE_GUEST_VALUE }, logs: this.log.drain() };
@@ -761,7 +783,8 @@ export class Sandbox implements Disposable {
   }
 
   /** Invoke a resident guest handler (a collected tool/transform/event callback) with JSON-encoded args, under
-   *  the invocation budget. The handler's string return IS the tool result; a throw/deadline is contained
+   *  the invocation budget. The handler's string return IS the tool result, except for a prompt transform's, which comes
+   *  back as a classified {@link PluginTransformAnswer}; a throw/deadline is contained
    *  as `ok:false`. The caller sets the invocation chat first (`setInvocationChat`). The `argsJson` is bounded by
    *  `PLUGIN_INVOKE_ARGS_MAX_BYTES` at THIS guest-inbound seam — a TF-1 event fact has no content cap, so an
    *  oversized delivery fails CONTAINED before it ever reaches the guest heap (the domain field-caps the fact
@@ -779,18 +802,25 @@ export class Sandbox implements Disposable {
     if (Buffer.byteLength(argsJson, "utf8") > PLUGIN_INVOKE_ARGS_MAX_BYTES) {
       return { ok: false, error: { name: "Error", message: `plugin host: handler args exceed ${PLUGIN_INVOKE_ARGS_MAX_BYTES}-byte inbound cap` }, logs: [] };
     }
+    // A prompt transform's answer is classified here, where the guest's own value is in hand, so the host never has to tell
+    // a draft from an abort by parsing text.
+    const isTransform = this.state.transforms.some((registration) => registration.handler === ref);
     // The parse is a call into the realm, so it runs in the invocation's first span: between spans the window is
     // closed (D346).
-    return await this.runToSettlement(() => {
-      const parsed = this.parseArgs(argsJson);
-      if (typeof parsed === "string") {
-        // A CONTAINED refusal, before the guest is touched: the caller's payload is not a JSON document, so the
-        // JSON-only contract of this channel is broken and there is nothing safe to hand over.
-        return { refusal: parsed };
-      }
-      using argHandle = parsed;
-      return this.ctx.callFunction(handler, this.ctx.undefined, argHandle);
-    }, cancel);
+    return await this.runToSettlement(
+      () => {
+        const parsed = this.parseArgs(argsJson);
+        if (typeof parsed === "string") {
+          // A CONTAINED refusal, before the guest is touched: the caller's payload is not a JSON document, so the
+          // JSON-only contract of this channel is broken and there is nothing safe to hand over.
+          return { refusal: parsed };
+        }
+        using argHandle = parsed;
+        return this.ctx.callFunction(handler, this.ctx.undefined, argHandle);
+      },
+      cancel,
+      isTransform ? serializeTransformAnswer : serializeGuest,
+    );
   }
 
   /** Marshal the caller's `argsJson` into a guest handle by CALLING the realm's pristine `JSON.parse` on it —

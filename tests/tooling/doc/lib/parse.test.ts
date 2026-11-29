@@ -36,7 +36,7 @@ test("the minting verbs", () => {
       blocked: null,
       content: WRITTEN_CONTENT,
     },
-    commit: false,
+    output: { commit: false, check: false, dupCheck: true, json: false },
   });
   expect(parseDocCommand(["item", "Wait", "--kind", "work", "--blocked", "on 3", ...TEXT_FLAGS])).toEqual({
     kind: "item",
@@ -51,9 +51,13 @@ test("the minting verbs", () => {
       blocked: "on 3",
       content: WRITTEN_CONTENT,
     },
-    commit: false,
+    output: { commit: false, check: false, dupCheck: true, json: false },
   });
-  expect(parseDocCommand(["item", "--from", "items.json"])).toEqual({ kind: "item-batch", from: "items.json", commit: false });
+  expect(parseDocCommand(["item", "--from", "items.json"])).toEqual({
+    kind: "item-batch",
+    from: "items.json",
+    output: { commit: false, check: false, dupCheck: true, json: false },
+  });
 });
 
 test("set takes a leading run of ids, the state last, and only the flags it was given", () => {
@@ -63,9 +67,9 @@ test("set takes a leading run of ids, the state last, and only the flags it was 
     patch: { state: "blocked", blocked: "on 1", priority: null },
     commit: false,
   });
-  expect(parseDocCommand(["land", "3", "--evidence", "abc"])).toEqual({ kind: "land", ids: [3], evidence: "abc" });
-  expect(parseDocCommand(["land", "--merged"])).toEqual({ kind: "land-merged", headMerge: false });
-  expect(parseDocCommand(["land", "--merged", "--head-merge"])).toEqual({ kind: "land-merged", headMerge: true });
+  expect(parseDocCommand(["land", "3", "--evidence", "abc"])).toEqual({ kind: "land", ids: [3], evidence: "abc", json: false });
+  expect(parseDocCommand(["land", "--merged"])).toEqual({ kind: "land-merged", headMerge: false, json: false });
+  expect(parseDocCommand(["land", "--merged", "--head-merge"])).toEqual({ kind: "land-merged", headMerge: true, json: false });
   expect(parseDocCommand(["status", "superseded", "docs/adr/0001-a.md", "--by", "docs/adr/0002-b.md"])).toEqual({
     kind: "status",
     status: "superseded",
@@ -108,7 +112,26 @@ test("set takes a leading run of ids, the state last, and only the flags it was 
   expect(parseDocCommand(["due"])).toEqual({ kind: "due", patterns: [] });
 });
 
-const VERBS = ["new", "item", "status", "set", "edit", "show", "remove", "land", "index", "review", "due", "overview", "drift", "format"];
+const VERBS = [
+  "new",
+  "item",
+  "status",
+  "set",
+  "edit",
+  "show",
+  "path",
+  "remove",
+  "land",
+  "index",
+  "review",
+  "due",
+  "overview",
+  "search",
+  "drift",
+  "stats",
+  "next",
+  "format",
+];
 
 test("<verb> --help and -h are help for that verb alone; a bare doc, help, --help and -h are the full usage", () => {
   for (const verb of VERBS) {
@@ -137,11 +160,15 @@ test("--commit rides on set, item and item --from in any position and changes no
   expect(parseDocCommand(["item", "--commit", "Fix", "it", "--kind", "bug", ...TEXT_FLAGS])).toMatchObject({
     kind: "item",
     input: { title: "Fix it", kind: "bug" },
-    commit: true,
+    output: { commit: true, check: false, dupCheck: true, json: false },
   });
-  expect(parseDocCommand(["item", "--from", "items.json", "--commit"])).toEqual({ kind: "item-batch", from: "items.json", commit: true });
-  expect(parseDocCommand(["land", "12", "14", "--stage"])).toEqual({ kind: "land-stage", ids: [12, 14] });
-  expect(parseDocCommand(["land", "--stage", "3"])).toEqual({ kind: "land-stage", ids: [3] });
+  expect(parseDocCommand(["item", "--from", "items.json", "--commit"])).toEqual({
+    kind: "item-batch",
+    from: "items.json",
+    output: { commit: true, check: false, dupCheck: true, json: false },
+  });
+  expect(parseDocCommand(["land", "12", "14", "--stage"])).toEqual({ kind: "land-stage", ids: [12, 14], json: false });
+  expect(parseDocCommand(["land", "--stage", "3"])).toEqual({ kind: "land-stage", ids: [3], json: false });
 });
 
 test("edit takes one id and the section flags it replaces; show takes a run of ids", () => {
@@ -158,7 +185,7 @@ test("edit takes one id and the section flags it replaces; show takes a run of i
     sections: { evidence: "Ran the suite." },
     commit: false,
   });
-  expect(parseDocCommand(["show", "3", "1", "2"])).toEqual({ kind: "show", ids: [3, 1, 2] });
+  expect(parseDocCommand(["show", "3", "1", "2"])).toEqual({ kind: "show", ids: [3, 1, 2], view: { mode: "file" } });
   for (const argv of [
     ["item", "A title", "--kind", "work", "--evidence", "x"],
     ["edit", "5"],
@@ -178,17 +205,17 @@ test("overview reads repeated or comma-separated --status and one --area; no fil
   expect(parseDocCommand(["overview"])).toEqual({
     kind: "overview",
     by: null,
-    filter: { states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
+    filter: { ids: [], states: [], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
   });
   expect(parseDocCommand(["overview", "--status", "open,doing", "--status", "blocked", "--area", "ui"])).toEqual({
     kind: "overview",
     by: null,
-    filter: { states: ["open", "doing", "blocked"], area: "ui", plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
+    filter: { ids: [], states: ["open", "doing", "blocked"], area: "ui", plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
   });
   expect(parseDocCommand(["overview", "--status", "open,"])).toEqual({
     kind: "overview",
     by: null,
-    filter: { states: ["open"], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
+    filter: { ids: [], states: ["open"], area: null, plan: null, challenges: [], lane: null, priority: null, kind: null, text: null },
   });
   for (const argv of [
     ["overview", "--status", "done"],
@@ -218,6 +245,57 @@ test("a likely misspelling is refused with the corrected command in the message"
   }
   // `set` is offered only for an item state; a doc status on an id goes on to the tool's own refusal.
   expect(parseDocCommand(["status", "accepted", "12"])).toMatchObject({ kind: "status", status: "accepted", paths: ["12"] });
+});
+
+test("--ids takes lists and ranges on overview, search and show, beside the positional ids", () => {
+  expect(parseDocCommand(["overview", "--ids", "4218-4220,4230"])).toMatchObject({ kind: "overview", filter: { ids: [4218, 4219, 4220, 4230] } });
+  expect(parseDocCommand(["search", "ledger", "--ids", "3-4"])).toMatchObject({ kind: "search", filter: { ids: [3, 4], text: "ledger" } });
+  expect(parseDocCommand(["show", "9", "--ids", "3-4,9"])).toMatchObject({ kind: "show", ids: [9, 3, 4] });
+  expect(parseDocCommand(["show", "--ids", "5-6"])).toMatchObject({ kind: "show", ids: [5, 6], view: { mode: "file" } });
+  for (const argv of [["overview", "--ids", "9-3"], ["search", "--ids", "x"], ["show", "--ids"], ["show"], ["show", "--sections", "what"]]) {
+    expect(() => parseDocCommand(argv), argv.join(" ")).toThrow(UsageError);
+  }
+});
+
+test("show --brief and show --sections are two views; a section off the item's four is misuse", () => {
+  expect(parseDocCommand(["show", "7", "--brief"])).toMatchObject({ kind: "show", ids: [7], view: { mode: "brief" } });
+  expect(parseDocCommand(["show", "7", "--sections", "done,what"])).toMatchObject({ view: { mode: "sections", sections: ["what", "done"] } });
+  for (const argv of [
+    ["show", "7", "--brief", "--sections", "what"],
+    ["show", "7", "--sections", "title"],
+    ["show", "7", "--sections", "what,nope"],
+  ]) {
+    expect(() => parseDocCommand(argv), argv.join(" ")).toThrow(UsageError);
+  }
+});
+
+test("item takes --check, --json and --no-dup-check as switches, and --check refuses --commit", () => {
+  const base = ["item", "Fix it", "--kind", "bug", "--challenge", "C", ...TEXT_FLAGS];
+  expect(parseDocCommand([...base, "--check", "--no-dup-check", "--json"])).toMatchObject({
+    kind: "item",
+    output: { commit: false, check: true, dupCheck: false, json: true },
+  });
+  expect(parseDocCommand(["item", "--from", "-", "--check"])).toMatchObject({ kind: "item-batch", output: { check: true, dupCheck: true } });
+  expect(() => parseDocCommand([...base, "--check", "--commit"])).toThrow(/writes nothing/u);
+  expect(() => parseDocCommand(["item", "--from", "-", "--check", "--commit"])).toThrow(UsageError);
+});
+
+test("land takes --json on every form; path, stats, next and drift parse their own flags and refuse strays", () => {
+  expect(parseDocCommand(["land", "3", "--evidence", "HEAD", "--json"])).toEqual({ kind: "land", ids: [3], evidence: "HEAD", json: true });
+  expect(parseDocCommand(["land", "3", "--stage", "--json"])).toEqual({ kind: "land-stage", ids: [3], json: true });
+  expect(parseDocCommand(["land", "--merged", "--head-merge", "--json"])).toEqual({ kind: "land-merged", headMerge: true, json: true });
+  expect(parseDocCommand(["path", "3", "5"])).toEqual({ kind: "path", ids: [3, 5] });
+  expect(parseDocCommand(["drift"])).toEqual({ kind: "drift", mode: "full" });
+  expect(parseDocCommand(["drift", "--full"])).toEqual({ kind: "drift", mode: "full" });
+  expect(parseDocCommand(["drift", "--summary"])).toEqual({ kind: "drift", mode: "summary" });
+  expect(parseDocCommand(["drift", "--summary", "--full"])).toEqual({ kind: "drift", mode: "summary-full" });
+  expect(parseDocCommand(["stats", "--json", "--days", "7"])).toEqual({ kind: "stats", days: 7, json: true });
+  expect(parseDocCommand(["next", "--plan", "p", "--area", "docs", "--limit", "5"])).toEqual({ kind: "next", plan: "p", area: "docs", limit: 5 });
+  expect(parseDocCommand(["next"])).toEqual({ kind: "next", plan: null, area: null, limit: null });
+  for (const argv of [["path"], ["path", "x"], ["drift", "now"], ["stats", "7"], ["stats", "--days", "0"], ["next", "--limit", "many"], ["next", "p"]]) {
+    expect(() => parseDocCommand(argv), argv.join(" ")).toThrow(UsageError);
+  }
+  expect(parseDocCommand(["stats"])).toMatchObject({ kind: "stats", json: false });
 });
 
 test("misuse is a UsageError: an unknown verb, a bad slug, a missing required flag, an unknown flag, a non-numeric id", () => {

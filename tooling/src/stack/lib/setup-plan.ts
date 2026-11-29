@@ -1,7 +1,7 @@
 // Every decision `pnpm start`'s setup makes, pure: when to ask, the defaults `.env` offers, and the `.env` edits each
 // answer makes. `@orb/kit/env-file` applies the edits in place, so every other byte of the file survives.
 import type { AuthMode } from "@orb/contracts/identity";
-import { AUTH_MODE_KEY, authModeSchema, SETUP_COMMAND } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, authModeSchema, BIND_HOST_KEY, SETUP_COMMAND } from "@orb/contracts/identity";
 import {
   ALLOWED_HOSTS_KEY,
   isAllowedHostEntry,
@@ -17,9 +17,6 @@ import type { EnvKey } from "@orb/server/foundation/env/record";
 import { DEV_PORTS, MAX_TCP_PORT } from "../../floor/host/ports.ts";
 import type { AnswerParse, SetupAnswers, SetupAudience, SetupDecision, SetupLogin, SetupMachine, SetupUrl, SetupValues } from "../contract/types.ts";
 import { PORT_ENV } from "./stack-plan.ts";
-
-/** The listen address key. Setup never writes a value to it; a network answer deletes it ({@link setupEnvEdits}). */
-export const BIND_HOST_KEY = "BIND_HOST" satisfies EnvKey;
 
 /** The mode whose ONLY credential is the loopback owner fallback (foundation/env: AUTH_MODE's default). */
 export const SINGLE_USER_MODE = "single-user";
@@ -189,6 +186,6 @@ export function setupEnvEdits(values: SetupValues): readonly EnvEdit[] {
     { key: PORT_ENV, value: String(values.port) },
     { key: AUTH_MODE_KEY, value: values.authMode },
     { key: ALLOWED_HOSTS_KEY, value: values.allowedHosts },
-    { key: BIND_HOST_KEY, value: values.authMode === SINGLE_USER_MODE ? null : DELETE_ENV_LINE },
+    { key: BIND_HOST_KEY satisfies EnvKey, value: values.authMode === SINGLE_USER_MODE ? null : DELETE_ENV_LINE },
   ];
 }

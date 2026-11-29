@@ -7,9 +7,10 @@
 // ASSEMBLY (which references the automation DOMAIN's contract) stays at compose, the one cross-domain wiring seam.
 
 import type { TriggerFact } from "@orb/contracts/automation";
-import type { PromptTransform } from "@orb/contracts/chat";
+import type { PromptTransform, PromptTransformOutcome, PromptTransformSource } from "@orb/contracts/chat";
 import { DEADLINE_ABORT_REASON } from "@orb/contracts/chat";
 import type { PluginHandlerRef, PluginTransformRegistration } from "@orb/contracts/plugin";
+import { pluginTransformAnswerSchema } from "@orb/contracts/plugin";
 import type { ChatId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { logPluginFailure } from "./failure-log.ts";
@@ -31,26 +32,30 @@ export function capFactContent(fact: TriggerFact, maxContentChars: number): Trig
  *   1. §6 SCOPE GATE — `isInstallerHost(env.chatId)` false ⇒ pass the draft through UNCHANGED (fail-closed: the
  *      registry is process-global + chat-blind, so a plugin transform must never rewrite — nor leak into the
  *      guest — a draft in a chat the installer does not host; the plugin analog of a rule's chatId self-guard).
- *   2. RE-ENTER the guest with ONE `{draft, env}` object (the single-arg host→guest seam). A throw/timeout is
- *      contained by the registry's own 250 ms bound + skip (D53); the guest's string return IS the new draft. */
+ *   2. RE-ENTER the guest with ONE `{draft, env}` object (the single-arg host→guest seam), at the cascade depth of the
+ *      turn the transform runs in. A throw/timeout is contained by the registry's own 250 ms bound + skip (D53). The
+ *      sandbox classifies the guest's value ({@link pluginTransformAnswerSchema}): its string is the new draft, its
+ *      `{abort}` ends the turn through the registry, and any other value is a skip. */
 export function buildPluginPromptTransform(
   reg: PluginTransformRegistration,
   deps: {
     readonly id: string;
+    readonly source: PromptTransformSource;
     readonly slug: string;
     readonly order: number;
     readonly isInstallerHost: (chatId: ChatId) => Promise<boolean>;
-    readonly invoke: (handler: PluginHandlerRef, argsJson: string, signal: AbortSignal) => Promise<string>;
+    readonly invoke: (handler: PluginHandlerRef, argsJson: string, automationDepth: number, signal: AbortSignal) => Promise<string>;
     readonly logger: Logger;
   },
 ): PromptTransform<AbortSignal> {
   return {
     id: deps.id,
+    source: deps.source,
     point: reg.point,
     order: deps.order,
     // A thrown guest handler is logged by the resident `invoke`, and a deadline overrun by the abort listener below.
     logsOwnFailures: true,
-    apply: async (draft, env, signal): Promise<string> => {
+    apply: async (draft, env, signal): Promise<PromptTransformOutcome> => {
       // The registry skips its own generic warning for a deadline overrun, so this is the one line for it. The
       // listener goes on BEFORE the host read: the deadline can fire during that await.
       let reported = false;
@@ -68,7 +73,25 @@ export function buildPluginPromptTransform(
         reportDeadline();
         return draft;
       }
-      return await deps.invoke(reg.handler, JSON.stringify({ draft, env }), signal);
+      // The guest reads `{chatId, vars}`; the turn's depth is the host's and never a field the guest sees.
+      const answered = await deps.invoke(reg.handler, JSON.stringify({ draft, env: { chatId: env.chatId, vars: env.vars } }), env.automationDepth, signal);
+      const answer = pluginTransformAnswerSchema.safeParse(JSON.parse(answered));
+      if (!answer.success) {
+        // Empty is the registry's skip, which warns once.
+        return "";
+      }
+      switch (answer.data.kind) {
+        case "draft":
+          return answer.data.text;
+        case "abort":
+          return { abort: answer.data.reason };
+        case "none":
+          return "";
+        default: {
+          const exhaustive: never = answer.data;
+          throw new Error(`plugin transform: unknown answer ${JSON.stringify(exhaustive)}`);
+        }
+      }
     },
   };
 }

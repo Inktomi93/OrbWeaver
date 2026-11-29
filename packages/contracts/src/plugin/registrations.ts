@@ -5,6 +5,7 @@
 // real `PluginInstance` without importing a domain (plugin-no-ambient), and the domain reads the same shape.
 
 import type { Branded } from "@orb/kit/ids";
+import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "#automation";
 import type { PromptTransformPoint } from "#chat";
 import type { PluginCommandRegistrationMeta, PluginFrameBody, PluginSurfaceRegistrationMeta } from "./ui.ts";
@@ -117,6 +118,13 @@ export function pluginCardStateKey(slug: string): string {
   return `${PLUGIN_TOOL_NAME_PREFIX}${slug}`;
 }
 
+/** THE ONE MINT of a plugin prompt transform's registry id: `plugin:<slug>:<name>:<seq>`, where `seq` is the host's
+ *  process-wide registration counter. The id is the registry's key and a log line's name, never shown to a person: it
+ *  carries the slug and a counter that moves with every activation. */
+export function pluginTransformId(slug: string, name: string, seq: number): string {
+  return `plugin:${slug}:${name}:${seq}`;
+}
+
 /** A D50 prompt transform the guest registered via `host.transforms.register` — collected at
  *  activation. Occupies the plugin band (order 1000+, assigned by activation order). */
 export interface PluginTransformRegistration {
@@ -124,6 +132,19 @@ export interface PluginTransformRegistration {
   readonly point: PromptTransformPoint;
   readonly handler: PluginHandlerRef;
 }
+
+/** What the host reads off a guest prompt transform's answer, written by the sandbox and read by the domain. The sandbox
+ *  classifies the guest's value itself: a string is the rewritten draft, an object holding a string `abort` is the refusal
+ *  of the turn, and anything else answers nothing. A guest string that happens to parse as JSON stays a draft, because the
+ *  kind is the host's, never the text's. */
+export const pluginTransformAnswerSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("draft"), text: z.string() }),
+  z.strictObject({ kind: z.literal("abort"), reason: z.string() }),
+  z.strictObject({ kind: z.literal("none") }),
+]);
+
+/** One classified answer of a guest prompt transform. */
+export type PluginTransformAnswer = z.infer<typeof pluginTransformAnswerSchema>;
 
 /** A DISPLAY transform the guest registered via `host.transforms.registerDisplay` — collected at activation.
  *  Unlike its D50 sibling it needs NO external registrar: it is read

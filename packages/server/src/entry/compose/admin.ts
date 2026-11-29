@@ -1,8 +1,9 @@
 // Wire admin policy to session, producer and transport ops; the tool registry and export service are singletons.
 
+import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { Clock } from "@orb/kit/time";
-import type { AdminCardEmbedDeps, AdminContext, AdminService, ServerRestartPort } from "#domain/admin";
+import type { AdminCardEmbedDeps, AdminContext, AdminService } from "#domain/admin";
 import { can, createAdminCardEmbed, createAdminService, createAdminSessionPort } from "#domain/admin";
 import type { CharacterService } from "#domain/character";
 import type { EmbeddingsService } from "#domain/embeddings";

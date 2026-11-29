@@ -96,7 +96,7 @@ case "${mode}" in
       case "${ORB_BIND:-127.0.0.1}" in
         127.*|localhost|::1) ;;
         *)
-          echo "entrypoint: REFUSING to boot — AUTH_MODE=single-user with AUTH_FALLBACK_TRUSTED_PEERS is published on ORB_BIND=${ORB_BIND}, which would make every device that can reach the port the owner with no login. For other devices use a login: AUTH_MODE=local, AUTH_FALLBACK=deny, AUTH_FALLBACK_TRUSTED_PEERS= (empty) in docker/orbweaver.local.env — then HTTPS in front (docker/README.md)." >&2
+          echo "entrypoint: REFUSING to boot — AUTH_MODE=single-user with AUTH_FALLBACK_TRUSTED_PEERS is published on ORB_BIND=${ORB_BIND}, which would make every device that can reach the port the owner with no login. For other devices use a login: AUTH_MODE=local in docker/orbweaver.local.env — then HTTPS in front (docker/README.md)." >&2
           exit 1
           ;;
       esac

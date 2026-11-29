@@ -3,7 +3,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { WorkItem } from "../../../../tooling/src/doc/index.ts";
-import { isGeneratedPath, planSlugOf, renderAdrIndex, renderPlanIndex, renderTasks, renderWorkIndex } from "../../../../tooling/src/doc/index.ts";
+import { isGeneratedPath, planOrder, planSlugOf, renderAdrIndex, renderPlanIndex, renderTasks, renderWorkIndex } from "../../../../tooling/src/doc/index.ts";
 
 function item(overrides: Partial<WorkItem>): WorkItem {
   return {
@@ -48,6 +48,21 @@ test("the plan index is the work order: rank column, ascending, parked plans aft
   );
   expect(rendered).toContain("This is the work order");
   expect(rendered).toContain("delete a finished one with `pnpm doc remove <path>`");
+});
+
+test("the plan index and planOrder sort one list the same way: parked last, an unranked plan last in its group, ties by path", () => {
+  const plans = [
+    { slug: "waiting", status: "parked", rank: 1 },
+    { slug: "unranked", status: "active", rank: null },
+    { slug: "tie-b", status: "active", rank: 3 },
+    { slug: "first", status: "active", rank: 2 },
+    { slug: "tie-a", status: "active", rank: 3 },
+    { slug: "waiting-unranked", status: "parked", rank: null },
+  ].map(({ slug, status, rank }) => ({ slug, status, rank, path: `docs/plans/${slug}/design.md`, blocked: null }));
+  const indexed = renderPlanIndex(plans.map(({ path, slug, status, rank }) => ({ path, title: slug, kind: "plan", status, supersededBy: null, rank })));
+  const rendered = [...indexed.matchAll(/\]\(([^/]+)\/design\.md\)/gu)].map((match) => match[1]);
+  expect(planOrder(plans)).toEqual(["first", "tie-a", "tie-b", "unranked", "waiting", "waiting-unranked"]);
+  expect(rendered).toEqual(planOrder(plans));
 });
 
 test("the work index groups by state with the state's companion in parentheses and names empty groups", () => {

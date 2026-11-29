@@ -10,6 +10,7 @@
 
 import { credentialHealthSchema } from "@orb/contracts/credentials";
 import {
+  adminProviderCreateSchema,
   adminProviderPatchSchema,
   adminProviderViewSchema,
   bindingActorSchema,
@@ -29,7 +30,6 @@ import {
   modelListingSchema,
   promptCacheSettingsSchema,
   providerAvailabilitySchema,
-  providerDefSchema,
   providerGenerationIdSchema,
   providerIdSchema,
   resolvedConnectionViewSchema,
@@ -263,7 +263,7 @@ export const connectionRouter = t.router({
     .query(({ ctx }) => ctx.services.connection.listAdminProviders({ principal: ctx.auth })),
 
   createAdminProvider: adminProcedure
-    .input(z.strictObject({ provider: strictTwin(providerDefSchema) }))
+    .input(z.strictObject({ provider: strictTwin(adminProviderCreateSchema) }))
     .output(strictTwin(adminProviderViewSchema))
     .mutation(({ ctx, input }) => ctx.services.connection.createAdminProvider({ principal: ctx.auth, provider: input.provider })),
 

@@ -41,8 +41,7 @@ export interface OwnerFallbackPeerInput {
 
 /** The composed posture. Both fields are facts about this boot, safe to print in a boot log. */
 export interface OwnerFallbackPeerPosture {
-  /** The parsed CIDR entries, reported even when `AUTH_FALLBACK=deny` makes them inert — a misconfigured
-   *  deploy stays legible. */
+  /** The parsed CIDR entries. A record whose resolved `AUTH_FALLBACK` is `deny` carries none, so they are empty there. */
   readonly ranges: readonly string[];
   /** True only when the widened set can actually admit somebody: ranges present AND the fallback enabled.
    *  This is what the warning and the /api/_debug credential rule (`diagnostics.ts`) key on. */

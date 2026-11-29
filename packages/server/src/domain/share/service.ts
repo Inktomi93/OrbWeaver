@@ -6,6 +6,7 @@ import type { OwnedShareService, ShareServiceDeps } from "./contract/service.ts"
 import { createBootShare } from "./verbs/boot-share.ts";
 import { createDisableIpCertificate } from "./verbs/disable-ip-certificate.ts";
 import { createEnableIpCertificate } from "./verbs/enable-ip-certificate.ts";
+import { createEnableSignIn } from "./verbs/enable-sign-in.ts";
 import { createResumeIpCertificate } from "./verbs/resume-ip-certificate.ts";
 import { createSignInMode } from "./verbs/sign-in-mode.ts";
 import { createStart } from "./verbs/start.ts";
@@ -25,6 +26,7 @@ export function createShareService(deps: ShareServiceDeps): OwnedShareService {
     disableIpCertificate: createDisableIpCertificate(ctx),
     resumeIpCertificate: createResumeIpCertificate(ctx),
     signInMode: createSignInMode(ctx),
+    enableSignIn: createEnableSignIn(ctx),
     [Symbol.asyncDispose]: () => transitions[Symbol.asyncDispose](),
   };
 }

@@ -2,6 +2,7 @@
 // (dependency-inversion ports into sibling domains), and AdminService (the verb interface). Every
 // cross-feature/infra dep arrives as an injected op — admin sideways-imports nothing.
 
+import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { Principal, UserRole } from "@orb/contracts/identity";
 import type { IsReservedSignupHandleOp, ListSessionsForUserOp, RevokeAllSessionsForUserOp, SettleUnclaimedLink } from "@orb/contracts/session";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
@@ -75,15 +76,6 @@ export type AdminSessionWiring = Omit<SessionAdminPort, keyof SessionStatementWi
  *  `false` when the caller doesn't own the character, it's gone, or it has no embeddable text. */
 interface EmbedProducerPort {
   readonly embedCharacterCard: (principal: Principal, characterId: CharacterId, signal: AbortSignal) => Promise<boolean>;
-}
-
-/** The process restart the composition root owns (`entry/lifecycle.ts`), injected because a domain may neither close
- *  the app nor end the process. */
-export interface ServerRestartPort {
-  /** True when the launcher that respawns on the restart exit code started this process (`@orb/kit/supervisor`). */
-  readonly supervised: boolean;
-  /** Closes the app and exits with the restart code on a later tick, so the caller's answer is sent first. Never throws. */
-  readonly restart: () => void;
 }
 
 /** The DI bundle the admin verbs close over, wired at the composition root. admin reads `users` directly

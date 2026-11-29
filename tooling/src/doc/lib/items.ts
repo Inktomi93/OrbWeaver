@@ -255,10 +255,15 @@ export interface StagedLanding {
 /** The longest commit header the commit-message contract accepts. */
 export const MAX_HEADER = 200;
 
+const WORK_HEADER = "chore(work): ";
+const LAND_VERB = "land";
+/** What opens the header of every landing commit `land --commit` makes. */
+export const LAND_HEADER_PREFIX = `${WORK_HEADER}${LAND_VERB} `;
+
 /** A work-commit header naming `ids`, or their count when the list would pass the commit-message cap. */
 function workHeader(verb: string, ids: readonly number[]): string {
-  const full = `chore(work): ${verb} ${ids.join(", ")}`;
-  return full.length > MAX_HEADER ? `chore(work): ${verb} ${String(ids.length)} items` : full;
+  const full = `${WORK_HEADER}${verb} ${ids.join(", ")}`;
+  return full.length > MAX_HEADER ? `${WORK_HEADER}${verb} ${String(ids.length)} items` : full;
 }
 
 /** One block per item with its title, evidence (when it has one) and What text. Every body line is
@@ -278,7 +283,7 @@ function landingBlocks(records: readonly LandingRecord[]): string {
 /** The landing commit message: the header, the item blocks and the trailer. */
 export function landingMessage(records: readonly LandingRecord[], trailer: string): string {
   const header = workHeader(
-    "land",
+    LAND_VERB,
     records.map((record) => record.id),
   );
   return `${header}\n\n${landingBlocks(records)}\n\n${trailer}`;

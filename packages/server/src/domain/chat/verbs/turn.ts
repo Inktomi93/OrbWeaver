@@ -579,16 +579,16 @@ const VOICE_FOR_KIND: Record<TurnKind, TurnVoice> = {
  *  neither home declares a macro — no wasted row read on the overwhelming majority of turns. */
 async function loadTurnUserMacroInputs(
   ctx: ChatContext,
-  chatId: ChatId,
-  authorUserId: UserId,
+  turn: { readonly chatId: ChatId; readonly authorUserId: UserId; readonly automationDepth: number },
   presetDefs: readonly UserMacroSpec[],
 ): Promise<{ readonly gameDefs: readonly UserMacroSpec[]; readonly pluginGroups: readonly UserMacroDefGroup<"plugin">[]; readonly values: UserMacroValues }> {
   // The THIRD definition home (U6): the turn AUTHOR's own plugin macros, already resolved to values by the
   // plugin plane under its assembly deadline. Unwired ⇒ `[]` (byte-identical), and the two reads are
   // independent so they run together rather than in series on the turn's critical path.
+  const { chatId } = turn;
   const [gameDefs, pluginMacros] = await Promise.all([
     ctx.rpg === null ? Promise.resolve<readonly UserMacroSpec[]>([]) : ctx.rpg.resolveUserMacros(chatId),
-    ctx.pluginMacros === null ? Promise.resolve([]) : ctx.pluginMacros(authorUserId, chatId),
+    ctx.pluginMacros === null ? Promise.resolve([]) : ctx.pluginMacros(turn.authorUserId, chatId, turn.automationDepth),
   ]);
   const pluginGroups = pluginMacros.map(
     ({ pluginId, defs, aliases }): UserMacroDefGroup<"plugin"> => ({ source: { kind: "plugin", id: pluginId }, defs, aliases }),
@@ -719,6 +719,9 @@ async function buildTurnContext(
      *  kind ({@link VOICE_FOR_KIND}). REQUIRED (the union's two arms are total): a turn with no live triggering
      *  human states `{kind:"none"}`. */
     readonly trigger: TurnTrigger;
+    /** The turn's cascade depth: 0 for a human's turn, the requesting rule's or plugin's child depth for `requestTurn`.
+     *  A plugin macro's guest runs at it, so a write the macro makes stamps one deeper. REQUIRED, so a new caller states it. */
+    readonly automationDepth: number;
     /** D58 slot-adjacency: is this turn (re)generating the assistant slot that DIRECTLY responds
      *  to the latest user message (send / deferred-drain / swipe-of-that-slot)? Drives the rpg dice feed-forward
      *  flag + eligibility so a later GM/auto round never re-feeds a stale die. Absent ⇒ false (ineligible). */
@@ -825,7 +828,11 @@ async function buildTurnContext(
   // seam falls back to the process singletons (byte-identical); the registries ride `TurnPrep` (closures),
   // NEVER the serializable `assembleContext`. The INPUT picks come from the per-chat sibling store
   // (`chats.user_macro_values`); read ONLY when macros are authored (no wasted read on a non-user-macro turn).
-  const userMacroInputs = await loadTurnUserMacroInputs(ctx, args.chatId, args.runAsUserId, foreign.promptConfig.userMacros);
+  const userMacroInputs = await loadTurnUserMacroInputs(
+    ctx,
+    { chatId: args.chatId, authorUserId: args.runAsUserId, automationDepth: args.automationDepth },
+    foreign.promptConfig.userMacros,
+  );
   const userMacros = buildTurnUserMacrosForTurn({
     logger: ctx.logger,
     chatId: args.chatId,
@@ -1797,6 +1804,7 @@ async function commitUserTurn(
       humanSeats: room.humanSeats,
       anchorPersonaId: membership.chat.anchorPersonaId,
       trigger: humanTrigger(principal.userId, membership.activePersonaId),
+      automationDepth: 0,
       pendingUserText: content,
       // A send's AI response directly responds to the just-committed user message (D58): the
       // player's queued d20 feeds its first skill check. Always true for a send.
@@ -2007,6 +2015,7 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
             humanSeats: room.humanSeats,
             anchorPersonaId: membership.chat.anchorPersonaId,
             trigger: humanTrigger(principal.userId, membership.activePersonaId),
+            automationDepth: 0,
             // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
             candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
             chatMetadata: membership.chat.metadata,
@@ -2182,6 +2191,8 @@ async function resolveTurnBase(
     humanSeats: room.humanSeats,
     anchorPersonaId: args.anchorPersonaId,
     trigger: args.trigger,
+    // Every verb that builds its base here is human-driven, a cascade root.
+    automationDepth: 0,
     ...(args.respondsToLatestUserTurn !== undefined ? { respondsToLatestUserTurn: args.respondsToLatestUserTurn } : {}),
     ...(args.regenSlotMessageId !== undefined ? { regenSlotMessageId: args.regenSlotMessageId } : {}),
     guided: args.guided,
@@ -2959,6 +2970,8 @@ async function runDeferredRound(
     anchorPersonaId: chat.anchorPersonaId,
     // No live triggering human at drain — {{user}} binds to the chat anchor, not a presence-order human.
     trigger: { kind: "none" },
+    // A deferred drain answers a human send, so it is a cascade root.
+    automationDepth: 0,
     // A deferred drain is the FIRST AI response to the offline-host's committed user send (D58) —
     // it directly responds to that user message, so its queued d20 still feeds (the die wasn't lost to the defer).
     respondsToLatestUserTurn: answeredUserText !== null,
@@ -3307,6 +3320,7 @@ export function createRequestTurn(ctx: ChatContext, deps: TurnDeps): RequestTurn
       anchorPersonaId: chat.anchorPersonaId,
       // No live triggering human — {{user}} binds to the chat anchor, not a presence-order human.
       trigger: { kind: "none" },
+      automationDepth,
       ...(guided !== undefined ? { guided } : {}),
       // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
       candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),

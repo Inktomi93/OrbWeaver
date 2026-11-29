@@ -77,6 +77,9 @@ export interface PluginActivationScope {
   /** The activated plugin's row id; the plugin-macro plane attributes each macro to it. */
   readonly pluginId: PluginId;
   readonly slug: string;
+  /** The manifest's display name, DERIVED like the slug. It is the name a person is told when this plugin's transform
+   *  stops their turn. */
+  readonly displayName: string;
   readonly installer: Principal;
   /** The manifest's cascade opt-in (DERIVED from the re-validated manifest, fail-closed `false` when
    *  absent). The `subscribeEvent` registrar folds it onto the `PluginTriggerSubscriber` so ONE depth guard
@@ -470,8 +473,9 @@ export interface PluginMacroRegistry {
   }) => PluginRegistrationHandle;
   /** Resolve every macro `authorUserId`'s enabled plugins registered, as kit `UserMacroDef`s grouped by the
    *  plugin that registered them, ready to hand to `buildTurnUserMacros`. `[]` when that author has none — the
-   *  byte-identical arm chat's turn path leans on. */
-  readonly resolveForTurn: (authorUserId: UserId, chatId: ChatId) => Promise<readonly PluginMacroDefs[]>;
+   *  byte-identical arm chat's turn path leans on. Each guest runs at `automationDepth`, the cascade depth of the turn
+   *  being built, so a write a macro makes stamps one deeper. */
+  readonly resolveForTurn: (authorUserId: UserId, chatId: ChatId, automationDepth: number) => Promise<readonly PluginMacroDefs[]>;
   /** The same macros as {@link PluginMacroRegistry.resolveForTurn} by name alone, grouped by plugin. Invokes no guest,
    *  so a read can name what a turn will resolve. */
   readonly listNames: (authorUserId: UserId) => readonly PluginMacroNames[];

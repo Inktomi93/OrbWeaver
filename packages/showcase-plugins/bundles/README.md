@@ -316,7 +316,11 @@ three rules that keep a scripted surface alive (render immediately; never block;
   Completed calls replay from the active swipe on later tool-capable turns. Set `replayHistory: false` for transient results.
   Hiding or deleting a card removes its replay without undoing its effects. The history budget trims exchanges with their message row.
   RPG turn-tool display records remain display-only.
-- **Prompt transforms** (`transforms.register`) — draft-polish. A short deadline, no I/O, rooms you host.
+- **Prompt transforms** (`transforms.register`) — draft-polish. A short deadline, no I/O, rooms you host. Return the
+  rewritten draft string, or `{ abort: "reason" }` to end the turn before any provider call: no later transform runs, and
+  you read "your plugin's name stopped this turn: your reason", the reason cut to 200 characters, and anyone else in the
+  room reads only that the room's plugin stopped it. A throw, a deadline overrun, a blank string or any other value skips
+  the transform and the draft passes on unchanged.
 - **Display transforms** (`transforms.registerDisplay`) — draft-polish. Your own screen only, after your
   macros and display regex, before markdown; skip-on-failure.
 - **Macros** (`macros.register`) — oracle-deck. A VALUE macro: no arguments, resolved once per turn,

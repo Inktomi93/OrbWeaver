@@ -120,7 +120,7 @@ The skill set (not yet built):
 
 - The set ships and bumps with the plugin-authoring release (`scripts/release-plugin-authoring.ts`, `packages/plugin-authoring-version.txt`), so its version always matches the SDK's.
 - SDK skills cover every surface: each declaration in `packages/plugin-sdk/` (`main.d.ts`, `shared.d.ts`, `ui.d.ts`, `frame.d.ts` and the README), every capability and permission, the manifest, the toolchain CLI in `packages/plugin-toolchain/`, lifecycle, hooks, prompt transforms, storage, events and limits.
-- The prompt-transform skill covers the `{abort}` result once [4210](../../work/4210-a-plugin-prompt-transform-can-abort-the-turn.md) lands.
+- The prompt-transform skill covers the `{abort}` result: the owner sees "<plugin> stopped this turn: <reason>", other members see that the room's plugin stopped it (`packages/contracts/src/chat/prompt-transform-refusal.ts`).
 - The SDK skills are generated from the declarations, or checked against them, so a declared export with no skill coverage fails the check.
 - Front-end skills teach building for Orbweaver's UI. They cover how a plugin UI guest renders (`packages/client/src/features/plugin/lib/ui-guest/`), which `@orb/ui` primitives and tokens a plugin can use, theming with light and dark, density and spacing, and accessibility basics.
 - The front-end skills derive from `docs/law/UI-Primitives-and-Reuse.md`, `docs/law/UI-Theming-and-Content.md`, `docs/law/UI-Density-Law.md` and `packages/ui/src/tokens/tokens.json`. They teach a plugin author what to do and do not restate the law.

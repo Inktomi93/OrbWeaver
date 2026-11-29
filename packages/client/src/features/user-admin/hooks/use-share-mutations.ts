@@ -2,7 +2,7 @@
 // `share.status` read, so it seeds that read instead of refetching it; the poll keeps it fresh afterwards.
 
 import type { ShareStatus } from "@orb/contracts/identity";
-import type { inferInput } from "@trpc/tanstack-react-query";
+import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { createEntityMutation } from "#data";
 import { ipCertificateRefusal, shareStartFailure } from "../lib/share-model.ts";
@@ -13,6 +13,14 @@ export const useStartSharing = createEntityMutation<void, ShareStatus>({
   echo: (trpc) => trpc.share.status.queryKey(),
   invalidates: () => [],
   errorToast: (error) => (shareStartFailure(error) === null ? "Couldn't start sharing." : null),
+});
+
+/** Turn password sign-in on for good and restart. The server ends this process after it answers, so nothing is
+ *  refetched; the restarted server's sign-in page follows. */
+export const useEnableSignIn = createEntityMutation<inferInput<Trpc["share"]["enableSignIn"]>, inferOutput<Trpc["share"]["enableSignIn"]>>({
+  options: (trpc) => trpc.share.enableSignIn.mutationOptions({ retry: false }),
+  invalidates: () => [],
+  failureShownInline: "ShareSignInSwitch: the dialog's alert line",
 });
 
 /** End the relay and cancel any restart it owed. */

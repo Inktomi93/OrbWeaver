@@ -5,6 +5,8 @@
 // oracle deck announcing a draw to scene chips, still delivers. A floated emit answers for its own command's depth, not
 // for whichever invocation ran on the instance since. A plugin's library write is an automation child write, so the
 // fact it raises reaches only an opted-in handler, and a handler that ingests what it hears stops at the hard depth cap.
+// A pubsub emit deepens the plugin cascade but not the automation depth, so a write made two hops down a pubsub chain is
+// inside the hard cap and still reaches its trigger handler only if the plugin cascade bound allows it, which it does not.
 // @subject packages/server/src/domain/plugin/substrate/bridge.ts
 // @subject packages/server/src/domain/plugin/substrate/plugin-event-bus.ts
 // @subject packages/server/src/domain/plugin/verbs/registrar-ops.ts
@@ -304,4 +306,74 @@ test("a trigger handler that raises the fact it hears stops at the automation de
   expect(await deliveriesOf(ingester)).toBe(AUTOMATION_DEPTH_HARD_CAP - 1);
   // A write stamped at the root would climb only the plugin's own cascade, and that bound would refuse it instead.
   expect(cascadeRefusals()).toBe(0);
+});
+
+const HOPPER = "hopper";
+const HEARD_KEY = "heard";
+const CARDS_KEY = "cards";
+const HOP = "hop";
+// Each hop delivers to the hopper's own pubsub handler, which answers with the next hop until none is left, then ingests one
+// card. The hopper also hears every library character change that reaches its trigger handler, which it counts.
+const HOPPER_SOURCE = `const h = orb.host(1);
+const bump = async (key) => {
+  const next = Number((await h.storage.get(key)) ?? "0") + 1;
+  await h.storage.set(key, String(next));
+  return next;
+};
+h.pubsub.on(${JSON.stringify(HOPPER)}, ${JSON.stringify(HOP)}, async ({ data }) => {
+  if (data.left > 0) {
+    await h.pubsub.emit(${JSON.stringify(HOP)}, { left: data.left - 1 });
+    return;
+  }
+  const n = await bump(${JSON.stringify(CARDS_KEY)});
+  await h.character.ingest({
+    spec: "chara_card_v2",
+    spec_version: "2.0",
+    data: { name: ${JSON.stringify(ECHO)} + " " + n, description: "A hop.", personality: "", scenario: "", first_mes: "", mes_example: "" },
+  });
+});
+h.events.on("character.updated", async () => { await bump(${JSON.stringify(HEARD_KEY)}); });
+h.ui.registerCommand({ name: ${JSON.stringify(START)}, describe: "Hop", onRun: async ({ args }) => {
+  await h.pubsub.emit(${JSON.stringify(HOP)}, { left: Number(args) });
+} });`;
+const HOPPER_CAPABILITIES = [
+  "ui.surface",
+  "plugin_events",
+  "storage.kv",
+  "events.subscribe",
+  "character.ingest",
+] as const satisfies readonly PluginCapability[];
+
+test("a library write at a depth the hard cap allows is still not delivered to a handler a pubsub chain has carried past the cascade bound", {
+  tags: ["slow"],
+  timeout: DEPTH_CASE_TIMEOUT_MS,
+}, async () => {
+  await using root = await createServerHarness({ pluginSpawn: spawn, logLevel: REFUSAL_LOG_LEVEL });
+  const owner = await root.principalFor(root.ownerId);
+  const hopper = await installGuest(root, owner, {
+    slug: HOPPER,
+    source: HOPPER_SOURCE,
+    capabilities: HOPPER_CAPABILITIES,
+    matchAutomationEvents: true,
+  });
+  const count = async (key: string): Promise<number> => Number((await hopper.read(key)) ?? "0");
+  const boundRefusals = (): number =>
+    root.observability
+      .logLines()
+      .filter((line) => line.includes(`"pluginSlug":"${HOPPER}"`) && line.includes(`"cascadeDepth":${String(PLUGIN_CASCADE_DEPTH_MAX + 1)}`)).length;
+
+  // One hop: the command emits, the delivery at plugin depth 1 ingests, and the card's fact, one automation level deeper,
+  // reaches the handler at plugin depth 2, inside the bound.
+  await hopper.run(START, "0");
+  await expect.poll(() => count(HEARD_KEY), { timeout: POLL_TIMEOUT_MS }).toBe(1);
+  expect(await count(CARDS_KEY)).toBe(1);
+  expect(boundRefusals()).toBe(0);
+
+  // Two hops: the second delivery, at plugin depth 2, ingests. The card's fact is at automation depth 1, well inside the
+  // hard cap, but its delivery would run at plugin depth 3 and the bound refuses it. A pubsub emit deepens the plugin
+  // cascade without deepening the automation depth, so only this bound stops a chain that mixes the two planes.
+  await hopper.run(START, "1");
+  await expect.poll(() => count(CARDS_KEY), { timeout: POLL_TIMEOUT_MS }).toBe(2);
+  await expect.poll(boundRefusals, { timeout: POLL_TIMEOUT_MS }).toBe(1);
+  expect(await count(HEARD_KEY)).toBe(1);
 });

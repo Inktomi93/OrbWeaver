@@ -87,6 +87,7 @@ function buildRuleTransform(deps: PromptTransformIndexDeps, rule: RuleRow, spec:
   };
   return {
     id: `${AUTOMATION_TRANSFORM_ID_PREFIX}${rule.id}:${spec.armIndex}`,
+    source: { name: rule.name, ownerId: rule.ownerId },
     point: spec.target,
     order: Math.min(rule.position, AUTOMATION_ORDER_MAX),
     apply: async (draft, env): Promise<string> => {

@@ -75,9 +75,10 @@ There is no server-wide switch. An Anthropic API key is a different thing: a met
 | `oidc` | your identity provider (Authentik, Authelia, Keycloak, …) | the `OIDC_*` block in `docker/orbweaver.env`, HTTPS |
 | `forward-header` | a forward-auth proxy | `FORWARD_AUTH_*` — the proxy's exact address, or `FORWARD_AUTH_JWKS` if the proxy signs `X-authentik-jwt` with a published key |
 
-Every mode except `single-user` also needs `AUTH_FALLBACK=deny` and an empty `AUTH_FALLBACK_TRUSTED_PEERS=` beside
-`AUTH_MODE`: the shipped defaults grant the no-login owner, and the app refuses to boot a login mode with them.
-On bare metal, leave both lines out of `.env`; the app refuses them there and resolves them from the mode.
+`AUTH_MODE` alone switches the mode. The shipped env leaves `AUTH_FALLBACK` unset, so the app resolves it from the
+mode: `owner` under `single-user` and `deny` under every login mode, which then trusts none of the shipped bridge
+peers. A login mode with `AUTH_FALLBACK=owner` refuses to boot. On bare metal, leave `AUTH_FALLBACK` and
+`AUTH_FALLBACK_TRUSTED_PEERS` out of `.env`; the app refuses them there.
 
 **How the no-login default stays safe.** The owner fallback is granted only to a request whose TCP peer is
 trusted, and the shipped env names docker's bridge ranges in `AUTH_FALLBACK_TRUSTED_PEERS` because a port
@@ -118,15 +119,13 @@ Under `oidc`, a box whose owner has not signed in yet writes a one-time owner cl
 
 The port is published on `127.0.0.1` only. To reach the app from your phone or another computer:
 
-1. Switch to a login: add these lines to `docker/orbweaver.local.env`. Settings > Admin > Multi-user, under
-   Who can sign in, shows the same lines for each mode with a copy button. A key in any compose `environment:`
+1. Switch to a login: add this line to `docker/orbweaver.local.env`. Settings > Admin > Multi-user, under
+   Who can sign in, shows the lines for each mode with a copy button. A key in any compose `environment:`
    block wins over the file, including the `docker/compose.host-network.yaml` overlay, which sets single-user and
-   the owner fallback; remove those lines there, or start without that overlay:
+   an empty peer set; remove those lines there, or start without that overlay:
 
    ```ini
    AUTH_MODE=local
-   AUTH_FALLBACK=deny
-   AUTH_FALLBACK_TRUSTED_PEERS=
    # only if people type a host name; an IP address needs no entry
    ALLOWED_HOSTS=orb.home.lan
    ```
@@ -225,8 +224,6 @@ address (`100.x.y.z`) needs no entry.
 ```sh
 # docker/orbweaver.local.env
 AUTH_MODE=forward-header
-AUTH_FALLBACK=deny
-AUTH_FALLBACK_TRUSTED_PEERS=
 FORWARD_AUTH_USER_HEADER=Tailscale-User-Login
 FORWARD_AUTH_TRUSTED_PROXIES=172.18.0.1/32
 FORWARD_AUTH_VERIFY_JWT=false

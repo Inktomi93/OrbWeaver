@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { landStaged, newItem } from "../../../../tooling/src/doc/index.ts";
+import { landStaged, newItems } from "../../../../tooling/src/doc/index.ts";
 import { landedCommit } from "../../../../tooling/src/doc/ops/tree.ts";
 import { configureFixtureGitIdentity, execFixtureGit } from "../../../../tooling/src/floor/git/git-fixture.ts";
 import { scaledBudget } from "../../_load-budget.ts";
@@ -34,7 +34,7 @@ async function repoWithItem(
   git(root, "init", "-q", "-b", "main");
   configureFixtureGitIdentity(root);
   const base = commitAll(root, "chore: base");
-  newItem(written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null }), root, TODAY);
+  newItems([written({ title: "A", kind: "work", priority: null, area: null, plan: null, lane: null })], root, TODAY);
   commitAll(root, "chore(work): items");
   return { root, base };
 }

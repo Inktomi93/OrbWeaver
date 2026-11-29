@@ -3,13 +3,12 @@
 // in-place `.env` edit that must leave every line it does not own byte-for-byte alone.
 import type { NetworkInterfaceInfo, NetworkInterfaceInfoIPv4, NetworkInterfaceInfoIPv6 } from "node:os";
 import { parseEnv } from "node:util";
-import { AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, BIND_HOST_KEY } from "@orb/contracts/identity";
 import { ALLOWED_HOSTS_KEY } from "@orb/kit/allowed-hosts";
 import { applyEnvEdits, DELETE_ENV_LINE } from "@orb/kit/env-file";
 import { expect, test } from "@orb/testkit/tooling";
 import type { SetupMachine, SetupValues } from "../../../../tooling/src/stack/index.ts";
 import {
-  BIND_HOST_KEY,
   decideSetup,
   openUrls,
   PORT_ENV,

@@ -309,8 +309,11 @@ type PluginTriggerFact =
 /** Where a prompt transform hooks: the member's outgoing draft, or the assembled prompt's dynamic half. */
 type PromptTransformPoint = "user_input" | "assembled_dynamic";
 
-/** A transform's answer: the rewritten draft, or a deliberate ABORT of the generation (`abort` is the
- *  author-facing reason, length-capped). A throw or a deadline overrun is neither — it is a SKIP. */
+/** A transform's answer: the rewritten draft, or a deliberate ABORT of the generation. An abort ends the turn before
+ *  any provider call and runs no later transform. You read your plugin's name, then "stopped this turn", then your reason
+ *  (cut to 200 characters); anyone else in the room reads only that the room's plugin stopped it. It ends only a turn in
+ *  a room you host.
+ *  A throw, a deadline overrun, an empty or blank string or any other return value is a SKIP: the draft passes on unchanged. */
 type PromptTransformOutcome = string | { readonly abort: string };
 
 // ── the declarative UI vocabulary (`ui.surface`) ────────────────────────────────────────────────────────────

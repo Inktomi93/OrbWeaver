@@ -8,7 +8,7 @@ import type { EngineInterface, McpToolInputs, Register, ToolSpec } from "claude-
 // biome-ignore lint/correctness/noUndeclaredDependencies: `claude-code` is the engine's virtual module for mods, provided at load, never an npm package.
 import { atom, read, update } from "claude-code";
 import type { BoardPane } from "../types/index.js";
-import type { BoardFields, BoardFilter, LandMode, PlanSections } from "./inputs.ts";
+import type { BoardFields, BoardFilter, IdSpec, LandMode, PlanSections } from "./inputs.ts";
 
 // ── Tool input to `pnpm doc` argv, one builder per verb. The CLI parses, validates and refuses; a builder only
 // spells what the input names, so a field the input leaves out never reaches the command line.
@@ -22,6 +22,9 @@ const flag = (name: string, value: string | undefined): string[] => (value === u
 const list = (name: string, values: readonly string[] | undefined): string[] =>
   values === undefined || values.length === 0 ? [] : [`--${name}`, values.join(",")];
 const commitFlag = (on: boolean | undefined): string[] => (on === true ? [COMMIT] : []);
+const switchFlag = (name: string, on: boolean | undefined): string[] => (on === true ? [`--${name}`] : []);
+/** An id array joins into the CLI's `--ids` list; a string is already its spelling (`4218-4228,4230`). */
+const idSpec = (ids: IdSpec | undefined): string | undefined => (Array.isArray(ids) ? ids.join(",") : ids);
 
 /** The filter flags `overview` and `search` share; `text` is only `search`'s, as its positional words. */
 function filterArgs(filter: BoardFilter): string[] {
@@ -33,6 +36,7 @@ function filterArgs(filter: BoardFilter): string[] {
     ...flag("priority", filter.priority),
     ...list("challenge", filter.challenge),
     ...flag("kind", filter.kind),
+    ...flag("ids", idSpec(filter.ids)),
   ];
 }
 
@@ -60,9 +64,29 @@ function setArgv(ids: readonly number[], fields: BoardFields, on?: boolean): str
   ];
 }
 
-/** Every mint goes through `item --from -`: the batch rides on standard input, one item or many. */
-function itemArgv(on?: boolean): string[] {
-  return ["item", "--from", "-", ...commitFlag(on)];
+/** Every mint goes through `item --from -`: the batch rides on standard input, one item or many. `check` judges the
+ *  text rules and writes nothing; `noDupCheck` skips the duplicate warning. */
+function itemArgv(input: { commit?: boolean; check?: boolean; noDupCheck?: boolean }): string[] {
+  return ["item", "--from", "-", ...commitFlag(input.commit), ...switchFlag("check", input.check), ...switchFlag("no-dup-check", input.noDupCheck)];
+}
+
+/** `show`: an id array is positional, a range string is `--ids`; `brief` and `sections` pick the narrower views. */
+function showArgv(input: { ids: IdSpec; brief?: boolean; sections?: readonly string[] }): string[] {
+  const ids = Array.isArray(input.ids) ? input.ids.map(String) : ["--ids", input.ids];
+  return ["show", ...ids, ...switchFlag("brief", input.brief), ...list("sections", input.sections)];
+}
+
+/** `path`: the ids of items whose files to print. */
+function pathArgv(ids: IdSpec): string[] {
+  return ["path", ...(Array.isArray(ids) ? ids.map(String) : ["--ids", ids])];
+}
+
+function nextArgv(input: { plan?: string; area?: string; limit?: number }): string[] {
+  return ["next", ...flag("plan", input.plan), ...flag("area", input.area), ...flag("limit", input.limit === undefined ? undefined : String(input.limit))];
+}
+
+function statsArgv(input: { days?: number }): string[] {
+  return ["stats", ...flag("days", input.days === undefined ? undefined : String(input.days))];
 }
 
 function editArgv(id: number, sections: { what?: string; why?: string; done?: string; evidence?: string }, on?: boolean): string[] {
@@ -130,6 +154,11 @@ const str = (description: string): Json => ({ type: "string", description });
 const nullable = (description: string): Json => ({ type: ["string", "null"], description });
 const idList = (description: string): Json => ({ type: "array", items: { type: "integer", minimum: 1 }, minItems: 1, description });
 const strings = (description: string): Json => ({ type: "array", items: { type: "string" }, description });
+const whole = (description: string): Json => ({ type: "integer", minimum: 1, description });
+const IDS_SCHEMA: Json = {
+  oneOf: [{ type: "array", items: { type: "integer", minimum: 1 }, minItems: 1 }, { type: "string" }],
+  description: "Item ids: an array, or the CLI's spelling with ranges, such as 4218-4228,4230.",
+};
 const COMMIT_SCHEMA: Json = {
   type: "boolean",
   description:
@@ -145,6 +174,7 @@ const FILTER = {
   priority: str("Priority, P0..P3."),
   challenge: strings("Challenge ranks to keep, D..SSS."),
   kind: str("Item kind."),
+  ids: IDS_SCHEMA,
 } as const satisfies Schema<Input<"board_search">>["properties"];
 
 const FIELDS = {
@@ -169,7 +199,7 @@ const TOOLS = [
   {
     name: "board_item",
     description:
-      "Mint one or more work items in one all-or-nothing write (pnpm doc item --from -). Every item needs title, kind, what, why, done and challenge.",
+      "Mint one or more work items in one all-or-nothing write (pnpm doc item --from -). Every item needs title, kind, what, why, done and challenge. check: true judges every text rule and writes nothing, with a fix hint per refusal. A title like an item on the board warns; noDupCheck skips it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -195,6 +225,8 @@ const TOOLS = [
           },
         },
         commit: COMMIT_SCHEMA,
+        check: { type: "boolean", description: "Pass --check: judge the text rules, write nothing, hint each fix. Takes no commit." },
+        noDupCheck: { type: "boolean", description: "Pass --no-dup-check: skip the duplicate-title warning." },
       },
       required: ["items"],
     } satisfies Schema<Input<"board_item">>,
@@ -243,8 +275,16 @@ const TOOLS = [
   },
   {
     name: "board_show",
-    description: "Print each item file in full under its path (pnpm doc show <ids>).",
-    inputSchema: { type: "object", properties: { ids: idList("Item ids.") }, required: ["ids"] } satisfies Schema<Input<"board_show">>,
+    description: "Print each item file in full under its path (pnpm doc show). brief: one line per item. sections: only those sections.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ids: IDS_SCHEMA,
+        brief: { type: "boolean", description: "One line per item: id, state, priority, challenge, area, lane, plan, title." },
+        sections: strings("Only these sections: what, why, done, evidence."),
+      },
+      required: ["ids"],
+    } satisfies Schema<Input<"board_show">>,
   },
   {
     name: "board_search",
@@ -254,16 +294,32 @@ const TOOLS = [
   {
     name: "board_view",
     description:
-      "Board views. overview: the columns, or grouped with by (plan, area, priority, challenge, lane). drift: what needs action. lane: one lane, or every doing item by lane. order: the plan work order.",
+      "Board views. overview: the columns, or grouped with by (plan, area, priority, challenge, lane). drift: what needs action; summary counts each kind. lane: one lane, or every doing item by lane. order: the plan work order. path: the file path of each item in ids.",
     inputSchema: {
       type: "object",
       properties: {
-        view: { type: "string", enum: ["overview", "drift", "lane", "order"] },
+        view: { type: "string", enum: ["overview", "drift", "lane", "order", "path"] },
         by: str("overview only: plan, area, priority, challenge or lane."),
+        summary: { type: "boolean", description: "drift only: a count per drift kind instead of the lines." },
         ...FILTER,
       },
       required: ["view"],
     } satisfies Schema<Input<"board_view">>,
+  },
+  {
+    name: "board_stats",
+    description:
+      "Board counts (pnpm doc stats): status by priority, plan, challenge and lane, the unranked count, the oldest open P1 and P2 items, item age and landings per day from git history.",
+    inputSchema: { type: "object", properties: { days: whole("The landing window in days.") }, required: [] } satisfies Schema<Input<"board_stats">>,
+  },
+  {
+    name: "board_next",
+    description: "Open, unblocked, ranked items in plan order, then priority, then id (pnpm doc next). Items of a parked plan wait.",
+    inputSchema: {
+      type: "object",
+      properties: { plan: str("Plan slug."), area: str("Area."), limit: whole("At most this many items.") },
+      required: [],
+    } satisfies Schema<Input<"board_next">>,
   },
   {
     name: "board_bulk",
@@ -332,6 +388,7 @@ const DRIFT_ROWS = 12;
 const ID_WIDTH = 4;
 const ALL = "*";
 const STATES = ["open", "doing", "blocked"] as const;
+const VIEWS = ["board", "stats"] as const satisfies readonly BoardPane["view"][];
 
 /** The tools that write the board; every other tool only reads it. */
 const WRITES: ReadonlySet<ToolShortName> = new Set<ToolShortName>([
@@ -345,8 +402,8 @@ const WRITES: ReadonlySet<ToolShortName> = new Set<ToolShortName>([
 ]);
 const LANE_REFUSAL = `${PLUGIN}: lanes do not change the board. Put the item text or the transition in your report; the orchestrator writes it.`;
 
-const EMPTY: BoardPane = { plan: null, status: null, lane: null, lines: [], drift: [], plans: [], lanes: [], error: null };
-const pane = atom({ plugin: "orb-board", key: "pane" } as const, EMPTY, { shape: "pane-1" });
+const EMPTY: BoardPane = { view: "board", stats: [], plan: null, status: null, lane: null, lines: [], drift: [], plans: [], lanes: [], error: null };
+const pane = atom({ plugin: "orb-board", key: "pane" } as const, EMPTY, { shape: "pane-2" });
 
 function shortOf(tool: string): ToolShortName | null {
   const short = tool.startsWith(PREFIX) ? tool.slice(PREFIX.length) : "";
@@ -511,12 +568,14 @@ const overviewArgv = (filter: BoardFilter, by?: string): string[] => [
 ];
 
 async function view($: EngineInterface, e: Input<"board_view">): Promise<Answer> {
-  const { view: name, by, ...filter } = e;
+  const { view: name, by, summary, ...filter } = e;
   switch (name) {
     case "overview":
       return answer(await doc($, overviewArgv(filter, by)));
     case "drift":
-      return answer(await doc($, ["drift"]));
+      return answer(await doc($, ["drift", ...switchFlag("summary", summary)]));
+    case "path":
+      return filter.ids === undefined ? { deny: "board_view path: name the item ids." } : answer(await doc($, pathArgv(filter.ids)));
     case "lane":
       return answer(await doc($, filter.lane === undefined ? overviewArgv({ status: ["doing"] }, "lane") : searchArgv(filter, false)));
     case "order":
@@ -535,7 +594,7 @@ async function serve($: EngineInterface, short: ToolShortName, e: McpToolInputs[
   switch (short) {
     case "board_item": {
       const input = e as Input<"board_item">;
-      return answer(await doc($, itemArgv(input.commit), JSON.stringify(input.items)));
+      return answer(await doc($, itemArgv(input), JSON.stringify(input.items)));
     }
     case "board_edit":
       return boardEdit($, e as Input<"board_edit">);
@@ -546,11 +605,15 @@ async function serve($: EngineInterface, short: ToolShortName, e: McpToolInputs[
     case "board_land":
       return answer(await doc($, landArgv(e as Input<"board_land">)));
     case "board_show":
-      return answer(await doc($, ["show", ...(e as Input<"board_show">).ids.map(String)]));
+      return answer(await doc($, showArgv(e as Input<"board_show">)));
     case "board_search":
       return answer(await doc($, searchArgv(e as Input<"board_search">, false)));
     case "board_view":
       return view($, e as Input<"board_view">);
+    case "board_stats":
+      return answer(await doc($, statsArgv(e as Input<"board_stats">)));
+    case "board_next":
+      return answer(await doc($, nextArgv(e as Input<"board_next">)));
     case "board_bulk":
       return bulk($, e as Input<"board_bulk">);
     case "plan_new":
@@ -572,11 +635,17 @@ async function refresh($: EngineInterface): Promise<void> {
     ...(cur.lane === null ? {} : { lane: cur.lane }),
     ...(cur.status === null ? {} : { status: [cur.status] }),
   };
-  const [lines, drift, all] = await Promise.all([doc($, overviewArgv(filter)), doc($, ["drift"]), matches($, {})]);
+  const [lines, drift, all, stats] = await Promise.all([
+    doc($, overviewArgv(filter)),
+    doc($, ["drift"]),
+    matches($, {}),
+    cur.view === "stats" ? doc($, statsArgv({})) : Promise.resolve<Ran>({ ok: true, text: "" }),
+  ]);
   const items = "items" in all ? all.items : [];
-  const error = [lines, drift].find((ran) => !ran.ok)?.text ?? ("deny" in all ? all.deny : null);
+  const error = [lines, drift, stats].find((ran) => !ran.ok)?.text ?? ("deny" in all ? all.deny : null);
   await update($, pane, (v) => ({
     ...v,
+    stats: stats.ok ? stats.text.split("\n").filter((line) => line !== "") : [],
     lines: lines.ok ? lines.text.split("\n") : [],
     drift: drift.ok ? drift.text.split("\n").filter((line) => line !== "") : [],
     plans: distinct(items.map((item) => item.plan)),
@@ -655,10 +724,15 @@ export const register: Register = (on) => {
       { value: ALL, label: "all" },
       ...values.map((value) => ({ value, label: value })),
     ];
+    const pickView = (value: string): void => {
+      void update($, pane, (cur) => ({ ...cur, view: VIEWS.find((name) => name === value) ?? cur.view })).then(() => refresh($));
+    };
     const rows = Math.max(PANE_MIN_ROWS, (e.viewport?.rows ?? PANE_DEFAULT_ROWS) - PANE_CHROME_ROWS);
     return (
       <Box flexDirection="column">
         <Box flexDirection="row">
+          <Select key="view" label="view " value={v.view} options={VIEWS.map((value) => ({ value, label: value }))} onSelect={pickView} />
+          <Text> </Text>
           <Select key="plan" label="plan " value={v.plan ?? ALL} options={options(v.plans)} onSelect={pick("plan")} />
           <Text> </Text>
           <Select key="status" label="status " value={v.status ?? ALL} options={options(STATES)} onSelect={pick("status")} />
@@ -666,18 +740,26 @@ export const register: Register = (on) => {
           <Select key="lane" label="lane " value={v.lane ?? ALL} options={options(v.lanes)} onSelect={pick("lane")} />
         </Box>
         {v.error !== null && <Text color="red">{v.error}</Text>}
-        {v.lines.slice(0, rows).map((line) => (
-          <Text key={`l:${line}`} dimColor={!line.startsWith("  ")}>
-            {line}
-          </Text>
-        ))}
-        <Text bold={true}>drift ({v.drift.length})</Text>
-        {v.drift.length === 0 && <Text dimColor={true}>Nothing needs action.</Text>}
-        {v.drift.slice(0, DRIFT_ROWS).map((line) => (
-          <Text key={`d:${line}`} color="yellow">
-            {line}
-          </Text>
-        ))}
+        {v.view === "stats" &&
+          v.stats.slice(0, rows + DRIFT_ROWS).map((line) => (
+            <Text key={`s:${line}`} dimColor={!line.startsWith("  ")}>
+              {line}
+            </Text>
+          ))}
+        {v.view === "board" &&
+          v.lines.slice(0, rows).map((line) => (
+            <Text key={`l:${line}`} dimColor={!line.startsWith("  ")}>
+              {line}
+            </Text>
+          ))}
+        {v.view === "board" && <Text bold={true}>drift ({v.drift.length})</Text>}
+        {v.view === "board" && v.drift.length === 0 && <Text dimColor={true}>Nothing needs action.</Text>}
+        {v.view === "board" &&
+          v.drift.slice(0, DRIFT_ROWS).map((line) => (
+            <Text key={`d:${line}`} color="yellow">
+              {line}
+            </Text>
+          ))}
       </Box>
     );
   });
