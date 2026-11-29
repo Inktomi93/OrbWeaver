@@ -68,7 +68,7 @@ import { READS } from "./roles.ts";
 import type { DeclInfo } from "./sites.ts";
 import { isDeclKey } from "./sites.ts";
 import type { GraphFacts, RoleSite } from "./state.ts";
-import { productReader } from "./state.ts";
+import { inProduct, productReader } from "./state.ts";
 import { siteLine } from "./why.ts";
 
 /** The lists a member row is judged by. */
@@ -388,7 +388,7 @@ function returningAcknowledgements(world: NativeWorld, facts: GraphFacts): Reado
 function siteFacts(facts: GraphFacts, decl: DeclKey): { readonly product: readonly RoleSite[]; readonly tests: number } {
   const sites = facts.roleSites.get(decl) ?? [];
   return {
-    product: sites.filter(({ file }) => isProduction(file)),
+    product: sites.filter(({ file }) => inProduct(facts, file)),
     tests: sites.filter(({ file, role }) => !productReader(file) && USES.has(role)).length,
   };
 }
@@ -429,7 +429,7 @@ export function judgeMembers(
   );
   const published = analysis.published.map((finding) => ({ ...foundRow(facts, keyOf, finding), cite: finding.note }));
   const reported = new Set([...found, ...published].map(({ row }) => row.key));
-  const wiredHomes = new Set(members.filter(({ file, key }) => isProduction(file) && !reported.has(key)).map(({ file, home }) => `${file}:${home}`));
+  const wiredHomes = new Set(members.filter(({ file, key }) => inProduct(facts, file) && !reported.has(key)).map(({ file, home }) => `${file}:${home}`));
   const aliases = homeAliases(root);
   const promises = promiseFacts(members, carriesInto(facts), aliases);
   const promised = new Map(found.map(({ row }): [string, FieldPromise] => [row.key, promises({ ...row, line: 0, keys: [] })]));
@@ -469,7 +469,7 @@ export function judgeMembers(
     return { ...row, tests, sample, sent, stored, verdict, evidence, known, neverWritten: row.bucket === READ_ONLY, word: words[at] ?? null };
   });
   const control = wiredControl(
-    members.filter(({ file, key }) => isProduction(file) && !reported.has(key)).sort((a, b) => a.key.localeCompare(b.key)),
+    members.filter(({ file, key }) => inProduct(facts, file) && !reported.has(key)).sort((a, b) => a.key.localeCompare(b.key)),
     sources,
   );
   const searched = sorted.flatMap((row) => (row.word === null ? [] : [{ ...row, member: row.word }]));
