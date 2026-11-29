@@ -264,10 +264,16 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       const { items, issues } = parseBuddyProposals(texts);
       const builders = cardBuilders(ctx, params.principal);
       const proposals: BuddyProposalCard[] = [];
+      const viewIssues: string[] = [];
       for (const item of items) {
         const bytes = head.get(item.path);
         if (bytes !== undefined) {
-          proposals.push(await cardOf(builders, item, blobHash(bytes)));
+          const shown = await cardOf(builders, item, blobHash(bytes));
+          if ("card" in shown) {
+            proposals.push(shown.card);
+          } else {
+            viewIssues.push(...shown.issues);
+          }
         }
       }
       const pinned: BuddyPinnedItem[] = [
@@ -279,7 +285,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
         pin: { snapshotId: session.headSnapshotId, items: pinned },
         plugin,
         proposals,
-        issues: [...textIssues, ...issues],
+        issues: [...textIssues, ...issues, ...viewIssues],
         buddySays: await lastReply(ctx, params),
       };
     },

@@ -13,7 +13,7 @@ import type { BuddySettingChange, BuddySettingsSection } from "@orb/contracts/bu
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { AutomationService } from "#domain/automation";
-import type { BuddyExpertOps, BuddyProposalOps, BuddyProposalViews } from "#domain/buddy";
+import type { BuddyExpertOps, BuddyProposalOps, BuddyProposalViews, BuddyViewRefusal } from "#domain/buddy";
 import type { ConnectionService } from "#domain/connection";
 import type { SettingsService } from "#domain/settings";
 
@@ -60,7 +60,10 @@ export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposa
       },
     },
     connection: {
-      view: (caller, draft) => deps.connection.checkDraft({ principal: caller, draft }),
+      view: async (caller, draft): Promise<BuddyProposalViews["connection"] | BuddyViewRefusal> => {
+        const check = await deps.connection.checkDraft({ principal: caller, draft });
+        return check.admitted ? check : { refusedBecause: check.issues };
+      },
       apply: async (caller, draft): Promise<void> => {
         await deps.connection.create({ principal: caller, ...draft, credentialId: null });
       },

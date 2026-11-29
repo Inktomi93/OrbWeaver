@@ -10,7 +10,7 @@ import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { BuddyProposalCard } from "../contract/fork.ts";
+import type { BuddyProposalCard, BuddyViewRefusal } from "../contract/fork.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import { readAgentStanding } from "./agent.ts";
 
@@ -19,17 +19,29 @@ export const approvalRefused = (detail: string): DomainOperationError => new Dom
 
 type ItemOf<K extends BuddyProposalKind> = { readonly [P in BuddyProposalKind]: BuddyProposalItemOf<P> }[K];
 
+/** A card, or the issues that keep an item off the cards. */
+export type BuddyCardOrIssues = { readonly card: BuddyProposalCard } | { readonly issues: readonly string[] };
+
 /** Builds each kind's card at its own kind. */
-export type BuddyCardBuilders = { readonly [K in BuddyProposalKind]: (item: BuddyProposalItemOf<K>, digest: string) => Promise<BuddyProposalCard> };
+export type BuddyCardBuilders = { readonly [K in BuddyProposalKind]: (item: BuddyProposalItemOf<K>, digest: string) => Promise<BuddyCardOrIssues> };
+
+// A kind's view as a card, or the item's issues when the view refuses it at this review.
+const shown = <V>(item: { readonly path: string }, view: V | BuddyViewRefusal, card: (view: V) => BuddyProposalCard): BuddyCardOrIssues =>
+  isRefusal(view) ? { issues: view.refusedBecause.map((reason) => `${item.path}: ${reason}`) } : { card: card(view) };
+
+const isRefusal = (view: unknown): view is BuddyViewRefusal => typeof view === "object" && view !== null && Object.hasOwn(view, "refusedBecause");
 
 // One row per kind; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here until it has one.
 export const cardBuilders = (ctx: BuddyContext, principal: Principal): BuddyCardBuilders => ({
-  rule: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.rule.view(principal, item.value) }),
-  settings: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.settings.view(principal, item.value) }),
-  connection: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.connection.view(principal, item.value) }),
+  rule: async (item, digest) =>
+    shown(item, await ctx.proposalOps.rule.view(principal, item.value), (view) => ({ kind: item.kind, path: item.path, digest, view })),
+  settings: async (item, digest) =>
+    shown(item, await ctx.proposalOps.settings.view(principal, item.value), (view) => ({ kind: item.kind, path: item.path, digest, view })),
+  connection: async (item, digest) =>
+    shown(item, await ctx.proposalOps.connection.view(principal, item.value), (view) => ({ kind: item.kind, path: item.path, digest, view })),
 });
 
-export const cardOf = <K extends BuddyProposalKind>(builders: BuddyCardBuilders, item: ItemOf<K>, digest: string): Promise<BuddyProposalCard> =>
+export const cardOf = <K extends BuddyProposalKind>(builders: BuddyCardBuilders, item: ItemOf<K>, digest: string): Promise<BuddyCardOrIssues> =>
   builders[item.kind](item, digest);
 
 /** Apply one item through its kind's op, as the user's own act. */

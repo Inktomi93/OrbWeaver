@@ -24,7 +24,7 @@ import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, WrittenBuddyDraft } from "./fork.ts";
+import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, BuddyViewRefusal, WrittenBuddyDraft } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
@@ -131,7 +131,8 @@ export interface BuddyContext {
 /** One proposal kind's ops. `apply` runs as the user's own act through the door the user's own edit uses, so the
  *  owning domain's validation and gates apply unchanged; the buddy never calls it. */
 export interface BuddyProposalOp<K extends BuddyProposalKind> {
-  readonly view: (caller: Principal, value: BuddyProposalValues[K]) => Promise<BuddyProposalViews[K]>;
+  /** The card's view, or the reasons the item is refused at this review. */
+  readonly view: (caller: Principal, value: BuddyProposalValues[K]) => Promise<BuddyProposalViews[K] | BuddyViewRefusal>;
   readonly apply: (caller: Principal, value: BuddyProposalValues[K], timeZone: IanaTimeZone) => Promise<void>;
 }
 

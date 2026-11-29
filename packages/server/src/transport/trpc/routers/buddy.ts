@@ -72,7 +72,7 @@ const proposalsPinSchema = z.strictObject({
 const proposalViewSchemas = {
   rule: buddyRuleProposalSchema,
   settings: z.array(z.strictObject({ section: buddySettingsSectionSchema, key: z.string(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
-  connection: connectionDraftCheckSchema,
+  connection: connectionDraftCheckSchema.options[0],
 } satisfies { readonly [K in BuddyProposalKind]: z.ZodType<BuddyProposalViews[K]> };
 
 const proposalCardSchema = z.discriminatedUnion("kind", [

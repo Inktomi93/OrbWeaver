@@ -82,7 +82,12 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
         } else if (refusal !== undefined) {
           issues.push(`${draft.id}: ${refusal}`);
         } else {
-          drafts.push(await cardOf(builders, read.item, read.digest));
+          const shown = await cardOf(builders, read.item, read.digest);
+          if ("card" in shown) {
+            drafts.push(shown.card);
+          } else {
+            issues.push(...shown.issues);
+          }
         }
       }
       return { drafts, issues };

@@ -106,9 +106,15 @@ export interface BuddySettingChangeView {
 export interface BuddyProposalViews {
   readonly rule: BuddyRuleProposal;
   readonly settings: readonly BuddySettingChangeView[];
-  /** The connection door's judgement for the approving user, made again at each review: the provider's label, where
-   *  requests and any key would go, and whether the provider takes a key. A refused draft carries its issues. */
-  readonly connection: ConnectionDraftCheck;
+  /** The connection door's admitting judgement for the approving user, made again at each review: the provider's label,
+   *  where requests and any key would go, and whether the provider takes a key. */
+  readonly connection: Extract<ConnectionDraftCheck, { readonly admitted: true }>;
+}
+
+/** A kind's view that refuses its item at review: the item goes to the screen's issues with these reasons, and no card
+ *  is built for it. */
+export interface BuddyViewRefusal {
+  readonly refusedBecause: readonly string[];
 }
 
 /** One card of kind `K`: an admitted proposal file, its digest and what the host renders for it. */
