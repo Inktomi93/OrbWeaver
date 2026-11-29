@@ -1,0 +1,57 @@
+// The workbench's public shapes: what a run takes, what it returns, and the ports the host injects.
+import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
+import type { SnippetResult } from "@orb/contracts/plugin";
+import type { UserId } from "@orb/kit/ids";
+
+/** Workspace files by normalized POSIX path relative to the mount root, such as `src/main.ts`. */
+export type WorkspaceFiles = ReadonlyMap<string, Uint8Array>;
+
+/** The read-only mounts beside `/work`. */
+export const READ_ONLY_MOUNTS = ["sdk", "skills", "examples"] as const;
+type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
+
+/** The host-side commands a bash script reaches through the Worker's message port. */
+export const HOST_COMMANDS = ["js", "check"] as const;
+export type HostCommand = (typeof HOST_COMMANDS)[number];
+
+/**
+ * Whether the agent principal may take an action now, and why not. The workbench calls it before every host command
+ * acts, and a refused command prints the refusal.
+ * @remarks just-bash treats a host-supplied command as trusted code, so the grant is checked at the host, per call.
+ */
+type GrantCheck = (principal: UserId, action: AgentAction) => Promise<AgentVerdict>;
+
+/** Run one guest script in the plugin runtime with no grants, no chat and no host bridge. */
+export type RunGuestScript = (code: string) => Promise<SnippetResult>;
+
+export interface WorkbenchRunInput {
+  /** The agent principal the run acts for. */
+  readonly principal: UserId;
+  readonly grants: GrantCheck;
+  readonly runGuestScript: RunGuestScript;
+  /** The `/work` snapshot the run starts from. */
+  readonly work: WorkspaceFiles;
+  readonly mounts: Readonly<Record<ReadOnlyMount, WorkspaceFiles>>;
+  readonly script: string;
+  /** The wall time the whole run may take; the Worker is terminated when it passes. */
+  readonly deadlineMs?: number;
+}
+
+/** A limit the host enforced by stopping the Worker. */
+export type WorkbenchStop = "deadline" | "heap" | "crashed";
+
+/** The files that differ from the seed: written or changed, and removed. */
+interface WorkspaceChanges {
+  readonly written: WorkspaceFiles;
+  readonly removed: readonly string[];
+}
+
+export type WorkbenchRunResult =
+  | {
+      readonly kind: "finished";
+      readonly stdout: string;
+      readonly stderr: string;
+      readonly exitCode: number;
+      readonly changes: WorkspaceChanges;
+    }
+  | { readonly kind: "stopped"; readonly limit: WorkbenchStop; readonly detail: string };

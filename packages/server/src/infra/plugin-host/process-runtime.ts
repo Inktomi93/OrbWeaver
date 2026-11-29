@@ -151,9 +151,12 @@ type Binding = BindingLifetime & {
   readonly timers: TimerScheduler;
   runtimeId: string | undefined;
   lifecycleGeneration: number;
-  readonly bridge: PluginBridge;
-  /** Built from the domain-supplied `netHosts` held here, never from anything the broker sends. */
-  readonly netEgress: PluginNetEgress;
+  /** `null` for a script, which holds no grant and so reaches no host operation; a call that gets past the grants is
+   *  still refused here. */
+  readonly bridge: PluginBridge | null;
+  /** Built from the domain-supplied `netHosts` held here, never from anything the broker sends; `null` beside a `null`
+   *  bridge. */
+  readonly netEgress: PluginNetEgress | null;
   readonly grants: ReadonlySet<PluginCapability>;
   readonly authorities: Map<string, BridgeAuthority>;
   /** For each command still running, the first host refusal one of its calls met: the installer was disabled, or the
@@ -230,9 +233,17 @@ interface AuthorityCommand {
 // activation by disposing it, a snippet's own wall bounds it, and a dispose must finish. Their cancel never fires.
 const LIFECYCLE_CANCEL = new AbortController().signal;
 
+type SnippetRun = Parameters<ProcessPluginHost["runSnippet"]>[0];
+
+/** One transient guest run: a snippet's grants, bridge and chat, or a script's none. */
+type TransientRun = Pick<SnippetRun, "code" | "owner" | "grants"> & {
+  readonly bridge: SnippetRun["bridge"] | null;
+  readonly chat: SnippetRun["chat"] | null;
+};
+
 type NewBindingInput = BindingLifetime & {
   readonly owner: UserId;
-  readonly bridge: PluginBridge;
+  readonly bridge: PluginBridge | null;
   readonly grants: readonly PluginCapability[];
 };
 
@@ -1182,6 +1193,14 @@ class BrokerClient {
         this.sendBridgeResult(message.runtimeId, message.id, { ok: false, error: rpcError(error) });
         return;
       }
+      const { bridge, netEgress } = binding;
+      if (bridge === null || netEgress === null) {
+        this.sendBridgeResult(message.runtimeId, message.id, {
+          ok: false,
+          error: rpcError(new Error(`plugin broker: ${message.operation} is unavailable to a script, which has no host bridge`)),
+        });
+        return;
+      }
       const liveness = createLiveness();
       const completion = Promise.withResolvers<void>();
       this.bridgeCalls.set(message.id, { binding, liveness, settled: completion.promise });
@@ -1189,7 +1208,7 @@ class BrokerClient {
       // The domain work this call runs carries its command as the cause of what it raises.
       const { operation, args } = message;
       binding.seams.cascadeScope
-        .run({ installer: binding.owner, cascadeDepth: authority.cascadeDepth }, () => dispatchBridgeCall(binding, operation, args, liveness))
+        .run({ installer: binding.owner, cascadeDepth: authority.cascadeDepth }, () => dispatchBridgeCall({ bridge, netEgress }, operation, args, liveness))
         .then(
           (value) => {
             this.bridgeCalls.delete(message.id);
@@ -1834,7 +1853,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       lifecycleGeneration: 0,
       bridge,
       // A snippet carries no runtimeConfig and so no hosts: every snippet fetch is refused, as in-process.
-      netEgress: createPluginNetEgress(lifetime.runtimeConfig?.netHosts ?? [], bridge, seams.safeFetch),
+      netEgress: bridge === null ? null : createPluginNetEgress(lifetime.runtimeConfig?.netHosts ?? [], bridge, seams.safeFetch),
       grants: new Set(grants),
       authorities: new Map(),
       hostRefusals: new Map(),
@@ -1856,6 +1875,56 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     };
     ownedBindings.add(binding);
     return binding;
+  };
+
+  // A snippet and a script each run once in a fresh guest that is never resident, under the snippet admission and wall.
+  const runTransient = async (input: TransientRun): Promise<SnippetResult> => {
+    const releaseAdmission = acquireSnippetAdmission();
+    if (releaseAdmission === null) {
+      throw new DomainConflictError(`the plugin host is running its maximum of ${PLUGIN_SNIPPET_RUNTIME_MAX} snippets — wait a moment and run it again`);
+    }
+    const binding = newBinding({ owner: input.owner, bridge: input.bridge, grants: input.grants, releaseAdmission });
+    // A snippet has no caller cancel; its own wall clock bounds the run.
+    const lease = await pool.acquire(binding, { signal: new AbortController().signal }).catch((error: unknown) => {
+      releaseBinding(binding);
+      releaseOwnedBinding(binding);
+      throw error;
+    });
+    try {
+      requireLifecycle(binding, binding.lifecycleGeneration);
+      const runtimeId = randomUUID();
+      binding.runtimeId = runtimeId;
+      bindings.set(runtimeId, binding);
+      try {
+        return parseSnippetOutcome(
+          await commandWithAuthority({
+            binding,
+            operation: "snippet",
+            phase: "snippet",
+            chat: input.chat,
+            cascadeDepth: 0,
+            // A snippet is a human-run one-shot, a cascade root.
+            automationDepth: 0,
+            value: { code: input.code, grants: input.grants, chat: input.chat },
+            cancel: LIFECYCLE_CANCEL,
+          }),
+        );
+      } catch (error) {
+        // The broker terminated this snippet's stuck Worker. The run started, so it answers as a snippet the wall
+        // ended does; its log lines died with the Worker.
+        if (error instanceof Error && error.name === PLUGIN_INVOCATION_ENDED) {
+          return { logLines: [], error: error.message, errorKind: "runtime" };
+        }
+        throw error;
+      } finally {
+        forgetRuntime(binding, runtimeId);
+      }
+    } finally {
+      pool.discard(binding);
+      lease.release();
+      releaseBinding(binding);
+      releaseOwnedBinding(binding);
+    }
   };
 
   const operations: Omit<ProcessPluginHost, keyof AsyncDisposable> = {
@@ -1920,54 +1989,8 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       const lease = await pool.acquire(binding, { signal });
       return await invokeWithLease({ binding, lease, handler, argsJson, scope, phase, cascadeDepth, cancel: signal }, generation);
     },
-    runSnippet: async (input): Promise<SnippetResult> => {
-      const releaseAdmission = acquireSnippetAdmission();
-      if (releaseAdmission === null) {
-        throw new DomainConflictError(`the plugin host is running its maximum of ${PLUGIN_SNIPPET_RUNTIME_MAX} snippets — wait a moment and run it again`);
-      }
-      const binding = newBinding({ owner: input.owner, bridge: input.bridge, grants: input.grants, releaseAdmission });
-      // A snippet has no caller cancel; its own wall clock bounds the run.
-      const lease = await pool.acquire(binding, { signal: new AbortController().signal }).catch((error: unknown) => {
-        releaseBinding(binding);
-        releaseOwnedBinding(binding);
-        throw error;
-      });
-      try {
-        requireLifecycle(binding, binding.lifecycleGeneration);
-        const runtimeId = randomUUID();
-        binding.runtimeId = runtimeId;
-        bindings.set(runtimeId, binding);
-        try {
-          return parseSnippetOutcome(
-            await commandWithAuthority({
-              binding,
-              operation: "snippet",
-              phase: "snippet",
-              chat: input.chat,
-              cascadeDepth: 0,
-              // A snippet is a human-run one-shot, a cascade root.
-              automationDepth: 0,
-              value: { code: input.code, grants: input.grants, chat: input.chat },
-              cancel: LIFECYCLE_CANCEL,
-            }),
-          );
-        } catch (error) {
-          // The broker terminated this snippet's stuck Worker. The run started, so it answers as a snippet the wall
-          // ended does; its log lines died with the Worker.
-          if (error instanceof Error && error.name === PLUGIN_INVOCATION_ENDED) {
-            return { logLines: [], error: error.message, errorKind: "runtime" };
-          }
-          throw error;
-        } finally {
-          forgetRuntime(binding, runtimeId);
-        }
-      } finally {
-        pool.discard(binding);
-        lease.release();
-        releaseBinding(binding);
-        releaseOwnedBinding(binding);
-      }
-    },
+    runSnippet: (input): Promise<SnippetResult> => runTransient(input),
+    runScript: ({ code, owner }): Promise<SnippetResult> => runTransient({ code, owner, grants: [], bridge: null, chat: null }),
     readLog: (instance): readonly PluginLogView[] => {
       const binding = instances.get(instance);
       return binding === undefined ? [] : [...binding.log];
@@ -2018,6 +2041,11 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       runOwned(() => {
         broker.admit();
         return operations.runSnippet(...args);
+      }),
+    runScript: (...args) =>
+      runOwned(() => {
+        broker.admit();
+        return operations.runScript(...args);
       }),
     [Symbol.asyncDispose]: (): Promise<void> => {
       closing ??= (async (): Promise<void> => {

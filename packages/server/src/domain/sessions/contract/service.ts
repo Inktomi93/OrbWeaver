@@ -3,6 +3,7 @@
 
 import type { ResolvedIdentity, ResolveHandleOp, UserRole } from "@orb/contracts/identity";
 import type {
+  FindAgentPrincipalOp,
   GetOwnerUserId,
   ListSessionsForUserOp,
   LoadUserByIdOp,
@@ -137,6 +138,8 @@ export interface SessionsService {
   /** D60 — mint or find the one agent principal a human owns; `null` when the owner is no enabled human. The
    *  buddy domain takes it as an injected op. @internal */
   provisionAgentPrincipal: ProvisionAgentPrincipalOp;
+  /** D60 — the agent principal a human owns, minting none. The buddy domain takes it as an injected op. @internal */
+  findAgentPrincipal: FindAgentPrincipalOp;
   /** Local password login: resolve `(handle, password)` → the row's `UserId`, or `null` for
    *  unknown/SSO-only/wrong-password/disabled — all collapse into one leak-free null with the same KDF
    *  time burned (no user-enumeration timing oracle). @internal */
