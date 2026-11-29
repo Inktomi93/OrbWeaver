@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-28
+updated: 2026-11-29
 priority: P3
+challenge: C
 area: server
 plan: unwired-code
 ---
