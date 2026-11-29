@@ -227,7 +227,8 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
     readonly code: string;
     readonly grants: readonly PluginCapability[];
     readonly bridge: PluginBridge;
-    readonly chat: InvocationChat;
+    /** `null` for a script, which runs in no chat. */
+    readonly chat: InvocationChat | null;
   }) => Promise<SnippetResult>;
   readonly dispose: (instance: PluginInstance) => void;
 } {
@@ -376,9 +377,12 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
         // synchronously before the first job pump (`Sandbox.runToSettlement`'s `result.error` branch). Anything
         // else threw or hit the wall MID-run, which is a genuinely different fact for the console to report.
         const errorKind: "parse" | "runtime" = outcome.error.name === "SyntaxError" ? "parse" : "runtime";
+        // The interrupt throws `interrupted`, which a guest can throw too; only the host's ended mark on an error that is
+        // not the wall's own says the CPU window cut the run, so only then does the message name that limit.
+        const cpuWindowEnded = outcome.ended === true && outcome.error.name !== PLUGIN_INVOCATION_ENDED;
         return {
           logLines: outcome.logs,
-          error: outcome.error.message,
+          error: cpuWindowEnded ? `plugin host: the run passed its ${PLUGIN_SNIPPET_LIMITS.cpuDeadlineMs}ms CPU window` : outcome.error.message,
           errorKind,
           ...(outcome.error.line === undefined ? {} : { errorLine: outcome.error.line }),
         };

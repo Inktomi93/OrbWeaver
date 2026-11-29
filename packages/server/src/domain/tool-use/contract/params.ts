@@ -3,7 +3,14 @@
 // imports a registrant. `ToolDefinition` stays domain-internal (no client surface enumerates tools).
 
 import type { PluginInvocationScope } from "@orb/contracts/plugin";
-import type { ChatToolExecutionData, PluginToolSpecData, SignalledToolHandlerDefinition, ToolExecutionData } from "@orb/contracts/tool-use";
+import type {
+  AgentToolExecutionData,
+  AgentToolHandlerDefinition,
+  ChatToolExecutionData,
+  PluginToolSpecData,
+  SignalledToolHandlerDefinition,
+  ToolExecutionData,
+} from "@orb/contracts/tool-use";
 import type { ToolCallInput } from "@orb/inference";
 
 /** What a handler receives beside its parsed args: the contracts data plus the turn's cancellation, which honoring is
@@ -16,6 +23,14 @@ export interface ToolExecutionContext extends ToolExecutionData {
 export interface ChatToolExecutionContext extends ChatToolExecutionData {
   readonly signal: AbortSignal;
 }
+
+/** The execution context of an agent loop's tool: its run key, and no chat. */
+export interface AgentToolExecutionContext extends AgentToolExecutionData {
+  readonly signal: AbortSignal;
+}
+
+/** An agent loop's compose-time tool bound to `AbortSignal`. */
+export type AgentToolDefinition<A = unknown> = AgentToolHandlerDefinition<A, AbortSignal>;
 
 /** A RUNTIME plugin-tool registration: the contracts data plus `invoke`, which runs the guest handler under its
  *  invocation budget (the infra port's `invoke`, curried over the resident instance + the guest handler ref).

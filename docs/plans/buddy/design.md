@@ -13,7 +13,7 @@ A user who wants a plugin nobody makes, or a provider Orbweaver does not ship ye
 
 ## Shape
 
-Settled with the project owner in the concept session (the buddy concept report under `reports/code-reviewer/`, §2). Each ruling has a ledger row. D60 holds the principal's rules. [D362](../../adr/0362-buddy-is-opt-in-private-and-independent-of-core.md) holds the buddy's scope: opt-in, private to its user, same-user restore and core independence. [D363](../../adr/0363-buddy-runs-in-a-sandboxed-bash-worker-with-one-quickjs-engine.md) holds the runtime: the bash Worker, the one QuickJS engine, the fixed tool set and the workspace database. [D364](../../adr/0364-buddy-builds-are-capped-background-jobs.md) holds the build: the connection role, the caps, starter grants through consent and notifications. [D365](../../adr/0365-buddy-sessions-are-snapshot-branches-and-forks-follow-upstream.md) holds sessions, git history and forks. [D366](../../adr/0366-buddy-loop-is-orbweavers-own-with-user-set-context-and-compression.md) holds the loop, the context, compaction, output compression and skills.
+Settled with the project owner in the concept session (the buddy concept report under `reports/code-reviewer/`, §2). Each ruling has a ledger row. D60 holds the principal's rules. [D362](../../adr/0362-buddy-is-opt-in-private-and-independent-of-core.md) holds the buddy's scope: opt-in, private to its user, same-user restore and core independence. [D363](../../adr/0363-buddy-runs-in-a-sandboxed-bash-worker-with-one-quickjs-engine.md) holds the runtime: the permission-locked bash process, the one QuickJS engine, the fixed tool set and the workspace database. [D364](../../adr/0364-buddy-builds-are-capped-background-jobs.md) holds the build: the connection role, the caps, starter grants through consent and notifications. [D365](../../adr/0365-buddy-sessions-are-snapshot-branches-and-forks-follow-upstream.md) holds sessions, git history and forks. [D366](../../adr/0366-buddy-loop-is-orbweavers-own-with-user-set-context-and-compression.md) holds the loop, the context, compaction, output compression and skills.
 
 - The buddy is optional and off by default. A user opts in by hatching it. Nothing hatches or prompts on its own.
 - The buddy is a per-user toggle the user can turn on or off at any time. There is no separate declined state.
@@ -65,46 +65,46 @@ How a build runs:
 - A build is a durable job in the workloads domain, so it survives an idle tab and resumes or fails with a named reason after a restart. Each build charges the spend ledger under a per-build cap. One active build per user, a server-wide cap on concurrent buddy loops, and a bounded share of the broker's Workers for buddy test runs under the D349 pool rule, so a build cannot starve the user's live plugins.
 - The buddy works in its workspace through three tools: `bash`, `write` and `edit`. `bash` is vercel-labs just-bash, a TypeScript bash interpreter with a pluggable filesystem, so reading, listing and searching are ordinary shell commands. `write` and `edit` stay structured tools, because the approval diff needs each change as a whole file.
 - check, build, run, logs, git and js are just-bash custom commands (`customCommands`). Each one re-checks the buddy principal's grants before it acts, because just-bash's security model treats host-supplied commands as trusted code.
-- check compiles strict TypeScript against the SDK through the plugin toolchain and refuses forbidden globals and imports. Compiler errors return to the buddy automatically under a capped retry count. check runs in a Worker with resourceLimits and a deadline, because a pathological recursive type can hang the checker.
+- check compiles strict TypeScript against the SDK through the plugin toolchain and refuses forbidden globals and imports. Compiler errors return to the buddy automatically under a capped retry count. check runs in its own permission-locked child process with a heap limit and a deadline, because a pathological recursive type can hang the checker.
 - run test-installs the plugin as a dev install scoped to the buddy's user in the broker with only its declared grants, and logs reads the bounded plugin log.
 - The build parks at awaiting approval. Nothing installs while the user is away.
 
 The bash runtime (not yet built):
 
-- just-bash runs inside a `node:worker_threads` Worker with `resourceLimits` and a deadline, never in the app process. Its security model says it runs without VM isolation, so complete protection and a hard stop need a worker the host can terminate.
-- The Worker turns off python and javascript (`python: false`, `javascript: false`) and leaves out `sqlite3` through the `commands` allowlist. It passes no `network` and no `fetch`, so curl does not exist. Egress stays in the host.
+- just-bash runs in a child process under Node's permission model, with no file write, network, child process or worker right, a heap limit and a deadline (D363). Its security model says it runs without VM isolation, and a Worker thread shares the process's authority, so only a separate process can withhold it.
+- The bash child turns off python and javascript (`python: false`, `javascript: false`) and leaves out `sqlite3` through the `commands` allowlist. It passes no `network` and no `fetch`, so curl does not exist. Egress stays in the host: a command that needs the network asks the host, which re-checks the grant on every request and makes the call itself.
 - `js` is a custom command that also answers to `node`. It runs a script file or stdin once in the plugin guest runtime: the vendored quickjs-ng build, under the plugin guests' memory, CPU and deadline limits.
 - A `js` run has no network and no host bridge. It receives only the workspace files the command hands it, and returns its stdout and stderr. It is a guest script, so it has no `require`, `process` or `fs`.
-- The command crosses to the host over the Worker's message port, and the host runs the script in a fresh, disposed guest in the broker. The Worker never runs JavaScript of its own.
+- The command crosses to the host over the child's framed stdin and stdout, and the host runs the script in a fresh, disposed guest in the broker. The bash child never runs JavaScript of its own.
 - A `js` result is a convenience for the buddy. Plugin behavior is judged only by `run`.
-- The Worker sets `executionLimits` under the `hardened` profile and a small `maxTotalBytes` on the /work InMemoryFs. just-bash's `maxMemoryBytes` option belongs to OverlayFs, which this design does not use.
-- The Worker never touches the DB or the host disk, the same rule the plugin workers follow.
+- The bash child sets `executionLimits` under the `hardened` profile and a small `maxTotalBytes` on the /work InMemoryFs. just-bash's `maxMemoryBytes` option belongs to OverlayFs, which this design does not use.
+- The bash child never touches the DB or the host disk, the same rule the plugin workers follow.
 
 The workspace:
 
 - The store is the buddy database in "The buddy database". File contents are stored there by content hash, so the shared content-addressed store and its garbage collector are not involved.
 - One WorkspaceFiles interface in the domain's contract: read, write, list, stat and remove over normalized POSIX paths. The boundary holds by construction: the workspace has no path to the host disk.
-- When a session opens, the host reads its branch head and sends that snapshot to a fresh Worker.
-- The Worker mounts a just-bash MountableFs: an InMemoryFs at /work seeded from the snapshot, and read-only /sdk (SDK declarations and README), /skills (the plugin-author skill set in "The skill set") and /examples (the showcase plugins in `packages/showcase-plugins/`, which the buddy can fork).
+- When a session opens, the host reads its branch head and sends that snapshot to a fresh bash child.
+- The bash child mounts a just-bash MountableFs: an InMemoryFs at /work seeded from the snapshot, and read-only /sdk (SDK declarations and README), /skills (the plugin-author skill set in "The skill set") and /examples (the showcase plugins in `packages/showcase-plugins/`, which the buddy can fork).
 - The toolchain gains a file-source seam. The overlay compiler host reads /work from the same in-memory files, and reads the TypeScript lib directory and the SDK from an allowlisted read-only source; every other path does not exist. The CLI keeps its disk adapter.
-- At build end the Worker returns the files changed since the last commit. The host commits them as one snapshot on the session's branch, in one transaction.
+- At build end the bash child returns the files changed since the last commit. The host commits them as one snapshot on the session's branch, in one transaction.
 
-The buddy database (not yet built):
+The buddy database:
 
 - Workspace content lives in its own SQLite file: snapshots, workspace files, the commit graph and build logs. Each row carries the buddy's user id and its agent principal id.
 - The buddy row, its grants, approvals, its connection role binding and the plugins it installed stay in the main database. Scope comes from the Principal through the FK chain (`docs/law/Constitution.md` §1), and SQLite cannot enforce a foreign key across files.
-- The split buys size, wipe and backup separation. It is not a security boundary: the Worker reaches neither database.
+- The split buys size, wipe and backup separation. It is not a security boundary: the bash child reaches neither database.
 - Backups cover the buddy database like the main one.
 - Deleting a user or a buddy deletes its workspace data through an explicit purge step, because no FK cascade crosses the file boundary. A test proves the purge in place of the cascade.
 - An orphan sweep removes buddy-database rows whose user or agent principal no longer exists in the main database.
 
-Sessions and history (not yet built):
+Sessions and history:
 
 - The store is Orbweaver's own snapshot graph in the buddy database, with no new dependency. A snapshot is an immutable map of path to content hash, with parent snapshots, a message and its author. A branch names a head snapshot.
 - A session is a branch. A new session starts from an empty root snapshot or from a fork's import snapshot. Deleting a session deletes its branch; the snapshots and blobs only it reached become unreferenced.
 - `git` is a just-bash custom command with the subcommands status, diff, add, commit, log, branch, checkout and restore. The subcommand tuple in `@orb/workbench` is the truth.
-- status, diff, add and restore run in the Worker against /work and the head it was seeded with. The staging area lives in Worker memory.
-- commit, log, branch and checkout cross to the host over the Worker's message port, like check and build. The host re-checks the buddy principal and does every graph read and write. A commit is one transaction.
+- status, diff, add and restore run in the bash child against /work and the head it was seeded with. The staging area lives in the child's memory.
+- commit, log, branch and checkout cross to the host over the child's framed channel, like check and build. The host re-checks the buddy principal and does every graph read and write. A commit is one transaction.
 - checkout re-seeds /work from the chosen snapshot. Undo is a checkout of an earlier snapshot.
 - The approval diff is the diff from the snapshot the installed plugin came from, or the empty root, to the proposed snapshot.
 
@@ -116,9 +116,11 @@ Forks (not yet built):
 - A file that changed on one side only merges by itself. For each file that changed on both sides, the buddy's user keeps theirs, takes upstream's, or hands the conflict to the buddy on the session branch.
 - The merged result installs as an update through the normal consent path, so a widened grant stops for approval.
 
-The skill set (not yet built):
+The skill set:
 
-- The set ships and bumps with the plugin-authoring release (`scripts/release-plugin-authoring.ts`, `packages/plugin-authoring-version.txt`), so its version always matches the SDK's.
+- The set lives in `packages/plugin-sdk/skills/` and ships inside the SDK tarball, so it bumps with the plugin-authoring release (`scripts/release-plugin-authoring.ts`, `packages/plugin-authoring-version.txt`) and its version always matches the SDK's.
+- Each skill's front matter names the SDK declarations and registry members it covers. `tooling/src/plugin-author-skills/index.ts` checks the set from `pnpm check:plugin-author-support` and before the release step packs the SDK, and `pnpm plugin:author-support` writes the generated index, `skills/README.md`.
+- The composition root reads `/sdk`, `/skills` and `/examples` once per process (`packages/server/src/entry/compose/buddy-mounts.ts`) and hands them to every run.
 - SDK skills cover every surface: each declaration in `packages/plugin-sdk/` (`main.d.ts`, `shared.d.ts`, `ui.d.ts`, `frame.d.ts` and the README), every capability and permission, the manifest, the toolchain CLI in `packages/plugin-toolchain/`, lifecycle, hooks, prompt transforms, storage, events and limits.
 - The prompt-transform skill covers the `{abort}` result: the owner sees "<plugin> stopped this turn: <reason>", other members see that the room's plugin stopped it (`packages/contracts/src/chat/prompt-transform-refusal.ts`).
 - The SDK skills are generated from the declarations, or checked against them, so a declared export with no skill coverage fails the check.
@@ -131,7 +133,7 @@ The loop (not yet built):
 - `domain/buddy` owns the agent loop over `@orb/inference` and the tool-use registry (`packages/server/src/domain/tool-use/`). Connection, credentials, stats, budgets and authz apply to it like any other caller.
 - Small-window mode: under a context-size threshold, the loop sends a compact prompt and only the core commands, and unlocks the rest on demand.
 - Batch nudge: after consecutive single-lookup steps, the loop adds a one-line reminder to batch to the copy sent to the model.
-- Old bulk (tool output, written file bodies and old reasoning) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged.
+- Old bulk (tool output and written file bodies) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged. Reasoning rides back by the carry rung, never by the trim: the current tool chain's reasoning is sent whole, an earlier send's is not sent (D366).
 - The model's window is `generationOf(resolved).context.window` (`packages/inference/src/contract/resolved.ts`), from the connection's capability fold. The context size clamps to it the way `windowForPreset` (`packages/contracts/src/inference/capability/reads.ts`) clamps a preset's Max context, so the two caps share one rule.
 - A size above the window is clamped, and the pane says why. Changing the assigned model clamps the size again.
 - Compaction runs automatically when the fill passes a threshold of the user's context size. The user can also compact by hand at any time, and the pane offers it when the fill nears full.
@@ -160,7 +162,7 @@ Output compression (not yet built):
 
 Package shape (not yet built):
 
-- The sandboxed build runtime is a new server-only package, `@orb/workbench`. It holds the just-bash Worker, the overlay compiler host, the checker Worker and the snapshot-in, diff-out protocol.
+- The sandboxed build runtime is a new server-only package, `@orb/workbench`. It holds the bash child process, the overlay compiler host, the checker child process and the snapshot-in, diff-out protocol.
 - `@orb/workbench` has no DB access and does I/O only through injected ports, like `@orb/inference`. It depends on `@orb/contracts`, `@orb/kit` and `@orb/plugin-toolchain`, and `@orb/server` imports it.
 - The buddy's data stays in a server domain, `domain/buddy`, under the domain template (`docs/law/Core-0-Architecture-and-Structure.md` §4): the buddy row, workspace files, builds and approvals. The principal itself is the agent's `users` row.
 
@@ -230,15 +232,15 @@ Where it diverges from the rulings:
 - Approval screens rendered from the buddy's summary.
 - node:vfs for the workspace. It is experimental and its mount mode redirects file access for the whole process, which is wrong for a multi-user server; verify the current status before citing it in a ledger row.
 - A real directory per user. Containment, symlinks and cross-platform path rules would all become the host's problem.
-- A live DB adapter inside the Worker. The Worker gets a snapshot and returns changed files; the host owns every DB write.
-- A virtual file system library in the buddy domain. The domain uses WorkspaceFiles over the buddy database; just-bash's filesystem exists only inside the Worker.
-- just-bash in the app process. A script that escapes the interpreter would hold the app's authority, and only a Worker can be terminated mid-run.
+- A live DB adapter inside the bash child. The child gets a snapshot and returns changed files; the host owns every DB write.
+- A virtual file system library in the buddy domain. The domain uses WorkspaceFiles over the buddy database; just-bash's filesystem exists only inside the bash child.
+- just-bash in the app process or a Worker thread. A script that escapes the interpreter would hold the app's authority, because a Worker thread shares it.
 - OpenCode as the buddy's harness. It is a whole application with its own providers and disk tools, and it bypasses connection, credentials, stats, budgets and authz.
 - The pi agent kernel. It is a second provider layer and a second loop beside chat's.
 - The repository's own agent skills on /skills. They are written for developing Orbweaver, not for authoring plugins.
 - just-bash's js-exec (`javascript: true`). It depends on the separate `run` package, which bundles its own QuickJS build. That is a second engine to patch and track, with semantics that differ from the plugin runtime.
 - isomorphic-git on an adapter. It needs a node-fs-shaped `fs` (the `fs.promises` subset of readFile, writeFile, unlink, readdir, mkdir, rmdir, stat and lstat), and just-bash's filesystem is not one. It would also keep a second history as git objects beside the DB snapshot graph, and add a dependency.
-- A real git binary. The Worker runs no host binaries and no shell outside just-bash.
+- A real git binary. The bash child runs no host binaries and no shell outside just-bash.
 - Shared sessions. A session belongs to the buddy's user like everything else the buddy holds.
 - Growth that gates capability, such as a level a user must reach before the buddy builds a provider.
 - A client-side agent loop. The project owner ruled the loop runs on the server.
@@ -253,17 +255,17 @@ Where it diverges from the rulings:
 - The memory subsystem (recall and strike) and the character domain, for the companion stage.
 - D60, D147, D188, D265, D347, D348 and D349, and the cascade-depth work for automation triggers.
 - D60 states the buddy's rules: the buddy's user only, opt-in, user-approved grants, no sign-in and the instance toggle.
-- `AGENT_ACTIONS` and `canAgent`, not yet built: the closed tuple D60 rules (`speak`, `tool-propose`, `workspace-write`, `build`, `test-run` and `propose`) lands with its first consumer, the custom-command grant re-check, and `canAgent` gates each buddy action through it. Agents stay sessionless and Principal-less.
+- `AGENT_ACTIONS` in @orb/contracts/identity and `canAgent` in `packages/server/src/domain/admin/guard.ts`: the closed tuple D60 rules, with one decision row per action. The custom-command grant re-check (`packages/server/src/domain/buddy/substrate/agent.ts`) calls it for every host command, over the `agent_grants` rows and the three switches. Agents stay sessionless and Principal-less.
 - `USER_KINDS` in @orb/contracts/identity carries `agent`, and the `users.kind` CHECK derives from that tuple. The buddy's agent row is minted by `provisionAgentPrincipal` in `domain/sessions` behind `buddy.hatch` and the `EffectiveAppConfig.buddyEnabled` switch.
 - AGENTS.md "Package direction", the package list in `docs/law/Core-0-Architecture-and-Structure.md` §2 and .dependency-cruiser.ts gain the line `workbench`: `contracts`, `kit`, `plugin-toolchain`, and `server` adds `workbench`. Not yet built; it lands with the package and its ledger row.
 - packages/contracts/src/inference/tasks.ts: the buddy role row in `TASKS` and `TASK_DEFS`, requiring tools. It needs a name other than `agent`, which `RETIRED_TASKS` holds. Every exhaustive consumer of `TASKS` follows, including the connection domain's bindings (packages/server/src/domain/connection/verbs/bindings.ts), resolution in packages/inference/src/resolve/resolve-task.ts and the client's Model roles pane.
-- packages/server/src/infra/plugin-host/process-runtime.ts: `runSnippet` on the broker host, which mints a fresh, disposed guest per call under `PLUGIN_SNIPPET_RUNTIME_MAX` admission and sends the `snippet` operation to packages/server/src/infra/plugin-host/worker-runtime.ts. The `js` command reuses this path. It needs a variant with no chat, no grants and no bridge that takes the handed files and returns stdout and stderr; `runSnippet` today requires a chat and returns `SnippetResult` log lines. Its type is `ProcessPluginHost["runSnippet"]` in packages/server/src/infra/plugin-host/contract/port.ts.
+- packages/server/src/infra/plugin-host/process-runtime.ts: `runSnippet` on the broker host, which mints a fresh, disposed guest per call under `PLUGIN_SNIPPET_RUNTIME_MAX` admission and sends the `snippet` operation to packages/server/src/infra/plugin-host/worker-runtime.ts. The `js` command runs on `runScript` beside it: the same admission and limits with no chat, no grants and no host bridge, and a parent refusal for any bridge call on a null-bridge binding. Its type is `ProcessPluginHost["runScript"]` in packages/server/src/infra/plugin-host/contract/port.ts.
 - scripts/release-plugin-authoring.ts and packages/plugin-authoring-version.txt: the release step packs the skill set with the SDK and bumps it with the SDK version.
 - packages/plugin-sdk/ declarations: the skill-coverage check reads every declared export.
 - packages/server/src/domain/tool-use/: the registry the buddy loop resolves its tools through.
 - packages/server/src/domain/chat/engine/pipeline.ts: chat's tool loop, per the open fact on a shared engine.
 - .claude/hooks/compact-instructions.sh and .claude/hooks/session-onboard.sh: the sources the buddy's compaction instruction and post-compaction restatement adapt. The buddy prompt is its own text in `domain/buddy`, so a later edit to a hook does not change it.
-- pnpm-workspace.yaml: the `just-bash` catalog entry, pinned to an exact version. Its comment names what a bump owes, like the QuickJS pins: the bash worker escape-containment and hostile-limit tests in the Test plan. pnpm overrides scoped to just-bash resolve `run`, `sql.js` and `typescript` to nothing and drop its native optionals `node-liblzma` and `@mongodb-js/zstd`.
+- pnpm-workspace.yaml: the `just-bash` catalog entry, pinned to an exact version. Its comment names what a bump owes, like the QuickJS pins: the bash child escape-containment and hostile-limit tests in the Test plan. pnpm overrides scoped to just-bash resolve `run`, `sql.js` and `typescript` to nothing and drop its native optionals `node-liblzma` and `@mongodb-js/zstd`.
 - The release image (Dockerfile) and .dockerignore: the image carries the TypeScript build `@orb/plugin-toolchain` depends on, and nothing else of TypeScript. It carries neither `sql.js` nor just-bash's own QuickJS build (`run`), because the pnpm overrides below resolve them to nothing.
 - packages/db/src/client/index.ts: the client opens the buddy database as a second file, and `backupBeforeMigrate` (`VACUUM INTO`) and backup retention cover it beside the main file.
 - packages/server/src/entry/boot/migrate.ts: boot migrates and backs up the buddy database too.
@@ -276,11 +278,11 @@ Where it diverges from the rulings:
 
 - The workspace contract: every verb (read, write, list, stat, remove) and path normalization, with traversal, absolute paths and a host path outside the mounts refused, through the production store.
 - The overlay compiler host: a plugin under /work compiles against /sdk; any path outside the allowlist reads as missing; the CLI disk adapter still passes the existing toolchain suites.
-- The bounded checker: a pathological recursive type ends at the deadline in a Worker, and the app stays responsive.
-- Bash worker escape containment: a script that tries to reach the host (process, require, import, the host disk, the DB, the network, the python, javascript and sqlite3 commands) gets nothing, in the style of `tests/server/infra/plugin-host/worker-escape-containment.int.test.ts`.
-- Bash worker limits: a hostile script hits each limit in turn (each `executionLimits` resource, the /work byte cap, the Worker heap and the deadline), and each run ends with that limit named while the app stays responsive.
+- The bounded checker: a pathological recursive type ends at the deadline in the checker child, and the app stays responsive.
+- Bash child escape containment: a script that tries to reach the host (process, require, import, the host disk, the DB, the network, the python, javascript and sqlite3 commands) gets nothing, in the style of `tests/server/infra/plugin-host/worker-escape-containment.int.test.ts`.
+- Bash child limits: a hostile script hits each limit in turn (each `executionLimits` resource, the /work byte cap, the child's heap and the deadline), and each run ends with that limit named while the app stays responsive.
 - The `js` command: a script that hits each limit (guest heap, CPU window, deadline) is stopped with that limit named; a script cannot reach the network; `node` behaves the same as `js`.
-- One engine: the bash Worker's module graph never loads the `run` package, and the install holds no `run`, because the just-bash override resolves it to nothing.
+- One engine: the bash child's module graph never loads the `run` package, and the install holds no `run`, because the just-bash override resolves it to nothing.
 - Skill coverage: a declared export in `packages/plugin-sdk/` with no skill coverage fails the check; the release step packs a skill set whose version equals the SDK's; a skill loads by name and the system prompt carries none.
 - The loop: the buddy loop resolves tools only through the tool-use registry and offers only `bash`, `write` and `edit`.
 - Small-window mode: a connection under the threshold gets the compact prompt and the core commands, and a locked command unlocks on request.
@@ -288,14 +290,14 @@ Where it diverges from the rulings:
 - Context size: a size above the model's window is clamped with a reason shown; a smaller size turns small-window mode on; trimming starts at the user's size, not the model's window; changing the model clamps the size again.
 - Compaction: a pass at the threshold keeps the session goal, the user's rulings and the open state; a manual compact works mid-session; the session record is unchanged after compaction; the turn after a compaction restates where it is before its first tool call.
 - Usage-based budgets: a build's budget moves by the connection's reported usage; a local connection counts tokens and runs no money check.
-- Bulk trimming: old tool output, written file bodies and old reasoning are trimmed in the copy sent to the model, while the transcript and the cached prefix stay byte-identical.
+- Bulk trimming: old tool output and written file bodies are trimmed in the copy sent to the model, while the transcript and the cached prefix stay byte-identical; the current tool chain's reasoning reaches the model whole with its provenance, and a compaction turn sends no tool blocks.
 - Compression scrub: ANSI codes are stripped; pretty JSON is minified; blank-line runs collapse; four or more identical lines collapse with a count; a passing-test or progress run collapses and a failure line inside it stays.
 - Compression elision: output past the threshold keeps its head and tail plus the capped error-looking lines from the middle, verbatim.
 - Compression dedup: a repeat of a command's previous output becomes the marker.
 - Compression spill: the full output is in the buddy database, and `logs` returns it byte-identical.
 - Never on edit input: `write` and `edit` results and a /work file read reach the model uncompressed, and an `edit` with old text the model was never shown is refused with the file's current text.
-- Snapshot protocol: a finished build commits one new snapshot whose diff is exactly the changed files; a Worker killed mid-build or mid-commit commits nothing and leaves the branch head where it was; a checkout of an earlier snapshot restores it.
-- git: each subcommand through the production Worker and host; a commit is one snapshot on the session branch; log, branch and checkout read the host graph; a git call without the grant is refused.
+- Snapshot protocol: a finished build commits one new snapshot whose diff is exactly the changed files; a bash child killed mid-build or mid-commit commits nothing and leaves the branch head where it was; a checkout of an earlier snapshot restores it.
+- git: each subcommand through the production bash child and host; a commit is one snapshot on the session branch; log, branch and checkout read the host graph; a git call without the grant is refused.
 - Sessions: a session starts empty or from a fork; list, reopen and delete refuse a user with the owner role, an admin, a room host and a room co-member; deleting a session leaves other sessions' snapshots intact and their blobs referenced.
 - Forks: a fork records its source plugin and version; forking another user's install is refused; a showcase fork carries its `.ts` source; an upstream merge with no overlap merges by itself; a file changed on both sides waits for keep-theirs, take-upstream or hand-to-buddy; the merged result installs through consent and a widened grant stops for approval.
 - Opt-in: a user who never hatches a buddy has zero buddy rows, buddy-database rows, role bindings, jobs and spend, and nothing of the buddy in the prompt; the per-user toggle turns the buddy off and back on; the instance switch off refuses a hatch and every buddy door.

@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import type { IpCertificateFailureCode } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, ipCertificateSettingSchema } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createControlledTimers, createFrozenClock, FROZEN_AT_MS } from "@orb/testkit/iso";
 import { claimShareOwner, createServerHarness } from "@orb/testkit/node/composed";
@@ -21,7 +21,7 @@ const TOKEN = "ct_ip_certificate_token";
 const NOT_AFTER = FROZEN_AT_MS + 160 * 3_600_000;
 const PROVOKED = ["validation_failed", "issuance_failed", "listener_failed"] as const satisfies readonly IpCertificateFailureCode[];
 const CARD_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "settings.getAppSettingsWithOverrides",
   "settings.listGlobalSettings",

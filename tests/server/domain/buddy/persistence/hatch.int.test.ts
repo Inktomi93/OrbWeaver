@@ -1,5 +1,6 @@
 // D60: `buddy.hatch` mints its caller's one agent principal only while the instance switch is on, and only for an
-// enabled caller. Storage-subject suite: the agent row has no production read by design.
+// enabled caller; `buddy.status`, which every settings mount asks, is a pure read that mints nothing (D362).
+// Storage-subject suite: the agent row has no production read by design.
 // @subject packages/server/src/domain/buddy/verbs/hatch.ts
 import { users } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
@@ -61,4 +62,23 @@ test("a disabled caller's hatch is refused and writes nothing, while an enabled 
   expect(await agentRowsOf(root, disabled.id)).toEqual([]);
   await hatch(root, enabled.id);
   expect(await agentRowsOf(root, enabled.id)).toHaveLength(1);
+});
+
+test("the status read before a hatch answers not hatched and writes no agent row, on or off; the hatch is what writes one", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false });
+  await turnBuddyOn(root);
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false });
+  expect(await agentRowsOf(root, member.id)).toEqual([]);
+
+  await hatch(root, member.id);
+  expect(await agentRowsOf(root, member.id)).toHaveLength(1);
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: true });
+  // The switch turns the buddy off for a hatched user too.
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false });
 });

@@ -19,7 +19,7 @@ import { isDirectDrivableBy } from "../substrate/reachability.ts";
 export function createListDrivableToolNames(registry: ToolRegistry): (userId: UserId) => readonly string[] {
   return (userId: UserId): readonly string[] => {
     const names: string[] = [];
-    for (const entry of registry.values()) {
+    for (const entry of registry.shelves.values()) {
       if (isDirectDrivableBy(entry, userId)) {
         names.push(entry.name);
       }
