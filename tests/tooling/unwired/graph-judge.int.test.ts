@@ -544,7 +544,8 @@ test("a backend value that reaches a provider request is sent to the provider, a
         "export type JSONObject = { [key: string]: unknown };",
         "export interface Model { doStream(options: { readonly providerOptions?: Record<string, JSONObject> }): Promise<void> }",
       ].join("\n"),
-      "README.md": "The router reads `Knobs.topK` from the request.",
+      // a path names each member it steps through, beside a sibling; with no home or sibling beside it, it names none
+      "README.md": ["The router reads `Knobs.topK` from the request.", "A sampler sets `minP.floor` beside `topK`.", "A slug sits at `order.slug`."].join("\n"),
       [backend]: [
         'import type { JSONObject, Model } from "@ai-sdk/provider";',
         'import type { Response } from "fetchlib";',
@@ -579,11 +580,13 @@ test("a backend value that reaches a provider request is sent to the provider, a
     received: scan.members.received.map(({ key, receiver, cite }) => [key.slice(backend.length + 1), receiver, cite]),
     unwired: scan.members.unwired.map(({ key, bucket, sent }) => [key.slice(backend.length + 1), bucket, sent]),
   }).toEqual({
-    received: [["Knobs.topK", "provider", "README.md:1"]],
+    received: [
+      ["Knobs.topK", "provider", "README.md:1"],
+      // followed down its key path through the spread of `args.options` into the request the provider library takes
+      ["Knobs.minP", "provider", "README.md:2"],
+    ],
     unwired: [
       ["Call.translate", "member-write-only", []],
-      // followed down its key path through the spread of `args.options` into the request the provider library takes
-      ["Knobs.minP", "member-sent-only", [`provider ${backend}:10 @ai-sdk/provider`]],
       ["Routing.order", "member-sent-only", [`provider ${backend}:22 @ai-sdk/provider`]],
       ["Answer.code", "member-sent-only", [`unclassified ${backend}:24`]],
       ["Extras.keyed", "member-sent-only", [`provider ${backend}:16`]],

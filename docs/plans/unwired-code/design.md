@@ -65,7 +65,7 @@ The graph counts two uses no name shows:
 
 ## Fields scan rulings
 
-The fields scan's limits and its member row classes live in docs/law/unwired-fields-scan.md.
+The fields scan's limits live in docs/law/unwired-fields-scan.md, and its member row classes in docs/law/unwired-graph-member-rows.md.
 
 ## Limits of the unions scan
 

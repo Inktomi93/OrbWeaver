@@ -1921,24 +1921,23 @@ function* elementOf(checker: Checker, type: Type): APIRequestGenerator<Type | un
   return (yield* checker.isArrayType.gen(plain)) && plain.isTypeReference() ? (yield* checker.getTypeArguments.gen(plain))[0] : undefined;
 }
 
-// Each segment's member down a dotted path, or null when a segment names nothing.
+// Each segment's member down a dotted path, or null when a segment names nothing. A segment through a union names the
+// member of each option that declares it, as `actions[0].speakerCharacterId` names the one action option's.
 function* walkPath(checker: Checker, data: Type, path: string): APIRequestGenerator<readonly NativeSymbol[] | null> {
   const members: NativeSymbol[] = [];
-  let type: Type | undefined = data;
+  let types: readonly Type[] = [data];
   for (const segment of path.match(PATH_SEGMENT) ?? []) {
-    if (type === undefined) {
-      return null;
-    }
     if (segment.startsWith("[")) {
-      type = yield* elementOf(checker, type);
+      types = (yield* all(...types.map((type) => elementOf(checker, type)))).filter((element) => element !== undefined);
       continue;
     }
-    const property: NativeSymbol | undefined = yield* propertyNamed(checker, yield* checker.getNonNullableType.gen(type), segment);
-    if (property === undefined) {
+    const plain = yield* all(...types.map((type) => checker.getNonNullableType.gen(type)));
+    const properties = (yield* all(...plain.map((type) => slotProperties(checker, type, segment)))).flat();
+    if (properties.length === 0) {
       return null;
     }
-    members.push(property);
-    type = yield* checker.getTypeOfSymbol.gen(property);
+    members.push(...properties);
+    types = yield* all(...properties.map((property) => checker.getTypeOfSymbol.gen(property)));
   }
   return members;
 }
