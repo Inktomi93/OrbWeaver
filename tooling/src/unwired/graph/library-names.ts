@@ -77,8 +77,10 @@ export const PINO_LOG_METHODS: ReadonlySet<string> = new Set(["trace", "debug", 
 
 /** zod's object builders: the literal each takes is a shape (`z.strictObject({ … })`). */
 export const ZOD_OBJECT_BUILDERS: ReadonlySet<string> = new Set(["object", "strictObject", "looseObject"]);
+/** zod's union builder whose first argument names the discriminant key. */
+export const ZOD_DISCRIMINATED_UNION = "discriminatedUnion";
 /** zod's union builders: an inline arm list spells each arm. */
-export const ZOD_UNION_BUILDERS: ReadonlySet<string> = new Set(["union", "discriminatedUnion"]);
+export const ZOD_UNION_BUILDERS: ReadonlySet<string> = new Set(["union", ZOD_DISCRIMINATED_UNION]);
 /** zod's extenders: the literal each takes adds keys to the base. */
 export const ZOD_EXTENDERS: ReadonlySet<string> = new Set(["extend", "safeExtend"]);
 /** zod's lazy builder: the arrow it takes returns the schema. */

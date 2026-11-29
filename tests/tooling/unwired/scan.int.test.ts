@@ -3,10 +3,10 @@
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { MemberScanReport } from "../../../tooling/src/unwired/index.ts";
 import { memberScanGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantedKnip, plantJudged } from "./_planted.ts";
+import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantedKnip, plantJudged } from "./_planted.ts";
 
 type Rulings = Parameters<typeof memberScanGraph>[1];
-const NO_RULINGS: Rulings = { deliberate: [], judged: [] };
+const NO_RULINGS: Rulings = { ledger: [] };
 
 const memberScan = async (root: string, rulings: Rulings = NO_RULINGS): Promise<MemberScanReport> => await memberScanGraph(root, rulings, () => undefined);
 
@@ -207,19 +207,21 @@ test("a verb called through a binding typed by it and callbacks handed to a libr
 test("a deliberate entry moves its member out of the unwired list with its reason", { timeout: 120_000 }, async ({ plantedTree }) => {
   const reason = "called by an external agent";
   const report = await memberScan(await plantedTree(graphTree(TREE)), {
-    deliberate: [{ file: SERVICE, home: "Service", member: "builderOnly", reason }],
-    judged: [],
+    ledger: [cover(`${SERVICE}:Service.builderOnly`, reason)],
   });
   expect(report.unwired.map(({ member }) => member)).not.toContain("builderOnly");
   expect(report.deliberate.map(({ member, reason: why }) => ({ member, why }))).toEqual([{ member: "builderOnly", why: reason }]);
 });
 
-// A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer
-// reports is stale, and the done item's row reports as unwired again.
-test("a judged row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
+// back as review work; a verdict whose item is done while its row still reports is stale, and one whose row no longer
+// reports is not, since only a whole-tree run marks a row gone.
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is stale", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const root = await plantedTree({ ...graphTree(TREE), ...JUDGED_WORK });
-  const judged = plantJudged(await memberScan(root), "Copy.unusedLine", "Clock.implementedOnly");
-  expect(judgedOutcome(await memberScan(root, { deliberate: [], judged }), "Copy.unusedLine", "Clock.implementedOnly")).toEqual(
+  const judged = plantJudged(await memberScan(root), "Copy.unusedLine", "Clock.implementedOnly", "members");
+  expect(judgedOutcome(await memberScan(root, { ledger: judged }), "Copy.unusedLine", "Clock.implementedOnly")).toEqual(
     judgedExpected("Copy.unusedLine", "Clock.implementedOnly"),
   );
 });

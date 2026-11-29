@@ -18,7 +18,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { SignatureKind } from "@typescript/native/sync";
-import type { DeliberateMark } from "../deliberate.ts";
+import type { DeliberateMark } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { MemberBucket } from "./analyse.ts";
@@ -57,8 +57,8 @@ export interface MemberScanReport {
   readonly unwired: readonly ScanRow[];
   readonly deliberate: readonly (ScanRow & DeliberateMark)[];
   /** Rows a board item owns, with the item. */
-  readonly judged: readonly (ScanRow & Pick<JudgedMembers["judged"][number], "item" | "tie">)[];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
+  readonly judged: readonly (ScanRow & Pick<JudgedMembers["judged"][number], "ruling" | "item" | "reasoning">)[];
+  /** Verdicts whose item closed while their row still reports. */
   readonly staleJudged: JudgedMembers["staleJudged"];
   /** Schema keys production neither writes nor reads: only a parse of input from outside the tree fills them. */
   readonly validated: readonly ScanRow[];

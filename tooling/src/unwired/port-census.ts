@@ -34,11 +34,10 @@ import {
   tierRank,
 } from "../eslint/index.ts";
 import { loadWorld } from "../floor/testing/test-worlds.ts";
-import type { DistinctRegistry } from "./distinct-lookalikes.ts";
-import { DISTINCT_LOOKALIKES, isDistinctPair } from "./distinct-lookalikes.ts";
 import { ImportGraph } from "./doors.ts";
 import type { ForgottenExport } from "./forgotten-exports.ts";
 import { forgottenDoorExports } from "./forgotten-exports.ts";
+import { distinctKey, distinctPairs, readLedger } from "./ledger.ts";
 import type { PlanContext } from "./port-plan.ts";
 import { collapse, doorExportTargets, planMember } from "./port-plan.ts";
 import type { Indexed, Pair, PlannedTarget, PortTarget, RulingKeys, TargetKind } from "./port-targets.ts";
@@ -803,13 +802,13 @@ interface Copies {
   readonly linked: readonly string[];
   /** The census key of each linked copy, in the order of {@link Copies.linked}. */
   readonly linkedKeys: readonly string[];
-  /** Shape-only copies the distinct registry has not judged. */
+  /** Shape-only copies the ledger has not judged distinct. */
   readonly open: readonly string[];
   readonly distinct: readonly string[];
 }
 
 // A ruled handle signature is settled whatever its copies; otherwise only a linked copy is the same concept, and a
-// look-alike is open review work until the distinct registry records the judgment.
+// look-alike is open review work until the ledger records it distinct.
 function forgottenKind(entry: ForgottenExport, copies: Copies, ruled: boolean): TargetKind {
   if (entry.crossDomain && passesDbHandle(entry.foreign) && ruled) {
     return "ruled";
@@ -833,7 +832,11 @@ function forgottenKind(entry: ForgottenExport, copies: Copies, ruled: boolean): 
 }
 
 // `file:line:Name` to the registry's `file#Name`.
-const shapeRefOf = (key: string): string => `${key.slice(0, key.indexOf(":"))}#${key.slice(key.lastIndexOf(":") + 1)}`;
+// A census key's file and declared name, `file:Name`, as a distinct pair's side spells it.
+const shapeSideOf = (key: string): string => `${key.slice(0, key.indexOf(":"))}:${key.slice(key.lastIndexOf(":") + 1)}`;
+
+/** The look-alike pairs judged distinct, each keyed by the ledger's pair key (ledger.ts distinctKey), with its reason. */
+export type DistinctRegistry = ReadonlyMap<string, string>;
 
 interface Judgments {
   readonly links: Links;
@@ -850,7 +853,7 @@ function copiesOf(entry: ForgottenExport, { links, distinct }: Judgments): Copie
       sorted.linked.push(copy);
       sorted.linkedKeys.push(key);
     } else {
-      sorted[isDistinctPair(distinct, shapeRefOf(entry.key), shapeRefOf(key)) ? "distinct" : "open"].push(copy);
+      sorted[distinct.has(distinctKey(shapeSideOf(entry.key), shapeSideOf(key))) ? "distinct" : "open"].push(copy);
     }
   });
   return sorted;
@@ -998,7 +1001,7 @@ function forgottenTargets(found: Iterable<ForgottenExport>, judgments: Judgments
 }
 
 /** Run the census over every package world in `root`, one program at a time. */
-export function portCensus(root: string, log: (line: string) => void, distinct: DistinctRegistry = DISTINCT_LOOKALIKES): PortCensus {
+export function portCensus(root: string, log: (line: string) => void, distinct: DistinctRegistry = distinctPairs(readLedger(root))): PortCensus {
   const collected: Collected = {
     pairs: new Map(),
     concepts: new Set(),

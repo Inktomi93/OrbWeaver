@@ -140,13 +140,13 @@ test("a value that fills an observed log field is observed through the carry, an
   expect(spilt[0]).toContain("log pino");
 });
 
-// The judged list outranks the observed split as the deliberate list does: an observed row an open item owns reports
+// A ledger verdict outranks the observed split as a cover does: an observed row an open item owns reports
 // as judged with its item, never as a row gone, and the row of a done item's entry is observed again.
 test("a judged entry on an observed row reports as judged, and a done item's observed row is observed again", { timeout: 120_000 }, async ({ plantedTree }) => {
   const files = { ...LIBRARIES, ...JUDGED_WORK, "packages/inference/src/ports.ts": PORTS };
   const first = await fieldsScan(plantedTree, files);
-  const judged = plantJudged({ unwired: first.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens");
-  const report = await fieldsScan(plantedTree, files, {}, { deliberate: [], judged });
+  const judged = plantJudged({ unwired: first.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens", "members");
+  const report = await fieldsScan(plantedTree, files, {}, { ledger: judged });
   expect(judgedOutcome({ ...report, unwired: report.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens")).toEqual(
     judgedExpected("TurnLog.zqTurnId", "TurnLog.zqTokens"),
   );

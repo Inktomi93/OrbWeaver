@@ -43,10 +43,8 @@ import {
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
-import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
-import { sortDeliberate } from "../deliberate.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
-import { sortJudged } from "../judged.ts";
+import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
+import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, propertyNamed, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
@@ -113,12 +111,10 @@ interface ParsedUnionMember extends UnwiredUnionMember {
   readonly sources: readonly string[];
 }
 
-/** What the unions scan is given: the lists that excuse or own a row, where docs/work is read from, and its log. */
+/** What the unions scan is given: the review ledger, where docs/work is read from, and its log. */
 export interface UnionsOptions {
   readonly root: string;
-  readonly deliberate: readonly DeliberateEntry[];
-  /** The rows a board item owns. */
-  readonly judged?: readonly JudgedEntry[] | undefined;
+  readonly ledger: Ledger;
   readonly log: GraphLog;
 }
 
@@ -136,10 +132,10 @@ export interface UnionsReport {
   /** Members only outside input produces, each with the sites that parse the input in. Reported, never judged dead. */
   readonly parsed: readonly ParsedUnionMember[];
   readonly deliberate: readonly (UnwiredUnionMember & DeliberateMark)[];
-  /** Rows a board item owns, with the item. */
-  readonly judged: JudgedSplit<UnwiredUnionMember>["judged"];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
-  readonly staleJudged: JudgedSplit<UnwiredUnionMember>["staleJudged"];
+  /** Rows the review ledger gives a verdict, with it. */
+  readonly judged: LedgerSplit<UnwiredUnionMember>["judged"];
+  /** Verdicts whose item closed while their row still reports. */
+  readonly staleJudged: LedgerSplit<UnwiredUnionMember>["staleJudged"];
   /** Always empty: one engine reads the unions, so there is nothing to disagree with. */
   readonly limits: readonly string[];
 }
@@ -849,19 +845,19 @@ export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions): U
       });
     }
   }
-  const { unwired, deliberate } = sortDeliberate(findings, options.deliberate);
+  // Only an unbuilt member is a row to review; a parsed one reports apart, so a verdict never hides it.
+  const split = splitScan(
+    findings.filter(({ kind }) => kind === "unbuilt"),
+    "unions",
+    options,
+  );
   return {
     scanned: entries.size,
     enumerated,
     keyLists,
     subsets: Object.fromEntries([...subsets].sort(([a], [b]) => a.localeCompare(b))),
-    // Only an unbuilt member is a row to judge; a parsed one reports apart, so a judged entry never hides it.
-    ...sortJudged(
-      unwired.filter(({ kind }) => kind === "unbuilt"),
-      options,
-    ),
-    parsed: unwired.flatMap((row) => (row.kind === "parsed" ? [{ ...row, sources: parsedSources.get(row.key) ?? [] }] : [])),
-    deliberate,
+    ...split,
+    parsed: findings.flatMap((row) => (row.kind === "parsed" ? [{ ...row, sources: parsedSources.get(row.key) ?? [] }] : [])),
     limits: UNION_LIMITS,
   };
 }

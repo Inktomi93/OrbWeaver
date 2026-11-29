@@ -1,18 +1,31 @@
-// A deliberate entry goes stale when its file, home or member leaves the tree, or when no consuming scan applies it;
-// the excused-nothing check judges the reports one root wrote, at HEAD or at a commit only prose separates from it,
-// and skips the rest by name.
+// A ledger cover goes stale when its file, home or member leaves the tree, or when no consuming scan applies it; the
+// excused-nothing check judges the reports one root wrote, at HEAD or at a commit only prose separates from it, and
+// skips the rest by name.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
-import type { ConsumerReport, DeliberateEntry } from "../../../tooling/src/unwired/deliberate.ts";
-import { deliberateLabel, excusedNothing, staleDeliberate } from "../../../tooling/src/unwired/deliberate.ts";
+import type { CoverEntry } from "../../../tooling/src/unwired/ledger.ts";
+import { coverKey } from "../../../tooling/src/unwired/ledger.ts";
+import type { ConsumerReport } from "../../../tooling/src/unwired/ledger-covers.ts";
+import { excusedNothing, staleCovers } from "../../../tooling/src/unwired/ledger-covers.ts";
 
 const KEPT = "packages/a/src/kept.ts";
 const REASON = "D266: a planted reason";
 const CURRENT = { root: "/tree", head: "abc" };
 
-test("an entry whose file, home or member is gone is stale by that kind; one the tree still declares is not", { timeout: 60_000 }, async ({ plantedTree }) => {
+// A cover over `home` of `file`, one member of it or (with null) all of them, or over a whole directory.
+const member = (file: string, home: string, name: string | null): CoverEntry => ({
+  scan: "every",
+  key: coverKey(file, home, name),
+  verdict: "deliberate",
+  cite: REASON,
+  reasoning: "",
+});
+const directory = (path: string): CoverEntry => ({ scan: "every", key: path, verdict: "deliberate", cite: REASON, reasoning: "" });
+const label = ({ key }: CoverEntry): string => key;
+
+test("a cover whose file, home or member is gone is stale by that kind; one the tree still declares is not", { timeout: 60_000 }, async ({ plantedTree }) => {
   const root = await plantedTree({
     [KEPT]: [
       "declare function sqliteTable(name: string, columns: object): object;",
@@ -24,23 +37,23 @@ test("an entry whose file, home or member is gone is stale by that kind; one the
     ].join("\n"),
     "packages/a/src/sdk/index.ts": "export {};",
   });
-  const stale: readonly DeliberateEntry[] = [
-    { file: "packages/a/src/gone.ts", home: "Kept", member: "here", reason: REASON },
-    { file: KEPT, home: "Gone", member: null, reason: REASON },
-    { file: KEPT, home: "Kept", member: "gone", reason: REASON },
-    { file: KEPT, home: "table", member: "gone", reason: REASON },
-    { directory: "packages/a/src/empty/", reason: REASON },
+  const stale: readonly CoverEntry[] = [
+    member("packages/a/src/gone.ts", "Kept", "here"),
+    member(KEPT, "Gone", null),
+    member(KEPT, "Kept", "gone"),
+    member(KEPT, "table", "gone"),
+    directory("packages/a/src/empty/"),
   ];
   // the twins: the same file, homes and kinds the tree still declares, and a home whose members a referred type holds
-  const kept: readonly DeliberateEntry[] = [
-    { file: KEPT, home: "Kept", member: "here", reason: REASON },
-    { file: KEPT, home: "Kept", member: null, reason: REASON },
-    { file: KEPT, home: "table", member: "id", reason: REASON },
-    { file: KEPT, home: "Held", member: "spare", reason: REASON },
-    { file: KEPT, home: "Picked", member: "here", reason: REASON },
-    { directory: "packages/a/src/sdk/", reason: REASON },
+  const kept: readonly CoverEntry[] = [
+    member(KEPT, "Kept", "here"),
+    member(KEPT, "Kept", null),
+    member(KEPT, "table", "id"),
+    member(KEPT, "Held", "spare"),
+    member(KEPT, "Picked", "here"),
+    directory("packages/a/src/sdk/"),
   ];
-  expect(staleDeliberate(root, [...stale, ...kept])).toEqual([
+  expect(staleCovers(root, [...stale, ...kept])).toEqual([
     { entry: "packages/a/src/gone.ts:Kept.here", stale: "file-gone" },
     { entry: `${KEPT}:Gone.*`, stale: "home-gone" },
     { entry: `${KEPT}:Kept.gone`, stale: "member-gone" },
@@ -49,35 +62,35 @@ test("an entry whose file, home or member is gone is stale by that kind; one the
   ]);
 });
 
-test("an entry an earlier one covers is shadowed; one that adds a row it alone excuses is not", { timeout: 60_000 }, async ({ plantedTree }) => {
+test("a cover an earlier one covers is shadowed; one that adds a row it alone excuses is not", { timeout: 60_000 }, async ({ plantedTree }) => {
   const other = "packages/a/src/other.ts";
   const root = await plantedTree({
     [KEPT]: "export interface Kept { readonly here: string; readonly spare: string }",
     [other]: "export interface Kept { readonly here: string }",
     "packages/a/src/sdk/index.ts": "export interface Sdk { readonly call: string }",
   });
-  const entries: readonly DeliberateEntry[] = [
-    { file: KEPT, home: "Kept", member: "here", reason: REASON },
-    { file: KEPT, home: "Kept", member: null, reason: REASON },
-    { file: KEPT, home: "Kept", member: "spare", reason: REASON },
-    { file: other, home: "Kept", member: "here", reason: REASON },
-    { directory: "packages/a/src/sdk/", reason: REASON },
-    { file: "packages/a/src/sdk/index.ts", home: "Sdk", member: "call", reason: REASON },
-    { directory: "packages/a/src/sdk/", reason: REASON },
+  const entries: readonly CoverEntry[] = [
+    member(KEPT, "Kept", "here"),
+    member(KEPT, "Kept", null),
+    member(KEPT, "Kept", "spare"),
+    member(other, "Kept", "here"),
+    directory("packages/a/src/sdk/"),
+    member("packages/a/src/sdk/index.ts", "Sdk", "call"),
+    directory("packages/a/src/sdk/"),
   ];
   // the first `here`, the whole home after it, the other file's twin and the first directory each excuse a row first
-  expect(staleDeliberate(root, entries)).toEqual([
+  expect(staleCovers(root, entries)).toEqual([
     { entry: `${KEPT}:Kept.spare`, stale: "shadowed" },
     { entry: "packages/a/src/sdk/index.ts:Sdk.call", stale: "shadowed" },
     { entry: "packages/a/src/sdk/", stale: "shadowed" },
   ]);
 });
 
-test("an entry no consumer applied excuses nothing once every report qualifies", () => {
-  const applied: DeliberateEntry = { file: KEPT, home: "Kept", member: "here", reason: REASON };
-  const idle: DeliberateEntry = { file: KEPT, home: "Kept", member: "spare", reason: REASON };
+test("a cover no consumer applied excuses nothing once every report qualifies", () => {
+  const applied: CoverEntry = member(KEPT, "Kept", "here");
+  const idle: CoverEntry = member(KEPT, "Kept", "spare");
   const reports: readonly ConsumerReport[] = [
-    { path: "reports/unwired/graph.json", run: { ...CURRENT, applied: [deliberateLabel(applied)] } },
+    { path: "reports/unwired/graph.json", run: { ...CURRENT, applied: [label(applied)] } },
     { path: "reports/unwired/codes.json", run: { ...CURRENT, applied: [] } },
   ];
   expect(excusedNothing([applied, idle], reports, CURRENT)).toEqual({
@@ -87,12 +100,12 @@ test("an entry no consumer applied excuses nothing once every report qualifies",
   });
 });
 
-// A skipped consumer might be the one scan that applies an entry, so a partial run proves the entries a qualifying
-// report applied and leaves every other entry unjudged, never stale.
-test("a partial run judges the reports it has: an applied entry is live, an unapplied one is unjudged beside each skipped report", () => {
-  const applied: DeliberateEntry = { file: KEPT, home: "Kept", member: "here", reason: REASON };
-  const idle: DeliberateEntry = { file: KEPT, home: "Kept", member: "spare", reason: REASON };
-  const graph: ConsumerReport = { path: "reports/unwired/graph.json", run: { ...CURRENT, applied: [deliberateLabel(applied)] } };
+// A skipped consumer might be the one scan that applies a cover, so a partial run proves the covers a qualifying
+// report applied and leaves every other cover unjudged, never stale.
+test("a partial run judges the reports it has: an applied cover is live, an unapplied one is unjudged beside each skipped report", () => {
+  const applied: CoverEntry = member(KEPT, "Kept", "here");
+  const idle: CoverEntry = member(KEPT, "Kept", "spare");
+  const graph: ConsumerReport = { path: "reports/unwired/graph.json", run: { ...CURRENT, applied: [label(applied)] } };
   const skipped: readonly ConsumerReport[] = [
     { path: "reports/unwired/params.json", run: null },
     { path: "out/shapes.json", run: { ...CURRENT, head: "def", applied: [] } },
@@ -107,15 +120,15 @@ test("a partial run judges the reports it has: an applied entry is live, an unap
       { path: "/elsewhere/codes.json", why: "other-root" },
     ],
   });
-  // the control: once the qualifying report applies every entry, the skipped ones leave nothing unjudged
-  const both: ConsumerReport = { path: graph.path, run: { ...CURRENT, applied: [applied, idle].map(deliberateLabel) } };
+  // the control: once the qualifying report applies every cover, the skipped ones leave nothing unjudged
+  const both: ConsumerReport = { path: graph.path, run: { ...CURRENT, applied: [applied, idle].map(label) } };
   expect(excusedNothing([applied, idle], [both, ...skipped], CURRENT)).toMatchObject({ stale: [], unjudged: [] });
 });
 
 test("a report from a commit only prose separates from HEAD is judged; one a scanned file changed since is not", { timeout: 60_000 }, async ({
   plantedTree,
 }) => {
-  const applied: DeliberateEntry = { file: KEPT, home: "Kept", member: "here", reason: REASON };
+  const applied: CoverEntry = member(KEPT, "Kept", "here");
   const root = await plantedTree({ [KEPT]: "export interface Kept { readonly here: string }\n", "docs/notes.md": "# Notes\n" });
   const commit = (message: string): string => {
     execFixtureGit(root, ["add", "-A"]);
@@ -130,7 +143,7 @@ test("a report from a commit only prose separates from HEAD is judged; one a sca
     execFixtureGit(root, args);
   }
   const ran = commit("run");
-  const reports: readonly ConsumerReport[] = [{ path: "reports/unwired/graph.json", run: { root, head: ran, applied: [deliberateLabel(applied)] } }];
+  const reports: readonly ConsumerReport[] = [{ path: "reports/unwired/graph.json", run: { root, head: ran, applied: [label(applied)] } }];
   writeFileSync(join(root, "docs/notes.md"), "# Notes\n\nMore.\n");
   writeFileSync(join(root, "README.md"), "# Readme\n");
   const prose = commit("docs");
@@ -139,7 +152,7 @@ test("a report from a commit only prose separates from HEAD is judged; one a sca
   const source = commit("source");
   expect(excusedNothing([applied], reports, { root, head: source })).toEqual({
     stale: [],
-    unjudged: [deliberateLabel(applied)],
+    unjudged: [label(applied)],
     skipped: [{ path: "reports/unwired/graph.json", why: "head-moved" }],
   });
 });

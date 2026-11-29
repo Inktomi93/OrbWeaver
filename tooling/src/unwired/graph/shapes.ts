@@ -28,12 +28,8 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
-import type { DeliberateEntry, DeliberateMark, DeliberateSide } from "../deliberate.ts";
-import { sortDeliberate } from "../deliberate.ts";
-import type { DistinctRegistry } from "../distinct-lookalikes.ts";
-import { DISTINCT_LOOKALIKES, isDistinctPair } from "../distinct-lookalikes.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
-import { sortJudged } from "../judged.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, RowSide } from "../ledger.ts";
+import { distinctPairs, splitRows } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { aliasTarget, declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
 import { isProduction } from "../worlds.ts";
@@ -68,11 +64,12 @@ export interface ShapesReport {
   readonly scanned: number;
   readonly unwired: readonly UnwiredShape[];
   readonly deliberate: readonly (UnwiredShape & DeliberateMark)[];
-  /** Rows a board item owns, with the item. */
-  readonly judged: JudgedSplit<UnwiredShape>["judged"];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
-  readonly staleJudged: JudgedSplit<UnwiredShape>["staleJudged"];
-  /** Restated pairs `tooling/src/unwired/distinct-lookalikes.ts` judges two concepts: no review work. */
+  /** Rows the review ledger gives a verdict, with it. */
+  readonly judged: LedgerSplit<UnwiredShape>["judged"];
+  /** Verdicts whose item closed while their row still reports. */
+  readonly staleJudged: LedgerSplit<UnwiredShape>["staleJudged"];
+  /** Restated pairs the ledger's `ports` family judges two concepts (a `distinct` entry under the pair's key): no review
+   *  work. */
   readonly distinct: readonly UnwiredShape[];
   readonly limits: readonly string[];
 }
@@ -96,7 +93,7 @@ const PER_VERB_HOMES = [
   { name: /.Result$/u, file: /^packages\/server\/src\/domain\/[^/]+\/contract\/results\.ts$/u },
 ] as const;
 const isPerVerb = (name: string, file: string): boolean => PER_VERB_HOMES.some((home) => home.name.test(name) && home.file.test(file));
-// The label the per-verb ruling excuses its rows under, beside the deliberate list's entries.
+// The label the per-verb ruling excuses its rows under, beside the ledger's covers.
 const PER_VERB_ENTRY = "per-verb restatement";
 const PER_VERB_REASON = "docs/law/Core-0-Architecture-and-Structure.md §4: every verb keeps its own *Params and *Result";
 const OP_PARAMS_ENTRY = "injected-op params";
@@ -523,13 +520,10 @@ function opParams(world: NativeWorld, types: readonly Declared[]): ReadonlySet<s
   return credited;
 }
 
-/** The repository, the deliberate and judged lists, and the registry of look-alikes judged two concepts (the tree's own
- *  by default; a test passes its own). */
+/** The repository and the review ledger, whose `ports` family holds the look-alikes judged two concepts. */
 export interface ShapesOptions {
   readonly root: string;
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged?: readonly JudgedEntry[] | undefined;
-  readonly distinct?: DistinctRegistry;
+  readonly ledger: Ledger;
 }
 
 const restatement = ({ key, first, second }: Pair, credited: ReadonlySet<string>): UnwiredShape => ({
@@ -544,37 +538,36 @@ const restatement = ({ key, first, second }: Pair, credited: ReadonlySet<string>
   opParams: [first.key, second.key].every((side) => credited.has(side)),
 });
 
-// The file and name of each side of a restated pair, so a deliberate entry or the distinct registry naming either
-// side covers the pair.
-const sidesOf = ({ first, second }: Pair): readonly [DeliberateSide, DeliberateSide] => [
+// The file and name of each side of a restated pair, so a deliberate cover naming either side covers the pair.
+const sidesOf = ({ first, second }: Pair): readonly [RowSide, RowSide] => [
   { file: first.site.file, home: first.name, member: second.name },
   { file: second.site.file, home: second.name, member: first.name },
 ];
 
-// The deliberate list first, then Core-0 §4's per-verb names, then the judged look-alikes; the rest is unwired.
+// The ledger first, then Core-0 §4's per-verb names, D367's op params and the distinct look-alikes; the rest is review
+// work.
 function bucket(
   findings: readonly UnwiredShape[],
   options: ShapesOptions,
-  sides: ReadonlyMap<string, readonly [DeliberateSide, DeliberateSide]>,
-  registry: DistinctRegistry,
+  sides: ReadonlyMap<string, readonly [RowSide, RowSide]>,
 ): Pick<ShapesReport, "unwired" | "judged" | "staleJudged" | "deliberate" | "distinct"> {
-  const sorted = sortDeliberate(findings, options.deliberate, (finding) => sides.get(finding.key) ?? [finding]);
-  const deliberate = [...sorted.deliberate];
+  const split = splitRows(findings, { ledger: options.ledger, scan: "shapes", root: options.root, sides: (finding) => sides.get(finding.key) ?? [finding] });
+  const pairs = distinctPairs(options.ledger);
+  const deliberate = [...split.deliberate];
   const unwired: UnwiredShape[] = [];
   const distinct: UnwiredShape[] = [];
-  for (const finding of sorted.unwired) {
-    const pair = sides.get(finding.key);
+  for (const finding of split.unwired) {
     if (finding.perVerb) {
-      deliberate.push({ ...finding, reason: PER_VERB_REASON, entry: PER_VERB_ENTRY });
+      deliberate.push({ ...finding, reason: PER_VERB_REASON, entry: PER_VERB_ENTRY, rule: true });
     } else if (finding.opParams) {
-      deliberate.push({ ...finding, reason: OP_PARAMS_REASON, entry: OP_PARAMS_ENTRY });
-    } else if (pair !== undefined && isDistinctPair(registry, `${pair[0].file}#${pair[0].home}`, `${pair[1].file}#${pair[1].home}`)) {
+      deliberate.push({ ...finding, reason: OP_PARAMS_REASON, entry: OP_PARAMS_ENTRY, rule: true });
+    } else if (sides.has(finding.key) && pairs.has(finding.key)) {
       distinct.push(finding);
     } else {
       unwired.push(finding);
     }
   }
-  return { ...sortJudged(unwired, options), deliberate, distinct };
+  return { ...split, unwired, deliberate, distinct };
 }
 
 /** Second homes, synonyms and re-export chains over the session's merged program. */
@@ -584,5 +577,5 @@ export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesRe
   const credited = opParams(world, types);
   const findings = [...pairs.map((pair) => restatement(pair, credited)), ...synonyms(world, types), ...reexports(world)];
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
-  return { scanned: types.length, ...bucket(findings, options, sides, options.distinct ?? DISTINCT_LOOKALIKES), limits: SHAPE_LIMITS };
+  return { scanned: types.length, ...bucket(findings, options, sides), limits: SHAPE_LIMITS };
 }

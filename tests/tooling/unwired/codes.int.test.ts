@@ -2,8 +2,9 @@
 // or when a refusal field of a tRPC answer or a Hono body carries it, and a code is reported when nothing on the server
 // builds it or no client branch names it. Each rule's guards have a twin that must stay out of the report.
 import { expect, test } from "@orb/testkit/tooling";
-import type { CodesReport, JudgedEntry } from "../../../tooling/src/unwired/index.ts";
+import type { CodesReport } from "../../../tooling/src/unwired/index.ts";
 import { codesGraph } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
 import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, plantJudged } from "./_planted.ts";
 
 const HOME = "packages/contracts/src/codes.ts";
@@ -49,9 +50,8 @@ const BASE = {
   ].join("\n"),
 };
 
-// One graph session over a planted tree, sorted by `judged` when a case plants a judged list.
-const codesOf = async (root: string, judged: readonly JudgedEntry[] = []): Promise<CodesReport> =>
-  await codesGraph(root, { root, deliberate: [], judged }, () => undefined);
+// One graph session over a planted tree, split by `ledger` when a case plants one.
+const codesOf = async (root: string, ledger: Ledger = []): Promise<CodesReport> => await codesGraph(root, { root, ledger }, () => undefined);
 
 const scan = async (plantedTree: (tree: Readonly<Record<string, string>>) => Promise<string>, tree: Readonly<Record<string, string>>): Promise<CodesReport> =>
   await codesOf(await plantedTree(graphTree(tree)));
@@ -751,11 +751,14 @@ test("a code is followed through every hand-off and a refusal field is read at a
   ]);
 });
 
-// A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer
-// reports is stale, and the done item's row reports as unwired again.
-test("a judged row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
+// back as review work; a verdict whose item is done while its row still reports is stale, and one whose row no longer
+// reports is not, since only a whole-tree run marks a row gone.
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is stale", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const root = await plantedTree(graphTree({ ...THROWN, ...JUDGED_WORK }));
-  const judged = plantJudged(await codesOf(root), "OP_CODES.op_label_empty", "IMPORT_REFUSALS.scroll_retired");
+  const judged = plantJudged(await codesOf(root), "OP_CODES.op_label_empty", "IMPORT_REFUSALS.scroll_retired", "codes");
   expect(judgedOutcome(await codesOf(root, judged), "OP_CODES.op_label_empty", "IMPORT_REFUSALS.scroll_retired")).toEqual(
     judgedExpected("OP_CODES.op_label_empty", "IMPORT_REFUSALS.scroll_retired"),
   );

@@ -5,11 +5,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { ColumnsReport, JudgedEntry } from "../../../tooling/src/unwired/index.ts";
+import type { ColumnsReport } from "../../../tooling/src/unwired/index.ts";
 import { columnsGraph, runUnwired } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
 import { fieldsScan, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, NODE_TYPES, plantJudged, WORLD } from "./_planted.ts";
 
-const scan = (root: string, judged?: readonly JudgedEntry[]): Promise<ColumnsReport> => columnsGraph({ root, deliberate: [], judged }, () => undefined);
+const scan = (root: string, ledger: Ledger = []): Promise<ColumnsReport> => columnsGraph({ root, ledger }, () => undefined);
 const named = (report: ColumnsReport): string[] => report.unwired.map(({ home, member, kind }) => `${home}.${member} ${kind}`).toSorted();
 
 const DRIZZLE = [
@@ -385,7 +386,7 @@ test("a primary-key column production never reads is reported apart from the unw
 // Raw SQL in a drizzle `sql` template writes the columns its statement names, matched by table and column SQL name, as
 // plugin-kv's capped upsert writes `plugin_kv`: the INSERT's column list and the upsert's SET list. An UPDATE's SET
 // writes `plugin_notes.seen_at`, and its WHERE writes nothing, so `pluginNotes.pluginId` stays never written. Through
-// the verb's own door with the shipped deliberate list, nothing lists as deliberate.
+// the verb's own door with the shipped ledger, nothing lists as deliberate.
 // - `otherKv` spells the same column SQL names under another table, so the plugin_kv INSERT writes none of them.
 // - A local function named `sql` is no drizzle tag, so its INSERT writes no `ghostKv` column.
 // - `stray` is never named by any statement.
@@ -451,10 +452,13 @@ test("raw SQL in a drizzle template writes the columns its statement names in it
   expect(report.columns.find(({ key }) => key.endsWith("pluginKv.value"))).toMatchObject({ writes: 1 });
 });
 
-// A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer
-// reports is stale, and the done item's row reports as unwired again.
-test("a judged row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
+// back as review work; a verdict whose item is done while its row still reports is stale, and one whose row no longer
+// reports is not, since only a whole-tree run marks a row gone.
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is stale", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const root = await plantedTree({ ...WHOLE_SELECT, ...JUDGED_WORK });
-  const judged = plantJudged(await scan(root), "cards.blurb", "notes.body");
+  const judged = plantJudged(await scan(root), "cards.blurb", "notes.body", "columns");
   expect(judgedOutcome(await scan(root, judged), "cards.blurb", "notes.body")).toEqual(judgedExpected("cards.blurb", "notes.body"));
 });

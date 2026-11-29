@@ -3,21 +3,15 @@
 // type's member, same names with different types and props that match only by their library base are controls.
 // Each false-positive class the shapes judgement named has a case below with a twin that must still report.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { DeliberateEntry } from "../../../tooling/src/unwired/deliberate.ts";
-import type { DistinctRegistry } from "../../../tooling/src/unwired/distinct-lookalikes.ts";
-import type { JudgedEntry, ShapesReport } from "../../../tooling/src/unwired/index.ts";
+import type { ShapesReport } from "../../../tooling/src/unwired/index.ts";
 import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantJudged, WORLD } from "./_planted.ts";
-
-interface ShapesLists {
-  readonly deliberate?: readonly DeliberateEntry[];
-  readonly distinct?: DistinctRegistry;
-  readonly judged?: readonly JudgedEntry[];
-}
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import { distinctKey } from "../../../tooling/src/unwired/ledger.ts";
+import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantJudged, WORLD } from "./_planted.ts";
 
 // The shapes scan over a planted graph tree: one solution, one world over every planted package's source.
-async function shapes(root: string, { deliberate = [], distinct = [], judged }: ShapesLists = {}): Promise<ShapesReport> {
-  return await shapesGraph({ root, deliberate, distinct, judged }, () => undefined);
+async function shapes(root: string, ledger: Ledger = []): Promise<ShapesReport> {
+  return await shapesGraph({ root, ledger }, () => undefined);
 }
 
 const TREE = {
@@ -80,8 +74,8 @@ interface Scanned {
 const PAIR = ({ kind, home, member }: { readonly kind: string; readonly home: string; readonly member: string }): string => `${kind} ${home}~${member}`;
 
 // The planted files' rows, read as `kind home~member` per bucket.
-async function scanned(root: string, lists: ShapesLists = {}): Promise<Scanned> {
-  const report = await shapes(root, lists);
+async function scanned(root: string, ledger: Ledger = []): Promise<Scanned> {
+  const report = await shapes(root, ledger);
   return {
     unwired: report.unwired.map(PAIR).toSorted(),
     deliberate: report.deliberate.map(PAIR).toSorted(),
@@ -205,23 +199,21 @@ test("a pair whose second side sits under a deliberate directory is deliberate",
       "packages/a/src/row.ts": "export interface OtherRow { x: string; y: string }",
     }),
   );
-  const found = await scanned(root, { deliberate: [{ directory: "packages/a/src/plugin/", reason: "the planted published surface" }] });
+  const found = await scanned(root, [cover("packages/a/src/plugin/", "the planted published surface")]);
   expect(found.deliberate).toEqual(["restated LogPanelProps~PluginView"]);
   expect(found.unwired).toEqual(["restated LocalRow~OtherRow"]);
 });
 
-test("a pair the distinct registry lists is reported as distinct, not unwired", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a pair the ledger judges distinct is reported as distinct, not unwired", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree({
       "packages/a/src/books.ts": `export interface BooksSectionProps ${PAIR_BODY}\nexport interface BookRow { x: string; y: string }`,
       "packages/a/src/regex.ts": `export interface RegexSectionProps ${PAIR_BODY}\nexport interface RegexRow { x: string; y: string }`,
     }),
   );
-  // Listed from the second side, as the registry may record a pair from either side; the twin pair is not listed.
-  const distinct: DistinctRegistry = [
-    { shape: "packages/a/src/regex.ts#RegexSectionProps", distinctFrom: ["packages/a/src/books.ts#BooksSectionProps"], reason: "planted: two sections' props" },
-  ];
-  const found = await scanned(root, { distinct });
+  // Keyed from the second side first, as a pair's key is one whichever side comes first; the twin pair is not listed.
+  const key = distinctKey("packages/a/src/regex.ts:RegexSectionProps", "packages/a/src/books.ts:BooksSectionProps");
+  const found = await scanned(root, [{ scan: "ports", key, verdict: "distinct", reasoning: "planted: two sections' props" }]);
   expect(found.distinct).toEqual(["restated BooksSectionProps~RegexSectionProps"]);
   expect(found.unwired).toEqual(["restated BookRow~RegexRow"]);
 });
@@ -359,10 +351,13 @@ test("a client type and a server type of one shape are a pair, and a test's twin
   expect((await scanned(root)).unwired).toEqual(["restated TurnView~TurnRow"]);
 });
 
-// A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer
-// reports is stale, and the done item's row reports as unwired again.
-test("a judged row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
+// back as review work; a verdict whose item is done while its row still reports is stale, and one whose row no longer
+// reports is not, since only a whole-tree run marks a row gone.
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is stale", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const root = await plantedTree(graphTree({ ...TREE, ...JUDGED_WORK }));
-  const judged = plantJudged(await shapes(root), "Person.User", "Alias.User");
-  expect(judgedOutcome(await shapes(root, { judged }), "Person.User", "Alias.User")).toEqual(judgedExpected("Person.User", "Alias.User"));
+  const judged = plantJudged(await shapes(root), "Person.User", "Alias.User", "shapes");
+  expect(judgedOutcome(await shapes(root, judged), "Person.User", "Alias.User")).toEqual(judgedExpected("Person.User", "Alias.User"));
 });

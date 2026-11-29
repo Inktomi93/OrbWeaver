@@ -18,8 +18,9 @@
 //   is a product call; a Node test's or a tool's request is a test call.
 // - A URL the server mints into its response (`c.json({ url: frameUrl(id) })`) is requested by the browser that reads it,
 //   so the builder's call there is the request; the client's own fetch of that opaque string folds to nothing.
-// - A route or procedure called from outside the repository sits in {@link OUTSIDE_CALLERS}, one reason per row, and is
-//   printed so the owner can rule on each row.
+// - A route or procedure called from outside the repository is a deliberate entry of the review ledger's `procedures`
+//   family (../ledger.ts), keyed `route METHOD path` or `procedure path`, one reason per row, and is printed so the owner
+//   can rule on each row.
 // - Every route is listed with the product sites that request it and its test-call count; a route an outside-caller row
 //   covers carries the row's reason as `received`.
 
@@ -37,9 +38,8 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
-import { sortRows } from "../deliberate.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, ScanLedger } from "../ledger.ts";
+import { rowEntries, splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { declarationKeys, eachDescendant, isPropertyName, lineOf, sameNode } from "../native.ts";
 import { browserFiles, isProduction } from "../worlds.ts";
@@ -79,48 +79,17 @@ const HONO_VERBS: Readonly<Record<string, RouteMethod | null>> = {
   on: null,
 };
 
-/** A route or procedure called from outside the repository, with the reason it has no caller in the tree. */
-type OutsideCaller =
-  | { readonly surface: "route"; readonly method: RouteMethod; readonly path: string; readonly reason: string }
-  | { readonly surface: "procedure"; readonly procedure: string; readonly reason: string };
+/** A route or procedure called from outside the repository: its row key and the reason it has no caller in the tree. */
+interface OutsideCaller {
+  readonly key: string;
+  readonly reason: string;
+}
 
-/** Routes and procedures something outside the repository calls. The owner rules on each row before a report is judged;
- *  a row no registration matches reports as stale. */
-export const OUTSIDE_CALLERS: readonly OutsideCaller[] = [
-  {
-    surface: "route",
-    method: "GET",
-    path: "/api/auth/oidc/callback",
-    reason: "the identity provider redirects the browser here after sign-in",
-  },
-  {
-    surface: "route",
-    method: "POST",
-    path: "/api/auth/oidc/backchannel-logout",
-    reason: "the identity provider posts its logout token here, server to server",
-  },
-  { surface: "route", method: "GET", path: "/healthz", reason: "the container health check and external monitors probe it" },
-  {
-    surface: "procedure",
-    procedure: "health",
-    reason: "the deployment readiness probe: external health checks call it through the tRPC mount",
-  },
-  {
-    surface: "route",
-    method: "GET",
-    path: "/join/:token",
-    reason: "a person opens the invite link the app shares; the link carries the public origin, so no request in the tree names it",
-  },
-  { surface: "route", method: "GET", path: "*", reason: "the browser loads the app shell and its static files by navigation" },
-  // The frame document's bootstrap defines orbPluginAssetUrl (packages/server/src/entry/http/plugin-frame.ts).
-  {
-    surface: "route",
-    method: "GET",
-    path: "/api/plugin-frame/:id/asset",
-    reason:
-      "a guest plugin's frame script loads its bundled images through orbPluginAssetUrl, which the frame document's bootstrap defines; guest scripts are outside the tree",
-  },
-];
+/** The routes and procedures something outside the repository calls: the deliberate entries of the ledger's
+ *  `procedures` family. The owner rules on each row before a report is judged; a row no registration matches reports
+ *  as stale. */
+export const outsideCallers = (ledger: Ledger): readonly OutsideCaller[] =>
+  [...rowEntries(ledger, "procedures").values()].flatMap((entry) => (entry.verdict === "deliberate" ? [{ key: entry.key, reason: entry.cite }] : []));
 
 /** What this query cannot see, printed with every run. */
 const PROCEDURE_LIMITS: readonly string[] = [
@@ -142,7 +111,7 @@ const SURFACE_KINDS = ["uncalled-procedure", "test-only-procedure", "uncalled-ro
 type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
 interface SurfaceFinding {
-  /** The outside-caller table's key for the procedure or route, which the judged list names it by. */
+  /** The procedure's or route's row key, which its ledger entry names it by. */
   readonly key: string;
   readonly kind: SurfaceKind;
   readonly file: string;
@@ -191,10 +160,10 @@ export interface ProceduresReport {
   readonly routeCalls: readonly RouteCalls[];
   readonly unwired: readonly SurfaceFinding[];
   readonly deliberate: readonly (SurfaceFinding & DeliberateMark)[];
-  /** Rows a board item owns, with the item. */
-  readonly judged: JudgedSplit<SurfaceFinding>["judged"];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
-  readonly staleJudged: JudgedSplit<SurfaceFinding>["staleJudged"];
+  /** Rows the review ledger gives a verdict, with it. */
+  readonly judged: LedgerSplit<SurfaceFinding>["judged"];
+  /** Verdicts whose item closed while their row still reports. */
+  readonly staleJudged: LedgerSplit<SurfaceFinding>["staleJudged"];
   readonly outside: readonly OutsideRow[];
   /** Outside-caller rows that match no registration. */
   readonly stale: readonly OutsideCaller[];
@@ -572,7 +541,6 @@ function routeCredits(
 
 // --- The query ------------------------------------------------------------------------------------------------------
 
-const outsideKey = (row: OutsideCaller): string => (row.surface === "route" ? `route ${row.method} ${row.path}` : `procedure ${row.procedure}`);
 const routeKey = (route: RouteRecord): string => `route ${route.method} ${route.path}`;
 const procedurePath = (procedure: ProcedureRecord): string => {
   const [, ...mounted] = procedure.home.split(".");
@@ -651,12 +619,8 @@ function judgeRoutes(routes: readonly RouteRecord[], credits: ReadonlyMap<RouteR
   return findings;
 }
 
-/** The deliberate and judged lists a report sorts its rows by. */
-export interface ProceduresOptions {
-  readonly root: string;
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged?: readonly JudgedEntry[];
-}
+/** The review ledger a report splits its rows by. */
+export type ProceduresOptions = ScanLedger;
 
 /** Every tRPC procedure and HTTP route of a built graph with no production caller. */
 export function proceduresOf(graph: Graph, world: NativeWorld, options: ProceduresOptions): ProceduresReport {
@@ -667,13 +631,13 @@ export function proceduresOf(graph: Graph, world: NativeWorld, options: Procedur
     world,
     sources.filter((source) => isProduction(world.fileOfSource(source))),
   );
-  const outside = new Map(OUTSIDE_CALLERS.map((row) => [outsideKey(row), { row, at: [] as string[], calls: 0 }] as const));
+  const outside = new Map(outsideCallers(options.ledger).map((row) => [row.key, { row, at: [] as string[], calls: 0 }] as const));
   const browser = browserFiles(world.worldConfigs);
   const requests = requestsOf(world, sources, (file) => browser.has(file) || file.startsWith(SNAP_SOURCE) || !productReader(file));
   const { credits, unplaced } = routeCredits(routes, requests);
   const findings = [...judgeProcedures(tallyProcedures(world, graph.facts.roleSites, procedures), outside), ...judgeRoutes(routes, credits, outside)];
   const sorted = findings.toSorted((x, y) => x.file.localeCompare(y.file) || x.line - y.line || x.member.localeCompare(y.member));
-  const { unwired, deliberate, judged, staleJudged } = sortRows(sorted, options);
+  const { unwired, deliberate, judged, staleJudged } = splitScan(sorted, "procedures", options);
   const rows = [...outside.values()];
   const lineAt = (request: Request): number => {
     const source = world.source(request.site.file);
@@ -699,7 +663,7 @@ export function proceduresOf(graph: Graph, world: NativeWorld, options: Procedur
 
 /** The outside-caller table and the scan's own counts, as the run prints them under its summary. */
 export function outsideTable(report: ProceduresReport): string {
-  const rows = report.outside.map(({ row, at, calls }) => `outside\t${outsideKey(row)}\t${at.join(",")}\tin-tree calls=${String(calls)}\t${row.reason}`);
-  const stale = report.stale.map((row) => `stale outside row\t${outsideKey(row)}\t${row.reason}`);
+  const rows = report.outside.map(({ row, at, calls }) => `outside\t${row.key}\t${at.join(",")}\tin-tree calls=${String(calls)}\t${row.reason}`);
+  const stale = report.stale.map((row) => `stale outside row\t${row.key}\t${row.reason}`);
   return [` procedures=${String(report.procedures)} routes=${String(report.routes)}`, ...rows, ...stale].join("\n");
 }

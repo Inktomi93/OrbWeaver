@@ -1,12 +1,11 @@
 // `pnpm unwired params` reports optional parameters and props no production call supplies, and parameters every call
 // passes the same literal. A callable whose value escapes, a single caller and a spread argument are controls.
 import { expect, test } from "@orb/testkit/tooling";
-import type { JudgedEntry } from "../../../tooling/src/unwired/index.ts";
 import { paramsGraph } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
 import { graphTree, JSX_NAMESPACE, JUDGED_WORK, judgedExpected, judgedOutcome, plantJudged } from "./_planted.ts";
 
-const scanParams = (root: string, judged: readonly JudgedEntry[] = []): ReturnType<typeof paramsGraph> =>
-  paramsGraph({ root, deliberate: [], judged }, () => undefined);
+const scanParams = (root: string, ledger: Ledger = []): ReturnType<typeof paramsGraph> => paramsGraph({ root, ledger }, () => undefined);
 
 const TREE = {
   "packages/a/src/jsx.d.ts": JSX_NAMESPACE,
@@ -354,11 +353,14 @@ test("the params scan credits spread, shared-type and callee-body supplies and k
     ]);
 });
 
-// A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer
-// reports is stale, and the done item's row reports as unwired again.
-test("a judged row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
+// back as review work; a verdict whose item is done while its row still reports is stale, and one whose row no longer
+// reports is not, since only a whole-tree run marks a row gone.
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is stale", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const root = await plantedTree({ ...graphTree(TREE, { jsx: true }), ...JUDGED_WORK });
-  const judged = plantJudged(await scanParams(root), "greet.prefix", "tag.kind");
+  const judged = plantJudged(await scanParams(root), "greet.prefix", "tag.kind", "params");
   expect(judgedOutcome(await scanParams(root, judged), "greet.prefix", "tag.kind")).toEqual(judgedExpected("greet.prefix", "tag.kind"));
 });
 

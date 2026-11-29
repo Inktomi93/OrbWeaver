@@ -4,10 +4,14 @@
 // method does; a route's other method, a lookalike path, an uncalled URL builder, a builder value that ends in text, a
 // lookalike response and a non-Hono `get` reach or register no route. Snap drives the product, so its call is a product
 // call (D357); a tool's call is a test call though its world, as in the real tree, loads no DOM.
+import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { JudgedEntry, ProceduresReport } from "../../../tooling/src/unwired/index.ts";
-import { OUTSIDE_CALLERS, proceduresGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, LIB, WORLD } from "./_planted.ts";
+import { outsideCallers } from "../../../tooling/src/unwired/graph/procedures.ts";
+import type { ProceduresReport } from "../../../tooling/src/unwired/index.ts";
+import { proceduresGraph } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger, LedgerEntry } from "../../../tooling/src/unwired/ledger.ts";
+import { readLedger } from "../../../tooling/src/unwired/ledger.ts";
+import { graphTree, itemRow, LIB, WORLD } from "./_planted.ts";
 
 // Planted source spells its own template literals; the placeholder sign is interpolated so this file has none in a string.
 const DOLLAR = "$";
@@ -47,11 +51,21 @@ const TRPC = {
   ].join("\n"),
 };
 
-// The outside-caller table's rows, planted from the scan's own table so a row change cannot drift from the cases.
-const PROCEDURE_ROWS = OUTSIDE_CALLERS.flatMap((row) => (row.surface === "procedure" ? [row] : []));
-const ROUTE_ROWS = OUTSIDE_CALLERS.flatMap((row) => (row.surface === "route" ? [row] : []));
+// The outside-caller rows, planted from the tree's own review ledger so a row change cannot drift from the cases.
+const OUTSIDE_LEDGER: Ledger = readLedger(join(import.meta.dirname, "../../..")).filter(
+  (entry) => entry.scan === "procedures" && entry.verdict === "deliberate",
+);
+const OUTSIDE_CALLERS = outsideCallers(OUTSIDE_LEDGER);
+const PROCEDURE_KEY = /^procedure (?<procedure>\S+)$/u;
+const ROUTE_KEY = /^route (?<method>\S+) (?<path>.+)$/u;
+const PROCEDURE_ROWS = OUTSIDE_CALLERS.filter((row) => PROCEDURE_KEY.test(row.key));
+const ROUTE_ROWS = OUTSIDE_CALLERS.filter((row) => ROUTE_KEY.test(row.key));
 const [UNPLANTED_ROUTE_ROW, ...PLANTED_ROUTE_ROWS] = ROUTE_ROWS;
-const ROOT_PROCEDURES = PROCEDURE_ROWS.map((row) => `${row.procedure}: procedure.query(() => true), `).join("");
+const routeOf = (key: string): { readonly method: string; readonly path: string } => {
+  const { method = "", path = "" } = ROUTE_KEY.exec(key)?.groups ?? {};
+  return { method, path };
+};
+const ROOT_PROCEDURES = PROCEDURE_ROWS.map((row) => `${PROCEDURE_KEY.exec(row.key)?.groups?.["procedure"] ?? ""}: procedure.query(() => true), `).join("");
 
 // The routers between the deep router's root and its leaf, innermost first.
 const DEEP_LEVELS = [7, 6, 5, 4, 3, 2];
@@ -152,8 +166,8 @@ function surfaceTree(files: Readonly<Record<string, string>>): Record<string, st
 
 const quiet = (): undefined => undefined;
 
-const scan = async (root: string, judged: readonly JudgedEntry[] = []): Promise<ProceduresReport> =>
-  await proceduresGraph({ root, deliberate: [], judged }, quiet);
+const scan = async (root: string, judged: readonly LedgerEntry[] = []): Promise<ProceduresReport> =>
+  await proceduresGraph({ root, ledger: [...OUTSIDE_LEDGER, ...judged] }, quiet);
 
 const found = (report: ProceduresReport): readonly string[] =>
   report.unwired.map(({ kind, home, member, tests, keys }) => `${kind} ${home} ${member} tests=${String(tests)} keys=${String(keys)}`).toSorted();
@@ -298,7 +312,7 @@ const ROUTE_TREE = {
     "  const cache = new Map<string, string>();",
     '  cache.get("/api/cached");',
     `  app.get(\`${DOLLAR}{pattern.prefix}:id${DOLLAR}{pattern.suffix}\`, () => null);`,
-    ...PLANTED_ROUTE_ROWS.map((row) => `  app.on(${JSON.stringify(row.method)}, ${JSON.stringify(row.path)}, () => null);`),
+    ...PLANTED_ROUTE_ROWS.map((row) => `  app.on(${JSON.stringify(routeOf(row.key).method)}, ${JSON.stringify(routeOf(row.key).path)}, () => null);`),
     "  app.use(() => null);",
     "}",
   ].join("\n"),
@@ -479,15 +493,15 @@ test("a route is called by a platform request, a URL attribute or a URL builder'
   expect(calls("route GET /api/orphan")).toEqual({ callers: [], tests: 0, received: null });
   expect(calls("route GET /api/debug/probe")).toEqual({ callers: [], tests: 1, received: null });
   for (const row of PLANTED_ROUTE_ROWS) {
-    expect(calls(`route ${row.method} ${row.path}`)).toMatchObject({ received: row.reason });
+    expect(calls(row.key)).toMatchObject({ received: row.reason });
   }
   // Every planted row is matched, and the one row left unplanted reports as stale beside the procedure rows.
   expect(report.outside.map(({ row }) => row)).toEqual(PLANTED_ROUTE_ROWS);
-  expect(report.stale).toEqual(OUTSIDE_CALLERS.filter((row) => row === UNPLANTED_ROUTE_ROW || row.surface === "procedure"));
+  expect(report.stale).toEqual(OUTSIDE_CALLERS.filter((row) => row === UNPLANTED_ROUTE_ROW || PROCEDURE_KEY.test(row.key)));
 });
 
-// A judged row reports apart while its item file is in docs/work and not done; an entry whose row no longer reports,
-// or whose item landed (its file deleted) or is done, is stale and its row reports as unjudged again.
+// A judged row reports apart with its item whatever the item's state; a verdict whose item landed (its file deleted) or
+// is done while its row still reports is stale, and one whose row no longer reports is not.
 const OPEN_ITEM = 4101;
 const DONE_ITEM = 4102;
 const LANDED_ITEM = 4103;
@@ -497,13 +511,21 @@ const JUDGED_TREE = {
   [`docs/work/${String(OPEN_ITEM)}-a-planted-open-item.md`]: workItem("open"),
   [`docs/work/${String(DONE_ITEM)}-a-planted-done-item.md`]: workItem("done"),
 };
-const ORPHAN: JudgedEntry = { key: "route GET /api/orphan", item: OPEN_ITEM, tie: "member" };
-const UPLOAD: JudgedEntry = { key: "route GET /api/upload", item: DONE_ITEM, tie: "home" };
-const ASSET: JudgedEntry = { key: "route GET /api/widget/:id/asset", item: LANDED_ITEM, tie: "member" };
-const GONE: JudgedEntry = { key: "route GET /api/removed", item: OPEN_ITEM, tie: "member" };
+const ORPHAN = "route GET /api/orphan";
+const UPLOAD = "route GET /api/upload";
+const ASSET = "route GET /api/widget/:id/asset";
+const GONE = "route GET /api/removed";
 
-test("a judged row reports apart with its open item, and an entry for a gone row or a closed item is stale", { timeout: 300_000 }, async ({ plantedTree }) => {
-  const report = await scan(await plantedTree(surfaceTree(JUDGED_TREE)), [ORPHAN, UPLOAD, ASSET, GONE]);
+test("a judged row reports apart with its item, and a verdict whose item closed while its row reports is stale", { timeout: 300_000 }, async ({
+  plantedTree,
+}) => {
+  const ledger = [
+    itemRow("procedures", ORPHAN, OPEN_ITEM),
+    itemRow("procedures", UPLOAD, DONE_ITEM),
+    itemRow("procedures", ASSET, LANDED_ITEM),
+    itemRow("procedures", GONE, OPEN_ITEM),
+  ];
+  const report = await scan(await plantedTree(surfaceTree(JUDGED_TREE)), ledger);
   expect(found(report)).toEqual([
     "test-only-route GET /api/_debug/info tests=1 keys=0",
     "test-only-route GET /api/debug/dump tests=1 keys=0",
@@ -513,13 +535,11 @@ test("a judged row reports apart with its open item, and an entry for a gone row
     "uncalled-route GET /api/labelled tests=0 keys=0",
     "uncalled-route GET /api/many/zzzzz tests=0 keys=0",
     "uncalled-route GET /api/unminted/:id tests=0 keys=0",
-    "uncalled-route GET /api/upload tests=0 keys=0",
-    "uncalled-route GET /api/widget/:id/asset tests=0 keys=0",
   ]);
-  expect(report.judged.map(({ key, item, tie }) => ({ key, item, tie }))).toEqual([ORPHAN]);
-  expect(report.staleJudged).toEqual([
-    { ...UPLOAD, stale: "item-closed" },
-    { ...ASSET, stale: "item-closed" },
-    { ...GONE, stale: "row-gone" },
-  ]);
+  expect(report.judged.map(({ key, item }) => `${key} ${String(item)}`).toSorted()).toEqual(
+    [`${ORPHAN} ${String(OPEN_ITEM)}`, `${UPLOAD} ${String(DONE_ITEM)}`, `${ASSET} ${String(LANDED_ITEM)}`].toSorted(),
+  );
+  expect(report.staleJudged.map(({ key, item, stale }) => `${stale} ${key} ${String(item)}`).toSorted()).toEqual(
+    [`item-closed ${UPLOAD} ${String(DONE_ITEM)}`, `item-closed ${ASSET} ${String(LANDED_ITEM)}`].toSorted(),
+  );
 });

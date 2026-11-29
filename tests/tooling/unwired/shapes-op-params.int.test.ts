@@ -71,7 +71,7 @@ test("two ops' coinciding params are deliberate; a domain's restatement and a on
       ].join("\n"),
     }),
   );
-  const report = await shapesGraph({ root, deliberate: [], distinct: [] }, () => undefined);
+  const report = await shapesGraph({ root, ledger: [] }, () => undefined);
   expect(report.deliberate.map(PAIR).toSorted()).toEqual([
     "restated ListRulesParams~OtherParams",
     "restated ScopedParams~Scoped2Params",

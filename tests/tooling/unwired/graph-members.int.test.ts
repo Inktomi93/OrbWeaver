@@ -224,7 +224,7 @@ test("a key a list callback adds beside a spread writes the slot an array litera
     ]),
   });
   const rows = scan.members.unwired.map(({ key, bucket }) => `${key.slice(FILE.length + 1)} ${bucket}`);
-  expect(rows.filter((row) => row.startsWith("itemSchema."))).toEqual(["itemSchema.scripts.note member-read-only"]);
+  expect(rows.filter((row) => row.startsWith("itemSchema."))).toEqual(["itemSchema.scripts[{name,note,reuse}].note member-read-only"]);
 });
 
 // A method is judged once its class is live: one nothing calls is untouched. A member code we do not see calls stays

@@ -2,7 +2,19 @@
 // optional field it reads and never writes, and one it never names. Each read and write form the query must see has a
 // wired control beside it.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { fieldRows, fieldsScan, GRAPH_SOURCE, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantedKnip, plantJudged, ZOD_MODULE } from "./_planted.ts";
+import {
+  cover,
+  fieldRows,
+  fieldsScan,
+  GRAPH_SOURCE,
+  JUDGED_WORK,
+  judgedExpected,
+  judgedOutcome,
+  LIB,
+  plantedKnip,
+  plantJudged,
+  ZOD_MODULE,
+} from "./_planted.ts";
 
 const ROW = `${GRAPH_SOURCE}/row.ts`;
 // A solution that adds the tree's tests to the merged program, and a knip config that keeps them out of the product.
@@ -131,9 +143,9 @@ test("the fields query reports never-read, never-written and unreferenced fields
   expect(fieldRows(report.validated, "outside.ts")).toEqual([]);
 });
 
-test("a field the deliberate list names leaves the unwired list with its reason", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a field a ledger cover names leaves the unwired list with its reason", { timeout: 120_000 }, async ({ plantedTree }) => {
   const reason = "read by an external consumer";
-  const report = await fieldsScan(plantedTree, TREE, {}, { deliberate: [{ file: ROW, home: "Row", member: "dead", reason }], judged: [] });
+  const report = await fieldsScan(plantedTree, TREE, {}, { ledger: [cover(`${ROW}:Row.dead`, reason)] });
   expect(report.deliberate.map(({ member, reason: why }) => ({ member, why }))).toEqual([{ member: "dead", why: reason }]);
   expect(report.unwired.map(({ member }) => member)).not.toContain("dead");
 });
@@ -185,8 +197,8 @@ test("a write that reaches a home only through a link does not mark the home wri
   expect(fieldRows(report.unwired, "env.ts")).toEqual(["Written.extra never-written"]);
 });
 
-// Two options of a union name one key: each is its own field, judged on its own sites. `Lone.tag` is the control: one
-// declaration keeps the bare key.
+// Two options of a union name one key: each is its own field, judged on its own sites and keyed by the members it
+// holds, since no literal tells the options apart. `Lone.tag` is the control: one declaration keeps the bare key.
 const OPTIONS = {
   ...ZOD_MODULE,
   [`${GRAPH_SOURCE}/options.ts`]: [
@@ -203,7 +215,14 @@ test("each union option's key is its own field", { timeout: 120_000 }, async ({ 
   const report = await fieldsScan(plantedTree, OPTIONS);
   const file = `${GRAPH_SOURCE}/options.ts:`;
   const keys = report.validated.flatMap(({ key }) => (key.startsWith(file) ? [key.slice(file.length)] : []));
-  expect(keys.toSorted()).toEqual(["Actor.kind", "Actor.kind#2", "Actor.name", "Actor.tag", "Actor.tag#2", "Lone.tag"]);
+  expect(keys.toSorted()).toEqual([
+    "Actor[{kind,name,tag}].kind",
+    "Actor[{kind,name,tag}].name",
+    "Actor[{kind,name,tag}].tag",
+    "Actor[{kind,tag}].kind",
+    "Actor[{kind,tag}].tag",
+    "Lone.tag",
+  ]);
 });
 
 // The client imports the server's view through `@orb/server`: the merged program resolves the bridge, so the client's
@@ -228,14 +247,15 @@ test("a wire field the client reads through @orb/server counts as read", { timeo
   expect(report.unwired.map(({ home, member, kind }) => ({ field: `${home}.${member}`, kind }))).toEqual([{ field: "View.shownNowhere", kind: "never-read" }]);
 });
 
-// A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer
-// reports is stale, and the done item's row reports as unwired again.
-test("a judged row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
+// back as review work; a verdict whose item is done while its row still reports is stale, and one whose row no longer
+// reports is not, since only a whole-tree run marks a row gone.
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is stale", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const tree = { ...TREE, ...JUDGED_WORK };
-  const judged = plantJudged(await fieldsScan(plantedTree, tree), "Row.ghost", "Row.dead");
-  expect(judgedOutcome(await fieldsScan(plantedTree, tree, {}, { deliberate: [], judged }), "Row.ghost", "Row.dead")).toEqual(
-    judgedExpected("Row.ghost", "Row.dead"),
-  );
+  const judged = plantJudged(await fieldsScan(plantedTree, tree), "Row.ghost", "Row.dead", "members");
+  expect(judgedOutcome(await fieldsScan(plantedTree, tree, {}, { ledger: judged }), "Row.ghost", "Row.dead")).toEqual(judgedExpected("Row.ghost", "Row.dead"));
 });
 
 // The props shape of a primitive: its props type redeclares a member its library base declares and reads it, and no

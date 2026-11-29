@@ -1,6 +1,6 @@
 // `pnpm unwired fields`: the graph's member rows (./judge.ts) as the dead-data report. A member production writes and
 // never reads, reads and never writes (an optional member always at its default), or never names at all, with the
-// rows a ruling, an acknowledgement or an outside receiver sorts out of the judged list. The rows are the member scan's
+// rows a ruling, an acknowledgement or an outside receiver sorts out of review work. The rows are the member scan's
 // own, so a fields row and a graph row of one key always agree.
 //
 // - The kind is a member bucket's name in the fields scan's words; a sent-only member is never read, and its sends name
@@ -9,7 +9,7 @@
 //   reported row's member, where the row has no read, is listed in `unresolved` for judgement. A write through `any`
 //   is recorded nowhere, so a never-written row lists no candidate writer.
 import type { SendDestination } from "../boundaries.ts";
-import type { DeliberateMark } from "../deliberate.ts";
+import type { DeliberateMark } from "../ledger.ts";
 import { isProduction } from "../worlds.ts";
 import type { MemberBucket } from "./analyse.ts";
 import { isMember } from "./analyse.ts";
@@ -43,8 +43,8 @@ export interface FieldsReport {
   readonly unwired: readonly FieldRow[];
   readonly deliberate: readonly (FieldRow & DeliberateMark)[];
   /** Rows a board item owns, with the item. */
-  readonly judged: readonly (FieldRow & Pick<JudgedMembers["judged"][number], "item" | "tie">)[];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
+  readonly judged: readonly (FieldRow & Pick<JudgedMembers["judged"][number], "ruling" | "item" | "reasoning">)[];
+  /** Verdicts whose item closed while their row still reports. */
   readonly staleJudged: JudgedMembers["staleJudged"];
   /** Schema keys production neither writes nor reads: only a parse of input from outside the tree fills them. */
   readonly validated: readonly FieldRow[];
