@@ -30,6 +30,10 @@ export const userRoleSchema = z.enum(USER_ROLES) satisfies z.ZodType<UserRole>;
 export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
+/** The closed set of actions an agent principal can take (D60). An action outside it cannot be spelled. */
+const AGENT_ACTIONS = ["speak", "tool-propose", "workspace-write", "build", "test-run", "propose"] as const;
+export type AgentAction = (typeof AGENT_ACTIONS)[number];
+
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
 export const handleSchema = brandedId("Handle");
 export const externalIdSchema = brandedId("ExternalId");
