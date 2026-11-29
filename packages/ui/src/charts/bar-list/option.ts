@@ -15,6 +15,8 @@ import { AXIS_LABEL_OUTER_BOUNDS, chartTooltipChrome } from "../chart/merge-opti
 import type { ChartColors } from "../chart/use-chart-theme.ts";
 
 export interface BarListItem {
+  /** What the item's row in the text equivalent is keyed by, when the series has an identity of its own; its rank otherwise. */
+  readonly id?: string;
   /** The whole name: the tooltip and the text equivalent speak it. */
   readonly label: string;
   /** What the axis paints instead of `label`, for a name whose leading part is shared by its neighbours. */

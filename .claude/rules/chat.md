@@ -9,9 +9,9 @@ paths:
   `processMacros`. `resolveGuidedInstruction` (`packages/kit/src/guided`) trims its template.
 - Add a `ChatService` verb through the service composition root and `packages/server/src/domain/chat/contract/params.ts`.
   Update automation's trigger-label switch for a client-visible verb.
-- Changing how a content class projects to the model wire needs two edits: the
-  `CONTENT_CLASS_POLICY` table and the dispatch in `spanToWirePart` (`packages/server/src/domain/chat/substrate/wire-history.ts`).
-  Add a pipeline behavior test, not just a table test.
+- A content class's `wire` row in `CONTENT_CLASS_POLICY` picks its model-wire projection:
+  `spanToWirePart` (`packages/server/src/domain/chat/substrate/wire-history.ts`) dispatches on that
+  class, so a row change moves model input. Add a pipeline behavior test, not just a table test.
 - History-floor policy changes go in `resolveHistoryFloorSeq`
   (`packages/server/src/domain/chat/substrate/auth/clamp.ts`), never in `resolveViewerVisibility` alone. Both read paths delegate
   to it; patching only one misses `listMessages`.

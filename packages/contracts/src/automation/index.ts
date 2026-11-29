@@ -2,7 +2,7 @@
 // (rider slice, so the `@orb/db` CHECKs can derive them), the global-variable plane, the action union,
 // the `TriggerFact` + CEL-env shapes and the `AutomationBusEvent` union. The trigger id IS the source event
 // discriminator — no third event vocabulary. Every tuple member is wired: a member enters a tuple only with its
-// emit sites and its fact shape.
+// emit sites and its fact shape. A rule op another server domain reads keeps its params here (D367).
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type {
@@ -1176,6 +1176,8 @@ export interface PluginSubscriberRegistry {
  *  lazy-parsed arm list; `trigger` recomposes the stored `{bus, type}` pair. */
 export interface RuleView {
   readonly id: AutomationRuleId;
+  /** The rule's scope: the room it watches, or `null` for an owner-global rule. */
+  readonly chatId: ChatId | null;
   readonly name: string;
   readonly description: string | null;
   readonly enabled: boolean;
@@ -1291,6 +1293,7 @@ export interface RunRuleNowResult {
 
 export const ruleViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.automationRule),
+  chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
   name: z.string(),
   description: z.string().nullable(),
   enabled: z.boolean(),

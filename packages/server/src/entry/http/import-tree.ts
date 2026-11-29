@@ -21,7 +21,7 @@
 import { constants as fsConstants } from "node:fs";
 import { mkdir, open, rm } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import type { PersonaCollisionChoices, TreeLayoutDeclaration } from "@orb/contracts/import";
+import type { ImportRefusal, PersonaCollisionChoices, TreeLayoutDeclaration } from "@orb/contracts/import";
 import {
   admitTreeBatch,
   clipImportText,
@@ -374,7 +374,7 @@ function errorResponse(c: TreeContext, err: unknown): Response {
 
 /** The Hono context slice this route reads (the `c.json` shape `errorResponse` needs). */
 interface TreeContext {
-  readonly json: (body: { readonly error: string }, status: RejectStatus | typeof CONFLICT) => Response;
+  readonly json: (body: ImportRefusal, status: RejectStatus | typeof CONFLICT) => Response;
 }
 
 /** The registry's entity-dir names, the native directory set layout admission reads. */

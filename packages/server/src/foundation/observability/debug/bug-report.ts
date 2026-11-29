@@ -61,6 +61,7 @@ import { redactKnownSecrets, secretRedactionLiterals } from "@orb/kit/secret-red
 import { formatVersionIdentity } from "@orb/kit/version-identity";
 import type { BugReportInspectors, DebugRoutesOptions } from "../contract/debug.ts";
 import type { ObservabilityRings } from "../contract/logging.ts";
+import { requestRecordRow } from "../rings.ts";
 import { ERROR_LEVEL, parseLogRingLine, ringLineLevel, ringLineTime } from "./log-ring-read.ts";
 import { recentTurnOutcomes, recentWireCaptures } from "./wire-capture.ts";
 
@@ -153,7 +154,7 @@ export function snapshotServerEvidence(window: EvidenceWindow, rings: Observabil
     errors: errorLines(rings.logs, window),
     requests: sliceByWindow({
       source: "requests",
-      entries: rings.requests.recent(RING_READ_DEPTH),
+      entries: rings.requests.recent(RING_READ_DEPTH).map(requestRecordRow),
       at: (record) => record.at,
       window,
       cap: RING_READ_DEPTH,

@@ -58,6 +58,7 @@ const useChatContextSectionOpenStore = createPersistedStore<ChatContextSectionOp
     version: PERSIST_VERSION,
     migrate,
     partialize: (s): ChatContextSectionOpenState => ({ open: s.open }),
+    followSiblingTabs: true,
   },
 );
 

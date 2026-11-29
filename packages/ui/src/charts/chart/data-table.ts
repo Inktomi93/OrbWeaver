@@ -13,9 +13,9 @@ import { spokenText } from "@orb/kit/strings";
 
 /** One row of a chart's text equivalent: the row header (a category/bucket) plus its formatted cells. */
 interface ChartDataRow {
-  /** The row's identity, which for a chart IS ITS RANK — a library can hold two characters called
-   *  "Tamsin" (the report's own P3), so the header is not an identity and never was. Assigned by the
-   *  builders below so the renderer never has to invent one out of an array index. */
+  /** The row's identity: the one its series supplies (a library can hold two characters called "Tamsin", so
+   *  the header is not an identity and never was), else its rank. Assigned by the builders below so the
+   *  renderer never has to invent one out of an array index. */
   readonly id: string;
   readonly header: string;
   /** Pre-formatted cell values, one per `columns` entry after the first. Never raw numbers — the caller's
@@ -33,11 +33,11 @@ export interface ChartDataTable {
 export function labelledValueTable(
   categoryColumn: string,
   valueColumn: string,
-  rows: readonly { readonly label: string; readonly value: string }[],
+  rows: readonly { readonly id?: string | undefined; readonly label: string; readonly value: string }[],
 ): ChartDataTable {
   return {
     columns: [categoryColumn, valueColumn],
-    rows: rows.map((row, index) => ({ id: String(index), header: row.label, cells: [spokenText(row.value)] })),
+    rows: rows.map((row, index) => ({ id: row.id ?? String(index), header: row.label, cells: [spokenText(row.value)] })),
   };
 }
 

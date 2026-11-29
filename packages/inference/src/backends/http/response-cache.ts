@@ -124,8 +124,7 @@ export function implicitPromptCacheFields(
   return {
     retention: policy.implicit.retention,
     key: generation?.turns?.promptCacheKey === true && chatId !== undefined ? chatId : null,
-    breakpoint:
-      generation?.turns?.promptCacheFormat === "openai-breakpoint" ? { mode: policy.implicit.disableApplied ? "explicit" : "implicit", ttl: "30m" } : null,
+    breakpoint: policy.prefix.format === "openai-breakpoint" ? { mode: policy.implicit.disableApplied ? "explicit" : "implicit", ttl: "30m" } : null,
   };
 }
 

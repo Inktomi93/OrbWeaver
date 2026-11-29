@@ -63,10 +63,10 @@ function withEditRoute(wire: RoomExecution): {
   };
 }
 
-/** Rebind the host's image role to an images-api model that edits, so an avatar reference is read and sent. */
-async function bindEditingImageModel(root: ServerTestHarness, host: Principal): Promise<void> {
+/** Rebind an owner's image role to an images-api model that edits, so an avatar reference is read and sent. */
+async function bindEditingImageModel(root: ServerTestHarness, owner: Principal): Promise<void> {
   const editing = await root.services.connection.create({
-    principal: host,
+    principal: owner,
     providerId: "custom-openai",
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
@@ -78,7 +78,7 @@ async function bindEditingImageModel(root: ServerTestHarness, host: Principal): 
       features: { detectServer: false, images: "images-api" },
     },
   });
-  await root.services.connection.setBinding({ principal: host, task: "generateImage", connectionId: editing.id });
+  await root.services.connection.setBinding({ principal: owner, task: "generateImage", connectionId: editing.id });
 }
 
 async function ownCharacter(root: ServerTestHarness, owner: Principal, handle: string, name: string): Promise<CharacterId> {
@@ -349,6 +349,8 @@ test("a lane that funds itself names a host character outside the room and its p
     declared: { kind: "generation", generation: { context: { window: 32_000 } }, features: { detectServer: false } },
   });
   await root.services.connection.setBinding({ principal: room.member, task: "summarize", connectionId: own.id });
+  await bindEditingImageModel(root, room.member);
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   await root.services.settings.updateUserSettingsSection({
     principal: room.member,
     input: { section: "prose", patch: { [IMAGERY_TEMPLATE_SLOT_IDS.scenario]: proseOverrideFromLegacy("Paint the scene around {{char}}.") } },
@@ -363,9 +365,9 @@ test("a lane that funds itself names a host character outside the room and its p
       automationDepth: 0,
     });
 
-  // The member has no image role, so each picture stops after its prompt; the prompt request is the subject here.
-  await expect(extract(unseated)).rejects.toMatchObject({ name: "ImageryNotConfiguredError" });
-  await expect(extract(room.character.id)).rejects.toMatchObject({ name: "ImageryNotConfiguredError" });
+  // The picture itself is not the subject; the prompt request is.
+  expect((await extract(unseated)).images).toHaveLength(1);
+  expect((await extract(room.character.id)).images).toHaveLength(1);
   const prompts = wire.posts(CHAT_COMPLETIONS_SUFFIX);
   expect(prompts.map((request) => request.headers.get("authorization"))).not.toContain(`Bearer ${HOST_KEY}`);
   const [outside, seated] = await Promise.all(prompts.map((request) => request.clone().text()));

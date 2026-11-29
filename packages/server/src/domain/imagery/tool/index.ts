@@ -53,12 +53,19 @@ type ToolPictureParams = RoomPictureParams & { readonly signal: AbortSignal };
 
 // A refusal the room ruled, such as the host's member-pictures switch, is a legality result the model narrates; its
 // code tells the model why. Anything else is a fault and propagates. A picture joins the turn's reply only through
-// `attachReplyPictures`, which takes the room picture's host-owned ids and nothing the model wrote.
+// `attachReplyPictures`, which takes the room picture's host-owned ids and nothing the model wrote. A generation that
+// writes no reply has no sink, so the tool refuses before the picture is paid for.
+const NO_REPLY_REFUSAL = "imagery_no_reply: this generation writes no reply to attach a picture to";
+
 async function makePicture(
   deps: ImageryToolDeps,
   params: ToolPictureParams,
   exec: Pick<ChatToolExecutionData, "attachReplyPictures">,
 ): Promise<ToolHandlerResult> {
+  const { attachReplyPictures } = exec;
+  if (attachReplyPictures === null) {
+    return { ok: false, error: NO_REPLY_REFUSAL };
+  }
   let picture: RoomPicture;
   try {
     picture = await deps.generatePicture(params);
@@ -68,7 +75,7 @@ async function makePicture(
     }
     throw err;
   }
-  exec.attachReplyPictures(picture.images.map((img) => img.assetId));
+  attachReplyPictures(picture.images.map((img) => img.assetId));
   const value: GenerateImageToolResult = {
     assetIds: picture.images.map((img) => img.assetId),
     reused: picture.reused,

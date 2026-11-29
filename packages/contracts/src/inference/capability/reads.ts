@@ -403,7 +403,8 @@ const STATED_CONTROL: Readonly<Record<Exclude<CapabilityKnob, SamplerKnob>, (cap
   verbosity: (capability) => (capability.verbosity?.length ?? 0) > 0,
   replyMedia: (capability) => capability.output.modalities.includes("image"),
   carryReasoning: (capability) => reasoningReplayOf(capability) !== "none",
-  parallelToolCalls: (capability) => capability.tools !== undefined && honoursParallelControl(capability),
+  // A model that calls one tool at a time has nothing for the switch to change.
+  parallelToolCalls: (capability) => capability.tools?.parallel === true && honoursParallelControl(capability),
   providerContextCompression: (capability) => capability.contextCompression === true,
 };
 

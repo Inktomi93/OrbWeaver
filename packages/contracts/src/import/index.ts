@@ -55,8 +55,8 @@ export {
   stExportReportSchema,
   stProfileExportPath,
 } from "./st-export.ts";
-export type { ImportStarted } from "./started.ts";
-export { importStartedSchema } from "./started.ts";
+export type { ImportRefusal, ImportStarted } from "./started.ts";
+export { importRefusalSchema, importStartedSchema } from "./started.ts";
 
 /** The family a SillyTavern chat-completion preset is qualified with here: a preset saved as `<stem>.json` lands
  *  named `<stem> (OpenAI)`, so a SillyTavern `Default` never merges onto an owner's own `Default`. */

@@ -511,11 +511,11 @@ export interface PromptTransformSource {
 }
 
 /** What the REGISTRY's fold answers for a whole point — the transformed text, or the first abort with the
- *  transform that raised it (the fold stops there; later transforms never see an aborted turn). `transformId` is for
- *  logs only. */
+ *  transform that raised it (the fold stops there; later transforms never see an aborted turn). The transform's
+ *  process-local id stays on the registry's abort log line and never reaches the result or the wire. */
 export type PromptTransformResult =
   | { readonly aborted: false; readonly text: string }
-  | { readonly aborted: true; readonly transformId: string; readonly source: PromptTransformSource; readonly reason: string };
+  | { readonly aborted: true; readonly source: PromptTransformSource; readonly reason: string };
 
 /** The abort reason a caller gives a guest invocation it stopped waiting for after logging the overrun itself, so
  *  the invocation's late rejection still counts a crash but is not logged a second time. */

@@ -37,6 +37,7 @@ const useConfigGroupOpenStore = createPersistedStore<ConfigGroupOpenState>("conf
   version: PERSIST_VERSION,
   migrate,
   partialize: (s): ConfigGroupOpenState => ({ openIds: s.openIds, foldOpenIds: s.foldOpenIds }),
+  followSiblingTabs: true,
 });
 
 /** Reactive: is this group expanded? A boolean selector (no fresh object per render). */

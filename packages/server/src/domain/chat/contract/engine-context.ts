@@ -10,21 +10,11 @@ import type {
 } from "@orb/contracts/chat";
 import type { ChatMembership } from "@orb/contracts/identity";
 import type { AttachmentQuality } from "@orb/contracts/inference";
+import type { ReplyPictureSink } from "@orb/contracts/tool-use";
 import type { StatementToken } from "@orb/db/wiring";
 import type { ChatToolDefinition, GeneratedImage, InferenceRuntime, Resolved, ToolCallInput } from "@orb/inference";
 import type { ContentImageRef } from "@orb/kit/content";
-import type {
-  AssetId,
-  CharacterId,
-  ChatId,
-  ChatTurnId,
-  ConsentingHostId,
-  HostOwnedAssetId,
-  MessageAssetId,
-  MessageId,
-  MessageVariantId,
-  UserId,
-} from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageAssetId, MessageId, MessageVariantId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { ExecuteRegexScriptsArgs } from "@orb/kit/regex";
 import type { TimerScheduler } from "@orb/kit/time";
@@ -84,8 +74,9 @@ export type RunChatTurnOp = (req: TurnRequest) => AsyncIterable<TurnStreamChunk>
 export interface ChatToolExecFrame {
   readonly runAsUserId: ConsentingHostId;
   readonly triggeredBy: UserId;
-  /** The turn's channel for its image tool's pictures; the reply attaches what it collected after its prose. */
-  readonly attachReplyPictures: (pictures: readonly HostOwnedAssetId[]) => void;
+  /** The turn's channel for its image tool's pictures; the reply attaches what it collected after its prose. `null`
+   *  for a generation that writes no reply. */
+  readonly attachReplyPictures: ReplyPictureSink | null;
   readonly chatId: ChatId;
   readonly membership: ChatMembership | null;
   readonly turnId: ChatTurnId;
