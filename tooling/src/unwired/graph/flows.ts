@@ -2351,6 +2351,13 @@ export class Flows {
     }
   }
 
+  /** The origins of values traced back from a site outside the flow walk, such as a literal key read through a
+   *  string-indexed type (keys.ts); asked once every call's arguments are known. */
+  traceOrigins(requests: readonly TraceRequest[]): readonly (readonly Type[])[] {
+    this.#state.count(TRACE_COUNTS.requests, requests.length);
+    return this.#values.origins(requests);
+  }
+
   // Each traced hand-off's origins fill its slot as the value itself would have, under the hand-off's file and site; a
   // trace that reaches no origin, or that a bound stopped, links nothing.
   #traceValues(): void {
