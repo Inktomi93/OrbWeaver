@@ -1,10 +1,14 @@
-// verbs: getBundle and installOrUpgrade — the two plugin doors a buddy fork uses (D365). getBundle hands out an owned
-// install's stored entries; installOrUpgrade installs a bundle the user approved on the buddy's host-rendered approval
-// screen.
+// verbs: getBundle, exportBundle and installOrUpgrade — an owned install's bundle doors. getBundle hands out its stored
+// entries for a buddy fork (D365); exportBundle its stored zip, for its owner to share through any install source or the
+// distribution (D147, D280); installOrUpgrade installs a bundle the user approved on the buddy's approval screen.
 //
-// OWNER-SCOPED, like every management verb (D147): getBundle loads the row through `getById(ctx.db, caller.userId, …)`
-// before the CAS read, which is owner-gated again, so a stranger's id, an admin's and a co-member's all answer the same
-// leak-free NOT_FOUND.
+// OWNER-SCOPED, like every management verb (D147): getBundle and exportBundle load the row through
+// `getById(ctx.db, caller.userId, …)` before the CAS read, which is owner-gated again, so a stranger's id, an admin's
+// and a co-member's all answer the same leak-free NOT_FOUND. A copy the distribution landed is the recipient's own row
+// holding its own bytes (D147 clause (d), D21), so its recipient may share it like any install of theirs.
+//
+// exportBundle serves the stored bytes unchanged: the install funnel refused any entry outside the bundle allow-list
+// before they were stored, so they hold only what an install source admits.
 //
 // installOrUpgrade adds no consent path of its own. It picks the caller's row by manifest slug and runs the same verbs
 // the shipped review runs, with the same approve-all answer: a new plugin is `install` with the whole declared grant,
@@ -26,6 +30,17 @@ export function createGetBundle(ctx: PluginContext): PluginService["getBundle"] 
     }
     const { bytes } = await ctx.assets.readBytes(caller, existing.bundleAssetId);
     return { slug: existing.slug, version: existing.version, files: bundleEntries(bytes) };
+  };
+}
+
+export function createExportBundle(ctx: PluginContext): PluginService["exportBundle"] {
+  return async ({ caller, pluginId }: GetBundleParams) => {
+    const existing = await getById(ctx.db, caller.userId, pluginId);
+    if (existing === undefined) {
+      throw new PluginNotFoundError(pluginId);
+    }
+    const { bytes } = await ctx.assets.readBytes(caller, existing.bundleAssetId);
+    return { slug: existing.slug, version: existing.version, bytes };
   };
 }
 
