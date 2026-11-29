@@ -5,6 +5,7 @@
 // unlabelled. Neither path contributes a pass/fail count, and `load-suspect` moves no exit code.
 // The one remaining WITHHELD cause is an unproven/software browser — no number exists there at all.
 import process from "node:process";
+import type { OrbSnapSummary } from "@orb/client/agent-bridge-contract";
 import { expect, test } from "@orb/testkit/tooling";
 import type { Page } from "@playwright/test";
 import { vi } from "vitest";
@@ -69,6 +70,29 @@ test("a planted contended box MEASURES and labels the perf arm load-suspect — 
   expect(appSnapshotResultPair([evidence])).toEqual(["app-snapshot", "load-suspect"]);
   // NO PROMOTION IN EITHER DIRECTION: a labelled number is not a failure count and not a pass.
   expect(APP_SNAPSHOT_ARM.lifecycle.failures()).toEqual({});
+});
+
+test("the arm shows the members snap() declares, each read by name, and nothing the bridge adds undeclared", async () => {
+  const declared: OrbSnapSummary = {
+    ready: true,
+    shell: { section: "chat", panels: [{ side: "left", mode: "open", available: true }], chatOpen: true },
+    bus: { live: 2, events: 5 },
+    queries: { total: 9, fetching: 1 },
+    perf: [{ name: "orb:app-ready", ms: 812 }],
+    renders: [],
+    motion: { cls: 0.01, loafs: 3, nonVirtualizedCls: 0, observedCls: 0.01, worstBlocking: 64 },
+    flags: { "[anim]": 1 },
+    consoleErrors: 0,
+    themeFallbacks: 0,
+  };
+  const published = { ...declared, undeclared: "never read" };
+  Object.defineProperty(globalThis, "__orb", { value: { snap: () => published }, configurable: true });
+  try {
+    const evidence = await capturePerfEvidence(testPage(((run: () => unknown) => Promise.resolve(run())) as Page["evaluate"]), posture());
+    expect(evidence?.orb).toEqual(declared);
+  } finally {
+    Reflect.deleteProperty(globalThis, "__orb");
+  }
 });
 
 test("an unproven browser still WITHHOLDS — the member that survives is the one with no number at all", async () => {

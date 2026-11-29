@@ -61,8 +61,10 @@ export type RoleSite =
 export const SNAP_SOURCE = "tooling/src/snap/";
 const TEST_SOURCE = "tests/";
 
-// Where the floor's browser instruments live: the probe code snap drives, so what it reads off the app it reads as snap does (D357).
-const INSTRUMENT_SOURCE = "tooling/src/floor/instrument/";
+// The tooling that drives the product without being a reach root, and whose reads of a member count as the product's. The
+// floor's browser instruments are the probe code snap drives, so what they read off the app they read as snap does
+// (D357). The seed tooling builds the composition root itself, as the server does, and reads its results.
+const DRIVER_SOURCES: readonly string[] = ["tooling/src/floor/instrument/", "tooling/src/seed/"];
 
 /** Whether a read at a repository-relative file counts as the product's: the product's own, or snap's. */
 export const productReader = (file: string): boolean => isProduction(file) || file.startsWith(SNAP_SOURCE);
@@ -539,8 +541,8 @@ export class GraphState implements GraphFacts {
   // A role on the product's side or the other world's, keeping the product's first write and the first outside read.
   #tally(roles: MemberRoles, { role, file, at }: RoleSite): MemberRoles {
     const line = (): string => `${file}:${String(siteLine(this.world, file, at))}`;
-    // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does.
-    if (this.product(file) || (READS.has(role) && (productReader(file) || file.startsWith(INSTRUMENT_SOURCE)))) {
+    // A driver's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does.
+    if (this.product(file) || (READS.has(role) && (productReader(file) || DRIVER_SOURCES.some((source) => file.startsWith(source))))) {
       roles.product = withRoles(roles.product, [role]);
       if (role === "write" && roles.write === null) {
         roles.write = line();

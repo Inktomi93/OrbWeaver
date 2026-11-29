@@ -182,6 +182,7 @@ Each item step 2 lists gives every finding of one scan in one domain a class (wi
 | unions | `unbuilt` | delete | delete the member and the branches, checks and keys that name it |
 | unions | `parsed` | unknown | keep the member only while the parsed source can produce it |
 | shapes | `restated`, both sides a verb's `…Params` or `…Result` | deliberate | `docs/law/Core-0-Architecture-and-Structure.md` §4 |
+| shapes | `restated`, a side is a contracts op's params, or a base of them, and two server domains read the op | deliberate | `docs/adr/0367-an-injected-op-two-domains-read-keeps-its-params-in-contracts.md` |
 | shapes | `restated` | unknown | judge by concept; keep one home only when both name one concept |
 | shapes | `reexport-chain` | delete | export from the home |
 | shapes | `renamed-reexport` | delete | use the home name |
