@@ -3,6 +3,7 @@
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
@@ -38,6 +39,8 @@ export interface BuddyContext {
   readonly provisionAgentPrincipal: ProvisionAgentPrincipalOp;
   readonly findAgentPrincipal: FindAgentPrincipalOp;
   readonly deleteAgentPrincipal: DeleteAgentPrincipalOp;
+  /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
+  readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The orphan sweep's existence read: `null` for a user row that is gone. */
   readonly loadUserById: LoadUserByIdOp;
   /** Reads `users.enabled` for the agent row and for its owner. */

@@ -115,6 +115,9 @@ const ROUTABLE_TASK_SET: ReadonlySet<string> = new Set<string>(ROUTABLE_TASKS);
 
 export const routableTaskSchema = z.enum(ROUTABLE_TASKS) satisfies z.ZodType<RoutableTask>;
 
+/** The buddy's role (D364). Only a user who hatched a buddy holds or sees its binding (D362). */
+export const BUDDY_TASK = "buddy" satisfies RoutableTask;
+
 export function isRoutableTask(task: Task): task is RoutableTask {
   return ROUTABLE_TASK_SET.has(task);
 }

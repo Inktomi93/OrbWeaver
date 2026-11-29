@@ -803,6 +803,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     providerKeysHeld: createProviderKeysHeld(db),
     ruleOwnedBy: createRuleOwnedBy(db),
     pluginGrantTasksOf: createPluginGrantTasksOf(db),
+    buddyRoleStanding: async (userId) => {
+      if (!settings.getEffectiveConfig().buddyEnabled) {
+        return "disabled";
+      }
+      return (await sessions.findAgentPrincipal(userId)) === null ? "not-hatched" : "ready";
+    },
     endpointAdmission: egress.resolvedEndpointAdmission,
     recordProbeOutcome: credentials.recordProbeOutcome,
     // The late-bound holder above, derefed at request time.
@@ -1534,6 +1540,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
     findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
+    releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
