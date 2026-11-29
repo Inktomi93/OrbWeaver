@@ -4,7 +4,8 @@
 // never stored) + one `generated-post` structural link per picture in the SAME append → emit
 // `messageCommitted` → return the view. Authorship is the INITIATING principal (§2.2 —
 // a user post that happens to contain media; attribution-truthful under D19). The picture itself runs as the
-// room host (D298): the turn identity's run-as funds, styles and owns it, exactly as for a text turn.
+// room host (D298), resolved by imagery through chat's one seat check (`resolveRoomRunAs`); the consent read here
+// exists for the member-facing refusal and the stats owner.
 // Imagery is caller-blind — it returns blocks + warnings; chat holds the message-write authority. Reuses the
 // persist/emit pattern of `turn.ts` `persistUserMessage` (the D26 canon-write dance + the durable-first bus emit).
 
@@ -21,7 +22,6 @@ import { loadParticipants } from "../persistence/participants-read.ts";
 import { firstCharacterIdOf } from "../substrate/participant-actor.ts";
 import { hostConsentOf } from "../substrate/participants-humans.ts";
 import { userMessageDelta } from "../substrate/stats-delta.ts";
-import { resolveTurnIdentityVia } from "../substrate/turn-access.ts";
 
 type PictureParams = Parameters<ChatContext["generatePicture"]>[0];
 
@@ -70,13 +70,12 @@ export function createGenerateImage(ctx: ChatContext, deps: PostNarratorMessageD
         throw new ChatHostWithoutConsentError(chatId);
       }
       const { hostUserId } = consent;
-      const identity = resolveTurnIdentityVia({ principalUserId: principal.userId, hostUserId });
-      // The picture joins the gallery of the character it was generated for — the room's subject, one
-      // character, never every member. Imagery adds it only when the run-as host owns that character.
-      const galleryCharacterId = gallery === false ? null : firstCharacterIdOf(participants);
+      // The picture joins the gallery of the character it was generated for: the named subject, else the room's
+      // first character, never every member. Imagery adds it only when the run-as principal owns that character, and
+      // its run-as resolution refuses a member's subject the room does not seat before this is read.
+      const galleryCharacterId = gallery === false ? null : (pictureParams.subjectCharacterId ?? firstCharacterIdOf(participants));
       const picture = await ctx.generatePicture({
         caller: principal,
-        runAsUserId: identity.runAsUserId,
         ...pictureParams,
         ...(galleryCharacterId !== null ? ({ gallery: { subjectCharacterId: galleryCharacterId } } satisfies Pick<PictureParams, "gallery">) : {}),
       });

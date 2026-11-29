@@ -21,22 +21,30 @@ described below.
   `pnpm-workspace.yaml`: the wrapper at its 0.32.0 tag over the quickjs-ng v0.18.0 amalgam, which upstream does
   not ship. `scripts/build-quickjs-wasm.sh` rebuilds it from pinned sources inside the wrapper's emsdk image, in
   about two minutes. Each file in `vendor/quickjs-emscripten/patches/` is one change, applied in name order: the
-  quickjs-ng 0.18 engine API, the `getOwnPropertyNames` array allocated by the runtime that frees it, and the
-  promise rejection tracker that `rejection-tracker.ts` reads. A patch whose change upstream has released is
-  deleted on the next bump, not re-ported.
+  quickjs-ng 0.18 engine API, the `getOwnPropertyNames` array allocated by the runtime that frees it, the
+  promise rejection tracker that `rejection-tracker.ts` reads, the guest limit counting blocks past the arena sizes,
+  a heap slot that fails to allocate holding no reference and never read as a value, and a host allocation that fails throwing
+  `QuickJSHostAllocationFailed` instead of handing out address 0. A patch whose change upstream has released is
+  deleted on the next bump, not re-ported. The build runs in the emsdk image pinned by digest, and
+  `.github/workflows/quickjs-build.yml` rebuilds it on every change to the vendored tree, the patches or the script and
+  fails unless the result matches the committed tree byte for byte.
 - A bump changes the constants in the script, re-ports the patches, rebuilds, and re-runs the suites named in the
   catalog comment in `pnpm-workspace.yaml` plus `tests/server/infra/plugin-host/realm.int.test.ts`, which
-  turns red on every global an engine release adds.
+  turns red on every global an engine release adds. The vendored packages are `file:` dependencies that pnpm copies
+  into `node_modules`, so every checkout runs the old build until `pnpm install` runs after a rebuild or a merge
+  of one.
 - The release, sync, wasmfile variant matches the host: pending jobs are pumped explicitly under the invocation
   deadline, and the WASM is loaded as a file without a native build or postinstall.
 - Every Worker supplies the supported `newVariant({ wasmMemory })` hook. The module starts at 16 MiB and cannot
   grow past 48 MiB. The module requires at least 16 MiB; the full shipped host surface initializes at that size,
-  a 31 MiB legitimate typed allocation succeeds at the 48 MiB ceiling, and a bomb of 4 MiB blocks grows to
-  48 MiB before returning a contained OOM.
-- `PLUGIN_MEMORY_LIMIT_BYTES` remains the independent 32 MiB QuickJS live-allocation limit. Under Emscripten the
-  engine counts only its own arena blocks, 512 bytes and smaller, against it, so it stops a bomb of small objects
-  (measured at 40 MiB of WASM memory) but not one of large buffers, which only the 48 MiB wall stops. Neither
-  number is a claim about Worker RSS.
+  and a 31 MiB legitimate typed allocation succeeds.
+- `PLUGIN_MEMORY_LIMIT_BYTES` remains the independent 32 MiB QuickJS live-allocation limit, and it counts every
+  block at its allocator size. Measured: a bomb of 1 MiB blocks stops at 31 blocks with WASM memory at 40 MiB, one
+  of 4 MiB blocks at 7, and a bomb of small objects stops at the limit as well
+  (`tests/server/infra/plugin-host/guest-memory-limit.test.ts`). The limit counts live blocks, not the arenas they sit
+  in, so a guest that keeps one object per arena can still grow WASM memory to the 48 MiB wall; there every host
+  call fails contained and the Worker still tears down (`tests/server/infra/plugin-host/near-wall-rejections.int.test.ts`).
+  Neither number is a claim about Worker RSS.
 
 ## Boundary and failure contract
 

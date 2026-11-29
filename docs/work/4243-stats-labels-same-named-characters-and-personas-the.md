@@ -21,7 +21,7 @@ Owner ruling: unify on what the character view already does; the same two charac
 
 ## Done when
 
-Every Stats surface labels a shared character or persona name through the character view's qualifier and the server's ambiguity flag (personas gain the same flag if they lack one), `disambiguatedNames` and its id-tail helper are deleted, and the Stats tests assert the handle-qualified labels for two same-named characters and two same-named personas. Folds in 4240.
+Every Stats surface follows `docs/law/ui-surface-and-interaction-rules.md` §6.6 through the existing per-entity rules: characters through `characterRowQualifier` and the server's `nameIsAmbiguous`, personas through the persona list's collided-only qualifier (lifted from `persona-list.tsx` into one shared function both call, counted over the whole persona list); `disambiguatedNames` and its id-tail helper are deleted; the Stats tests assert the qualified labels for two same-named characters and two same-named personas, and §6.6's checker line names them. Folds in 4240.
 
 ## Evidence
 

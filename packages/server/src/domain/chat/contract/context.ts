@@ -178,7 +178,8 @@ type ReadReactionDefaultsOp = (userId: UserId) => Promise<Pick<ChatBehaviorInput
  *  at compose from db + summarize + getCard). Chat owns the history
  *  window + the ONE MacroContext (the char macro resolved against the subject/roster card), then calls the summarize
  *  side-LLM; imagery consumes it as an injected op and never imports chat. `caller` is deliberately absent —
- *  cards resolve under the chat HOST's ownership, and imagery already gated the caller's chat membership. */
+ *  a seated character's card resolves under the chat HOST's ownership and any other subject's under the funder's, and
+ *  imagery already gated the caller's chat membership. */
 export interface ExtractQuietParams {
   readonly chatId: ChatId;
   /** Whose summarize connection the extraction spends: the run-as principal, the room host in a room (D298). */
@@ -497,12 +498,14 @@ export interface HandoffCopyPlan {
  *  blocks, never posts). */
 export type GeneratePictureOp = (
   p: GeneratePicturePrompt & {
-    /** The requesting member: the extraction viewer and the message author. */
+    /** The requesting member: the extraction viewer and the message author. Imagery runs the picture as the
+     *  principal chat's `resolveRoomRunAs` answers for this caller, room and subject (D298). */
     readonly caller: Principal;
-    /** The room host the picture runs as (D298): its connection, templates, negative base, Utility
-     *  funder, asset store and gallery. */
-    readonly runAsUserId: ConsentingHostId;
     readonly chatId: ChatId;
+    /** The character the picture is of. A member's subject must be seated here, with the member-pictures switch on. */
+    readonly subjectCharacterId?: CharacterId | undefined;
+    /** Condition a portrait mode on the subject's avatar. */
+    readonly useAvatarReference?: boolean | undefined;
 
     readonly n?: number | undefined;
     readonly size?: SizePresetName | undefined;

@@ -85,14 +85,55 @@ test("values bind as the libSQL client bound them and an unsafe integer refuses 
   const bytes = new Uint8Array([0, 17, 255]);
   expect(
     await owned.db.get(
-      sql`SELECT ${true} AS yes, ${false} AS no, ${stamp} AS stamp, ${bytes.buffer} AS raw, typeof(${bytes}) AS kind, ${9_007_199_254_740_991n} AS big`,
+      sql`SELECT ${true} AS yes, ${false} AS no, ${stamp} AS stamp, ${bytes.buffer} AS raw, typeof(${bytes}) AS kind, ${9_007_199_254_740_991n} AS big, ${null} AS absent, ${"text"} AS text`,
     ),
-  ).toEqual({ yes: 1, no: 0, stamp: stamp.valueOf(), raw: Buffer.from(bytes), kind: "blob", big: Number.MAX_SAFE_INTEGER });
+  ).toEqual({ yes: 1, no: 0, stamp: stamp.valueOf(), raw: Buffer.from(bytes), kind: "blob", big: Number.MAX_SAFE_INTEGER, absent: null, text: "text" });
   for (const refused of [Number.NaN, Number.POSITIVE_INFINITY]) {
     await expect(owned.db.get(sql`SELECT ${refused} AS value`)).rejects.toMatchObject({ cause: expect.any(RangeError) });
   }
   await expect(owned.db.get(sql`SELECT ${sql.param(undefined)} AS value`)).rejects.toMatchObject({ cause: expect.any(TypeError) });
   await expect(owned.db.get(sql`SELECT 9007199254740993 AS value`)).rejects.toMatchObject({ cause: { code: "ERR_OUT_OF_RANGE" } });
+});
+
+test("a bigint past int64 refuses to bind as a RangeError, and int64's own bounds bind", async () => {
+  using owned = ownDb(await createDb(":memory:"));
+  const [min, max] = [-9_223_372_036_854_775_808n, 9_223_372_036_854_775_807n];
+  for (const refused of [min - 1n, max + 1n]) {
+    await expect(owned.db.get(sql`SELECT ${refused} AS value`)).rejects.toMatchObject({ cause: expect.any(RangeError) });
+  }
+  expect(await owned.db.get(sql`SELECT typeof(${min}) AS low, typeof(${max}) AS high`)).toEqual({ low: "integer", high: "integer" });
+});
+
+test("a batch SQLite already rolled back fails with its own statement's error, and the next batch runs", async () => {
+  const captured = capture();
+  using owned = ownDb(await createDb(":memory:", captured.wrap));
+  await owned.db.run(sql.raw(PROBE));
+  // RAISE(ROLLBACK) ends the transaction inside the failing statement, so there is none left to roll back.
+  await owned.db.run(sql.raw("CREATE TRIGGER refuse_seven BEFORE INSERT ON probe WHEN NEW.value = 7 BEGIN SELECT RAISE(ROLLBACK, 'seven refused'); END"));
+  const failure = await failureOf(() => captured.client().batch(["INSERT INTO probe(value) VALUES (1)", "INSERT INTO probe(value) VALUES (7)"]));
+  expect(failure).toMatchObject({ name: "DbDriverError", code: "SQLITE_CONSTRAINT", extendedCode: "SQLITE_CONSTRAINT_TRIGGER", statementIndex: 1 });
+  expect(await owned.db.all(sql`SELECT value FROM probe`)).toEqual([]);
+  expect((await captured.client().batch(["INSERT INTO probe(value) VALUES (2)"])).map((result) => result.rowsAffected)).toEqual([1]);
+});
+
+test("a closed client refuses every statement, batch and migration by name without calling SQLite", async () => {
+  const captured = capture();
+  {
+    using _owned = ownDb(await createDb(":memory:", captured.wrap));
+    expect(captured.client().closed).toBe(false);
+  }
+  const client = captured.client();
+  expect(client.closed).toBe(true);
+  const refused: readonly (() => Promise<unknown>)[] = [
+    (): Promise<unknown> => client.execute("SELECT 1"),
+    (): Promise<unknown> => client.batch(["SELECT 1"]),
+    (): Promise<unknown> => client.migrate(["CREATE TABLE never(id INTEGER)"]),
+  ];
+  for (const run of refused) {
+    await expect(run()).rejects.toMatchObject({ name: "DbClientClosedError", code: "CLIENT_CLOSED" });
+  }
+  // Closing a closed client does nothing.
+  client.close();
 });
 
 test("a raw read keys each row by column, the first of a repeated name winning", async () => {

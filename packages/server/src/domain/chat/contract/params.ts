@@ -269,8 +269,13 @@ interface GenerateImageFields extends ChatScopedParams, ViewerClockParams {
   readonly size?: SizePresetName | undefined;
   /** Appended to the run-as host's negative base, never replaces it. */
   readonly negative?: string | undefined;
-  /** `false` keeps the pictures out of the room character's gallery; absent or `true` joins them to it. */
+  /** `false` keeps the pictures out of the subject's gallery; absent or `true` joins them to it. */
   readonly gallery?: boolean | undefined;
+  /** The character the picture is of. A member may name only a seated one, and only while the host's
+   *  member-pictures switch is on; imagery's run-as resolution refuses anything else before a read. */
+  readonly subjectCharacterId?: CharacterId | undefined;
+  /** Condition a portrait mode on the subject's avatar. */
+  readonly useAvatarReference?: boolean | undefined;
 }
 
 export type GenerateImageParams = GenerateImageFields & GeneratePicturePrompt;
@@ -599,6 +604,12 @@ export interface SetReactionsEnabledParams extends ChatScopedParams {
 /** `setMemberPersonaLore` — host-only write of `chatMetadata.memberPersonaLore`: whether members'
  *  persona-attached world-info books join the shared prompt. Prompt content for everyone, so host authority. */
 export interface SetMemberPersonaLoreParams extends ChatScopedParams {
+  readonly enabled: boolean;
+}
+
+/** `setMemberCharacterPictures` — host-only write of `chatMetadata.memberCharacterPictures`: whether a member may
+ *  make pictures of the room's seated characters. It lends the host's characters, so host authority. */
+export interface SetMemberCharacterPicturesParams extends ChatScopedParams {
   readonly enabled: boolean;
 }
 

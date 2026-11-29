@@ -2,8 +2,10 @@
 // the four extraction modes) over the seed `/imagine` parsed; for an extraction mode "Read the chat first"
 // runs `extractPrompt` and DROPS the resolved keywords into the editable prompt box, so the host sees (and can
 // edit) what the image will be built from BEFORE spending on it. A prompt, once present, is sent VERBATIM as
-// free mode; an extraction mode left un-read lets the server resolve it. Generate, the submit ModalHost draws
-// after Cancel, posts into the room via `chat.generateImage`; the image arrives on the stream.
+// free mode; an extraction mode left un-read lets the server resolve it. A portrait mode with a picked subject keeps
+// its mode, prompt or not, because the server reads that subject's card and avatar only for a portrait mode.
+// Generate, the submit ModalHost draws after Cancel, posts into the room via `chat.generateImage`; the image arrives
+// on the stream.
 //
 // THIS SURFACE SPENDS MONEY IN TWO PLACES AND SAYS SO. Three rules the next editor must keep:
 //   1. Reading the chat is an ACTION with a price, never a caption — its own row, its own button, and the
@@ -25,8 +27,8 @@
 
 import { viewerGalleryCharacter } from "@orb/contracts/chat";
 import type { GeneratePicturePrompt, PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
-import { EXTRACTION_MODES, MIN_IMAGE_COUNT } from "@orb/contracts/imagery";
-import type { ChatId } from "@orb/kit/ids";
+import { EXTRACTION_MODES, isPortraitMode, MIN_IMAGE_COUNT } from "@orb/contracts/imagery";
+import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Checkbox } from "@orb/ui/checkbox";
 import { Field } from "@orb/ui/field";
@@ -44,6 +46,8 @@ import type { ImagineSeed, ModalCommit } from "#state";
 import { closeModal, holdRoomForSend, useImagineSeed } from "#state";
 import { DoubleSpendNotice, GeneratingNotice, PendingLine, RoomPicturesNote } from "../components/imagine-body.tsx";
 import { ImagineOptions } from "../components/imagine-options.tsx";
+import type { ImagineSubject } from "../components/imagine-subject.tsx";
+import { ImagineSubjectPicker } from "../components/imagine-subject.tsx";
 import { formatCost } from "../lib/format-cost.ts";
 import { IMAGINE_EMPTY_TEXT, IMAGINE_GENERATE_NAME, IMAGINE_MODE_NAME, IMAGINE_PROMPT_NAME, imagineGenerateCountLabel } from "../lib/imagine-names.ts";
 import { useExtractPrompt, useGeneratePicture } from "./use-imagery-mutations.ts";
@@ -70,6 +74,8 @@ interface ImagineDraft {
   readonly count: number;
   readonly size: SizePresetName | undefined;
   readonly negative: string;
+  readonly subject: CharacterId | undefined;
+  readonly useAvatar: boolean;
 }
 
 function freshDraft(seed: ImagineSeed | undefined): ImagineDraft {
@@ -81,6 +87,8 @@ function freshDraft(seed: ImagineSeed | undefined): ImagineDraft {
     count: MIN_IMAGE_COUNT,
     size: undefined,
     negative: "",
+    subject: undefined,
+    useAvatar: false,
   };
 }
 
@@ -99,18 +107,67 @@ function useSeedDraft(seed: ImagineSeed | undefined): readonly [ImagineDraft, (p
   return [draft, (patch): void => setDraft((current) => ({ ...current, ...patch }))];
 }
 
-/** Free mode needs an explicit prompt; an extraction mode can generate from the conversation with none. */
-function generationPromptFor(mode: ImagineMode, trimmed: string): GeneratePicturePrompt | null {
-  if (trimmed.length > 0) {
-    return { mode: "free", prompt: trimmed };
+/** Free mode needs an explicit prompt; an extraction mode can generate from the conversation with none, except a
+ *  portrait the host's member-pictures switch withholds. A picked subject keeps its portrait mode with a typed prompt
+ *  too; any other typed prompt is sent as free mode. */
+function generationPromptFor(
+  mode: ImagineMode,
+  trimmed: string,
+  posture: { readonly subjectPicked: boolean; readonly portraitWithheld: boolean },
+): GeneratePicturePrompt | null {
+  if (mode === "free") {
+    return trimmed.length > 0 ? { mode, prompt: trimmed } : null;
   }
-  return mode === "free" ? null : { mode };
+  if (trimmed.length === 0) {
+    return posture.portraitWithheld ? null : { mode };
+  }
+  return posture.subjectPicked ? { mode, prompt: trimmed } : { mode: "free", prompt: trimmed };
+}
+
+interface SubjectFields {
+  readonly subjectCharacterId?: CharacterId;
+  readonly useAvatarReference?: true;
+}
+
+/** The picked subject's request fields. A subject travels only with a portrait mode and only while the room seats
+ *  it and lends it to this viewer; its avatar reference only when that character has an avatar. */
+function subjectFieldsFor(room: ImagineRoom, draft: ImagineDraft): SubjectFields {
+  const picked = isPortraitMode(draft.mode) && !room.subjectsWithheld ? room.subjects.find((candidate) => candidate.characterId === draft.subject) : undefined;
+  if (picked === undefined) {
+    return {};
+  }
+  return draft.useAvatar && picked.hasAvatar
+    ? { subjectCharacterId: picked.characterId, useAvatarReference: true }
+    : { subjectCharacterId: picked.characterId };
+}
+
+/** What the draft would spend: the request's subject fields and prompt, and the two spend notices' states. */
+interface SpendPlan {
+  readonly subjectFields: SubjectFields;
+  readonly generationPrompt: GeneratePicturePrompt | null;
+  /** An extraction mode with nothing typed makes the server run the read call too. */
+  readonly blindDoubleSpend: boolean;
+  /** The server refuses a member's portrait while the host's switch is off, named or not, so neither the read nor the
+   *  blind generate is offered; a typed prompt still goes as free mode. */
+  readonly portraitWithheld: boolean;
+}
+
+function spendPlanFor(room: ImagineRoom, draft: ImagineDraft): SpendPlan {
+  const trimmed = draft.prompt.trim();
+  const subjectFields = subjectFieldsFor(room, draft);
+  const portraitWithheld = room.subjectsWithheld && isPortraitMode(draft.mode);
+  return {
+    subjectFields,
+    generationPrompt: generationPromptFor(draft.mode, trimmed, { subjectPicked: subjectFields.subjectCharacterId !== undefined, portraitWithheld }),
+    blindDoubleSpend: draft.mode !== "free" && trimmed.length === 0 && !portraitWithheld,
+    portraitWithheld,
+  };
 }
 
 export function useImagineCommit(): ModalCommit {
   const seed = useImagineSeed();
   const [draft, edit] = useSeedDraft(seed);
-  const { mode, prompt, receipt, toGallery, count, size, negative } = draft;
+  const { mode, prompt, receipt, toGallery, count, size, negative, subject, useAvatar } = draft;
   // The prompt is the dialog's one task, and Generate stays off until it has words.
   const promptRef = useRef<HTMLTextAreaElement>(null);
   useFocusOnSwap(promptRef);
@@ -122,18 +179,21 @@ export function useImagineCommit(): ModalCommit {
   const extract = useExtractPrompt({ trpc, invalidation });
   const generate = useGeneratePicture({ trpc, invalidation });
 
-  const trimmed = prompt.trim();
   const isExtraction = mode !== "free";
   const busy = extract.isPending || generate.isPending;
-  const generationPrompt = generationPromptFor(mode, trimmed);
-  // The DOUBLE-spend arm: an extraction mode with nothing typed makes the server run the read call too.
-  const blindDoubleSpend = isExtraction && trimmed.length === 0;
+  const { subjectFields, generationPrompt, blindDoubleSpend, portraitWithheld } = spendPlanFor(room, draft);
+  const subjectCharacterId = subjectFields.subjectCharacterId;
   const preview = (): void => {
     if (seed === undefined || mode === "free") {
       return;
     }
     void extract
-      .mutateAsync({ chatId: seed.chatId, mode, timeZone: viewerTimeZone() })
+      .mutateAsync({
+        chatId: seed.chatId,
+        mode,
+        timeZone: viewerTimeZone(),
+        ...(subjectCharacterId === undefined ? {} : { subjectCharacterId }),
+      })
       .then((result) => edit({ prompt: result.prompt, receipt: result }))
       .catch(rethrowUnlessTrpcFailure);
   };
@@ -142,9 +202,9 @@ export function useImagineCommit(): ModalCommit {
     if (seed === undefined || generationPrompt === null) {
       return;
     }
-    // A present prompt IS the image — sent verbatim as free mode (an extraction mode previewed-then-edited
-    // lands here too). An extraction mode with no prompt defers resolution to the server.
-    const base = { chatId: seed.chatId, gallery: toGallery, timeZone: viewerTimeZone(), n: count };
+    // A present prompt IS the image — sent verbatim, as free mode unless a subject is picked (an extraction mode
+    // previewed-then-edited lands here too). An extraction mode with no prompt defers resolution to the server.
+    const base = { chatId: seed.chatId, gallery: toGallery, timeZone: viewerTimeZone(), n: count, ...subjectFields };
     const excluded = negative.trim();
     const request = { ...base, ...generationPrompt, ...(size === undefined ? {} : { size }), ...(excluded.length === 0 ? {} : { negative: excluded }) };
     // The server claims a new room only after the picture is made, so the room stays out of the nav-away reap for
@@ -201,6 +261,17 @@ export function useImagineCommit(): ModalCommit {
               ))}
             </ToggleGroup>
           </Stack>
+          {isPortraitMode(mode) ? (
+            <ImagineSubjectPicker
+              busy={busy}
+              onSubject={(next): void => edit({ subject: next })}
+              onUseAvatar={(next): void => edit({ useAvatar: next })}
+              subject={subject}
+              subjects={room.subjects}
+              useAvatar={useAvatar}
+              withheld={room.subjectsWithheld}
+            />
+          ) : null}
           <Stack gap="field">
             <Text as="span" voice="label">
               Prompt
@@ -218,7 +289,7 @@ export function useImagineCommit(): ModalCommit {
               <Stack gap="tight">
                 <DoubleSpendNotice blind={blindDoubleSpend} count={count} />
                 <Row align="center" wrap={true} gap="field">
-                  <Button disabled={busy} variant="outline" onClick={preview} size="sm" type="button">
+                  <Button disabled={busy || portraitWithheld} variant="outline" onClick={preview} size="sm" type="button">
                     Read the chat first
                   </Button>
                   {extract.isPending ? (
@@ -262,19 +333,38 @@ function generateLabel(pending: boolean, count: number): string {
 
 const SHARED_ROOM_FLOOR = 2;
 
+interface ImagineRoom {
+  readonly galleryCharacterName: string | undefined;
+  readonly shared: boolean;
+  readonly hostPays: boolean | undefined;
+  readonly subjects: readonly ImagineSubject[];
+  readonly subjectsWithheld: boolean;
+}
+
 /** What the room read says about this picture: the character whose gallery it joins (named only for its owner,
- *  so a guest is offered no add the server would refuse), whether the room is shared, and whether the host pays
- *  (D298: a member's picture runs on the host's bill). The room read is cache-first. */
-function useImagineRoom(
-  trpc: Trpc,
-  chatId: ChatId | undefined,
-): { readonly galleryCharacterName: string | undefined; readonly shared: boolean; readonly hostPays: boolean | undefined } {
+ *  so a guest is offered no add the server would refuse), whether the room is shared, whether the host pays
+ *  (D298: a member's picture runs on the host's bill), and the seated characters it can be of. A seated character is
+ *  always the host's, so a member is offered them, and any portrait, only while the host's member-pictures switch is
+ *  on. The room read is cache-first. */
+function useImagineRoom(trpc: Trpc, chatId: ChatId | undefined): ImagineRoom {
   const { data: chat } = useGatedQuery(chatId, (id) => roomRosterOptions(trpc, { chatId: id }));
   if (chat === undefined) {
-    return { galleryCharacterName: undefined, shared: false, hostPays: undefined };
+    return { galleryCharacterName: undefined, shared: false, hostPays: undefined, subjects: [], subjectsWithheld: false };
   }
-  const members = chat.participants.filter((person) => person.kind === "human" && person.leftSeq === null).length;
-  return { galleryCharacterName: viewerGalleryCharacter(chat)?.displayName, shared: members >= SHARED_ROOM_FLOOR, hostPays: !chat.viewerIsHost };
+  const present = chat.participants.filter((person) => person.leftSeq === null);
+  const members = present.filter((person) => person.kind === "human").length;
+  const subjects = present.flatMap((person) =>
+    person.kind === "character" && person.characterId !== null
+      ? [{ characterId: person.characterId, displayName: person.displayName, hasAvatar: person.avatarAssetId !== null }]
+      : [],
+  );
+  return {
+    galleryCharacterName: viewerGalleryCharacter(chat)?.displayName,
+    shared: members >= SHARED_ROOM_FLOOR,
+    hostPays: !chat.viewerIsHost,
+    subjects,
+    subjectsWithheld: !(chat.viewerIsHost || chat.memberCharacterPictures),
+  };
 }
 
 /** The read call's one line: what it will cost you before, what it DID cost after. `costUsd: null` means the

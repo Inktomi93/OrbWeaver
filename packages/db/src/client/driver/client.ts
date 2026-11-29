@@ -59,12 +59,19 @@ export function asDbArg(value: unknown): DbArg {
   throw new TypeError(`a ${typeof value} cannot be passed as argument to the database`);
 }
 
+const INT64_MIN = -9_223_372_036_854_775_808n;
+const INT64_MAX = 9_223_372_036_854_775_807n;
+
 function toSql(value: DbArg): SqlValue {
   if (typeof value === "number") {
     if (!Number.isFinite(value)) {
       throw new RangeError("Only finite numbers (not Infinity or NaN) can be passed as arguments");
     }
     return value;
+  }
+  // `node:sqlite` refuses one with a TypeError; the refusal of an out-of-range argument is a RangeError, as above.
+  if (typeof value === "bigint" && (value < INT64_MIN || value > INT64_MAX)) {
+    throw new RangeError("bigint is too large to be represented as a 64-bit integer and passed as argument");
   }
   if (typeof value === "boolean") {
     return value ? BOOLEAN_TRUE : BOOLEAN_FALSE;

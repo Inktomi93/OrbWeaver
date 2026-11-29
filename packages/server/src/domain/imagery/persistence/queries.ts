@@ -11,7 +11,7 @@ import type { Db } from "@orb/db";
 import { assets, imageryGenerations } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { AssetId, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import type { GenerationProvenance, ReuseRow } from "../contract/results.ts";
 
 interface InsertGenerationInput {
@@ -74,11 +74,16 @@ interface ReuseLookupInput {
   readonly subjectCharacterId: CharacterId;
   readonly mode: PromptTemplateMode;
   readonly identityHash: string;
+  /** Only generations made in this chat: a member running as the room host reuses no picture from elsewhere. */
+  readonly chatId?: ChatId;
+  /** Only generations made at or after this epoch-ms instant: a floored member's history floor. */
+  readonly createdSince?: number;
 }
 
 /** B2 reuse lookup (doc 03 §4.4): the images of the NEWEST generation matching the owner + subject + mode +
- *  identityHash tuple. Returns EVERY row of that generation (an n=4 call → 4 rows) so a fanned-out prior
- *  generation replays all its images; an empty array on no match. Owner-scoped through the `assets` join. */
+ *  identityHash tuple, and the chat and the earliest creation instant when they are named. Returns EVERY row of that generation (an n=4 call → 4 rows) so
+ *  a fanned-out prior generation replays all its images; an empty array on no match. Owner-scoped through the
+ *  `assets` join. */
 export async function findReusableGeneration(db: Db, input: ReuseLookupInput): Promise<ReuseRow[]> {
   const rows = await db
     .select({
@@ -94,6 +99,8 @@ export async function findReusableGeneration(db: Db, input: ReuseLookupInput): P
         eq(imageryGenerations.subjectCharacterId, input.subjectCharacterId),
         eq(imageryGenerations.mode, input.mode),
         eq(imageryGenerations.identityHash, input.identityHash),
+        input.chatId === undefined ? undefined : eq(imageryGenerations.chatId, input.chatId),
+        input.createdSince === undefined ? undefined : gte(imageryGenerations.createdAt, input.createdSince),
       ),
     )
     .orderBy(desc(imageryGenerations.createdAt));

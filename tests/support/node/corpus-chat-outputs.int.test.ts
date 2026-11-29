@@ -96,6 +96,7 @@ test("native chat output suppliers retain exact canon, viewer projections, page 
   expect(updates.setCharactersCanReact).toBe(reads.getChat.charactersCanReact);
   expect(updates.setReactionsEnabled).toBe(reads.getChat.reactionsEnabled);
   expect(updates.setMemberPersonaLore).toBe(reads.getChat.memberPersonaLore);
+  expect(updates.setMemberCharacterPictures).toBe(reads.getChat.memberCharacterPictures);
   expect(updates.setToolRecurseLimit).toBe(reads.getChat.toolRecurseLimit);
   expect(updates.setSeatKnobs.chatId).toBe(result.room.chat.id);
   expect(reads.getChat.participants.find((seat) => seat.id === updates.setSeatKnobs.id)).toMatchObject(updates.setSeatKnobs);

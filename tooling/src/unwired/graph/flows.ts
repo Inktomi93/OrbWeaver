@@ -53,9 +53,11 @@ import {
   isAsExpression,
   isBindingElement,
   isCallExpression,
+  isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
   isLiteralExpression,
+  isMethodDeclaration,
   isModuleDeclaration,
   isNewExpression,
   isObjectLiteralExpression,
@@ -64,6 +66,7 @@ import {
   isPropertyAccessExpression,
   isPropertyAssignment,
   isSatisfiesExpression,
+  isShorthandPropertyAssignment,
   isSpreadAssignment,
   isSpreadElement,
   isTypeAssertion,
@@ -73,7 +76,7 @@ import {
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
 import { rowColumns } from "../drizzle-rows.ts";
-import { constituents, declarationKeys, hasFlag, propertyNamed } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, propertyNamed, returnsOf, sameNode } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
@@ -82,7 +85,7 @@ import { declKeyParts } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { GLOBAL_OBJECT_NAMES, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
-import { allOf, answer, keyText } from "./resolve.ts";
+import { allOf, answer, keyText, unwrap } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
 import { branchesOf } from "./sites.ts";
 import type { GraphState } from "./state.ts";
@@ -200,15 +203,33 @@ const NO_SITE_NODES: ReadonlyMap<number, Node> = new Map();
 const PROVIDER_SEND: Destination = { destination: "provider", receiver: null };
 const UNFOLLOWED: Chase = { to: [], dropped: false, read: false, stopped: false, crossed: [] };
 
-// Whether a value is the platform's own: its global object, or a member `Reflect.get` reads off it, through parentheses
-// and assertions.
-function platformSupplied(node: Node, names: LibraryNames): boolean {
+// A value through its parentheses and assertions.
+function unasserted(node: Node): Node {
   let at = node;
   while (isParenthesizedExpression(at) || isAsExpression(at) || isTypeAssertion(at)) {
     at = at.expression;
   }
+  return at;
+}
+
+// Whether a value is the platform's global object itself, `globalThis`, `window` or `self`, through parentheses and
+// assertions.
+function platformGlobal(node: Node, names: LibraryNames): boolean {
+  const at = unasserted(node);
+  return isIdentifier(at) && GLOBAL_OBJECT_NAMES.has(at.text) && names.declaredBy(at, PLATFORM);
+}
+
+// The platform's global object as a variable's initializer, the one flow-site position the library-name pre-pass
+// collects it at.
+const boundGlobal = (node: Node, names: LibraryNames): boolean =>
+  isVariableDeclaration(node.parent) && sameNode(node.parent.initializer, node) && platformGlobal(node, names);
+
+// Whether a value is the platform's own: its global object, or a member `Reflect.get` reads off it, through parentheses
+// and assertions.
+function platformSupplied(node: Node, names: LibraryNames): boolean {
+  const at = unasserted(node);
   if (isIdentifier(at)) {
-    return GLOBAL_OBJECT_NAMES.has(at.text) && names.declaredBy(at, PLATFORM);
+    return platformGlobal(at, names);
   }
   if (!(isCallExpression(at) && isPropertyAccessExpression(at.expression))) {
     return false;
@@ -674,10 +695,17 @@ export class Flows {
     const armed = this.#objectArmsOfOpaque(handed.map((_, at) => ({ slot: slots.get(at), value: values[at] })));
     const pairs: FlowPair[] = [];
     const escaping: { readonly at: number; readonly value: Type; readonly door: boolean }[] = [];
+    const names = libraryNames(state.world);
     for (const [at, entry] of handed.entries()) {
       const value = values[at];
       const slot = slots.get(at);
       if (spreads.paired.has(at) || taken.has(at) || value === undefined || isPrimitive(value)) {
+        continue;
+      }
+      // The platform's global object handed on whole, as `Reflect.get(globalThis, k)` or `listen.call(globalThis, …)`
+      // do, moves nothing the platform does not hold already: a global published on it is read by name, never by this.
+      const node = nodes[at];
+      if (!entry.door && node !== undefined && platformGlobal(node, names)) {
         continue;
       }
       const into = entry.spread || entry.door || calls.generic.has(at) ? null : this.#slotsTaking(slot, armed[at] ?? []);
@@ -688,7 +716,7 @@ export class Flows {
       }
     }
     this.#escapeHanded(
-      escaping.map(({ at, value, door }) => ({ node: nodes[at], value, door })),
+      escaping.map(({ at, value, door }) => ({ node: nodes[at], value, door, contract: door ? slots.get(at) : undefined })),
       sites.file,
     );
     this.#recordSinks(
@@ -744,17 +772,142 @@ export class Flows {
   }
 
   // Values handed whole into opaque slots: each goes where its chase leads, with the type a `satisfies` holds it to.
-  #escapeHanded(escaping: readonly { readonly node: Node | undefined; readonly value: Type; readonly door: boolean }[], file: string): void {
+  // A value published on the dev bridge is read through its declared contract, `contract`, the global's own type:
+  // outside agents pick from that typed API by name, so each member it declares is read, as a guest reads the SDK's
+  // published members. A member the value holds that the contract does not declare is only sent.
+  #escapeHanded(
+    escaping: readonly { readonly node: Node | undefined; readonly value: Type; readonly door: boolean; readonly contract?: Type | undefined }[],
+    file: string,
+  ): void {
     const outcomes = this.#destinations(escaping.map(({ node }) => node));
     const checked = this.#checkedTypes(escaping.map(({ node }) => node));
-    for (const [y, { node, value, door }] of escaping.entries()) {
+    for (const [y, { node, value, door, contract }] of escaping.entries()) {
       const site = { file, at: node?.pos ?? 0 };
       // a published global's reader is the dev bridge's, whatever the chase from the assignment finds
       const outcome = door ? DEV_BRIDGE_OUTCOME : outcomes[y];
       for (const type of [value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
         this.#settle(type, door, site, outcome);
       }
+      if (contract !== undefined) {
+        this.#settle(contract, door, site, { ...DEV_BRIDGE_OUTCOME, read: true });
+        this.#bridgeUses(node, contract, site);
+      }
     }
+  }
+
+  // The rest of what the dev bridge publishes counts as used too (D360). Each argument a published method takes is the
+  // agent's to fill, so its members are written. Where the contract types a method's return wide, such as
+  // `snap(): Record<string, unknown>`, the value the published body returns is what the agent reads, so its members are
+  // read. Only a method the published literal holds itself is followed to its body.
+  #bridgeUses(node: Node | undefined, contract: Type, site: { readonly file: string; readonly at: number }): void {
+    const state = this.#state;
+    const [parameters = []] = state.batch([this.#bridgeParameters(contract)]);
+    state.roleAll(
+      parameters.flatMap((type) => this.deepMembers(type, false)),
+      "write",
+      site.file,
+      site.at,
+    );
+    const literal = node === undefined ? undefined : unwrap(node);
+    if (literal === undefined || !isObjectLiteralExpression(literal)) {
+      return;
+    }
+    const held = literal.properties.flatMap((property) => {
+      const name = isPropertyAssignment(property) || isShorthandPropertyAssignment(property) || isMethodDeclaration(property) ? property.name : undefined;
+      return name !== undefined && isIdentifier(name) ? [{ property, name: name.text }] : [];
+    });
+    const [slot] = state.slotTypes([contract]);
+    const wide = slot === undefined ? [] : state.batch(held.map(({ name }) => this.#wideReturn(slot, name)));
+    const bodies = held.filter((_, at) => wide[at] === true).flatMap(({ property }) => this.#publishedBody(property));
+    const returned = state.world.typesAt(bodies.flatMap((fn) => returnsOf(fn)));
+    state.roleAll(
+      returned.flatMap((type) => this.deepMembers(type, true)),
+      "read",
+      site.file,
+      site.at,
+    );
+  }
+
+  // The parameter types of every method the contract reaches through its members and their calls' returns.
+  *#bridgeParameters(contract: Type): APIRequestGenerator<readonly Type[]> {
+    const out: Type[] = [];
+    const seen = new Set<number>();
+    for (let level: readonly Type[] = [contract]; level.length > 0; ) {
+      const next: Type[] = [];
+      for (const type of level.filter((candidate) => !(isPrimitive(candidate) || seen.has(candidate.id)))) {
+        seen.add(type.id);
+        const { parameters, held } = yield* this.#methodParts(type);
+        out.push(...parameters);
+        next.push(...held);
+      }
+      level = next;
+    }
+    return out;
+  }
+
+  // A type's call parameters, and what it holds: each call's awaited return and the type of each member of ours.
+  *#methodParts(type: Type): APIRequestGenerator<{ readonly parameters: readonly Type[]; readonly held: readonly Type[] }> {
+    const state = this.#state;
+    const { checker } = state.world;
+    const parameters: Type[] = [];
+    const held: Type[] = [];
+    for (const arm of yield* constituents(type)) {
+      const signatures = yield* arm.getCallSignatures.gen();
+      for (const signature of signatures) {
+        for (const parameter of yield* signature.getParameters.gen()) {
+          parameters.push(yield* checker.getTypeOfSymbol.gen(parameter));
+        }
+      }
+      held.push(...(yield* this.#awaitedReturns(signatures)));
+    }
+    for (const member of (yield* state.membersOf(type)).filter((candidate) => candidate.declarations.some((handle) => state.resolver.ours(handle)))) {
+      held.push(yield* checker.getTypeOfSymbol.gen(member));
+    }
+    return { parameters, held };
+  }
+
+  // Whether the contract's method of this name returns a type that names none of the value's members.
+  *#wideReturn(contract: Type, name: string): APIRequestGenerator<boolean> {
+    const { checker } = this.#state.world;
+    const member = yield* propertyNamed(checker, contract, name);
+    if (member === undefined) {
+      return false;
+    }
+    const returns = yield* this.#awaitedReturns(yield* (yield* checker.getTypeOfSymbol.gen(member)).getCallSignatures.gen());
+    for (const type of returns) {
+      if (!(yield* opaqueSlot(this.#state, type))) {
+        return false;
+      }
+    }
+    return returns.length > 0;
+  }
+
+  // The function a published literal's property holds: a method, an arrow or function it spells, or the one a name it
+  // holds refers to.
+  #publishedBody(property: Node): readonly Node[] {
+    if (isMethodDeclaration(property)) {
+      return [property];
+    }
+    if (isShorthandPropertyAssignment(property)) {
+      return this.#referencedFunction(this.#state.batch([this.#state.world.checker.getShorthandAssignmentValueSymbol.gen(property)])[0]);
+    }
+    const held = isPropertyAssignment(property) ? unwrap(property.initializer) : undefined;
+    if (held !== undefined && (isArrowFunction(held) || isFunctionExpression(held))) {
+      return [held];
+    }
+    return held !== undefined && isIdentifier(held) ? this.#referencedFunction(this.#state.world.symbolsAt([held])[0]) : [];
+  }
+
+  // The function a symbol declares: a function declaration, or a variable's arrow or function initializer.
+  #referencedFunction(symbol: NativeSymbol | undefined): readonly Node[] {
+    const [handle] = symbol?.declarations ?? [];
+    const [declaration] = handle === undefined ? [] : this.#state.batch([handle.resolve.gen()]);
+    if (declaration !== undefined && isFunctionDeclaration(declaration)) {
+      return [declaration];
+    }
+    const initializer =
+      declaration !== undefined && isVariableDeclaration(declaration) && declaration.initializer !== undefined ? unwrap(declaration.initializer) : undefined;
+    return initializer !== undefined && (isArrowFunction(initializer) || isFunctionExpression(initializer)) ? [initializer] : [];
   }
 
   // What a chase decides for the members a value holds: a read where some path reads the whole value, a send for each
@@ -1054,8 +1207,12 @@ export class Flows {
   // view : value` into `unknown` is `unknown`), which would hide a branch's members from the walk.
   #flowSites(all: FileSites, held: (node: Node) => boolean): readonly FlowPair[] {
     const { state } = this;
+    const names = libraryNames(state.world);
+    // the platform's global object filling a slot, `let holder: object = globalThis`, moves nothing (`platformGlobal`)
     const sites = {
-      flowSites: all.flowSites.flatMap((site) => (held(site.value) ? [] : branchesOf(site.value).map((value) => ({ ...site, value, whole: site.value })))),
+      flowSites: all.flowSites.flatMap((site) =>
+        held(site.value) ? [] : branchesOf(site.value).flatMap((value) => (boundGlobal(value, names) ? [] : [{ ...site, value, whole: site.value }])),
+      ),
     };
     // the left of `??` or `||` fills the slot only when it holds a value, so it fills it without null and undefined
     const values = state.slotTypes(state.world.typesAt(sites.flowSites.map(({ value }) => value)));

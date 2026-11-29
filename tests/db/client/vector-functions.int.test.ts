@@ -61,12 +61,27 @@ test("a zero vector has no distance, and a width mismatch, a NULL, a number or a
   const unit = f32Blob([1, 0, 0]);
   expect(await owned.db.get(sql`SELECT vector_distance_cos(${unit}, ${f32Blob([0, 0, 0])}) AS distance`)).toEqual({ distance: null });
   expect(await owned.db.get(sql`SELECT vector_distance_cos(${unit}, ${unit}) AS distance`)).toEqual({ distance: 0 });
-  for (const other of [sql`${f32Blob([1, 0])}`, sql`NULL`, sql`7`, sql`${new Uint8Array([1, 2, 3, 4, 5, 6])}`]) {
+  // An odd-length blob's last byte is libSQL's vector type, and only float32 (1) is a vector here.
+  const notFloat32 = new Uint8Array([...f32Blob([1, 0, 0]), 2]);
+  for (const other of [sql`${f32Blob([1, 0])}`, sql`NULL`, sql`7`, sql`${new Uint8Array([1, 2, 3, 4, 5, 6])}`, sql`${notFloat32}`]) {
     await expect(owned.db.get(sql`SELECT vector_distance_cos(${unit}, ${other}) AS distance`)).rejects.toMatchObject({
-      cause: expect.objectContaining({ message: expect.stringMatching(/vector/u) }),
+      cause: { name: "DbDriverError", code: "SQLITE_ERROR", message: expect.stringMatching(/vector/u) },
     });
   }
-  await expect(owned.db.get(sql`SELECT vector32('{"x": 1}') AS v`)).rejects.toMatchObject({
-    cause: expect.objectContaining({ message: expect.stringMatching(/JSON array of numbers/u) }),
-  });
+  for (const text of ['{"x": 1}', "[1, 2"]) {
+    await expect(owned.db.get(sql`SELECT vector32(${text}) AS v`)).rejects.toMatchObject({
+      cause: { name: "DbDriverError", code: "SQLITE_ERROR", message: expect.stringMatching(/JSON array of numbers/u) },
+    });
+  }
+});
+
+test("a float32 blob carrying libSQL's trailing type byte reads as the vector without it", async () => {
+  using owned = ownDb(await createDb(":memory:"));
+  const bytes = f32Blob([1, 0.5, -2]);
+  const typed = new Uint8Array([...bytes, 1]);
+  const row = await owned.db.get<{ stripped: Uint8Array; distance: number }>(
+    sql`SELECT vector32(${typed}) AS stripped, vector_distance_cos(${typed}, ${bytes}) AS distance`,
+  );
+  expect(Buffer.from(row.stripped).equals(Buffer.from(bytes))).toBe(true);
+  expect(row.distance).toBe(0);
 });

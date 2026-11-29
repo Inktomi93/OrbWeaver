@@ -398,6 +398,11 @@ export interface ChatMetadata {
    *  (`assembly/world-info/pool.ts`); the host's own persona books and every other scope are untouched.
    *  Host-set (`chat.setMemberPersonaLore`); room-public on the read. */
   memberPersonaLore?: boolean;
+  /** Whether a member may ask for a picture or prompt preview of a character the room seats, spending the host's
+   *  authority over that character's card and avatar. Absent ⇒ ON. `false` refuses such a request with
+   *  `MEMBER_CHARACTER_PICTURES_OFF_OP_CODE`; a member's picture with no subject is untouched (D298).
+   *  Host-set (`chat.setMemberCharacterPictures`); room-public on the read. */
+  memberCharacterPictures?: boolean;
 }
 
 /** THE PRECEDENCE, one home: **the room's explicit choice wins; an absent room value inherits the host's

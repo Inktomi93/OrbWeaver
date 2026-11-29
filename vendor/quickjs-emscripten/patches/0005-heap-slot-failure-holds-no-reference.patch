@@ -1,0 +1,74 @@
+--- a/c/interface.c
++++ b/c/interface.c
+@@ -173,15 +173,19 @@
+   JS_FreeAtom(ctx, prop_atom);
+ }
+ 
+-JSValue *jsvalue_to_heap(JSValueConst value) {
++// A heap slot owns the value put in it. Near the WASM memory wall the slot's malloc fails; the value is released here
++// then, so a NULL slot (the host's failure signal) never leaves a reference without an owner, which would make
++// JS_FreeRuntime abort on the leaked object.
++static JSValue *jsvalue_to_heap_in(JSContext *ctx, JSValue value) {
+   JSValue *result = malloc(sizeof(JSValue));
+   if (result) {
+-    // Could be better optimized, but at -0z / -ftlo, it
+-    // appears to produce the same binary code as a memcpy.
+     *result = value;
++  } else {
++    JS_FreeValue(ctx, value);
+   }
+   return result;
+ }
++#define jsvalue_to_heap(value) jsvalue_to_heap_in(ctx, (value))
+ 
+ JSValue *QTS_Throw(JSContext *ctx, JSValueConst *error) {
+   JSValue copy = JS_DupValue(ctx, *error);
+@@ -496,12 +500,19 @@
+   JS_FreeContext(ctx);
+ }
+ 
++// A NULL slot is one that failed to allocate and holds no reference: it frees as nothing instead of reading address 0.
+ void QTS_FreeValuePointer(JSContext *ctx, JSValue *value) {
++  if (value == NULL) {
++    return;
++  }
+   JS_FreeValue(ctx, *value);
+   free(value);
+ }
+ 
+ void QTS_FreeValuePointerRuntime(JSRuntime *rt, JSValue *value) {
++  if (value == NULL) {
++    return;
++  }
+   JS_FreeValueRT(rt, *value);
+   free(value);
+ }
+@@ -672,7 +683,7 @@
+     status = JS_ExecutePendingJob(rt, &pctx);
+     if (status == -1) {
+       *lastJobContext = pctx;
+-      return jsvalue_to_heap(JS_GetException(pctx));
++      return jsvalue_to_heap_in(pctx, JS_GetException(pctx));
+     } else if (status == 1) {
+       *lastJobContext = pctx;
+       executed++;
+@@ -683,7 +694,7 @@
+     snprintf(msg, LOG_LEN, "QTS_ExecutePendingJob(executed: %d, pctx: %p, lastJobExecuted: %p)", executed, pctx, *lastJobContext);
+     qts_log(msg);
+   }
+-  return jsvalue_to_heap(JS_NewFloat64(pctx, executed));
++  return jsvalue_to_heap_in(pctx, JS_NewFloat64(pctx, executed));
+ }
+ 
+ MaybeAsync(JSValue *) QTS_GetProp(JSContext *ctx, JSValueConst *this_val, JSValueConst *prop_name) {
+@@ -832,8 +843,9 @@
+  * If maybe_exception is an exception, get the error.
+  * Otherwise, return NULL.
+  */
++// A NULL result slot failed to allocate and is no exception: answer NULL instead of reading address 0 as a value.
+ JSValue *QTS_ResolveException(JSContext *ctx, JSValue *maybe_exception) {
+-  if (JS_IsException(*maybe_exception)) {
++  if (maybe_exception != NULL && JS_IsException(*maybe_exception)) {
+     return jsvalue_to_heap(JS_GetException(ctx));
+   }
+ 

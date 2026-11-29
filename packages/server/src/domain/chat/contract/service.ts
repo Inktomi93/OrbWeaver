@@ -120,6 +120,7 @@ import type {
   SetChatDocumentVisibilityParams,
   SetChatInjectionParams,
   SetHostDisplayScriptsParams,
+  SetMemberCharacterPicturesParams,
   SetMemberHistoryVisibilityParams,
   SetMemberPersonaLoreParams,
   SetMessageHiddenParams,
@@ -398,6 +399,10 @@ export interface ChatService {
 
   /** Host-only room switch for members' persona-attached lore (`chatMetadata.memberPersonaLore`). Returns the stored value. */
   readonly setMemberPersonaLore: (params: SetMemberPersonaLoreParams) => Promise<boolean>;
+
+  /** Host-only room switch for members' pictures of the seated characters (`chatMetadata.memberCharacterPictures`).
+   *  Returns the stored value. Off is enforced at chat's `resolveRoomRunAs`, never merely hidden. */
+  readonly setMemberCharacterPictures: (params: SetMemberCharacterPicturesParams) => Promise<boolean>;
 
   /** Host-only write of the per-chat tool-call recursion cap (`chatMetadata.toolRecurseLimit`, 1..20).
    *  Returns the stored value. */
