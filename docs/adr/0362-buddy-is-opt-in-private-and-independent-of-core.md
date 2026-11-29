@@ -16,7 +16,7 @@ The buddy is optional, private to its user and absent until hatched. Not yet bui
 
 D60 holds these rulings, and this entry does not restate them: the buddy's user only at every door whatever their role, one buddy per user, the hatch verb, the instance switch `EffectiveAppConfig.buddyEnabled`, no sign-in, and grants the user approves.
 
-- No prompt, lasting decline. Nothing hatches or prompts on its own. Declining is a lasting choice, and the user can reverse it later. The decline is a per-user setting in the user settings tier (`docs/law/Spine-Config-and-Serialization.md`), because no buddy row exists before a hatch.
+- No prompt, a plain toggle. Nothing hatches or prompts on its own. The buddy is a per-user on and off choice the user can flip either way at any time; there is no separate declined state.
 - No footprint before hatch. Until a user hatches the buddy there is no buddy row, no workspace data, no connection role binding and no background workload. The prompt carries nothing of the buddy, and the rail shows only an opt-in entry. The constraint is structural: every buddy record keys on the buddy row or on the agent principal that hatch mints, so a user who never hatches leaves nothing for a door, a role or a workload to find.
 - Private. The buddy is never shared, exported or cloned into another account, and nobody else commands it. A session belongs to the buddy's user like everything else the buddy holds.
 - Same-user restore. A user's backup carries the buddy row, its workspace database and its memories. A restore brings them back for the same user only, never into another account. Each workspace row carries the buddy's user id and agent principal id, so a restore into another account has no owner to attach the rows to.
