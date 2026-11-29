@@ -46,6 +46,7 @@ import {
   isPropertyAssignment,
   isPropertySignatureDeclaration,
   isShorthandPropertyAssignment,
+  isSpreadAssignment,
   isStringLiteral,
   isTemplateExpression,
   isTypeOperatorNode,
@@ -335,10 +336,12 @@ export class Keys {
 
   // `log.warn({ err, ...scope }, msg)`: a log call that spreads a scope object built for that line reads each of its
   // fields (D360). A spread is built for the line when it calls one of our builders, or is a parameter every caller fills
-  // with an object literal or a builder call. Any other spread, such as a row or a variable, rides the line whole.
+  // with a fresh literal or a builder call. A fresh literal is one whose every spread is built for the line in turn, so
+  // `({ ...row })` returned by a helper or handed to a parameter still dumps the row. Any other spread, such as a row
+  // or a variable, rides the line whole.
   #logSpreads(sites: FileSites): void {
     const state = this.#state;
-    const built = sites.logSpreads.filter((spread) => this.#builtForLine(spread));
+    const built = sites.logSpreads.filter((spread) => this.#builtForLine(spread, new Set()));
     const types = state.world.typesAt(built);
     state.roleWhole(
       built.flatMap((spread, y) => (types[y] === undefined ? [] : [{ type: types[y], at: spread.pos }])),
@@ -347,23 +350,49 @@ export class Keys {
     );
   }
 
-  #builtForLine(spread: Node): boolean {
+  // `visiting` holds the builders and parameters on the current chain: a recursive builder or a parameter a caller
+  // fills with its own spread proves nothing built, so a revisit answers false.
+  #builtForLine(spread: Node, visiting: Set<string>): boolean {
     const at = unwrap(spread);
     if (isCallExpression(at)) {
-      return this.#builder(at);
+      return this.#builder(at, visiting);
+    }
+    if (isObjectLiteralExpression(at)) {
+      return this.#freshLiteral(at, visiting);
     }
     const [parameter] = this.#parameterKeys([at]);
-    const handed = parameter === undefined || parameter.path.length > 0 ? null : this.#callerArguments(parameter.fn, parameter.index);
-    return (
+    if (parameter === undefined || parameter.path.length > 0) {
+      return false;
+    }
+    const declared = `${this.#state.resolver.keyOf(parameter.fn)}:${String(parameter.index)}`;
+    if (visiting.has(declared)) {
+      return false;
+    }
+    visiting.add(declared);
+    const handed = this.#callerArguments(parameter.fn, parameter.index);
+    // a caller that forwards its own parameter or variable hands a value built elsewhere
+    const built =
       handed?.every((argument) => {
         const value = unwrap(argument);
-        return isObjectLiteralExpression(value) || (isCallExpression(value) && this.#builder(value));
-      }) ?? false
+        return (isObjectLiteralExpression(value) || isCallExpression(value)) && this.#builtForLine(value, visiting);
+      }) ?? false;
+    visiting.delete(declared);
+    return built;
+  }
+
+  // An object literal, or a conditional whose every branch is one, whose every spread is built for the line.
+  #freshLiteral(node: Node, visiting: Set<string>): boolean {
+    const at = unwrap(node);
+    if (isConditionalExpression(at)) {
+      return this.#freshLiteral(at.whenTrue, visiting) && this.#freshLiteral(at.whenFalse, visiting);
+    }
+    return (
+      isObjectLiteralExpression(at) && at.properties.every((property) => !isSpreadAssignment(property) || this.#builtForLine(property.expression, visiting))
     );
   }
 
-  // A call of one of our functions whose every return is an object literal, through conditionals: a fresh scope object.
-  #builder(call: CallExpression): boolean {
+  // A call of one of our functions whose every return is a fresh literal: a scope object built for the line.
+  #builder(call: CallExpression, visiting: Set<string>): boolean {
     const state = this.#state;
     const callee = unwrap(call.expression);
     const [symbol] = state.world.symbolsAt([isPropertyAccessExpression(callee) ? callee.name : callee]);
@@ -373,8 +402,18 @@ export class Keys {
     }
     const [declaration] = state.batch([handle.resolve.gen()]);
     const fn = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : declaration;
-    const returned = fn === undefined ? [] : returnsOf(unwrap(fn));
-    return returned.length > 0 && returned.every(freshObject);
+    if (fn === undefined) {
+      return false;
+    }
+    const key = state.resolver.keyOf(fn);
+    if (visiting.has(key)) {
+      return false;
+    }
+    visiting.add(key);
+    const returned = returnsOf(unwrap(fn));
+    const built = returned.length > 0 && returned.every((value) => this.#freshLiteral(value, visiting));
+    visiting.delete(key);
+    return built;
   }
 
   // The argument each call of a function passes at `index`, or null when a reference is not a call or a call passes none.
@@ -789,12 +828,6 @@ function keyofOperand(type: TypeNode): TypeNode | undefined {
 
 // `string[]`: the mutable string list an assertion of a readonly key list must compare with.
 const isMutableStringList = (type: TypeNode): boolean => isArrayTypeNode(type) && type.elementType.kind === SyntaxKind.StringKeyword;
-
-// An object literal, or a conditional whose every branch is one: `cause ? { err } : {}`.
-const freshObject = (node: Node): boolean => {
-  const at = unwrap(node);
-  return isObjectLiteralExpression(at) || (isConditionalExpression(at) && freshObject(at.whenTrue) && freshObject(at.whenFalse));
-};
 
 const argumentAt = (call: Node | undefined, index: number): Node | undefined =>
   call !== undefined && (isCallExpression(call) || isNewExpression(call)) ? call.arguments?.[index] : undefined;

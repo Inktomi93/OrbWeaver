@@ -186,3 +186,47 @@ test("a package-root module product source imports is product code: its writes c
     [HOOK, SURFACE, BUILD].flatMap((file) => MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, file).map((label) => `${bucket} ${label}`))),
   ).toEqual(["member-write-only Hook.values", "member-untouched Built.label", "member-write-only Row.spare"]);
 });
+
+// The roots test's world and knip, with the package's root files in its project.
+const ROOT_FILES = {
+  [WORLD]: plantedTsconfig({ lib: LIB, include: ["../*/src", "*.ts"] }),
+  "knip.ts": plantedKnip({
+    workspaces: { "packages/a": { entry: ["src/**/*.ts!"], project: ["src/**/*.ts!", "*.ts"], ignoreIssues: { "src/**/*.ts": ["exports"] } } },
+  }),
+};
+const memberRows = (scan: GraphScan, files: readonly string[]): readonly string[] =>
+  files.flatMap((file) => MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, file).map((label) => `${bucket} ${label}`)));
+
+// `import type` loads nothing, so a build script product source names only for a type stays outside: its `BuildRow` is
+// not judged, and `Built.label`, written only there, stays untouched. A runtime import of the same file is the control.
+test("a package-root module product source imports only for a type stays outside the product", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const files = (importLines: string): Record<string, string> => ({
+    ...ROOT_FILES,
+    [HOOK]: "export interface Built { readonly label: string }",
+    [BUILD]: [
+      'import type { Built } from "./src/hook.ts";',
+      'export const built: Built = { label: "b" };',
+      "export interface BuildRow { readonly spare: string }",
+      'export const rows: BuildRow = { spare: "s" };',
+    ].join("\n"),
+    [`${GRAPH_SOURCE}/field.ts`]: [importLines, 'export const names = (row: BuildRow): string => "x";'].join("\n"),
+  });
+  const typeOnly = await graphScan(plantedTree, files('import type { BuildRow } from "../surface.build.ts";'));
+  expect(memberRows(typeOnly, [HOOK, BUILD])).toEqual(["member-untouched Built.label"]);
+  const loaded = await graphScan(plantedTree, files('import { type BuildRow, rows } from "../surface.build.ts";\nexport const held = rows;'));
+  expect(memberRows(loaded, [HOOK, BUILD])).toEqual(["member-write-only Built.label", "member-write-only BuildRow.spare"]);
+});
+
+const DEEP = "packages/a/deep.ts";
+
+// A root module another root module imports loads with it, at any depth: `Deep.spare`, declared two imports below the
+// product's own, is judged, and its write counts as the product's.
+test("a package-root module a product-imported root module imports is product code too", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...ROOT_FILES,
+    [DEEP]: ["export interface Deep { readonly id: string; readonly spare: string }", 'export const DEEP: Deep = { id: "d", spare: "s" };'].join("\n"),
+    [SURFACE]: 'import { DEEP } from "./deep.ts";\nexport const SURFACE = DEEP;',
+    [`${GRAPH_SOURCE}/field.ts`]: 'import { SURFACE } from "../surface.ts";\nexport const id = (): string => SURFACE.id;',
+  });
+  expect(memberRows(scan, [SURFACE, DEEP])).toEqual(["member-write-only Deep.spare"]);
+});
