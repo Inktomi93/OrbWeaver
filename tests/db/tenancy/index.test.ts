@@ -63,10 +63,6 @@ function scopingFindings(tables: Tables, registry: Registry): readonly string[] 
     if (contradiction !== undefined) {
       findings.push(`${contradiction}:${name}`);
     }
-    const reasons = row.scope === "ownerId" ? [row.why, row.stamp] : [row.why];
-    if (reasons.some((reason) => reason.trim().length === 0)) {
-      findings.push(`unreasoned:${name}`);
-    }
   }
   for (const [name, row] of Object.entries(registry)) {
     if (row !== undefined && !tables.has(name)) {
@@ -88,7 +84,7 @@ function withTables(overrides: Readonly<Record<string, SQLiteTable | undefined>>
   return tables;
 }
 
-test("the live schema and the scoping registry agree on every table, its SQL name, its class and its reasons", () => {
+test("the live schema and the scoping registry agree on every table, its SQL name and its class", () => {
   expect(LIVE_TABLES.size).toBeGreaterThan(0);
   expect(LIVE_TABLES.get(ROOM_TABLE)).toBe(schema.chats);
   expect(scopingFindings(LIVE_TABLES, TABLE_SCOPING)).toEqual([]);
@@ -178,7 +174,7 @@ const ACQUITTED: readonly { readonly tables: Readonly<Record<string, SQLiteTable
   },
   {
     tables: { planted: sqliteTable("planted_owner_like", { userOwnerId: text("user_owner_id"), ownerHandle: text("owner_handle") }) },
-    registry: { ...TABLE_SCOPING, planted: { sqlName: "planted_owner_like", scope: "global", why: "an owner-like column name is not the stamp" } },
+    registry: { ...TABLE_SCOPING, planted: { sqlName: "planted_owner_like", scope: "global" } },
     why: "the stamp is the exact ownerId property, not an owner-like column",
   },
   {

@@ -1,4 +1,5 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
+// An op two server domains read keeps its params here beside it (D367).
 
 import type { AssetId, CharacterId, ChatId, ChatParticipantId, EmbedGenerationId, PresetId, UserId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";

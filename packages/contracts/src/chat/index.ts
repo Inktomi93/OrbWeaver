@@ -157,6 +157,8 @@ export {
 } from "./card-frame.ts";
 export type { CardTrust, ContentSpansToBlocksOptions, MessageContentBlock } from "./content-blocks.ts";
 export { contentSpansToBlocks } from "./content-blocks.ts";
+export type { ContentClassPolicy } from "./content-classes.ts";
+export { CONTENT_CLASS_POLICY } from "./content-classes.ts";
 export type { AnchorState, ChatDetail, RedeemInviteResult } from "./detail.ts";
 export { chatDetailSchema, redeemInviteResultSchema, viewerGalleryCharacter } from "./detail.ts";
 export type { BeginGenerationObservationOp, GenerationObservationParent } from "./generation-observation.ts";

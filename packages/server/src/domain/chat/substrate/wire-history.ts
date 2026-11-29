@@ -31,7 +31,8 @@
 // row's thinking. The later replies' thinking never reaches the model, and nothing reports it. One message
 // holding every reply's thinking is refused on both OpenRouter endpoints (OR-9, the OpenRouter probe).
 
-import type { ChatContentPart, ChatReasoningPart, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
+import type { ChatContentPart, ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
+import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
 import type { ChatHistoryMessage, GeneratedImage, InferenceRuntime, ToolCallInput, WireMeta } from "@orb/inference";
 import { cacheDepthCovering, rowIndexAtCacheDepth } from "@orb/inference";
 import type { ContentImageRef, ContentSpan, ContentSpanKind } from "@orb/kit/content";
@@ -287,92 +288,87 @@ function windowed(canonCards: readonly ContentSpan[], keepLastX: number | undefi
 }
 
 type WirePartResult = ChatContentPart | { droppedAlt: string; droppedMedia: ResolvedMediaRef["media"] } | null;
-type SpanOfKind<K extends ContentSpanKind> = Extract<ContentSpan, { readonly kind: K }>;
-type WirePartHandler<K extends ContentSpanKind> = (span: SpanOfKind<K>, env: WirePartsEnv, row: WireRowFacts) => WirePartResult | Promise<WirePartResult>;
+type WireClass = ContentClassPolicy["wire"];
+type KindsWithWire<W extends WireClass> = {
+  readonly [K in ContentSpanKind]: (typeof CONTENT_CLASS_POLICY)[K]["wire"] extends W ? K : never;
+}[ContentSpanKind];
+type SpanWithWire<W extends WireClass> = Extract<ContentSpan, { readonly kind: KindsWithWire<W> }>;
+type WireClassHandler<W extends WireClass> = (span: SpanWithWire<W>, env: WirePartsEnv, row: WireRowFacts) => WirePartResult | Promise<WirePartResult>;
+type AnyWireClassHandler = (span: ContentSpan, env: WirePartsEnv, row: WireRowFacts) => WirePartResult | Promise<WirePartResult>;
 
-/** The total dispatch over the content-class registry's WIRE plane (§3.5) — one handler per
- *  `CONTENT_CLASS_POLICY` row, keyed by `ContentSpanKind` so a new class fails to build until it registers
- *  here (the content-class wire memory: table + hardcoded dispatch, edit BOTH). `image` is the one handler
- *  whose runtime behavior is NARROWER than its policy row (`wire:"drop"`): only a deliberate user attachment
- *  is a resolve-or-drop candidate — every other embedded image is DISPLAY-ONLY and never touches the wire
- *  plane at all, so the policy row and this handler agree on the ATTACHMENT arm and the binding test below
- *  only asserts that arm. */
-const WIRE_PART_HANDLERS: { readonly [K in ContentSpanKind]: WirePartHandler<K> } = {
-  // wire:"full" — verbatim bytes.
-  text: (span) => (span.text.length > 0 ? { type: "text", text: span.text } : null),
-  // wire:"drop" — the CYOA fence must not re-pile unselected options into context on later turns.
-  choices: () => null,
-  dice: (span) => ({ type: "text", text: contentSpanRaw(span) }),
-  // wire:"full" — the model must remember its own lie / the true event.
-  hidden: (span) => ({ type: "text", text: span.raw }),
-  // wire:"full" — the §3.2.1 allowlist-strip keeps the model's bytes even though it renders as noise.
-  "unknown-directive": (span) => ({ type: "text", text: span.raw }),
-  // wire:"stub" — the reader keeps the rich card forever, the model gets the deterministic stub, except
-  // inside the M2 keep-last-X window.
-  card: (span, env) => ({ type: "text", text: env.fullCards.has(span) ? span.raw : cardWireStub(span.title) }),
-  // wire:"drop" — ATTACHMENT-ONLY (owner ruling, ST parity): a non-attachment image is DISPLAY-ONLY and
-  // collapses to its short marker; an attachment resolves-or-drops-to-alt gated by the asset's media kind
-  // (`input.vision` for images, `input.video` for mp4/webm/animated-gif). The KIND is only known
-  // after resolve; URL preparation waits until the kind-gate admits the resolver's answer.
-  image: async (span, env, row) => {
-    if (!ridesAsModelMedia(span, row, env.inlineReply)) {
-      // DISPLAY-ONLY, unconditionally — not a capability drop, so it never flags `imageDropped` (the
-      // `image_dropped` warning means "your model can't see the image you attached", and nagging it on
-      // every turn of a chat whose greeting embeds a picture would be a lie).
-      return { type: "text", text: displayOnlyImageText(span.alt) };
-    }
-    if (!(env.visionOk || env.videoOk)) {
-      // Cheap short-circuit — a media-blind model must not pay asset I/O on every history re-resolve,
-      // so the kind is never learned here and the drop reports as the common case (image).
-      return { droppedAlt: span.alt, droppedMedia: "image" };
-    }
-    const resolved = await env.resolveImageUrl(span.ref);
-    if (resolved === null) {
-      return { droppedAlt: span.alt, droppedMedia: "image" };
-    }
-    const admitted = { image: env.visionOk, video: env.videoOk } satisfies Readonly<Record<ResolvedMediaRef["media"], boolean>>;
-    if (!admitted[resolved.media]) {
-      return { droppedAlt: span.alt, droppedMedia: resolved.media };
-    }
-    const url = typeof resolved.url === "string" ? resolved.url : await resolved.url();
-    if (resolved.media === "video") {
-      return { type: "video", url };
-    }
-    const assetId = span.ref.kind === "asset" ? span.ref.assetId : undefined;
-    const signature =
-      row.role === "assistant" && row.messageId !== undefined
-        ? env.contentSignatures?.get(row.messageId)?.images.find((image) => image.assetId === assetId)?.thoughtSignature
-        : undefined;
-    return { type: "image", url, ...(signature === undefined ? {} : { thoughtSignature: signature }) };
+// ATTACHMENT-ONLY (owner ruling, ST parity): a non-attachment image is DISPLAY-ONLY and collapses to its short
+// marker; an attachment resolves-or-drops-to-alt gated by the asset's media kind (`input.vision` for images,
+// `input.video` for mp4/webm/animated-gif). The KIND is only known after resolve; URL preparation waits until
+// the kind-gate admits the resolver's answer.
+async function imageWirePart(span: Extract<ContentSpan, { readonly kind: "image" }>, env: WirePartsEnv, row: WireRowFacts): Promise<WirePartResult> {
+  if (!ridesAsModelMedia(span, row, env.inlineReply)) {
+    // DISPLAY-ONLY, unconditionally — not a capability drop, so it never flags `imageDropped` (the
+    // `image_dropped` warning means "your model can't see the image you attached", and nagging it on
+    // every turn of a chat whose greeting embeds a picture would be a lie).
+    return { type: "text", text: displayOnlyImageText(span.alt) };
+  }
+  if (!(env.visionOk || env.videoOk)) {
+    // Cheap short-circuit — a media-blind model must not pay asset I/O on every history re-resolve,
+    // so the kind is never learned here and the drop reports as the common case (image).
+    return { droppedAlt: span.alt, droppedMedia: "image" };
+  }
+  const resolved = await env.resolveImageUrl(span.ref);
+  if (resolved === null) {
+    return { droppedAlt: span.alt, droppedMedia: "image" };
+  }
+  const admitted = { image: env.visionOk, video: env.videoOk } satisfies Readonly<Record<ResolvedMediaRef["media"], boolean>>;
+  if (!admitted[resolved.media]) {
+    return { droppedAlt: span.alt, droppedMedia: resolved.media };
+  }
+  const url = typeof resolved.url === "string" ? resolved.url : await resolved.url();
+  if (resolved.media === "video") {
+    return { type: "video", url };
+  }
+  const assetId = span.ref.kind === "asset" ? span.ref.assetId : undefined;
+  const signature =
+    row.role === "assistant" && row.messageId !== undefined
+      ? env.contentSignatures?.get(row.messageId)?.images.find((image) => image.assetId === assetId)?.thoughtSignature
+      : undefined;
+  return { type: "image", url, ...(signature === undefined ? {} : { thoughtSignature: signature }) };
+}
+
+/** The WIRE plane (§3.5): one handler per `wire` class of {@link CONTENT_CLASS_POLICY}, the table that picks
+ *  each span kind's class. Each handler's span type derives from the table, so moving a kind to another class
+ *  fails to build until that class's handler accepts the span. An image's `drop` is wider than its runtime
+ *  behavior: only a deliberate attachment is a resolve-or-drop candidate, and every other image rides as its
+ *  display-only marker. */
+const WIRE_CLASS_HANDLERS: { readonly [W in WireClass]: WireClassHandler<W> } = {
+  // The stored bytes: hidden and directive bytes ride so the model remembers its own lie and the true event.
+  full: (span) => {
+    const raw = contentSpanRaw(span);
+    return raw.length > 0 ? { type: "text", text: raw } : null;
   },
+  // The reader keeps the rich card forever; the model gets the deterministic stub outside the M2 keep-last-X window.
+  stub: (span, env) => ({ type: "text", text: env.fullCards.has(span) ? span.raw : cardWireStub(span.title) }),
+  // A CYOA fence must not re-pile unselected options into context on later turns.
+  drop: (span, env, row) => (span.kind === "image" ? imageWirePart(span, env, row) : null),
 };
 
-/** One span → its wire part — total Record-dispatch over `WIRE_PART_HANDLERS` (§3.5). The cast is the one
- *  spot a discriminated union's per-member narrowing is lost to a dynamic key lookup; the handler itself
- *  stays narrowed via {@link SpanOfKind}. */
+function wireClassOf(span: ContentSpan): WireClass {
+  return CONTENT_CLASS_POLICY[span.kind].wire;
+}
+
+/** One span → its wire part through its policy row's wire class. The cast is the one spot the table's per-kind
+ *  narrowing is lost to a dynamic key lookup; each handler stays narrowed via {@link SpanWithWire}. */
 function spanToWirePart(span: ContentSpan, env: WirePartsEnv, row: WireRowFacts): Promise<WirePartResult> {
-  const handler = WIRE_PART_HANDLERS[span.kind] as WirePartHandler<typeof span.kind>;
+  const handler = WIRE_CLASS_HANDLERS[wireClassOf(span)] as AnyWireClassHandler;
   return Promise.resolve(handler(span, env, row));
 }
 
-/** Which spans convert to NOTHING — the `null` arms of {@link WIRE_PART_HANDLERS}, answered before the
- *  conversion runs, because SHAPE judges a system row's slot by the rows the wire will deliver. Every other
- *  class always leaves a part: an image resolves, drops to its alt placeholder, or collapses to its marker.
- *  Keyed by span kind like the handlers, and pinned to them by the pipeline binding test. */
-const SPAN_CONVERTS_TO_NOTHING: { readonly [K in ContentSpanKind]: (span: SpanOfKind<K>) => boolean } = {
-  text: (span) => span.text.length === 0,
-  choices: () => true,
-  dice: () => false,
-  hidden: () => false,
-  "unknown-directive": () => false,
-  card: () => false,
-  image: () => false,
-};
-
+/** Which spans convert to NOTHING, answered before the conversion runs, because SHAPE judges a system row's slot
+ *  by the rows the wire will deliver. It reads the same wire class as {@link spanToWirePart}: an empty `full` span
+ *  and a non-image `drop` span convert to nothing; a stub and an image always leave a part. */
 function spanConvertsToNothing(span: ContentSpan): boolean {
-  // The same per-member narrowing loss as `spanToWirePart`'s dynamic key lookup.
-  const check = SPAN_CONVERTS_TO_NOTHING[span.kind] as (checked: ContentSpan) => boolean;
-  return check(span);
+  const wire = wireClassOf(span);
+  if (wire === "full") {
+    return contentSpanRaw(span).length === 0;
+  }
+  return wire === "drop" && span.kind !== "image";
 }
 
 /** A shaped row body that converts to an empty wire row, so {@link dropEmptyWireRows} removes it. SHAPE reads

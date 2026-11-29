@@ -108,6 +108,21 @@ export function recordWireCapture(ring: BoundedRing<WireCapture>, capture: WireC
 
 const DEFAULT_READ_LIMIT = 50;
 
+// One capture row, each field named, so a field added to the ring must be added here to reach a reader (D360).
+function wireCaptureRow(capture: WireCapture): WireCapture {
+  return {
+    chatId: capture.chatId,
+    api: capture.api,
+    wire: capture.wire,
+    providerId: capture.providerId,
+    model: capture.model,
+    at: capture.at,
+    body: capture.body,
+    responseHeaders: capture.responseHeaders,
+    responseBody: capture.responseBody,
+  };
+}
+
 /** Read recent captures, newest-first, optionally filtered by chatId/backend. The host-gated debug read. */
 export function recentWireCaptures(ring: BoundedRing<WireCapture>, filter: WireCaptureFilter = {}): WireCapture[] {
   const limit = filter.limit ?? DEFAULT_READ_LIMIT;
@@ -121,7 +136,7 @@ export function recentWireCaptures(ring: BoundedRing<WireCapture>, filter: WireC
     if (filter.providerId !== undefined && capture.providerId !== filter.providerId) {
       continue;
     }
-    out.push(capture);
+    out.push(wireCaptureRow(capture));
     if (out.length >= limit) {
       break;
     }
