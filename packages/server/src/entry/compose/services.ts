@@ -1492,7 +1492,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     startWorkload: (params) => workloads.start(params),
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
-    proposalOps: createBuddyProposalOps({ automation, settings }),
+    // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so
+    // no buddy path tests a connection or lists a server's models (docs/plans/buddy/design.md, The Orbweaver expert).
+    checkConnectionDraft: (principal, draft) => connection.checkDraft({ principal, draft }),
+    readConnectionCatalog: (principal) => connection.agentCatalog({ principal }),
+    proposalOps: createBuddyProposalOps({ automation, settings, connection }),
     expertOps: createBuddyExpertOps({ automation, settings }),
     agentTools: (names) => {
       const set = toolUse.resolveAgentTools("workspace", names);

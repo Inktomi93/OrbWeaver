@@ -26,6 +26,7 @@ export type BuddyCardBuilders = { readonly [K in BuddyProposalKind]: (item: Budd
 export const cardBuilders = (ctx: BuddyContext, principal: Principal): BuddyCardBuilders => ({
   rule: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.rule.view(principal, item.value) }),
   settings: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.settings.view(principal, item.value) }),
+  connection: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.connection.view(principal, item.value) }),
 });
 
 export const cardOf = <K extends BuddyProposalKind>(builders: BuddyCardBuilders, item: ItemOf<K>, digest: string): Promise<BuddyProposalCard> =>

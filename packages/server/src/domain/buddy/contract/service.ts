@@ -6,7 +6,7 @@ import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type { BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
+import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
@@ -118,6 +118,10 @@ export interface BuddyContext {
   readonly resolvePrincipal: (userId: UserId) => Promise<Principal>;
   /** stats' spend-ledger write, in the caller's batch: a priced buddy call has no canon row of its own. */
   readonly recordLedgerSpend: RecordLedgerSpend<BatchStmt[], Db>;
+  /** The connection domain's judgement of a drafted connection, by the create door's rules that read no network. */
+  readonly checkConnectionDraft: (principal: Principal, draft: unknown) => Promise<ConnectionDraftCheck>;
+  /** The connection domain's non-secret catalog for the caller: the providers it may use and its own connections. */
+  readonly readConnectionCatalog: (principal: Principal) => Promise<AgentConnectionCatalog>;
   /** Each proposal kind's card view and apply, through the owning domain's own door for the approving user. */
   readonly proposalOps: BuddyProposalOps;
   /** The owning domains' reads the chat area's expert tools answer from. */

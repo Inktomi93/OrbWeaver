@@ -4,17 +4,23 @@
 // Approving enables: a rule is created through `createRule` with origin `buddy`, which mints it disabled like every
 // rule, then turned on through `setRuleEnabled`, the user's own toggle. A settings change goes through
 // `updateUserSettingsSection`, the write every settings pane uses, one call per section.
+//
+// SECURITY: a connection is created through `connection.create`, the add dialog's own door, with no credential, so the
+// door's F12 address admission and registry rules run as for the user's own add. Its key goes in afterwards through
+// the key form, and nothing here tests the connection; the view re-runs the draft check, which dials nothing.
 
 import type { BuddySettingChange, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { AutomationService } from "#domain/automation";
 import type { BuddyExpertOps, BuddyProposalOps, BuddyProposalViews } from "#domain/buddy";
+import type { ConnectionService } from "#domain/connection";
 import type { SettingsService } from "#domain/settings";
 
 interface BuddyProposalOpsDeps {
   readonly automation: Pick<AutomationService, "createRule" | "setRuleEnabled">;
   readonly settings: Pick<SettingsService, "getUserSettings" | "updateUserSettingsSection">;
+  readonly connection: Pick<ConnectionService, "checkDraft" | "create">;
 }
 
 // A stored setting's value; a field the blob does not hold reads as null.
@@ -51,6 +57,12 @@ export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposa
         for (const [section, patch] of patchesBySection(changes)) {
           await deps.settings.updateUserSettingsSection({ principal: caller, input: { section, patch } });
         }
+      },
+    },
+    connection: {
+      view: (caller, draft) => deps.connection.checkDraft({ principal: caller, draft }),
+      apply: async (caller, draft): Promise<void> => {
+        await deps.connection.create({ principal: caller, ...draft, credentialId: null });
       },
     },
   };

@@ -7,7 +7,7 @@ import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import { buddyRuleProposalSchema, buddySettingsSectionSchema } from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
-import { modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
+import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
 import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
@@ -72,11 +72,13 @@ const proposalsPinSchema = z.strictObject({
 const proposalViewSchemas = {
   rule: buddyRuleProposalSchema,
   settings: z.array(z.strictObject({ section: buddySettingsSectionSchema, key: z.string(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
+  connection: connectionDraftCheckSchema,
 } satisfies { readonly [K in BuddyProposalKind]: z.ZodType<BuddyProposalViews[K]> };
 
 const proposalCardSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("rule"), path: z.string(), digest: z.string(), view: proposalViewSchemas.rule }),
   z.strictObject({ kind: z.literal("settings"), path: z.string(), digest: z.string(), view: proposalViewSchemas.settings }),
+  z.strictObject({ kind: z.literal("connection"), path: z.string(), digest: z.string(), view: proposalViewSchemas.connection }),
 ]);
 
 const approvalSchema = z.strictObject({
