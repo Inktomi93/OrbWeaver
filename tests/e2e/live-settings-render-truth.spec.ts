@@ -18,7 +18,7 @@
 
 import { appearanceGroup } from "@orb/client/features/config";
 import { SECTION_LABELS } from "@orb/testkit/ct";
-import { BACKGROUND_IMAGE_NAME } from "#client/features/app-shell/lib/app-shell-names.ts";
+import { BACKGROUND_IMAGE_NAME } from "#client/features/app-shell/lib/appearance-background-labels.ts";
 import { CONFIG_SECTION_LABEL } from "#client/features/config/lib/config-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import { THEME_MOCHA_NAME } from "#server/domain/settings/constants.ts";

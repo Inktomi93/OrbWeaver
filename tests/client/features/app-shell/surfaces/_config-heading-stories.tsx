@@ -1,6 +1,6 @@
 import { AppShell } from "@orb/client/features/app-shell";
-import type { ConfigGroupId } from "@orb/client/state";
 import { openConfigTo } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { CtClientProviders } from "@orb/testkit/browser";
 import type { ReactElement } from "react";
 import { useState } from "react";

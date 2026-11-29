@@ -16,10 +16,10 @@
 // share ONE settings namespace lives beside this file in `config-section-partition.ts`.
 
 import type { AppSettings, UserSettingsSection } from "@orb/contracts/settings";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import type { ReactNode } from "react";
 import type { ContributorRegistry } from "#lib";
-import type { ConfigGroupId } from "./config-group-ids.ts";
-import { CONFIG_GROUP_IDS } from "./config-group-ids.ts";
 import type { ConfigSubcategory, SettingsViewerView } from "./config-group-registry.ts";
 
 /** An APP-tier write claim: a top-level `AppSettings` key, or a DOTTED PATH into one of its nested objects

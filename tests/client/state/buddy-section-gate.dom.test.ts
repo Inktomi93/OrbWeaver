@@ -4,7 +4,8 @@
 // because the subject is the roster's gate itself. D362: nothing of the buddy shows before the hatch, so neither the approval
 // screen nor the buddy's delivery rows reach the settings nav of a viewer who never hatched. Red: either section's `when` dropped.
 import type { SettingsViewerView } from "@orb/client/state";
-import { BUDDY_PROPOSALS_SUBCATEGORY_ID, configSectionNavs } from "@orb/client/state";
+import { configSectionNavs } from "@orb/client/state";
+import { BUDDY_PROPOSALS_SUBCATEGORY_ID } from "@orb/contracts/settings-catalog";
 import { createAuthedComposition, createClientRuntime } from "@orb/testkit/browser";
 import { expect, test } from "@orb/testkit/node";
 import { DELIVERY_GROUPS } from "#client/features/notifications/lib/notification-delivery-model.ts";

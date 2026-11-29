@@ -1,6 +1,6 @@
-import type { ConfigGroupId } from "@orb/client/state";
 import { openConfigTo, useSectionRegistry } from "@orb/client/state";
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { CtAppearanceChannels, CtClientProviders } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ReactElement } from "react";

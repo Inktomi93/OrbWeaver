@@ -708,7 +708,15 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/app-shell/lib/app-shell-names.ts":
     "BUG_REPORT_NAME and its siblings: the bug report door and form, the command chip, the skip link, the You sheet groups and the Background section's names",
   "packages/client/src/features/user-admin/lib/user-admin-names.ts":
-    "ADMIN_CREATE_USER_NAME and its siblings: the Admin pane's create-user, approvals, sessions, embed and reset names, the Users sort labels and its override field names",
+    "ADMIN_APPROVALS_NOTE and its siblings: the Admin pane's approvals, sessions, embed and reset names, the Users sort labels and its override field names",
+  "packages/client/src/features/user-admin/lib/admin-create-user-labels.ts":
+    "ADMIN_CREATE_USER_NAME: the Users section's create-user door and dialog title, read from the settings catalog",
+  "packages/client/src/features/app-shell/lib/appearance-background-labels.ts":
+    "BACKGROUND_IMAGE_NAME and its siblings: the Background section's library grid, fit and blur names, read from the settings catalog",
+  "packages/client/src/features/workloads/lib/workloads-schedule-labels.ts":
+    "SCHEDULE_CREATE_TITLE: the create-schedule dialog's title, read from the settings catalog",
+  "packages/client/src/features/credentials/lib/connections-list-labels.ts":
+    "CONNECTIONS_LIST_NAME: the Connections list's heading, read from the settings catalog",
   "packages/client/src/features/auth/lib/pending-join-names.ts":
     "PENDING_JOIN_NOT_NOW_NAME and its siblings: the sign-in card's headings and presses, and the invite arms' headings, notes and persona field",
   "packages/client/src/features/discovery/lib/character-facet.ts": "characterFacetLine: the genre, tone and setting line a browse row prints",

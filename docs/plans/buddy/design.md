@@ -32,11 +32,10 @@ Settled with the project owner in the concept session (the buddy concept report 
 - Each buddy session is its own workspace. A session starts empty or from a fork. Only the buddy's user lists, reopens and deletes sessions.
 - The buddy gets git inside its sandbox, over the workspace's own snapshot graph. Each commit is a snapshot, each session is a branch, and undo is a checkout.
 - The buddy only builds and changes plugins. No core feature depends on it, and a core failure reports its own error instead of sending the user to the buddy.
-- The buddy runs under the same budget rules as automation. Each workspace can carry a spend limit, shown before a build and while it runs, and every model call in it draws on the limit. A build stops with a warning before a step would cross it, and asks the user; raising it continues the same build. An installed plugin carries no limit.
-- Chat is its own area. It never runs workspace tools (bash, write, edit, check, build), and no workspace limit meters it; it still counts in the ledger.
-- Installing a project puts an ordinary plugin into Orbweaver, under the same install, consent, update and removal rules as any other. The project keeps its workspace, so the user goes on changing the plugin there, and each later install is a normal update with its own review. A fork is only for a user who wants a separate copy.
+- A workspace can carry an optional spend limit, and every model call in that workspace draws on it. Its spend is shown before a build and while it runs, and at the limit the build stops and asks the user. Chat outside a workspace has no limit.
+- Installing a project puts an ordinary plugin into Orbweaver, under the same install, consent, update and removal rules as any other. The project keeps its workspace, so the user goes on changing the plugin there, and each later install is a normal update with its own review. A fork is only for a user who wants a separate copy. The limit belongs to the workspace and never follows the plugin: an installed plugin carries no limit, and a fork starts with its own.
 - The buddy runs on the server, so it keeps working with no tab open. The user sets how long it may run:
-  - an optional spend limit per workspace, which every model call in that workspace draws on;
+  - the optional spend limit of each workspace;
   - an idle timer, after which the buddy goes to sleep, or "never" to let it run as long as the user wants.
 - The instance admin sets a server-wide inactivity ceiling. Past it, the host unloads the buddy's worker and puts the buddy to sleep whatever the user's timer says, so a forgotten buddy cannot hold a worker forever.
 - A sleeping buddy holds no worker and runs no background job. It wakes on its user's next message.

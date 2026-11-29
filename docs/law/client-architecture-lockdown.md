@@ -219,7 +219,7 @@ Binding rules:
 2. **Assemble each registry at the registration door (§7).**
 3. **Completeness is typed.** The `Record<Id, Def>` assembly is total over its vocabulary tuple.
 4. **Derive, do not re-declare.** Do not add a second hand-typed map for a subset of the vocabulary tuple.
-5. **Vocabulary tuples keep their one home:** each shell vocabulary tuple has its own two-reader module in `state/` (`SECTION_IDS` in `packages/client/src/state/section-ids.ts`, `MODAL_SLOT_IDS` in `packages/client/src/state/modal-slot-ids.ts`, `PanelMode` in `packages/client/src/state/panel-resolve.ts`, `CONFIG_GROUP_IDS` in `packages/client/src/state/config-group-ids.ts`). State owns the shell vocabulary so features import from state, never the reverse; `client-state-below-data` makes the reverse impossible. An id union is shell vocabulary iff it keys a door-assembled total registry whose definitions span features, or appears in `ShellState`/a shell action. An open-ended id a single host interprets (`contextTab`) is not vocabulary — it stays an opaque `string` by design.
+5. **Vocabulary tuples keep their one home:** each shell vocabulary tuple has its own two-reader module in `state/` (`SECTION_IDS` in `packages/client/src/state/section-ids.ts`, `MODAL_SLOT_IDS` in `packages/client/src/state/modal-slot-ids.ts`, `PanelMode` in `packages/client/src/state/panel-resolve.ts`, `CONFIG_SHELVES` in `packages/client/src/state/config-shelves.ts`). State owns the shell vocabulary so features import from state, never the reverse; `client-state-below-data` makes the reverse impossible. An id union is shell vocabulary iff it keys a door-assembled total registry whose definitions span features, or appears in `ShellState`/a shell action. An open-ended id a single host interprets (`contextTab`) is not vocabulary — it stays an opaque `string` by design.
 6. **A Def's higher-tier need inverts to a projection; the Def never moves up.** Every registry `*Definition` homes in `state/`, and `client-state-below-data` stays exemption-free — even `import type` from `data/` is RED. When a Def member needs a `data/`-tier value type (viewer gating), the Def declares a named state-owned projection consumed contravariantly (`when: (v: SettingsViewerView) => boolean`), and the host — a feature, which may import `#data` — computes and supplies it at filter/render time. The projection homes beside its Def; hoist to `packages/client/src/lib/registry-contracts.ts` only when a second party needs it without importing state.
 
 Applications: sections (§6) · settings panes (§8) · contributors (§6c) · modals (§6d) — one primitive, all completeness-checked, zero god-maps.
@@ -381,7 +381,7 @@ unmount can drop it), `AriaAnnouncer`, the `?join=` token capture plus `JoinInvi
 ## 8. The settings host + pane registry
 
 The settings host is a config-GROUP registry: `packages/client/src/state/config-group-registry.ts`
-(`ConfigGroupDefinition`, total over `CONFIG_GROUP_IDS` in `packages/client/src/state/config-group-ids.ts`, the shelves
+(`ConfigGroupDefinition`, total over `CONFIG_GROUP_IDS` in `packages/contracts/src/settings-catalog/group-ids.ts`, the shelves
 in `CONFIG_SHELVES`), host `features/config` (list + content, rail
 foot). The body union is `sections | collection | placeholder`: every non-collection group is a `sections`
 skimmer over the contribution seam in `packages/client/src/state/config-section-registry.ts`, assembled at the door in
@@ -391,7 +391,7 @@ into `ConfigSectionContribution`s, D120); the collection groups (`kind: "collect
 `CollectionContribution`. `openConfigTo(group, sub?, setting?)` (`packages/client/src/state/config-nav-store.ts`) is the one
 navigation verb. `orb/config-group-definition-home` keeps a `ConfigGroupDefinition` declaration in its feature's `lib/`.
 
-`CONFIG_GROUP_IDS`, `CONFIG_SHELVES` and `ConfigGroupId` live in `packages/client/src/state/config-group-ids.ts`, its own two-reader vocabulary
+`CONFIG_GROUP_IDS` and `ConfigGroupId` live in `packages/contracts/src/settings-catalog/group-ids.ts`, beside the settings catalog (`packages/contracts/src/settings-catalog/index.ts`) that holds every section's id, label, keywords, settings key and teaching copy; a section's `ConfigSubcategory` is its catalog row plus the React halves, merged by `configSubcategory` in `packages/client/src/state/config-catalog.ts`. `CONFIG_SHELVES` lives in `packages/client/src/state/config-shelves.ts`, its own two-reader vocabulary
 module (§5 rule 5); `ConfigGroupDefinition`, `SettingsViewerView` (the state-owned viewer projection `when`
 consumes — plain derived values only, no `data/` import, §5 rule 6) and
 `ConfigSubcategory` home in `packages/client/src/state/config-group-registry.ts`. The Context+hook/Provider pair mirrors

@@ -22,36 +22,18 @@
 // `SettingsViewerView` keeps its name: it is the projection of who may SEE settings, consumed by a group's
 // and a section's `when`; `#data`'s `useSettingsViewerView` is its ONE derivation home (§5 rule 6).
 
+import type { CatalogLeaf, CatalogSection, CatalogTeach, ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { LucideIcon } from "@orb/ui/icons";
 import type { ReactNode } from "react";
 import type { CollectionContribution, CollectionMemberId, Registry } from "#lib";
-import type { ConfigGroupId, ConfigShelf } from "./config-group-ids.ts";
+import type { ConfigShelf } from "./config-shelves.ts";
 
-/** A reference to another KNOB — the teacher's "Related" link vocabulary (VS Code's
- *  `#other.setting#`). The host resolves it into an `openConfigTo` door; a ref that resolves to
- *  nothing is RED at the compose door (`assertTeachHonesty` — owner rider R-TEACH).
- *
- *  `setting` is REQUIRED, which is the wall (#1101): a ref without one resolves to a door labelled with its
- *  SECTION's name — a LIST row restated inside the context pane, and the context pane is never navigation
- *  (`UI-Architecture-and-Layout.md` §4.2). A cross-section jump belongs in the LIST, which already has it. */
-export interface ConfigSettingRef {
-  readonly group: ConfigGroupId;
-  readonly sub: string;
-  readonly setting: string;
-}
-
-/** What the context pane TEACHES about a setting (or a section) — contribution DATA the host renders
- *  (#866 S3). The row itself stays label + control (the teacher law);
- *  the prose lives here. */
-export interface SettingTeach {
-  /** The definition — one short paragraph, plain language. Never empty (R-TEACH honesty arm). */
-  readonly summary: string;
-  /** What changes when this moves ("every new chat's first turn", "the admin rail only"). Never empty. */
-  readonly affects: readonly string[];
+/** What the context pane TEACHES about a setting (or a section): the catalog's summary, effects and related
+ *  knobs (`@orb/contracts/settings-catalog`) plus the two halves that are React. The row itself stays label +
+ *  control (the teacher law); the prose lives in the catalog. */
+export interface SettingTeach extends CatalogTeach {
   /** Where a NARROWER scope wins — each a DOOR the reader can walk, never prose. */
   readonly overriddenBy?: readonly { readonly label: string; readonly open: () => void }[];
-  /** Other knobs that interact — rendered as links that land + flash (`openConfigTo`). */
-  readonly related?: readonly ConfigSettingRef[];
   /** "Learn more", IN-APP (trusted markdown, a diagram, a live example) — never a link-out. The Learn
    *  tab exists only while this does (APPLICABILITY, never hiding). */
   readonly more?: () => ReactNode;
@@ -81,51 +63,34 @@ interface ConfigSettingOption {
 }
 
 /** One searchable/jumpable setting inside a subcategory — the leaf of the config search index. */
-export type ConfigSettingLeaf = {
+export type ConfigSettingLeaf = Omit<CatalogLeaf, "teach"> & {
   readonly id: string;
-  readonly label: string;
-  readonly keywords?: readonly string[];
-  /** The teaching, LOCKED to the leaf so they cannot drift apart (R-TEACH). */
+  /** The teaching, LOCKED to the leaf so they cannot drift apart (R-TEACH). `key` (the settings KEY this leaf's control
+   *  writes) comes from the catalog; the door's `assertSettingsKeyPartition` proves every declared key is a member of its
+   *  section's USER-tier `owns` claim. Absent = no per-leaf value chrome (a composite row, a CRUD list, an app-tier
+   *  section): the modified stripe, the row menu's Reset and About's default-vs-current all key on it. */
   readonly teach: SettingTeachDecl;
-  /** The settings KEY this leaf's control writes, inside the owning contribution's USER-tier `owns` claim
-   *  (§3.4 row chrome, #866): leaf ids are nav/search ids (`chat-width`), claim keys are wire keys
-   *  (`chatWidthPct`) — nothing mechanical binds them, so the binding is DECLARED here and the door's
-   *  `assertSettingsKeyPartition` proves every declared key is a member of its section's claim. Absent =
-   *  no per-leaf value chrome (a composite row, a CRUD list, an app-tier section) — the modified stripe,
-   *  the row menu's Reset, and About's default-vs-current all key on this. */
-  readonly key?: string;
 } & (
-  | {
-      /** The leaf's OPTION TABLE, when its control is a chooser — the same array the control renders. The
-       *  teacher resolves `key`'s stored value through it, so the roster and About print the control's own
-       *  display words. Absent = the value is not an enum (a boolean, a number, free text) and the honest
-       *  fallbacks apply (On/Off · None · the number). An option-LIST value (an array key, `blurSurfaces`)
-       *  maps every member through the same table. */
-      readonly options?: readonly ConfigSettingOption[];
-      readonly formatValue?: never;
-    }
-  | {
-      readonly options?: never;
-      /** Display an owned composite value in its controls' vocabulary; writes retain the raw value. */
-      readonly formatValue?: (value: unknown) => string;
-    }
-);
+    | {
+        /** The leaf's OPTION TABLE, when its control is a chooser — the same array the control renders. The
+         *  teacher resolves `key`'s stored value through it, so the roster and About print the control's own
+         *  display words. Absent = the value is not an enum (a boolean, a number, free text) and the honest
+         *  fallbacks apply (On/Off · None · the number). An option-LIST value (an array key, `blurSurfaces`)
+         *  maps every member through the same table. */
+        readonly options?: readonly ConfigSettingOption[];
+        readonly formatValue?: never;
+      }
+    | {
+        readonly options?: never;
+        /** Display an owned composite value in its controls' vocabulary; writes retain the raw value. */
+        readonly formatValue?: (value: unknown) => string;
+      }
+  );
 
 /** A subcategory = one anchored section inside a group; each stamps a stable anchor node the spy reads and
  *  the search jumps to. */
-export interface ConfigSubcategory {
+export interface ConfigSubcategory extends Omit<CatalogSection, "teach" | "settings"> {
   readonly id: string;
-  /** The section's real name — what its `<Section>` HEADING renders, and what search matches first. */
-  readonly label: string;
-  /**
-   * A shorter name for the LIST ROW only, when `label` does not fit the LIST column. The heading keeps the
-   * full `label` — a sidebar's width is never a reason to rename a section (side-eye 2026-08-01). Search
-   * matches BOTH strings, so the abbreviation can never hide a section from the reader who typed its full
-   * name. Absent = the row renders `label`, and it MUST fit (the list CT sweeps every group and REDs on
-   * any clipped row).
-   */
-  readonly navLabel?: string;
-  readonly keywords?: readonly string[];
   readonly settings?: readonly ConfigSettingLeaf[];
   /** The SECTION-level lesson (§3.5) — what the pane teaches when the section (not one of its leaves) has
    *  the reader's attention, and the fallback for a `{none}` leaf. Optional: R-TEACH binds LEAVES; a

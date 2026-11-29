@@ -6,9 +6,9 @@
 // The stored shape is an id list, not a total Record. The sanitizer keeps live ConfigGroupIds;
 // retired/older ids are harmless dead entries dropped on the next toggle.
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 import { isPlainObject } from "@orb/kit/guards";
-import type { ConfigGroupId } from "./config-group-ids.ts";
-import { isConfigGroupId } from "./config-group-ids.ts";
 import { createPersistedStore } from "./create-persisted-store.ts";
 
 interface ConfigGroupOpenState {

@@ -16,12 +16,13 @@
 // admin viewer (the procedure is admin-gated; asking as a plain user would 403 into noise).
 
 import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { useQuery } from "@tanstack/react-query";
 import { useSettingsViewerView, useTRPC } from "#data";
 // The ONE "modified" derivation, shared with the per-leaf row chrome (`use-config-leaf.ts`) — hoisted to
 // `#lib` by the §3.4 row-chrome leg so a row's stripe and its section's `@modified` badge cannot disagree.
 import { settingsValueAtPath, settingsValueDiffers } from "#lib";
-import type { ConfigGroupId, ConfigModifiedMap, ConfigSectionContribution, SettingsKeyClaim } from "#state";
+import type { ConfigModifiedMap, ConfigSectionContribution, SettingsKeyClaim } from "#state";
 import { useConfigSectionRegistry } from "#state";
 
 /** The two cached reads one verdict is computed against — passed as one bag so every helper reads the same

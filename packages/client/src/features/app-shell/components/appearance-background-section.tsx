@@ -27,14 +27,8 @@ import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
 import { appearanceDependenciesSet } from "#lib";
 import { useUpdateBackground } from "../hooks/use-appearance-mutations.ts";
-import {
-  ADD_BACKGROUND_NAME,
-  BACKGROUND_BLUR_LABEL,
-  BACKGROUND_FIT_LABEL,
-  BACKGROUND_IMAGE_NAME,
-  BACKGROUND_UNPICKED_REASON,
-  OWNED_BACKGROUND_NAME,
-} from "../lib/app-shell-names.ts";
+import { ADD_BACKGROUND_NAME, BACKGROUND_UNPICKED_REASON, OWNED_BACKGROUND_NAME } from "../lib/app-shell-names.ts";
+import { BACKGROUND_BLUR_LABEL, BACKGROUND_FIT_LABEL, BACKGROUND_IMAGE_NAME } from "../lib/appearance-background-labels.ts";
 import { APPEARANCE_BACKGROUND_KEYS, APPEARANCE_BACKGROUND_SUBCATEGORY } from "../lib/appearance-background-model.ts";
 import { BACKGROUND_BLUR_MAX, BACKGROUND_BLUR_MIN } from "../lib/appearance-bounds.ts";
 import { BACKGROUND_FIT_ITEMS } from "../lib/appearance-select-items.ts";
