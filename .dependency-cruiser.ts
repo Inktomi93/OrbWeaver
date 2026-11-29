@@ -1246,6 +1246,10 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/chat/lib/move-neighbours.test.ts": {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
   },
+  "tests/client/features/buddy/lib/den-model.dom.test.ts": {
+    "packages/client/src/features/buddy/lib/den-model.ts":
+      "denPose, denBondProgress and denStatScale: the pet's pose and the bond and stat meters the habitat reads",
+  },
   "tests/client/features/chat/lib/display-row.test.ts": {
     "packages/client/src/features/chat/lib/display-row.ts": "displayDepthsOf and roomStandingOf: the depth and seat inputs every row's display call reads",
   },

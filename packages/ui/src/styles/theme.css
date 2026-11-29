@@ -432,6 +432,7 @@
   --height-prose-cap: 60cqh;
   --height-picker-art-landscape: calc(round(nearest, 100cqw * 9 / 16, 1px));
   --height-picker-art-standard: calc(round(nearest, round(nearest, 100cqw, 1px) * 3 / 4, 1px));
+  --height-picker-art-tile: calc(round(nearest, 100cqw, 1px));
   --grid-lead: 1.55fr 1fr;
   --grid-lead-wide: 1.5fr 1.05fr;
   --reading-bubble-cap: min(100%, 65ch);

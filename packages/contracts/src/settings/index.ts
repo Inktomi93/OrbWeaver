@@ -626,6 +626,8 @@ const personaSchema = z
 
 /** The idle timer a user who set none has: minutes without them before their buddy sleeps. */
 export const BUDDY_IDLE_MINUTES_DEFAULT = 60;
+/** The shortest idle timer a user may set. */
+export const BUDDY_IDLE_MINUTES_MIN = 1;
 /** The longest idle timer a user may set; past a day only "never" is longer. */
 export const BUDDY_IDLE_MINUTES_MAX = 1440;
 
@@ -633,7 +635,7 @@ export const BUDDY_IDLE_MINUTES_MAX = 1440;
 const buddySettingsSchema = z
   .object({
     idleMinutes: z
-      .union([z.int().min(1).max(BUDDY_IDLE_MINUTES_MAX), z.literal("never")])
+      .union([z.int().min(BUDDY_IDLE_MINUTES_MIN).max(BUDDY_IDLE_MINUTES_MAX), z.literal("never")])
       .catch(BUDDY_IDLE_MINUTES_DEFAULT)
       .default(BUDDY_IDLE_MINUTES_DEFAULT),
   })

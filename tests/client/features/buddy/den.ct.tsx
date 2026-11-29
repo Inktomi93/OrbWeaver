@@ -2,16 +2,20 @@
 // HTTP edge. Before the hatch the Den is only its offer; hatched, it shows the session's console, a queued build holds the
 // prompt, a finished build lands in the Workshop's log with each step's spend, a build stopped at the workspace limit
 // resumes when the limit is raised, and a proposal's Review hands off to the approval screen, whose approval installs the
-// plugin.
+// plugin. The hatch sends the name, temperament and pet the user picked; the habitat shows the companion the server works
+// out, and a treat moves its mood and its warmth.
 // @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
 
 import { spawn } from "node:child_process";
+import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/settings";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { DARK_CUSTOM_THEME, finiteReplies, LIGHT_TONE_THEME, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -25,17 +29,26 @@ import {
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import {
+  BUDDY_AVATAR_LABEL,
   BUILD_STATE_WORDS,
   DEN_BUSY_NOTE,
+  DEN_FEED_ACTION,
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
   DEN_LOG_NAME,
+  DEN_MOOD_LINE,
   DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
   DEN_SEND_NAME,
   DEN_SESSION_FIELD_NAME,
+  DEN_SLEEPS_ON_ITS_OWN,
+  DEN_STAT_WORDS,
   DEN_VIEW_LABEL,
   denReviewProposalName,
+  HATCH_NAME_LABEL,
+  HATCH_PET_TABS_NAME,
+  HATCH_PREVIEW_LABEL,
+  HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_BUDGET_TOKENS_LABEL,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_FILES_NAME,
@@ -63,11 +76,28 @@ const RAISED_LIMIT = 100_000;
 const ASK = "Make me a dice roller.";
 const REPLY = "Here is your dice roller.";
 const SESSION = "dice";
+const PET_NAME = "Pip";
+const SHORT_IDLE = 15;
+const IDLE_MINUTES_LABEL = CONFIG_CATALOG.buddy.sleep.settings["idle-minutes"].label;
+const PACK = BUDDY_PET_PACKS[BUDDY_PET_DEFAULT.pack];
+// A pet from a category other than the default pet's, so the pick has to change tabs.
+const PICK = ((): { readonly id: string; readonly name: string; readonly category: string } => {
+  const home = PACK.creatures[BUDDY_PET_DEFAULT.creature]?.category;
+  const found = Object.entries(PACK.creatures).find(([, creature]) => creature.category !== home);
+  if (found === undefined) {
+    throw new Error("the pet pack holds one category only");
+  }
+  return { id: found[0], name: found[1].name, category: found[1].category };
+})();
 const PROCEDURES = [
   "sessions.me",
   "settings.getUserSettings",
+  "settings.updateUserSettingsSection",
   "buddy.status",
   "buddy.hatch",
+  "buddy.companion",
+  "buddy.greet",
+  "buddy.feed",
   "buddy.listSessions",
   "buddy.startSession",
   "buddy.listProposals",
@@ -174,7 +204,7 @@ async function serveDen(page: Page, caller: Caller): Promise<void> {
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
-test("before the hatch the Den is only its offer, and hatching opens an empty Den", async ({ mount, page }) => {
+test("before the hatch the Den is only its offer, and hatching sends the picked name, temperament and pet", async ({ mount, page }) => {
   using replies = finiteReplies("den-prehatch", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
@@ -183,11 +213,70 @@ test("before the hatch the Den is only its offer, and hatching opens an empty De
 
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true })).toHaveCount(0);
-  await expect(page.getByRole("img")).toHaveCount(0);
+  // Nothing of the buddy exists yet: the only picture is the preview of the default pick.
+  await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toHaveCount(0);
+  const fallback = PACK.creatures[BUDDY_PET_DEFAULT.creature];
+  await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${fallback?.name ?? ""}`, exact: true })).toBeVisible();
 
+  await page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
+  await page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }).click();
+  await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
+  await page.getByRole("radio", { name: PICK.name, exact: true }).click();
+  await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
-  expect(await caller.buddy.status()).toMatchObject({ hatched: true });
+  expect(await caller.buddy.companion()).toMatchObject({
+    name: PET_NAME,
+    temperament: "curious",
+    pet: { pack: BUDDY_PET_DEFAULT.pack, creature: PICK.id },
+  });
+});
+
+test("the habitat shows the companion, and a treat moves its mood line and its warmth", async ({ mount, page }) => {
+  using replies = finiteReplies("den-habitat", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  const before = await caller.buddy.companion();
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+  await expect(page.getByText(DEN_MOOD_LINE[before.mood], { exact: true })).toBeVisible();
+  const warmth = page.getByRole("meter", { name: DEN_STAT_WORDS.warmth, exact: true });
+  await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth));
+
+  await page.getByRole("button", { name: DEN_FEED_ACTION, exact: true }).click();
+  await expect(page.getByText(DEN_MOOD_LINE.playful, { exact: true })).toBeVisible();
+  await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth + 1));
+  expect(await caller.buddy.companion()).toMatchObject({ mood: "playful" });
+});
+
+test("the sleep row writes the idle timer, turns it to never, and brings the count back", async ({ mount, page }) => {
+  using replies = finiteReplies("den-sleep", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  const idle = async (): Promise<unknown> => (await caller.settings.getUserSettings()).config.buddy.idleMinutes;
+
+  const sleeps = page.getByRole("switch", { name: DEN_SLEEPS_ON_ITS_OWN, exact: true });
+  const minutes = page.getByRole("textbox", { name: IDLE_MINUTES_LABEL, exact: true });
+  await expect(sleeps).toBeChecked();
+  await expect(minutes).toHaveValue(String(BUDDY_IDLE_MINUTES_DEFAULT));
+  await minutes.fill(String(SHORT_IDLE));
+  await minutes.blur();
+  await expect.poll(idle).toBe(SHORT_IDLE);
+
+  await sleeps.click();
+  await expect(minutes).toHaveCount(0);
+  await expect.poll(idle).toBe("never");
+
+  await sleeps.click();
+  await expect(minutes).toHaveValue(String(SHORT_IDLE));
+  await expect.poll(idle).toBe(SHORT_IDLE);
 });
 
 test("a hatched, idle Den shows the session's console and sends a message as a queued build that holds the prompt", async ({ mount, page }) => {
@@ -302,6 +391,59 @@ test("a build notice's deep link opens the Workshop on that build's session, not
   await expect(page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true })).toContainText(REPLY);
   await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toHaveText(SESSION);
 });
+
+// The looks the Den is shot in: Hearth (no seed), each dark and light seed the owner named, and a dark and a light custom
+// theme a user builds. The art takes its color from each, so these shots are the pane's visual evidence.
+const LOOKS = [
+  { name: "hearth" },
+  { name: "mocha", seed: "mocha" },
+  { name: "light", seed: "light" },
+  { name: "custom-dark", tokens: DARK_CUSTOM_THEME },
+  { name: "custom-light", tokens: LIGHT_TONE_THEME },
+] as const satisfies readonly { readonly name: string; readonly seed?: string; readonly tokens?: object }[];
+
+async function setSeed(page: Page, seed: string | null): Promise<void> {
+  await page.evaluate((name) => {
+    if (name === null) {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.dataset["theme"] = name;
+    }
+  }, seed);
+}
+
+for (const look of LOOKS) {
+  for (const regime of REGIMES) {
+    test(`the hatch and the Den in the ${look.name} look at ${regime.name} width`, async ({ mount, page }, testInfo) => {
+      using replies = finiteReplies(`den-look-${look.name}-${regime.name}`, [step([], REPLY)]);
+      await using root = await buddyHarness(() => replies.take());
+      await page.setViewportSize(regime.viewport);
+      const fresh = await buddyUser(root, false);
+      await serveDen(page, fresh);
+      const seed = "seed" in look ? look.seed : null;
+      const tokens = "tokens" in look ? { tokens: look.tokens } : {};
+      const hatch = await mount<typeof DenStory>(STORY, { width: regime.width, ...tokens });
+      await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
+      // The providers apply the user's own appearance on mount, so the seed goes on after it.
+      await setSeed(page, seed);
+      await testInfo.attach(`hatch-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+      await hatch.unmount();
+
+      const caller = await buddyUser(root, true);
+      const session = await caller.buddy.startSession({ name: SESSION });
+      await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+      await page.unrouteAll();
+      await serveDen(page, caller);
+      await mount<typeof DenStory>(STORY, { width: regime.width, ...tokens });
+      await expect(page.getByText(BUILD_STATE_WORDS.finished, { exact: true })).toBeVisible();
+      await setSeed(page, seed);
+      await testInfo.attach(`den-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+      await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+      await expect(page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true })).toContainText(REPLY);
+      await testInfo.attach(`workshop-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+    });
+  }
+}
 
 /** The proposal state's Den and Workshop at both widths in the shipped default theme, attached as the pane's visual evidence. */
 for (const regime of REGIMES) {

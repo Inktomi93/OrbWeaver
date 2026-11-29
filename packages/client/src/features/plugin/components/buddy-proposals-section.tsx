@@ -27,6 +27,7 @@ import {
   BUDDY_BINARY_FILE_LINE,
   BUDDY_DIFF_BASE_LINE,
   BUDDY_FILES_HEADING,
+  BUDDY_ISSUES_HEADING,
   BUDDY_PROPOSALS_EMPTY,
   BUDDY_SAYS_HEADING,
   buddyApproveLine,
@@ -48,13 +49,50 @@ function FileChange({ file }: { readonly file: NonNullable<Approval["plugin"]>["
   );
 }
 
+// What the review could not take, as one plain list beside the change: never a card, since nothing here can be approved.
+function ReviewIssues({ issues }: { readonly issues: readonly string[] }): ReactElement | null {
+  if (issues.length === 0) {
+    return null;
+  }
+  return (
+    <Stack gap="tight">
+      <Text voice="label">{BUDDY_ISSUES_HEADING}</Text>
+      <Stack role="list" aria-label={BUDDY_ISSUES_HEADING} gap="tight">
+        {issues.map((issue) => (
+          <Text key={issue} role="listitem" voice="gloss" tone="warning">
+            {issue}
+          </Text>
+        ))}
+      </Stack>
+    </Stack>
+  );
+}
+
+function BuddySays({ text }: { readonly text: string }): ReactElement | null {
+  return text === "" ? null : (
+    <Stack gap="tight">
+      <Text voice="label">{BUDDY_SAYS_HEADING}</Text>
+      <Text cap="prose" prose={true} voice="gloss" data-slot="buddy-says">
+        {text}
+      </Text>
+    </Stack>
+  );
+}
+
 function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement | null {
   const trpc = useTRPC();
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
   const approve = useApproveBuddySession({ trpc, invalidation: useInvalidation() });
   const { plugin } = approval;
+  // A review with no plugin change carries only rule and settings items, which their own cards answer; what it could
+  // not take still shows here.
   if (plugin === null) {
-    return null;
+    return approval.issues.length === 0 ? null : (
+      <Stack gap="block">
+        <BuddySays text={approval.buddySays} />
+        <ReviewIssues issues={approval.issues} />
+      </Stack>
+    );
   }
   const { manifest, installed, widening } = plugin.review;
   const installedVersion = installed?.version ?? null;
@@ -90,14 +128,8 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           <FileChange key={file.path} file={file} />
         ))}
       </Stack>
-      {approval.buddySays === "" ? null : (
-        <Stack gap="tight">
-          <Text voice="label">{BUDDY_SAYS_HEADING}</Text>
-          <Text cap="prose" prose={true} voice="gloss" data-slot="buddy-says">
-            {approval.buddySays}
-          </Text>
-        </Stack>
-      )}
+      <ReviewIssues issues={approval.issues} />
+      <BuddySays text={approval.buddySays} />
       <Text cap="prose" prose={true} voice="gloss">
         {buddyApproveLine(installedVersion)}
       </Text>

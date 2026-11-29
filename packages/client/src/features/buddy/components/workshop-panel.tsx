@@ -7,10 +7,15 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { formatBytes } from "@orb/kit/strings";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { Button } from "@orb/ui/button";
+import { Card } from "@orb/ui/card";
+import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { LogViewer } from "@orb/ui/log-viewer";
 import { Meter } from "@orb/ui/meter";
 import { NumberField } from "@orb/ui/number-field";
+import type { SpinnerSkin } from "@orb/ui/spinner";
+import { WebSpinner } from "@orb/ui/spinner";
+import { Sprite } from "@orb/ui/sprite";
 import type { TableColumn } from "@orb/ui/table";
 import { Table } from "@orb/ui/table";
 import { Text } from "@orb/ui/text";
@@ -29,6 +34,7 @@ import {
   WORKSHOP_BUDGET_HEADING,
   WORKSHOP_BUDGET_NOTE,
   WORKSHOP_BUDGET_TOKENS_LABEL,
+  WORKSHOP_BUILDING_LINE,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_CONTINUE_NAME,
   WORKSHOP_FILE_COLUMN,
@@ -42,6 +48,7 @@ import {
   WORKSHOP_LIMIT_USD_NAME,
   WORKSHOP_LOG_EMPTY,
   WORKSHOP_LOG_NAME,
+  WORKSHOP_QUEUED_LINE,
   WORKSHOP_SIZE_COLUMN,
   WORKSHOP_STOP_CONFIRM_DESCRIPTION,
   WORKSHOP_STOP_CONFIRM_LABEL,
@@ -170,6 +177,13 @@ function LimitEditor({
   );
 }
 
+// The candle burns down as the workspace spends its limit: one frame of the strip per share spent, held still. It is
+// decoration beside the real meter, which carries the name and the value.
+function candleFrame(spent: number, limit: number): number {
+  const frames = COZY_PIXEL_ART.meterCandle.rows.play.frames;
+  return limit <= 0 ? frames - 1 : Math.round((Math.min(spent, limit) / limit) * (frames - 1));
+}
+
 function WorkspaceSpend({ workspace }: { readonly workspace: WorkspaceBudget }): ReactElement {
   const { limit, spent } = workspace;
   const tokenLimit = limit?.tokens ?? null;
@@ -178,14 +192,18 @@ function WorkspaceSpend({ workspace }: { readonly workspace: WorkspaceBudget }):
       {tokenLimit === null ? (
         <Text voice="gloss">{workshopTokensUnlimited(spent.tokens)}</Text>
       ) : (
-        <Meter
-          kind="linear"
-          label={WORKSHOP_BUDGET_TOKENS_LABEL}
-          max={tokenLimit}
-          showValue={true}
-          value={Math.min(spent.tokens, tokenLimit)}
-          formatValue={(): string => workshopTokensReadout(spent.tokens, tokenLimit)}
-        />
+        <Row gap="row" align="end">
+          <Sprite pack={COZY_PIXEL_ART.meterCandle} pose="play" label={null} size="pixel" frame={candleFrame(spent.tokens, tokenLimit)} />
+          <Meter
+            kind="linear"
+            skin="pixel"
+            label={WORKSHOP_BUDGET_TOKENS_LABEL}
+            max={tokenLimit}
+            showValue={true}
+            value={Math.min(spent.tokens, tokenLimit)}
+            formatValue={(): string => workshopTokensReadout(spent.tokens, tokenLimit)}
+          />
+        </Row>
       )}
       {spent.usd === null ? null : <Text voice="gloss">{workshopMoneyLine(spent.usd, limit?.usd ?? null)}</Text>}
     </Stack>
@@ -242,6 +260,7 @@ function TestRunBudgets(): ReactElement {
     <Stack gap="tight">
       <Meter
         kind="linear"
+        skin="pixel"
         label={WORKSHOP_TEST_WORKERS_LABEL}
         max={workers.limit}
         showValue={true}
@@ -250,6 +269,7 @@ function TestRunBudgets(): ReactElement {
       />
       <Meter
         kind="linear"
+        skin="pixel"
         label={WORKSHOP_TEST_QUEUE_LABEL}
         max={queue.limit}
         showValue={true}
@@ -269,6 +289,22 @@ function TestRunBudgets(): ReactElement {
   );
 }
 
+// A build at work shows the leaf loader, a build waiting for a worker the hourglass; every other state shows none.
+type BuildLoader = { readonly skin: Exclude<SpinnerSkin, "web">; readonly label: string } | null;
+
+const BUILD_LOADER: Readonly<Record<BuildState, BuildLoader>> = {
+  idle: null,
+  queued: { skin: "pixel-hourglass", label: WORKSHOP_QUEUED_LINE },
+  building: { skin: "pixel-leaf", label: WORKSHOP_BUILDING_LINE },
+  proposal: null,
+  finished: null,
+  capped: null,
+  "failed-checks": null,
+  "step-limit": null,
+  failed: null,
+  stopped: null,
+};
+
 export interface WorkshopPanelProps {
   readonly sessionId: BuddyBranchId;
   readonly build: BuddyBuildRow | null;
@@ -282,55 +318,59 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
   const trpc = useTRPC();
   const { data: budget } = useSuspenseQuery(trpc.buddy.budget.queryOptions({ sessionId }));
   const buildSpend = budget.build?.spend ?? null;
+  const loader = BUILD_LOADER[state];
   return (
-    <Stack gap="section" data-slot="workshop">
-      {budget.workspace === null ? null : (
-        <Section level={2} kicker={WORKSHOP_BUDGET_HEADING}>
-          <Stack gap="field">
-            <WorkspaceSpend workspace={budget.workspace} />
-            {state === "capped" ? (
-              <Text voice="gloss" tone="warning" role="status">
-                {WORKSHOP_CAPPED_LINE}
-              </Text>
-            ) : null}
-            <LimitEditor
-              key={`${String(budget.workspace.limit?.tokens ?? null)}:${String(budget.workspace.limit?.usd ?? null)}`}
-              sessionId={sessionId}
-              limit={budget.workspace.limit}
-              money={budget.workspace.spent.usd !== null}
-            />
-            <MutedLine>{WORKSHOP_BUDGET_NOTE}</MutedLine>
-          </Stack>
+    <Card frame="panel" data-slot="workshop">
+      <Stack gap="section">
+        {loader === null ? null : <WebSpinner skin={loader.skin} label={loader.label} />}
+        {budget.workspace === null ? null : (
+          <Section level={2} kicker={WORKSHOP_BUDGET_HEADING}>
+            <Stack gap="field">
+              <WorkspaceSpend workspace={budget.workspace} />
+              {state === "capped" ? (
+                <Text voice="gloss" tone="warning" role="status">
+                  {WORKSHOP_CAPPED_LINE}
+                </Text>
+              ) : null}
+              <LimitEditor
+                key={`${String(budget.workspace.limit?.tokens ?? null)}:${String(budget.workspace.limit?.usd ?? null)}`}
+                sessionId={sessionId}
+                limit={budget.workspace.limit}
+                money={budget.workspace.spent.usd !== null}
+              />
+              <MutedLine>{WORKSHOP_BUDGET_NOTE}</MutedLine>
+            </Stack>
+          </Section>
+        )}
+        {buildSpend === null ? null : (
+          <Text voice="gloss" ink="muted">
+            {workshopBuildSpendLine(progress?.spent ?? buildSpend.tokens, buildSpend.costUsd)}
+          </Text>
+        )}
+        {build === null ? null : <BuildControls build={build} state={state} />}
+        <BuildLog sessionId={sessionId} turns={budget.build?.turns ?? []} />
+        <Section level={2} kicker={WORKSHOP_FILES_HEADING}>
+          <QueryBoundary
+            resetKeys={[sessionId]}
+            fallback={<SkeletonRows count={3} shape="line" />}
+            renderError={(_error, retry): ReactElement => <QueryErrorState label={WORKSHOP_FILES_NAME} onRetry={retry} />}
+          >
+            <WorkspaceFiles sessionId={sessionId} />
+          </QueryBoundary>
         </Section>
-      )}
-      {buildSpend === null ? null : (
-        <Text voice="gloss" ink="muted">
-          {workshopBuildSpendLine(progress?.spent ?? buildSpend.tokens, buildSpend.costUsd)}
-        </Text>
-      )}
-      {build === null ? null : <BuildControls build={build} state={state} />}
-      <BuildLog sessionId={sessionId} turns={budget.build?.turns ?? []} />
-      <Section level={2} kicker={WORKSHOP_FILES_HEADING}>
-        <QueryBoundary
-          resetKeys={[sessionId]}
-          fallback={<SkeletonRows count={3} shape="line" />}
-          renderError={(_error, retry): ReactElement => <QueryErrorState label={WORKSHOP_FILES_NAME} onRetry={retry} />}
-        >
-          <WorkspaceFiles sessionId={sessionId} />
-        </QueryBoundary>
-      </Section>
-      <Section level={2} kicker={WORKSHOP_TEST_RUNS_HEADING}>
-        <QueryBoundary
-          resetKeys={[]}
-          fallback={<SkeletonRows count={2} shape="line" />}
-          renderError={(_error, retry): ReactElement => <QueryErrorState label={WORKSHOP_TEST_RUNS_HEADING} onRetry={retry} />}
-        >
-          <TestRunBudgets />
-        </QueryBoundary>
-      </Section>
-      <Section level={2} kicker={WORKSHOP_APPROVAL_HEADING}>
-        {approval ?? <MutedLine>{WORKSHOP_APPROVAL_EMPTY}</MutedLine>}
-      </Section>
-    </Stack>
+        <Section level={2} kicker={WORKSHOP_TEST_RUNS_HEADING}>
+          <QueryBoundary
+            resetKeys={[]}
+            fallback={<SkeletonRows count={2} shape="line" />}
+            renderError={(_error, retry): ReactElement => <QueryErrorState label={WORKSHOP_TEST_RUNS_HEADING} onRetry={retry} />}
+          >
+            <TestRunBudgets />
+          </QueryBoundary>
+        </Section>
+        <Section level={2} kicker={WORKSHOP_APPROVAL_HEADING}>
+          {approval ?? <MutedLine>{WORKSHOP_APPROVAL_EMPTY}</MutedLine>}
+        </Section>
+      </Stack>
+    </Card>
   );
 }

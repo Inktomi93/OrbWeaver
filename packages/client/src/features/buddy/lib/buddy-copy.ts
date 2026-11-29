@@ -198,3 +198,60 @@ export const BUILD_STATE_WORDS = {
   failed: "Failed",
   stopped: "Stopped",
 } as const;
+
+// The Workshop's loader, named for what the wait is; the perch's status chip already says the state's word.
+export const WORKSHOP_BUILDING_LINE = "Your buddy is working on this build";
+export const WORKSHOP_QUEUED_LINE = "This build waits for a free worker";
+
+/** The sleep row's switch; off is "never", where only the server's inactivity ceiling puts the buddy to sleep. */
+export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
+
+// The hatch: what the user picks before the buddy exists. Every choice is optional; the defaults hatch a fox.
+export const HATCH_NAME_LABEL = "Name";
+export const HATCH_NAME_PLACEHOLDER = "Leave empty to let it pick";
+export const HATCH_TEMPERAMENT_LABEL = "Temperament";
+export const HATCH_PET_LABEL = "Pet";
+export const HATCH_PET_TABS_NAME = "Kinds of pet";
+export const HATCH_PREVIEW_LABEL = "Your pick";
+export const HATCH_TEMPERAMENT_WORDS = {
+  steady: { label: "Steady", description: "Keeps its focus and finishes what it starts." },
+  curious: { label: "Curious", description: "Knows a lot and asks a lot." },
+  warm: { label: "Warm", description: "Glad to see you, every time." },
+  playful: { label: "Playful", description: "Quick, cheeky and full of mischief." },
+  studious: { label: "Studious", description: "Reads up first, then builds with care." },
+} as const;
+
+// The habitat: the pet's name plate, its line, its mood and its bond.
+export const DEN_DEFAULT_PET_NAME = "Buddy";
+export const DEN_MOOD_LINE = {
+  content: "All cozy here. What shall we build?",
+  working: "Busy building. I'll tell you when it's done.",
+  curious: "Ooh, tell me more.",
+  excited: "It's in. Let's try it.",
+  playful: "Treat received. I'm full of ideas now.",
+  proud: "All done. Have a look in your inbox.",
+  queasy: "That build didn't go well. The log has the details.",
+  grumpy: "I stopped at the workspace limit. Raise it and I'll carry on.",
+  anxious: "We're close to the workspace limit.",
+  asleep: "Zzz. Send me a message to wake me up.",
+} as const;
+export const DEN_BOND_LABEL = "Bond";
+export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquaintance", friend: "Friend", bestie: "Bestie" } as const;
+export const DEN_STATS_NAME = "Stats";
+export const DEN_STAT_WORDS = { lore: "Lore", wit: "Wit", warmth: "Warmth", mischief: "Mischief", focus: "Focus" } as const;
+export const DEN_FEED_ACTION = "Give a treat";
+export const DEN_FEED_FAILED = "Couldn't give your buddy a treat.";
+
+/** The bond's tier and its experience toward the next tier, or the whole experience at the last one. */
+export function denBondReadout(tier: string, xp: number, nextTierXp: number | null): string {
+  return nextTierXp === null ? `${tier} · ${String(xp)} XP` : `${tier} · ${String(xp)} of ${String(nextTierXp)} XP`;
+}
+
+/** What happened while the user was away, said by the buddy; empty when nothing did. */
+export function denGreetingLine(ended: number, waiting: number): string {
+  const parts = [
+    ...(ended === 0 ? [] : [`${String(ended)} ${ended === 1 ? "build" : "builds"} finished while you were away`]),
+    ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} in your inbox`]),
+  ];
+  return parts.length === 0 ? "" : `Welcome back. ${parts.join(", and ")}.`;
+}

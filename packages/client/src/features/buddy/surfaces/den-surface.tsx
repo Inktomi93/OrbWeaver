@@ -6,13 +6,12 @@ import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
-import { Bug } from "@orb/ui/icons";
 import { Grid, Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@orb/ui/tabs";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode } from "react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ContentPaneMeasure } from "#components";
 import { ContentPane, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
@@ -21,21 +20,20 @@ import { rethrowUnlessTrpcFailure, useFocusOnMount } from "#lib";
 import type { DenView } from "#state";
 import { DEN_VIEWS, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "#state";
 import { DenConsole } from "../components/den-console.tsx";
+import { DenHatch } from "../components/den-hatch.tsx";
 import { DenInbox } from "../components/den-inbox.tsx";
 import { DenPerch } from "../components/den-perch.tsx";
 import { WorkshopPanel } from "../components/workshop-panel.tsx";
 import { useBuddyBuildStream } from "../hooks/use-buddy-build-stream.ts";
-import { useHatchBuddy, useStartBuddySession } from "../hooks/use-buddy-mutations.ts";
+import { useGreetBuddy, useStartBuddySession } from "../hooks/use-buddy-mutations.ts";
 import {
-  DEN_HATCH_ACTION,
-  DEN_HATCH_DESCRIPTION,
-  DEN_HATCH_TITLE,
   DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_DESCRIPTION,
   DEN_NO_SESSION_TITLE,
   DEN_SESSION_FIELD_NAME,
   DEN_VIEW_LABEL,
   DEN_VIEW_TABS_NAME,
+  denGreetingLine,
   newSessionName,
 } from "../lib/buddy-copy.ts";
 import type { BuddyBuildRow } from "../lib/den-model.ts";
@@ -48,31 +46,6 @@ export type DenApprovalSlot = (session: BuddySession) => ReactNode;
 
 function isDenView(value: unknown): value is DenView {
   return DEN_VIEWS.some((view) => view === value);
-}
-
-function HatchOffer(): ReactElement {
-  const trpc = useTRPC();
-  const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
-  return (
-    <EmptyState
-      icon={<Bug aria-hidden={true} />}
-      title={DEN_HATCH_TITLE}
-      titleAs="h2"
-      measure="wide"
-      description={DEN_HATCH_DESCRIPTION}
-      action={
-        <Button
-          loading={hatch.isPending}
-          onClick={(): void => {
-            // useHatchBuddy carries its errorToast: a server with the buddy switched off says so there.
-            hatch.mutateAsync().catch(rethrowUnlessTrpcFailure);
-          }}
-        >
-          {DEN_HATCH_ACTION}
-        </Button>
-      }
-    />
-  );
 }
 
 // The live tail of a running build, mounted only while it is active so its room detaches when the build ends.
@@ -94,9 +67,10 @@ interface SessionViewProps {
   readonly approval: DenApprovalSlot;
   readonly onNewSession: () => void;
   readonly starting: boolean;
+  readonly greeting: string;
 }
 
-function SessionView({ session, sessions, proposalWaiting, waiting, approval, onNewSession, starting }: SessionViewProps): ReactElement {
+function SessionView({ session, sessions, proposalWaiting, waiting, approval, onNewSession, starting, greeting }: SessionViewProps): ReactElement {
   const trpc = useTRPC();
   const { data: builds } = useSuspenseQuery(trpc.workloads.list.queryOptions({ kind: BUDDY_BUILD_WORKLOAD_KIND }));
   const view = useDenView() ?? "den";
@@ -132,7 +106,7 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
             />
             <TabsList aria-label={DEN_VIEW_TABS_NAME}>
               {DEN_VIEWS.map((id) => (
-                <TabsTab key={id} value={id}>
+                <TabsTab key={id} value={id} skin="pixel">
                   {DEN_VIEW_LABEL[id]}
                 </TabsTab>
               ))}
@@ -164,7 +138,7 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
               <WorkshopPanel sessionId={session.id} build={build} state={state} progress={progress} approval={proposalWaiting ? approval(session) : null} />
             </TabsPanel>
           </Stack>
-          <DenPerch sessionId={session.id} state={state} />
+          <DenPerch sessionId={session.id} state={state} greeting={greeting} />
         </Grid>
       </Stack>
     </Tabs>
@@ -182,9 +156,25 @@ function newestFirst(sessions: readonly BuddySession[]): readonly BuddySession[]
   return sessions.toSorted((a, b) => b.updatedAt - a.updatedAt);
 }
 
+// What happened while the user was away, read once per visit to the Den. The greeting stamps the visit, so a second
+// call in the same visit finds nothing; the first answer is the one the buddy says.
+function useVisitGreeting(): string {
+  const trpc = useTRPC();
+  const greet = useGreetBuddy({ trpc, invalidation: useInvalidation() });
+  const [line, setLine] = useState<string | null>(null);
+  const fire = greet.mutate;
+  useEffect(() => {
+    fire(undefined, {
+      onSuccess: (greeting): void => setLine((first) => first ?? denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting)),
+    });
+  }, [fire]);
+  return line ?? "";
+}
+
 function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
+  const greeting = useVisitGreeting();
   const { data: listed } = useSuspenseQuery(trpc.buddy.listSessions.queryOptions());
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
   const selectedId: BuddyBranchId | null = useBuddySessionId();
@@ -222,6 +212,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
       approval={approval}
       onNewSession={startSession}
       starting={start.isPending}
+      greeting={greeting}
     />
   );
 }
@@ -229,7 +220,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
 function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
-  return status.hatched ? <HatchedDen approval={approval} /> : <HatchOffer />;
+  return status.hatched ? <HatchedDen approval={approval} /> : <DenHatch />;
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.

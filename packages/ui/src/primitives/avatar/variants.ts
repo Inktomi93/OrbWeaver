@@ -77,7 +77,7 @@ export const avatarVariants = tv({
     // give way.
     frame: {
       none: {},
-      "pixel-round": { root: "overflow-visible rounded-none bg-transparent", image: "rounded-full", fallback: "rounded-full" },
+      "pixel-round": { root: "overflow-visible rounded-none bg-transparent", image: "rounded-full", fallback: "overflow-hidden rounded-full" },
     },
     ring: {
       none: {},

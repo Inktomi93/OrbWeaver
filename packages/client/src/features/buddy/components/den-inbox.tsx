@@ -5,6 +5,7 @@
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
+import { Card } from "@orb/ui/card";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, Ref } from "react";
@@ -53,46 +54,50 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
   const trpc = useTRPC();
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
   return (
-    <Section
-      ref={ref}
-      tabIndex={-1}
-      level={2}
-      kicker={DEN_INBOX_HEADING}
-      trailing={
+    <Card frame="panel">
+      <Section
+        ref={ref}
+        tabIndex={-1}
+        level={2}
+        kicker={DEN_INBOX_HEADING}
+        trailing={
+          <Text voice="gloss" ink="muted">
+            {denInboxSummary(proposals.length)}
+          </Text>
+        }
+        data-slot="den-inbox"
+      >
+        {proposals.length === 0 ? (
+          <MutedLine>{DEN_INBOX_EMPTY}</MutedLine>
+        ) : (
+          <Stack role="list" gap="block">
+            {proposals.map((session) => (
+              <Card role="listitem" key={session.id} frame="soft" variant="soft" tone="primary">
+                <Stack gap="tight">
+                  <Row align="center" justify="between" gap="row" wrap={true}>
+                    <Text voice="label" truncate={true}>
+                      {session.name}
+                    </Text>
+                    <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => selectBuddySession(session.id, "workshop")}>
+                      {DEN_INBOX_REVIEW}
+                    </Button>
+                  </Row>
+                  <QueryBoundary
+                    resetKeys={[session.headSnapshotId]}
+                    fallback={null}
+                    renderError={(_error, retry): ReactElement => <QueryErrorState label={`the evidence for "${session.name}"`} onRetry={retry} />}
+                  >
+                    <ProposalEvidence sessionId={session.id} />
+                  </QueryBoundary>
+                </Stack>
+              </Card>
+            ))}
+          </Stack>
+        )}
         <Text voice="gloss" ink="muted">
-          {denInboxSummary(proposals.length)}
+          {DEN_INBOX_ROUTE}
         </Text>
-      }
-      data-slot="den-inbox"
-    >
-      {proposals.length === 0 ? (
-        <MutedLine>{DEN_INBOX_EMPTY}</MutedLine>
-      ) : (
-        <Stack role="list" gap="block">
-          {proposals.map((session) => (
-            <Stack role="listitem" key={session.id} gap="tight">
-              <Row align="center" justify="between" gap="row" wrap={true}>
-                <Text voice="label" truncate={true}>
-                  {session.name}
-                </Text>
-                <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => selectBuddySession(session.id, "workshop")}>
-                  {DEN_INBOX_REVIEW}
-                </Button>
-              </Row>
-              <QueryBoundary
-                resetKeys={[session.headSnapshotId]}
-                fallback={null}
-                renderError={(_error, retry): ReactElement => <QueryErrorState label={`the evidence for "${session.name}"`} onRetry={retry} />}
-              >
-                <ProposalEvidence sessionId={session.id} />
-              </QueryBoundary>
-            </Stack>
-          ))}
-        </Stack>
-      )}
-      <Text voice="gloss" ink="muted">
-        {DEN_INBOX_ROUTE}
-      </Text>
-    </Section>
+      </Section>
+    </Card>
   );
 }
