@@ -602,6 +602,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/auth/lib/reauth-names.ts": "REAUTH_MODAL_TITLE: the re-auth prompt's title, which its landing test names the dialog by",
   "packages/client/src/features/plugin/lib/buddy-approval-copy.ts":
     "BUDDY_APPROVE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
+  "packages/client/src/features/buddy/lib/buddy-copy.ts":
+    "DEN_SECTION_LABEL and its siblings: the Den's rail name, hatch offer, console, Workshop and inbox names",
   "packages/client/src/features/plugin/lib/plugin-command-copy.ts":
     "PLUGIN_ACTIONS_NAME and its siblings: the composer's plugin command menu, argument dialog and undo names",
   "packages/client/src/features/workloads/lib/import-library-names.ts":

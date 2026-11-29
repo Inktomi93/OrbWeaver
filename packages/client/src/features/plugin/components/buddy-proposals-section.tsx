@@ -20,13 +20,12 @@ import type { ReactElement } from "react";
 import { MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure } from "#lib";
 import {
   BUDDY_APPROVE_NAME,
   BUDDY_ASKS_HEADING,
   BUDDY_BINARY_FILE_LINE,
   BUDDY_DIFF_BASE_LINE,
-  BUDDY_FILE_CHANGE_LABEL,
   BUDDY_FILES_HEADING,
   BUDDY_PROPOSALS_EMPTY,
   BUDDY_SAYS_HEADING,
@@ -113,6 +112,29 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
   );
 }
 
+/** One session's approval screen with its own loading and error states: Settings lists one per proposal, and the
+ *  buddy's Workshop shows the session it is on through the door (`makeDenSection`). */
+export function BuddyProposalReview({
+  sessionId,
+  headSnapshotId,
+  name,
+}: {
+  readonly sessionId: BuddyBranchId;
+  readonly headSnapshotId: string;
+  readonly name: string;
+}): ReactElement {
+  return (
+    <QueryBoundary
+      resetKeys={[headSnapshotId]}
+      fallback={<SkeletonRows count={3} shape="line" />}
+      renderError={(_error, retry): ReactElement => <QueryErrorState label={`the session "${name}"`} onRetry={retry} />}
+      reserveKey="config.plugins.buddy-proposal"
+    >
+      <ProposalReview sessionId={sessionId} />
+    </QueryBoundary>
+  );
+}
+
 function ProposalList(): ReactElement {
   const trpc = useTRPC();
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
@@ -122,15 +144,7 @@ function ProposalList(): ReactElement {
   return (
     <Stack gap="section">
       {proposals.map((session) => (
-        <QueryBoundary
-          key={session.id}
-          resetKeys={[session.headSnapshotId]}
-          fallback={<SkeletonRows count={3} shape="line" />}
-          renderError={(_error, retry): ReactElement => <QueryErrorState label={`the session "${session.name}"`} onRetry={retry} />}
-          reserveKey="config.plugins.buddy-proposal"
-        >
-          <ProposalReview sessionId={session.id} />
-        </QueryBoundary>
+        <BuddyProposalReview key={session.id} headSnapshotId={session.headSnapshotId} name={session.name} sessionId={session.id} />
       ))}
     </Stack>
   );
