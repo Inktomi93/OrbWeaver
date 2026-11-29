@@ -5,6 +5,7 @@ import type { BuddyAssemblyInput, BuddyContext, BuddyService } from "./contract/
 import type { LiveRuns } from "./verbs/agent-tools.ts";
 import { createRegisterAgentTools } from "./verbs/agent-tools.ts";
 import { createApprovalVerbs } from "./verbs/approval.ts";
+import { createChatVerbs } from "./verbs/chat.ts";
 import { createRegisterChatTools } from "./verbs/chat-tools.ts";
 import { createDeleteVerbs } from "./verbs/delete.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
@@ -35,6 +36,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     ...createForkVerbs(ctx, startNamedSession),
     ...createApprovalVerbs(ctx),
     ...createLoopVerbs(ctx, runs),
+    ...createChatVerbs(ctx),
     ...createPaneReadVerbs(ctx),
     registerAgentTools: createRegisterAgentTools(ctx, runs, runSessionScript),
     registerChatTools: createRegisterChatTools(ctx),

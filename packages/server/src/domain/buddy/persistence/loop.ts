@@ -75,8 +75,7 @@ export async function selectLoopEntries(db: BuddyDb, scope: LoopScope): Promise<
     .from(buddyLoopEntries)
     .where(and(eq(buddyLoopEntries.ownerUserId, scope.ownerUserId), eq(buddyLoopEntries.branchId, scope.branchId)))
     .orderBy(asc(buddyLoopEntries.seq));
-  // A row this build cannot read is a defect in the writer, never data to guess at, so it fails the read loudly.
-  return rows.map((row): BuddyLoopEntry => ({ ...bodySchema.parse(row.body), seq: row.seq }));
+  return rows.map((row): BuddyLoopEntry => ({ ...parseLoopEntryBody(row.body), seq: row.seq }));
 }
 
 /** Append `entries` after the session's last one, in one batch. One loop runs per session at a time, so the next
@@ -103,6 +102,11 @@ export async function appendLoopEntries(
     .insert(buddyLoopEntries)
     .values(written.map(({ seq, ...body }) => ({ ...owner, branchId, seq, body: jsonValueSchema.parse(loopEntryBody(body)), createdAt: at })));
   return written;
+}
+
+/** A stored body as its reader parses it. A row this build cannot read is a defect in the writer, so it throws. */
+export function parseLoopEntryBody(body: unknown): z.infer<typeof bodySchema> {
+  return bodySchema.parse(body);
 }
 
 /** An entry's stored body: the shape every reader parses, checked before it is written. */
