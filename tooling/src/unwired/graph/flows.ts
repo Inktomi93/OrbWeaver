@@ -43,8 +43,9 @@
 //   one (values.ts): that type fills the slot too, so a member a narrower type dropped reaches only the slots its own
 //   value reaches.
 // - An escape names where the value goes, chased from the value at the site that handed it on, at any depth of the walk
-//   (open-sends.ts sendDestinations). Inside the provider backends a value no destination takes is a provider send only
-//   when it reaches a request the backends make (open-sends.ts providerReach); elsewhere it is unclassified.
+//   (open-sends.ts sendDestinations). Inside the provider backends a value no destination takes, or one sent on the
+//   wire, is a provider send only when it, or the part of its site's literal a member path names, reaches a request the
+//   backends make (open-sends.ts providerReach); elsewhere it is unclassified or stays wire.
 //
 // A call zod declares takes schema input, not a send: a builder's arguments are shapes (the schema itself, whose keys
 // are the members of the type it satisfies, build.ts zodTwins), and a validator hands its input to no receiver but the
@@ -114,6 +115,8 @@ export interface FlowPair extends TypePair {
   readonly site: number;
   readonly whole?: boolean;
   readonly elements?: number;
+  /** The member names from the site's own value down to this pair's value, where every step is a member pair. */
+  readonly path?: readonly string[];
   /** The declarations of the binding the slot is: the parameter an argument lands in, the variable an initializer fills,
    *  the member a member pair fills. */
   readonly holder?: readonly DeclKey[];
@@ -208,6 +211,7 @@ const NO_HELD_TYPES: ReadonlySet<number> = new Set();
 const NO_CHECK_SITES: ReadonlySet<number> = new Set();
 const NO_SITE_NODES: ReadonlyMap<number, Node> = new Map();
 const PROVIDER_SEND: Destination = { destination: "provider", receiver: null };
+const WIRE: Destination["destination"] = "wire";
 const THIS = "this";
 const UNFOLLOWED: Chase = { to: [], dropped: false, read: false, stopped: false, crossed: [] };
 
@@ -1060,23 +1064,35 @@ export class Flows {
 
   // What each escaping value's chase decides (Outcome). The chase runs whether or not the build keeps role sites, since a
   // drop or a read decides a bucket. The call a site's value is handed to takes everything inside it, but the request
-  // reach marks expressions one by one, so only a value that is the site's own (`whole`) can be a provider send.
-  #destinations(nodes: readonly (Node | undefined)[], whole: (at: number) => boolean = () => true): readonly Outcome[] {
+  // reach marks expressions one by one, so a provider send is asked of the expression that holds the pair's own value
+  // (`held`): the site's value, or the part a member path names inside its literal.
+  #destinations(nodes: readonly (Node | undefined)[], held: (at: number) => Node | undefined = (at) => nodes[at]): readonly Outcome[] {
     const { state } = this;
     const found = state.batch(nodes.map((node) => (node === undefined ? answer<Chase>(UNFOLLOWED) : sendChase(state.world, node, this.#scope))));
     this.#countStops(found);
     return found.map(({ to, dropped, read, stopped, crossed }, at) => {
-      const node = nodes[at];
       // a value that only crosses a door is placed where the crossing settles
       if (dropped || (to.length === 0 && !stopped && (read || crossed.length > 0))) {
         return { read, sends: [], crossed };
       }
       // a path the depth bound stopped is unclassified even beside the places other paths reach
       if (to.length > 0) {
-        return { read, sends: distinctSends(stopped ? [...to, UNCLASSIFIED] : to), crossed };
+        return { read, sends: this.#requestBody(held(at), distinctSends(stopped ? [...to, UNCLASSIFIED] : to)), crossed };
       }
-      return { read, sends: [node !== undefined && whole(at) && this.#providerReach().has(node) ? PROVIDER_SEND : UNCLASSIFIED], crossed };
+      return { read, sends: [this.#requested(held(at)) ? PROVIDER_SEND : UNCLASSIFIED], crossed };
     });
+  }
+
+  #requested(node: Node | undefined): boolean {
+    return node !== undefined && this.#providerReach().has(node);
+  }
+
+  // A wire send of a value the backends' request reach holds is the request body a provider receives.
+  #requestBody(node: Node | undefined, sends: readonly Destination[]): readonly Destination[] {
+    if (!(sends.some(({ destination }) => destination === WIRE) && this.#requested(node))) {
+      return sends;
+    }
+    return distinctSends(sends.map((send) => (send.destination === WIRE ? PROVIDER_SEND : send)));
   }
 
   // The type a `satisfies` holds each escaping value to, through parentheses: whoever takes the value takes that shape,
@@ -1098,7 +1114,10 @@ export class Flows {
   #pairDestinations(pairs: readonly FlowPair[]): readonly Outcome[] {
     return this.#destinations(
       pairs.map(({ site }) => this.#siteNodes.get(site)),
-      (at) => pairs[at]?.whole === true,
+      (at) => {
+        const pair = pairs[at];
+        return pair === undefined ? undefined : heldPart(this.#siteNodes.get(pair.site), pair);
+      },
     );
   }
 
@@ -1345,11 +1364,13 @@ export class Flows {
   // The walk is a worklist that ends on its seen-set, keyed by the declarations of the slot and the value and the step
   // that reached them, never by type: a recursive generic instantiates a new type at every level (`Deep<Box<T>>`), so a
   // type key never repeats, while its declarations do.
-  *#operands({ slot, value, site, whole, holder }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
+  *#operands({ slot, value, site, whole, holder, path }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
     const { checker } = this.#state.world;
     // a step that keeps the value (an arm of the slot or of the value) leaves it the site's own, and a list element step
     // reaches its elements, one list deeper; any other step reaches a part of it
-    const own = new Map<number, number>(whole === true ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
+    // a part a member path names stays that part through the same steps
+    const part = partOf(whole, path);
+    const own = new Map<number, number>(tracksOwn(whole, part) ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
     const seen = new Set<string>();
     const visits = new Map<string, number>();
     const out: FlowPair[] = [];
@@ -1377,7 +1398,7 @@ export class Flows {
       // member is held by something else
       const inner = yield* this.#innerOperands(a, b, heldBy(next.at.kind, holder));
       if (inner === null) {
-        out.push(ownPair({ slot: a, value: b }, site, own.get(b.id)));
+        out.push(leafPair({ slot: a, value: b }, site, own.get(b.id), part));
       } else {
         keepOwn(own, b, inner);
         work.push(...this.#walked(inner, site, file));
@@ -1968,7 +1989,7 @@ export class Flows {
       const valueMember = valueMembers[y];
       return valueMember === undefined || valueMember.id === member.id
         ? []
-        : [{ holder: pair.value, slotType: pair.slot, slot: member, value: valueMember, site: pair.site, x }];
+        : [{ holder: pair.value, slotType: pair.slot, slot: member, value: valueMember, site: pair.site, x, path: memberPath(pair, member.name) }];
     });
     // a Drizzle row slot's members declare nothing, as the row type remaps its table's columns: each stands for its
     // column, so a row handed to a row slot hands each column on and reads none (resolve.ts `rowHomesOf`)
@@ -2003,11 +2024,38 @@ export class Flows {
         const slot = types[2 * y];
         const value = types[2 * y + 1];
         return slot !== undefined && value !== undefined && slot.id !== value.id && !isPrimitive(slot)
-          ? [{ slot, value, site: entry.site, holder: holders.get(entry) ?? [] }]
+          ? [{ slot, value, site: entry.site, holder: holders.get(entry) ?? [], ...(entry.path === undefined ? {} : { path: entry.path }) }]
           : [];
       }),
     ];
   }
+}
+
+// The member path of the pair a member of `pair` fills: one more step below a site's own value, or none once a step
+// was no member pair.
+function memberPath(pair: FlowPair, member: string): readonly string[] | undefined {
+  if (pair.whole === true) {
+    return [member];
+  }
+  return pair.path === undefined ? undefined : [...pair.path, member];
+}
+
+// The expression that holds a pair's value: the site's own, or the part its member path names through the object
+// literals that spell it. A step the literal does not spell by a plain key names no part.
+function heldPart(site: Node | undefined, pair: FlowPair): Node | undefined {
+  if (pair.whole === true) {
+    return site;
+  }
+  let at = site;
+  for (const name of pair.path ?? [undefined]) {
+    const literal = unwrap(at);
+    const property =
+      name === undefined || literal === undefined || !isObjectLiteralExpression(literal)
+        ? undefined
+        : literal.properties.find((each) => isPropertyAssignment(each) && isIdentifier(each.name) && each.name.text === name);
+    at = property !== undefined && isPropertyAssignment(property) ? property.initializer : undefined;
+  }
+  return at;
 }
 
 // The parameter a member path's root name stands for, and the path from the parameter to it: the parameter itself, or a
@@ -2075,6 +2123,21 @@ function signaturePairs(slot: readonly Signature[], value: readonly Signature[])
 // A leaf pair, marked by how many lists down from the site's own value its value sits, when it is part of that value.
 const ownPair = (pair: TypePair, site: number, depth: number | undefined): FlowPair =>
   depth === undefined || depth === 0 ? { ...pair, site, whole: depth === 0 } : { ...pair, site, whole: false, elements: depth };
+
+// The member path of a pair that is a part of its site's value, or null for the site's own value or an unnamed part.
+const partOf = (whole: boolean | undefined, path: readonly string[] | undefined): readonly string[] | null => (whole === true ? null : (path ?? null));
+
+// Whether the walk tracks which of its types are still the pair's value: the site's own, or a named part of it.
+const tracksOwn = (whole: boolean | undefined, part: readonly string[] | null): boolean => whole === true || part !== null;
+
+// A leaf pair: of the site's own value, or of the part a member path names, still that part only where no list or
+// member step came between.
+function leafPair(pair: TypePair, site: number, depth: number | undefined, part: readonly string[] | null): FlowPair {
+  if (part === null) {
+    return ownPair(pair, site, depth);
+  }
+  return depth === 0 ? { ...pair, site, whole: false, path: part } : { ...pair, site, whole: false };
+}
 
 // An arm of the site's own value is still that value, narrowed, so a step that keeps the value keeps it the site's own;
 // a list element step reaches its elements, one list deeper.

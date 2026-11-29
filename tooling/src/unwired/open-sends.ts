@@ -1632,7 +1632,8 @@ interface Calls {
 interface Callee {
   readonly pkg: string | null;
   readonly declaration: Node | undefined;
-  /** The callee's resolved name, and the platform member it is when it is one. */
+  /** The callee's resolved name, and the platform member it is when it is one: for an in-tree callee, the platform
+   *  member its type is, as an injected `typeof fetch` is the platform fetch. */
   readonly name: string | null;
   readonly platform: PlatformMember | null;
 }
@@ -1644,7 +1645,8 @@ function* calleeAt(world: NativeWorld, call: Invocation): APIRequestGenerator<Ca
   const inTree = declarations.find((handle) => world.fileOf(handle) !== null);
   const outside = declarations.find((handle) => world.fileOf(handle) === null);
   if (inTree !== undefined) {
-    return { pkg: null, declaration: yield* resolved(inTree), name: symbol?.name ?? null, platform: null };
+    const typed = name === null ? undefined : yield* (yield* world.checker.getTypeAtLocation.gen(name)).getSymbol.gen();
+    return { pkg: null, declaration: yield* resolved(inTree), name: symbol?.name ?? null, platform: yield* platformMember(world, typed) };
   }
   return {
     pkg: outside === undefined ? null : yield* libraryPackage(world, outside),
@@ -1654,7 +1656,8 @@ function* calleeAt(world: NativeWorld, call: Invocation): APIRequestGenerator<Ca
   };
 }
 
-// The request carriers a call holds: an AI SDK model request's arguments and the platform `fetch` call's body.
+// The request carriers a call holds: an AI SDK model request's arguments and the body of a call to the platform
+// `fetch`, held globally or injected.
 function seedsOf(call: Invocation, { pkg, name, platform }: Callee): readonly Node[] {
   if (pkg !== null && isAiSdk(pkg) && name !== null && REQUEST_METHODS.has(name)) {
     return [...(call.arguments ?? [])];
