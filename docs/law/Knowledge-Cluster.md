@@ -95,5 +95,3 @@ Corpus and Scenes retrieve indexed transcript segments independently of digest c
 Source identity retains the row, generation, fingerprint, content hash, and producer span. Chat resolves transcript destinations through authorized canon and history projection.
 
 Stable message endpoints supplement producer sequence spans. Readers resolve those endpoints instead of calculating message positions from block indices.
-
-The memory bridge projects only stored digest block identities. Standalone transcript search does not invent a memory perspective.

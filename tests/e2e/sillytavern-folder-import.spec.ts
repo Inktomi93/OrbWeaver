@@ -7,7 +7,6 @@ import { basename, join, relative } from "node:path";
 import type { TreeImportPlan } from "@orb/client/data";
 import { authConfigSchema } from "@orb/contracts/auth-config";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { openingPolicySchema } from "@orb/contracts/chat";
 import { isStSecretsFile, ST_SECRETS_FILE, ST_SETTINGS_FILE } from "@orb/contracts/import";
 import { exportCharacterPath, exportChatPath, PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { WORKLOAD_LIST_MAX_LIMIT } from "@orb/contracts/workloads";
@@ -66,7 +65,7 @@ async function syntheticLibrary(page: Page, host: ReturnType<typeof ownerActor>,
     }
     const input = createCharacterSchema.parse({ handle: slugifyHandle(name), name, description, greetings: [{ text: greeting }] });
     const created = await host.trpc.character.create.mutate({ input });
-    const { chat } = await host.trpc.chat.startChat.mutate({ characterIds: [created.id], opening: openingPolicySchema.enum["first-message"] });
+    const { chat } = await host.trpc.chat.startChat.mutate({ characterIds: [created.id], opening: "first-message" });
     const card = await page.request.get(exportCharacterPath(created.id));
     expect(card.ok()).toBe(true);
     const transcript = await page.request.get(`${exportChatPath(chat.id)}?format=jsonl`);

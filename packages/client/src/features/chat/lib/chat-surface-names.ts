@@ -220,6 +220,9 @@ export const CHAT_TRANSCRIPT_NAME = "Conversation messages";
 /** The Preview tab's diagnostics drawer: the build and shape traces under the budget instrument. */
 export const CHAT_PREVIEW_DIAGNOSTICS_LABEL = "Diagnostics";
 
+/** The Preview diagnostics line naming the world-info keys the latest user message matched, apart from keys only earlier history matched. */
+export const CHAT_PREVIEW_LATEST_MATCH_LABEL = "Matched your latest message";
+
 /** The notice a reader gets when their own delete of a chat fails; they stay on the chat. */
 export const CHAT_DELETE_FAILED_TITLE = "Couldn't delete the chat.";
 

@@ -161,8 +161,6 @@ export interface CharacterCardHit {
 /** A block that survived the joint digest+segment rerank, block-level dedupe, and content-hash collapse. */
 export interface CorpusHit {
   readonly source: CorpusSource;
-  /** Stored digest identities usable by the memory bridge; standalone transcripts carry none. */
-  readonly blockKeys: readonly BlockKey[];
   readonly chatTitle: string | null;
   readonly relevance: number;
   readonly score: number;
@@ -327,7 +325,6 @@ const characterCardHitSchema = searchHitSchema.extend({
 
 const corpusHitSchema = z.strictObject({
   source: strictCorpusSource,
-  blockKeys: z.array(blockKeySchema).readonly(),
   chatTitle: z.string().nullable(),
   relevance: z.number(),
   score: z.number(),

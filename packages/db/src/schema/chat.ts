@@ -187,7 +187,7 @@ export const chats = sqliteTable(
     // Portable compaction checkpoint (D25 — STAYS): the summary text + the seq it covers through.
     compactSummary: nulFreeText("compact_summary"),
     compactedAtSeq: integer("compacted_at_seq"),
-    // The room-behavior blob (GroupConfig/RoomOverrides/OpeningPolicy) — typed JSON, lazy-parsed at the
+    // The room-behavior blob (GroupConfig/RoomOverrides) — typed JSON, lazy-parsed at the
     // `@orb/db/query` read seam; never trusted raw.
     metadata: text("metadata", { mode: "json" }).$type<ChatMetadata>(),
     // PERSISTED CANON: the per-chat ChoiceBlock variable flush — `setVariables` writes it,

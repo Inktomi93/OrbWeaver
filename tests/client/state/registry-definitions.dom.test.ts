@@ -6,6 +6,7 @@ import { createAuthedComposition, createClientRuntime } from "@orb/testkit/brows
 import { expect, test } from "@orb/testkit/node";
 import ts from "typescript";
 import { z } from "zod";
+import { configGroups } from "#client/compose/config-groups.ts";
 import { chromeWidgets } from "#client/compose/contributors.ts";
 import { homeTiles } from "#client/compose/home-tiles.ts";
 
@@ -60,12 +61,12 @@ test("a planned section that states nothing is refused by the judge", () => {
 
 test("every config group sits under its own id", () => {
   for (const id of CONFIG_GROUP_IDS) {
-    expect(composition.configGroups.get(id).id).toBe(id);
+    expect(configGroups.get(id).id).toBe(id);
   }
 });
 
 test("a collection group declares its lifecycle as named data", () => {
-  const collections = CONFIG_GROUP_IDS.map((id) => composition.configGroups.get(id)).filter(isCollectionGroup);
+  const collections = CONFIG_GROUP_IDS.map((id) => configGroups.get(id)).filter(isCollectionGroup);
   expect(collections.length).toBeGreaterThan(0);
   const blanks = collections.flatMap(({ id, body: { collection } }) => [
     ...(blank(collection.create.label) ? [`${id} create.label`] : []),
@@ -77,7 +78,7 @@ test("a collection group declares its lifecycle as named data", () => {
 
 test("every collection body file is registered by a group", async () => {
   const registered = new Set<unknown>(
-    CONFIG_GROUP_IDS.map((id) => composition.configGroups.get(id)).flatMap((group) => (isCollectionGroup(group) ? [group.body.collection] : [])),
+    CONFIG_GROUP_IDS.map((id) => configGroups.get(id)).flatMap((group) => (isCollectionGroup(group) ? [group.body.collection] : [])),
   );
   const files = [...globSync("*/lib/*-collection.ts", { cwd: FEATURES }), ...globSync("*/lib/*-collection.tsx", { cwd: FEATURES })];
   expect(files.length).toBeGreaterThan(0);
@@ -142,7 +143,7 @@ const DEFINITION_KINDS = [
     type: "ConfigGroupDefinition",
     slot: "group",
     ids: CONFIG_GROUP_IDS.length,
-    registered: (): readonly unknown[] => CONFIG_GROUP_IDS.map((id) => composition.configGroups.get(id)),
+    registered: (): readonly unknown[] => CONFIG_GROUP_IDS.map((id) => configGroups.get(id)),
   },
 ] as const;
 
