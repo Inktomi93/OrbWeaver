@@ -259,6 +259,16 @@ export const SHARE_MODE_REFUSAL = {
   local: null,
 } as const satisfies Record<AuthMode, ShareRefusal | null>;
 
+/** The coded refusals and failures of the owner's Start sharing switch (`share.enableSignIn`, the wire's `cause.code`). */
+export const SIGN_IN_SWITCH_CODES = {
+  notSingleUser: "sign_in_not_single_user",
+  container: "sign_in_container",
+  unsupervised: "sign_in_unsupervised",
+  ownerFallbackExported: "sign_in_owner_fallback_exported",
+  passwordUnconfirmed: "sign_in_password_unconfirmed",
+  envWriteFailed: "sign_in_env_write_failed",
+} as const;
+
 /** The coded refusals of the relay binary: nothing runs unless the downloaded bytes match the pinned sha256. */
 export const RELAY_BINARY_REFUSALS = ["relay_platform_unsupported", "relay_binary_download_failed", "relay_binary_checksum_mismatch"] as const;
 export type RelayBinaryRefusal = (typeof RELAY_BINARY_REFUSALS)[number];

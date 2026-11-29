@@ -32,6 +32,7 @@ import {
   OWNER_FALLBACK,
   SETUP_COMMAND,
   SETUP_FRIENDS_ANSWER,
+  SIGN_IN_SWITCH_CODES,
   signInModeEnvLines,
 } from "@orb/contracts/identity";
 import type { EnvEdit } from "@orb/kit/env-file";
@@ -39,7 +40,6 @@ import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
 import { errnoCode } from "#primitives/errno";
 import type { EnableSignInParams } from "../contract/params.ts";
 import type { ShareContext, ShareService } from "../contract/service.ts";
-import { SIGN_IN_SWITCH_CODES } from "../contract/service.ts";
 
 const LOCAL_LINES = signInModeEnvLines("local");
 const SWITCH_ENV_EDITS: readonly EnvEdit[] = [...LOCAL_LINES.map(([key, value]) => ({ key, value })), { key: BIND_HOST_KEY, value: LOOPBACK_BIND_HOST }];

@@ -197,19 +197,9 @@ export interface ShareService {
   readonly signInMode: (params: ShareParams) => Promise<SignInModeView>;
   /** Owner-only, on a single-user bare-metal install under the supervisor: stores the owner password, turns on the
    *  seating a share needs, writes the local sign-in mode into `.env` and restarts. Resolves once the restart is asked for.
-   *  @throws a `DomainOperationError` with a {@link SIGN_IN_SWITCH_CODES} code, the weak-password code, or a
+   *  @throws a `DomainOperationError` with a `SIGN_IN_SWITCH_CODES` code (`@orb/contracts/identity`), the weak-password code, or a
    *  `DomainConflictError` while a switch is under way; the install then stays single-user. */
   readonly enableSignIn: (params: EnableSignInParams) => Promise<void>;
 }
-
-/** The coded refusals and failures of {@link ShareService.enableSignIn}. */
-export const SIGN_IN_SWITCH_CODES = {
-  notSingleUser: "sign_in_not_single_user",
-  container: "sign_in_container",
-  unsupervised: "sign_in_unsupervised",
-  ownerFallbackExported: "sign_in_owner_fallback_exported",
-  passwordUnconfirmed: "sign_in_password_unconfirmed",
-  envWriteFailed: "sign_in_env_write_failed",
-} as const;
 
 export interface OwnedShareService extends ShareService, AsyncDisposable {}

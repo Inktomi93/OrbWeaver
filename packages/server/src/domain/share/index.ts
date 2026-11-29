@@ -12,7 +12,6 @@ export type {
   ShareService,
   ShareServiceDeps,
 } from "./contract/service.ts";
-export { SIGN_IN_SWITCH_CODES } from "./contract/service.ts";
 export { createRelayController } from "./relay/controller.ts";
 export { createShareService } from "./service.ts";
 export { createEnableShareSeating } from "./verbs/enable-share-seating.ts";
