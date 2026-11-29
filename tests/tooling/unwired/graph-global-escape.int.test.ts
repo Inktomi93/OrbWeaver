@@ -25,6 +25,8 @@ test("an unread dev-bridge member stays write-only when the global object is han
       'export const on = (): void => listen.call(globalThis, "error");',
       "export const proto = Object.getPrototypeOf(window) as unknown;",
       "export const own = Reflect.ownKeys(self);",
+      // the global filling an annotated binding, as packages/client/src/features/plugin/lib/ui-guest/ui-guest.worker.ts walks its prototype chain
+      "export const chain = (): number => { let depth = 0; for (let holder: object | null = globalThis; holder !== null; holder = Reflect.getPrototypeOf(holder)) { depth++; } return depth; };",
     ].join("\n"),
   });
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, BRIDGE).map((label) => `${bucket} ${label}`))).toEqual(["member-write-only Handle.isReady"]);

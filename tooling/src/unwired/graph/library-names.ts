@@ -26,6 +26,7 @@ import {
   isShorthandPropertyAssignment,
   isTypeAssertion,
   isTypeReferenceNode,
+  isVariableDeclaration,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle } from "@typescript/native/sync";
 import { all, SymbolFlags } from "@typescript/native/sync";
@@ -299,10 +300,12 @@ function positionOf(node: Node): Position | undefined {
 }
 
 // A name whose own symbol is its declaration's: an access's name or receiver, a callee, a type reference's name, an
-// import specifier's imported name, a JSX attribute's name, and a global object asserted or handed to a call.
+// import specifier's imported name, a JSX attribute's name, and a global object asserted, handed to a call or bound.
 const namedBySymbol = (node: Node, parent: Node): boolean =>
   (isPropertyAccessExpression(parent) && (sameNode(parent.name, node) || sameNode(parent.expression, node))) ||
-  (isIdentifier(node) && GLOBAL_OBJECT_NAMES.has(node.text) && (isAsExpression(parent) || isTypeAssertion(parent) || isCallExpression(parent))) ||
+  (isIdentifier(node) &&
+    GLOBAL_OBJECT_NAMES.has(node.text) &&
+    (isAsExpression(parent) || isTypeAssertion(parent) || isCallExpression(parent) || (isVariableDeclaration(parent) && sameNode(parent.initializer, node)))) ||
   ((isCallExpression(parent) || isNewExpression(parent)) && sameNode(parent.expression, node)) ||
   (isTypeReferenceNode(parent) && sameNode(parent.typeName, node)) ||
   (isQualifiedName(parent) && sameNode(parent.right, node) && isTypeReferenceNode(parent.parent)) ||

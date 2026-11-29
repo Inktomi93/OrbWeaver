@@ -73,7 +73,7 @@ import {
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
 import { rowColumns } from "../drizzle-rows.ts";
-import { constituents, declarationKeys, hasFlag, propertyNamed } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, propertyNamed, sameNode } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
@@ -215,6 +215,11 @@ function platformGlobal(node: Node, names: LibraryNames): boolean {
   const at = unasserted(node);
   return isIdentifier(at) && GLOBAL_OBJECT_NAMES.has(at.text) && names.declaredBy(at, PLATFORM);
 }
+
+// The platform's global object as a variable's initializer, the one flow-site position the library-name pre-pass
+// collects it at.
+const boundGlobal = (node: Node, names: LibraryNames): boolean =>
+  isVariableDeclaration(node.parent) && sameNode(node.parent.initializer, node) && platformGlobal(node, names);
 
 // Whether a value is the platform's own: its global object, or a member `Reflect.get` reads off it, through parentheses
 // and assertions.
@@ -1074,8 +1079,12 @@ export class Flows {
   // view : value` into `unknown` is `unknown`), which would hide a branch's members from the walk.
   #flowSites(all: FileSites, held: (node: Node) => boolean): readonly FlowPair[] {
     const { state } = this;
+    const names = libraryNames(state.world);
+    // the platform's global object filling a slot, `let holder: object = globalThis`, moves nothing (`platformGlobal`)
     const sites = {
-      flowSites: all.flowSites.flatMap((site) => (held(site.value) ? [] : branchesOf(site.value).map((value) => ({ ...site, value, whole: site.value })))),
+      flowSites: all.flowSites.flatMap((site) =>
+        held(site.value) ? [] : branchesOf(site.value).flatMap((value) => (boundGlobal(value, names) ? [] : [{ ...site, value, whole: site.value }])),
+      ),
     };
     // the left of `??` or `||` fills the slot only when it holds a value, so it fills it without null and undefined
     const values = state.slotTypes(state.world.typesAt(sites.flowSites.map(({ value }) => value)));
