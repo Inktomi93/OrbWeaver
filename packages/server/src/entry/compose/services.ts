@@ -61,7 +61,8 @@ import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
-import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource } from "@orb/showcase-plugins";
+import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
+import type { WorkbenchMounts } from "@orb/workbench";
 import { can, canAgent, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
@@ -180,6 +181,7 @@ import { buildAssetsCharacter } from "./assets-character.ts";
 import type { AutomationPluginComposeDeps, AutomationPluginComposeResult } from "./automation-plugin.ts";
 import { buildAutomationPlugin } from "./automation-plugin.ts";
 import { createAutomationWatcherEnv } from "./automation-watcher.ts";
+import { readAuthorMounts } from "./buddy-mounts.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { buildChatService, createSignupMinterCheck } from "./chat.ts";
 import { createExportCurrentCard, createExportCurrentChats, createOwnedChatTitle } from "./current-export.ts";
@@ -1530,7 +1532,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
   // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker. A fork reads and installs
-  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle.
+  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle. The
+  // workbench mounts are files this build ships, so the first run reads them and every later run reuses that read.
+  let authorMounts: Promise<WorkbenchMounts> | undefined;
   const buddy = createBuddyService({
     db,
     buddyDb: deps.buddyDb,
@@ -1547,6 +1551,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     runScript: automationPlugin.runScript,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
     readShowcaseSource,
+    readMounts: () => {
+      authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });
+      return authorMounts;
+    },
     readShowcaseBundle: deps.showcaseBundles ?? packShowcaseBundle,
     installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
   });

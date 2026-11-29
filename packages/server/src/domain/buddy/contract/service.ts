@@ -11,7 +11,7 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BuddyDatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { IdSource, PluginId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
-import type { WorkbenchRunResult } from "@orb/workbench";
+import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type { BuddyUpstreamMerge } from "./fork.ts";
 import type {
@@ -60,6 +60,8 @@ export interface BuddyContext {
   }>;
   /** A shipped showcase plugin's authored files, or `null` for a slug this build does not ship. */
   readonly readShowcaseSource: (slug: string) => Promise<ReadonlyMap<string, Uint8Array> | null>;
+  /** The workbench's read-only mounts: the SDK's declarations, its plugin-author skill set and the showcase sources. */
+  readonly readMounts: () => Promise<WorkbenchMounts>;
   /** A shipped showcase plugin's release-built bundle bytes, or `null`. */
   readonly readShowcaseBundle: (slug: string) => Promise<Uint8Array | null>;
   /** Install bundle bytes as the caller's plugin, or update the caller's row with its slug, through the plugin

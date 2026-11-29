@@ -1219,6 +1219,9 @@ importers:
       '@orb/kit':
         specifier: workspace:*
         version: link:../kit
+      '@orb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
       '@orb/showcase-plugins':
         specifier: workspace:*
         version: link:../showcase-plugins

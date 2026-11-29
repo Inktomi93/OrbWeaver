@@ -6,6 +6,7 @@
 // call and fetch is refused, and each guest limit stops it with that limit named. Every host command asks `canAgent`
 // over the standing read when it runs, so a buddy without the grant runs nothing.
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import type { AgentAction } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -94,6 +95,37 @@ test("a buddy without the grant runs no host command and names why, while its us
   expect(refused.stderr).toBe(
     `js: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.js)}\ncheck: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.check)}\n`,
   );
+});
+
+const SDK = new URL("../../../../../packages/plugin-sdk/", import.meta.url);
+const shipped = (path: string): Promise<string> => readFile(new URL(path, SDK), "utf8");
+
+test("a run reads the SDK, loads a skill by name from /skills and reads /examples, and none of the three takes a write", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  await using root = await createServerHarness();
+  await turnBuddyOn(root, true);
+  const run = await buddyOf(root, []);
+
+  expect((await run("ls /sdk")).stdout).toBe("README.md\nframe.d.ts\nmain.d.ts\nshared.d.ts\nui.d.ts\n");
+  expect((await run("cat /skills/README.md")).stdout).toBe(await shipped("skills/README.md"));
+  expect((await run("cat /skills/prompt-transforms.md")).stdout).toBe(await shipped("skills/prompt-transforms.md"));
+  expect((await run("cat /examples/oracle-deck/manifest.json")).stdout).toBe(
+    await readFile(new URL("../../../../../packages/showcase-plugins/bundles/oracle-deck/manifest.json", import.meta.url), "utf8"),
+  );
+
+  // A refused redirection ends its script, so each mount takes its own run. The control: the /work write before it
+  // comes back, and nothing else does.
+  for (const script of ["echo kept > notes.txt; echo x > /skills/planted.md", "echo y >> /sdk/main.d.ts", "rm /examples/oracle-deck/manifest.json"]) {
+    const refused = await run(script);
+    expect(refused.stderr).toContain("read-only file system");
+    expect([...refused.changes.written.keys(), ...refused.changes.removed]).toEqual(script.startsWith("echo kept") ? ["notes.txt"] : []);
+  }
+
+  // The next run is seeded from the session's head: the /work file is there, and no mount write is.
+  const next = await run("cat notes.txt; ls /skills/planted.md; echo planted=$?; grep -c '^y$' /sdk/main.d.ts; find . -type f");
+  expect(next.stdout).toMatch(/^kept\nplanted=[1-9]\d*\n0\n\.\/notes\.txt\n$/u);
 });
 
 test("a run and a grant change are refused before hatch and while the instance switch is off", async () => {

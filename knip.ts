@@ -165,6 +165,8 @@ export const config = {
       // Public entries come from package.json exports.
       // The shipped script entries are added for the production view below (PRODUCTION_SCRIPT_ENTRIES).
       project: ["src/**/*.ts!"],
+      // The buddy workbench mounts read the SDK's files through `import.meta.resolve`, which knip does not credit.
+      ignoreDependencies: ["@orb/plugin-sdk"],
     },
     "packages/client": {
       includeEntryExports: true,

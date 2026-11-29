@@ -116,9 +116,11 @@ Forks (not yet built):
 - A file that changed on one side only merges by itself. For each file that changed on both sides, the buddy's user keeps theirs, takes upstream's, or hands the conflict to the buddy on the session branch.
 - The merged result installs as an update through the normal consent path, so a widened grant stops for approval.
 
-The skill set (not yet built):
+The skill set:
 
-- The set ships and bumps with the plugin-authoring release (`scripts/release-plugin-authoring.ts`, `packages/plugin-authoring-version.txt`), so its version always matches the SDK's.
+- The set lives in `packages/plugin-sdk/skills/` and ships inside the SDK tarball, so it bumps with the plugin-authoring release (`scripts/release-plugin-authoring.ts`, `packages/plugin-authoring-version.txt`) and its version always matches the SDK's.
+- Each skill's front matter names the SDK declarations and registry members it covers. `tooling/src/plugin-author-skills/index.ts` checks the set from `pnpm check:plugin-author-support` and before the release step packs the SDK, and `pnpm plugin:author-support` writes the generated index, `skills/README.md`.
+- The composition root reads `/sdk`, `/skills` and `/examples` once per process (`packages/server/src/entry/compose/buddy-mounts.ts`) and hands them to every run.
 - SDK skills cover every surface: each declaration in `packages/plugin-sdk/` (`main.d.ts`, `shared.d.ts`, `ui.d.ts`, `frame.d.ts` and the README), every capability and permission, the manifest, the toolchain CLI in `packages/plugin-toolchain/`, lifecycle, hooks, prompt transforms, storage, events and limits.
 - The prompt-transform skill covers the `{abort}` result: the owner sees "<plugin> stopped this turn: <reason>", other members see that the room's plugin stopped it (`packages/contracts/src/chat/prompt-transform-refusal.ts`).
 - The SDK skills are generated from the declarations, or checked against them, so a declared export with no skill coverage fails the check.

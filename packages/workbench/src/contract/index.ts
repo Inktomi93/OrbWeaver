@@ -10,6 +10,9 @@ export type WorkspaceFiles = ReadonlyMap<string, Uint8Array>;
 export const READ_ONLY_MOUNTS = ["sdk", "skills", "examples"] as const;
 type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 
+/** The files of each read-only mount, keyed like {@link WorkspaceFiles} relative to the mount root. */
+export type WorkbenchMounts = Readonly<Record<ReadOnlyMount, WorkspaceFiles>>;
+
 /** The host-side commands a bash script reaches through the child's framed channel to the host. */
 export const HOST_COMMANDS = ["js", "check", "git"] as const;
 export type HostCommand = (typeof HOST_COMMANDS)[number];
@@ -56,7 +59,7 @@ export interface WorkbenchRunInput {
   readonly git: WorkbenchGit;
   /** The `/work` snapshot the run starts from. */
   readonly work: WorkspaceFiles;
-  readonly mounts: Readonly<Record<ReadOnlyMount, WorkspaceFiles>>;
+  readonly mounts: WorkbenchMounts;
   readonly script: string;
   /** The wall time the whole run may take; the child is ended when it passes. */
   readonly deadlineMs?: number;

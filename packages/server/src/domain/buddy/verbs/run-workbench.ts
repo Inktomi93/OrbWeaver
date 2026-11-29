@@ -6,7 +6,8 @@
 // SECURITY: every host command the script reaches asks `canAgent` over a standing read at that moment (D60, D363).
 // The `js` command runs in a plugin guest with no grants, chat or host bridge; the human, never the agent, is the
 // owner whose share of the broker's Workers it draws on (D349), because the agent holds no share of its own. The
-// child process never reaches either database: the host reads the seed and writes every commit.
+// child process never reaches either database: the host reads the seed and writes every commit. The /sdk, /skills and
+// /examples mounts are read-only in the child, and only /work's changes come back, so a run never commits them.
 
 import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
 import type { WorkbenchRunResult } from "@orb/workbench";
@@ -32,14 +33,13 @@ export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbenc
     }
     const seed = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
     const history = createSessionHistory(ctx, sessionStore(ctx.buddyDb, { ownerUserId, agentUserId }, session.id), agentUserId, { session, files: seed });
-    const empty: ReadonlyMap<string, Uint8Array> = new Map();
     const result = await runWorkbench({
       principal: agentUserId,
       grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
       runGuestScript: (code) => ctx.runScript({ code, owner: ownerUserId }),
       git: history.git,
       work: seed,
-      mounts: { sdk: empty, skills: empty, examples: empty },
+      mounts: await ctx.readMounts(),
       script,
     });
     if (result.kind === "finished") {
