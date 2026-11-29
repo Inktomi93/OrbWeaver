@@ -5,7 +5,7 @@ updated: 2026-11-29
 priority: P3
 challenge: B
 area: imagery
-lane: wt/agent-acaa96cd71f7f73a0
+lane: wt/agent-a5985585dabb0e9f5
 plan: unwired-code
 ---
 

@@ -421,8 +421,8 @@ registered targets. Supersede or unmount cancels observer, timer, suppression, q
   separates a closed door-assembled cross-feature vocabulary from an open id one host interprets.
 
 Add a settings group by exporting a `ConfigGroupDefinition` (a skimmer, nothing else) from the owning
-feature's `lib/`, exporting one `ConfigSectionContribution` per anchored section, and registering both at
-the door (`packages/client/src/compose/authed-composition.tsx`'s group registry, total over `CONFIG_GROUP_IDS`). Keep each
+feature's `lib/`, exporting one `ConfigSectionContribution` per anchored section, and registering the group in
+`packages/client/src/compose/config-groups.ts` (total over `CONFIG_GROUP_IDS`) and each section in `packages/client/src/compose/config-sections.ts`. Keep each
 surface in its owning feature's `lib/`; forward the registry-supplied address instead of minting one at the
 component.
 

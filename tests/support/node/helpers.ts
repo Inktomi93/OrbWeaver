@@ -50,6 +50,7 @@ export { freeLoopbackPort } from "./free-port.ts";
 export { requestWithHost } from "./host-request.ts";
 export { warningCodes } from "./inference-warnings.ts";
 export { lanAddress } from "./lan-address.ts";
+export { readLinearTime } from "./linear-time.ts";
 export { magicBytes } from "./magic-bytes.ts";
 export { attachNativeFile } from "./native-attachments.ts";
 export { CLIENT_ID, createNativeIssuer, ISSUER, NATIVE_OIDC_SETTINGS } from "./oidc-issuer.ts";
