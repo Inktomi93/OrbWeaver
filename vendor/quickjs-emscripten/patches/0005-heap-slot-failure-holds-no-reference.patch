@@ -61,3 +61,14 @@
  }
  
  MaybeAsync(JSValue *) QTS_GetProp(JSContext *ctx, JSValueConst *this_val, JSValueConst *prop_name) {
+@@ -832,8 +843,9 @@
+  * If maybe_exception is an exception, get the error.
+  * Otherwise, return NULL.
+  */
++// A NULL result slot failed to allocate and is no exception: answer NULL instead of reading address 0 as a value.
+ JSValue *QTS_ResolveException(JSContext *ctx, JSValue *maybe_exception) {
+-  if (JS_IsException(*maybe_exception)) {
++  if (maybe_exception != NULL && JS_IsException(*maybe_exception)) {
+     return jsvalue_to_heap(JS_GetException(ctx));
+   }
+ 

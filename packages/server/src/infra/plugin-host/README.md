@@ -23,14 +23,16 @@ described below.
   about two minutes. Each file in `vendor/quickjs-emscripten/patches/` is one change, applied in name order: the
   quickjs-ng 0.18 engine API, the `getOwnPropertyNames` array allocated by the runtime that frees it, the
   promise rejection tracker that `rejection-tracker.ts` reads, the guest limit counting blocks past the arena sizes,
-  a heap slot that fails to allocate holding no reference, and a host allocation that fails throwing
+  a heap slot that fails to allocate holding no reference and never read as a value, and a host allocation that fails throwing
   `QuickJSHostAllocationFailed` instead of handing out address 0. A patch whose change upstream has released is
   deleted on the next bump, not re-ported. The build runs in the emsdk image pinned by digest, and
   `.github/workflows/quickjs-build.yml` rebuilds it on every change to the vendored tree, the patches or the script and
   fails unless the result matches the committed tree byte for byte.
 - A bump changes the constants in the script, re-ports the patches, rebuilds, and re-runs the suites named in the
   catalog comment in `pnpm-workspace.yaml` plus `tests/server/infra/plugin-host/realm.int.test.ts`, which
-  turns red on every global an engine release adds.
+  turns red on every global an engine release adds. The vendored packages are `file:` dependencies that pnpm copies
+  into `node_modules`, so every checkout runs the old build until `pnpm install` runs after a rebuild or a merge
+  of one.
 - The release, sync, wasmfile variant matches the host: pending jobs are pumped explicitly under the invocation
   deadline, and the WASM is loaded as a file without a native build or postinstall.
 - Every Worker supplies the supported `newVariant({ wasmMemory })` hook. The module starts at 16 MiB and cannot
