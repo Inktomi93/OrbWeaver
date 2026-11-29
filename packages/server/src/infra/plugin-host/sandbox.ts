@@ -424,9 +424,8 @@ export class Sandbox implements Disposable {
 
   /** Every guest log line pushed since the last drain — the lines a FLOATED continuation wrote between
    *  invocations (a post-settle pump runs guest bytecode, and that bytecode logs). Destructive, like every
-   *  drain: the port retains what this returns in the instance's runtime ring, so `readLog` and the next
-   *  `invoke` can each pick the residue up exactly once. Safe on a dead context — the ring is host
-   *  memory, not a QuickJS handle. */
+   *  drain: it empties the bounded ring, which refuses a push once full. Safe on a dead context — the ring is
+   *  host memory, not a QuickJS handle. */
   drainLog(): readonly string[] {
     return this.log.drain();
   }
@@ -677,7 +676,7 @@ export class Sandbox implements Disposable {
     //    pushed since the previous drain (a post-settle pump runs guest bytecode, and that bytecode logs) —
     //    the one piece of evidence a parked hub search left behind read as "the guest never logged".
     //    `drain()` is destructive now, so an invocation's outcome still carries exactly its own lines, and
-    //    the residue is picked up by the port (`drainLog`) before the next run / on the next read instead.
+    //    the residue is drained by the port (`drainLog`) before the next run instead.
     //  • `state.inFlight`. It counts host-fn IMPLEMENTATIONS that have started and not settled, and those OUTLIVE
     //    an invocation (the host-fn deadline bounds a call without signalling cancellation cannot tear a
     //    transactional write in two, so some impls may still run). Zeroing it here let a straggler's release

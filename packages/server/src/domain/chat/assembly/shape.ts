@@ -26,6 +26,7 @@ import type {
   ShapeBreakpointDecision,
   ShapeFoldReason,
   ShapeRowSource,
+  ShapeTrace,
   ShapeTraceRow,
 } from "@orb/contracts/chat";
 import { PROMPT_KINDS } from "@orb/contracts/chat";
@@ -164,20 +165,12 @@ interface ShapeOutput {
   /** The injections the splice placed, in the order the prompt places them, with the content each sent. The turn records
    *  these as what it sent. A row whose content is empty never reaches the prompt and is left out. */
   sentInjections: ChatInjection[];
-  /** Per-stage snapshots — the host/admin trace + differential-oracle diff surface. */
+  /** Per-stage row counts and the delivered-row projection — what the host/admin trace reads. */
   stages: {
     multiCharacter: boolean;
-    /** PRE-SPLICE, and therefore never `system`: canon rows are `user|assistant` on both the canon and the
-     *  delivered plane (`toShapeCanon` drops system-role rows; no canon row is re-roled at delivery). */
-    withTail: CanonRow[];
-    injected: (CanonRow | { role: MessageRole; content: string })[];
-    squashed: (CanonRow | { role: MessageRole; content: string })[];
-    named: WireRow[];
-    /** The FINAL stage's content-free projection: `history` as order + role + voice + provenance + size.
-     *  The only stage snapshot that is already wire-shaped, because it is the one a host READS
-     *  (`ShapeTrace.rows` via `assembly/trace`); the others feed that same builder's counts +
-     *  breakpoint-decision derivation. Every field has a live consumer in
-     *  `buildShapeTrace`. */
+    stageCounts: ShapeTrace["stageCounts"];
+    /** The FINAL stage's content-free projection: `history` as order + role + voice + provenance + size,
+     *  the rows a host READS (`ShapeTrace.rows` via `assembly/trace`). */
     delivered: readonly ShapeTraceRow[];
   };
 }
@@ -513,20 +506,25 @@ function collapseSources(parts: readonly RowFacts[]): ShapeRowSource {
   return parts.every((part) => part.source === first.source) ? first.source : "merged";
 }
 
+/** What a spliced row says about its voice and purpose before the name-stamp: only a canon row declares either. */
+interface RowOrigin {
+  readonly authorName: string | undefined;
+  readonly kind: MessageKind | undefined;
+}
+
 /** The pre-squash row facts the delivered trace reads, index-aligned with the name-stamp's 1:1 output.
  *  PROVENANCE off `messageId` (present ⇒ a stored message, absent ⇒ assembly made it this turn — the same
  *  discriminator `resolveFullCards` reads); VOICE off the PRE-name row's `authorName`, because the name-stamp
  *  inlines the speaker into content on every mode but `completion`, so the delivered row usually has no `name`
  *  left to read. */
-function preSquashRowFacts(namedInput: readonly WireRow[], injected: readonly (CanonRow | { role: MessageRole; content: string })[]): RowFacts[] {
+function preSquashRowFacts(namedInput: readonly WireRow[], origins: readonly RowOrigin[]): RowFacts[] {
   return namedInput.map((row, index): RowFacts => {
-    const origin = injected[index];
-    const authorName = origin !== undefined && "authorName" in origin ? (origin.authorName ?? undefined) : undefined;
+    const origin = origins[index];
     const source: ShapeRowSource = row.messageId === undefined ? "assembled" : "canon";
-    const name = row.name ?? authorName;
+    const name = row.name ?? origin?.authorName;
     // PURPOSE off the same pre-name origin row the voice comes from — a canon row declares one, a spliced
     // injection/nudge does not (and `assembled` is the arm that says so).
-    const kind = origin !== undefined && "kind" in origin ? origin.kind : undefined;
+    const kind = origin?.kind;
     return {
       source,
       ...(name === undefined ? {} : { name }),
@@ -560,13 +558,13 @@ function squashRunsFor(rows: readonly SquashRow[], mode: SquashMode): readonly (
  *  delivery list, as index runs, so each delivered row's facts are the union of the rows that actually became
  *  it — which is what makes a `merged` verdict and a fold reason provable rather than guessed. */
 function traceDeliveredRows(args: {
-  readonly injected: readonly (CanonRow | { role: MessageRole; content: string })[];
+  readonly origins: readonly RowOrigin[];
   readonly namedInput: readonly WireRow[];
   readonly delivery: Delivery;
   readonly history: readonly WireRow[];
   readonly squash: SquashMode;
 }): ShapeTraceRow[] {
-  const preSquash = preSquashRowFacts(args.namedInput, args.injected);
+  const preSquash = preSquashRowFacts(args.namedInput, args.origins);
   // SHAPE's own user tail is assembly's own row, so it carries `assembled` provenance of its own.
   const entryFacts = args.delivery.entries.map((entry): RowFacts => {
     const base: RowFacts = entry.origin === null ? { source: "assembled" } : (preSquash[entry.origin] ?? { source: "assembled" });
@@ -657,13 +655,13 @@ export function shape(input: ShapeInput): ShapeOutput {
     squashSystemMessages: input.squashSystemMessages === true,
     prose: input.prose,
   });
-  const squashed = runSquash(injected);
+  const squashedCount = runSquash(injected).length;
   const namedInput = applyNamesBehavior(injected, input.namesBehavior, input.speakers, {
     multiCharacter,
     multiHuman: input.multiHuman === true,
     mergesAdjacent: merges,
   });
-  const named = runSquash(namedInput);
+  const namedCount = runSquash(namedInput).length;
 
   // A multi-speaker round's group nudge, or the continuation cue for a turn that would otherwise end on the
   // model's own reply, rides as SHAPE's user tail.
@@ -698,7 +696,10 @@ export function shape(input: ShapeInput): ShapeOutput {
   );
 
   // The content-free DELIVERED-row trace (`ShapeTrace.rows`) — order, role, voice, provenance, size, fold.
-  const delivered = traceDeliveredRows({ injected, namedInput, delivery, history, squash });
+  const origins = injected.map(
+    (row): RowOrigin => ({ authorName: "authorName" in row ? (row.authorName ?? undefined) : undefined, kind: "kind" in row ? row.kind : undefined }),
+  );
+  const delivered = traceDeliveredRows({ origins, namedInput, delivery, history, squash });
   const marker = injected.find((row) => "newChatMarker" in row);
 
   return {
@@ -710,7 +711,11 @@ export function shape(input: ShapeInput): ShapeOutput {
     sentInjections: sentInChatInjections(input.injections ?? [], { historyLength: withTail.length, allowAssistantPrefill: input.assistantPrefill === true })
       .map((injection) => ({ ...injection, content: resolveContent(injection.content) }))
       .filter((injection) => injection.content.trim().length > 0),
-    stages: { multiCharacter, withTail, injected, squashed, named, delivered },
+    stages: {
+      multiCharacter,
+      stageCounts: { withTail: withTail.length, injected: injected.length, squashed: squashedCount, named: namedCount },
+      delivered,
+    },
   };
 }
 

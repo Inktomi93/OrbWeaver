@@ -87,6 +87,5 @@ export interface WorkloadReads {
   readonly reportedUnreadable: Set<WorkloadId>;
 }
 
-/** Atomic claim output: null ownership is admitted only when the stored original admission was ownerless. */
-export type WorkloadClaim = ({ readonly ownerId: UserId } | { readonly ownerId: null; readonly admissionSystem: true }) &
-  Pick<StoredWorkloadRow, "funderUserId">;
+/** Atomic claim output: the claim statement admits a null owner only when the stored original admission was ownerless. */
+export type WorkloadClaim = { readonly ownerId: UserId | null } & Pick<StoredWorkloadRow, "funderUserId">;

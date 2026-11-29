@@ -213,19 +213,16 @@ async function refuseResultOf(matches: (value: unknown) => boolean, run: () => P
 
 const clockRead = (value: unknown): boolean => hasOperation(value, PLUGIN_PROCESS_OPERATIONS.now);
 
-// Runs `run` and lets its first clock read through, the one taken before the guest runs. A later clock read in the same
-// command, which only a host call after the guest ran would make, is refused, as a full share at that moment would.
-async function refuseLaterClockRead(run: () => Promise<unknown>): Promise<unknown> {
-  using first = edge.holdNext(clockRead);
+// Runs `run` and refuses any clock read it makes, as a full share at that moment would. The port reads no clock around a
+// guest run, so a read only a host call after the guest ran would make fails the case through the refusal it is given.
+async function refuseClockRead(run: () => Promise<unknown>): Promise<unknown> {
+  using read = edge.holdNext(clockRead);
   const settled = settle(run());
-  await first.reached;
-  using later = edge.holdNext(clockRead);
-  first.release();
-  const late = await Promise.race([later.reached, settled.then(() => null)]);
-  if (late !== null) {
-    const id = frameField(late, "id");
+  const reached = await Promise.race([read.reached, settled.then(() => null)]);
+  if (reached !== null) {
+    const id = frameField(reached, "id");
     const refused = edge.refuseNextSent((value) => frameField(value, "kind") === "bridge-result" && frameField(value, "id") === id);
-    later.release();
+    read.release();
     await refused;
   }
   return await settled;
@@ -452,11 +449,11 @@ test("an invocation ended at its wall strikes though a host call after the wall 
   expect(await caller.view()).toEqual({ status: ENABLED, crashes: 0 });
 
   // Control: the command settles, and no strike.
-  await refuseLaterClockRead(() => caller.run(HANG, JSON.stringify({ stall: false })));
+  await refuseClockRead(() => caller.run(HANG, JSON.stringify({ stall: false })));
   expect(await caller.view()).toEqual({ status: ENABLED, crashes: 0 });
 
   // The command never settles: the host ends it at its wall, and nothing after the wall turns that into a refusal.
-  expect(await refuseLaterClockRead(() => caller.run(HANG, JSON.stringify({ stall: true })))).toBeInstanceOf(Error);
+  expect(await refuseClockRead(() => caller.run(HANG, JSON.stringify({ stall: true })))).toBeInstanceOf(Error);
   await expect.poll(async () => (await caller.view()).crashes).toBe(1);
   expect((await caller.view()).status).toBe(ENABLED);
 });

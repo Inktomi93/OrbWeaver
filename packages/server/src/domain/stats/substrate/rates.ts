@@ -82,7 +82,6 @@ export function deriveExtra(r: {
   totalGenTimeMs: number;
   activeIdxSum: number;
   assistantTurns: number;
-  swipes: number;
 }): ExtraStats {
   return {
     reasoningMs: r.reasoningMs,

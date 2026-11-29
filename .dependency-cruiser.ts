@@ -1195,6 +1195,9 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/chat/lib/composer-send-keys.ts":
       "shouldSendOnEnter: the feature-private Enter and chord dispatch the composer's keydown path reads",
   },
+  "tests/client/features/stats/lib/analytics-view-model.dom.test.ts": {
+    "packages/client/src/features/stats/lib/analytics-view-model.ts": "momentumBarItems: the feature-private bar labelling the Insights overview reads",
+  },
   "tests/client/features/chat/lib/move-neighbours.test.ts": {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
   },
