@@ -11,8 +11,10 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Db, DbClient, DbClientWrap, DbResultSet, DbStatement } from "@orb/db";
-import { closeDb, createDb, preCloseHousekeeping } from "@orb/db";
+import type { BuddyDb, Db, DbClient, DbClientWrap, DbResultSet, DbStatement } from "@orb/db";
+import { closeBuddyDb, closeDb, createBuddyDb, createDb, preCloseHousekeeping } from "@orb/db";
+// biome-ignore lint/performance/noNamespaceImport: the buddy database's schema module, passed whole to the snapshot API like the main one.
+import * as buddySchema from "@orb/db/buddy-schema";
 // biome-ignore lint/performance/noNamespaceImport: drizzle-kit's snapshot API takes the whole schema module as a Record — namespace import is the canonical way to pass every table.
 import * as schema from "@orb/db/schema";
 import { isPlainObject } from "@orb/kit/guards";
@@ -39,6 +41,10 @@ const liveSchemaStatements = workerOnce(
   async (): Promise<string[]> => await generateSQLiteMigration(await generateSQLiteDrizzleJson({}), await generateSQLiteDrizzleJson(schema)),
 );
 
+const buddySchemaStatements = workerOnce(
+  async (): Promise<string[]> => await generateSQLiteMigration(await generateSQLiteDrizzleJson({}), await generateSQLiteDrizzleJson(buddySchema)),
+);
+
 /** Make the next schema generation reject with `error`, so a case can show the generation after it runs again. */
 export const __failNextSchemaGenerationForTest = liveSchemaStatements.__failNextForTest;
 
@@ -51,6 +57,9 @@ async function pushLiveSchema(db: Db): Promise<void> {
 
 /** The shipped migration chain, relative to the repo root the test runner starts in. */
 export const SHIPPED_MIGRATIONS = "packages/db/src/migrations";
+
+/** The buddy database's shipped migration chain (D363), relative to the same root. */
+export const SHIPPED_BUDDY_MIGRATIONS = "packages/db/src/buddy/migrations";
 
 interface ShippedJournal {
   readonly journal: Record<string, unknown>;
@@ -185,6 +194,30 @@ async function prepareFreshDb(wrap?: DbClientWrap): Promise<OwnedDb> {
     return ownDb(db);
   } catch (err) {
     closeDb(db);
+    throw err;
+  }
+}
+
+/** The buddy database (D363) with exactly one owner: disposing it closes the connection. */
+export interface OwnedBuddyDb extends Disposable {
+  readonly db: BuddyDb;
+}
+
+/** Give a {@link createBuddyDb} handle its owner, in the same expression that opens it. */
+export function ownBuddyDb(db: BuddyDb): OwnedBuddyDb {
+  return { db, [Symbol.dispose]: () => closeBuddyDb(db) };
+}
+
+/** A fresh in-memory buddy database with its live schema pushed, the way {@link freshDb} pushes the main one. */
+export async function freshBuddyDb(): Promise<OwnedBuddyDb> {
+  const owned = ownBuddyDb(await createBuddyDb(":memory:"));
+  try {
+    for (const statement of await buddySchemaStatements.read()) {
+      await owned.db.run(sql.raw(statement));
+    }
+    return owned;
+  } catch (err) {
+    owned[Symbol.dispose]();
     throw err;
   }
 }

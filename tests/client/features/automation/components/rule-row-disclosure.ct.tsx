@@ -5,7 +5,7 @@
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { DisclosureWalkHooks } from "@orb/testkit/browser/spec";
 import { walkDisclosures } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { ruleTestName } from "#client/features/automation/lib/automation-names.ts";
@@ -14,7 +14,7 @@ import type { RuleActionGroupsStory } from "./_rule-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/automation/components/_rule-action-groups-stories/RuleActionGroupsStory";
 const READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "automation.listOwnerRules",
   "automation.listRulePresets",

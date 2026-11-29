@@ -173,6 +173,13 @@ export interface RemoveAdminProviderParams extends ActorParams {
   readonly providerId: ProviderId;
 }
 
+/** `checkDraft` — an agent's draft as it wrote it: unparsed, so the verb's own schema refuses what does not fit. */
+export interface CheckConnectionDraftParams extends ActorParams {
+  readonly draft: unknown;
+}
+
+export interface AgentConnectionCatalogParams extends ActorParams {}
+
 /** The local-light convenience seed's deps (inference program §7.2) — the db + clock + the two id minters. */
 export interface LocalLightSeedDeps {
   readonly db: Db;

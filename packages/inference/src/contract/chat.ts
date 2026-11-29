@@ -3,7 +3,15 @@
 // spelling. Discriminated on `api` (the protocol axis) — never on a wire or a provider id.
 
 import type { ChatContentPart, ChatDeltaEvent, ChatSource, TextSignature, VariantProviderMetadata } from "@orb/contracts/chat";
-import type { AttachmentQuality, ChatApi, ChatUsage, NormalizedFinishReason, ProviderGenerationId, ResolvedWarning } from "@orb/contracts/inference";
+import type {
+  AttachmentQuality,
+  BUDDY_TASK,
+  ChatApi,
+  ChatUsage,
+  NormalizedFinishReason,
+  ProviderGenerationId,
+  ResolvedWarning,
+} from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { EffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -139,11 +147,16 @@ export class GenerationObservationPersistenceError extends Error {
   }
 }
 
+/** The tasks a chat turn runs for: the chat role and the buddy role (D364). */
+export type ChatTurnTask = "chat" | typeof BUDDY_TASK;
+
 export interface ChatRequestBase {
   readonly responseCache?: ResponseCacheControl | undefined;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   readonly attachmentQuality?: AttachmentQuality | undefined;
-  readonly connection: Resolved<"chat">;
+  /** A chat turn, or a buddy loop step on the buddy role. The executor funds the turn as the connection's own task, so
+   *  a buddy step on a row without background consent runs nothing. */
+  readonly connection: Resolved<ChatTurnTask>;
   readonly params: UserIntent;
   /** How the turn's reasoning resolves ({@link ChatPosture}); absent is a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;

@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./backup-names": "./src/client/backup-names.ts",
+    "./buddy-schema": "./src/buddy/schema.ts",
     "./driver-contract": "./src/client/driver/contract.ts",
     "./local-path": "./src/client/local-path.ts",
     "./query": "./src/query/index.ts",

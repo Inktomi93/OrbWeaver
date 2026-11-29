@@ -6,8 +6,19 @@
 
 import { CONFIG_CATALOG, INSTALLED_PLUGINS_SUBCATEGORY_ID } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
-import { configSubcategory } from "#state";
+import { BUDDY_PROPOSALS_SUBCATEGORY_ID, configSubcategory } from "#state";
+import { BUDDY_PROPOSALS_HEADING } from "./buddy-approval-copy.ts";
 
 export const PLUGINS_INSTALLED_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.plugins, INSTALLED_PLUGINS_SUBCATEGORY_ID);
+
+export const PLUGINS_BUDDY_SUBCATEGORY: ConfigSubcategory = {
+  id: BUDDY_PROPOSALS_SUBCATEGORY_ID,
+  label: BUDDY_PROPOSALS_HEADING,
+  keywords: ["buddy", "companion", "proposal", "approve", "review", "build", "install", "update"],
+  teach: {
+    summary: "Plugins your buddy built for you. Each waits here until you review what it can do and what changed, then approve it.",
+    affects: ["which of your buddy's plugins are installed on this account"],
+  },
+};
 
 export const PLUGINS_INSTALL_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.plugins, "install");

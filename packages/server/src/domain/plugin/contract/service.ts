@@ -14,6 +14,7 @@ import type {
   ListPluginUserHandles,
   PluginBridge,
   PluginBundleAssetView,
+  PluginBundleReview,
   PluginCapability,
   PluginCommandView,
   PluginDisplayTransformView,
@@ -27,6 +28,7 @@ import type {
   PluginSurfaceState,
   PluginSurfaceView,
   PluginToastLevel,
+  PluginTrialOutcome,
   PluginUiOutcome,
   PluginView,
   ReadPluginBundleBytes,
@@ -53,14 +55,18 @@ import type {
 import type {
   ApplyDistributedPluginsParams,
   CheckForUpdatesParams,
+  GetBundleBySlugParams,
+  GetBundleParams,
   GetFrameAssetParams,
   GetFrameBodyParams,
+  GetLogBySlugParams,
   GetPluginLogParams,
   GetSurfaceStateParams,
   GetUiBundleParams,
   InstallForAllUsersParams,
   InstallFromGitParams,
   InstallFromUrlParams,
+  InstallOrUpgradeParams,
   InstallPluginParams,
   InvokeUiActionParams,
   InvokeUiCommandParams,
@@ -75,10 +81,12 @@ import type {
   PreviewFromUrlParams,
   PreviewStoredUpgradeParams,
   ReportUiCrashParams,
+  ReviewBundleParams,
   RunSnippetParams,
   SetPluginEnabledParams,
   SetPluginGrantParams,
   TransformForDisplayParams,
+  TrialRunParams,
   UiHostCallParams,
   UninstallForAllUsersParams,
   UninstallPluginParams,
@@ -89,6 +97,7 @@ import type {
 } from "./params.ts";
 import type {
   DistributedPluginApplication,
+  PluginBundleFiles,
   PluginDisplayTransformResult,
   PluginFrameAsset,
   PluginGitPreview,
@@ -108,7 +117,8 @@ import type {
  *  domain activation is an installed plugin, which the host wakes cold from it. */
 export interface CreateInstanceInput
   extends PluginInstanceCreateData,
-    Required<Pick<Parameters<ProcessPluginHost["createInstance"]>[0], "reloadMainJs" | "owner">> {
+    Required<Pick<Parameters<ProcessPluginHost["createInstance"]>[0], "reloadMainJs" | "owner">>,
+    Pick<Parameters<ProcessPluginHost["createInstance"]>[0], "readsOnly"> {
   readonly bridge: PluginBridge;
 }
 
@@ -510,6 +520,27 @@ export interface PluginService {
   /** TIER C (U4). One owned plugin's `ui.js` source, re-parsed out of the stored bundle through the ONE unzip
    *  funnel; `null` when the plugin ships no client guest. Owner-scoped twice (the row AND the CAS read). */
   readonly getUiBundle: (params: GetUiBundleParams) => Promise<string | null>;
+  /** One owned plugin's stored bundle entries, byte for byte, through the same hardened unzip the install funnel runs.
+   *  Owner-scoped twice (the row AND the CAS read): a foreign or missing id is a leak-free `PluginNotFoundError`.
+   *  Its caller is the buddy's fork import (D365). */
+  readonly getBundle: (params: GetBundleParams) => Promise<PluginBundleFiles>;
+  /** The caller's own install with this slug and its stored bundle entries, read as {@link getBundle} reads them;
+   *  `null` when the caller holds none. Its callers are the buddy's approval pin and its merge from the install (D365). */
+  readonly getBundleBySlug: (params: GetBundleBySlugParams) => Promise<PluginBundleFiles | null>;
+  /** Install bundle bytes the caller approved as their own plugin, or apply them as an update to the caller's row with
+   *  the same manifest slug. A new row is {@link install} with the whole declared grant and lands off; an update is
+   *  {@link upgrade}, and a widening it raises is answered through {@link setGrant} with the bundle's declared reach,
+   *  keeping the row as on or off as it was. Its caller is the buddy's session install after the user approved the
+   *  host-rendered screen of these bytes (D364, D365). */
+  readonly installOrUpgrade: (params: InstallOrUpgradeParams) => Promise<PluginView>;
+  /** Bundle bytes as the install funnel parses them, the caller's row with their slug and what they would widen on it.
+   *  Writes nothing. Its caller is the buddy's approval screen (D364). */
+  readonly reviewBundle: (params: ReviewBundleParams) => Promise<PluginBundleReview>;
+  /** A buddy's dev run of bundle bytes for the caller: parse through the install funnel, activate a reads-only instance
+   *  no registrar sees, run the one call, dispose it on every path. Writes nothing and reaches no network (D364). */
+  readonly trialRun: (params: TrialRunParams) => Promise<PluginTrialOutcome>;
+  /** The log of the caller's own plugin with this slug, as {@link getLog} reads it; `null` when the caller holds none. */
+  readonly getLogBySlug: (params: GetLogBySlugParams) => Promise<readonly PluginLogView[] | null>;
   /** TIER C (U4, §4.9). The client half of the 3-strike crash policy: a terminated/failed client guest feeds
    *  the SAME `consecutive_crashes` counter a throwing server handler drives. Owner-scoped (leak-free), so the
    *  worst a caller can do with it is disable their own plugin — which `setEnabled` already lets them do. */

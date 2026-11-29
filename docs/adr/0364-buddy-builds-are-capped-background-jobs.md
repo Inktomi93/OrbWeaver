@@ -12,7 +12,7 @@ A build runs on the server while the user's tab is idle or closed, on a model th
 
 ## Decision
 
-A buddy build is a durable, capped, unattended job. It parks at the user's approval and reports through notifications. Not yet built: every part of it.
+A buddy build is a durable, capped, unattended job. It parks at the user's approval and reports through notifications. Built: the role and its spend, and the job with its caps and broker share. Not yet built: the cap readout and model pricing in the buddy pane, the approval screens, and the notifications.
 
 **The role and its spend.**
 
@@ -23,6 +23,8 @@ A buddy build is a durable, capped, unattended job. It parks at the user's appro
 **The job and its caps.**
 
 - A build is a durable job in the workloads domain (D117), raised by the buddy domain. It survives an idle or closed tab, and after a restart it resumes or fails with a named reason. Each build charges the spend ledger in `packages/server/src/domain/stats/write/ledger-spend.ts`.
+- Every message to the buddy is a build: `buddy.send` queues one, and no uncapped path runs a step. A build's spend is read from its own loop entries, so the cap holds even when a crash loses a ledger charge.
+- A build's row is its owner's alone. An admin meets another user's build as not found at every workloads door. The admin's control over builds is the instance switch, which stops a running build at its next step and fails a queued one.
 - Each build has a token and money cap, shown before the build and while it runs. At the cap the build stops and asks the user. This cap is a guard for an unattended loop, in the family D155 keeps (the per-rule fire-rate cap and the runaway-loop freeze). It protects the system from a loop nobody is watching. It does not police what the user may spend: the user raises the cap and the build continues.
 - After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output. A failure shows the real checker, build or run output, never a paraphrase.
 - One build is active per user. A server-wide cap limits concurrent buddy loops. Stage 1 measures one warm compiler per active build on a standard runner and sets that cap from the measurement. Until the cap is set, builds run one at a time.

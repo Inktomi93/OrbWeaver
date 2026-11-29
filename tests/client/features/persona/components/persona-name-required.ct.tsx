@@ -1,7 +1,7 @@
 // A persona name cleared in the editor shows its own validation error and holds the write; the saved name stands.
 
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { absenceWindow, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { absenceWindow, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { editActionName } from "@orb/ui/lib";
@@ -21,7 +21,7 @@ test("clearing the name shows the required error and the saved name stands", asy
   const calls = await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "settings.getUserSettings",
       "persona.list",
       "worldInfo.listBooks",

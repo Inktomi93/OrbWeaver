@@ -6,10 +6,11 @@
 // Agent SDK's in-process MCP server, so this domain never learns which backend a turn rides.
 
 import type { ChatToolDefinition } from "@orb/inference";
+import type { ToolExecutionContext } from "../contract/params.ts";
 import type { ResolvedToolSet } from "../contract/results.ts";
 
-export function createToToolDefinitions(): (set: ResolvedToolSet) => readonly ChatToolDefinition[] {
-  return (set: ResolvedToolSet): readonly ChatToolDefinition[] =>
+export function createToToolDefinitions(): <E extends ToolExecutionContext>(set: ResolvedToolSet<E>) => readonly ChatToolDefinition[] {
+  return <E extends ToolExecutionContext>(set: ResolvedToolSet<E>): readonly ChatToolDefinition[] =>
     set.entries.map((entry) => ({
       name: entry.name,
       description: entry.description,
