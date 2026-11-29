@@ -76,9 +76,6 @@ export function workloadOwnerLabel(ownerHandle: string): string {
   return `for ${ownerHandle}`;
 }
 
-/** The create dialog's title. */
-export const SCHEDULE_CREATE_TITLE = "Create a schedule";
-
 /** The create dialog's submit, and the paid-run confirm it raises. */
 export const SCHEDULE_CREATE_NAME = "Create schedule";
 

@@ -9,9 +9,10 @@
 // returns a `NavResult` at CALL time, over whatever `sub`/`setting` a caller handed the bridge, and never
 // throws — a bad target is data the caller renders, exactly like every other closed-vocabulary arm here.
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { ContributorRegistry } from "#lib";
 import type { NavResult } from "#src/lib/agent-bridge.ts";
-import type { ConfigGroupId, ConfigSectionContribution } from "#state";
+import type { ConfigSectionContribution } from "#state";
 
 const OK: NavResult = { ok: true };
 

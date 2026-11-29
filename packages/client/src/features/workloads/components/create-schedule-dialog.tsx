@@ -31,13 +31,13 @@ import {
   SCHEDULE_CADENCE_FIELD_NAME,
   SCHEDULE_CREATE_FAILED,
   SCHEDULE_CREATE_NAME,
-  SCHEDULE_CREATE_TITLE,
   SCHEDULE_EDIT_TITLE,
   SCHEDULE_SAVE_NAME,
   SCHEDULE_UPDATE_FAILED,
   WORKLOAD_BULK_MODE_NAME,
   WORKLOAD_JOB_FIELD_NAME,
 } from "../lib/workloads-names.ts";
+import { SCHEDULE_CREATE_TITLE } from "../lib/workloads-schedule-labels.ts";
 import type { CreateScheduleFormValues } from "../lib/workloads-schedule-model.ts";
 import { resolveScheduleMode, SCHEDULE_CADENCE_ITEMS, scheduleFormValuesFromRow, workloadKindBulkSchedulable } from "../lib/workloads-schedule-model.ts";
 import { MaintenanceKindNote } from "./maintenance-kind-note.tsx";

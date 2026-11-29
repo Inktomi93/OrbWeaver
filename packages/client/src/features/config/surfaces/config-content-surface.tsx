@@ -25,6 +25,7 @@
 // so it runs the selection's landing — the spy's own initial compute against a still-mounting body used to
 // light the LAST section).
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { Row, Stack } from "@orb/ui/layout";
 import { scrollBehavior } from "@orb/ui/lib";
@@ -36,7 +37,7 @@ import { QueryErrorState, useSettingsViewerView } from "#data";
 import { SaveStatusHostContext } from "#forms";
 import type { CollectionMemberId, DrillBack } from "#lib";
 import { sectionBackName, useFocusOnMount } from "#lib";
-import type { CollectionGroupDefinition, ConfigGroupDefinition, ConfigGroupId, ConfigGroupRegistry, ConfigTarget, KindedSelection } from "#state";
+import type { CollectionGroupDefinition, ConfigGroupDefinition, ConfigGroupRegistry, ConfigTarget, KindedSelection } from "#state";
 import {
   clearCollectionSelection,
   configSectionNavs,

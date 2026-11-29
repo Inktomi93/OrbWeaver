@@ -2,46 +2,8 @@
 // contribution def and the section's `<Section>` anchor stamp; split out so neither imports the other (the
 // rate-limits-section-nav precedent).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 
-export const SYSTEM_TUNING_SUBCATEGORY: ConfigSubcategory = {
-  id: "system-tuning",
-  label: "System tuning",
-  teach: {
-    summary: "Low-level deployment knobs: prompt-cache depth floor, summarize deadlines, transform budgets and catalog refresh intervals.",
-    affects: ["cost, latency and cache behavior for the whole deployment"],
-  },
-  keywords: [
-    "deadline",
-    "transform",
-    "budget",
-    "window",
-    "catalog",
-    "refresh",
-    "image",
-    "quality",
-    "variant",
-    "databank",
-    "upload",
-    "presence",
-    "penalty",
-    // The words an admin types when they are staring at a cache bill, not at this knob's own name.
-    "cache",
-    "prompt cache",
-    "depth",
-    "breakpoint",
-    "anthropic",
-    "claude",
-  ],
-  settings: [
-    {
-      id: "promptCacheMinDepth",
-      label: "Prompt-cache depth floor",
-      keywords: ["cache", "depth", "breakpoint", "anthropic", "claude", "cost"],
-      teach: {
-        summary: "The shallowest prompt depth a cache breakpoint may sit at. Deeper floors trade cache hits for fewer billed cache writes.",
-        affects: ["prompt-cache cost and hit rate on Anthropic connections"],
-      },
-    },
-  ],
-};
+export const SYSTEM_TUNING_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.admin, "system-tuning");

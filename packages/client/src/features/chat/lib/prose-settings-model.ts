@@ -13,36 +13,11 @@
 
 import type { ProseOverride, ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
 import { PROSE_SLOTS, proseOverBy, USER_PROSE_SLOT_IDS } from "@orb/contracts/prose";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 
-export const PROSE_SETTINGS_SUBCATEGORY: ConfigSubcategory = {
-  id: "prose",
-  label: "Model-facing prose",
-  navLabel: "Prose",
-  keywords: [
-    "prose",
-    "prompt",
-    "instruction",
-    "wording",
-    "summarizer",
-    "digest",
-    "memory",
-    "arbiter",
-    "injection",
-    "background",
-    "distill",
-    "image",
-    "imagine",
-    "caption",
-    "portrait",
-    "picture",
-  ],
-  teach: {
-    summary:
-      "Your overrides for the model-facing instructions the system sends: summarizer wording, memory digest phrasing, arbiter prompts, injection background and the image-prompt instructions /imagine sends. An empty field uses the shipped default.",
-    affects: ["what the model reads as system instructions, on this account"],
-  },
-};
+export const PROSE_SETTINGS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG["chat-behavior"], "prose");
 
 /** The TanStack-addressable field name for a slot (dots are path separators — see the header). */
 export function proseFieldName(id: ProseSlotId): string {

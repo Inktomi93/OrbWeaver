@@ -2,8 +2,9 @@
 // viewer's font-scale setting raised, paints every text run at a `--text-*` step of the scaled root (UI-Density-Law.md §2.3,
 // integer-line-boxes.md §2). The rosters are the production tuples, never a list here; the ramp read is auditSurface's typeRamp check.
 
-import { CONFIG_GROUP_IDS, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
+import { MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { auditSurface, formatDensityFindings, formatTypeRampFindings } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";

@@ -5,6 +5,14 @@
 import type { Capability, CapabilityRequirement, RoutableTask, Task, UnavailableCause } from "@orb/contracts/inference";
 import { CONNECTION_LABEL_SEPARATOR, canFund, requirementMet, taskDef } from "@orb/contracts/inference";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
+import {
+  ADD_CONNECTION_SETTING,
+  CHAT_MODEL_SETTING,
+  CONNECTIONS_LIST_SUB,
+  MODEL_ROLES_SUBCATEGORY_ID,
+  RERANK_MODEL_SETTING,
+  UTILITY_MODEL_SETTING,
+} from "@orb/contracts/settings-catalog";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { stripLabelSuffix } from "@orb/kit/strings";
@@ -196,28 +204,24 @@ function labelNamesModel(label: string, model: string): boolean {
   return modelSegments.some((segment) => names.has(segment.trim().toLowerCase()));
 }
 
-/** The Model roles subcategory id. The Connections nav spells its `nav.id` with this bare string constant, because
- *  the CT config mirror gate reads a nav id statically and does not follow a member read. */
-export const MODEL_ROLES_SUBCATEGORY_ID = "model-roles";
-
 // Settings → Connections → Model roles, as `openConfigTo` addresses it. The Connections nav takes its ids from here,
 // so a door and the leaf it opens cannot drift apart.
 const MODEL_ROLES_ADDRESS = { group: "connections", sub: MODEL_ROLES_SUBCATEGORY_ID } as const;
 
 /** Where a door to the Utility role lands: Model roles, at the Utility picker. */
-export const UTILITY_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: "utility-model" } as const;
+export const UTILITY_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: UTILITY_MODEL_SETTING } as const;
 
 /** Where a door to the Rerank role lands: Model roles, at the Rerank picker. */
-export const RERANK_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: "rerank-model" } as const;
+export const RERANK_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: RERANK_MODEL_SETTING } as const;
 
 /** Where a door to the Chat role lands: Model roles, at the Chat picker. */
-export const CHAT_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: "chat-model" } as const;
+export const CHAT_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: CHAT_MODEL_SETTING } as const;
 
 /** Settings → Connections → the Connections list, as `openConfigTo` addresses it. */
-export const CONNECTIONS_LIST_ADDRESS = { group: "connections", sub: "connections" } as const;
+export const CONNECTIONS_LIST_ADDRESS = { group: "connections", sub: CONNECTIONS_LIST_SUB } as const;
 
 /** Settings → Connections → the Connections list's add flow, as `openConfigTo` addresses it. */
-export const ADD_CONNECTION_DOOR = { ...CONNECTIONS_LIST_ADDRESS, setting: "add-connection" } as const;
+export const ADD_CONNECTION_DOOR = { ...CONNECTIONS_LIST_ADDRESS, setting: ADD_CONNECTION_SETTING } as const;
 
 /** Whether a resolved Utility model reads pictures, which avatar analysis and picture families need. */
 export function utilityReadsImages(capability: Capability): boolean {

@@ -29,13 +29,8 @@ export const SKIP_TO_CONTENT_NAME = "Skip to content";
 export const YOU_SHEET_ACCOUNT_NAME = "Account and settings";
 export const YOU_SHEET_MORE_HEADING = "More";
 
-/** The Background section's library grid and the Settings map's label for the same setting, and the press that opens the add-a-background form. */
-export const BACKGROUND_IMAGE_NAME = "Background image";
+/** The press that opens the add-a-background form. */
 export const ADD_BACKGROUND_NAME = "Add background";
-
-/** The Background section's fit and blur controls and their Settings map labels. */
-export const BACKGROUND_FIT_LABEL = "Fit";
-export const BACKGROUND_BLUR_LABEL = "Image blur";
 
 /** Why fit and blur are disabled while no background is picked. */
 export const BACKGROUND_UNPICKED_REASON = "Pick a background above to set its fit and blur.";

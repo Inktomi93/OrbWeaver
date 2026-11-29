@@ -9,7 +9,7 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import { moreActionsName } from "@orb/ui/lib";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, TestInfo } from "@playwright/test";
-import { CONNECTIONS_LIST_NAME } from "#client/features/credentials/lib/connections-copy.ts";
+import { CONNECTIONS_LIST_NAME } from "#client/features/credentials/lib/connections-list-labels.ts";
 import {
   ADD_MODEL_ACTION_LABELS,
   CONNECTIONS_GROUP_LABEL,

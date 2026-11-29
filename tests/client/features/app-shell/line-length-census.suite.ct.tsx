@@ -2,7 +2,8 @@
 // every pane open, sets no prose line past its reading measure under the design audit's own `line-length` rule. The rosters are the
 // production tuples, never a list here.
 
-import { CONFIG_GROUP_IDS, SECTION_IDS } from "@orb/client/state";
+import { SECTION_IDS } from "@orb/client/state";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { auditSurface, readSurfaceDesignAudit } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
