@@ -1507,6 +1507,19 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
         },
       };
     },
+    chatTools: () => {
+      const set = toolUse.resolveAgentTools("chat", toolUse.listAgentToolNames("chat"));
+      return {
+        definitions: toolUse.toToolDefinitions(set),
+        execute: async (call, exec) => {
+          const [record] = await toolUse.executeToolCalls(set, [call], exec);
+          if (record === undefined) {
+            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
+          }
+          return record;
+        },
+      };
+    },
   });
   buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
   buddy.registerChatTools((def) => toolUse.registerAgentTool(def));
