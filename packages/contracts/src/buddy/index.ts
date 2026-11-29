@@ -502,7 +502,7 @@ export const buddyHatchFormSchema = z.strictObject({
 });
 export type BuddyHatchForm = z.infer<typeof buddyHatchFormSchema>;
 
-/** A build that stopped at its project's limit and waits for the user to raise it. `warning` stopped before a step that
+/** A build that stopped at its workspace's limit and waits for the user to raise it. `warning` stopped before a step that
  *  would cross the limit; `reached` stopped at it. Raising the limit continues the same build from its next step. */
 export interface BuddyLimitStop {
   readonly sessionId: BuddyBranchId;
