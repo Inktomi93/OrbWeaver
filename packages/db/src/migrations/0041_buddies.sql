@@ -1,0 +1,22 @@
+CREATE TABLE `buddies` (
+	`agent_user_id` text PRIMARY KEY NOT NULL,
+	`name` text,
+	`temperament` text NOT NULL,
+	`lore` integer NOT NULL,
+	`wit` integer NOT NULL,
+	`warmth` integer NOT NULL,
+	`mischief` integer NOT NULL,
+	`focus` integer NOT NULL,
+	`bond_xp` integer DEFAULT 0 NOT NULL,
+	`mood` text DEFAULT 'content' NOT NULL,
+	`mood_at` integer,
+	`last_seen_at` integer,
+	`memory_on` integer DEFAULT false NOT NULL,
+	`hatched_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`agent_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "buddies_temperament_check" CHECK(temperament in ('steady', 'curious', 'warm', 'playful', 'studious')),
+	CONSTRAINT "buddies_mood_check" CHECK(mood in ('content', 'working', 'curious', 'excited', 'playful', 'proud', 'queasy', 'grumpy', 'anxious')),
+	CONSTRAINT "buddies_name_check" CHECK("buddies"."name" is null or length("buddies"."name") between 1 and 40),
+	CONSTRAINT "buddies_stats_check" CHECK(lore between 0 and 100 and wit between 0 and 100 and warmth between 0 and 100 and mischief between 0 and 100 and focus between 0 and 100),
+	CONSTRAINT "buddies_bond_xp_check" CHECK("buddies"."bond_xp" >= 0)
+);

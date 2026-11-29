@@ -288,6 +288,13 @@
       "when": 1795973683167,
       "tag": "0040_rule-origin-check",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1795976000821,
+      "tag": "0041_buddies",
+      "breakpoints": true
     }
   ]
 }
