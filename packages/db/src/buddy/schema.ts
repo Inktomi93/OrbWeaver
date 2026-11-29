@@ -170,8 +170,6 @@ export const buddyBuilds = sqliteTable(
   (t) => [
     index("buddy_builds_owner_idx").on(t.ownerUserId, t.branchId),
     uniqueIndex("buddy_builds_branch_ordinal_unique").on(t.branchId, t.ordinal),
-    check("buddy_builds_token_cap_check", sql`${t.tokenCap} > 0`),
-    check("buddy_builds_usd_cap_check", sql`${t.usdCap} is null or ${t.usdCap} > 0`),
     check("buddy_builds_outcome_check", sql.raw(`outcome is null or outcome in (${OUTCOME_CHECK_LIST})`)),
     check("buddy_builds_ended_check", sql`(${t.outcome} is null) = (${t.endedAt} is null)`),
   ],
