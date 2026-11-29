@@ -154,6 +154,8 @@ export function configSettingLabel(subcategory: ConfigSubcategory, key: string):
 export interface SettingsViewerView {
   readonly isAdmin: boolean;
   readonly isOwner: boolean;
+  /** The deployment can seat a second human: the gate for the sections about shared rooms (chat invitations, hosting). */
+  readonly multiHumanCapable: boolean;
 }
 
 /** One dynamic search row a group contributes at runtime (a collection's members, the persona names).

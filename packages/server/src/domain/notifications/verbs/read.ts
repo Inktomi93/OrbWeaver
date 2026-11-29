@@ -9,12 +9,14 @@ import type { DismissParams, MarkAllReadParams } from "../contract/params.ts";
 import type { NotificationsContext, NotificationsService } from "../contract/service.ts";
 import { dismissScoped, markAllReadScoped } from "../persistence/queries.ts";
 import { asSettled } from "../substrate/actionable.ts";
+import { mutedTypesOf } from "../substrate/muted.ts";
 
 const ENTITY = "notification";
 
 export function createRead(ctx: NotificationsContext): Pick<NotificationsService, "markAllRead" | "dismiss"> {
   async function markAllRead(params: MarkAllReadParams): Promise<MarkAllReadResult> {
-    const markedCount = await markAllReadScoped(ctx.db, params.principal.userId, ctx.now());
+    const withheld = await mutedTypesOf(ctx, params.principal.userId);
+    const markedCount = await markAllReadScoped(ctx.db, params.principal.userId, ctx.now(), withheld);
     return { markedCount };
   }
 

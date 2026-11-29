@@ -23,6 +23,7 @@ import type { ExtractionMode, MultimodalCaptionMode } from "#imagery";
 import { EXTRACTION_MODES, IMAGERY_CAPTION_SLOT_IDS, IMAGERY_TEMPLATE_SLOT_IDS, MULTIMODAL_MODES } from "#imagery";
 import type { ImportAnswer } from "#import";
 import { attachmentQualitySchema, PROMPT_CACHE_DEPTH_CEIL } from "#inference";
+import { NOTIFICATION_TYPES, parseNotificationDeliveryPrefs } from "#notifications";
 import { pluginSurfaceIdSchema } from "#plugin";
 import type { ProseOverrides } from "#prose";
 import { proseOverridesSchema, proseOverridesViewSchema, resolveProseText } from "#prose";
@@ -592,6 +593,22 @@ export function resolveImageryCaption(prose: ProseOverrides, mode: MultimodalCap
   return resolveProseText(IMAGERY_CAPTION_SLOT_IDS[mode], prose);
 }
 
+// Per-kind delivery choices, stored sparse: a kind the user never chose is absent and follows
+// `NOTIFICATION_DELIVERY_DEFAULTS`, so a default that moves reaches everyone who never chose. A patch writes one
+// kind at a time (`deepMergePlain` recurses), and `null` returns a kind to its default (the parse drops it).
+/** The settings keys that hold an override map: a sparse record whose entries have no default of their own, keyed by a
+ *  closed tuple. A settings leaf may bind one entry of such a map, and only a member of its tuple. */
+export const SETTINGS_OVERRIDE_MAP_ENTRIES = {
+  "notifications.delivery": NOTIFICATION_TYPES,
+} as const satisfies Readonly<Record<string, readonly string[]>>;
+
+const notificationsSchema = z
+  .object({
+    delivery: z.record(z.string(), z.unknown()).transform(parseNotificationDeliveryPrefs).catch({}).default({}),
+  })
+  .strip()
+  .prefault({});
+
 const personaSchema = z
   .object({
     showNotifications: z.boolean().catch(true).default(true),
@@ -686,6 +703,7 @@ export const userSettingsSchema = z
     // rather than failing the whole section. Empty ⇒ every slot resolves to its shipped default, byte-identical.
     prose: proseOverridesSchema,
     persona: personaSchema,
+    notifications: notificationsSchema,
     onboarding: onboardingSchema,
     workloads: workloadsSchema,
     profile: profileSchema,
@@ -719,6 +737,7 @@ export const USER_SETTINGS_SECTIONS = [
   // slot-id key at a time (a blank field sends the leaf `null` = back to the shipped default).
   "prose",
   "persona",
+  "notifications",
   "onboarding",
   "workloads",
   "profile",
@@ -1108,6 +1127,7 @@ const userSettingsOutputSchema = userSettingsSchema.strict().extend({
     attachmentQuality: attachmentQualitySchema.unwrap().strict(),
   }),
   persona: personaSchema.unwrap().strict(),
+  notifications: notificationsSchema.unwrap().strict(),
   onboarding: onboardingSchema.unwrap().strict(),
   workloads: workloadsSchema.unwrap().strict(),
   profile: profileSchema.unwrap().strict(),

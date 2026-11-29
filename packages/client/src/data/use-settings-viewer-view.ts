@@ -4,7 +4,7 @@
 // data` has no type-only exemption). The DERIVATION homes here, in `#data`, so the settings shell (nav +
 // search) and every host pane's surface (render) run the SAME predicate off ONE cached read instead of
 // re-spelling `globalRole === "owner" || "admin"` per surface. `isOwner`
-// gates the host-Claude probe section the same way.
+// gates the host-Claude probe section the same way, and `multiHumanCapable` gates the sections about shared rooms.
 //
 // A non-suspense probe deliberately: `when` gating must never block a pane from painting — an unresolved
 // viewer reads as non-admin, and the shell re-applies a deep link once visibility GROWS.
@@ -12,6 +12,7 @@
 import { userRoleSatisfies } from "@orb/contracts/identity";
 import { useQuery } from "@tanstack/react-query";
 import type { SettingsViewerView } from "#state";
+import { useMultiHumanCapable } from "./auth-config.ts";
 import { useTRPC } from "./trpc.ts";
 
 /** The narrow viewer projection a settings `when` predicate consumes. The React Compiler caches the
@@ -22,5 +23,6 @@ export function useSettingsViewerView(): SettingsViewerView {
   const { data } = useQuery(trpc.sessions.me.queryOptions());
   const isOwner = data !== undefined && userRoleSatisfies(data.globalRole, "owner");
   const isAdmin = data !== undefined && userRoleSatisfies(data.globalRole, "admin");
-  return { isAdmin, isOwner };
+  const multiHumanCapable = useMultiHumanCapable();
+  return { isAdmin, isOwner, multiHumanCapable };
 }

@@ -52,6 +52,13 @@ export interface ListInboxParams extends NotificationActorParams {
   readonly state?: InboxState;
 }
 
+/** Which recipient and which kind to resolve a delivery for. Recipient-addressed like {@link RecordParams}: the live
+ *  fan-out acts FOR the user it delivers to. */
+export interface DeliveryForParams {
+  readonly recipientUserId: NotificationEvent["recipientUserId"];
+  readonly type: NotificationType;
+}
+
 /** The socket's durable RESUME read — the caller's own active rows ABOVE a watermark, oldest-first.
  *  `afterSeq` is a WATERMARK, not a page cursor: it is what the reader has already delivered, so a caller that
  *  consumes a partial page and re-asks with the last seq it delivered loses nothing and repeats nothing. */

@@ -37,8 +37,9 @@ type AppSettingsClaimPath = keyof AppSettings | `${keyof AppSettings}.${string}`
  *  nothing through the settings tiers (a CRUD surface like tags/personas) and is exempt from the
  *  partition. A USER-tier nested namespace claims at the TOP-level key (`retrieval`, not `retrieval.k`) —
  *  the server's `deepMergePlain` recurses, so top-level disjointness already guarantees commutativity, and
- *  a deeper claim would encode form internals in the contribution. The APP tier additionally allows a leaf
- *  path (see {@link AppSettingsClaimPath}). */
+ *  a deeper claim would encode form internals in the contribution. An override map is split by entry instead
+ *  (`delivery.invite`), so the sections that each own some of its kinds partition it. The APP tier additionally
+ *  allows a leaf path (see {@link AppSettingsClaimPath}). */
 export type SettingsKeyClaim =
   | {
       readonly tier: "user";

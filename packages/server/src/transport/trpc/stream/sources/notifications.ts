@@ -29,14 +29,15 @@
 // `notifications.presence` and the whole invites router still ride `multiHumanProcedure`. The router-side
 // half of this change, and what now holds the per-user partition, is `routers/notifications.ts`.
 //
-// LIVE-ONLY IN CONTENT, DURABLE IN RECOVERY. The client consumer treats every frame as a pure "refetch the
-// inbox" trigger, but the room is genuinely RESUMABLE (a durable `notifications` table + `list` cursor), which
+// LIVE-ONLY IN CONTENT, DURABLE IN RECOVERY. The client consumer treats every frame as a "refetch the inbox"
+// trigger (a frame's `toast` flag adds one toast, nothing else), but the room is genuinely RESUMABLE (a durable `notifications` table + `list` cursor), which
 // is what makes its `lag` overflow policy legal (`frame-queue.ts`: a shed is refillable only because the rows
 // can be re-read) and what puts it behind the reconnect barrier (`socket.ts`).
 
 import { NOTIFICATIONS_LIST_MAX_LIMIT } from "@orb/contracts/notifications";
 import type { StreamDataFrame } from "@orb/contracts/stream";
-
+import type { NotificationsService } from "#domain/notifications";
+import type { NotificationPublication } from "#src/transport/trpc/contract/live-buses.ts";
 import type { RoomSourceDef } from "../room-source.ts";
 
 // The replay's page size. TIED to the read's own ceiling on purpose: `replaySince` clamps to
@@ -70,7 +71,8 @@ export const notificationsRoomSource: RoomSourceDef<"notifications"> = {
       for (;;) {
         const page = await service.replaySince({ principal, afterSeq: maxSeq, limit: REPLAY_PAGE });
         for (const view of page) {
-          yield { channel: "notifications", seq: view.seq, event: view };
+          // A replayed row is never a toast: it arrived while the reader was away.
+          yield { channel: "notifications", seq: view.seq, event: view, toast: false };
           maxSeq = view.seq;
         }
         if (page.length < REPLAY_PAGE) {
@@ -79,14 +81,32 @@ export const notificationsRoomSource: RoomSourceDef<"notifications"> = {
       }
     }
 
-    for await (const { view, inPlace } of live) {
-      // Row seq identifies an insert, not a revision: quiet standing-ask writes retain it.
-      if (!inPlace && view.seq <= maxSeq) {
-        continue;
+    for await (const publication of live) {
+      const frame = await liveFrame(service, publication, maxSeq);
+      if (frame !== null) {
+        yield frame;
+        maxSeq = frame.seq;
       }
-      const nextSeq = Math.max(maxSeq, view.seq);
-      yield { channel: "notifications", seq: nextSeq, event: view };
-      maxSeq = nextSeq;
     }
   },
 };
+
+/** The frame a live publication earns, or `null` when it earns none. The recipient's choice for the kind is read at the
+ *  arrival: a muted kind raises no frame, so the cursor never moves for it (`replaySince` withholds the same kind, so a
+ *  resume cannot hand it back). A correction or settlement re-publishes a row the reader already saw: it refreshes the
+ *  inbox and never toasts. */
+async function liveFrame(
+  service: NotificationsService,
+  { view, inPlace }: NotificationPublication,
+  maxSeq: number,
+): Promise<Extract<StreamDataFrame, { channel: "notifications" }> | null> {
+  // Row seq identifies an insert, not a revision: quiet standing-ask writes retain it.
+  if (!inPlace && view.seq <= maxSeq) {
+    return null;
+  }
+  const delivery = await service.deliveryFor({ recipientUserId: view.payload.recipientUserId, type: view.type });
+  if (delivery === "mute") {
+    return null;
+  }
+  return { channel: "notifications", seq: Math.max(maxSeq, view.seq), event: view, toast: delivery === "toast" && !inPlace };
+}

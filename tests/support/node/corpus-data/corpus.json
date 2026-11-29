@@ -1910,7 +1910,12 @@
             "dismissedAt": null,
             "createdAt": 1750003801001,
             "type": "plugin-disabled",
-            "payload": { "type": "plugin-disabled", "recipientUserId": "000000000000000000000007v5", "pluginId": "plugin_000000000000000000000008bh" }
+            "payload": {
+              "type": "plugin-disabled",
+              "recipientUserId": "000000000000000000000007v5",
+              "pluginId": "plugin_000000000000000000000008bh",
+              "pluginName": "Corpus resident keeper"
+            }
           },
           {
             "id": "notification_000000000000000000000008bn",
@@ -6991,6 +6996,7 @@
           },
           "prose": {},
           "persona": { "showNotifications": true },
+          "notifications": { "delivery": {} },
           "onboarding": {
             "defaultCharactersSeeded": false,
             "defaultPersonaSeeded": false,
@@ -9876,6 +9882,7 @@
           },
           "prose": {},
           "persona": { "showNotifications": true },
+          "notifications": { "delivery": {} },
           "onboarding": {
             "defaultCharactersSeeded": false,
             "defaultPersonaSeeded": false,

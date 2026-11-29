@@ -347,6 +347,9 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     // other, and `tsc` proves the two spellings agree on this line. A standalone `(db)` factory rather than
     // a `ChatService` verb, so this block does not have to wait for the chat service (composed later).
     resolveStandingAsks: createResolveStandingAsks(db),
+    // THE DELIVERY CHOICES live in the settings tier (`UserSettings.notifications.delivery`); the inbox reads them
+    // through this op and never imports the settings domain.
+    resolveDeliveryPrefs: async (recipientUserId) => (await settings.loadUserSettings(recipientUserId)).notifications.delivery,
   });
   const workloads = createWorkloadService({
     logger: deps.logger,

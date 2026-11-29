@@ -116,6 +116,7 @@ test("native notification corpus retains real recipient lifecycle and bounded ph
       type: "plugin-disabled",
       recipientUserId: result.reader.userId,
       pluginId: producers.plugin.outcome.id,
+      pluginName: producers.cleanView.name,
     },
   });
   expect(JSON.stringify(producers.disabled)).not.toContain(CORPUS_NOTIFICATION_PLUGIN_ERROR);

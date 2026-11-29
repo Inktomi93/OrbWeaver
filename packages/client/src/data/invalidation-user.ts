@@ -68,6 +68,9 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   // expensive and no roleDefaults edit changes them.
   settingsChanged: (_e, trpc) => [
     trpc.settings.getUserSettings.pathFilter(),
+    // The inbox withholds the kinds this user muted (`UserSettings.notifications.delivery`), so a delivery change
+    // moves what `list` returns without any row changing.
+    trpc.notifications.list.pathFilter(),
     trpc.chat.previewContextFit.pathFilter(),
     trpc.connection.resolveChatCapability.pathFilter(),
     // `preset.resolveEffective` is the funnel projected AGAINST that capability, and its readout names the

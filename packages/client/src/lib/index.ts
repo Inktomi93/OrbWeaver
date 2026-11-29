@@ -401,7 +401,7 @@ export { onSessionMessage, postSessionMessage, runSessionRecoverySingleFlight } 
 export type { SessionDocumentHost } from "./session-document-host.ts";
 export { bindSessionDocumentHost, leaseSessionDocumentHost, sessionDocument } from "./session-document-host.ts";
 export { settingGloss } from "./setting-gloss.ts";
-export { settingsValueAtPath, settingsValueDiffers } from "./settings-path.ts";
+export { settingsPatchAt, settingsValueAtPath, settingsValueDiffers } from "./settings-path.ts";
 export type { StampClock } from "./stamp-copy.ts";
 export {
   createdStamp,

@@ -10,7 +10,8 @@ import { notifications } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
 import type { NotificationId } from "@orb/kit/ids";
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, ne, not, notExists, or, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
@@ -191,6 +192,18 @@ interface InboxPageQuery {
   readonly state: InboxState;
   readonly cursor: number | undefined;
   readonly limit: number;
+  /** Kinds the recipient muted. Excluded in the WHERE so paging and `nextCursor` see only what the reader sees. */
+  readonly withheld: readonly NotificationType[];
+}
+
+interface ResumePageQuery {
+  readonly afterSeq: number;
+  readonly limit: number;
+  readonly withheld: readonly NotificationType[];
+}
+
+function withholding(withheld: readonly NotificationType[]): SQL | undefined {
+  return withheld.length === 0 ? undefined : notInArray(notifications.type, [...withheld]);
 }
 
 interface InboxPage {
@@ -207,11 +220,16 @@ interface InboxPage {
  *  The active list is loud: an undecodable row throws, because it may be an actionable ask. The dismissed list is
  *  read-only history, so an undecodable row is skipped and reported in `unreadable`; the cursor is taken from the
  *  rows READ, so a skipped row can neither end the walk early nor strand the rows below it. */
-export async function selectInbox(db: Db, recipientUserId: NotificationEvent["recipientUserId"], { state, cursor, limit }: InboxPageQuery): Promise<InboxPage> {
+export async function selectInbox(
+  db: Db,
+  recipientUserId: NotificationEvent["recipientUserId"],
+  { state, cursor, limit, withheld }: InboxPageQuery,
+): Promise<InboxPage> {
   const scoped = and(
     eq(notifications.recipientUserId, recipientUserId),
     state === "active" ? isNull(notifications.dismissedAt) : and(isNotNull(notifications.dismissedAt), ne(notifications.type, STANDING_ASK_TYPE)),
     cursor === undefined ? undefined : lt(notifications.seq, cursor),
+    withholding(withheld),
   );
   // One row past the page proves another follows: a cursor on any full page offers Load more on an exact multiple.
   const read = await db
@@ -250,21 +268,31 @@ export async function selectInbox(db: Db, recipientUserId: NotificationEvent["re
 export async function selectInboxSince(
   db: Db,
   recipientUserId: NotificationEvent["recipientUserId"],
-  afterSeq: number,
-  limit: number,
+  { afterSeq, limit, withheld }: ResumePageQuery,
 ): Promise<NotificationRow[]> {
-  const scoped = and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.dismissedAt), gt(notifications.seq, afterSeq));
+  const scoped = and(
+    eq(notifications.recipientUserId, recipientUserId),
+    isNull(notifications.dismissedAt),
+    gt(notifications.seq, afterSeq),
+    withholding(withheld),
+  );
   const rows = await db.select(TEXT_ROW_COLS).from(notifications).where(scoped).orderBy(asc(notifications.seq)).limit(limit);
   return rows.map(decodeNotificationRow);
 }
 
 /** Bulk recipient-scoped read-flip: set `readAt` on every one of the caller's unread rows in one UPDATE.
- *  Dismissed rows are included (dismissing doesn't imply read). Returns the count of rows touched. */
-export async function markAllReadScoped(db: Db, recipientUserId: NotificationEvent["recipientUserId"], now: number): Promise<number> {
+ *  Dismissed rows are included (dismissing doesn't imply read). A withheld kind's rows are left unread: the reader never
+ *  saw them, so they return unread if the kind is shown again. Returns the count of rows touched. */
+export async function markAllReadScoped(
+  db: Db,
+  recipientUserId: NotificationEvent["recipientUserId"],
+  now: number,
+  withheld: readonly NotificationType[],
+): Promise<number> {
   const updated = await db
     .update(notifications)
     .set({ readAt: now })
-    .where(and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.readAt)))
+    .where(and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.readAt), withholding(withheld)))
     .returning({ id: notifications.id });
   return updated.length;
 }

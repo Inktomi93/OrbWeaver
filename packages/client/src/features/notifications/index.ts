@@ -6,4 +6,7 @@
 // internal (the bell IS the inbox surface).
 
 export {} from "./components/notification-bell.tsx";
+export { NotificationsRoom } from "./components/notifications-room.tsx";
+export { notificationDeliverySections } from "./lib/notification-delivery-section.tsx";
 export { notificationsChrome } from "./lib/notifications-chrome.tsx";
+export { notificationsGroup } from "./lib/notifications-group.tsx";

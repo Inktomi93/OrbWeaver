@@ -16,6 +16,7 @@ import type { ReplaySinceParams } from "../contract/params.ts";
 import type { NotificationsContext, NotificationsService } from "../contract/service.ts";
 import { selectInboxSince } from "../persistence/queries.ts";
 import { asksNothing, NO_STANDING_ASKS, standingAsksOf, withActionable } from "../substrate/actionable.ts";
+import { mutedTypesOf } from "../substrate/muted.ts";
 
 // The resume's own default page. The ceiling below it is the shared one, so a caller asking for more than
 // `NOTIFICATIONS_LIST_MAX_LIMIT` gets a clamped page — which a caller detecting "the log is exhausted" by a
@@ -25,7 +26,9 @@ const DEFAULT_LIMIT = NOTIFICATIONS_LIST_MAX_LIMIT;
 export function createReplaySince(ctx: NotificationsContext): Pick<NotificationsService, "replaySince"> {
   async function replaySince(params: ReplaySinceParams): Promise<readonly InboxView[]> {
     const limit = Math.min(params.limit ?? DEFAULT_LIMIT, NOTIFICATIONS_LIST_MAX_LIMIT);
-    const rows = await selectInboxSince(ctx.db, params.principal.userId, params.afterSeq, limit);
+    // Withheld in the query, not after it: a short page must still mean the log is exhausted.
+    const withheld = await mutedTypesOf(ctx, params.principal.userId);
+    const rows = await selectInboxSince(ctx.db, params.principal.userId, { afterSeq: params.afterSeq, limit, withheld });
     // The SAME `actionable` stamp `list` applies — a live arrival and a page load must agree about
     // the dot, so both wires run one substrate.
     const asks = standingAsksOf(rows, params.principal.userId);

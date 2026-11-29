@@ -27,6 +27,7 @@
     "./features/discovery": "./src/features/discovery/index.ts",
     "./features/home": "./src/features/home/index.ts",
     "./features/imagery": "./src/features/imagery/index.ts",
+    "./features/notifications": "./src/features/notifications/index.ts",
     "./features/persona": "./src/features/persona/index.ts",
     "./features/plugin": "./src/features/plugin/index.ts",
     "./features/preset": "./src/features/preset/index.ts",

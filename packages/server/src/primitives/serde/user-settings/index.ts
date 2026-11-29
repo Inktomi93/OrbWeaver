@@ -49,6 +49,7 @@ export const SHARE_SAFE_SETTINGS_NAMESPACES = [
   "chat",
   "persona",
   "worldInfo",
+  "notifications",
 ] as const satisfies readonly UserSettingsSection[];
 
 /** The share-safe namespace union — the fence at the type level (a namespace not here is unrepresentable). */

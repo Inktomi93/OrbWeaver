@@ -61,6 +61,24 @@ test("an export carries no value from a section outside the share-safe allowlist
   expect(text).not.toContain(privatePreset);
 });
 
+test("a notification delivery choice travels through an export into another account's import", async () => {
+  await using root = await createServerHarness();
+  const owner = await root.principalFor(root.ownerId);
+  const donor = await root.principalFor((await root.actor()).id);
+  await root.services.settings.updateUserSettingsSection({
+    principal: donor,
+    input: { section: "notifications", patch: { delivery: { kicked: "mute", "handoff-accepted": "toast" } } },
+  });
+  const file = await exportedFile(root, donor);
+  expect((await root.services.settings.getUserSettings({ principal: owner })).config.notifications.delivery).toEqual({});
+
+  const outcome = await settingsPort(root).importFile(owner.userId, file);
+
+  expect(outcome).toMatchObject({ ok: true });
+  const { config } = await root.services.settings.getUserSettings({ principal: owner });
+  expect(config.notifications.delivery).toEqual({ kicked: "mute", "handoff-accepted": "toast" });
+});
+
 test("an import reads only allowlisted sections from a crafted file", async ({ ids }) => {
   const privatePreset = ids.typeId(ID_PREFIX.preset);
   await using root = await createServerHarness();

@@ -31,6 +31,7 @@ import {
 } from "#features/chat";
 import { appearanceLooksSection } from "#features/config";
 import { connectionsKeysSection, connectionsListSection, connectionsRolesSection } from "#features/credentials";
+import { notificationDeliverySections } from "#features/notifications";
 import { personaListSection, personaNotificationsSection } from "#features/persona";
 import { pluginDistributeSection, pluginsInstalledSection, pluginsInstallSection } from "#features/plugin";
 import {
@@ -83,6 +84,8 @@ export const configSections = createContributorRegistry<ConfigSectionContributio
   worldInfoSettingsSection,
   databankSettingsSection,
   proseSettingsSection,
+  // notifications ← the per-kind delivery choice (pop up · inbox only · off), one section per kind group.
+  ...notificationDeliverySections,
   // admin ← the former SYSTEM pane's five sections lead (SET-SEAMS stage 4 / §10 Q2 merged `system` INTO
   // `admin`, "system's sections becoming the first group"), in their pre-merge pane order …
   mediaTrustSection,

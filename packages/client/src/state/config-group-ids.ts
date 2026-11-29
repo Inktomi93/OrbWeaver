@@ -22,6 +22,7 @@ export const CONFIG_GROUP_IDS = [
   "personas",
   "appearance",
   "chat-behavior",
+  "notifications",
   "workloads",
   "backup",
   // ── app ──

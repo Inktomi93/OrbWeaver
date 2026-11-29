@@ -197,7 +197,8 @@ export const pluginSlugSchema = z.string().regex(SLUG_RE).pipe(brandedId("Plugin
  *  ACKNOWLEDGE the exact host list it displayed, and validating that echo against a second, hand-rolled host
  *  rule is how the two spellings drift. One grammar, both boundaries. */
 export const pluginNetHostSchema = z.hostname();
-const NAME_MAX = 80;
+/** The longest display name a plugin manifest declares. */
+export const PLUGIN_NAME_MAX = 80;
 const DESCRIPTION_MAX = 500;
 const AUTHOR_MAX = 120;
 /** The per-manifest `netHosts` ceiling. Exported for TWO consumers, and it is deliberately ONE constant:
@@ -358,7 +359,7 @@ function refineManifestProviders(manifest: ProviderManifestFields, ctx: z.Refine
 export const pluginManifestSchema = z
   .object({
     id: z.string().regex(SLUG_RE),
-    name: z.string().min(1).max(NAME_MAX),
+    name: z.string().min(1).max(PLUGIN_NAME_MAX),
     // The plugin's OWN semver (display + upgrade ordering), distinct from `hostVersion` (the membrane major).
     version: z.string().regex(SEMVER_RE),
     hostVersion: z.int().positive(), // structural major; lifecycle parsing checks the served tuple

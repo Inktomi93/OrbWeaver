@@ -11,8 +11,14 @@ export const DEFERRED_TURN_CHAT_GONE_COPY = "An AI reply couldn't run. That chat
 /** The row copy of a `kicked` notification. */
 export const KICKED_ROW_COPY = "You were removed from a chat";
 
+/** The title of an automation notice's toast, which carries the notice's own text as its description. */
+export const AUTOMATION_NOTICE_TITLE = "Automation notice";
+
 /** The bell's name with nothing unread, and the lead of every name it takes with a count. */
 export const NOTIFICATIONS_BELL_NAME = "Notifications";
+
+/** The toast action that opens the inbox. */
+export const OPEN_INBOX_LABEL = "Open notifications";
 
 /** The mark after a count that is a floor: more pages sit below the loaded ones. */
 export const NOTIFICATIONS_UNREAD_FLOOR_MARK = "+";
@@ -60,8 +66,8 @@ export const ACCEPT_HANDOFF_NAME = "Accept the host handoff";
 /** The consent ask's Review, which opens the Plugins group. */
 export const REVIEW_PLUGIN_CONSENT_NAME = "Review what your plugins ask for";
 
-export function openPluginsName(pluginName: string): string {
-  return `Open Plugins, ${pluginName}`;
+export function openPluginsName(pluginName: string | undefined): string {
+  return pluginName === undefined ? "Open Plugins" : `Open Plugins, ${pluginName}`;
 }
 
 /** The lead of a notice's Open chat name, before the row's own copy. */

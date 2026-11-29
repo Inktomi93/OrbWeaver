@@ -4,13 +4,13 @@
 // costs the bell nothing beyond passing it the four callbacks it already owned. The bell still composes
 // the list (`Stack`/`Separator`/`EmptyState`) around it; only the per-row rendering + writes live here.
 
-import type { NotificationEvent, NotificationType } from "@orb/contracts/notifications";
+import type { NotificationEvent } from "@orb/contracts/notifications";
 import type { ChatId, PluginId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { IndicatorDot } from "@orb/ui/indicator-dot";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, Ref } from "react";
 import { useRef, useState } from "react";
@@ -19,15 +19,14 @@ import { notifyNewRoomPersona, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
 import { useDismissNotification } from "../hooks/use-inbox.ts";
 import { useAcceptInvite, useDeclineInvite } from "../hooks/use-invite-actions.ts";
+import { useNamedPayload } from "../hooks/use-named-payload.ts";
 import { noticeRoomOf } from "../lib/notice-room.ts";
+import { rowCopy } from "../lib/notification-row-copy.ts";
 import {
   ACCEPT_HANDOFF_NAME,
   acceptInvitationName,
-  DEFERRED_TURN_CHAT_GONE_COPY,
-  DEFERRED_TURN_HOST_UNAVAILABLE_COPY,
   declineInvitationName,
   dismissRowName,
-  KICKED_ROW_COPY,
   openChatName,
   openPluginsName,
   REVIEW_PLUGIN_CONSENT_NAME,
@@ -35,48 +34,10 @@ import {
 
 type InboxItem = inferOutput<Trpc["notifications"]["list"]>["items"][number];
 
-/** The display name of the plugin a `plugin-disabled` row is about. The wire carries ids only, so the name is
- *  read from the owner's plugin list, and only for the row that needs one. */
-function useDisabledPluginName(payload: NotificationEvent): string | undefined {
-  const trpc = useTRPC();
-  const { data: plugins } = useQuery({ ...trpc.plugin.list.queryOptions(), enabled: payload.type === "plugin-disabled" });
-  return payload.type === "plugin-disabled" ? plugins?.find((plugin) => plugin.id === payload.pluginId)?.name : undefined;
-}
-
-/** The per-reason row copy — a mapped Record so a new NotificationEvent member fails tsc until it says
- *  what the inbox row reads. A handle is lowercase, so no sentence opens on one. */
-const ROW_COPY: {
-  readonly [K in NotificationType]: (payload: Extract<NotificationEvent, { type: K }>, pluginName: string | undefined) => string;
-} = {
-  invite: (p) => `Invited to a chat by ${p.invitedByHandle}`,
-  kicked: () => KICKED_ROW_COPY,
-  "handoff-nominated": () => "You've been nominated to host a chat",
-  "handoff-accepted": (p) => `Your chat is now hosted by ${p.newHostHandle}`,
-  "deferred-turn-dropped": (p) => (p.reason === "consent" ? DEFERRED_TURN_HOST_UNAVAILABLE_COPY : DEFERRED_TURN_CHAT_GONE_COPY),
-  "automation-notice": (p) => `Automation notice: ${p.message}`,
-  // The crash policy turns a plugin off after repeated failures; the payload carries the id only.
-  "plugin-disabled": (_p, pluginName) => `${pluginName ?? "A plugin"} was turned off after it kept failing`,
-  // THE FRESH-BOOT ASK (#1041/#924). ONE aggregate row, never one per plugin — the count is the whole
-  // message, and what each plugin asks for (and why) is read on the consent screen the Review action opens,
-  // which is the only place the answer can actually be given. The wording is the Extensions pane's
-  // awaiting-consent sentence, deliberately: both surfaces describe the same nine rows, and a reader who
-  // meets it twice should not have to work out that it is the same fact.
-  "plugins-awaiting-consent": (p) =>
-    p.pendingCount === 1
-      ? "One plugin is installed but not allowed to do anything yet"
-      : `${p.pendingCount} plugins are installed but not allowed to do anything yet`,
-};
-
-function rowCopy(payload: NotificationEvent, pluginName: string | undefined): string {
-  const handler = ROW_COPY[payload.type] as (p: NotificationEvent, pluginName: string | undefined) => string;
-  return handler(payload, pluginName);
-}
-
 /** A dismissed row: what it said and when it arrived and left. Read-only, because a dismissal is set once and
  *  the decision it carried is settled. Focusable only by script, as the landing point of a page or reveal. */
 export function DismissedInboxRow({ item, ref }: { readonly item: InboxItem; readonly ref?: Ref<HTMLDivElement> | undefined }): ReactElement {
-  const pluginName = useDisabledPluginName(item.payload);
-  const copy = rowCopy(item.payload, pluginName);
+  const copy = rowCopy(useNamedPayload(item.payload));
   return (
     <Stack aria-label={copy} gap="tight" data-slot="inbox-dismissed-row" ref={ref} role="group" tabIndex={-1}>
       <Text as="span" voice="gloss" prose={true} wrap="anywhere">
@@ -107,6 +68,33 @@ function OpenChatButton({
   return (
     <Button aria-label={openChatName(copy)} type="button" disabled={disabled} variant="outline" size="sm" onClick={(): void => onOpen(room)}>
       Open chat
+    </Button>
+  );
+}
+
+/** The door to the Plugins pane for a plugin that was turned off; nothing on any other notice. */
+function OpenPluginsButton({
+  payload,
+  disabled,
+  onOpen,
+}: {
+  readonly payload: NotificationEvent;
+  readonly disabled: boolean;
+  readonly onOpen: (pluginId: PluginId) => void;
+}): ReactElement | null {
+  if (payload.type !== "plugin-disabled") {
+    return null;
+  }
+  return (
+    <Button
+      aria-label={openPluginsName(payload.pluginName)}
+      type="button"
+      disabled={disabled}
+      variant="outline"
+      size="sm"
+      onClick={(): void => onOpen(payload.pluginId)}
+    >
+      Open Plugins
     </Button>
   );
 }
@@ -145,7 +133,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
   const isInvite = item.type === "invite";
   const isHandoff = item.type === "handoff-nominated";
   const isConsent = item.type === "plugins-awaiting-consent";
-  const disabledPluginName = useDisabledPluginName(item.payload);
+  const named = useNamedPayload(item.payload);
   const isPending = accept.isPending || decline.isPending || dismiss.isPending;
   // The handoff's own in-flight copy moved to the confirm with the verb (#1762): the only write this row
   // still owns for a nomination is the dismiss.
@@ -231,7 +219,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
     // enough that the cluster read as belonging to whichever row you looked at first. 4px against 12px is
     // unambiguous without a rule between rows.
     <Stack
-      aria-label={rowCopy(item.payload, disabledPluginName)}
+      aria-label={rowCopy(named)}
       gap="tight"
       data-slot="inbox-row"
       ref={ref}
@@ -251,7 +239,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
         ) : null}
         <Stack gap="tight" minWidth="shrinks">
           <Text as="span" voice={item.readAt === null || item.actionable ? "label" : "gloss"} prose={true} wrap="anywhere">
-            {rowCopy(item.payload, disabledPluginName)}
+            {rowCopy(named)}
           </Text>
           <Text as="span" voice="gloss" ink="muted">
             {stampWhen(timeLib, item.createdAt)}
@@ -286,37 +274,15 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
             Review
           </Button>
         ) : null}
-        <OpenChatButton copy={rowCopy(item.payload, disabledPluginName)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
-        {disabledPluginName === undefined ? null : (
-          <Button
-            aria-label={openPluginsName(disabledPluginName)}
-            type="button"
-            disabled={isPending}
-            variant="outline"
-            size="sm"
-            onClick={(): void => {
-              if (item.payload.type === "plugin-disabled") {
-                onOpenPlugin(item.payload.pluginId);
-              }
-            }}
-          >
-            Open Plugins
-          </Button>
-        )}
+        <OpenChatButton copy={rowCopy(named)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
+        <OpenPluginsButton disabled={isPending} onOpen={onOpenPlugin} payload={named} />
         {/* DISMISS STAYS GHOST, and that is a deviation from the brief's "Decline/Dismiss = secondary" with
             a reason: Dismiss is on EVERY row, including the nine-strong run of notices and consent asks a
             fresh boot lands, and at `secondary` that run is a wall of bordered boxes with no focal point
             left for the one row that actually asks something. Decline DID move up — it is Accept's peer, a
             real second answer — but Dismiss is the escape hatch, never the row's point. */}
         {isInvite && !acted ? null : (
-          <Button
-            aria-label={dismissRowName(rowCopy(item.payload, disabledPluginName))}
-            type="button"
-            disabled={isPending}
-            variant="ghost"
-            size="sm"
-            onClick={dismissRow}
-          >
+          <Button aria-label={dismissRowName(rowCopy(named))} type="button" disabled={isPending} variant="ghost" size="sm" onClick={dismissRow}>
             Dismiss
           </Button>
         )}

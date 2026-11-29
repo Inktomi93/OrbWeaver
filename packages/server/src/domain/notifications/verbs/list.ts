@@ -9,6 +9,7 @@ import type { ListInboxParams } from "../contract/params.ts";
 import type { NotificationsContext, NotificationsService } from "../contract/service.ts";
 import { selectInbox } from "../persistence/queries.ts";
 import { asksNothing, asSettled, NO_STANDING_ASKS, standingAsksOf, withActionable } from "../substrate/actionable.ts";
+import { mutedTypesOf } from "../substrate/muted.ts";
 
 // One page of the inbox; the client pages by `nextCursor`.
 const PAGE_SIZE = 50;
@@ -16,7 +17,9 @@ const PAGE_SIZE = 50;
 export function createList(ctx: NotificationsContext): Pick<NotificationsService, "list"> {
   async function list(params: ListInboxParams): Promise<ListInboxResult> {
     const state = params.state ?? "active";
-    const { rows, nextCursor, unreadable } = await selectInbox(ctx.db, params.principal.userId, { state, cursor: params.cursor, limit: PAGE_SIZE });
+    // A muted kind is withheld from both states: its rows exist (record always writes) but the reader chose not to see them.
+    const withheld = await mutedTypesOf(ctx, params.principal.userId);
+    const { rows, nextCursor, unreadable } = await selectInbox(ctx.db, params.principal.userId, { state, cursor: params.cursor, limit: PAGE_SIZE, withheld });
     if (unreadable.length > 0) {
       // Ids only: the stored payload is the thing that failed to decode, and it is the user's own text.
       getLog(ctx.logger).warn({ notificationIds: unreadable }, "notifications: skipped unreadable dismissed rows");
