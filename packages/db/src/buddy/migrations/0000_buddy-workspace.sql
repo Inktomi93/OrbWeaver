@@ -34,6 +34,21 @@ CREATE TABLE `buddy_build_logs` (
 --> statement-breakpoint
 CREATE INDEX `buddy_build_logs_owner_idx` ON `buddy_build_logs` (`owner_user_id`,`created_at`);--> statement-breakpoint
 CREATE INDEX `buddy_build_logs_branch_idx` ON `buddy_build_logs` (`branch_id`,`created_at`);--> statement-breakpoint
+CREATE TABLE `buddy_builds` (
+	`workload_id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`branch_id` text NOT NULL,
+	`start_seq` integer NOT NULL,
+	`token_cap` integer NOT NULL,
+	`usd_cap` real,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "buddy_builds_token_cap_check" CHECK("buddy_builds"."token_cap" > 0),
+	CONSTRAINT "buddy_builds_usd_cap_check" CHECK("buddy_builds"."usd_cap" is null or "buddy_builds"."usd_cap" > 0)
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_builds_owner_idx` ON `buddy_builds` (`owner_user_id`,`branch_id`);--> statement-breakpoint
 CREATE TABLE `buddy_loop_entries` (
 	`owner_user_id` text NOT NULL,
 	`agent_user_id` text NOT NULL,
