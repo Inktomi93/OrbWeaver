@@ -68,6 +68,7 @@ import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { compactionCopy, contextFill, recordUsages, sendCopy, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
+import { holdsInstallOf } from "../substrate/proposals.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
 import type { BuddyConnection } from "./connection.ts";
 import { chargeSpend, contextViewOf, loopConnection, usageOf } from "./connection.ts";
@@ -412,7 +413,7 @@ async function notifyEnd(ctx: BuddyContext, principal: Principal, sessionId: Bud
   if (session === undefined) {
     return;
   }
-  const proposes = end === "replied" && (await holdsProposal(ctx.buddyDb, principal.userId, session));
+  const proposes = end === "replied" && (await holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal)));
   await ctx.emitNotification({ type: proposes ? "buddy-proposal-waiting" : END_KIND[end], recipientUserId: principal.userId, sessionId });
 }
 

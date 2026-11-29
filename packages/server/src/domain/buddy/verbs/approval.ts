@@ -23,10 +23,8 @@
 // OWNER-ONLY: each verb acts for its caller's own buddy on one of the caller's sessions, so another user's session
 // reads as not found, whatever the caller's role. The buddy has no door to any of them.
 
-import type { BuddyProposalItemOf, BuddyProposalKind } from "@orb/contracts/buddy";
-import { BUDDY_PROPOSAL_DEFS, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
+import { isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
@@ -48,7 +46,6 @@ import { BUDDY_PLUGIN_ITEM } from "../contract/fork.ts";
 import type { ApplyBuddyProposalsParams, BuddySessionParams, InstallBuddySessionParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
-import { selectAgentGrants } from "../persistence/grants.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import {
@@ -60,16 +57,16 @@ import {
   selectSnapshotFiles,
   selectSnapshotGraph,
 } from "../persistence/workspace.ts";
-import { readAgentStanding, requireCallerAgent } from "../substrate/agent.ts";
+import { requireCallerAgent } from "../substrate/agent.ts";
 import { isBundleEntry, storedBundle, zipBundle } from "../substrate/bundle.ts";
 import { filesDigest, forkHistory } from "../substrate/fork.ts";
+import { applyItem, approvalRefused, cardBuilders, cardOf, holdsInstallOf, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash, sameFiles } from "../substrate/workspace.ts";
 
 type Files = ReadonlyMap<string, Uint8Array>;
 
 const notBundle = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.notBundle, `this session ${detail}`);
 const stale = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.approvalStale, detail);
-const refused = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.approvalRefused, detail);
 
 // The message of the snapshot an approval writes when it takes the applied proposal files out of the session.
 const APPLIED_COMMIT_MESSAGE = "approved proposals";
@@ -193,21 +190,6 @@ function proposalTexts(files: Files): { readonly texts: ReadonlyMap<string, stri
   return { texts, issues };
 }
 
-type ItemOf<K extends BuddyProposalKind> = { readonly [P in BuddyProposalKind]: BuddyProposalItemOf<P> }[K];
-type CardBuilders = { readonly [K in BuddyProposalKind]: (item: BuddyProposalItemOf<K>, digest: string) => Promise<BuddyProposalCard> };
-
-// One row per kind, so each card is built at its own kind; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here.
-const cardBuilders = (ctx: BuddyContext, principal: Principal): CardBuilders => ({
-  rule: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.rule.view(principal, item.value) }),
-  settings: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.settings.view(principal, item.value) }),
-});
-
-const cardOf = <K extends BuddyProposalKind>(builders: CardBuilders, item: ItemOf<K>, digest: string): Promise<BuddyProposalCard> =>
-  builders[item.kind](item, digest);
-
-const applyItem = <K extends BuddyProposalKind>(ctx: BuddyContext, params: ApplyBuddyProposalsParams, item: ItemOf<K>): Promise<void> =>
-  ctx.proposalOps[item.kind].apply(params.principal, item.value, params.timeZone);
-
 /** The plugin half of a review, or `null` for a head with no manifest. */
 async function pluginApproval(ctx: BuddyContext, params: BuddySessionParams, session: BuddySession, head: Files): Promise<BuddyPluginApproval | null> {
   if (!head.has(PLUGIN_MANIFEST_ENTRY)) {
@@ -304,7 +286,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
     listProposals: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddySession[]> => {
       await requireCallerAgent(ctx, principal.userId);
       const sessions = await selectSessions(ctx.buddyDb, principal.userId);
-      const flags = await Promise.all(sessions.map((session) => holdsProposal(ctx.buddyDb, principal.userId, session)));
+      const flags = await Promise.all(sessions.map((session) => holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal))));
       return sessions.filter((_, index) => flags[index] === true);
     },
 
@@ -343,16 +325,14 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
         ).texts,
       );
       if (issues.length > 0 || items.length !== proposalPaths.length) {
-        throw refused(`your buddy's proposal no longer passes its check:\n${issues.join("\n")}`);
+        throw approvalRefused(`your buddy's proposal no longer passes its check:\n${issues.join("\n")}`);
       }
-      const standing = await readAgentStanding(ctx, agentUserId, ownerUserId, selectAgentGrants(ctx.db, agentUserId));
-      for (const kind of new Set(items.map((item) => item.kind))) {
-        const action = BUDDY_PROPOSAL_DEFS[kind].action;
-        const verdict = ctx.canAgent(standing, action);
-        if (!verdict.allowed) {
-          throw refused(agentRefusalLabel(verdict.refusal, action));
-        }
-      }
+      await requireKindGrants(
+        ctx,
+        agentUserId,
+        ownerUserId,
+        items.map((item) => item.kind),
+      );
 
       let plugin: PluginView | null = null;
       if (checked.some((item) => item.path === BUDDY_PLUGIN_ITEM)) {
@@ -362,7 +342,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       const applied: string[] = [];
       try {
         for (const item of items) {
-          await applyItem(ctx, params, item);
+          await applyItem(ctx, principal, params.timeZone, item);
           applied.push(item.path);
         }
       } finally {

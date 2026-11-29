@@ -1,14 +1,16 @@
 // @subject packages/server/src/domain/buddy/verbs/approval.ts
+// @subject packages/server/src/domain/buddy/verbs/drafts.ts
 // @subject packages/server/src/entry/compose/buddy-proposal-ops.ts
 // The user's approval of the buddy's rule and settings proposals (D364), through the composed root and the tRPC door.
 // The buddy writes its proposal files with a shell write, as the model does. Approving enables a rule; an approval is
 // pinned per item, so an edit to one file stales that file and no other; the kind's grant is re-read at approval; and
-// a file the allowlist refuses never reaches a card and is refused again at approval when a pin names it.
+// a file the allowlist refuses never reaches a card and is refused again at approval when a pin names it. A chat-area
+// draft goes through the host's write op, which stores only what its kind's parse admits, and applies the same way.
 
 import { createHash } from "node:crypto";
 import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
-import type { AgentAction } from "@orb/contracts/identity";
+import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -22,6 +24,7 @@ type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
 interface Buddy {
   readonly caller: Caller;
+  readonly principal: Principal;
   readonly sessionId: BuddyBranchId;
   /** Run one shell script in the session, as the buddy's `bash` tool does. */
   readonly run: (script: string) => Promise<void>;
@@ -43,7 +46,7 @@ async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[] =
       throw new Error(`the run failed: ${JSON.stringify(result)}`);
     }
   };
-  return { caller, sessionId: session.id, run };
+  return { caller, principal, sessionId: session.id, run };
 }
 
 const writeFile = (path: string, value: object): string => `mkdir -p "$(dirname /work/${path})" && printf '%s' '${JSON.stringify(value)}' > /work/${path}`;
@@ -181,4 +184,73 @@ test("the approval doors answer only the buddy's user: another user's session id
   ).toThrowTRPCError("NOT_FOUND");
   expect(await other.caller.automation.listOwnerRules()).toEqual([]);
   expect((await apply(buddy, screen, [rulePath("count")])).applied).toEqual([rulePath("count")]);
+});
+
+test("a chat-area draft the schema refuses is never stored; an admitted one is a card the user applies once", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  const draftOf = (value: unknown): ReturnType<typeof root.services.buddy.writeDraft> =>
+    root.services.buddy.writeDraft({ principal: buddy.principal, kind: "settings", value });
+
+  expect(await draftOf(settings("chat", "runCardScripts", true))).toEqual({
+    kind: "refused",
+    issues: ["draft: the buddy may not propose chat.runCardScripts"],
+  });
+  expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
+
+  const written = await draftOf(settings("chat", "enterSends", false));
+  if (written.kind !== "stored") {
+    throw new Error(`the draft was refused: ${written.issues.join("; ")}`);
+  }
+  expect(await buddy.caller.buddy.reviewDrafts()).toMatchObject({
+    drafts: [{ kind: "settings", path: written.draftId, view: [{ section: "chat", key: "enterSends", before: true, after: false }] }],
+    issues: [],
+  });
+  expect(await buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).toEqual({ plugin: null, applied: [written.draftId] });
+  expect((await buddy.caller.settings.getUserSettings()).config.chat.enterSends).toBe(false);
+  expect((await buddy.caller.buddy.reviewDrafts()).drafts).toEqual([]);
+  await expect(buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalStale },
+  });
+});
+
+test("a draft's grant is read at its write and again at its approval, and another user cannot apply it", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root, [HOST_COMMAND_ACTION.check, "settings"]);
+  const other = await buddyOf(root);
+  expect(await root.services.buddy.writeDraft({ principal: buddy.principal, kind: "rule", value: rule("Count edits") })).toEqual({
+    kind: "refused",
+    issues: [agentRefusalLabel("not-granted", "propose")],
+  });
+
+  await buddy.caller.buddy.setGrants({ actions: PROPOSAL_GRANTS });
+  const written = await root.services.buddy.writeDraft({ principal: buddy.principal, kind: "rule", value: rule("Count edits") });
+  if (written.kind !== "stored") {
+    throw new Error(`the draft was refused: ${written.issues.join("; ")}`);
+  }
+  await expect(other.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalStale },
+  });
+  expect(await other.caller.automation.listOwnerRules()).toEqual([]);
+
+  await buddy.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "settings"] });
+  await expect(buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalRefused, message: agentRefusalLabel("not-granted", "propose") },
+  });
+  expect(await buddy.caller.automation.listOwnerRules()).toEqual([]);
+
+  await buddy.caller.buddy.setGrants({ actions: PROPOSAL_GRANTS });
+  expect((await buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).applied).toEqual([written.draftId]);
+  expect(await buddy.caller.automation.listOwnerRules()).toMatchObject([{ name: "Count edits", origin: "buddy", enabled: true }]);
+});
+
+test("deleting the buddy deletes its waiting drafts", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  expect(await root.services.buddy.writeDraft({ principal: buddy.principal, kind: "rule", value: rule("Count edits") })).toMatchObject({ kind: "stored" });
+  expect((await buddy.caller.buddy.reviewDrafts()).drafts).toHaveLength(1);
+
+  await buddy.caller.buddy.delete();
+  await buddy.caller.buddy.hatch();
+  expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
 });

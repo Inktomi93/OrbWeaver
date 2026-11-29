@@ -6,7 +6,10 @@ import type { LiveRuns } from "./verbs/agent-tools.ts";
 import { createRegisterAgentTools } from "./verbs/agent-tools.ts";
 import { createApprovalVerbs } from "./verbs/approval.ts";
 import { createChatVerbs } from "./verbs/chat.ts";
+import { createRegisterConnectionTools } from "./verbs/chat-tools.ts";
 import { createDeleteVerbs } from "./verbs/delete.ts";
+import { createDraftVerbs } from "./verbs/drafts.ts";
+import { createRegisterChatTools } from "./verbs/expert-tools.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
 import { createHatch, createSetOn, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
@@ -25,6 +28,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
   };
   const startNamedSession = createStartNamedSession(ctx);
   const runs: LiveRuns = new Map();
+  const drafts = createDraftVerbs(ctx);
   return {
     hatch: createHatch(ctx),
     status: createStatus(ctx),
@@ -35,10 +39,15 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     ...createSessionVerbs(ctx, startNamedSession),
     ...createForkVerbs(ctx, startNamedSession),
     ...createApprovalVerbs(ctx),
+    ...drafts,
     ...createLoopVerbs(ctx, runs),
     ...createChatVerbs(ctx),
     ...createPaneReadVerbs(ctx),
     registerAgentTools: createRegisterAgentTools(ctx, runs, runSessionScript),
+    registerChatTools: (register): void => {
+      createRegisterChatTools(ctx, drafts.writeDraft)(register);
+      createRegisterConnectionTools(ctx, drafts.writeDraft)(register);
+    },
     workloadContribution: createBuddyWorkloadContribution({ runBuild: createRunBuild(ctx, runs), admitBuild: createAdmitBuild(ctx) }),
   };
 }

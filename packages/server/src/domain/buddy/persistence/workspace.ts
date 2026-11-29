@@ -11,6 +11,7 @@ import {
   buddyBuildLogs,
   buddyBuilds,
   buddyChatEntries,
+  buddyDrafts,
   buddyLoopEntries,
   buddyMemories,
   buddySessionLimits,
@@ -251,6 +252,7 @@ export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUse
       | typeof buddyBuildLogs
       | typeof buddyLoopEntries
       | typeof buddyBuilds
+      | typeof buddyDrafts
       | typeof buddyMemories
       | typeof buddySessionLimits
       | typeof buddyChatEntries,
@@ -259,6 +261,7 @@ export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUse
     batchMany([
       db.delete(buddySnapshotFiles).where(by(buddySnapshotFiles)),
       db.delete(buddyBuilds).where(by(buddyBuilds)),
+      db.delete(buddyDrafts).where(by(buddyDrafts)),
       db.delete(buddyBuildLogs).where(by(buddyBuildLogs)),
       db.delete(buddyLoopEntries).where(by(buddyLoopEntries)),
       db.delete(buddyMemories).where(by(buddyMemories)),
@@ -274,7 +277,7 @@ export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUse
 /** Every distinct (owner, agent) pair the buddy database holds a row for, across its tables. */
 export async function selectWorkspaceOwners(db: BuddyDb): Promise<readonly WorkspaceOwner[]> {
   const pairs = new Map<string, WorkspaceOwner>();
-  for (const table of [buddyBlobs, buddySnapshots, buddySnapshotFiles, buddyBranches, buddyBuildLogs, buddyChatEntries]) {
+  for (const table of [buddyBlobs, buddySnapshots, buddySnapshotFiles, buddyBranches, buddyBuildLogs, buddyChatEntries, buddyDrafts]) {
     const rows = await db.selectDistinct({ ownerUserId: table.ownerUserId, agentUserId: table.agentUserId }).from(table);
     for (const row of rows) {
       pairs.set(`${row.ownerUserId}|${row.agentUserId}`, row);

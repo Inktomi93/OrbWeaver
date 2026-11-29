@@ -2,10 +2,10 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
-import type { BuddyProposalKind, BuddyProposalValues } from "@orb/contracts/buddy";
+import type { BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
+import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type {
@@ -24,14 +24,16 @@ import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import type { IdSource, PluginId, UserId } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyApplied, BuddyApproval, BuddyProposalViews, BuddyUpstreamMerge } from "./fork.ts";
+import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, WrittenBuddyDraft } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
+  ApplyBuddyDraftsParams,
   ApplyBuddyProposalsParams,
   BuddyChatParams,
   BuddyContextParams,
@@ -49,6 +51,7 @@ import type {
   SetBuddyLimitParams,
   SetBuddyOnParams,
   StartBuddySessionParams,
+  WriteBuddyDraftParams,
 } from "./params.ts";
 import type { BuddySession } from "./workspace.ts";
 
@@ -123,8 +126,14 @@ export interface BuddyContext {
   readonly resolvePrincipal: (userId: UserId) => Promise<Principal>;
   /** stats' spend-ledger write, in the caller's batch: a priced buddy call has no canon row of its own. */
   readonly recordLedgerSpend: RecordLedgerSpend<BatchStmt[], Db>;
+  /** The connection domain's judgement of a drafted connection, by the create door's rules that read no network. */
+  readonly checkConnectionDraft: (principal: Principal, draft: unknown) => Promise<ConnectionDraftCheck>;
+  /** The connection domain's non-secret catalog for the caller: the providers it may use and its own connections. */
+  readonly readConnectionCatalog: (principal: Principal) => Promise<AgentConnectionCatalog>;
   /** Each proposal kind's card view and apply, through the owning domain's own door for the approving user. */
   readonly proposalOps: BuddyProposalOps;
+  /** The owning domains' reads the chat area's expert tools answer from. */
+  readonly expertOps: BuddyExpertOps;
 }
 
 /** One proposal kind's ops. `apply` runs as the user's own act through the door the user's own edit uses, so the
@@ -132,6 +141,14 @@ export interface BuddyContext {
 export interface BuddyProposalOp<K extends BuddyProposalKind> {
   readonly view: (caller: Principal, value: BuddyProposalValues[K]) => Promise<BuddyProposalViews[K]>;
   readonly apply: (caller: Principal, value: BuddyProposalValues[K], timeZone: IanaTimeZone) => Promise<void>;
+}
+
+/** What the expert tools read through the owning domains, for the human the buddy acts for. */
+export interface BuddyExpertOps {
+  /** The caller's stored value of one setting the buddy may propose. */
+  readonly readSetting: (caller: Principal, section: BuddySettingsSection, key: string) => Promise<JsonValue>;
+  /** Why the rule mint would refuse this condition in this scope, or `null` when it passes. */
+  readonly checkCondition: (params: { readonly global: boolean; readonly predicateCel: string }) => string | null;
 }
 
 /** One row per proposal kind; a kind added to `BUDDY_PROPOSAL_KINDS` fails `tsc` here until compose gives it ops. */
@@ -227,6 +244,16 @@ export interface BuddyService {
    *  digest moved, and `approvalRefused` when its kind's grant is gone or its file no longer parses, before any item
    *  applies. */
   readonly applyProposals: (params: ApplyBuddyProposalsParams) => Promise<BuddyApplied>;
+  /** Host op for a chat-area tool: store one draft only when its kind's grant holds and its kind's parse admits it.
+   *  Never a user door; a refusal comes back as data for the tool to show the buddy. */
+  readonly writeDraft: (params: WriteBuddyDraftParams) => Promise<WrittenBuddyDraft>;
+  /** The caller's waiting chat-area drafts as cards, beside every stored draft that no longer parses. */
+  readonly reviewDrafts: (params: ListBuddySessionsParams) => Promise<BuddyDraftsReview>;
+  /** Apply the named drafts, as {@link BuddyService.applyProposals} applies files: each parsed again, each kind's
+   *  grant re-read, each through its kind's op; an applied draft is deleted.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for a draft that is no longer waiting, and
+   *  `approvalRefused` as {@link BuddyService.applyProposals} does, before any draft applies. */
+  readonly applyDrafts: (params: ApplyBuddyDraftsParams) => Promise<BuddyApplied>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;
@@ -266,6 +293,9 @@ export interface BuddyService {
   readonly budget: (params: BuddyContextParams) => Promise<BuddyBudgetView>;
   /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
   readonly registerAgentTools: (register: RegisterAgentTool<"workspace">) => void;
+  /** Compose-time: register the chat area's expert tools (D364), which answer from the live registries and never touch a
+   *  workspace. */
+  readonly registerChatTools: (register: RegisterAgentTool<"chat">) => void;
   /** Compose-time only: the `buddy-build` kind the workloads registry runs builds through. */
   readonly workloadContribution: WorkloadContribution<"buddy-build">;
 }
