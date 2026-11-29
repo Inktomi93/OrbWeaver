@@ -23,13 +23,14 @@
 //   lists resolved to.
 // - Script text (`page.evaluate(\`window.__orb.nav.go()\`)`) reads each member on the chain in the string's world;
 //   a computed key after the chain reads the last type whole. Each such read is a dev-bridge door read (analyse.ts).
-import type { Node, TypeNode } from "@typescript/native/ast";
+import type { CallExpression, Node, TypeNode } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrayTypeNode,
   isArrowFunction,
   isBindingElement,
   isCallExpression,
+  isConditionalExpression,
   isExpression,
   isFunctionExpression,
   isIdentifier,
@@ -57,7 +58,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import { constituents, hasFlag, isFunctionLike, sameNode, symbolMemberName } from "../native.ts";
+import { constituents, hasFlag, isFunctionLike, returnsOf, sameNode, symbolMemberName } from "../native.ts";
 import type { Flows } from "./flows.ts";
 import { FORM_NAME, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
@@ -133,6 +134,7 @@ export class Keys {
     this.#keyTests(sites);
     this.#typeKeys(sites);
     this.#reflectiveReads(sites);
+    this.#logSpreads(sites);
     this.#keyofAssertions(sites);
     this.#fieldOptions(sites);
     for (const { key, at } of sites.armSelectorMembers) {
@@ -329,6 +331,72 @@ export class Keys {
         sites.file,
       );
     }
+  }
+
+  // `log.warn({ err, ...scope }, msg)`: a log call that spreads a scope object built for that line reads each of its
+  // fields (D360). A spread is built for the line when it calls one of our builders, or is a parameter every caller fills
+  // with an object literal or a builder call. Any other spread, such as a row or a variable, rides the line whole.
+  #logSpreads(sites: FileSites): void {
+    const state = this.#state;
+    const built = sites.logSpreads.filter((spread) => this.#builtForLine(spread));
+    const types = state.world.typesAt(built);
+    state.roleWhole(
+      built.flatMap((spread, y) => (types[y] === undefined ? [] : [{ type: types[y], at: spread.pos }])),
+      "read",
+      sites.file,
+    );
+  }
+
+  #builtForLine(spread: Node): boolean {
+    const at = unwrap(spread);
+    if (isCallExpression(at)) {
+      return this.#builder(at);
+    }
+    const [parameter] = this.#parameterKeys([at]);
+    const handed = parameter === undefined || parameter.path.length > 0 ? null : this.#callerArguments(parameter.fn, parameter.index);
+    return (
+      handed?.every((argument) => {
+        const value = unwrap(argument);
+        return isObjectLiteralExpression(value) || (isCallExpression(value) && this.#builder(value));
+      }) ?? false
+    );
+  }
+
+  // A call of one of our functions whose every return is an object literal, through conditionals: a fresh scope object.
+  #builder(call: CallExpression): boolean {
+    const state = this.#state;
+    const callee = unwrap(call.expression);
+    const [symbol] = state.world.symbolsAt([isPropertyAccessExpression(callee) ? callee.name : callee]);
+    const [handle] = symbol?.declarations ?? [];
+    if (handle === undefined || !state.resolver.ours(handle)) {
+      return false;
+    }
+    const [declaration] = state.batch([handle.resolve.gen()]);
+    const fn = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : declaration;
+    const returned = fn === undefined ? [] : returnsOf(unwrap(fn));
+    return returned.length > 0 && returned.every(freshObject);
+  }
+
+  // The argument each call of a function passes at `index`, or null when a reference is not a call or a call passes none.
+  #callerArguments(fn: Node, index: number): readonly Node[] | null {
+    const state = this.#state;
+    const declaration = (isArrowFunction(fn) || isFunctionExpression(fn)) && isVariableDeclaration(fn.parent) ? fn.parent : fn;
+    const [usages = []] = state.batch([state.world.signatureUsage(declaration)]);
+    const names = state.batch(usages.map((usage) => usage.name.resolve.gen()));
+    const calls = state.batch(usages.map((usage) => (usage.call === undefined ? answer(undefined) : usage.call.resolve.gen())));
+    const handed: Node[] = [];
+    for (const [y, call] of calls.entries()) {
+      // the declaration's own name is listed among its usages; it hands the function nothing
+      if (call === undefined && sameNode(names[y]?.parent, declaration)) {
+        continue;
+      }
+      const argument = argumentAt(call, index);
+      if (argument === undefined) {
+        return null;
+      }
+      handed.push(argument);
+    }
+    return handed.length === 0 ? null : handed;
   }
 
   // `fields as string[]` over `readonly (keyof T & string)[]`: a readonly list asserts to a mutable one only when the two
@@ -721,6 +789,12 @@ function keyofOperand(type: TypeNode): TypeNode | undefined {
 
 // `string[]`: the mutable string list an assertion of a readonly key list must compare with.
 const isMutableStringList = (type: TypeNode): boolean => isArrayTypeNode(type) && type.elementType.kind === SyntaxKind.StringKeyword;
+
+// An object literal, or a conditional whose every branch is one: `cause ? { err } : {}`.
+const freshObject = (node: Node): boolean => {
+  const at = unwrap(node);
+  return isObjectLiteralExpression(at) || (isConditionalExpression(at) && freshObject(at.whenTrue) && freshObject(at.whenFalse));
+};
 
 const argumentAt = (call: Node | undefined, index: number): Node | undefined =>
   call !== undefined && (isCallExpression(call) || isNewExpression(call)) ? call.arguments?.[index] : undefined;

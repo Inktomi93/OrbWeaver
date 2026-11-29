@@ -5,7 +5,8 @@
 // dead, operator-only or consumer-only.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { Bucket, GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, LIB, labelsIn, plantedKnip } from "./_planted.ts";
+import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphScan, LIB, labelsIn, plantedKnip, WORLD } from "./_planted.ts";
 
 const UNITS = `${GRAPH_SOURCE}/units.ts`;
 const TRUSTED = `${GRAPH_SOURCE}/trusted.ts`;
@@ -143,4 +144,45 @@ test("a file a build or a published prepare runs reads as the product does; a pr
     ].join("\n"),
   });
   expect(labelsIn(scan, "member-write-only", PALETTE)).toEqual(["Palette.priv", "Palette.prep", "Palette.none"]);
+});
+
+const HOOK = `${GRAPH_SOURCE}/hook.ts`;
+const SURFACE = "packages/a/surface.ts";
+const BUILD = "packages/a/surface.build.ts";
+
+// A package-root module the product's source imports ships with it, as packages/client/owner-css-surface.ts does for the
+// theme field. Its writes are the product's, so `Hook.values`, written there and read nowhere, is write-only, and its own
+// members are judged, so `Row.spare` is listed. A root module no product file imports, such as a build script, stays
+// outside: `Built.label`, written only there and read nowhere, stays untouched, and its own `BuildRow` is not judged.
+test("a package-root module product source imports is product code: its writes count and its members are judged", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(plantedTree, {
+    [WORLD]: plantedTsconfig({ lib: LIB, include: ["../*/src", "*.ts"] }),
+    "knip.ts": plantedKnip({
+      workspaces: { "packages/a": { entry: ["src/**/*.ts!"], project: ["src/**/*.ts!", "*.ts"], ignoreIssues: { "src/**/*.ts": ["exports"] } } },
+    }),
+    [HOOK]: ["export interface Hook { readonly name: string; readonly values: readonly string[] }", "export interface Built { readonly label: string }"].join(
+      "\n",
+    ),
+    [SURFACE]: [
+      'import type { Hook } from "./src/hook.ts";',
+      'export const SURFACE: readonly Hook[] = [{ name: "n", values: ["v"] }];',
+      "export interface Row { readonly id: string; readonly spare: string }",
+      'export const ROWS: readonly Row[] = [{ id: "r", spare: "s" }];',
+    ].join("\n"),
+    [BUILD]: [
+      'import type { Built } from "./src/hook.ts";',
+      'export const built: Built = { label: "b" };',
+      "interface BuildRow { readonly spare: string }",
+      'export const rows: BuildRow = { spare: "s" };',
+    ].join("\n"),
+    [`${GRAPH_SOURCE}/field.ts`]: [
+      'import { ROWS, SURFACE } from "../surface.ts";',
+      'export const names = (): string => SURFACE.map((hook) => hook.name).join() + (ROWS[0]?.id ?? "");',
+    ].join("\n"),
+  });
+  expect(
+    [HOOK, SURFACE, BUILD].flatMap((file) => MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, file).map((label) => `${bucket} ${label}`))),
+  ).toEqual(["member-write-only Hook.values", "member-untouched Built.label", "member-write-only Row.spare"]);
 });
