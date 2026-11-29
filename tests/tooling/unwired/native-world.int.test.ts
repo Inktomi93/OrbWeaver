@@ -75,7 +75,7 @@ test("a generator that runs many asks the batch answers at once settles without 
     let total = 0;
     for (let step = 0; step < steps; step++) {
       const [type, one] = yield* all(ask(), asksNothing());
-      total += type?.id === warm?.id ? (one ?? 0) : 0;
+      total += type.id === warm?.id ? one : 0;
     }
     return total;
   }
