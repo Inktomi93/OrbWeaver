@@ -1395,6 +1395,11 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/lib/appearance-carrier-manifest.ts":
       "the carrier manifest tables the suite reconciles; the lib door forwards only the owner keys production reads",
   },
+  "tests/workbench/child-channel.int.test.ts": {
+    "packages/workbench/src/sandbox.ts":
+      "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to speak for a script that escaped",
+    "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
   "tests/workbench/sandbox-grants.test.ts": {
     "packages/workbench/src/sandbox-grants.ts":
       "buildLaunch: the read grants a child process starts with, built over a Windows and a release-image layout no test host has; the door forwards only runWorkbench",

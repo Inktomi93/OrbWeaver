@@ -8,12 +8,12 @@
 // the host and print its answer; they run nothing here, and the host re-checks the agent's grant before it acts.
 // just-bash's defense-in-depth layer runs in its process-lifetime mode, which freezes host intrinsics for good, and
 // the run is refused unless that layer reports full protection.
-import process from "node:process";
 import type { Command, DefenseInDepthConfig, ExecResult } from "just-bash";
 import { Bash, DefenseInDepthBox, decodeBytesToUtf8, defineCommand, InMemoryFs, MountableFs } from "just-bash";
 import { BASH_BUILTINS, HOST_COMMAND_NAMES } from "./commands.ts";
 import type { HostCommand } from "./contract/index.ts";
 import { HOST_COMMANDS, READ_ONLY_MOUNTS } from "./contract/index.ts";
+import { finishWithHost, readHostFrames, sendToHost } from "./host-channel.ts";
 import { OUTPUT_CHARS_MAX, SCRATCH_BYTES_MAX, WORK_BYTES_MAX } from "./limits.ts";
 import type { BashSeed, ChildMessage, FileEntry, HostCommandReply } from "./protocol.ts";
 import { hostMessageSchema } from "./protocol.ts";
@@ -23,13 +23,9 @@ import { workspaceFs } from "./workspace-fs.ts";
 const WORK_ROOT = "/work";
 const DEFENSE: DefenseInDepthConfig = { enabled: true, processLifetimeIntrinsicHardening: true };
 
-function send(message: ChildMessage): void {
-  process.send?.(message);
-}
-
 const replies = new Map<number, (reply: HostCommandReply) => void>();
 const { promise: seeded, resolve: seedReceived } = Promise.withResolvers<BashSeed>();
-process.on("message", (value: unknown) => {
+readHostFrames((value) => {
   const message = hostMessageSchema.parse(value);
   if (message.kind === "seed") {
     seedReceived(message);
@@ -64,7 +60,7 @@ function askHost(request: Omit<Extract<ChildMessage, { readonly kind: "host-comm
   nextRequest += 1;
   const { promise, resolve } = Promise.withResolvers<ExecResult>();
   replies.set(id, ({ stdout, stderr, exitCode }) => resolve({ stdout, stderr, exitCode }));
-  send({ kind: "host-command", id, ...request });
+  sendToHost({ kind: "host-command", id, ...request } satisfies ChildMessage);
   return promise;
 }
 
@@ -99,11 +95,10 @@ const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
 
 const defense = DefenseInDepthBox.getInstance(DEFENSE).getStatus();
 if (defense.level !== "full" || !defense.contextualDynamicImportProtection || defense.intrinsicProtection !== "process-lifetime") {
-  send({
+  finishWithHost({
     kind: "unprotected",
     detail: `just-bash reports ${defense.level} defense, ${defense.intrinsicProtection} intrinsics: ${defense.reason ?? "no reason given"}`,
-  });
-  process.disconnect?.();
+  } satisfies ChildMessage);
 } else {
   const bash = new Bash({
     fs,
@@ -113,7 +108,7 @@ if (defense.level !== "full" || !defense.contextualDynamicImportProtection || de
     commands: [...BASH_BUILTINS],
     customCommands: HOST_COMMANDS.flatMap((command) => HOST_COMMAND_NAMES[command].map((name) => HOST_STUBS[command](name))),
     executionLimitProfile: "hardened",
-    // stdout and stderr each cross the IPC channel under the host's cap; a UTF-8 byte never stands for more than one
+    // stdout and stderr each cross to the host under its message cap; a UTF-8 byte never stands for more than one
     // UTF-16 unit, so this byte bound keeps the text within it.
     executionLimits: { maxExecutionTimeMs: seed.interpreterTimeMs, maxOutputSize: OUTPUT_CHARS_MAX },
     defenseInDepth: DEFENSE,
@@ -134,7 +129,7 @@ if (defense.level !== "full" || !defense.contextualDynamicImportProtection || de
   const before = new Map(seed.work.map(([path, bytes]) => [path, bytes]));
   const after = await workFiles();
   const present = new Set(after.map(([path]) => path));
-  send({
+  finishWithHost({
     kind: "finished",
     stdout: result.stdout,
     stderr: result.stderr,
@@ -144,6 +139,5 @@ if (defense.level !== "full" || !defense.contextualDynamicImportProtection || de
       return seededBytes === undefined || Buffer.compare(seededBytes, bytes) !== 0;
     }),
     removed: [...before.keys()].filter((path) => !present.has(path)),
-  });
-  process.disconnect?.();
+  } satisfies ChildMessage);
 }

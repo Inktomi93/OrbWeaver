@@ -10,7 +10,7 @@ export type WorkspaceFiles = ReadonlyMap<string, Uint8Array>;
 export const READ_ONLY_MOUNTS = ["sdk", "skills", "examples"] as const;
 type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 
-/** The host-side commands a bash script reaches through the child's IPC channel. */
+/** The host-side commands a bash script reaches through the child's framed channel to the host. */
 export const HOST_COMMANDS = ["js", "check"] as const;
 export type HostCommand = (typeof HOST_COMMANDS)[number];
 
