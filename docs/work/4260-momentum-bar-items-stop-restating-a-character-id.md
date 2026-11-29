@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Drop `characterId` from the structural parameter of `momentumBarItems` and from `MomentumBarRow` in `packages/client/src/features/stats/lib/analytics-view-model.ts`, or read it where the bar keys its rows, so the declared contract matches what the code reads.
+Drop `characterId` from `MomentumBarRow` and the structural parameter of `momentumBarItems` in `packages/client/src/features/stats/lib/analytics-view-model.ts`, and from `MomentumRow` in `packages/client/src/features/stats/lib/local-calendar-folds.ts`, or read it where the bar keys its rows, so the declared contracts match what the code reads.
 
 ## Why
 
