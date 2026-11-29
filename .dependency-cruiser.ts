@@ -1390,6 +1390,14 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/lib/appearance-carrier-manifest.ts":
       "the carrier manifest tables the suite reconciles; the lib door forwards only the owner keys production reads",
   },
+  "tests/workbench/sandbox-grants.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch: the read grants a child process starts with, built over a Windows and a release-image layout no test host has; the door forwards only runWorkbench",
+  },
+  "tests/workbench/sandbox-permission.int.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch and HOST_LAYOUT: the production flags a probe preloaded into each real child entry runs under, which no door hands out",
+  },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 interface MirrorRule {

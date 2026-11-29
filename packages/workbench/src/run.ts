@@ -16,7 +16,8 @@ import { workspacePath } from "./paths.ts";
 import type { BashSeed, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
 import { childMessageSchema } from "./protocol.ts";
 import type { Sandbox } from "./sandbox.ts";
-import { SandboxGrantError, startSandbox } from "./sandbox.ts";
+import { startSandbox } from "./sandbox.ts";
+import { SandboxGrantError } from "./sandbox-grants.ts";
 
 // just-bash's own wall limit sits this far past the host's, so the host's kill is the one deadline a run meets.
 const INTERPRETER_TIME_SLACK_MS = 60_000;

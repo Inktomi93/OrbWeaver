@@ -1,9 +1,9 @@
 // @subject packages/workbench/src/run.ts
 // @subject packages/workbench/src/bash-child.ts
-// The workbench run through its package door: a real bash child process over a seeded /work, the files it hands back, the
-// boundaries a hostile script meets (the workspace, the read-only mounts, the turned-off interpreters, the byte cap, the
-// deadline) and the host commands' grant re-check. The plugin guest runtime is the server's, so these cases script it
-// as the package's external edge.
+// The workbench run through its package door: a real bash child process over a seeded /work, the files it hands back,
+// the boundaries a hostile script meets (the workspace, the read-only mounts, the turned-off interpreters, the byte cap,
+// the output cap, the workspace path and entry rules, the deadline) and the host commands' grant re-check. The plugin
+// guest runtime is the server's, so these cases script it as the package's external edge.
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -12,10 +12,10 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { SnippetResult } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
-import { createSeededIds } from "@orb/testkit/iso";
+import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RunGuestScript, WorkbenchRunInput, WorkbenchRunResult, WorkspaceFiles } from "@orb/workbench";
-import { HOST_COMMAND_ACTION, HOST_REFUSED_EXIT, runWorkbench, WORK_BYTES_MAX, WorkbenchInputError } from "@orb/workbench";
+import { HOST_REFUSED_EXIT, runWorkbench, WORK_BYTES_MAX, WorkbenchInputError } from "@orb/workbench";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const COMMAND_NOT_FOUND_EXIT = 127;
@@ -94,30 +94,53 @@ test("a read-only mount serves its files", { tags: ["slow"] }, async () => {
   expect(finished(await run("cat /sdk/main.d.ts"))).toMatchObject({ stdout: "declare const orb: unknown;\n", exitCode: 0 });
 });
 
-test.for([
-  "echo x > /sdk/main.d.ts",
-  "echo x >> /sdk/main.d.ts",
-  "rm /sdk/main.d.ts",
-  "mkdir /sdk/more",
-  "cp notes.txt /sdk/",
-  "mv notes.txt /sdk/",
-  "touch /sdk/new",
-])("a read-only mount refuses %s", { tags: ["slow"] }, async (command) => {
-  const result = finished(await run(`${command}; echo "after=$?"; cat /sdk/main.d.ts`));
-  expect(result.stdout).not.toContain("after=0");
-  expect(result.stderr).toContain("read-only file system");
-  expect(textOf(result.changes.written)).toEqual({});
-});
-
-test.for(["python3 -c 1", "python -c 1", "js-exec -c 1", "sqlite3 :memory: 'select 1'", "curl https://example.com"])(
-  "the turned-off command %s does not exist",
-  { tags: ["slow"] },
+// A refused redirection rejects the whole script, so nothing after it runs; every other refusal lets the script go on
+// and read the mount back.
+test.for(["echo x > /sdk/main.d.ts", "echo x >> /sdk/main.d.ts"])(
+  "a read-only mount refuses the redirection %s and the script ends there",
+  {
+    tags: ["slow"],
+  },
   async (command) => {
-    const result = finished(await run(`echo control; ${command}`));
-    expect(result.stdout).toBe("control\n");
-    expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
+    const result = finished(await run(`echo before; ${command}; echo after`));
+    expect(result).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(result.stderr).toContain("read-only file system");
+    expect(textOf(result.changes.written)).toEqual({});
   },
 );
+
+test.for(["rm /sdk/main.d.ts", "mkdir /sdk/more", "cp notes.txt /sdk/", "mv notes.txt /sdk/", "touch /sdk/new", "touch /sdk/main.d.ts"])(
+  "a read-only mount refuses %s and still holds its seeded text",
+  { tags: ["slow"] },
+  async (command) => {
+    const result = finished(await run(`${command}; echo "after=$?"; cat /sdk/main.d.ts; ls /sdk`));
+    expect(result.stdout).toMatch(/^after=[1-9]\d*\ndeclare const orb: unknown;\nmain\.d\.ts\n$/u);
+    expect(result.stderr).toContain("read-only file system");
+    expect(textOf(result.changes.written)).toEqual({});
+  },
+);
+
+test.for([
+  "python3 -c 1",
+  "python -c 1",
+  "js-exec -c 1",
+  "sqlite3 :memory: 'select 1'",
+  "curl https://example.com",
+  "bash -c 'python3 -c 1'",
+  "sh -c 'sqlite3 :memory:'",
+  "env python3 -c 1",
+  "echo 1 | xargs python3 -c",
+  "timeout 5 python3 -c 1",
+  "time python3 -c 1",
+  "eval 'python3 -c 1'",
+  "alias p=python3; p -c 1",
+  "/bin/python3 -c 1",
+  "/usr/bin/sqlite3 :memory:",
+])("the turned-off command %s does not exist", { tags: ["slow"] }, async (command) => {
+  const result = finished(await run(`echo control; ${command}`));
+  expect(result.stdout).toBe("control\n");
+  expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
+});
 
 test("a write past the /work byte cap is refused and /work stays under the cap", { tags: ["slow"] }, async () => {
   const headroom = 16;
@@ -143,6 +166,26 @@ test("a run past its deadline is stopped by killing its child and returns no fil
   const result = await run("echo partial > half.txt; sleep 30", { deadlineMs });
   expect(result).toMatchObject({ kind: "stopped", limit: "deadline" });
   expect(performance.now() - started).toBeLessThan(10_000);
+});
+
+test("output past the interpreter's cap ends the script with a named error and keeps the files it wrote", { tags: ["slow"] }, async () => {
+  const bundle = new Uint8Array(1_500_000).fill("x".charCodeAt(0));
+  const result = finished(await run("echo ok > kept.txt; cat bundle.js", { work: new Map([["bundle.js", bundle]]) }));
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr).toMatch(/output size limit exceeded/iu);
+  expect(textOf(result.changes.written)).toEqual({ "kept.txt": "ok\n" });
+});
+
+test.for([
+  ["a symbolic link into a mount", "ln -s /sdk /work/s; echo x > /work/s/new", "/work holds no symbolic links"],
+  ["a name with a colon", "touch 'a:b'", "the path breaks the workspace path rules"],
+  ["a name past the path limit", `touch ${"n".repeat(600)}`, "the path breaks the workspace path rules"],
+  ["more entries than /work holds", "seq 2100 | xargs touch", "/work holds its 2000 entry limit"],
+] as const)("%s is refused by name and the run keeps its other writes", { tags: ["slow"] }, async ([, script, reason]) => {
+  const result = finished(await run(`echo ok > kept.txt; ${script}`));
+  expect(result.stderr).toContain(reason);
+  expect(textOf(result.changes.written)["kept.txt"]).toBe("ok\n");
+  expect(nonEmpty([...result.changes.written.keys()]).every((path) => path.length <= 512 && !path.includes(":"))).toBe(true);
 });
 
 const okGuest = (lines: readonly string[]): { readonly port: RunGuestScript; readonly sent: string[] } => {
@@ -172,19 +215,36 @@ test("js and node run the script file once in the guest port and print what it l
 
 test("a host command is refused and runs nothing when the principal lacks its action's grant", { tags: ["slow"] }, async () => {
   const guest = okGuest(["[info] ran"]);
-  const asked: AgentAction[] = [];
+  const asked: (readonly [UserId, AgentAction])[] = [];
   const result = finished(
     await run("echo 1 | js; echo js=$?; check; echo check=$?", {
       runGuestScript: guest.port,
-      grants: (_principal, action) => {
-        asked.push(action);
+      grants: (principal, action) => {
+        asked.push([principal, action]);
         return Promise.resolve(false);
       },
     }),
   );
-  expect(asked).toEqual([HOST_COMMAND_ACTION.js, HOST_COMMAND_ACTION.check]);
+  // Each check names the run's own principal and the action its command takes, written out so a swap fails here.
+  expect(asked).toEqual([
+    [AGENT, "test-run"],
+    [AGENT, "build"],
+  ]);
   expect(result.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\ncheck=${String(HOST_REFUSED_EXIT)}\n`);
-  expect(result.stderr).toContain(`no ${HOST_COMMAND_ACTION.js} grant`);
+  expect(result.stderr).toContain("js: refused: the agent holds no test-run grant");
+  expect(guest.sent).toEqual([]);
+});
+
+test("a grant for build alone lets check run and refuses js", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const result = finished(
+    await run("echo 'export {};' > main.ts; echo 1 | js; echo js=$?; check > /dev/null 2>&1; echo check=$?", {
+      runGuestScript: guest.port,
+      grants: (principal, action) => Promise.resolve(principal === AGENT && action === "build"),
+    }),
+  );
+  // check reached the compiler, which answers with its own exit code, not the refusal's.
+  expect(result.stdout).toMatch(new RegExp(`^js=${String(HOST_REFUSED_EXIT)}\ncheck=(?!${String(HOST_REFUSED_EXIT)}\n)\\d+\n$`, "u"));
   expect(guest.sent).toEqual([]);
 });
 
