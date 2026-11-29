@@ -345,6 +345,8 @@ export const ZOD_MODULE = {
     "export interface Schema<T = unknown, I = T> {",
     "  readonly _output: T;",
     "  readonly _input: I;",
+    // a pipe's own input schema, which `.in.extend` builds on
+    "  readonly in: Schema<I>;",
     "  parse(value: unknown): T;",
     "  safeParse(value: unknown): { readonly success: boolean; readonly data?: T };",
     "  parseAsync(value: unknown): Promise<T>;",

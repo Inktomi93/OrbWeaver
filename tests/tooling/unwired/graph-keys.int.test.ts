@@ -539,9 +539,10 @@ test("a value a schema validates is sent to no receiver; a default the schema re
       "export const nameOf = (row: Row): string => rowSchema.parse(row).name;",
     ]),
   });
-  // parse takes unknown, so a hand-off would send Row whole; the default's name is read through the output it fills
+  // parse takes unknown, so a hand-off would send Row whole; Row fills the schema's input, so its name is read through the
+  // output and only spare stays untouched; the default's name is read through the output it fills
   expect(bare(labelsIn(scan, "member-sent-only", FILE))).toEqual([]);
-  expect(bare(labelsIn(scan, "member-untouched", FILE))).toEqual(["Row.name", "Row.spare"]);
+  expect(bare(labelsIn(scan, "member-untouched", FILE))).toEqual(["Row.spare"]);
   expect(bare(labelsIn(scan, "member-write-only", FILE))).toEqual(["Fallback.unused"]);
 });
 
@@ -567,7 +568,7 @@ test("no argument of any zod call is a send", { timeout: 120_000 }, async ({ pla
     written: bare(labelsIn(scan, "member-write-only", FILE)),
   }).toEqual({
     sent: [],
-    untouched: ["Row.name", "Row.spare"],
+    untouched: ["Row.spare"],
     written: ["BuildOptions.error", "BuildOptions.spare", "RefineOptions.error", "RefineOptions.spare"],
   });
 });

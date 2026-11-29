@@ -49,8 +49,9 @@
 //
 // A call zod declares takes schema input, not a send: a builder's arguments are shapes (the schema itself, whose keys
 // are the members of the type it satisfies, build.ts zodTwins), and a validator hands its input to no receiver but the
-// schema's own keys. The exceptions are the calls whose argument is data parse returns as its output
-// (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
+// schema's own keys: a typed value a validator takes (`wire.safeParse(summary)`) fills the schema's `_input` as its slot,
+// member by member, as a literal does (slots.ts validatedSlots). The exceptions are the calls whose argument is data
+// parse returns as its output (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
 
 import type { CallExpression, Expression, NewExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
 import {
@@ -94,11 +95,12 @@ import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { GLOBAL_OBJECT_NAMES, isGlobalScope, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE } from "./library-names.ts";
+import { GLOBAL_OBJECT_NAMES, isGlobalScope, LIST_WRITES, libraryNames, PLATFORM, REFLECT, REFLECT_GET, ZOD_PACKAGE, ZOD_PARSES } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText, unwrap } from "./resolve.ts";
 import type { FileSites, HandedWhole } from "./sites.ts";
 import { branchesOf, isDeclKey } from "./sites.ts";
+import { schemaInput } from "./slots.ts";
 import { libraryNarrowings, subtypeSupplies } from "./stand-ins.ts";
 import type { GraphState } from "./state.ts";
 import { isPrimitive, UNCLASSIFIED } from "./state.ts";
@@ -808,9 +810,11 @@ export class Flows {
   // A value handed on whole: into an opaque slot it escapes; into a slot naming its members it pairs member by member.
   #handedWhole(sites: FileSites, held: (node: Node) => boolean): { readonly pairs: readonly FlowPair[]; readonly taken: readonly Node[] } {
     const { state } = this;
-    const handed = [...this.#zodCallsDropped(sites.handedWhole.filter(({ node }) => !held(node))), ...this.#published(sites)];
+    const zod = this.#zodCallsDropped(sites.handedWhole.filter(({ node }) => !held(node)));
+    const validated = this.#validatedPairs(zod.validated);
+    const handed = [...zod.kept, ...this.#published(sites)];
     if (handed.length === 0) {
-      return { pairs: [], taken: [] };
+      return { pairs: validated, taken: [] };
     }
     const calls = this.#libraryCalls(handed);
     const nodes = handed.map(({ node }) => (isSpreadElement(node) ? node.expression : node));
@@ -859,7 +863,7 @@ export class Flows {
         return slot === undefined ? [] : [{ slot, value }];
       }),
     );
-    return { pairs: [...spreads.pairs, ...pairs], taken: [...taken].flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])) };
+    return { pairs: [...validated, ...spreads.pairs, ...pairs], taken: [...taken].flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])) };
   }
 
   // The slots a value handed on whole fills: the object arms an opaque union of a type parameter takes it into, else the
@@ -1297,8 +1301,8 @@ export class Flows {
   }
 
   // A call zod declares takes its argument as schema input, not as a send (the module header holds the reason); a value
-  // the schema returns as its output still fills its slot.
-  #zodCallsDropped(handed: readonly HandedWhole[]): readonly HandedWhole[] {
+  // the schema returns as its output still fills its slot. A validator's first argument is kept apart as `validated`.
+  #zodCallsDropped(handed: readonly HandedWhole[]): { readonly kept: readonly HandedWhole[]; readonly validated: readonly HandedWhole[] } {
     const names = handed.map(({ call }) => {
       const name = calleeName(call?.node);
       return name !== undefined && "text" in name && typeof name.text === "string" && ZOD_OUTPUT_VALUES.has(name.text) ? undefined : name;
@@ -1309,10 +1313,37 @@ export class Flows {
       symbols.map((symbol) => symbol?.declarations ?? []),
       ZOD_PACKAGE,
     );
-    const validators = new Set(asked.filter((_, at) => zod[at] === true));
-    return handed.filter((_, at) => {
+    const calls = new Set(asked.filter((_, at) => zod[at] === true));
+    const dropped = (at: number): boolean => {
       const name = names[at];
-      return name === undefined || !validators.has(name);
+      return name !== undefined && calls.has(name);
+    };
+    return {
+      kept: handed.filter((_, at) => !dropped(at)),
+      validated: handed.filter(({ call, spread }, at) => {
+        const name = names[at];
+        return dropped(at) && !spread && call?.index === 0 && name !== undefined && isIdentifier(name) && ZOD_PARSES.has(name.text);
+      }),
+    };
+  }
+
+  // A typed value a zod validator takes fills the validated schema's input as its slot (the module header holds the reason).
+  #validatedPairs(validated: readonly HandedWhole[]): readonly FlowPair[] {
+    const { state } = this;
+    // a literal is typed by the schema's input where it is written (slots.ts validatedSlots)
+    const asks = validated.flatMap(({ node, call }) => {
+      const callee = call?.node.expression;
+      return callee !== undefined && isPropertyAccessExpression(callee) && !isObjectLiteralExpression(unwrap(node))
+        ? [{ node, schema: callee.expression }]
+        : [];
+    });
+    const values = state.world.typesAt(asks.map(({ node }) => node));
+    const schemas = state.world.typesAt(asks.map(({ schema }) => schema));
+    const inputs = state.batch(schemas.map((schema) => schemaInput(state, schema)));
+    return asks.flatMap(({ node }, at) => {
+      const value = values[at];
+      const slot = inputs[at];
+      return value === undefined || slot === undefined || isPrimitive(value) ? [] : [{ slot, value, site: node.pos, holder: [] }];
     });
   }
 
