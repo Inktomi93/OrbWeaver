@@ -75,6 +75,7 @@ export const ROOM_PROCEDURES = [
   "chat.listReactions",
   "chat.previewContextFit",
   "automation.listChatActivity",
+  "automation.listRules",
   "persona.listConnectedToCharacter",
   "regex.listDisplayScripts",
   "plugin.listDisplayTransforms",
