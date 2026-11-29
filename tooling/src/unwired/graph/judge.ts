@@ -52,8 +52,8 @@ import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import { sortJudged } from "../judged.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
-import type { NativeWorld } from "../native.ts";
-import { isProduction } from "../worlds.ts";
+import { NativeWorld } from "../native.ts";
+import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
 import { isMember, MEMBER_BUCKETS, memberHome } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -149,42 +149,90 @@ const PROVIDER: SendDestination = "provider";
 // A row before its literal search, with what the search needs: the word it is searched by, null for a private name.
 type Sorted = Omit<MemberRow, "literal"> & { readonly known: readonly string[]; readonly neverWritten: boolean; readonly word: string | null };
 
-// The program's text at each site the judge reads: word offsets, lines and the value a write gives.
-class Sources {
+// The program's text at each site the judge reads: word offsets, lines and the value a write gives. A file the merged
+// program does not hold is read from the separate program (worlds.ts WORLDS_APART) that does, opened on first need and
+// closed when the judge ends.
+class Sources implements Disposable {
+  readonly #root: string;
   readonly #world: NativeWorld;
   readonly #files = new Map<string, SourceFile | undefined>();
+  readonly #apart = new DisposableStack();
+  readonly #opened: NativeWorld[] = [];
+  #unopened: string[] | undefined;
+  // The program each name node it handed out came from, which alone can resolve a computed name.
+  readonly #named = new Map<Node, NativeWorld>();
 
-  constructor(world: NativeWorld) {
+  constructor(root: string, world: NativeWorld) {
+    this.#root = root;
     this.#world = world;
+  }
+
+  [Symbol.dispose](): void {
+    this.#apart.dispose();
+  }
+
+  #holder(file: string): NativeWorld | undefined {
+    if (this.#world.has(file)) {
+      return this.#world;
+    }
+    const open = this.#opened.find((world) => world.has(file));
+    if (open !== undefined) {
+      return open;
+    }
+    this.#unopened ??= [...programsApart(this.#world.worldConfigs)];
+    for (let config = this.#unopened.shift(); config !== undefined; config = this.#unopened.shift()) {
+      const world = this.#apart.use(NativeWorld.open(this.#root, config));
+      this.#opened.push(world);
+      if (world.has(file)) {
+        return world;
+      }
+    }
+    return undefined;
   }
 
   #source(file: string): SourceFile | undefined {
     if (!this.#files.has(file)) {
-      this.#files.set(file, this.#world.source(file));
+      this.#files.set(file, this.#holder(file)?.source(file));
     }
     return this.#files.get(file);
   }
 
-  // A site the build recorded in a file the program holds, keyed as the search keys a hit on the name starting there.
+  // A site the build recorded in a file a program holds, keyed as the search keys a hit on the name starting there.
   offset(file: string, at: number): string {
     const source = this.#source(file);
     if (source === undefined) {
-      throw new Error(`member judge: a role site sits in ${file}, which the program does not hold`);
+      throw new Error(`member judge: a role site sits in ${file}, which no program holds`);
     }
     return ownSiteKey(source, file, at);
   }
 
   // A declaration's own name node; every member finding is a named declaration.
   name(key: DeclKey): Node {
-    const name = declaredNameOf(this.#world, key);
+    const world = this.#holder(declKeyParts(key).file) ?? this.#world;
+    const name = declaredNameOf(world, key);
     if (name === undefined) {
       throw new Error(`member judge: the declaration ${key} has no name`);
     }
+    this.#named.set(name, world);
     return name;
   }
 
+  // The word each name node is searched by, each asked of the program its node came from.
+  words(names: readonly Node[]): readonly (string | null)[] {
+    const worldOf = (name: Node): NativeWorld => this.#named.get(name) ?? this.#world;
+    const words = new Map<Node, string | null>();
+    for (const world of new Set(names.map(worldOf))) {
+      const own = names.filter((name) => worldOf(name) === world);
+      const found = world.batch(own.map((name) => searchedWord(world, name)));
+      for (const [at, name] of own.entries()) {
+        words.set(name, found[at] ?? null);
+      }
+    }
+    return names.map((name) => words.get(name) ?? null);
+  }
+
   located(file: string, at: number): string {
-    return `${file}:${String(siteLine(this.#world, file, at))}`;
+    return `${file}:${String(siteLine(this.#holder(file) ?? this.#world, file, at))}`;
   }
 
   // Whether a write site gives the member a literal: a key's or a field's initializer, or a JSX attribute's, through
@@ -419,7 +467,7 @@ export function judgeMembers(
   rulings: MemberRulings,
 ): JudgedMembers {
   const { facts } = graph;
-  const sources = new Sources(world);
+  using sources = new Sources(root, world);
   const members = declaredMembers(facts);
   const keyOf = new Map(members.map(({ decl, key }) => [decl, key]));
   const found = MEMBER_BUCKETS.flatMap((bucket) =>
@@ -457,7 +505,7 @@ export function judgeMembers(
   const providerKeys = new Set(providerReceived.map(({ key }) => key));
   const received = [...sdkReceived, ...providerReceived];
   const judged = facted.filter(({ row }) => !providerKeys.has(row.key));
-  const words = world.batch(judged.map(({ name }) => searchedWord(world, name)));
+  const words = sources.words(judged.map(({ name }) => name));
   const persisted = persistedMembers(world);
   const sorted = judged.map(({ decl, info, row, name, promise, product, tests }, at): Sorted => {
     // two walks can send one value from one site to one destination

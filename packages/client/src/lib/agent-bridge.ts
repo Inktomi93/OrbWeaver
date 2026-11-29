@@ -4,7 +4,7 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { readAppearanceMatrixBridgeContract } from "./agent-bridge-appearance.ts";
-import type { OrbDebugHandle, OrbRingMetadata, OrbRingName, OrbRingResetResult } from "./agent-bridge-contract.ts";
+import type { OrbDebugHandle, OrbRingMetadata, OrbRingName, OrbRingResetResult, OrbSnapSummary } from "./agent-bridge-contract.ts";
 import { ORB_RING_NAMES } from "./agent-bridge-contract.ts";
 import type { OrbAgentHandles, QuerySummary, ShellSnapshot } from "./agent-bridge-handles.ts";
 import { flagCounts, motionSummary } from "./agent-bridge-summary.ts";
@@ -171,7 +171,7 @@ export function installAgentDebugHandle(queryClient: QueryClient, handles: OrbAg
     live: busLiveCount(),
     events: busEventRing(),
   });
-  const snap = (): Record<string, unknown> => ({
+  const snap = (): OrbSnapSummary => ({
     ready: isAppReady(),
     shell: shell(),
     bus: { live: busLiveCount(), events: busEventRing().length },
