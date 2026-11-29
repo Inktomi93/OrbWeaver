@@ -32,7 +32,12 @@ Settled with the project owner in the concept session (the buddy concept report 
 - Each buddy session is its own workspace. A session starts empty or from a fork. Only the buddy's user lists, reopens and deletes sessions.
 - The buddy gets git inside its sandbox, over the workspace's own snapshot graph. Each commit is a snapshot, each session is a branch, and undo is a checkout.
 - The buddy only builds and changes plugins. No core feature depends on it, and a core failure reports its own error instead of sending the user to the buddy.
-- Each build has a token and money cap, shown before the build and while it runs. At the cap the build stops and asks the user.
+- Spend is capped per project, shown before a build and while it runs. At the cap the build stops and asks the user.
+- The buddy runs on the server, so it keeps working with no tab open. The user sets how long it may run:
+  - one spend cap per project (a buddy session), which every build in that project draws on;
+  - an idle timer, after which the buddy goes to sleep, or "never" to let it run as long as the user wants.
+- The instance admin sets a server-wide inactivity ceiling. Past it, the host unloads the buddy's worker and puts the buddy to sleep whatever the user's timer says, so a forgotten buddy cannot hold a worker forever.
+- A sleeping buddy holds no worker and runs no background job. It wakes on its user's next message.
 - After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output.
 - A build failure shows the real checker, build or run output, never a paraphrase.
 - The context is cache-friendly: a stable prefix, and workspace search through the shell instead of pasted source.
@@ -58,7 +63,8 @@ Stages, in order, each shippable alone.
 1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a spend cap, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
 2. Providers and proposals. Provider plugins (a manifest `providers` entry, claimed per installing user under D265) with the host's own credential form, plus settings and automation proposals through the same approval screen.
 3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory through the existing memory subsystem with consent before a memory about the user is written, and time awareness from last-seen stamps.
-   - Every user hatches a pet from a bundled set of animated sprites that ship with Orbweaver under a license that allows redistribution (CC0), so no user needs an image model to get a cute, expressive buddy. Each bundled pack maps its atlas rows onto the buddy's states through one mapping table per pack.
+   - Memory runs on the existing memory engine (`@orb/kit/recall`), over a consent-gated table in the buddy database.
+   - Every user hatches a pet from a bundled set of animated sprites that ship with Orbweaver under a license that allows redistribution (CC0), committed in the repository, so no user needs an image model to get a cute, expressive buddy. Each bundled pack maps its atlas rows onto the buddy's states through one mapping table per pack.
    - "Make your own" is an option at hatch for a user with an image model: the hatch skill generates a sheet to the same atlas contract on that user's own image connection.
    - There are no evolutions.
 4. Sharing. Buddy-made plugins publish through the existing plugin distribution, which is the contribution path.
