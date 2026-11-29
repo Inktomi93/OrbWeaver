@@ -10,16 +10,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentAction } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import type { SnippetResult } from "@orb/contracts/plugin";
+import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
+import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { requireShowcaseBundle } from "@orb/testkit/node/composed";
 import type { WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
-import { runWorkbench } from "@orb/workbench";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { compileWorkspace, runWorkbench } from "@orb/workbench";
+import { unzipSync } from "fflate";
+import { BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
-import { WORK_BYTES_MAX } from "#workbench/limits.ts";
+import { CHECK_DEADLINE_MS, WORK_BYTES_MAX } from "#workbench/limits.ts";
 import { WorkbenchInputError } from "#workbench/run.ts";
 
 type WorkbenchRunInput = Parameters<typeof runWorkbench>[0];
@@ -50,6 +53,8 @@ const noHistory = (): Promise<never> => Promise.reject(new Error("this case reac
 const refusingGit: WorkbenchGit = { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory };
 // The session's output log is the server's; these cases record each run's output and read no earlier one.
 const recordingLog: WorkbenchRunInput["output"] = { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory };
+// The plugin host is the server's; these cases reach none of it unless they script it.
+const refusingPlugin: WorkbenchRunInput["plugin"] = { trial: noHistory, log: noHistory };
 
 async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): Promise<WorkbenchRunResult> {
   return await runWorkbench({
@@ -58,6 +63,7 @@ async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): 
     runGuestScript: refusingGuest,
     git: refusingGit,
     output: recordingLog,
+    plugin: refusingPlugin,
     work: files({ "notes.txt": "seed\n" }),
     mounts: { sdk: files({ "main.d.ts": "declare const orb: unknown;\n" }), skills: new Map(), examples: new Map() },
     script,
@@ -241,8 +247,9 @@ test("a host command is refused and runs nothing when the principal lacks its ac
   const guest = okGuest(["[info] ran"]);
   const asked: (readonly [UserId, AgentAction])[] = [];
   const result = finished(
-    await run("echo 1 | js; echo js=$?; check; echo check=$?", {
+    await run("echo 1 | js; echo js=$?; check; echo check=$?; build; echo build=$?; run; echo run=$?", {
       runGuestScript: guest.port,
+      plugin: { trial: () => Promise.reject(new Error("a refused run reaches no plugin host")), log: noHistory },
       grants: (principal, action) => {
         asked.push([principal, action]);
         return Promise.resolve({ allowed: false, refusal: "not-granted" });
@@ -253,10 +260,17 @@ test("a host command is refused and runs nothing when the principal lacks its ac
   expect(asked).toEqual([
     [AGENT, "test-run"],
     [AGENT, "build"],
+    [AGENT, "build"],
+    [AGENT, "test-run"],
   ]);
-  expect(result.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\ncheck=${String(HOST_REFUSED_EXIT)}\n`);
+  const refused = String(HOST_REFUSED_EXIT);
+  expect(result.stdout).toBe(`js=${refused}\ncheck=${refused}\nbuild=${refused}\nrun=${refused}\n`);
   expect(result.stderr).toContain(`js: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.js)}`);
+  expect(result.stderr).toContain(`build: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.build)}`);
+  expect(result.stderr).toContain(`run: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.run)}`);
   expect(guest.sent).toEqual([]);
+  expect(result.checks).toEqual([]);
+  expect(textOf(result.changes.written)).toEqual({});
 });
 
 test("a grant for build alone lets check run and refuses js", { tags: ["slow"], timeout: 60_000 }, async () => {
@@ -287,4 +301,128 @@ test("check compiles a showcase plugin under /work against /sdk and prints the c
   const failed = finished(await run("check", { work: broken, mounts }));
   expect(failed.exitCode).toBe(1);
   expect(failed.stderr).toMatch(/^\/work\/main\.ts:\d+:\d+ Type 'string' is not assignable to type 'number'\./mu);
+});
+
+const showcase = (slug: string): Promise<WorkspaceFiles> =>
+  directoryFiles(join(REPO, "packages/showcase-plugins/bundles", slug), (name) => name !== "README.md");
+const compileMounts = async (): Promise<WorkbenchRunInput["mounts"]> => ({ sdk: await sdkFiles(), skills: new Map(), examples: new Map() });
+const MAIN_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/${PLUGIN_MAIN_ENTRY}`;
+const UI_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/${PLUGIN_UI_ENTRY}`;
+
+test("build writes the release build's own bytes under the build directory and replaces what it held", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const slug = "affinity-tracker";
+  const stale = `${BUILD_OUTPUT_DIRECTORY}/stale.js`;
+  const work = new Map([...(await showcase(slug)), [stale, encoder.encode("// an older build\n")]]);
+  const result = finished(await run("build", { work, mounts: await compileMounts() }));
+
+  expect(result).toMatchObject({ exitCode: 0, stdout: `build: wrote\n${MAIN_OUTPUT}\n${UI_OUTPUT}\n`, stderr: "" });
+  // The release build compiled the same source on disk in another process, so equal bytes rule out a host path, a
+  // stamp or anything else that differs between two compiles.
+  const shipped = unzipSync(await requireShowcaseBundle(slug));
+  expect(result.changes.written.get(MAIN_OUTPUT)).toStrictEqual(shipped[PLUGIN_MAIN_ENTRY]);
+  expect(result.changes.written.get(UI_OUTPUT)).toStrictEqual(shipped[PLUGIN_UI_ENTRY]);
+  expect(result.changes.removed).toStrictEqual([stale]);
+  expect(result.checks).toStrictEqual([{ exitCode: 0, output: "check: passed (main, ui)\n" }]);
+});
+
+test("two compiles of one source in separate checker children give the same bytes and name no host path", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const work = await showcase("research-familiar");
+  const { sdk } = await compileMounts();
+  const outputs = async (): Promise<WorkspaceFiles> => {
+    const compiled = await compileWorkspace(work, sdk, new AbortController().signal);
+    if (compiled.kind === "failed") {
+      throw new Error(`the compile failed: ${compiled.answer.stderr}`);
+    }
+    return compiled.outputs;
+  };
+  const [first, second] = [await outputs(), await outputs()];
+
+  expect([...first.keys()]).toStrictEqual([MAIN_OUTPUT, UI_OUTPUT]);
+  expect(second).toStrictEqual(first);
+  for (const bytes of first.values()) {
+    const text = decoder.decode(bytes);
+    expect(text).not.toContain("orb-workbench");
+    expect(text).not.toContain(REPO);
+    expect(text).not.toContain("sourceMappingURL");
+  }
+});
+
+test("run compiles /work, writes nothing, and hands the plugin host the bundle it built with the call the script named", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  const asked: { readonly bundle: WorkspaceFiles; readonly call: PluginTrialCall }[] = [];
+  const plugin: WorkbenchRunInput["plugin"] = {
+    trial: (bundle, call) => {
+      asked.push({ bundle, call });
+      return Promise.resolve({ stdout: "ran\n", stderr: "", exitCode: 0 });
+    },
+    log: noHistory,
+  };
+  const slug = "draft-polish";
+  const result = finished(
+    await run(`run; run tool polish '{"text":"hi"}'; run command go; run bogus x`, { work: await showcase(slug), mounts: await compileMounts(), plugin }),
+  );
+
+  expect(result.stdout).toBe("ran\nran\nran\n");
+  expect(result.stderr).toBe("run: refused: malformed request\n");
+  expect(asked.map(({ call }) => call)).toStrictEqual([
+    { kind: "activate" },
+    { kind: "tool", name: "polish", args: '{"text":"hi"}' },
+    { kind: "command", name: "go" },
+  ]);
+  const shipped = unzipSync(await requireShowcaseBundle(slug));
+  expect(Object.fromEntries(nonEmpty(asked)[0].bundle)).toStrictEqual({
+    [PLUGIN_MANIFEST_ENTRY]: shipped[PLUGIN_MANIFEST_ENTRY],
+    [PLUGIN_MAIN_ENTRY]: shipped[PLUGIN_MAIN_ENTRY],
+  });
+  expect(result.changes.written.size).toBe(0);
+  expect(result.checks).toHaveLength(asked.length);
+});
+
+test("a cancel ends the run at once, and the host command it was in hears it", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const cancel = new AbortController();
+  const heard = Promise.withResolvers<void>();
+  const plugin: WorkbenchRunInput["plugin"] = {
+    trial: (_bundle, _call, signal) => {
+      signal.addEventListener("abort", () => heard.resolve(), { once: true });
+      cancel.abort();
+      return new Promise(() => undefined);
+    },
+    log: noHistory,
+  };
+  const result = await run("echo partial > half.txt; run", {
+    work: await showcase("draft-polish"),
+    mounts: await compileMounts(),
+    plugin,
+    signal: cancel.signal,
+  });
+
+  expect(result).toStrictEqual({ kind: "stopped", limit: "cancelled", detail: "the run was cancelled" });
+  await heard.promise;
+});
+
+// Each line checks a 10,000-member union against a fresh pattern type, a few milliseconds apiece with flat memory, so
+// the whole file outlasts the checker's deadline long before it nears its heap.
+const PATHOLOGICAL_LINES = 15_000;
+// Four decimal digits make the 10,000-member union.
+const UNION_DIGITS = 4;
+// A TypeScript template-literal type's placeholder, `${name}`, as source text.
+const typePlaceholder = (name: string): string => `\${${name}}`;
+
+test("check stops a compile that outlasts the checker's deadline and names the deadline", { tags: ["slow"], timeout: 90_000 }, async () => {
+  const lines = [
+    "type D = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';",
+    `type U = \`${typePlaceholder("D").repeat(UNION_DIGITS)}\`;`,
+    "declare const u: U;",
+  ];
+  for (let line = 0; line < PATHOLOGICAL_LINES; line += 1) {
+    lines.push(`const v${String(line)}: \`\${number}\` | 'q${String(line)}' = u;`);
+  }
+  const started = performance.now();
+  const result = finished(await run("check", { work: files({ "main.ts": lines.join("\n") }), mounts: await compileMounts() }));
+
+  expect(result.stderr).toBe(`check: stopped at its ${String(CHECK_DEADLINE_MS)} ms deadline\n`);
+  expect(result.exitCode).not.toBe(0);
+  expect(performance.now() - started).toBeLessThan(CHECK_DEADLINE_MS * 2);
 });

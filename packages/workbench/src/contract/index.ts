@@ -1,6 +1,6 @@
 // The workbench's public shapes: what a run takes, what it returns, and the ports the host injects.
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
-import type { SnippetResult } from "@orb/contracts/plugin";
+import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 
@@ -15,8 +15,26 @@ type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 export type WorkbenchMounts = Readonly<Record<ReadOnlyMount, WorkspaceFiles>>;
 
 /** The host-side commands a bash script reaches through the child's framed channel to the host. */
-export const HOST_COMMANDS = ["js", "check", "git", "logs"] as const;
+export const HOST_COMMANDS = ["js", "check", "build", "run", "git", "logs"] as const;
 export type HostCommand = (typeof HOST_COMMANDS)[number];
+
+/** What a host command prints and the exit code it returns. */
+export interface WorkbenchAnswer {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+}
+
+/**
+ * The plugin host as `run` and `logs plugin` reach it (D363, D364). The host owns the install funnel and the broker.
+ * @remarks `trial` loads the bundle as a dev install for the buddy's user that nothing else sees, answers what it
+ * printed, and disposes it on every path. `log` reads the bounded log of the user's own installed plugin that the
+ * manifest names; `undefined` when the user holds none, so an absent plugin and a foreign slug answer alike.
+ */
+export interface WorkbenchPlugin {
+  readonly trial: (bundle: WorkspaceFiles, call: PluginTrialCall, signal: AbortSignal) => Promise<WorkbenchAnswer>;
+  readonly log: (manifest: Uint8Array | undefined) => Promise<readonly string[] | undefined>;
+}
 
 /** The `git` subcommands. commit, log, branch and checkout reach the host through {@link WorkbenchGit}; the rest run in the child. */
 export const GIT_SUBCOMMANDS = ["status", "diff", "add", "restore", "commit", "log", "branch", "checkout"] as const;
@@ -72,6 +90,9 @@ export interface WorkbenchRunInput {
   readonly runGuestScript: RunGuestScript;
   readonly git: WorkbenchGit;
   readonly output: WorkbenchOutputLog;
+  readonly plugin: WorkbenchPlugin;
+  /** The caller giving up: the child is ended at once and the run stops as `cancelled`, committing nothing. */
+  readonly signal?: AbortSignal;
   /** The `/work` snapshot the run starts from. */
   readonly work: WorkspaceFiles;
   readonly mounts: WorkbenchMounts;
@@ -83,8 +104,9 @@ export interface WorkbenchRunInput {
   readonly loaded?: ReadonlySet<HostCommand>;
 }
 
-/** Why the host stopped a run: a limit it enforced, a child that broke the protocol, or a protection that was missing. */
-const WORKBENCH_STOPS = ["deadline", "heap", "crashed", "unprotected"] as const;
+/** Why the host stopped a run: a limit it enforced, the caller's cancel, a child that broke the protocol, or a
+ *  protection that was missing. */
+const WORKBENCH_STOPS = ["deadline", "heap", "cancelled", "crashed", "unprotected"] as const;
 export type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
 
 /** The files that differ from the seed: written or changed, and removed. */
@@ -113,7 +135,7 @@ export type WorkbenchRunResult =
       readonly logId: string;
       /** The host commands the script called that this run had not loaded, in first-call order. */
       readonly asked: readonly HostCommand[];
-      /** Each `check` the host ran for this run, in order, with the checker's full output. */
+      /** Each compile the host ran for this run (`check`, `build` and `run`), in order, with the checker's full output. */
       readonly checks: readonly WorkbenchCheckRun[];
     }
   | { readonly kind: "stopped"; readonly limit: WorkbenchStop; readonly detail: string };

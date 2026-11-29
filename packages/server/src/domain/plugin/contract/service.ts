@@ -27,6 +27,7 @@ import type {
   PluginSurfaceState,
   PluginSurfaceView,
   PluginToastLevel,
+  PluginTrialOutcome,
   PluginUiOutcome,
   PluginView,
   ReadPluginBundleBytes,
@@ -56,6 +57,7 @@ import type {
   GetBundleParams,
   GetFrameAssetParams,
   GetFrameBodyParams,
+  GetLogBySlugParams,
   GetPluginLogParams,
   GetSurfaceStateParams,
   GetUiBundleParams,
@@ -81,6 +83,7 @@ import type {
   SetPluginEnabledParams,
   SetPluginGrantParams,
   TransformForDisplayParams,
+  TrialRunParams,
   UiHostCallParams,
   UninstallForAllUsersParams,
   UninstallPluginParams,
@@ -111,7 +114,8 @@ import type {
  *  domain activation is an installed plugin, which the host wakes cold from it. */
 export interface CreateInstanceInput
   extends PluginInstanceCreateData,
-    Required<Pick<Parameters<ProcessPluginHost["createInstance"]>[0], "reloadMainJs" | "owner">> {
+    Required<Pick<Parameters<ProcessPluginHost["createInstance"]>[0], "reloadMainJs" | "owner">>,
+    Pick<Parameters<ProcessPluginHost["createInstance"]>[0], "readsOnly"> {
   readonly bridge: PluginBridge;
 }
 
@@ -522,6 +526,11 @@ export interface PluginService {
    *  applies: a new row lands disabled and ungranted, and an update that widens reach lands disabled pending
    *  re-consent. Its caller is the buddy's session install (D365). */
   readonly installOrUpgrade: (params: InstallOrUpgradeParams) => Promise<PluginView>;
+  /** A buddy's dev run of bundle bytes for the caller: parse through the install funnel, activate a reads-only instance
+   *  no registrar sees, run the one call, dispose it on every path. Writes nothing and reaches no network (D364). */
+  readonly trialRun: (params: TrialRunParams) => Promise<PluginTrialOutcome>;
+  /** The log of the caller's own plugin with this slug, as {@link getLog} reads it; `null` when the caller holds none. */
+  readonly getLogBySlug: (params: GetLogBySlugParams) => Promise<readonly PluginLogView[] | null>;
   /** TIER C (U4, §4.9). The client half of the 3-strike crash policy: a terminated/failed client guest feeds
    *  the SAME `consecutive_crashes` counter a throwing server handler drives. Owner-scoped (leak-free), so the
    *  worst a caller can do with it is disable their own plugin — which `setEnabled` already lets them do. */

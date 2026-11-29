@@ -158,6 +158,8 @@ type Binding = BindingLifetime & {
    *  bridge. */
   readonly netEgress: PluginNetEgress | null;
   readonly grants: ReadonlySet<PluginCapability>;
+  /** Every activation and invoke authority holds its grants for reads only (`CreateLogicalInstanceInputIn.readsOnly`). */
+  readonly readsOnly: boolean;
   readonly authorities: Map<string, BridgeAuthority>;
   /** For each command still running, the first host refusal one of its calls met: the installer was disabled, or the
    *  host could not serve the call or carry its result, here or past the app, as the Worker reports on the command's
@@ -245,6 +247,7 @@ type NewBindingInput = BindingLifetime & {
   readonly owner: UserId;
   readonly bridge: PluginBridge | null;
   readonly grants: readonly PluginCapability[];
+  readonly readsOnly?: boolean;
 };
 
 interface BoundInvokeArgs {
@@ -1370,6 +1373,11 @@ function requireRegistrationGrant(grants: ReadonlySet<PluginCapability>, capabil
   }
 }
 
+// A reads-only binding's activation and invokes run as a display call does; its rebuild and dispose keep their own.
+function heldPhase(binding: Pick<Binding, "readsOnly">, phase: BridgeAuthority["phase"]): BridgeAuthority["phase"] {
+  return binding.readsOnly && (phase === "activation" || phase === "invocation") ? "display" : phase;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1583,7 +1591,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     // command returned still issues its own host calls under this id. The Worker reports `authority-released`
     // once the command has completed and every call posted under the id has settled; the tail armed below
     // ends it regardless; retire, crash and disconnect clear the whole map.
-    binding.authorities.set(authorityId, { grants: binding.grants, chat, phase, cascadeDepth, automationDepth });
+    binding.authorities.set(authorityId, { grants: binding.grants, chat, phase: heldPhase(binding, phase), cascadeDepth, automationDepth });
     binding.hostRefusals.set(authorityId, null);
     try {
       return await broker.command({
@@ -1844,7 +1852,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     }
   };
 
-  const newBinding = ({ owner, bridge, grants, ...lifetime }: NewBindingInput): Binding => {
+  const newBinding = ({ owner, bridge, grants, readsOnly = false, ...lifetime }: NewBindingInput): Binding => {
     const binding: Binding = {
       registry: bindings,
       owner,
@@ -1855,6 +1863,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       // A snippet carries no runtimeConfig and so no hosts: every snippet fetch is refused, as in-process.
       netEgress: bridge === null ? null : createPluginNetEgress(lifetime.runtimeConfig?.netHosts ?? [], bridge, seams.safeFetch),
       grants: new Set(grants),
+      readsOnly,
       authorities: new Map(),
       hostRefusals: new Map(),
       authorityTails: new Map(),
@@ -1929,11 +1938,12 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
 
   const operations: Omit<ProcessPluginHost, keyof AsyncDisposable> = {
     createInstance: async (input): Promise<CreateInstanceOutcomeOut> => {
-      const { owner, bridge, mainJs, reloadMainJs, ...runtimeConfig } = input;
+      const { owner, bridge, mainJs, reloadMainJs, readsOnly, ...runtimeConfig } = input;
       const binding = newBinding({
         owner,
         bridge,
         grants: input.grants,
+        ...(readsOnly === undefined ? {} : { readsOnly }),
         runtimeConfig,
         ...(reloadMainJs === undefined ? {} : { reloadMainJs }),
         ...(input.label === undefined ? {} : { label: input.label }),

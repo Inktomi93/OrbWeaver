@@ -103,6 +103,9 @@ export interface CreateLogicalInstanceInputIn extends CreateInstanceInputIn {
   readonly reloadMainJs?: () => Promise<string>;
   /** The installer, whose share of the broker's Workers this plugin's runtime draws on. */
   readonly owner: UserId;
+  /** Every host call the instance makes, at activation and on each invoke, holds its grants for reads only, as a
+   *  display call does; a buddy's dev run is the one caller. */
+  readonly readsOnly?: true;
 }
 
 /** The process host owns physical runtimes while consumers retain only the invocation operations. */

@@ -11,10 +11,12 @@
 // full output goes to the session's output log first. A run that read a /work file or ran `logs` is shown in full,
 // because the model may edit against what it read.
 import { agentRefusalLabel } from "@orb/contracts/identity";
+import type { PluginTrialCall } from "@orb/contracts/plugin";
+import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import { compressCommandOutput } from "@orb/kit/output-compression";
-import { runCheckCommand } from "./check-command.ts";
-import { HOST_COMMAND_ACTION } from "./commands.ts";
+import { checkAnswer, compileWork } from "./check-command.ts";
+import { HOST_COMMAND_ACTION, LOGS_PLUGIN_ARG } from "./commands.ts";
 import type {
   GitAnswer,
   HostCommand,
@@ -31,6 +33,7 @@ import { HOST_REFUSED_EXIT } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORKBENCH_DEADLINE_MS, WORKBENCH_HEAP_MB } from "./limits.ts";
 import { workspacePath } from "./paths.ts";
+import { builtBundle } from "./plugin-build.ts";
 import type { BashSeed, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
 import { childMessageSchema } from "./protocol.ts";
 import type { Sandbox } from "./sandbox.ts";
@@ -112,14 +115,16 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
 export async function superviseBashChild(
   sandbox: Sandbox,
   seed: BashSeed,
-  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output" | "loaded">,
+  input: HostCommandInput & Pick<WorkbenchRunInput, "signal">,
   deadlineMs: number,
 ): Promise<WorkbenchRunResult> {
   const ended = new AbortController();
   let settled: RunEnd | undefined;
   const seen: HostCommandsSeen = { ranLogs: false, asked: new Set(), checks: [] };
+  // A stop also ends the open host command, so a checker or a dev install it started goes with the run.
   const stop = (limit: WorkbenchStop, detail: string): void => {
     settled ??= { kind: "stopped", limit, detail };
+    ended.abort();
     sandbox.kill();
   };
   const hostCommand = (request: HostCommandRequest): Promise<HostAnswer> => runHostCommand(input, request, ended.signal, seen);
@@ -141,6 +146,11 @@ export async function superviseBashChild(
   };
 
   const deadline = setTimeout(() => stop("deadline", `the run passed its ${String(deadlineMs)} ms deadline`), deadlineMs);
+  const onCancel = (): void => stop("cancelled", "the run was cancelled");
+  input.signal?.addEventListener("abort", onCancel, { once: true });
+  if (input.signal?.aborted === true) {
+    onCancel();
+  }
   sandbox.listen(
     (value) => {
       // `finished` is the last frame an honest child sends. Anything after it is refused unrun, and the run's changes
@@ -185,6 +195,7 @@ export async function superviseBashChild(
   sandbox.send(seed);
   await sandbox.closed;
   clearTimeout(deadline);
+  input.signal?.removeEventListener("abort", onCancel);
   ended.abort();
   if (settled === undefined) {
     return sandbox.ranOutOfHeap()
@@ -205,13 +216,11 @@ interface HostCommandsSeen {
   readonly checks: WorkbenchCheckRun[];
 }
 
+// The run input a host command reads.
+type HostCommandInput = Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output" | "plugin" | "loaded">;
+
 // One host command: loaded, then granted, then run. A command that is not loaded or not granted runs nothing.
-async function runHostCommand(
-  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output" | "loaded">,
-  request: HostCommandRequest,
-  signal: AbortSignal,
-  seen: HostCommandsSeen,
-): Promise<HostAnswer> {
+async function runHostCommand(input: HostCommandInput, request: HostCommandRequest, signal: AbortSignal, seen: HostCommandsSeen): Promise<HostAnswer> {
   if (input.loaded !== undefined && !input.loaded.has(request.command)) {
     seen.asked.add(request.command);
     return { stdout: "", stderr: `${request.command}: not loaded yet; your next run loads it\n`, exitCode: HOST_REFUSED_EXIT };
@@ -221,23 +230,65 @@ async function runHostCommand(
   if (!verdict.allowed) {
     return { stdout: "", stderr: `${request.command}: refused: ${agentRefusalLabel(verdict.refusal, action)}\n`, exitCode: HOST_REFUSED_EXIT };
   }
-  if (request.command === "js") {
-    return request.source === undefined ? malformed(request.command) : await runJsCommand(input.runGuestScript, request.source);
+  switch (request.command) {
+    case "js":
+      return request.source === undefined ? malformed(request.command) : await runJsCommand(input.runGuestScript, request.source);
+    case "git":
+      return await runGitHostCommand(input.git, request);
+    case "logs":
+      seen.ranLogs = true;
+      return await runLogsCommand(input, request);
+    case "check":
+    case "build":
+    case "run":
+      return await runCompileCommand(input, { ...request, command: request.command }, signal, seen);
   }
-  if (request.command === "git") {
-    return await runGitHostCommand(input.git, request);
-  }
-  if (request.command === "logs") {
-    seen.ranLogs = true;
-    return await runLogsCommand(input.output, request);
-  }
+}
+
+/**
+ * `check`, `build` and `run`: one compile of the /work the child sent, then what the command does with it. `build`
+ * answers the build output for the child to lay over `.orb-plugin/build`, and `run` hands the bundle it makes to the
+ * plugin host. Every compile counts in the run's `checks`, so a failing one is a failed round.
+ */
+async function runCompileCommand(
+  input: HostCommandInput,
+  request: HostCommandRequest & { readonly command: "check" | "build" | "run" },
+  signal: AbortSignal,
+  seen: HostCommandsSeen,
+): Promise<HostAnswer> {
   const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
-  if (files === undefined) {
+  const call = request.command === "run" ? trialCall(request.args) : undefined;
+  if (files === undefined || (request.command === "run" ? call === undefined : request.args.length > 0)) {
     return malformed(request.command);
   }
-  const checked = await runCheckCommand([...files], input.mounts.sdk, signal);
+  const compiled = await compileWork([...files], input.mounts.sdk, signal);
+  const checked = checkAnswer(compiled);
   seen.checks.push({ exitCode: checked.exitCode, output: `${checked.stdout}${checked.stderr}` });
-  return checked;
+  if (compiled.kind === "failed" || request.command === "check") {
+    return checked;
+  }
+  if (call === undefined) {
+    const written = [...compiled.outputs.keys()].map((path) => `${path}\n`).join("");
+    return { stdout: `build: wrote\n${written}`, stderr: "", exitCode: 0, files: [...compiled.outputs] };
+  }
+  return await input.plugin.trial(builtBundle(files, compiled.outputs), call, signal);
+}
+
+const TRIAL_ARGS_DEFAULT = "{}";
+
+// `run`, `run tool <name> [json-args]` or `run command <name>`.
+function trialCall(args: readonly string[]): PluginTrialCall | undefined {
+  const [kind, name, json, ...rest] = args;
+  if (kind === undefined) {
+    return { kind: "activate" };
+  }
+  if (name === undefined || rest.length > 0) {
+    return undefined;
+  }
+  if (kind === "tool") {
+    return { kind, name, args: json ?? TRIAL_ARGS_DEFAULT };
+  }
+  return kind === "command" && json === undefined ? { kind, name } : undefined;
 }
 
 // How the run ended, before its output is logged and shown.
@@ -263,16 +314,22 @@ async function shownOutput(
   return { shown: same ? shown : { stdout: `${shown.stdout}${fullOutputFooter(logId)}`, stderr: shown.stderr }, logId };
 }
 
-// `logs <id>` prints a stored run's full output as it was, on the streams it came from.
-async function runLogsCommand(log: WorkbenchOutputLog, request: HostCommandRequest): Promise<HostResult> {
+// `logs <id>` prints a stored run's full output as it was, on the streams it came from. `logs plugin` prints the
+// bounded log of the user's installed plugin that /work's manifest names. Every absent answer prints one line, so an
+// unknown id, an uninstalled slug and another user's plugin read alike.
+async function runLogsCommand(input: Pick<WorkbenchRunInput, "output" | "plugin">, request: HostCommandRequest): Promise<HostResult> {
   const [id, ...rest] = request.args;
   if (id === undefined || rest.length > 0) {
     return malformed(request.command);
   }
-  const stored = await log.read(id);
-  return stored === undefined
-    ? { stdout: "", stderr: `logs: this session holds no run output ${JSON.stringify(id)}\n`, exitCode: 1 }
-    : { stdout: stored.stdout, stderr: stored.stderr, exitCode: 0 };
+  const absent: HostResult = { stdout: "", stderr: `logs: this session holds no run output ${JSON.stringify(id)}\n`, exitCode: 1 };
+  if (id === LOGS_PLUGIN_ARG) {
+    const manifest = request.files?.find(([path]) => path === PLUGIN_MANIFEST_ENTRY)?.[1];
+    const lines = await input.plugin.log(manifest);
+    return lines === undefined ? absent : { stdout: lines.map((line) => `${line}\n`).join(""), stderr: "", exitCode: 0 };
+  }
+  const stored = await input.output.read(id);
+  return stored === undefined ? absent : { stdout: stored.stdout, stderr: stored.stderr, exitCode: 0 };
 }
 
 // A host command's answer; only a checkout carries files back to the child.

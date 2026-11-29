@@ -6,8 +6,8 @@ covers: manifest:entry, tier:static
 
 # The toolchain
 
-`check` in the workbench runs the plugin toolchain over `/work` against `/sdk`. Outside Orbweaver the same toolchain is
-the `orb-plugin` command.
+`check` and `build` in the workbench run the plugin toolchain over `/work` against `/sdk`. Outside Orbweaver the same
+toolchain is the `orb-plugin` command.
 
 ## What the compiler refuses
 

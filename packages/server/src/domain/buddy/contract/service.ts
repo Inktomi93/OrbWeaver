@@ -5,7 +5,7 @@
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
-import type { PluginView } from "@orb/contracts/plugin";
+import type { PluginLogView, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
@@ -73,8 +73,17 @@ export interface BuddyContext {
   readonly readShowcaseSource: (slug: string) => Promise<ReadonlyMap<string, Uint8Array> | null>;
   /** The workbench's read-only mounts: the SDK's declarations, its plugin-author skill set and the showcase sources. */
   readonly readMounts: () => Promise<WorkbenchMounts>;
-  /** A shipped showcase plugin's release-built bundle bytes, or `null`. */
-  readonly readShowcaseBundle: (slug: string) => Promise<Uint8Array | null>;
+  /** The plugin domain's dev run for the buddy's `run` (D364): bundle bytes activated once for `caller` in a reads-only
+   *  instance on `owner`'s share of the Workers, then disposed. */
+  readonly trialPlugin: (input: {
+    readonly caller: Principal;
+    readonly owner: UserId;
+    readonly bundle: Uint8Array;
+    readonly call: PluginTrialCall;
+    readonly signal: AbortSignal;
+  }) => Promise<PluginTrialOutcome>;
+  /** The log of the caller's own installed plugin with `slug`, or `null` when the caller holds none. */
+  readonly readPluginLog: (caller: Principal, slug: string) => Promise<readonly PluginLogView[] | null>;
   /** Install bundle bytes as the caller's plugin, or update the caller's row with its slug, through the plugin
    *  domain's own install and consent path. */
   readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
@@ -130,7 +139,7 @@ export interface BuddyService {
   /** @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly deleteSession: (params: BuddySessionParams) => Promise<void>;
   /** Start a session from a plugin: its root is an import snapshot of the source's files that records the source
-   *  plugin and version. A showcase fork carries the authored source and the shipped bundle entries.
+   *  plugin and version. A showcase fork carries the authored source alone, so it installs once `build` has run.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.importRefused` when the source breaks the workspace rules,
    *  and a NOT_FOUND for an install that is not the caller's or a slug this build does not ship. */
   readonly forkPlugin: (params: ForkBuddyPluginParams) => Promise<BuddySession>;
@@ -140,8 +149,10 @@ export interface BuddyService {
    *  changed, `notFork` for a session with no import, and `handOffBinary` or `importRefused`. */
   readonly mergeUpstream: (params: MergeBuddyUpstreamParams) => Promise<BuddyUpstreamMerge>;
   /** Install the session's head as the caller's plugin through the plugin domain's install and consent path. The
-   *  caller's act, never the buddy's.
-   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.notBundle` when the head holds no `manifest.json` and `main.js`. */
+   *  caller's act, never the buddy's. A head with no `main.js` of its own installs its build output, and only while
+   *  that output is what its source compiles to now.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.notBundle` when the head holds nothing to install, its
+   *  source does not compile, or its build output is missing or stale. */
   readonly installSession: (params: BuddySessionParams) => Promise<PluginView>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */

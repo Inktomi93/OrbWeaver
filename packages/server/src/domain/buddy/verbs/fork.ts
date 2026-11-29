@@ -1,9 +1,13 @@
 // verbs: forkPlugin, mergeUpstream and installSession — a buddy fork and its upstream (D365).
 //
 // A fork's root is an import snapshot of the source's files, which records the source plugin (an install's id, or
-// none for a showcase plugin) and its version. A showcase fork carries the authored source with the shipped bundle's
-// entries laid over it, so it holds both its `.ts` and what installs. The merge base is the newest import the
-// session's head reaches; upstream is read fresh on every call, so the verb keeps no merge state between calls.
+// none for a showcase plugin) and its version. The merge base is the newest import the session's head reaches;
+// upstream is read fresh on every call, so the verb keeps no merge state between calls.
+//
+// A showcase fork imports the authored source alone, never the shipped bundle's `main.js` beside it, so its head
+// compiles as it stands and installs only what `build` made of it. A head with no `main.js` of its own installs its
+// build output, and only while a fresh compile of its source gives those bytes exactly; anything else is stale, and
+// the user is told to build it first.
 //
 // OWNER-ONLY: each verb acts for its caller's own buddy. An install is read through the plugin domain's owner-scoped
 // `getBundle`, so another user's install answers its leak-free NOT_FOUND, whatever the caller's role. installSession is
@@ -14,12 +18,11 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginView } from "@orb/contracts/plugin";
-import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ASSET_ENTRY_RE, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ASSET_ENTRY_RE, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { unzipSync, zipSync } from "fflate";
-import { z } from "zod";
+import { builtBundle, compileWorkspace, storedBuildOutput } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyForkSource, BuddyMergeChoice, BuddyUpstreamMerge } from "../contract/fork.ts";
 import type { BuddySessionParams, ForkBuddyPluginParams, MergeBuddyUpstreamParams } from "../contract/params.ts";
@@ -27,6 +30,7 @@ import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession, BuddySnapshotWrite, StartNamedSession } from "../contract/workspace.ts";
 import { commitSnapshots, selectSession, selectSnapshotFiles, selectSnapshotGraph, selectSnapshotHashes } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import { manifestIdentityOf, zipBundle } from "../substrate/bundle.ts";
 import { admittedFiles, filesDigest, forkHistory, settled, threeWay } from "../substrate/fork.ts";
 
 type Files = ReadonlyMap<string, Uint8Array>;
@@ -39,45 +43,19 @@ interface Upstream {
   readonly files: Files;
 }
 
-// fflate's zipSync takes its DOS date from local time and refuses 1980-01-01, so a mid-year UTC stamp keeps the packed
-// bundle identical on every host.
-// 2020-06-01T00:00:00Z.
-const BUNDLE_MTIME_MS = 1_590_969_600_000;
-
-// The identity half of a manifest; the plugin domain's funnel judges the rest when the user installs.
-const manifestIdentitySchema = z.object({ id: pluginManifestSchema.shape.id, version: pluginManifestSchema.shape.version }).strip();
-
-function manifestIdentity(bytes: Uint8Array | undefined, what: string): z.output<typeof manifestIdentitySchema> {
-  const parsed = bytes === undefined ? undefined : manifestIdentitySchema.safeParse(parseJson(new TextDecoder().decode(bytes)));
-  if (parsed?.success !== true) {
+function manifestIdentity(bytes: Uint8Array | undefined, what: string): NonNullable<ReturnType<typeof manifestIdentityOf>> {
+  const identity = manifestIdentityOf(bytes);
+  if (identity === undefined) {
     throw new DomainOperationError(BUDDY_OP_CODES.importRefused, `${what} has no readable ${PLUGIN_MANIFEST_ENTRY}`);
   }
-  return parsed.data;
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (err) {
-    // Unparseable text is a manifest the caller is told is unreadable; anything else is a fault.
-    if (err instanceof SyntaxError) {
-      return undefined;
-    }
-    throw err;
-  }
+  return identity;
 }
 
 async function readShowcase(ctx: BuddyContext, slug: string): Promise<Upstream> {
-  const source = await ctx.readShowcaseSource(slug);
-  if (source === null) {
+  const files = await ctx.readShowcaseSource(slug);
+  if (files === null) {
     throw new DomainOperationError(BUDDY_OP_CODES.importRefused, `this server ships no showcase plugin named ${JSON.stringify(slug)}`);
   }
-  // The slug is a shipped one, so only now does it name a bundle file.
-  const bundle = await ctx.readShowcaseBundle(slug);
-  if (bundle === null) {
-    throw new DomainOperationError(BUDDY_OP_CODES.importRefused, `the showcase plugin ${slug} has no built bundle on this server`);
-  }
-  const files = new Map([...source, ...Object.entries(unzipSync(bundle))]);
   return { slug, version: manifestIdentity(files.get(PLUGIN_MANIFEST_ENTRY), `the showcase plugin ${slug}`).version, pluginId: null, files };
 }
 
@@ -102,19 +80,36 @@ async function callerSession(
   return { ...session, agentUserId };
 }
 
-/** The head's installable entries, packed as a bundle. */
-function packHead(files: Files): Uint8Array {
-  const entries = [...files].filter(
-    ([path]) => path === PLUGIN_MANIFEST_ENTRY || path === PLUGIN_MAIN_ENTRY || path === PLUGIN_UI_ENTRY || PLUGIN_UI_ASSET_ENTRY_RE.test(path),
-  );
-  const paths = new Set(entries.map(([path]) => path));
-  if (!(paths.has(PLUGIN_MANIFEST_ENTRY) && paths.has(PLUGIN_MAIN_ENTRY))) {
-    throw new DomainOperationError(
-      BUDDY_OP_CODES.notBundle,
-      `this session holds no ${PLUGIN_MANIFEST_ENTRY} and ${PLUGIN_MAIN_ENTRY} to install; build the plugin first`,
+const notBundle = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.notBundle, `this session ${detail}`);
+
+const sameFiles = (a: Files, b: Files): boolean =>
+  a.size === b.size &&
+  [...a].every(([path, bytes]) => {
+    const other = b.get(path);
+    return other !== undefined && Buffer.compare(other, bytes) === 0;
+  });
+
+/** The head's bundle entries: its own `main.js` as it stands, or else its build output while that output is current. */
+async function installable(ctx: BuddyContext, head: Files): Promise<Files> {
+  if (!head.has(PLUGIN_MANIFEST_ENTRY)) {
+    throw notBundle(`holds no ${PLUGIN_MANIFEST_ENTRY} to install; build the plugin first`);
+  }
+  if (head.has(PLUGIN_MAIN_ENTRY)) {
+    return new Map(
+      [...head].filter(
+        ([path]) => path === PLUGIN_MANIFEST_ENTRY || path === PLUGIN_MAIN_ENTRY || path === PLUGIN_UI_ENTRY || PLUGIN_UI_ASSET_ENTRY_RE.test(path),
+      ),
     );
   }
-  return zipSync(Object.fromEntries(entries.map(([path, bytes]) => [path, [bytes, { mtime: BUNDLE_MTIME_MS }] as const])));
+  // The install is the user's request, which nothing cancels; the checker's own deadline bounds the compile.
+  const compiled = await compileWorkspace(head, (await ctx.readMounts()).sdk, new AbortController().signal);
+  if (compiled.kind === "failed") {
+    throw notBundle(`does not compile, so it has no build to install:\n${compiled.answer.stderr}${compiled.answer.stdout}`);
+  }
+  if (!sameFiles(storedBuildOutput(head), compiled.outputs)) {
+    throw notBundle("holds no build of its current source; build it first");
+  }
+  return builtBundle(head, compiled.outputs);
 }
 
 /** The merged files with each conflict settled by its choice, and the paths handed to the buddy. */
@@ -223,8 +218,8 @@ export function createForkVerbs(
 
     installSession: async ({ principal, sessionId }: BuddySessionParams): Promise<PluginView> => {
       const session = await callerSession(ctx, principal, sessionId);
-      const bundle = packHead(await selectSnapshotFiles(ctx.buddyDb, principal.userId, session.headSnapshotId));
-      return await ctx.installPluginBundle(principal, bundle);
+      const head = await selectSnapshotFiles(ctx.buddyDb, principal.userId, session.headSnapshotId);
+      return await ctx.installPluginBundle(principal, zipBundle(await installable(ctx, head)));
     },
   };
 }

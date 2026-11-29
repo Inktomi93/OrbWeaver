@@ -99,13 +99,28 @@ const BUILTINS = {
 export const BASH_BUILTINS: readonly Exclude<CommandName, RefusedBuiltin>[] = Object.keys(BUILTINS) as (keyof typeof BUILTINS)[];
 
 /** The agent action each host command takes. */
-export const HOST_COMMAND_ACTION = { js: "test-run", check: "build", git: "workspace-write", logs: "test-run" } as const satisfies Record<
-  HostCommand,
-  AgentAction
->;
+export const HOST_COMMAND_ACTION = {
+  js: "test-run",
+  check: "build",
+  build: "build",
+  run: "test-run",
+  git: "workspace-write",
+  logs: "test-run",
+} as const satisfies Record<HostCommand, AgentAction>;
+
+/** Where a compile writes its output, relative to /work: the toolchain's own default output directory, which the
+ *  compiler never reads as source. */
+export const BUILD_OUTPUT_DIRECTORY = ".orb-plugin/build";
+
+/** The `logs` argument that reads the user's installed plugin's log instead of a run's output. */
+export const LOGS_PLUGIN_ARG = "plugin";
 
 /** The names a script calls each host command by. `node` answers as `js`, since a model reaches for it first. */
-export const HOST_COMMAND_NAMES = { js: ["js", "node"], check: ["check"], git: ["git"], logs: ["logs"] } as const satisfies Record<
-  HostCommand,
-  readonly string[]
->;
+export const HOST_COMMAND_NAMES = {
+  js: ["js", "node"],
+  check: ["check"],
+  build: ["build"],
+  run: ["run"],
+  git: ["git"],
+  logs: ["logs"],
+} as const satisfies Record<HostCommand, readonly string[]>;

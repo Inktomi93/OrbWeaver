@@ -106,9 +106,14 @@ async function shownCorpus(ctx: BuddyContext, live: LiveRun): Promise<readonly s
   return [...entries.flatMap((entry) => (entry.kind === "tool" ? entry.seen : [])), ...live.stepSeen, ...live.call.seen];
 }
 
-async function runBash(ctx: BuddyContext, runScript: RunScript, head: Head, script: string): Promise<ToolHandlerResult> {
+async function runBash(
+  ctx: BuddyContext,
+  runScript: RunScript,
+  head: Head,
+  { script, signal }: { readonly script: string; readonly signal: AbortSignal },
+): Promise<ToolHandlerResult> {
   const { live } = head;
-  const result = await runScript(ctx, { ...live.owner, session: head.session }, script, live.loaded);
+  const result = await runScript(ctx, { ...live.owner, principal: live.principal, session: head.session }, script, { loaded: live.loaded, signal });
   if (result.kind === "stopped") {
     return { ok: false, error: `the run stopped (${result.limit}): ${result.detail}` };
   }
@@ -184,7 +189,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
       argsSchema: bashArgs,
       handler: async ({ script }, exec) => {
         const head = await headOf(ctx, runs, exec);
-        return head === undefined ? NO_RUN : await runBash(ctx, runScript, head, script);
+        return head === undefined ? NO_RUN : await runBash(ctx, runScript, head, { script, signal: exec.signal });
       },
     });
     register({

@@ -10,7 +10,7 @@
 // the run is refused unless that layer reports full protection.
 import type { Command, DefenseInDepthConfig, ExecResult } from "just-bash";
 import { Bash, DefenseInDepthBox, decodeBytesToUtf8, defineCommand, InMemoryFs, MountableFs } from "just-bash";
-import { BASH_BUILTINS, HOST_COMMAND_NAMES } from "./commands.ts";
+import { BASH_BUILTINS, BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_NAMES, LOGS_PLUGIN_ARG } from "./commands.ts";
 import type { HostCommand } from "./contract/index.ts";
 import { HOST_COMMANDS, READ_ONLY_MOUNTS } from "./contract/index.ts";
 import { gitCommand } from "./git-command.ts";
@@ -85,6 +85,9 @@ async function workFiles(): Promise<FileEntry[]> {
   return entries;
 }
 
+// `run tool <name> <json-args>` is the longest form.
+const RUN_ARGS_MAX = 3;
+
 const usage = (name: string, text: string): ExecResult => ({ stdout: "", stderr: `${name}: ${text}\n`, exitCode: 2 });
 
 const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
@@ -108,10 +111,36 @@ const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
     defineCommand(name, async (args) =>
       args.length > 0 ? usage(name, "usage: check (compiles /work)") : await askHost({ command: "check", args, files: await workFiles() }),
     ),
-  logs: (name) =>
+  // The host answers the whole build output, which replaces the directory, so an output the build no longer makes goes.
+  build: (name) =>
+    defineCommand(name, async (args) => {
+      if (args.length > 0) {
+        return usage(name, `usage: build (compiles /work into /work/${BUILD_OUTPUT_DIRECTORY})`);
+      }
+      const { files, ...result } = await askHost({ command: "build", args, files: await workFiles() });
+      if (result.exitCode === 0 && files !== undefined) {
+        await work.rm(`/${BUILD_OUTPUT_DIRECTORY}`, { recursive: true, force: true });
+        for (const [path, bytes] of files) {
+          await work.mkdir(`/${path.slice(0, path.lastIndexOf("/"))}`, { recursive: true });
+          await work.writeFile(`/${path}`, bytes);
+        }
+      }
+      return result;
+    }),
+  run: (name) =>
     defineCommand(name, async (args) =>
-      args.length === 1 ? await askHost({ command: "logs", args }) : usage(name, "usage: logs <log-id> (prints a run's full output)"),
+      args.length > RUN_ARGS_MAX
+        ? usage(name, "usage: run | run tool <name> [json-args] | run command <name> (compiles /work and runs it once)")
+        : await askHost({ command: "run", args, files: await workFiles() }),
     ),
+  logs: (name) =>
+    defineCommand(name, async (args) => {
+      if (args.length !== 1) {
+        return usage(name, `usage: logs <log-id> (prints a run's full output) | logs ${LOGS_PLUGIN_ARG} (prints the installed plugin's log)`);
+      }
+      // The host reads the plugin's slug from the manifest among the files.
+      return await askHost(args[0] === LOGS_PLUGIN_ARG ? { command: "logs", args, files: await workFiles() } : { command: "logs", args });
+    }),
 };
 
 const defense = DefenseInDepthBox.getInstance(DEFENSE).getStatus();

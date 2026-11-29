@@ -13,7 +13,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import type { WorkbenchRunResult } from "@orb/workbench";
+import type { HostCommand, WorkbenchRunResult } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
@@ -85,15 +85,21 @@ test("a buddy without the grant runs no host command and names why, while its us
 }, async () => {
   await using root = await createServerHarness({ pluginSpawn: spawn });
   await turnBuddyOn(root, true);
-  const granted = await buddyOf(root, [HOST_COMMAND_ACTION.js]);
+  const commands = ["check", "build", "run", "logs"] as const satisfies readonly HostCommand[];
+  // `logs` reads the plugin log here, since the session holds no run output to name.
+  const invocation = (command: (typeof commands)[number]): string => (command === "logs" ? "logs plugin" : command);
+  const granted = await buddyOf(root, [...new Set(Object.values(HOST_COMMAND_ACTION))]);
   const ungranted = await buddyOf(root, []);
-  const script = `${js('console.log("ran")')}; echo js=$?; check; echo check=$?`;
+  const script = [`${js('console.log("ran")')}; echo js=$?`, ...commands.map((command) => `${invocation(command)} 2>/dev/null; echo ${command}=$?`)].join("; ");
 
-  expect((await granted(script)).stdout).toMatch(/^ran\njs=0\n/u);
-  const refused = await ungranted(script);
-  expect(refused.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\ncheck=${String(HOST_REFUSED_EXIT)}\n`);
+  // The control: with its grants each command runs, so an empty /work answers its own failure and no refusal.
+  const ran = await granted(script);
+  expect(ran.stdout).toMatch(/^ran\njs=0\ncheck=1\nbuild=1\nrun=1\nlogs=1\n$/u);
+  const refused = await ungranted(script.replaceAll(" 2>/dev/null", ""));
+  const code = String(HOST_REFUSED_EXIT);
+  expect(refused.stdout).toBe(`js=${code}\ncheck=${code}\nbuild=${code}\nrun=${code}\nlogs=${code}\n`);
   expect(refused.stderr).toBe(
-    `js: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.js)}\ncheck: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.check)}\n`,
+    (["js", ...commands] as const).map((command) => `${command}: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION[command])}\n`).join(""),
   );
 });
 

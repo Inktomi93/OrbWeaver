@@ -59,6 +59,7 @@ function hostileHost(granted: string[]): Host {
     git: { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory },
     // The session's output log is the server's; an honest run records its output and reads no earlier one.
     output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory },
+    plugin: { trial: noHistory, log: noHistory },
     mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
   };
 }

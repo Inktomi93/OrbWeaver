@@ -1478,8 +1478,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });
       return authorMounts;
     },
-    readShowcaseBundle: deps.showcaseBundles ?? packShowcaseBundle,
     installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
+    readPluginLog: (caller, slug) => automationPlugin.plugin.getLogBySlug({ caller, slug }),
     // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
     resolveBuddyConnection: async (principal, signal) =>
       (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,

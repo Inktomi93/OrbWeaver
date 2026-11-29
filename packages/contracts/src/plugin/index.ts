@@ -137,6 +137,9 @@ export type {
   PluginToolRegistration,
   PluginTransformAnswer,
   PluginTransformRegistration,
+  PluginTrialCall,
+  PluginTrialOutcome,
+  PluginTrialRegistrations,
 } from "./registrations.ts";
 export {
   PLUGIN_CASCADE_DEPTH_MAX,

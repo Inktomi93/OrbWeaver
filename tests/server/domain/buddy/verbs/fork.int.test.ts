@@ -18,15 +18,13 @@ import {
   createServerHarness,
   makeAssetBytes,
   makePluginBundle,
-  requireShowcaseBundle,
   requireShowcaseManifest,
   seedChatInvite,
   seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Session = Awaited<ReturnType<Caller["buddy"]["forkPlugin"]>>;
@@ -217,47 +215,17 @@ test("files changed on both sides wait for a choice per file, pinned to the upst
   expect(shown.stdout).toBe([...markers, "// ui v3", "1", ICON, ""].join("\n"));
 });
 
-test("a showcase fork carries its authored source and follows a newer shipped bundle", async () => {
-  const shipped = { newer: false };
-  const newer = async (slug: string): Promise<Uint8Array> => {
-    const current = await requireShowcaseManifest(slug);
-    return makePluginBundle({ ...current, version: "99.0.0" }, "// newer\n", 0);
-  };
-  await using root = await buddyRoot({ showcaseBundles: (slug) => (shipped.newer ? newer(slug) : requireShowcaseBundle(slug)) });
+test("a showcase fork carries its authored source alone and reads as current against what this server ships", async () => {
+  await using root = await buddyRoot();
   const user = await hatchedUser(root);
   const version = (await requireShowcaseManifest(SHOWCASE)).version;
   const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "showcase", slug: SHOWCASE } });
 
-  const listing = await run(root, user, session, "ls");
-  expect(listing.stdout.split("\n")).toEqual(expect.arrayContaining(["main.ts", PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY]));
+  const listing = (await run(root, user, session, "ls")).stdout.split("\n");
+  expect(listing).toEqual(expect.arrayContaining(["main.ts", PLUGIN_MANIFEST_ENTRY]));
+  // The shipped bundle's built entry stays out, so the fork compiles as it stands and installs only what it builds.
+  expect(listing).not.toContain(PLUGIN_MAIN_ENTRY);
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toEqual({ kind: "current", version });
-
-  shipped.newer = true;
-  expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toMatchObject({ kind: "merged", fromVersion: version, toVersion: "99.0.0" });
-  expect((await run(root, user, session, "cat main.js && ls main.ts")).stdout).toBe("// newer\nmain.ts\n");
-});
-
-test("an upstream whose files break the workspace rules is refused at the fork and at the merge", async () => {
-  const shipped: { bytes: Uint8Array | null } = { bytes: null };
-  await using root = await buddyRoot({ showcaseBundles: (slug) => (shipped.bytes === null ? requireShowcaseBundle(slug) : Promise.resolve(shipped.bytes)) });
-  const user = await hatchedUser(root);
-  const valid = unzipSync(await requireShowcaseBundle(SHOWCASE));
-  const breaking = {
-    traversal: { "../outside.js": strToU8("x") },
-    absolute: { "/etc/outside.js": strToU8("x") },
-    backslash: { "dir\\outside.js": strToU8("x") },
-    oversize: { "big.bin": new Uint8Array(WORK_BYTES_MAX + 1) },
-  } as const satisfies Record<string, Record<string, Uint8Array>>;
-
-  const session = await user.caller.buddy.forkPlugin({ name: "kept", source: { kind: "showcase", slug: SHOWCASE } });
-  for (const [label, extra] of Object.entries(breaking)) {
-    shipped.bytes = zipSync({ ...valid, ...extra });
-    await expect(user.caller.buddy.forkPlugin({ name: label, source: { kind: "showcase", slug: SHOWCASE } }), label).rejects.toMatchObject({
-      cause: { code: BUDDY_OP_CODES.importRefused },
-    });
-    await expect(user.caller.buddy.mergeUpstream({ sessionId: session.id }), label).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.importRefused } });
-  }
-  expect((await user.caller.buddy.listSessions()).map((listed) => listed.name)).toEqual(["kept"]);
 });
 
 test("forking another user's install is NOT_FOUND for the owner, an admin, a room host and a co-member", async () => {
@@ -303,6 +271,9 @@ test("a session that did not start from a plugin has no upstream, and one with n
   const empty = await user.caller.buddy.startSession({ name: "empty" });
   await expect(user.caller.buddy.mergeUpstream({ sessionId: empty.id })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notFork } });
   await expect(user.caller.buddy.installSession({ sessionId: empty.id })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
+  // A showcase fork holds source and no build yet, so it has nothing to install until the buddy builds it.
   const showcase = await user.caller.buddy.forkPlugin({ name: "showcase", source: { kind: "showcase", slug: SHOWCASE } });
-  expect(await user.caller.buddy.installSession({ sessionId: showcase.id })).toMatchObject({ slug: SHOWCASE });
+  await expect(user.caller.buddy.installSession({ sessionId: showcase.id })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.notBundle, message: "this session holds no build of its current source; build it first" },
+  });
 });

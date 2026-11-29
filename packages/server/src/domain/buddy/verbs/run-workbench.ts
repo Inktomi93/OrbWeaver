@@ -12,12 +12,17 @@
 //
 // Each finished run's full output is logged on the session (D366); the model's copy is the workbench's compressed one,
 // and `logs <id>` reads a log of this session only, so another user's or another session's id reads as absent.
+//
+// `run` reaches the plugin domain's dev run for the buddy's user and `logs plugin` that user's own installed plugin's
+// log; both draw on the agent principal's share of the Workers, and a slug the user holds no plugin under reads as
+// absent like an unknown log id.
 
+import type { Principal } from "@orb/contracts/identity";
 import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
-import type { BuddyBranchId } from "@orb/kit/ids";
+import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
-import type { HostCommand, WorkbenchOutputLog, WorkbenchRunResult } from "@orb/workbench";
+import type { HostCommand, WorkbenchAnswer, WorkbenchOutputLog, WorkbenchPlugin, WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
 import type { RunBuddyWorkbenchParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
@@ -27,7 +32,9 @@ import { selectAgentGrants } from "../persistence/grants.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession, selectSnapshotFiles, sessionStore } from "../persistence/workspace.ts";
 import { readAgentStanding, requireCallerAgent } from "../substrate/agent.ts";
+import { manifestIdentityOf, zipBundle } from "../substrate/bundle.ts";
 import { createSessionHistory } from "../substrate/history.ts";
+import { pluginLogLines, trialAnswer } from "../substrate/plugin-run.ts";
 import { applyChanges } from "../substrate/workspace.ts";
 
 // The commit message a run's closing snapshot carries until the loop writes its own.
@@ -51,13 +58,31 @@ function sessionOutputLog(ctx: BuddyContext, owner: WorkspaceOwner, branchId: Bu
   };
 }
 
-/** One script on a session the caller already owns: the buddy loop's `bash` tool and the verb below both run here.
- *  `loaded` limits the host commands a small-window run loads. */
+// `run` and `logs plugin` reach the plugin host for the buddy's user, on the agent principal's share of the Workers.
+function sessionPlugin(ctx: BuddyContext, principal: Principal, agentUserId: UserId): WorkbenchPlugin {
+  return {
+    trial: async (bundle, call, signal): Promise<WorkbenchAnswer> =>
+      trialAnswer(await ctx.trialPlugin({ caller: principal, owner: agentUserId, bundle: zipBundle(bundle), call, signal })),
+    log: async (manifest): Promise<readonly string[] | undefined> => {
+      const slug = manifestIdentityOf(manifest)?.id;
+      const log = slug === undefined ? null : await ctx.readPluginLog(principal, slug);
+      return log === null ? undefined : pluginLogLines(log);
+    },
+  };
+}
+
+/** How one script runs: the host commands a small-window run loads, and the caller giving up. */
+interface ScriptOptions {
+  readonly loaded?: ReadonlySet<HostCommand> | undefined;
+  readonly signal: AbortSignal;
+}
+
+/** One script on a session the caller already owns: the buddy loop's `bash` tool and the verb below both run here. */
 export async function runSessionScript(
   ctx: BuddyContext,
-  run: WorkspaceOwner & { readonly session: BuddySession },
+  run: WorkspaceOwner & { readonly principal: Principal; readonly session: BuddySession },
   script: string,
-  loaded?: ReadonlySet<HostCommand>,
+  { loaded, signal }: ScriptOptions,
 ): Promise<WorkbenchRunResult> {
   const { ownerUserId, agentUserId, session } = run;
   const seed = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
@@ -68,6 +93,8 @@ export async function runSessionScript(
     runGuestScript: (code) => ctx.runScript({ code, owner: agentUserId }),
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
+    plugin: sessionPlugin(ctx, run.principal, agentUserId),
+    signal,
     work: seed,
     mounts: await ctx.readMounts(),
     script,
@@ -87,6 +114,7 @@ export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbenc
     if (session === undefined) {
       throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
     }
-    return await runSessionScript(ctx, { ownerUserId, agentUserId, session }, script);
+    // The verb's params carry no signal and its run ends at the workbench's own deadline, so nothing above can give up.
+    return await runSessionScript(ctx, { ownerUserId, agentUserId, principal, session }, script, { signal: new AbortController().signal });
   };
 }
