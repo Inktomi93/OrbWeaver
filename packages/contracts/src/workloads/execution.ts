@@ -11,9 +11,10 @@
 import type { UserId } from "@orb/kit/ids";
 
 /** Execution lane — which worker loop runs the row. `interactive` = per-user latency-sensitive (a document
- *  ingest a user is waiting on). `sweep` = bulk maintenance (a 20-minute import, a whole-CAS GC). The lanes
- *  run independently, so a long sweep never head-blocks an interactive job. */
-export const WORKLOAD_LANES = ["interactive", "sweep"] as const;
+ *  ingest a user is waiting on). `sweep` = bulk maintenance (a 20-minute import, a whole-CAS GC). `agent` = a buddy
+ *  build, which can run for many model steps. The lanes run independently, so a long sweep or build never
+ *  head-blocks an interactive job. */
+export const WORKLOAD_LANES = ["interactive", "sweep", "agent"] as const;
 export type WorkloadLane = (typeof WORKLOAD_LANES)[number];
 
 // The honest resumability contract — drives the retry affordance + the reaper's messaging.

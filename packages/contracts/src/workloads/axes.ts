@@ -37,6 +37,8 @@ export const WORKLOAD_KINDS = [
   // The refinery's library score sweep — one score pass per card, stamped into `characters.refinery.score`
   // with no session (the sweep IS the no-session stamping path).
   "refine-score-sweep",
+  // A buddy build: its loop works one session to its end or a cap; door-started by `buddy.build`, never the generic wire.
+  "buddy-build",
 ] as const;
 
 export type WorkloadKind = (typeof WORKLOAD_KINDS)[number];
@@ -124,6 +126,7 @@ export const WORKLOAD_KIND_MODES = {
   "databank-reindex": { singular: true, bulk: true, bulkRequiresTarget: false, stub: false },
   // A SWEEP-kind over existing rows (each card carries its own owner FK), so bulk designates no target.
   "refine-score-sweep": { singular: true, bulk: true, bulkRequiresTarget: false, stub: false },
+  "buddy-build": { singular: true, bulk: false, bulkRequiresTarget: false, stub: false },
 } as const satisfies Record<WorkloadKind, WorkloadModePolicy>;
 
 /** How often a `workload_schedule` auto-enqueues its workload — a NAMED interval preset (no cron string)

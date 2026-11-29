@@ -8,10 +8,11 @@
 // A snapshot is immutable: a path-to-blob map with up to two parents (a merge has two), a message and its author. A
 // branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
 
-import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
+import { sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
-import { foreignKey, index, integer, primaryKey, sqliteTable, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { bytesBlob, nulFreeText, stampColumn, storedJsonText } from "../custom-types/index.ts";
 
 export const buddyBlobs = sqliteTable(
@@ -127,4 +128,31 @@ export const buddyLoopEntries = sqliteTable(
     createdAt: stampColumn("created_at"),
   },
   (t) => [primaryKey({ columns: [t.branchId, t.seq] }), index("buddy_loop_entries_owner_idx").on(t.ownerUserId)],
+);
+
+/** A build the workloads queue runs (D366): the session it works in and where in the record it started, so a rerun
+ *  after a restart continues the same build instead of starting a second, and its spend is read back from the entries
+ *  after `start_seq`. The caps are the build's own; a null money cap sets none. */
+export const buddyBuilds = sqliteTable(
+  "buddy_builds",
+  {
+    /** The main database's `workloads.id`; no foreign key reaches across files. */
+    workloadId: nulFreeText("workload_id").$type<WorkloadId>().primaryKey(),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .notNull()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    /** The last entry before the build's own: the build's record and spend are the entries after it. */
+    startSeq: integer("start_seq").notNull(),
+    tokenCap: integer("token_cap").notNull(),
+    usdCap: real("usd_cap"),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [
+    index("buddy_builds_owner_idx").on(t.ownerUserId, t.branchId),
+    check("buddy_builds_token_cap_check", sql`${t.tokenCap} > 0`),
+    check("buddy_builds_usd_cap_check", sql`${t.usdCap} is null or ${t.usdCap} > 0`),
+  ],
 );
