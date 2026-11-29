@@ -187,6 +187,22 @@ test("a written data-* attribute no product or snap read reaches is reported, a 
   expect(names(report.buckets["dom-attr-owner-css-only"])).toEqual(["data-theme-grain"]);
 });
 
+// D357: a ui-audit page script runs in the real app, as snap's do, and names an attribute by substituting the product's
+// constant into its source. The same template under other tooling is no page script and reads nothing.
+test("a ui-audit page script that substitutes an attribute's name reads it; the same template elsewhere reads nothing", TIMEOUT, async ({ plantedTree }) => {
+  const script = (name: string): string => `export const SCRIPT = \`var NAME = \${JSON.stringify(${name})}; root.closest("[" + NAME + "]");\`;`;
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/marks.tsx`]: [
+      'export const AUDITED = "data-audited";',
+      'export const PROBED = "data-probed";',
+      "export const Marks = () => <div {...{ [AUDITED]: 1, [PROBED]: 1 }} />;",
+    ].join("\n"),
+    "tooling/src/ui-audit/ops/walker.ts": ['import { AUDITED } from "../../../../packages/a/src/marks.tsx";', script("AUDITED")].join("\n"),
+    "tooling/src/probe-script.ts": ['import { PROBED } from "../../packages/a/src/marks.tsx";', script("PROBED")].join("\n"),
+  });
+  expect(report.buckets["dom-attr-unread"]).toEqual([`data-probed ${GRAPH_SOURCE}/marks.tsx:3`]);
+});
+
 test(
   "a plain test id no test lookup names is reported; one a test reaches through a table is read, a tooling lookup annotated",
   TIMEOUT,
