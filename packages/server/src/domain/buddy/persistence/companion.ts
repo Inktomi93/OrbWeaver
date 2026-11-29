@@ -81,8 +81,8 @@ export async function insertCompanion(
     .onConflictDoNothing();
 }
 
-/** One host event's effect: a new mood when it wins, a stat grown by one up to its ceiling, and bond experience. */
-export async function applyCompanionEvent(
+// One host event's effect: a new mood when it wins, a stat grown by one up to its ceiling, and bond experience.
+async function applyCompanionEvent(
   db: Db,
   agentUserId: UserId,
   effect: { readonly mood: BuddyMood | null; readonly stat: BuddyStat | null; readonly xp: number; readonly at: number },

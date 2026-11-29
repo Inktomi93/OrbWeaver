@@ -14,8 +14,8 @@ import { selectLatestSessionBuild } from "./builds.ts";
 import { selectLoopEntries } from "./loop.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
-/** The limit the user set on the session, or `null` for none. */
-export async function selectLimit(db: BuddyDb, scope: { readonly ownerUserId: UserId; readonly branchId: BuddyBranchId }): Promise<BuddyLimit | null> {
+// The limit the user set on the session, or `null` for none.
+async function selectLimit(db: BuddyDb, scope: { readonly ownerUserId: UserId; readonly branchId: BuddyBranchId }): Promise<BuddyLimit | null> {
   const rows = await db
     .select({ tokens: buddySessionLimits.tokenLimit, usd: buddySessionLimits.usdLimit })
     .from(buddySessionLimits)

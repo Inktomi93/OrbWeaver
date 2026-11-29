@@ -29,8 +29,8 @@ import { loopConnection, usageOf } from "../substrate/connection.ts";
 import { contextFill, sendCopy, transcriptOf } from "../substrate/context.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
 
-/** The most model rounds one chat turn runs; the last is offered no tools. */
-export const CHAT_ROUNDS_MAX = 8;
+// The most model rounds one chat turn runs; the last is offered no tools.
+const CHAT_ROUNDS_MAX = 8;
 
 const CHAT_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
 

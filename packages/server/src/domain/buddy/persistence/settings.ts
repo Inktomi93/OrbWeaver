@@ -11,8 +11,8 @@ import { eq } from "drizzle-orm";
 import type { BuddyContextView } from "../contract/loop.ts";
 import { contextSizeOf } from "../substrate/context.ts";
 
-/** The context size the user set, or `null` for the default. */
-export async function selectContextTokens(db: Db, agentUserId: UserId): Promise<number | null> {
+// The context size the user set, or `null` for the default.
+async function selectContextTokens(db: Db, agentUserId: UserId): Promise<number | null> {
   const rows = await db.select({ contextTokens: buddySettings.contextTokens }).from(buddySettings).where(eq(buddySettings.agentUserId, agentUserId));
   return rows.at(0)?.contextTokens ?? null;
 }
