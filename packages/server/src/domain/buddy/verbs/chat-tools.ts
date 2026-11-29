@@ -54,8 +54,11 @@ async function draftConnection(
   let draft: unknown;
   try {
     draft = JSON.parse(args.draft);
-  } catch {
-    return { ok: false, error: "draft_connection: the draft is not JSON" };
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      return { ok: false, error: "draft_connection: the draft is not JSON" };
+    }
+    throw err;
   }
   const check = await ctx.checkConnectionDraft(principal, draft);
   if (!check.admitted) {

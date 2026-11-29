@@ -21,11 +21,15 @@ import type { Task } from "./tasks.ts";
 const CONNECTION_LABEL_MAX_CHARS = 120;
 
 /** The writable fields of a connection row: the create door takes them whole, the update door a field-wise patch. */
+// The create door's base URL is text: the connection domain's admission rule judges its shape and address, so a bad
+// one is refused with that rule's own code rather than a parse error.
+const doorBaseUrlTextSchema = z.string().min(1);
+
 export const connectionFieldsSchema = z.strictObject({
   label: z.string().min(1).max(CONNECTION_LABEL_MAX_CHARS).optional(),
   providerId: providerIdSchema,
   credentialId: typeIdSchema(ID_PREFIX.userCredential).nullable(),
-  baseUrl: z.string().min(1).nullable(),
+  baseUrl: doorBaseUrlTextSchema.nullable(),
   model: modelIdSchema,
   api: connectionApiSchema.optional(),
   declared: declaredCapabilitySchema.nullable().optional(),

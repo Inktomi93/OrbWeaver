@@ -14,7 +14,7 @@ import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -128,7 +128,7 @@ async function draftRoot(edge: Edge, replies?: { readonly take: () => CorpusProv
     }
     return new Response("not found", { status: 404 });
   };
-  const root = await createServerHarness({
+  return await createServerHarness({
     providerFetch: fetchEdge,
     startJobs: false,
     secretBoxKey: SECRET_BOX_TEST_KEY,
@@ -139,11 +139,10 @@ async function draftRoot(edge: Edge, replies?: { readonly take: () => CorpusProv
       },
     },
   });
-  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  return root;
 }
 
 async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "instance owner", grants: readonly AgentAction[]): Promise<DraftUser> {
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const userId = who === "member" ? (await root.actor()).id : root.ownerId;
   const caller = await root.internalCallerFor(userId);
   const principal = await root.principalFor(userId);
@@ -218,7 +217,7 @@ test("the buddy drafts a connection with no key, no lookup and no dial, and a ke
   // The user types a key into the key form and saves it on the row: still no request carries it.
   const formKey = await user.caller.credentials.add({ provider: "custom-openai", key: FORM_KEY });
   await user.caller.connection.update({ connectionId: applied.id, patch: { credentialId: formKey.id } });
-  expect(edge.drafted.some((request) => request.authorization?.includes(FORM_KEY) === true)).toBe(false);
+  expect(edge.drafted).toEqual([]);
   // The control: the user's own test sends it, so the key's path to the drafted server is the user's act.
   await user.caller.connection.probe({ connectionId: applied.id });
   expect(edge.drafted.some((request) => request.authorization === `Bearer ${FORM_KEY}`)).toBe(true);
@@ -270,7 +269,10 @@ test("an admin's buddy reaches no connection verb but the two agent views", asyn
   const admin = await draftUser(root, edge, "instance owner", ALL_GRANTS);
   // Every verb of the composed connection service, spied in place: the buddy's closures call this same object.
   const service = root.services.connection;
-  const spies = (Object.keys(service) as (keyof typeof service)[]).map((name) => [name, vi.spyOn(service, name)] as const);
+  const isVerb = (name: string): name is keyof typeof service => Object.hasOwn(service, name);
+  const spies = Object.keys(service)
+    .filter(isVerb)
+    .map((name) => [name, vi.spyOn(service, name)] as const);
 
   expect((await admin.tools.connections({})).ok).toBe(true);
   expect((await admin.tools.draftConnection({ draft: JSON.stringify(HOME_DRAFT) })).ok).toBe(true);
@@ -376,7 +378,7 @@ test("a chat turn drafts a connection the user reviews and applies keyless, and 
   await expect(user.caller.buddy.chat({ text: "Add my notes box as a connection." })).resolves.toStrictEqual({ reply: "Drafted." });
   const record = await user.caller.buddy.chatTranscript();
   const tools = record.filter((entry) => entry.kind === "tool");
-  expect(tools.map((entry) => entry.kind === "tool" && [entry.name, entry.isError])).toStrictEqual([
+  expect(tools.map((entry) => [entry.name, entry.isError])).toStrictEqual([
     ["draft_connection", true],
     ["draft_connection", false],
     ["connections", false],
@@ -384,14 +386,14 @@ test("a chat turn drafts a connection the user reviews and applies keyless, and 
   // The control: the role's key rode every model call, and the catalog's header and body secrets sit on the user's own
   // rows, so a leak had a path to take.
   expect(edge.modelCalls.length).toBeGreaterThan(0);
-  expect(edge.modelCalls.every((call) => call.authorization === `Bearer ${SECRETS.roleKey}`)).toBe(true);
+  expect(nonEmpty(edge.modelCalls).every((call) => call.authorization === `Bearer ${SECRETS.roleKey}`)).toBe(true);
   expect(JSON.stringify(await user.caller.connection.list())).toContain(SECRETS.header);
   // Nothing the model was sent and nothing the record kept carries a key, a header, a body field or the typed key; the
   // typed key stays in the model's own call arguments only, and its refusal does not repeat it.
   expectNoneOf(edge.modelCalls.map((call) => call.body).join("\n"), secrets, "the model's input");
   expectNoneOf(JSON.stringify(record), secrets, "the chat record");
   const refusal = present(tools[0]);
-  expect(refusal.kind === "tool" && refusal.result.includes("apiKey") && !refusal.result.includes(TYPED_KEY)).toBe(true);
+  expect(refusal.result.includes("apiKey") && !refusal.result.includes(TYPED_KEY)).toBe(true);
   // The turn looked no host name up and reached the drafted server not once.
   expect(edge.looked.slice(lookedBefore)).toEqual([]);
   expect(edge.drafted).toEqual([]);
