@@ -177,6 +177,15 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 
 An update to a buddy-made plugin that asks for more than it had stops for a fresh approval. Growth never gates capability: personality, memories, forms, celebrations and approved skills are flavor that records real work, never an unlock.
 
+The Orbweaver expert (not yet built). The buddy knows the app from the app's own registries, never from a second hand-written instruction set:
+
+- A host-side reference reads the live schemas and their own copy: the settings registry and its teaching and explanation text, the automation rule schema and the CEL environment, the connection and provider catalog, and the section and pane map for deep links. Nothing in the buddy restates a setting, a rule field or a provider.
+- The buddy calls that reference through agent tools on its own tool partition: look up a setting and its explanation, list what a pane holds, describe a rule field, validate a CEL predicate against the real environment.
+- It can point the user to a setting with a deep link that opens that pane, and explain the setting with the app's own teaching copy.
+- It can draft a settings change, an automation rule or a CEL predicate. The host validates each draft against the same schema the user's own door uses, so the buddy cannot produce an invalid value. The user applies it with one tap on a host-rendered card that shows the old and new value. The buddy never applies a change itself.
+- It can help add a custom connection: it fills the non-secret fields (name, base URL, model ids, features) as a validated draft the user applies. When a key is needed, the host opens its own credential form and the user types the key there. The buddy never reads a credential, never sees the form's value, and never calls a connection's test or models endpoint, because either path could carry a key out.
+- A new setting, rule field or provider reaches the buddy the moment it is in its registry. A check fails when a registry entry has no teaching copy the reference can serve.
+
 ### Owner rulings on the concept's open questions
 
 - Starter grants: a buddy-built plugin asks for the grants its manifest declares, and the normal plugin consent screen covers them, the same as a hand-installed plugin. No narrower starter set.
