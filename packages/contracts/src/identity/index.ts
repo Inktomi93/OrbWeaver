@@ -31,7 +31,7 @@ export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
 /** The closed set of actions an agent principal can take (D60). An action outside it cannot be spelled. */
-export const AGENT_ACTIONS = ["speak", "tool-propose", "workspace-write", "build", "test-run", "propose"] as const;
+const AGENT_ACTIONS = ["speak", "tool-propose", "workspace-write", "build", "test-run", "propose"] as const;
 export type AgentAction = (typeof AGENT_ACTIONS)[number];
 
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */

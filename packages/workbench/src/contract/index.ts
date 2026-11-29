@@ -8,7 +8,7 @@ export type WorkspaceFiles = ReadonlyMap<string, Uint8Array>;
 
 /** The read-only mounts beside `/work`. */
 export const READ_ONLY_MOUNTS = ["sdk", "skills", "examples"] as const;
-export type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
+type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 
 /** The host-side commands a bash script reaches through the child's IPC channel. */
 export const HOST_COMMANDS = ["js", "check"] as const;
@@ -18,7 +18,7 @@ export type HostCommand = (typeof HOST_COMMANDS)[number];
  * Whether the agent principal may take an action now. The workbench calls it before every host command acts.
  * @remarks just-bash treats a host-supplied command as trusted code, so the grant is checked at the host, per call.
  */
-export type GrantCheck = (principal: UserId, action: AgentAction) => Promise<boolean>;
+type GrantCheck = (principal: UserId, action: AgentAction) => Promise<boolean>;
 
 /** Run one guest script in the plugin runtime with no grants, no chat and no host bridge. */
 export type RunGuestScript = (code: string) => Promise<SnippetResult>;
@@ -37,11 +37,11 @@ export interface WorkbenchRunInput {
 }
 
 /** Why the host stopped a run: a limit it enforced, a child that broke the protocol, or a protection that was missing. */
-export const WORKBENCH_STOPS = ["deadline", "heap", "crashed", "unprotected"] as const;
+const WORKBENCH_STOPS = ["deadline", "heap", "crashed", "unprotected"] as const;
 export type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
 
 /** The files that differ from the seed: written or changed, and removed. */
-export interface WorkspaceChanges {
+interface WorkspaceChanges {
   readonly written: WorkspaceFiles;
   readonly removed: readonly string[];
 }

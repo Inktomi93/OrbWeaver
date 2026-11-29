@@ -5,8 +5,8 @@
 // link pointing up, and a set that cannot be built refuses instead of widening.
 import path from "node:path";
 import { expect, test } from "@orb/testkit/node";
-import type { ModuleLayout } from "../../packages/workbench/src/sandbox-grants.ts";
-import { buildLaunch, SandboxGrantError } from "../../packages/workbench/src/sandbox-grants.ts";
+import type { ModuleLayout } from "#workbench/sandbox-grants.ts";
+import { buildLaunch, SandboxGrantError } from "#workbench/sandbox-grants.ts";
 
 interface FakePackage {
   readonly dependencies?: readonly string[];

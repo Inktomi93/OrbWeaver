@@ -1,7 +1,7 @@
 // @subject packages/workbench/src/paths.ts
 // The one workspace path check every seed path and every path the bash child hands back passes through.
 import { expect, test } from "@orb/testkit/node";
-import { workspacePath } from "@orb/workbench";
+import { workspacePath } from "#workbench/paths.ts";
 
 test.for(["main.ts", "src/main.ts", "ui/assets/icon.png", "a.b/c..d", "..hidden"])("the workspace path %s is kept as written", (path) => {
   expect(workspacePath(path)).toBe(path);

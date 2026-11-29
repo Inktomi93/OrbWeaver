@@ -14,8 +14,15 @@ import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { RunGuestScript, WorkbenchRunInput, WorkbenchRunResult, WorkspaceFiles } from "@orb/workbench";
-import { HOST_REFUSED_EXIT, runWorkbench, WORK_BYTES_MAX, WorkbenchInputError } from "@orb/workbench";
+import type { WorkbenchRunResult } from "@orb/workbench";
+import { runWorkbench } from "@orb/workbench";
+import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { WORK_BYTES_MAX } from "#workbench/limits.ts";
+import { WorkbenchInputError } from "#workbench/run.ts";
+
+type WorkbenchRunInput = Parameters<typeof runWorkbench>[0];
+type RunGuestScript = WorkbenchRunInput["runGuestScript"];
+type WorkspaceFiles = WorkbenchRunInput["work"];
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const COMMAND_NOT_FOUND_EXIT = 127;

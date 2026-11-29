@@ -189,6 +189,7 @@
     "#plugin-toolchain/*": "./packages/plugin-toolchain/src/*",
     "#server/*": "./packages/server/src/*",
     "#showcase-plugins/*": "./packages/showcase-plugins/src/*",
-    "#ui/*": "./packages/ui/src/*"
+    "#ui/*": "./packages/ui/src/*",
+    "#workbench/*": "./packages/workbench/src/*"
   }
 }

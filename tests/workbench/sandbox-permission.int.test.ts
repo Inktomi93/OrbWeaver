@@ -13,8 +13,8 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import type { SandboxKind } from "../../packages/workbench/src/sandbox-grants.ts";
-import { buildLaunch, HOST_LAYOUT } from "../../packages/workbench/src/sandbox-grants.ts";
+import type { SandboxKind } from "#workbench/sandbox-grants.ts";
+import { buildLaunch, HOST_LAYOUT } from "#workbench/sandbox-grants.ts";
 
 const WORKBENCH_SOURCES = fileURLToPath(new URL("../../packages/workbench/src/", import.meta.url));
 const WORKSPACE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
