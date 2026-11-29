@@ -31,7 +31,7 @@ export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
 /** The closed set of actions an agent principal can take (D60). An action outside it cannot be spelled. */
-export const AGENT_ACTIONS = ["speak", "tool-propose", "workspace-write", "build", "test-run", "propose"] as const;
+export const AGENT_ACTIONS = ["speak", "tool-propose", "workspace-write", "build", "test-run", "propose", "settings"] as const;
 export type AgentAction = (typeof AGENT_ACTIONS)[number];
 export const agentActionSchema = z.enum(AGENT_ACTIONS) satisfies z.ZodType<AgentAction>;
 

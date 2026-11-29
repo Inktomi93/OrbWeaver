@@ -154,6 +154,7 @@ export const automationRules = sqliteTable(
     // unrepresentable, so every reader may treat one field's presence as the pair's.
     check("automation_rules_rule_preset_check", sql.raw("(rule_preset_id IS NULL) = (rule_preset_knobs IS NULL)")),
     check("automation_rules_trigger_bus_check", sql.raw(`trigger_bus in (${checkList(AUTOMATION_TRIGGER_BUSES)})`)),
+    check("automation_rules_origin_check", sql.raw(`origin in (${checkList(RULE_ORIGINS)})`)),
     // The bus↔tuple pairing (the kind-shape CHECK pattern): each bus admits ONLY its own tuple's
     // members, both derived from the contracts tuples — a cross-bus trigger name is unrepresentable.
     check(
