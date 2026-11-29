@@ -2,7 +2,7 @@
 // user any buddy verb acts for (D60), so no verb carries a target user id. A build run takes its workload row's owner,
 // which the queue stamped from the caller who started it.
 
-import type { BuddyLimit, BuddyProposalKind } from "@orb/contracts/buddy";
+import type { BuddyHatchForm, BuddyLimit, BuddyProposalKind } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { BuddyBranchId, BuddyDraftId, UserId, WorkloadId } from "@orb/kit/ids";
@@ -11,6 +11,8 @@ import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeResolutions, BuddyPro
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
+  /** The hatch form's choices; they apply at the first hatch only, and a later hatch keeps the companion it finds. */
+  readonly form?: BuddyHatchForm;
 }
 
 export interface SetBuddyOnParams {

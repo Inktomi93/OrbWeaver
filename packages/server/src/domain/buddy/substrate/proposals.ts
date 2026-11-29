@@ -4,7 +4,7 @@
 
 import type { BuddyProposalItemOf, BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
-import type { Principal } from "@orb/contracts/identity";
+import type { AgentStanding, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
@@ -12,7 +12,6 @@ import type { IanaTimeZone } from "@orb/kit/time";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyProposalCard } from "../contract/fork.ts";
 import type { BuddyContext } from "../contract/service.ts";
-import { selectAgentGrants } from "../persistence/grants.ts";
 import { readAgentStanding } from "./agent.ts";
 
 /** An approval refused for its own content: the kind's grant is gone, or the item no longer parses. */
@@ -44,9 +43,14 @@ export const holdsInstallOf =
   async (slug: string): Promise<boolean> =>
     (await ctx.readPluginLog(caller, slug)) !== null;
 
-/** Re-read the agent's standing now and refuse, by the action's name, a kind whose grant is gone. */
-export async function requireKindGrants(ctx: BuddyContext, agentUserId: UserId, ownerUserId: UserId, kinds: Iterable<BuddyProposalKind>): Promise<void> {
-  const standing = await readAgentStanding(ctx, agentUserId, ownerUserId, selectAgentGrants(ctx.db, agentUserId));
+/** Re-read the agent's standing now and refuse, by the action's name, a kind whose grant is gone. `grants` is the
+ *  agent's stored set, read by the caller at the same moment. */
+export async function requireKindGrants(
+  ctx: BuddyContext,
+  agent: { readonly agentUserId: UserId; readonly ownerUserId: UserId; readonly grants: Promise<AgentStanding["grants"]> },
+  kinds: Iterable<BuddyProposalKind>,
+): Promise<void> {
+  const standing = await readAgentStanding(ctx, agent.agentUserId, agent.ownerUserId, agent.grants);
   for (const kind of new Set(kinds)) {
     const action = BUDDY_PROPOSAL_DEFS[kind].action;
     const verdict = ctx.canAgent(standing, action);

@@ -4,7 +4,14 @@
 
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
-import { buddyLimitSchema, buddyRuleProposalSchema, buddySettingsSectionSchema } from "@orb/contracts/buddy";
+import {
+  buddyCompanionViewSchema,
+  buddyGreetingSchema,
+  buddyHatchFormSchema,
+  buddyLimitSchema,
+  buddyRuleProposalSchema,
+  buddySettingsSectionSchema,
+} from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
 import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
@@ -198,7 +205,13 @@ const budgetViewSchema = z.strictObject({
 }) satisfies z.ZodType<BuddyBudgetView>;
 
 export const buddyRouter = t.router({
-  hatch: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.hatch({ principal: ctx.auth })),
+  hatch: authedProcedure
+    .input(buddyHatchFormSchema.optional())
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.hatch({ principal: ctx.auth, ...(input === undefined ? {} : { form: input }) })),
+  companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
+  greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
+  feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),
   setGrants: authedProcedure
     .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
     .output(z.void())

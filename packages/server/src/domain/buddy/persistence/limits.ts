@@ -2,11 +2,16 @@
 // installed from it carries none, and a fork starts with none. What the workspace has spent is never stored; it is
 // the reported usage on its loop entries, read when it is asked for.
 
-import type { BuddyLimit } from "@orb/contracts/buddy";
+import type { BuddyLimit, BuddyWorkspaceBudget } from "@orb/contracts/buddy";
 import type { BuddyDb } from "@orb/db";
 import { buddySessionLimits } from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { and, eq } from "drizzle-orm";
+import { recordUsages } from "../substrate/context.ts";
+import { budgetOf } from "../substrate/limits.ts";
+import type { BuddyBuild } from "./builds.ts";
+import { selectLatestSessionBuild } from "./builds.ts";
+import { selectLoopEntries } from "./loop.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 /** The limit the user set on the session, or `null` for none. */
@@ -34,4 +39,17 @@ export async function writeLimit(
     .insert(buddySessionLimits)
     .values({ ...owner, branchId, ...set })
     .onConflictDoUpdate({ target: buddySessionLimits.branchId, set });
+}
+
+/** The session's limit against every model call in it. */
+export async function workspaceBudget(db: BuddyDb, ownerUserId: UserId, sessionId: BuddyBranchId, metered: boolean): Promise<BuddyWorkspaceBudget> {
+  const scope = { ownerUserId, branchId: sessionId };
+  const [limit, entries] = await Promise.all([selectLimit(db, scope), selectLoopEntries(db, scope)]);
+  return budgetOf(sessionId, limit, recordUsages(entries), metered);
+}
+
+/** The session's last build when it stopped at the limit and waits for the user to raise it, else `undefined`. */
+export async function stoppedBuildOf(db: BuddyDb, ownerUserId: UserId, sessionId: BuddyBranchId): Promise<BuddyBuild | undefined> {
+  const latest = await selectLatestSessionBuild(db, { ownerUserId, branchId: sessionId });
+  return latest?.outcome === "capped" ? latest : undefined;
 }

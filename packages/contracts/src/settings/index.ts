@@ -72,7 +72,7 @@ const logLevelSchema = z.enum(LOG_LEVELS) satisfies z.ZodType<LogLevel>;
 // AppSettings — the admin-runtime override tier. Every field nullable+optional (null=CLEAR).
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
 
-export const APP_SETTINGS_SCHEMA_VERSION = 13;
+export const APP_SETTINGS_SCHEMA_VERSION = 14;
 
 const SCORE_FLOOR = 0;
 const SCORE_CEIL = 1;
@@ -206,6 +206,10 @@ export const DEFAULT_LOCAL_MULTI_USER = false;
 export const DEFAULT_DISCREET_LOGIN = false;
 /** The buddy is opt-in per instance (D60): off until an admin turns it on. */
 export const DEFAULT_BUDDY_ENABLED = false;
+/** The longest a buddy may go without its user before the host puts it to sleep, whatever the user's own idle timer
+ *  says: a forgotten buddy never holds a Worker past it (D364). */
+export const DEFAULT_BUDDY_IDLE_CEILING_MINUTES = 1440;
+const BUDDY_IDLE_CEILING_MINUTES_MAX = 10_080;
 
 export const MAX_IMAGE_BYTES_FLOOR = 100_000;
 export const MAX_IMAGE_BYTES_CEIL = 100_000_000;
@@ -284,6 +288,8 @@ const appSettingsShape = {
   discreetLogin: z.boolean().nullable().optional().catch(undefined),
   // The instance switch for the buddy (D60). Off is the floor; off refuses a hatch.
   buddyEnabled: z.boolean().nullable().optional().catch(undefined),
+  // The admin's inactivity ceiling for every buddy, in minutes.
+  buddyIdleCeilingMinutes: z.int().min(1).max(BUDDY_IDLE_CEILING_MINUTES_MAX).nullable().optional().catch(undefined),
   // The owner's IP certificate choice (D275). Absent or null is off; only the share domain's verbs write it, after
   // refusing a non-public address, and every start re-checks it, because this generic door can write any shape.
   ipCertificate: ipCertificateSettingSchema.nullable().optional().catch(undefined),
@@ -359,6 +365,8 @@ const APP_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Re
   },
   // v12→v13: `buddyEnabled` is purely additive/optional; an absent field reads back as off.
   12: (config) => ({ ...config, schemaVersion: 13 }),
+  // v13→v14: `buddyIdleCeilingMinutes` is purely additive/optional; an absent field reads back as the default.
+  13: (config) => ({ ...config, schemaVersion: 14 }),
 };
 
 /**
@@ -1008,6 +1016,7 @@ export interface EffectiveAppConfig {
   localMultiUser: boolean;
   discreetLogin: boolean;
   buddyEnabled: boolean;
+  buddyIdleCeilingMinutes: number;
   /** Null is off: no certificate is asked for and no https listener opens. */
   ipCertificate: IpCertificateSetting | null;
   maxImageBytes: number;
@@ -1097,6 +1106,7 @@ export const effectiveAppConfigSchema = z.strictObject({
   localMultiUser: z.boolean(),
   discreetLogin: z.boolean(),
   buddyEnabled: z.boolean(),
+  buddyIdleCeilingMinutes: z.int().positive(),
   ipCertificate: ipCertificateSettingSchema.nullable(),
   maxImageBytes: z.number(),
   maxDatabankBytes: z.number(),

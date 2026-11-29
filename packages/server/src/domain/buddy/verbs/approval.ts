@@ -46,6 +46,8 @@ import { BUDDY_PLUGIN_ITEM } from "../contract/fork.ts";
 import type { ApplyBuddyProposalsParams, BuddySessionParams, InstallBuddySessionParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
+import { recordCompanionEvent } from "../persistence/companion.ts";
+import { selectAgentGrants } from "../persistence/grants.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import {
@@ -300,6 +302,10 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
         throw stale("this session's plugin is not the one you reviewed; review it again");
       }
       const view = await ctx.installPluginBundle(principal, zipBundle(entries));
+      const agentUserId = await ctx.findAgentPrincipal(principal.userId);
+      if (agentUserId !== null) {
+        await recordCompanionEvent(ctx.db, agentUserId, "plugin-approved", ctx.now());
+      }
       await markInstalled(ctx.buddyDb, principal.userId, { branchId: session.id, snapshotId: pin.snapshotId, at: ctx.now() });
       return view;
     },
@@ -329,8 +335,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       }
       await requireKindGrants(
         ctx,
-        agentUserId,
-        ownerUserId,
+        { agentUserId, ownerUserId, grants: selectAgentGrants(ctx.db, agentUserId) },
         items.map((item) => item.kind),
       );
 

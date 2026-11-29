@@ -2,7 +2,7 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
-import type { BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
+import type { BuddyCompanionView, BuddyGreeting, BuddyIdleMinutes, BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
@@ -23,7 +23,7 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import type { IdSource, PluginId, UserId } from "@orb/kit/ids";
+import type { AssetId, IdSource, PluginId, UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
@@ -68,6 +68,10 @@ export interface BuddyContext {
   readonly findAgentPrincipal: FindAgentPrincipalOp;
   readonly deleteAgentPrincipal: DeleteAgentPrincipalOp;
   readonly setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
+  /** Whether `ownerId` owns the image asset `assetId`, through the assets domain's owner-scoped read. */
+  readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
+  /** The user's idle timer, `buddy.idleMinutes`. */
+  readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The orphan sweep's existence read: `null` for a user row that is gone. */
@@ -192,6 +196,12 @@ export interface BuddyService {
    *  but this one, `status` and `delete` refuses with `BUDDY_OP_CODES.off`, and a running build stops at its next step.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setOn: (params: SetBuddyOnParams) => Promise<void>;
+  /** The companion as it reads now: mood, pose, sleep, stats, bond and the build waiting at its limit. */
+  readonly companion: (params: ListBuddySessionsParams) => Promise<BuddyCompanionView>;
+  /** What happened since the user's last visit, and stamp this one. */
+  readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
+  /** Feed the buddy: a host event of its own. */
+  readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;

@@ -42,6 +42,7 @@
 
 import { resolve } from "node:path";
 import type { ServerRestartPort } from "@orb/contracts/admin";
+import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/buddy";
 import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, Principal } from "@orb/contracts/identity";
@@ -1473,6 +1474,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
     setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
+    ownsImageAsset: async (ownerId, assetId) => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1,
+    // `buddy.idleMinutes` joins the user settings catalog in its own change; until then every user has the default.
+    readIdleMinutes: () => Promise.resolve(BUDDY_IDLE_MINUTES_DEFAULT),
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),

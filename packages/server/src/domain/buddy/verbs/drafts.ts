@@ -95,8 +95,7 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
       }
       await requireKindGrants(
         ctx,
-        agentUserId,
-        ownerUserId,
+        { agentUserId, ownerUserId, grants: selectAgentGrants(ctx.db, agentUserId) },
         items.map((item): BuddyProposalKind => item.kind),
       );
       const applied: BuddyDraftId[] = [];
