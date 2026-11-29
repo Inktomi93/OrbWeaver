@@ -6,6 +6,7 @@ export type { CaptionImageDeps, ImageryInstructionDeps } from "./contract/genera
 export type { ImageryPortabilityService } from "./contract/portability.ts";
 export type { ImageryService } from "./contract/service.ts";
 export { createImageryPortability, createImageryService } from "./service.ts";
+export { createImageryTeachingContributions } from "./teaching-contribution.ts";
 export { imageryToolDefinitions } from "./tool/index.ts";
 export { createCaptionImage } from "./verbs/caption-image.ts";
 export { createImageProviderOps } from "./verbs/image-provider-ops.ts";

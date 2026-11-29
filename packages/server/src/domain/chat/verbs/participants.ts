@@ -75,6 +75,7 @@ import type {
   SetMemberCharacterPicturesParams,
   SetMemberHistoryVisibilityParams,
   SetMemberPersonaLoreParams,
+  SetModelPicturesParams,
   SetOfferChoicesParams,
   SetReactionsEnabledParams,
   SetRegexAllowParams,
@@ -148,6 +149,7 @@ type ParticipantVerbs = Pick<
   | "setReactionsEnabled"
   | "setMemberPersonaLore"
   | "setMemberCharacterPictures"
+  | "setModelPictures"
   | "setToolRecurseLimit"
   | "getGroupConfigForChat"
   | "kick"
@@ -208,6 +210,7 @@ export function createParticipants(ctx: ChatContext, deps: ParticipantDeps): Par
     setReactionsEnabled: createSetReactionsEnabled(ctx, emit, claimChat),
     setMemberPersonaLore: createSetMemberPersonaLore(ctx, emit, claimChat),
     setMemberCharacterPictures: createSetMemberCharacterPictures(ctx, emit, claimChat),
+    setModelPictures: createSetModelPictures(ctx, emit, claimChat),
     setToolRecurseLimit: createSetToolRecurseLimit(ctx, emit, claimChat),
     getGroupConfigForChat: createGetGroupConfigForChat(ctx),
     addCharacterToChat: createAddCharacterToChat(ctx, emit, claimChat, deps.saveGreetingTexts),
@@ -554,6 +557,20 @@ function createSetMemberCharacterPictures(ctx: ChatContext, emit: EmitChatEvent,
       { actorUserId: principal.userId, action: "chat.setMemberCharacterPictures", entityType: "chat", entityId: chatId, metadata: { enabled } },
       ctx.now(),
     );
+    return enabled;
+  };
+}
+
+/** `setModelPictures` — host-only. Writes `chatMetadata.modelPictures`; the turn's teaching knobs read it to attach
+ *  the model's image tool, which spends the host's image connection. */
+function createSetModelPictures(ctx: ChatContext, emit: EmitChatEvent, claimChat: ClaimChatOp): ChatService["setModelPictures"] {
+  return async ({ principal, chatId, enabled }: SetModelPicturesParams): Promise<boolean> => {
+    const { chat, admission } = await requireHost(ctx, principal, chatId);
+    const claim = await claimChat(admission);
+    const effective: ChatMetadata = { ...chat.metadata, modelPictures: enabled };
+    await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "modelPictures", value: enabled, effective, authority: "carried" });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
+    await ctx.audit({ actorUserId: principal.userId, action: "chat.setModelPictures", entityType: "chat", entityId: chatId, metadata: { enabled } }, ctx.now());
     return enabled;
   };
 }

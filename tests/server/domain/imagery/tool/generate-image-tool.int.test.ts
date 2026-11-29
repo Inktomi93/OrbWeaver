@@ -4,8 +4,9 @@
 // that turn. The tool asks the room's one seat check as that member: with the host's member-pictures switch off a
 // member-started portrait refuses with its reason before any spend, while a scene, a background, a free picture and
 // the host's own portrait still run. The member stays the extraction viewer, so the prompt reads only what they see.
-// The tool is driven through imagery's own door wired to the composed root's picture op and principal resolver,
-// because no production turn attaches it yet.
+// The tool is driven through imagery's own door wired to the composed root's picture op and principal resolver, so
+// each case can name the turn's starter directly; `tests/server/domain/imagery/teaching-contribution.int.test.ts`
+// drives the same gate through a real chat turn.
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { PromptTemplateMode } from "@orb/contracts/imagery";
@@ -68,7 +69,7 @@ test("on a turn a member started, with the host's switch off, the tool refuses e
 
   const portraits: readonly PromptTemplateMode[] = ["character", "face", "character_multimodal"];
   for (const mode of portraits) {
-    await expect(memberTurn({ mode }), mode).rejects.toMatchObject({ code: MEMBER_CHARACTER_PICTURES_OFF_OP_CODE });
+    expect(await memberTurn({ mode }), mode).toMatchObject({ ok: false, error: expect.stringContaining(MEMBER_CHARACTER_PICTURES_OFF_OP_CODE) });
   }
   expect(execution.requests).toEqual([]);
 

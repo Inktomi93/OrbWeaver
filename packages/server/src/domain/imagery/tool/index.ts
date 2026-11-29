@@ -18,8 +18,16 @@
 //   • `useAvatarReference` — inert without a `subjectCharacterId` (B3 needs a subject), so it rides the arm too.
 
 import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
-import { DEFAULT_ACTION_MODE, generateImageActionArgsSchema, IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION, promptTemplateModeSchema } from "@orb/contracts/imagery";
+import type { GenerateImageToolResult } from "@orb/contracts/imagery";
+import {
+  DEFAULT_ACTION_MODE,
+  generateImageActionArgsSchema,
+  IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION,
+  IMAGERY_GENERATE_IMAGE_TOOL_NAME,
+  promptTemplateModeSchema,
+} from "@orb/contracts/imagery";
 import type { SignalledToolHandlerDefinition, ToolHandlerResult } from "@orb/contracts/tool-use";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { GeneratePictureParams } from "../contract/params.ts";
 import type { ImageryService } from "../contract/service.ts";
 
@@ -42,10 +50,30 @@ function imageryTool<A>(def: ImageryToolDefinition<A>): ImageryToolDefinition {
   return def as ImageryToolDefinition;
 }
 
+// A refusal the room ruled, such as the host's member-pictures switch, is a legality result the model narrates; its
+// code tells the model why. Anything else is a fault and propagates.
+async function makePicture(deps: ImageryToolDeps, params: GeneratePictureParams & { readonly signal: AbortSignal }): Promise<ToolHandlerResult> {
+  let picture: Awaited<ReturnType<ImageryToolDeps["generatePicture"]>>;
+  try {
+    picture = await deps.generatePicture(params);
+  } catch (err) {
+    if (err instanceof DomainOperationError) {
+      return { ok: false, error: `${err.code}: ${err.message}` };
+    }
+    throw err;
+  }
+  const value: GenerateImageToolResult = {
+    assetIds: picture.images.map((img) => img.assetId),
+    reused: picture.reused,
+    warnings: picture.warnings,
+  };
+  return { ok: true, value };
+}
+
 export function imageryToolDefinitions(deps: ImageryToolDeps): readonly ImageryToolDefinition[] {
   return [
     imageryTool({
-      name: "generate_image",
+      name: IMAGERY_GENERATE_IMAGE_TOOL_NAME,
       // PROSE-1 slot: `imagery.tool.generateImageDescription`, resolved to its shipped default at
       // module load (no user in scope at compose registration — the `RPG_BASELINE_TOOL_DESCRIPTIONS` posture).
       description: IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION,
@@ -67,15 +95,7 @@ export function imageryToolDefinitions(deps: ImageryToolDeps): readonly ImageryT
           ...(args.size !== undefined ? { size: args.size } : {}),
           reuse: args.reuse,
         };
-        const picture = await deps.generatePicture(params);
-        return {
-          ok: true,
-          value: {
-            assetIds: picture.images.map((img) => img.assetId),
-            reused: picture.reused,
-            warnings: picture.warnings,
-          },
-        };
+        return makePicture(deps, params);
       },
     }),
   ];

@@ -1,0 +1,188 @@
+// @subject packages/server/src/domain/imagery/teaching-contribution.ts
+// @subject packages/server/src/domain/imagery/tool/index.ts
+// @subject packages/server/src/domain/chat/engine/engine.ts
+// The room's model-pictures toggle decides whether a chat turn offers the model the `generate_image` tool. Off, no
+// turn offers it. On, the host's turn can make a portrait, and the reply carries it into the room: a member renders
+// it through the room asset gate and a stranger is refused. On a turn a member started, the tool asks the room's seat
+// check as that member, so with the host's member-pictures switch off a portrait refuses with its reason and makes
+// nothing, while a scene, a background and a free picture in the same turn still reach the room. Every turn runs
+// through the tRPC door on the composed root; only the provider is scripted.
+import type { MessageView, ToolCallRecord } from "@orb/contracts/chat";
+import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
+import { generateImageToolPicturesSchema, IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
+import { assetIdsInContent } from "@orb/kit/content";
+import type { AssetId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
+import { HOST_MODEL, IMAGE_MODEL, policyRoom } from "./verbs/imagery-policy-room.fixtures.ts";
+
+const IMAGE_GENERATIONS_SUFFIX = "/images/generations";
+const SCENE_KEYWORDS = "traveller, blue coat, loom";
+const CLOSING_LINE = "The traveller turns back to the loom.";
+// A turn request carries a tool list; the extraction and every other side call carry none.
+const OFFERS_TOOLS = '"tools":[';
+const CARRIES_TOOL_RESULT = '"role":"tool"';
+
+interface ScriptedTurn {
+  readonly execute: typeof fetch;
+  readonly images: Uint8Array[];
+  readonly bodies: string[];
+  readonly posts: (suffix: string) => number;
+  /** The image tool calls, by their arguments, the model emits on the next turn request that offers tools. */
+  readonly queueCalls: (calls: readonly object[]) => void;
+}
+
+/** The provider edge, answering by what each request is: a turn request that offers tools gets the queued image tool
+ *  calls once, a turn request carrying their results gets the closing line, and every other call gets scene
+ *  keywords. */
+function scriptedTurns(): ScriptedTurn {
+  const images: Uint8Array[] = [];
+  const bodies: string[] = [];
+  const paths: string[] = [];
+  let queued: readonly object[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [HOST_MODEL, IMAGE_MODEL],
+    embedding: [1, 0, 0],
+    chatText: SCENE_KEYWORDS,
+    structuredReplies: new Map(),
+    images,
+    usage: { promptTokens: 40, completionTokens: 15 },
+    completion: (body) => {
+      if (body.includes(CARRIES_TOOL_RESULT)) {
+        return { text: CLOSING_LINE, toolCalls: [] };
+      }
+      if (!body.includes(OFFERS_TOOLS) || queued.length === 0) {
+        return;
+      }
+      const calls = queued.map((args) => ({ name: IMAGERY_GENERATE_IMAGE_TOOL_NAME, argumentsJson: JSON.stringify(args) }));
+      queued = [];
+      return { text: "", toolCalls: calls };
+    },
+  });
+  return {
+    images,
+    bodies,
+    posts: (suffix): number => paths.filter((path) => path.endsWith(suffix)).length,
+    queueCalls: (calls): void => {
+      queued = calls;
+    },
+    execute: async (input, init): Promise<Response> => {
+      const request = new Request(input, init);
+      if (request.method === "POST") {
+        paths.push(new URL(request.url).pathname);
+        bodies.push(await request.clone().text());
+      }
+      return await provider.execute(request);
+    },
+  };
+}
+
+/** The room over the scripted provider, with the host's chat bound to a model that takes tools. */
+async function toolRoom(root: ServerTestHarness): ReturnType<typeof policyRoom> {
+  const room = await policyRoom(root);
+  const tools = await root.services.connection.create({
+    principal: room.host,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: HOST_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
+      features: { detectServer: false },
+    },
+  });
+  await root.services.connection.setBinding({ principal: room.host, task: "chat", connectionId: tools.id });
+  return room;
+}
+
+function imageCalls(messages: readonly MessageView[]): readonly ToolCallRecord[] {
+  return messages.flatMap((view) => view.toolCalls).filter(({ name }) => name === IMAGERY_GENERATE_IMAGE_TOOL_NAME);
+}
+
+function picturesOf(record: ToolCallRecord | undefined): readonly AssetId[] {
+  return generateImageToolPicturesSchema.parse(JSON.parse(record?.result ?? "null")).assetIds;
+}
+
+function replyOf(messages: readonly MessageView[]): MessageView {
+  const reply = messages.find(({ role }) => role === "assistant");
+  if (reply === undefined) {
+    throw new Error("the turn committed no reply");
+  }
+  return reply;
+}
+
+function offeredImageTool(body: string): boolean {
+  return body.includes(OFFERS_TOOLS) && body.includes(`"${IMAGERY_GENERATE_IMAGE_TOOL_NAME}"`);
+}
+
+test("a turn offers the image tool only while the host's model-pictures toggle is on, and then the host's turn makes a portrait", async () => {
+  const wire = scriptedTurns();
+  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await toolRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+  expect((await hostCaller.chat.getChat({ chatId: room.chat.id })).modelPictures).toBe(false);
+
+  const quiet = await hostCaller.chat.send({ chatId: room.chat.id, content: "Show me the traveller.", timeZone: UTC_TIME_ZONE });
+  expect(quiet.aborted).toBe(false);
+  expect(wire.bodies.length).toBeGreaterThan(0);
+  expect(wire.bodies.filter(offeredImageTool)).toEqual([]);
+
+  expect(await hostCaller.chat.setModelPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
+  expect((await hostCaller.chat.getChat({ chatId: room.chat.id })).modelPictures).toBe(true);
+  wire.queueCalls([{ mode: "character" }]);
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const drawn = await hostCaller.chat.send({ chatId: room.chat.id, content: "Show me the traveller again.", timeZone: UTC_TIME_ZONE });
+  expect(drawn.aborted).toBe(false);
+  expect(wire.bodies.filter(offeredImageTool).length).toBeGreaterThan(0);
+  const [portrait] = imageCalls(drawn.messages);
+  expect(portrait).toMatchObject({ isError: false });
+  const assetIds = picturesOf(portrait);
+  expect(assetIds).toHaveLength(1);
+  expect(wire.posts(IMAGE_GENERATIONS_SUFFIX)).toBe(1);
+  const hostsPictures = await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 });
+  expect(hostsPictures.map(({ assetId }) => assetId)).toEqual(assetIds);
+
+  // The reply carries the picture into the room: a member renders it, a stranger to the room gets nothing.
+  expect(assetIdsInContent(replyOf(drawn.messages).content)).toEqual(assetIds);
+  const memberCaller = await root.internalCallerFor(room.member.userId);
+  expect((await memberCaller.assets.resolveChatBlobRefs({ chatId: room.chat.id, assetIds: [...assetIds] })).map(({ assetId }) => assetId)).toEqual(assetIds);
+  const stranger = await root.internalCallerFor((await root.actor()).id);
+  expect(await stranger.assets.resolveChatBlobRefs({ chatId: room.chat.id, assetIds: [...assetIds] })).toEqual([]);
+});
+
+test("on a turn a member started, with the host's member-pictures switch off, the model's portrait refuses with its reason and its scene, background and free pictures run", async () => {
+  const wire = scriptedTurns();
+  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await toolRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+  const memberCaller = await root.internalCallerFor(room.member.userId);
+  expect(await hostCaller.chat.setModelPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
+  expect(await hostCaller.chat.setMemberCharacterPictures({ chatId: room.chat.id, enabled: false })).toBe(false);
+
+  wire.queueCalls([{ mode: "character" }, { mode: "scenario" }, { mode: "background" }, { mode: "free", prompt: "the loom at dusk" }]);
+  for (let picture = 0; picture < 3; picture += 1) {
+    wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  }
+  // A room of two humans waits for everyone before it replies, so the member asks for the reply themselves.
+  await memberCaller.chat.send({ chatId: room.chat.id, content: "Paint the traveller for me.", timeZone: UTC_TIME_ZONE });
+  const turn = await memberCaller.chat.generate({ chatId: room.chat.id, timeZone: UTC_TIME_ZONE });
+  expect(turn.aborted).toBe(false);
+  const [portrait, ...others] = imageCalls(turn.messages);
+  expect(portrait).toMatchObject({ isError: true, result: expect.stringContaining(MEMBER_CHARACTER_PICTURES_OFF_OP_CODE) });
+  expect(others.map(({ isError }) => isError)).toEqual([false, false, false]);
+  expect(wire.posts(IMAGE_GENERATIONS_SUFFIX)).toBe(3);
+
+  // The refused portrait made nothing, so the reply carries exactly the three pictures that ran, and the member who
+  // asked renders each of them.
+  const made = others.flatMap(picturesOf);
+  expect(made).toHaveLength(3);
+  expect(assetIdsInContent(replyOf(turn.messages).content)).toEqual(made);
+  expect((await memberCaller.assets.resolveChatBlobRefs({ chatId: room.chat.id, assetIds: made })).map(({ assetId }) => assetId).toSorted()).toEqual(
+    made.toSorted(),
+  );
+});

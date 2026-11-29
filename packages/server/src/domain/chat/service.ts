@@ -102,6 +102,7 @@ export function createChatService(
       tools: ctx.tools,
       resolveImageUrl: ctx.resolveImageUrl,
       storeInlineReplyImage: ctx.storeInlineReplyImage,
+      filterOwnedAssetIds: ctx.filterOwnedAssetIds,
       promptTransforms: ctx.promptTransforms,
       globalVariableWriteStatements: ctx.globalVariableWriteStatements,
       timers: ctx.timers,

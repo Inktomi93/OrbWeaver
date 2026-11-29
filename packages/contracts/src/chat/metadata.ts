@@ -404,6 +404,10 @@ export interface ChatMetadata {
    *  picture still runs, but joins no host character's gallery (D298).
    *  Host-set (`chat.setMemberCharacterPictures`); room-public on the read. */
   memberCharacterPictures?: boolean;
+  /** Whether this room's turns offer the model the `generate_image` tool, which spends the host's image connection.
+   *  Absent ⇒ OFF. A member-started turn's picture still passes the member-pictures switch (D298).
+   *  Host-set (`chat.setModelPictures`); room-public on the read. */
+  modelPictures?: boolean;
 }
 
 /** THE PRECEDENCE, one home: **the room's explicit choice wins; an absent room value inherits the host's

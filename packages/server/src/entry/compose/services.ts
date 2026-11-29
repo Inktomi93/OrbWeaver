@@ -96,7 +96,7 @@ import { createGatherDatabankForTurn } from "#domain/databank";
 import type { EmbeddingReindexTriggers, EmbeddingsIndexer, EmbeddingsService } from "#domain/embeddings";
 import { createRecordUsage, createResolveEmbeddingConnection, createVectorSweepOps } from "#domain/embeddings";
 import type { ExportService } from "#domain/export";
-import { createImageryPortability } from "#domain/imagery";
+import { createImageryPortability, createImageryTeachingContributions } from "#domain/imagery";
 import type { ExportCurrentCard } from "#domain/import";
 import { buildImportContext, cardPngIdentity, createInstallerCharacterImport, serializeImportCard } from "#domain/import";
 import { createSeedPersonaWithCompletion } from "#domain/persona";
@@ -1190,6 +1190,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     teaching: [
       ...createToolUseTeachingContributions({ listDrivableToolNames: (userId) => toolUse.listDrivableToolNames(userId) }),
       ...createAutomationTeachingContributions({ db }),
+      ...createImageryTeachingContributions(),
     ],
   });
   chatLifetime = chatCompose;

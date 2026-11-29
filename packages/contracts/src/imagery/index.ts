@@ -194,6 +194,20 @@ export const IMAGERY_PROSE_SLOTS = {
 /** The negative-prompt base slot — the ONE id both the resolver and the editor read. */
 export const IMAGERY_NEGATIVE_SLOT_ID: ProseSlotId = "imagery.negative.base";
 
+/** The registry name of the model's image tool: its wire `function.name` and the name a turn attaches it by. */
+export const IMAGERY_GENERATE_IMAGE_TOOL_NAME = "generate_image";
+
+/** The part of the image tool's result the turn that called it reads back from the tool record: the pictures to
+ *  attach to its reply. */
+export const generateImageToolPicturesSchema = z.object({ assetIds: z.array(typeIdSchema(ID_PREFIX.asset)) }).strip();
+
+/** The image tool's successful result: the pictures it made, whether they were reused, and their drop warnings. */
+export interface GenerateImageToolResult {
+  readonly assetIds: readonly AssetId[];
+  readonly reused: boolean;
+  readonly warnings: readonly ImageryWarning[];
+}
+
 /** Registration has no user context, so it uses the canonical slot's default (`rpg.reminder.steeringLicense` precedent). */
 export const IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION = IMAGERY_PROSE_SLOTS["imagery.tool.generateImageDescription"].text;
 

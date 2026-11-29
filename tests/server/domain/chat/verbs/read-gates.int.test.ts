@@ -126,6 +126,7 @@ const READ_GATES = {
   setReactionsEnabled: "elsewhere",
   setMemberPersonaLore: "elsewhere",
   setMemberCharacterPictures: "elsewhere",
+  setModelPictures: "elsewhere",
   setToolRecurseLimit: "elsewhere",
   getGroupConfigForChat: "elsewhere",
   setSeatKnobs: "elsewhere",

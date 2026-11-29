@@ -15,6 +15,8 @@ export interface TeachingKnobs {
   readonly charactersCanReact: boolean;
   /** The reaction plane's resolved master switch. Off silences the attribution contribution and the react attach. */
   readonly reactionsEnabled: boolean;
+  /** Whether this chat's turns attach the model's image tool (`ChatMetadata.modelPictures`). */
+  readonly modelPictures: boolean;
 }
 
 /** The NAMES a `names-only` macro render binds when a teach slot's host override types `{{user}}`/`{{char}}`.

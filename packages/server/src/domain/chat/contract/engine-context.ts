@@ -1,4 +1,6 @@
 // The engine's actual capabilities: frozen turn inputs and execution, never request authorization.
+
+import type { FilterOwnedAssetIdsOp } from "@orb/contracts/assets";
 import type {
   DurableChatBusEvent,
   PromptTransformEnv,
@@ -147,6 +149,8 @@ export interface EngineContext
   readonly tools: ChatToolOps | null;
   readonly resolveImageUrl: ResolveImageUrlOp;
   readonly storeInlineReplyImage: StoreInlineReplyImageOp;
+  /** The owner check a reply runs on the pictures its image tool calls made before it links them to canon. */
+  readonly filterOwnedAssetIds: FilterOwnedAssetIdsOp;
   readonly promptTransforms: ApplyPromptTransformsOp | null;
   readonly rpg: RpgTurnOps | null;
   readonly globalVariableWriteStatements: GlobalVariableWriteStatementsOp;

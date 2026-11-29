@@ -117,7 +117,7 @@ import { abortKeepsStreamedText, registryAbortReason } from "../substrate/abort-
 import { buildHistoryBudget, fitCeiling, historyTurnTokens } from "../substrate/assembly-access.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { continuedSignatureMetadata } from "../substrate/content-signatures.ts";
-import { projectInlineReplyImages } from "../substrate/inline-reply-images.ts";
+import { projectInlineReplyImages, toolPictureAssetIds } from "../substrate/inline-reply-images.ts";
 import { mintRoomAdmission } from "../substrate/room-tokens.ts";
 import { projectRpgTranscript } from "../substrate/rpg-transcript.ts";
 import { foldChain } from "../substrate/runtime-variables.ts";
@@ -1550,7 +1550,12 @@ async function absorbInlineReplyImages(
   prep: TurnPrep,
   result: Awaited<ReturnType<typeof runTurnPipeline>>,
 ): Promise<{ result: Awaited<ReturnType<typeof runTurnPipeline>>; assetIds: readonly AssetId[] }> {
-  if (result.replyImages.length === 0) {
+  // The image tool's pictures are already stored under the run-as host; the reply attaches them after its prose,
+  // through the same splice and `inline-reply` link. Only ids the frozen host owns are linked: a picture that ran
+  // as a different host after a mid-turn handoff stays out of this room's canon.
+  const toolPictures = toolPictureAssetIds(result.toolRecords);
+  const ownedToolPictures = toolPictures.length === 0 ? [] : await ctx.filterOwnedAssetIds(prep.runAsUserId, toolPictures);
+  if (result.replyImages.length === 0 && ownedToolPictures.length === 0) {
     return { result, assetIds: [] };
   }
   const placed: PlacedInlineImage[] = [];
@@ -1573,6 +1578,7 @@ async function absorbInlineReplyImages(
   if (refused > 0) {
     await deps.emit({ type: "warning", chatId: prep.chatId, code: "reply_image_failed" });
   }
+  placed.push(...ownedToolPictures.map((assetId) => ({ assetId, atChars: result.content.length })));
   const projection = projectInlineReplyImages(
     result.content,
     placed,
