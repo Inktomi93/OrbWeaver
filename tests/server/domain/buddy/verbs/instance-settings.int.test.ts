@@ -137,6 +137,7 @@ test.for([
   { field: "defaultHtmlStep", value: "interactive", why: "the buddy never proposes defaultHtmlStep: character trust" },
   { field: "discreetLogin", value: true, why: "the buddy never proposes discreetLogin: sign-in and SSO" },
   { field: "buddyEnabled", value: false, why: "the buddy never proposes buddyEnabled: the buddy" },
+  { field: "logLevel", value: "debug", why: "the buddy never proposes logLevel: observability" },
 ] as const)("an admin's $field change is refused by name, never reaches a card, and a forged pin naming it applies nothing", async ({ field, value, why }) => {
   await using root = await createServerHarness();
   const admin = await buddyOf(root, "admin");
@@ -169,7 +170,11 @@ test("an owner-gated field is the owner's to an admin, and still a security clas
   });
   // The owner's buddy drafts an allowed setting, so the refusal above is the class's.
   expect(
-    await root.services.buddy.writeDraft({ principal: owner.principal, kind: "instanceSettings", value: instanceFile([{ key: "logLevel", value: "debug" }]) }),
+    await root.services.buddy.writeDraft({
+      principal: owner.principal,
+      kind: "instanceSettings",
+      value: instanceFile([{ key: "promptCacheMinDepth", value: 4 }]),
+    }),
   ).toMatchObject({ kind: "stored" });
   expect((await overrides(root)).localMultiUser).toBeUndefined();
 });
@@ -177,7 +182,7 @@ test("an owner-gated field is the owner's to an admin, and still a security clas
 test("a role lost between the proposal and the tap refuses the tap, on the screen and on the draft, and nothing changes", async () => {
   await using root = await createServerHarness();
   const admin = await buddyOf(root, "admin");
-  const file = instanceFile([{ key: "logLevel", value: "debug" }]);
+  const file = instanceFile([{ key: "promptCacheMinDepth", value: 4 }]);
   await admin.run(writeInstanceFile(file));
   const screen = await admin.caller.buddy.reviewSession({ sessionId: admin.sessionId });
   expect(screen.proposals).toMatchObject([{ kind: "instanceSettings" }]);
@@ -194,19 +199,19 @@ test("a role lost between the proposal and the tap refuses the tap, on the scree
     cause: { code: BUDDY_OP_CODES.approvalRefused },
   });
   expect((await demoted.buddy.reviewDrafts()).drafts).toEqual([]);
-  expect((await overrides(root)).logLevel).toBeUndefined();
+  expect((await overrides(root)).promptCacheMinDepth).toBeUndefined();
 
   // Promoted again, the same screen applies, so the refusal above was the role's.
   await (await ownerCaller(root)).admin.setRole({ userId: admin.userId, role: "admin" });
   const promoted = await root.internalCallerFor(admin.userId);
   expect((await applyAll(promoted, admin, screen)).applied).toEqual([BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH]);
-  expect((await overrides(root)).logLevel).toBe("debug");
+  expect((await overrides(root)).promptCacheMinDepth).toBe(4);
 });
 
 test("only the buddy's own user reaches its instance settings proposal, and the kind is refused before the hatch and with the switch off", async () => {
   await using root = await createServerHarness();
   const admin = await buddyOf(root, "admin");
-  const file = instanceFile([{ key: "logLevel", value: "debug" }]);
+  const file = instanceFile([{ key: "promptCacheMinDepth", value: 4 }]);
   await admin.run(writeInstanceFile(file));
   const screen = await admin.caller.buddy.reviewSession({ sessionId: admin.sessionId });
   const owner = await ownerCaller(root);
@@ -215,7 +220,7 @@ test("only the buddy's own user reaches its instance settings proposal, and the 
   await owner.buddy.hatch();
   await expect(owner.buddy.reviewSession({ sessionId: admin.sessionId })).toThrowTRPCError("NOT_FOUND");
   await expect(applyAll(owner, admin, screen)).toThrowTRPCError("NOT_FOUND");
-  expect((await overrides(root)).logLevel).toBeUndefined();
+  expect((await overrides(root)).promptCacheMinDepth).toBeUndefined();
 
   // An admin who never hatched holds no buddy to draft for.
   const unhatched = await root.principalFor((await root.actor({ role: "admin" })).id);
@@ -228,12 +233,12 @@ test("only the buddy's own user reaches its instance settings proposal, and the 
     code: BUDDY_OP_CODES.disabled,
   });
   await expect(applyAll(admin.caller, admin, screen)).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
-  expect((await overrides(root)).logLevel).toBeUndefined();
+  expect((await overrides(root)).promptCacheMinDepth).toBeUndefined();
 
   // Switched back on, the owner's own tap applies, so the refusals above were the switch's and the door's.
   await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   expect((await applyAll(admin.caller, admin, screen)).applied).toEqual([BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH]);
-  expect((await overrides(root)).logLevel).toBe("debug");
+  expect((await overrides(root)).promptCacheMinDepth).toBe(4);
 });
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -304,14 +309,14 @@ async function draftTurn(
 }
 
 test("an admin's chat turn is offered the instance settings draft tool and its draft waits as a card", SLOW, async () => {
-  const drafted = await draftTurn("admin", BUDDY_INSTANCE_SETTINGS_TOOL, { json: JSON.stringify(instanceFile([{ key: "logLevel", value: "debug" }])) });
+  const drafted = await draftTurn("admin", BUDDY_INSTANCE_SETTINGS_TOOL, { json: JSON.stringify(instanceFile([{ key: "promptCacheMinDepth", value: 4 }])) });
   expect(drafted.offered).toContain(BUDDY_INSTANCE_SETTINGS_TOOL);
   expect(drafted.answer).toMatchObject({ isError: false });
   expect(drafted.drafts).toBe(1);
 });
 
 test("a user's chat turn is never offered the instance settings draft tool, and the general draft tool cannot name the kind", SLOW, async () => {
-  const json = JSON.stringify(instanceFile([{ key: "logLevel", value: "debug" }]));
+  const json = JSON.stringify(instanceFile([{ key: "promptCacheMinDepth", value: 4 }]));
   const drafted = await draftTurn("user", "draft_proposal", { kind: "instanceSettings", json });
   expect(drafted.offered).not.toContain(BUDDY_INSTANCE_SETTINGS_TOOL);
   // The rest of the chat area is offered, the general draft tool among it, so the absence above is the role gate's.
@@ -325,6 +330,10 @@ test("a refused agent grant refuses the kind by its action's name", async () => 
   const admin = await buddyOf(root, "admin");
   await admin.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "propose"] });
   expect(
-    await root.services.buddy.writeDraft({ principal: admin.principal, kind: "instanceSettings", value: instanceFile([{ key: "logLevel", value: "debug" }]) }),
+    await root.services.buddy.writeDraft({
+      principal: admin.principal,
+      kind: "instanceSettings",
+      value: instanceFile([{ key: "promptCacheMinDepth", value: 4 }]),
+    }),
   ).toEqual({ kind: "refused", issues: [agentRefusalLabel("not-granted", "settings")] });
 });

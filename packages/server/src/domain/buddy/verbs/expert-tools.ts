@@ -56,7 +56,7 @@ const draftProposalArgs = z.strictObject({
   json: z.string().describe("The draft as JSON text, in the shape a proposal file of this kind holds."),
 });
 const draftInstanceSettingsArgs = z.strictObject({
-  json: z.string().describe('The draft as JSON text: {"changes":[{"key":"logLevel","value":"debug"}]}. A value of null clears the override.'),
+  json: z.string().describe('The draft as JSON text: {"changes":[{"key":"corpusAutoindex","value":false}]}. A value of null clears the override.'),
 });
 
 // The kernel's answer for the human the buddy acts for, as their principal reads now rather than when the turn began.

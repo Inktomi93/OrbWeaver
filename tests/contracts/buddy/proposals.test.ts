@@ -111,7 +111,7 @@ const instanceIssues = (changes: readonly object[], reach: BuddyHumanReach): rea
 test("an admin's and the owner's change to a catalogued admin setting is admitted as written, a null clear included", () => {
   const changes = [
     { key: "corpusAutoindex", value: false },
-    { key: "logLevel", value: null },
+    { key: "promptCacheMinDepth", value: null },
   ];
   for (const reach of [ADMIN, OWNER]) {
     expect(parseBuddyProposals(instanceFile(changes), reach)).toEqual({
@@ -130,7 +130,7 @@ test("a user's buddy has the whole instance settings file refused by name, whate
 
 test("an app setting no admin catalog row writes is refused, and the refusal names the whole allowlist", () => {
   const refusal = (key: string): string =>
-    `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${key}; it may propose corpusAutoindex, logLevel, promptCacheMinDepth`;
+    `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${key}; it may propose corpusAutoindex, promptCacheMinDepth`;
   expect(instanceIssues([{ key: "maxImageBytes", value: 1_000_000 }], ADMIN)).toEqual([refusal("maxImageBytes")]);
   expect(instanceIssues([{ key: "memoryDefaults", value: null }], OWNER)).toEqual([refusal("memoryDefaults")]);
   expect(instanceIssues([{ key: "user-sessions", value: true }], ADMIN)).toEqual([
@@ -165,13 +165,16 @@ test.for([
     owner: "the buddy never proposes forbidExternalMedia: character trust",
   },
   { field: "buddyEnabled", admin: "the buddy never proposes buddyEnabled: the buddy", owner: "the buddy never proposes buddyEnabled: the buddy" },
+  { field: "logLevel", admin: "the buddy never proposes logLevel: observability", owner: "the buddy never proposes logLevel: observability" },
 ])("$field is refused by name for an admin and for the owner", ({ field, admin, owner }) => {
   expect(instanceIssues([{ key: field, value: null }], ADMIN)).toEqual([`${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: ${admin}`]);
   expect(instanceIssues([{ key: field, value: null }], OWNER)).toEqual([`${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: ${owner}`]);
 });
 
 test("a value the field would heal, and a setting named twice, are refused, so the card shows what applies", () => {
-  expect(instanceIssues([{ key: "logLevel", value: "loud" }], ADMIN)).toEqual([`${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: logLevel cannot hold "loud"`]);
+  expect(instanceIssues([{ key: "corpusAutoindex", value: "yes" }], ADMIN)).toEqual([
+    `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: corpusAutoindex cannot hold "yes"`,
+  ]);
   const pastCeil = PROMPT_CACHE_MIN_DEPTH_CEIL + 1;
   expect(instanceIssues([{ key: "promptCacheMinDepth", value: pastCeil }], ADMIN)).toEqual([
     `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: promptCacheMinDepth cannot hold ${String(pastCeil)}`,
@@ -179,10 +182,10 @@ test("a value the field would heal, and a setting named twice, are refused, so t
   expect(
     instanceIssues(
       [
-        { key: "logLevel", value: "debug" },
-        { key: "logLevel", value: "trace" },
+        { key: "promptCacheMinDepth", value: 2 },
+        { key: "promptCacheMinDepth", value: 3 },
       ],
       ADMIN,
     ),
-  ).toEqual([`${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: logLevel is named twice`]);
+  ).toEqual([`${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: promptCacheMinDepth is named twice`]);
 });

@@ -234,6 +234,7 @@ const BUDDY_INSTANCE_SETTINGS_EXCLUDED = [
     reason: "it is every account's consent to card scripts and internet media, as chat.runCardScripts is one user's",
   },
   { name: "the buddy", fields: ["buddyEnabled"], reason: "it is the instance switch that turns every buddy off" },
+  { name: "observability", fields: ["logLevel"], reason: "a debug or trace level can write message and prompt content to the log sink" },
 ] as const satisfies readonly { readonly name: string; readonly fields: readonly AppSettingsKey[]; readonly reason: string }[];
 
 const OWNER_GATED_FIELDS: readonly string[] = APP_SETTINGS_OWNER_GATED_FIELDS;
