@@ -1,4 +1,4 @@
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator } from "@playwright/test";
@@ -38,7 +38,7 @@ for (const width of [390, 900]) {
     await routeTrpc(
       page,
       serveCorpusProcedures(caller, [
-        "sessions.me",
+        ...SETTINGS_VIEWER_PROCEDURES,
         "settings.getUserSettings",
         "plugin.list",
         "plugin.listSurfaces",

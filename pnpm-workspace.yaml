@@ -241,6 +241,11 @@ catalog:
   quickjs-emscripten-core: 0.32.0
   "@jitl/quickjs-ng-wasmfile-release-sync": 0.32.0
   fflate: ^0.8.3
+  # --- workbench (@orb/workbench, the buddy's bash runtime) ---
+  # Pinned exact. The overrides below drop its `run` dependency, which bundles a second QuickJS build. A bump owes a
+  # re-run of tests/workbench/ (escape containment, the limits and the one-engine check) and a re-read of the
+  # bundle's lazy command loaders, so no new chunk imports a dropped package eagerly.
+  just-bash: 3.6.1
   # --- client ---
   react: ^19.3.1
   react-dom: ^19.3.1
@@ -431,6 +436,15 @@ overrides:
   quickjs-emscripten-core: "file:vendor/quickjs-emscripten/quickjs-emscripten-core"
   "@jitl/quickjs-ng-wasmfile-release-sync": "file:vendor/quickjs-emscripten/quickjs-ng-wasmfile-release-sync"
   "@jitl/quickjs-ffi-types": "file:vendor/quickjs-emscripten/quickjs-ffi-types"
+  # The product has one QuickJS engine. just-bash loads these only from the lazy commands the workbench turns off:
+  # `run` (its own QuickJS) for js-exec and node, sql.js for sqlite3, and the native xz and zstd codecs for tar. No
+  # bundle chunk imports its declared `typescript`. Dropped, none of them is installed, so none can load. The same
+  # list is packages/workbench/src/just-bash-dropped.ts, and tests/workbench/one-engine.test.ts fails when they differ.
+  "just-bash>run": "-"
+  "just-bash>sql.js": "-"
+  "just-bash>typescript": "-"
+  "just-bash>node-liblzma": "-"
+  "just-bash>@mongodb-js/zstd": "-"
 
 # Supply-chain delay: refuse versions published < 1440 min (24h) ago — a just-published malicious
 # version is usually yanked within that window. (The Exclude was orphaned without this — the guard was

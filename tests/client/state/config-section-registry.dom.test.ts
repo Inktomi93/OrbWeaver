@@ -3,8 +3,8 @@ import type { ConfigSectionContribution, SettingsViewerView } from "@orb/client/
 import { configSectionNavParts, resolveConfigSectionAnchor, resolveConfigSectionAnchorPrefix, resolveConfigSections } from "@orb/client/state";
 import { expect, test } from "@orb/testkit/node";
 
-const MEMBER: SettingsViewerView = { isAdmin: false, isOwner: false, multiHumanCapable: false };
-const ADMIN: SettingsViewerView = { isAdmin: true, isOwner: false, multiHumanCapable: false };
+const MEMBER: SettingsViewerView = { isAdmin: false, isOwner: false, multiHumanCapable: false, buddyHatched: false };
+const ADMIN: SettingsViewerView = { isAdmin: true, isOwner: false, multiHumanCapable: false, buddyHatched: false };
 
 test("registered groups sharing a section id receive distinct render and navigation anchors", () => {
   const registry = createContributorRegistry<ConfigSectionContribution>("shared-section-control", [

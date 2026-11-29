@@ -1,4 +1,4 @@
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createFirstBootHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
@@ -29,7 +29,7 @@ async function openThemeCssEditor(page: Page): Promise<void> {
   await routeTrpc(
     page,
     serveCorpusProcedures(await root.internalCallerFor(root.ownerId), [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "settings.getUserSettings",
       "settings.listThemes",
       "settings.getAppSettingsWithOverrides",

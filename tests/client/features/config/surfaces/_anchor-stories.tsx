@@ -20,7 +20,12 @@ function AnchorSubject(): ReactElement {
   });
   const avatars = configSections.get("appearance-avatars");
   const looks = configSections.get("appearance-looks");
-  const target = resolveConfigSectionAnchor(configSections, avatars.anchor, avatars.nav.id, { isAdmin: false, isOwner: false, multiHumanCapable: false });
+  const target = resolveConfigSectionAnchor(configSections, avatars.anchor, avatars.nav.id, {
+    isAdmin: false,
+    isOwner: false,
+    multiHumanCapable: false,
+    buddyHatched: false,
+  });
   return (
     <Stack>
       <Button data-anchor={target ?? undefined} onClick={(): void => openConfigTo(avatars.anchor, avatars.nav.id)}>
@@ -28,7 +33,12 @@ function AnchorSubject(): ReactElement {
       </Button>
       <Button
         data-anchor={
-          resolveConfigSectionAnchor(configSections, looks.anchor, looks.nav.id, { isAdmin: false, isOwner: false, multiHumanCapable: false }) ?? undefined
+          resolveConfigSectionAnchor(configSections, looks.anchor, looks.nav.id, {
+            isAdmin: false,
+            isOwner: false,
+            multiHumanCapable: false,
+            buddyHatched: false,
+          }) ?? undefined
         }
         onClick={(): void => openConfigTo(looks.anchor, looks.nav.id)}
       >

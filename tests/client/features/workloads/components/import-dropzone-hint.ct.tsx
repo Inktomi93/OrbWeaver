@@ -3,7 +3,7 @@
 // @subject packages/client/src/features/workloads/components/import-library-section.tsx
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { LAYOUT_SUBPIXEL_PX as SUBPIXEL, setRootFontScale } from "@orb/testkit/browser/spec";
-import { channelName, routeAuthConfig, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { channelName, routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator } from "@playwright/test";
@@ -42,7 +42,7 @@ for (const pane of CASES) {
     const caller = await root.internalCallerFor(root.ownerId);
     await routeAuthConfig(page, corpus.auth.signedInConfig);
     await routeTrpc(page, {
-      ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.list"]),
+      ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.list"]),
       "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
       "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     });

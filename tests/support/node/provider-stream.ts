@@ -20,6 +20,8 @@ export interface TerminalFrameOptions {
     readonly completionTokens: number;
     readonly cacheReadTokens?: number;
     readonly cacheWriteTokens?: number;
+    /** The money a metered hosted service reports for the call, as OpenRouter's `usage.cost` carries it. */
+    readonly costUsd?: number;
   };
 }
 
@@ -38,8 +40,13 @@ function terminalChunkJson(opts: TerminalFrameOptions = {}): string {
           ...(opts.usage.cacheReadTokens === undefined ? [] : [`"cached_tokens":${opts.usage.cacheReadTokens}`]),
           ...(opts.usage.cacheWriteTokens === undefined ? [] : [`"cache_write_tokens":${opts.usage.cacheWriteTokens}`]),
         ].join(",")}}`;
+  // OpenRouter's usage block always carries the total beside its cost; its schema refuses one without it.
+  const costField =
+    opts.usage?.costUsd === undefined ? "" : `,"total_tokens":${opts.usage.promptTokens + opts.usage.completionTokens},"cost":${opts.usage.costUsd}`;
   const usageField =
-    opts.usage === undefined ? "" : `,"usage":{"prompt_tokens":${opts.usage.promptTokens},"completion_tokens":${opts.usage.completionTokens}${cacheFields}}`;
+    opts.usage === undefined
+      ? ""
+      : `,"usage":{"prompt_tokens":${opts.usage.promptTokens},"completion_tokens":${opts.usage.completionTokens}${cacheFields}${costField}}`;
   return `{"choices":[${choice}]${usageField}}`;
 }
 

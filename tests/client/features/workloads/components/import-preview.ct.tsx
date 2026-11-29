@@ -25,7 +25,7 @@ import type { WorkloadId } from "@orb/kit/ids";
 import { MAX_FIND_REGEX_LENGTH } from "@orb/kit/regex";
 import { actionGroupGeometry, resolvedLength, watchToastMounts } from "@orb/testkit/browser/spec";
 import type { ServedHold } from "@orb/testkit/ct";
-import { holdServed, routeAuthConfig, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { holdServed, routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { ENLARGED_APPEARANCE_SETTINGS, nonEmpty, present } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -232,7 +232,7 @@ for (const { name, width, appearance } of WIDTHS) {
     await routeAuthConfig(page, await auth.text());
     await using _native = await routeNativeImport(page, root, baseURL);
     await routeTrpc(page, {
-      ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.cancel", "workloads.get"]),
+      ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.cancel", "workloads.get"]),
       "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
       "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     });
@@ -286,7 +286,7 @@ test("cancelling while the folder is being read stops the dry run", async ({ mou
   await routeAuthConfig(page, await auth.text());
   await using _native = await routeNativeImport(page, root, baseURL);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.cancel", "workloads.get", "workloads.list"]),
+    ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.cancel", "workloads.get", "workloads.list"]),
     "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
   });
@@ -313,7 +313,7 @@ async function openImport(page: Page, root: ServerTestHarness): Promise<Awaited<
   const auth = await root.http.request("/api/auth/config");
   await routeAuthConfig(page, await auth.text());
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.cancel", "workloads.get", "workloads.list"]),
+    ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.cancel", "workloads.get", "workloads.list"]),
     "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
   });
@@ -951,7 +951,7 @@ async function openGatedImport(page: Page, root: ServerTestHarness, gate: Gate):
   const auth = await root.http.request("/api/auth/config");
   await routeAuthConfig(page, await auth.text());
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.list"]),
+    ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.list"]),
     ...serveCorpusProcedures(caller, ["workloads.get"], (input) => (input.id === gate.heldRun ? gate.read : undefined)),
     ...serveCorpusProcedures(caller, ["workloads.cancel"], (input) => (input.id === gate.heldRun ? gate.cancel : undefined)),
     "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),

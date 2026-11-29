@@ -10,8 +10,8 @@ import { execPath } from "node:process";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import type { AuthMode, UserRole } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
-import type { Db } from "@orb/db";
-import { databaseHandle } from "@orb/db/wiring-driver";
+import type { BuddyDb, Db } from "@orb/db";
+import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, LocalLightModelCache } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { ExternalId, Handle, UserId, WorkloadId } from "@orb/kit/ids";
@@ -41,7 +41,7 @@ import type { SeededIds } from "../iso/ids.ts";
 import { createSeededIds } from "../iso/ids.ts";
 import type { ControlledTimers } from "../iso/timers.ts";
 import { createControlledTimers } from "../iso/timers.ts";
-import { freshDb } from "./db.ts";
+import { freshBuddyDb, freshDb } from "./db.ts";
 import type { EnvSeamOptions, RawEnvInput } from "./env-seams.ts";
 import { harnessEnv } from "./env-seams.ts";
 import type { OwnedHttpRequests } from "./http.ts";
@@ -67,6 +67,8 @@ export interface ServerHarnessOptions
   readonly secretsDir?: string;
   readonly pluginSpawn?: NonNullable<ServicesDeps["pluginExecution"]>["spawn"];
   readonly db?: Db;
+  /** The buddy database; a supplied one remains its caller's resource, like {@link db}. */
+  readonly buddyDb?: BuddyDb;
   readonly startJobs?: boolean;
   readonly workloadExecutionSignal?: AbortSignal;
   readonly clock?: Clock;
@@ -719,6 +721,17 @@ export async function configureOidc(
   });
 }
 
+// A supplied database stays its caller's; a fresh one joins the construction stack.
+async function harnessDatabases(
+  options: Pick<ServerHarnessOptions, "db" | "buddyDb">,
+  construction: AsyncDisposableStack,
+): Promise<{ readonly db: Db; readonly buddyDb: BuddyDb }> {
+  return {
+    db: options.db ?? construction.use(await freshDb()).db,
+    buddyDb: options.buddyDb ?? construction.use(await freshBuddyDb()).db,
+  };
+}
+
 /** Build an owned in-process server graph; a supplied database remains its caller's resource. */
 export function createServerHarness(options: NativeServerHarnessOptions): Promise<NativeServerTestHarness>;
 export function createServerHarness(options: SuppliedIdHarnessOptions): Promise<SuppliedIdServerTestHarness>;
@@ -733,7 +746,7 @@ export async function createServerHarness(
   construction.defer(() => pendingTimers?.[Symbol.dispose]());
   const rootDir = await mkdtemp(join(options.temporaryParentDir ?? tmpdir(), "orb-server-harness-"));
   construction.defer(() => rm(rootDir, { recursive: true, force: true }));
-  const db = options.db ?? construction.use(await freshDb()).db;
+  const { db, buddyDb } = await harnessDatabases(options, construction);
   const scheduling = harnessScheduling(options, construction);
   const { clock, timers } = scheduling;
   const identity = harnessIdentity(options);
@@ -777,6 +790,7 @@ export async function createServerHarness(
     authConfig,
     rolePolicy,
     db: wiringDb,
+    buddyDb: buddyDatabaseHandle(buddyDb),
     now: clock.now,
     timers,
     buildConnector: systemConnector,
