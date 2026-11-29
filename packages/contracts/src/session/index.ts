@@ -90,6 +90,10 @@ export type FindAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | nul
 /** Delete the agent principal a human owns, and its grants with it (D60). The deleted id, or `null` when there was none. */
 export type DeleteAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
 
+/** Turn the agent principal a human owns on or off: its own `users.enabled`, D60's third switch. Only the owner's
+ *  buddy toggle calls it. The agent's id, or `null` when the owner holds none. */
+export type SetAgentPrincipalEnabledOp = (ownerUserId: UserId, enabled: boolean) => Promise<UserId | null>;
+
 /** How an account signs in, as a backup names its maker: `sso` for an account bound to a stable SSO subject, `local`
  *  for every other account, which signs in by its handle. */
 export const LOGIN_PROVIDERS = ["sso", "local"] as const;

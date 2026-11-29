@@ -71,6 +71,7 @@ import {
   registerImportTree,
   registerImportTreeZip,
   registerJoin,
+  registerPluginBundle,
   registerPluginFrame,
   registerPluginUi,
   registerSpa,
@@ -435,6 +436,8 @@ export function createApp(deps: AppDeps): Hono<PrincipalEnv> {
   // card-frame doorway below it does NOT carry its own CSP: it serves no document, only inert bytes, so the app
   // header set (including the `nosniff` this route also restates) is exactly right for it.
   registerPluginUi(app, { getUiBundle: (params) => deps.services.plugin.getUiBundle(params) });
+  // The share download: the same owner-gated inert-bytes posture, serving the install unit a user shares.
+  registerPluginBundle(app, { exportBundle: (params) => deps.services.plugin.exportBundle(params) });
 
   // The card-frame doorway. Its participant read IS the trust authority (a client selects a character, the
   // server decides that character's policy), and `allowExternalMedia` is the SAME live deployment ceiling

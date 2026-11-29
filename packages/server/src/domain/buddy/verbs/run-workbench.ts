@@ -35,6 +35,7 @@ import { readAgentStanding, requireCallerAgent } from "../substrate/agent.ts";
 import { manifestIdentityOf, zipBundle } from "../substrate/bundle.ts";
 import { createSessionHistory } from "../substrate/history.ts";
 import { pluginLogLines, trialAnswer } from "../substrate/plugin-run.ts";
+import { humanReach } from "../substrate/proposals.ts";
 import { applyChanges } from "../substrate/workspace.ts";
 
 // The commit message a run's closing snapshot carries until the loop writes its own.
@@ -90,6 +91,7 @@ export async function runSessionScript(
   const result = await runWorkbench({
     principal: agentUserId,
     grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
+    reach: async () => humanReach(ctx, await ctx.resolvePrincipal(ownerUserId)),
     runGuestScript: (code) => ctx.runScript({ code, owner: agentUserId }),
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),

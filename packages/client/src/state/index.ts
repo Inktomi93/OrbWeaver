@@ -36,6 +36,8 @@ export {
 } from "./appearance-boot-hint.ts";
 export { assembleChrome } from "./assemble-chrome.ts";
 export type { AuthedComposition } from "./authed-composition.ts";
+export type { DenView } from "./buddy-session-selection-store.ts";
+export { DEN_VIEWS, openBuddySession, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "./buddy-session-selection-store.ts";
 export { closeCharacterGallery, openCharacterGallery, useCharacterGalleryTarget } from "./character-gallery-store.ts";
 export {
   clearCharacterFilters,
@@ -118,19 +120,9 @@ export {
 } from "./composer-draft-store.ts";
 export { requestComposerFocus, useComposerFocusRequest } from "./composer-focus-store.ts";
 export { notePendingAttachments, takePendingAttachments } from "./composer-pending-attachments.ts";
+export { configSubcategory } from "./config-catalog.ts";
 export type { ConfigFocus } from "./config-focus-store.ts";
 export { setConfigFocus, useConfigFocus } from "./config-focus-store.ts";
-export type { ConfigGroupId, ConfigShelf } from "./config-group-ids.ts";
-export {
-  CONFIG_GROUP_IDS,
-  CONFIG_SHELVES,
-  DEFAULT_HTML_STEP_CONFIG_SETTING,
-  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
-  MEDIA_TRUST_CONFIG_SUB,
-  MESSAGE_HANDLING_CONFIG_SUB,
-  MULTI_USER_CONFIG_SUB,
-  RUN_CARD_SCRIPTS_CONFIG_SETTING,
-} from "./config-group-ids.ts";
 export { setConfigGroupFoldOpen, useConfigGroupFoldOpen, useConfigGroupOpen } from "./config-group-open-store.ts";
 export type {
   CollectionGroupDefinition,
@@ -139,7 +131,6 @@ export type {
   ConfigGroupRegistry,
   ConfigSearchRow,
   ConfigSettingLeaf,
-  ConfigSettingRef,
   ConfigSubcategory,
   SettingsViewerView,
   SettingTeach,
@@ -195,6 +186,8 @@ export {
   selectCollectionMemberFromList,
   useCollectionSelection,
 } from "./config-selection-store.ts";
+export type { ConfigShelf } from "./config-shelves.ts";
+export { CONFIG_SHELVES } from "./config-shelves.ts";
 export { assertTeachHonesty } from "./config-teach.ts";
 export type { ConnectionEditorFact } from "./connection-editor-request-store.ts";
 export { clearConnectionEditorRequest, requestConnectionEditor, useRequestedConnectionEditor } from "./connection-editor-request-store.ts";
@@ -330,13 +323,7 @@ export { clearPluginCommandArgs, openPluginCommandArgs, usePluginCommandArgsSubj
 export { clearPluginDialog, openPluginDialog, usePluginDialogSubject } from "./plugin-dialog-store.ts";
 export type { PluginPageKey } from "./plugin-page-selection-store.ts";
 export { pluginPageKey, pluginPageSectionSelection, selectPluginPageFromList, usePluginPageKey } from "./plugin-page-selection-store.ts";
-export {
-  BUDDY_PROPOSALS_SUBCATEGORY_ID,
-  INSTALLED_PLUGINS_SUBCATEGORY_ID,
-  installedPluginControlId,
-  openBuddyProposals,
-  openInstalledPlugin,
-} from "./plugin-settings-navigation.ts";
+export { installedPluginControlId, openBuddyProposals, openInstalledPlugin } from "./plugin-settings-navigation.ts";
 export { setPresetEditorView, setPresetReadoutTarget, usePresetEditorView, usePresetReadoutTarget } from "./preset-editor-view-store.ts";
 export type { PresetKnobTarget } from "./preset-knob-request-store.ts";
 export { clearPresetKnobRequest, requestPresetKnob, useRequestedPresetKnob } from "./preset-knob-request-store.ts";

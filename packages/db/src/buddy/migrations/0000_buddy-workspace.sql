@@ -42,15 +42,38 @@ CREATE TABLE `buddy_builds` (
 	`agent_user_id` text NOT NULL,
 	`branch_id` text NOT NULL,
 	`start_seq` integer NOT NULL,
-	`token_cap` integer NOT NULL,
-	`usd_cap` real,
+	`ordinal` integer NOT NULL,
+	`preamble` text NOT NULL,
+	`outcome` text,
+	`ended_at` integer,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "buddy_builds_token_cap_check" CHECK("buddy_builds"."token_cap" > 0),
-	CONSTRAINT "buddy_builds_usd_cap_check" CHECK("buddy_builds"."usd_cap" is null or "buddy_builds"."usd_cap" > 0)
+	CONSTRAINT "buddy_builds_outcome_check" CHECK(outcome is null or outcome in ('replied', 'step-limit', 'capped', 'failed-checks', 'failed', 'cancelled')),
+	CONSTRAINT "buddy_builds_ended_check" CHECK(("buddy_builds"."outcome" is null) = ("buddy_builds"."ended_at" is null))
 );
 --> statement-breakpoint
 CREATE INDEX `buddy_builds_owner_idx` ON `buddy_builds` (`owner_user_id`,`branch_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `buddy_builds_branch_ordinal_unique` ON `buddy_builds` (`branch_id`,`ordinal`);--> statement-breakpoint
+CREATE TABLE `buddy_chat_entries` (
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`seq` integer NOT NULL,
+	`body` text NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`owner_user_id`, `seq`)
+);
+--> statement-breakpoint
+CREATE TABLE `buddy_drafts` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`kind` text NOT NULL,
+	`value` text NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	CONSTRAINT "buddy_drafts_kind_check" CHECK(kind in ('rule', 'settings', 'connection'))
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_drafts_owner_idx` ON `buddy_drafts` (`owner_user_id`,`created_at`);--> statement-breakpoint
 CREATE TABLE `buddy_loop_entries` (
 	`owner_user_id` text NOT NULL,
 	`agent_user_id` text NOT NULL,
@@ -63,6 +86,35 @@ CREATE TABLE `buddy_loop_entries` (
 );
 --> statement-breakpoint
 CREATE INDEX `buddy_loop_entries_owner_idx` ON `buddy_loop_entries` (`owner_user_id`);--> statement-breakpoint
+CREATE TABLE `buddy_memories` (
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`branch_id` text NOT NULL,
+	`tier` integer NOT NULL,
+	`block_idx` integer NOT NULL,
+	`text` text NOT NULL,
+	`kept_at` integer,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`branch_id`, `tier`, `block_idx`),
+	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "buddy_memories_grid_check" CHECK("buddy_memories"."tier" >= 0 and "buddy_memories"."block_idx" >= 0)
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_memories_owner_idx` ON `buddy_memories` (`owner_user_id`);--> statement-breakpoint
+CREATE TABLE `buddy_session_limits` (
+	`branch_id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`token_limit` integer,
+	`usd_limit` real,
+	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "buddy_session_limits_token_limit_check" CHECK("buddy_session_limits"."token_limit" is null or "buddy_session_limits"."token_limit" > 0),
+	CONSTRAINT "buddy_session_limits_usd_limit_check" CHECK("buddy_session_limits"."usd_limit" is null or "buddy_session_limits"."usd_limit" > 0),
+	CONSTRAINT "buddy_session_limits_set_check" CHECK("buddy_session_limits"."token_limit" is not null or "buddy_session_limits"."usd_limit" is not null)
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_session_limits_owner_idx` ON `buddy_session_limits` (`owner_user_id`);--> statement-breakpoint
 CREATE TABLE `buddy_snapshot_files` (
 	`snapshot_id` text NOT NULL,
 	`owner_user_id` text NOT NULL,

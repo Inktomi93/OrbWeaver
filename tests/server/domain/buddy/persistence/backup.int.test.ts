@@ -13,6 +13,7 @@
 // @subject packages/server/src/domain/sessions/verbs/login-identity.ts
 // @subject packages/server/src/domain/sessions/substrate/login-identity.ts
 import { spawn } from "node:child_process";
+import { BUDDY_PET_DEFAULT, BUDDY_TEMPERAMENT_DEFAULT } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import {
   AUTH_FALLBACK_KEY,
@@ -35,7 +36,7 @@ import { buddyBlobs, buddyBranches, buddyBuildLogs, buddyBuilds, buddyLoopEntrie
 import type { BuddyBranchId, ExternalId, Handle, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SeededIds } from "@orb/testkit/iso";
-import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot } from "@orb/testkit/node/auth";
 import { createAuthModeRoot } from "@orb/testkit/node/auth";
@@ -323,7 +324,7 @@ test(
     const build = await caller.buddy.startSession({ name: "build" });
     builtResult(await runBuild(root, principal, { sessionId: build.id, text: "Make me a weather note." }));
     const screen = await caller.buddy.reviewSession({ sessionId: build.id });
-    await caller.buddy.installSession({ sessionId: build.id, pin: screen.pin });
+    await caller.buddy.installSession({ sessionId: build.id, pin: present(screen.plugin).pin });
 
     const before = await seen(caller, build.id);
     const countsBefore = await countsOf(held.db, root.ownerId);
@@ -333,7 +334,7 @@ test(
     expect(countsBefore).toMatchObject({ branches: 2, builds: 1, logs: 1 });
     expect(countsBefore.snapshots).toBeGreaterThan(2);
     expect(countsBefore.entries).toBeGreaterThan(2);
-    expect(before).toMatchObject({ proposals: [], review: { diffBase: "installed", files: [] } });
+    expect(before).toMatchObject({ proposals: [], review: { plugin: { diffBase: "installed", files: [] } } });
 
     const exported = await readLibraryExport(root);
     expect([...exported.files.keys()].filter((path) => path.startsWith(PORTABLE_DIRECTORIES.buddy)).toSorted()).toEqual(
@@ -343,13 +344,13 @@ test(
 
     // The buddy is gone, and the plugin the user installed stays theirs.
     await caller.buddy.delete();
-    expect(await caller.buddy.status()).toEqual({ hatched: false });
+    expect(await caller.buddy.status()).toEqual({ hatched: false, on: false });
     expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
     expect(await agentIdOf(root, root.ownerId)).toBeUndefined();
 
     expect(await restoreBundle(root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
 
-    expect(await caller.buddy.status()).toEqual({ hatched: true });
+    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true });
     expect(await seen(caller, build.id)).toEqual(before);
     expect(await countsOf(held.db, root.ownerId)).toEqual(countsBefore);
     // Rows are keyed to the principal the account holds now, so the orphan sweep keeps every one.
@@ -419,11 +420,12 @@ test("the same person's backup restores into their account on a rebuilt box, whe
   const bundle = await exportLibrary(source.root);
   // The rebuilt box minted its owner a new id; the owner signs in with the same handle on both.
   expect(target.root.ownerId).not.toBe(source.root.ownerId);
-  expect(await target.caller.buddy.status()).toEqual({ hatched: false });
+  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false });
 
   expect(await restoreBundle(target.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
 
-  expect(await target.caller.buddy.status()).toEqual({ hatched: true });
+  expect(await target.caller.buddy.status()).toEqual({ hatched: true, on: true });
+  expect(await target.caller.buddy.companion()).toMatchObject({ pet: BUDDY_PET_DEFAULT, temperament: BUDDY_TEMPERAMENT_DEFAULT });
   expect((await target.caller.buddy.listSessions()).map((restored) => [restored.id, restored.name])).toEqual([[session.id, "mine"]]);
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toMatchObject({ branches: 1, snapshots: 1 });
   // Nothing lands under the id the file names, and the rows the account now holds survive the orphan sweep.
@@ -458,7 +460,7 @@ test("a restore into an account that signs in as someone else is refused by name
       error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
     });
   }
-  expect(await target.caller.buddy.status()).toEqual({ hatched: false });
+  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false });
   expect(await agentIdOf(target.root, target.root.ownerId)).toBeUndefined();
   expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toEqual(NOTHING);
@@ -524,7 +526,7 @@ async function actorBackup(root: ServerTestHarness, spec: ActorSpec, name: strin
 interface RestoreView {
   readonly sameId: boolean;
   readonly outcomes: readonly unknown[];
-  readonly status: { readonly hatched: boolean };
+  readonly status: { readonly hatched: boolean; readonly on: boolean };
   readonly sessions: readonly BuddyBranchId[];
   readonly grants: readonly string[];
   readonly counts: Counts;
@@ -568,7 +570,7 @@ function restoredView(backup: ActorBackup): RestoreView {
   return {
     sameId: false,
     outcomes: [{ created: true }, { created: true }],
-    status: { hatched: true },
+    status: { hatched: true, on: true },
     sessions: [backup.sessionId],
     grants: [...GRANTS].toSorted(),
     counts: { ...NOTHING, branches: 1, snapshots: 1 },
@@ -578,7 +580,7 @@ function restoredView(backup: ActorBackup): RestoreView {
 const REFUSED: RestoreView = {
   sameId: false,
   outcomes: [BUDDY_OP_CODES.backupForeignOwner, BUDDY_OP_CODES.backupForeignOwner],
-  status: { hatched: false },
+  status: { hatched: false, on: false },
   sessions: [],
   grants: [],
   counts: NOTHING,
@@ -793,7 +795,7 @@ test("a backup from an account that never hatched carries no buddy, and restores
   using freshHeld = await freshBuddyDb();
   await using fresh = await box(freshHeld.db);
   expect(await restoreBundle(fresh.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
-  expect(await fresh.caller.buddy.status()).toEqual({ hatched: false });
+  expect(await fresh.caller.buddy.status()).toEqual({ hatched: false, on: false });
   expect(await agentIdOf(fresh.root, fresh.root.ownerId)).toBeUndefined();
 });
 
@@ -813,6 +815,15 @@ test("a part that is damaged, newer than this build or names another account's r
     snapshots: [{ ...rootSnapshot, files: { "main.ts": hash } }],
     blobs: [{ hash, createdAt: 1, bytes: btoa(bytes) }],
   });
+  const build = (): SessionWire["builds"][number] => ({
+    workloadId: root.idSource.typeId(ID_PREFIX.workload),
+    startSeq: 0,
+    ordinal: 0,
+    preamble: "",
+    outcome: null,
+    endedAt: null,
+    createdAt: 1,
+  });
   const cases = [
     ["a blob that is not the bytes its hash names", withFile(HASH_OF_A, "b"), "does not hold the bytes its hash names"],
     ["a head the file does not hold", { ...part, branch: { ...part.branch, headSnapshotId: orphan } }, "is not among the snapshots"],
@@ -823,6 +834,7 @@ test("a part that is damaged, newer than this build or names another account's r
       "a path outside the workspace",
     ],
     ["a loop entry no reader accepts", { ...part, entries: [{ seq: 1, body: { kind: "nonsense" }, createdAt: 1 }] }, "is not a record this version reads"],
+    ["two builds at one place in the session", { ...part, builds: [build(), build()] }, "build ordinal 0 appears twice"],
   ] as const;
   for (const [label, forged, reason] of cases) {
     const outcome = await buddyPort(root).importFile(root.ownerId, { filename: "forged.json", bytes: bytesOfWire(forged) });
@@ -917,7 +929,7 @@ test("the parts restore in either order and each alone leaves a hatched buddy wh
     const first = await port.importFile(root.ownerId, { filename: firstName, bytes: firstName === "agent.json" ? agentFile : part });
     expect(first).toMatchObject({ ok: true, created: true });
     // One part alone is already a hatched buddy, and the sweep removes nothing of it.
-    expect(await caller.buddy.status()).toEqual({ hatched: true });
+    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true });
     expect(await root.services.buddy.sweepOrphans()).toBe(0);
     const second = await port.importFile(root.ownerId, { filename: order[1], bytes: order[1] === "agent.json" ? agentFile : part });
     expect(second).toMatchObject({ ok: true, created: true });

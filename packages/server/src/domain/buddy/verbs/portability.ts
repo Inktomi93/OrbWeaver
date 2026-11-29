@@ -6,8 +6,8 @@
 // login identity, and sessions decides whether that is the restoring account (`matchRecordedAccount`: the id first,
 // then the identity, so the same person's backup restores on a rebuilt box where account ids are new). A part made
 // by another account is refused by name, before the instance switch or the principal is touched. While the instance
-// switch is off nothing is written, as a hatch writes nothing. Rows are written under the principal the restoring account holds, minted the
-// way a hatch mints it, never under an id the file names, so the orphan sweep keeps them and no restored row can name
+// switch is off nothing is written, as a hatch writes nothing. Rows are written under the principal the restoring account holds, minted with
+// its companion the way a hatch mints it, never under an id the file names, so the orphan sweep keeps them and no restored row can name
 // an owner or an agent other than the restoring account's. A file naming a row another account holds is refused whole.
 
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
@@ -21,6 +21,7 @@ import { portableParseError } from "#primitives/serde/lib";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyPortabilityInput, BuddyPortabilityService } from "../contract/portability.ts";
 import { BUDDY_SESSION_NAME_MAX } from "../contract/workspace.ts";
+import { insertCompanion } from "../persistence/companion.ts";
 import { isReadableLoopEntryBody } from "../persistence/loop.ts";
 import {
   insertSessionPart,
@@ -35,6 +36,7 @@ import {
 } from "../persistence/portability.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSnapshotGraph } from "../persistence/workspace.ts";
+import { hatchedCompanion } from "../substrate/companion.ts";
 import { sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
 
 const AGENT_FILE = "agent.json";
@@ -130,6 +132,8 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     if (agentUserId === null) {
       return refused(BUDDY_OP_CODES.backupRefused, "only an enabled account can hold a buddy", file.filename);
     }
+    // The default companion, as an empty hatch form writes it; a held one stays as it is.
+    await insertCompanion(db, { agentUserId, ...hatchedCompanion({}), at: input.now() });
     return part.part === "agent"
       ? { ok: true, created: await restoreAgentBackup(db, agentUserId, part) }
       : await restoreSession({ ownerUserId: ownerId, agentUserId }, part, file.filename);

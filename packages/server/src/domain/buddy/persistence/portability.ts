@@ -21,7 +21,7 @@ type Snapshot = PortableBuddySession["snapshots"][number];
 const BLOB_COLUMNS = 5;
 const SNAPSHOT_COLUMNS = 10;
 const FILE_COLUMNS = 5;
-const BUILD_COLUMNS = 8;
+const BUILD_COLUMNS = 10;
 const LOG_COLUMNS = 10;
 const ENTRY_COLUMNS = 6;
 
@@ -150,8 +150,10 @@ export async function selectSessionRecord(
     .select({
       workloadId: buddyBuilds.workloadId,
       startSeq: buddyBuilds.startSeq,
-      tokenCap: buddyBuilds.tokenCap,
-      usdCap: buddyBuilds.usdCap,
+      ordinal: buddyBuilds.ordinal,
+      preamble: buddyBuilds.preamble,
+      outcome: buddyBuilds.outcome,
+      endedAt: buddyBuilds.endedAt,
       createdAt: buddyBuilds.createdAt,
     })
     .from(buddyBuilds)

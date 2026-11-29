@@ -2,8 +2,9 @@
 // production door and judged by the name-quality probes. The rosters are the production tuples, never a list here.
 
 import { testId } from "@orb/client/lib";
-import { CONFIG_ADVANCED_FOLD_NAME, CONFIG_GROUP_IDS, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
+import { CONFIG_ADVANCED_FOLD_NAME, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
 import { presetIdInputSchema } from "@orb/contracts/preset";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { formatVersionIdentity } from "@orb/kit/version-identity";
 import { auditSurface, formatFindings } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";

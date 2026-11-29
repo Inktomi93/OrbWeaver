@@ -38,6 +38,16 @@ type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type HarnessOptions = NonNullable<Parameters<typeof createServerHarness>[0]>;
 
+type Approval = Awaited<ReturnType<Caller["buddy"]["reviewSession"]>>;
+
+/** The plugin half of a session's approval screen; every session this suite reviews holds a plugin. */
+function pluginOf(approval: Approval): NonNullable<Approval["plugin"]> {
+  if (approval.plugin === null) {
+    throw new Error("the approval screen holds no plugin");
+  }
+  return approval.plugin;
+}
+
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
 const SHOWCASE = "scene-chips";
 const PROBE = "probe";
@@ -128,7 +138,10 @@ test("a showcase fork checks against /sdk and installs nothing until it builds, 
   const notBuilt = { cause: { code: BUDDY_OP_CODES.notBundle, message: "this session holds no build of its current source; build it first" } };
   await expect(user.caller.buddy.reviewSession({ sessionId: user.sessionId })).rejects.toMatchObject(notBuilt);
   const approve = async (): ReturnType<typeof user.caller.buddy.installSession> =>
-    await user.caller.buddy.installSession({ sessionId: user.sessionId, pin: (await user.caller.buddy.reviewSession({ sessionId: user.sessionId })).pin });
+    await user.caller.buddy.installSession({
+      sessionId: user.sessionId,
+      pin: pluginOf(await user.caller.buddy.reviewSession({ sessionId: user.sessionId })).pin,
+    });
 
   expect(await user.run("build")).toMatchObject({ exitCode: 0 });
   const installed = await approve();

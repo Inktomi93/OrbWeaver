@@ -15,6 +15,7 @@ import type {
   RecordedAccountMatch,
   RevokeAllSessionsForUserOp,
   RevokeSessionOp,
+  SetAgentPrincipalEnabledOp,
   SettleUnclaimedLink,
 } from "@orb/contracts/session";
 import type { Db } from "@orb/db";
@@ -147,6 +148,9 @@ export interface SessionsService {
   /** D60 — delete the agent principal a human owns; its `agent_grants` rows cascade. The buddy delete verb takes it
    *  as an injected op. @internal */
   deleteAgentPrincipal: DeleteAgentPrincipalOp;
+  /** D60 — the buddy toggle: the agent row's own `users.enabled`. The buddy's on and off verb takes it as an injected
+   *  op. @internal */
+  setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
   /** D362 — the login identity a backup records for its maker; `null` for an unknown id or an agent row. `subjectIssuer`
    *  is the identity provider this box's sign-in verifies, or `null` when it verifies none. @internal */
   loadLoginIdentity: (userId: UserId, subjectIssuer: string | null) => Promise<LoginIdentity | null>;

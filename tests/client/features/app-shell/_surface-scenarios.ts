@@ -1,11 +1,13 @@
 // The census's selected production states; witnesses are body content, never just shell or section chrome.
-import type { ConfigGroupId, ModalSlotId, SectionId } from "@orb/client/state";
+import type { ModalSlotId, SectionId } from "@orb/client/state";
 import { CONFIG_ADVANCED_FOLD_NAME, configSettingLabel } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { SurfaceAuditRequest } from "@orb/testkit/ct";
 import { nameShape } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
 import { YOU_SHEET_ACCOUNT_NAME } from "#client/features/app-shell/lib/app-shell-names.ts";
 import { OWNER_RULE_RATE_FIELD_NAME, OWNER_RULES_INTRO } from "#client/features/automation/lib/automation-names.ts";
+import { DEN_HATCH_ACTION, DEN_HATCH_TITLE } from "#client/features/buddy/lib/buddy-copy.ts";
 import { CHARACTER_LANDING_RESUME_TITLE, CHARACTER_LIBRARY_NAME } from "#client/features/character/lib/character-names.ts";
 import { APPEARANCE_MESSAGE_STYLE_SUBCATEGORY } from "#client/features/chat/lib/appearance-message-style-model.ts";
 import { CHAT_MESSAGE_HANDLING_SUBCATEGORY } from "#client/features/chat/lib/chat-behavior-message-handling-model.ts";
@@ -36,7 +38,8 @@ import { PLUGIN_DIALOG_GONE_BODY, PLUGIN_DIALOG_GONE_TITLE } from "#client/featu
 import { PRESET_ACTIVE_RADIOGROUP_NAME } from "#client/features/preset/lib/preset-names.ts";
 import { REFINERY_START_SESSION_PICKER_NAME } from "#client/features/refinery/lib/refinery-names.ts";
 import { ROSTER_START_CHAT_LEAD } from "#client/features/roster-preset/lib/roster-names.ts";
-import { ADMIN_APPROVALS_NOTE, ADMIN_CREATE_USER_NAME } from "#client/features/user-admin/lib/user-admin-names.ts";
+import { ADMIN_CREATE_USER_NAME } from "#client/features/user-admin/lib/admin-create-user-labels.ts";
+import { ADMIN_APPROVALS_NOTE } from "#client/features/user-admin/lib/user-admin-names.ts";
 import { IMPORT_FOLDER_NAME } from "#client/features/workloads/lib/import-library-names.ts";
 import { EXPORT_INCLUDE_LEGEND, SCHEDULE_NEW_NAME, WORKLOAD_FILTER_TABS_NAME } from "#client/features/workloads/lib/workloads-names.ts";
 import { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME } from "#client/lib/account-field-names.ts";
@@ -88,6 +91,11 @@ const SECTION_WITNESSES = {
   refinery: (page): Witnesses => [
     page.getByRole("combobox", { name: REFINERY_START_SESSION_PICKER_NAME, exact: true }),
     page.locator(".shell-content").getByRole("option").first(),
+  ],
+  // The census root never hatches a buddy, so the Den's body is its hatch offer.
+  den: (page): Witnesses => [
+    page.locator(".shell-content").getByRole("heading", { name: DEN_HATCH_TITLE, exact: true }),
+    page.locator(".shell-content").getByRole("button", { name: DEN_HATCH_ACTION, exact: true }),
   ],
 } satisfies Record<SectionId, (page: Page) => Witnesses>;
 

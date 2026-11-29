@@ -55,6 +55,8 @@ function hostileHost(granted: string[]): Host {
       granted.push(action);
       return new Promise<AgentVerdict>(() => undefined);
     },
+    // The agent's human holds no global action; these cases propose nothing.
+    reach: () => Promise.resolve(new Set()),
     runGuestScript: () => Promise.reject(new Error("this case runs no guest script")),
     git: { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory },
     // The session's output log is the server's; an honest run records its output and reads no earlier one.

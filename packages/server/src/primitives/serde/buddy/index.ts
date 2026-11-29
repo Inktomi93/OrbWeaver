@@ -12,6 +12,8 @@
 // those snapshots, and the builds, build logs and loop entries of the session. Snapshots no session reaches are
 // history nothing can read and are not carried.
 
+import type { BuddyBuildOutcome } from "@orb/contracts/buddy";
+import { BUDDY_BUILD_OUTCOMES } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS, userIdSchema } from "@orb/contracts/identity";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
@@ -62,8 +64,10 @@ const branchSchema = z.strictObject({
 const buildSchema = z.strictObject({
   workloadId: typeIdSchema(ID_PREFIX.workload),
   startSeq: z.int().nonnegative(),
-  tokenCap: z.int().positive(),
-  usdCap: z.number().positive().nullable(),
+  ordinal: z.int().nonnegative(),
+  preamble: z.string(),
+  outcome: z.enum(BUDDY_BUILD_OUTCOMES).nullable(),
+  endedAt: stamp.nullable(),
   createdAt: stamp,
 });
 
@@ -143,8 +147,10 @@ export interface PortableBuddySession extends PortableBuddyHeader {
   readonly builds: readonly {
     readonly workloadId: WorkloadId;
     readonly startSeq: number;
-    readonly tokenCap: number;
-    readonly usdCap: number | null;
+    readonly ordinal: number;
+    readonly preamble: string;
+    readonly outcome: BuddyBuildOutcome | null;
+    readonly endedAt: number | null;
     readonly createdAt: number;
   }[];
   readonly logs: readonly {

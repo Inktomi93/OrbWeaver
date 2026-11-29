@@ -2,17 +2,45 @@
 // takes no target user. Thin: `ctx.services.buddy.<verb>`. The workbench run has no procedure: the buddy's loop is
 // its caller, never a user's request. `send` starts a build; its row is read and stopped through the workloads doors.
 
+import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
+import type { BuddyProposalKind } from "@orb/contracts/buddy";
+import {
+  BUDDY_PET_DESCRIPTION_MAX,
+  buddyCompanionViewSchema,
+  buddyGreetingSchema,
+  buddyHatchFormSchema,
+  buddyLimitSchema,
+  buddyMemoryViewSchema,
+  buddyPetSchema,
+  buddyRuleProposalSchema,
+  buddySettingsSectionSchema,
+} from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
+import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
+import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
+import { appSettingsSchema } from "@orb/contracts/settings";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { jsonValueSchema } from "@orb/kit/json";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { HOST_COMMANDS } from "@orb/workbench";
 import { z } from "zod";
-import type { BuddyApproval, BuddyContextView, BuddySession, BuddyTranscriptEntry, BuddyUpstreamMerge } from "#domain/buddy";
-import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
-import { authedProcedure, t } from "../trpc.ts";
+import type {
+  BuddyApplied,
+  BuddyApproval,
+  BuddyBudgetView,
+  BuddyContextView,
+  BuddyDraftsReview,
+  BuddyProposalViews,
+  BuddySession,
+  BuddySessionFile,
+  BuddyTranscriptEntry,
+  BuddyUpstreamMerge,
+} from "#domain/buddy";
+import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
+import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
 const sessionInputSchema = z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch) });
@@ -44,18 +72,56 @@ const upstreamMergeSchema = z.discriminatedUnion("kind", [
   }),
 ]) satisfies z.ZodType<BuddyUpstreamMerge>;
 
-const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string() });
+const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string(), installedDigest: z.string().nullable() });
+
+const proposalsPinSchema = z.strictObject({
+  snapshotId: snapshotIdSchema,
+  items: z.array(z.strictObject({ path: z.string(), digest: z.string() })).readonly(),
+  installedDigest: z.string().nullable(),
+});
+
+// One schema per proposal kind's card view; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here until it has one.
+const proposalViewSchemas = {
+  rule: buddyRuleProposalSchema,
+  settings: z.array(z.strictObject({ section: buddySettingsSectionSchema, key: z.string(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
+  connection: connectionDraftCheckSchema.options[0],
+  instanceSettings: z.array(z.strictObject({ key: appSettingsSchema.keyof(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
+} satisfies { readonly [K in BuddyProposalKind]: z.ZodType<BuddyProposalViews[K]> };
+
+const proposalCardSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("rule"), path: z.string(), digest: z.string(), view: proposalViewSchemas.rule }),
+  z.strictObject({ kind: z.literal("settings"), path: z.string(), digest: z.string(), view: proposalViewSchemas.settings }),
+  z.strictObject({ kind: z.literal("connection"), path: z.string(), digest: z.string(), view: proposalViewSchemas.connection }),
+  z.strictObject({ kind: z.literal("instanceSettings"), path: z.string(), digest: z.string(), view: proposalViewSchemas.instanceSettings }),
+]);
 
 const approvalSchema = z.strictObject({
   sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
-  pin: approvalPinSchema,
-  review: strictTwin(pluginBundleReviewSchema),
-  diffBase: z.enum(BUDDY_DIFF_BASES),
-  files: z
-    .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
-    .readonly(),
+  pin: proposalsPinSchema,
+  plugin: z
+    .strictObject({
+      pin: approvalPinSchema,
+      review: strictTwin(pluginBundleReviewSchema),
+      diffBase: z.enum(BUDDY_DIFF_BASES),
+      files: z
+        .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
+        .readonly(),
+    })
+    .nullable(),
+  proposals: z.array(proposalCardSchema).readonly(),
+  issues: z.array(z.string()).readonly(),
   buddySays: z.string(),
 }) satisfies z.ZodType<BuddyApproval>;
+
+const appliedSchema = z.strictObject({
+  plugin: strictTwin(pluginViewSchema).nullable(),
+  applied: z.array(z.string()).readonly(),
+}) satisfies z.ZodType<BuddyApplied>;
+
+const draftsReviewSchema = z.strictObject({
+  drafts: z.array(proposalCardSchema).readonly(),
+  issues: z.array(z.string()).readonly(),
+}) satisfies z.ZodType<BuddyDraftsReview>;
 
 const contextViewSchema = z.strictObject({
   size: z.number(),
@@ -102,8 +168,76 @@ const loopEntrySchema = z.discriminatedUnion("kind", [
   }),
 ]) satisfies z.ZodType<BuddyTranscriptEntry>;
 
+const sessionFileSchema = z.strictObject({ path: z.string(), size: z.int().nonnegative() }) satisfies z.ZodType<BuddySessionFile>;
+
+const budgetUseSchema = z.strictObject({ used: z.int().nonnegative(), limit: z.int().positive() }) satisfies z.ZodType<PluginBudgetUse>;
+
+const testRunBudgetsSchema = z.strictObject({
+  workers: budgetUseSchema,
+  queue: budgetUseSchema,
+  run: z.strictObject({
+    scriptCpuMs: z.int().positive(),
+    scriptWallMs: z.int().positive(),
+    devRunCpuMs: z.int().positive(),
+    devRunWallMs: z.int().positive(),
+  }),
+}) satisfies z.ZodType<PluginOwnerBudgets>;
+
+const buildSpendSchema = z.strictObject({ tokens: z.number().nonnegative(), costUsd: z.number().nonnegative().nullable() });
+
+const budgetViewSchema = z.strictObject({
+  connection: z
+    .strictObject({
+      connectionId: typeIdSchema(ID_PREFIX.userConnection),
+      model: modelIdSchema,
+      metered: z.boolean(),
+      pricing: tokenPricingSchema.nullable(),
+    })
+    .nullable(),
+  workspace: z
+    .strictObject({
+      sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+      limit: z.strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() }).nullable(),
+      spent: z.strictObject({ tokens: z.number().nonnegative(), usd: z.number().nonnegative().nullable() }),
+    })
+    .nullable(),
+  build: z
+    .strictObject({
+      workloadId: typeIdSchema(ID_PREFIX.workload),
+      sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+      spend: buildSpendSchema,
+      turns: z.array(z.strictObject({ seq: z.int().positive(), spend: buildSpendSchema })).readonly(),
+    })
+    .nullable(),
+}) satisfies z.ZodType<BuddyBudgetView>;
+
+const memoryInputSchema = z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), tier: z.int().nonnegative(), blockIdx: z.int().nonnegative() });
+
 export const buddyRouter = t.router({
-  hatch: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.hatch({ principal: ctx.auth })),
+  hatch: authedProcedure
+    .input(buddyHatchFormSchema.optional())
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.hatch({ principal: ctx.auth, ...(input === undefined ? {} : { form: input }) })),
+  companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
+  greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
+  feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),
+  listMemories: authedProcedure.output(z.array(buddyMemoryViewSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listMemories({ principal: ctx.auth })),
+  keepMemory: authedProcedure
+    .input(memoryInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.keepMemory({ principal: ctx.auth, ...input })),
+  forgetMemory: authedProcedure
+    .input(memoryInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.forgetMemory({ principal: ctx.auth, ...input })),
+  drawPet: authedProcedure
+    .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
+    .output(buddyPetSchema)
+    .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
+  setMemoryOn: authedProcedure
+    .input(z.strictObject({ on: z.boolean() }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setMemoryOn({ principal: ctx.auth, on: input.on })),
   setGrants: authedProcedure
     .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
     .output(z.void())
@@ -133,6 +267,7 @@ export const buddyRouter = t.router({
   mergeUpstream: authedProcedure
     .input(
       sessionInputSchema.extend({
+        from: z.enum(BUDDY_MERGE_FROM).optional(),
         resolutions: z
           .strictObject({
             upstream: z.strictObject({ version: z.string(), digest: z.string() }),
@@ -146,10 +281,17 @@ export const buddyRouter = t.router({
       ctx.services.buddy.mergeUpstream({
         principal: ctx.auth,
         sessionId: input.sessionId,
+        ...(input.from === undefined ? {} : { from: input.from }),
         ...(input.resolutions === undefined ? {} : { resolutions: input.resolutions }),
       }),
     ),
-  status: authedProcedure.output(z.strictObject({ hatched: z.boolean() })).query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  status: authedProcedure
+    .output(z.strictObject({ hatched: z.boolean(), on: z.boolean() }))
+    .query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  setOn: authedProcedure
+    .input(z.strictObject({ on: z.boolean() }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setOn({ principal: ctx.auth, on: input.on })),
   listProposals: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listProposals({ principal: ctx.auth })),
   reviewSession: authedProcedure
     .input(sessionInputSchema)
@@ -159,6 +301,17 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
     .output(strictTwin(pluginViewSchema))
     .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+  reviewDrafts: authedProcedure.output(draftsReviewSchema).query(({ ctx }) => ctx.services.buddy.reviewDrafts({ principal: ctx.auth })),
+  applyDrafts: authedProcedure
+    .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
+    .output(appliedSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.applyDrafts({ principal: ctx.auth, draftIds: input.draftIds, timeZone: input.timeZone })),
+  applyProposals: authedProcedure
+    .input(automationRuleTimeZoneSchema.extend({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
+    .output(appliedSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.services.buddy.applyProposals({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, items: input.items, timeZone: input.timeZone }),
+    ),
   context: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
     .output(contextViewSchema)
@@ -168,23 +321,18 @@ export const buddyRouter = t.router({
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.setContextSize({ principal: ctx.auth, tokens: input.tokens })),
   send: authedProcedure
-    .input(
-      sessionInputSchema.extend({
-        text: buddyBuildWorkloadParams.shape.text,
-        tokenCap: buddyBuildWorkloadParams.shape.tokenCap.optional(),
-        usdCap: buddyBuildWorkloadParams.shape.usdCap.optional(),
-      }),
-    )
+    .input(sessionInputSchema.extend({ text: buddyBuildWorkloadParams.shape.text }))
     .output(workloadRefSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.services.buddy.send({
-        principal: ctx.auth,
-        sessionId: input.sessionId,
-        text: input.text,
-        ...(input.tokenCap === undefined ? {} : { tokenCap: input.tokenCap }),
-        ...(input.usdCap === undefined ? {} : { usdCap: input.usdCap }),
-      }),
-    ),
+    .mutation(({ ctx, input }) => ctx.services.buddy.send({ principal: ctx.auth, sessionId: input.sessionId, text: input.text })),
+  setLimit: authedProcedure
+    .input(sessionInputSchema.extend({ limit: buddyLimitSchema.nullable() }))
+    .output(workloadRefSchema.nullable())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setLimit({ principal: ctx.auth, sessionId: input.sessionId, limit: input.limit })),
+  chat: authedProcedure
+    .input(z.strictObject({ text: z.string().min(1) }))
+    .output(z.strictObject({ reply: z.string() }))
+    .mutation(({ ctx, input }) => ctx.services.buddy.chat({ principal: ctx.auth, text: input.text })),
+  chatTranscript: authedProcedure.output(z.array(loopEntrySchema).readonly()).query(({ ctx }) => ctx.services.buddy.chatTranscript({ principal: ctx.auth })),
   compact: authedProcedure
     .input(sessionInputSchema)
     .output(z.void())
@@ -193,4 +341,13 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema)
     .output(z.array(loopEntrySchema).readonly())
     .query(({ ctx, input }) => ctx.services.buddy.transcript({ principal: ctx.auth, sessionId: input.sessionId })),
+  sessionFiles: authedProcedure
+    .input(sessionInputSchema)
+    .output(z.array(sessionFileSchema).readonly())
+    .query(({ ctx, input }) => ctx.services.buddy.sessionFiles({ principal: ctx.auth, sessionId: input.sessionId })),
+  testRunBudgets: authedProcedure.output(testRunBudgetsSchema).query(({ ctx }) => ctx.services.buddy.testRunBudgets({ principal: ctx.auth })),
+  budget: authedProcedure
+    .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
+    .output(budgetViewSchema)
+    .query(({ ctx, input }) => ctx.services.buddy.budget({ principal: ctx.auth, ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }) })),
 });

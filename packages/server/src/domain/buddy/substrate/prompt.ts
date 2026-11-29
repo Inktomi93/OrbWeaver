@@ -6,6 +6,7 @@
 // the restatement adapts the post-compaction card in `.claude/hooks/session-onboard.sh`. They are the buddy's own
 // text, so an edit to either hook does not change them.
 
+import { BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
 const ROLE = [
@@ -19,6 +20,14 @@ const ROLE = [
 ].join("\n");
 
 const SMALL_WINDOW_LINE = `Only ${SMALL_WINDOW_CORE_COMMANDS.join(" and ")} are loaded. Another command answers that it is not loaded, and your next bash call loads it.`;
+
+/** The chat area's system prompt. Short and stable: it is the cached prefix of every chat round. */
+export const BUDDY_CHAT_PROMPT = [
+  "You are the user's buddy, talking with them outside any workspace.",
+  "Here you answer questions about Orbweaver, explain its settings and draft changes for the user to approve, using your tools.",
+  "You cannot read or change files, run commands or build here. When the user wants a plugin built or changed, offer to open or start a workspace session for it.",
+  "You never apply a change yourself. The user decides.",
+].join("\n");
 
 /** The system prompt: the full one, or the compact one a small window gets. */
 export function buddySystemPrompt(smallWindow: boolean): string {
@@ -51,4 +60,14 @@ export const CONTINUE_LINE = "Continue with the next step.";
 /** The row a compacted session's copy starts with: the model's summary, then the host's open state. */
 export function compactionRowText(summary: string, openState: string): string {
   return `Summary of the session so far, written when it was compacted:\n${summary}\n\nOpen state, from the host's records:\n${openState}`;
+}
+
+/** The own-sheet request for imagery: the user's description, then the atlas contract the sheet must follow, row by row. */
+export function petSheetPrompt(description: string): string {
+  const { columns, cellWidth, cellHeight } = BUDDY_OWN_SHEET_GRID;
+  return [
+    `A sprite sheet of one small companion creature: ${description.trim()}`,
+    `A grid of ${String(BUDDY_OWN_SHEET_ROWS.length)} rows and ${String(columns)} columns of ${String(cellWidth)}x${String(cellHeight)} pixel cells on a transparent background, the same creature in every cell.`,
+    `One animation per row, top to bottom: ${BUDDY_OWN_SHEET_ROWS.join(", ")}.`,
+  ].join("\n");
 }

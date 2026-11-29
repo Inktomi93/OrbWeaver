@@ -15,6 +15,8 @@
 
 import { CHARACTER_LIST_MAX_LIMIT } from "@orb/contracts/character";
 import { CHAT_LIST_MAX_LIMIT } from "@orb/contracts/chat";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { QueryClient } from "@tanstack/react-query";
@@ -24,10 +26,9 @@ import type { ContributorRegistry } from "#lib";
 import { CORPUS_MODES, deriveChatTitle, isCorpusMode, rethrowUnlessTrpcFailure } from "#lib";
 import type { NavResult, OrbNavCapabilities, OrbNavHandle } from "#src/lib/agent-bridge.ts";
 import { markAgentNavigation } from "#src/lib/motion-stats.ts";
-import type { ConfigGroupId, ConfigSectionContribution, ModalSlotId, SectionId } from "#state";
+import type { ConfigSectionContribution, ModalSlotId, SectionId } from "#state";
 import {
   activeChatId,
-  CONFIG_GROUP_IDS,
   closeModal,
   getAvailableContextTabIds,
   getAvailableContextTabs,
@@ -266,7 +267,7 @@ export function buildAgentNav(trpc: Trpc, queryClient: QueryClient, resolveConfi
       // sections and leaves is the config-section registry assembled at the COMPOSE DOOR, which the
       // composition tier's bridge may not import (`client-compose-door-only`, and #433 keeps that graph out
       // of the boot chunk). What IS decidable without it is the address's SHAPE — a leaf is addressed
-      // through its section (`ConfigSettingRef.sub` is required for exactly this reason), so a leaf handed
+      // through its section (`CatalogSettingRef.sub` is required for exactly this reason), so a leaf handed
       // over without one names nothing and is refused instead of landing one level up.
       if (setting !== undefined && sub === undefined) {
         return { ok: false, reason: `setting "${setting}" needs its section — call openConfig("${group}", <sub>, "${setting}")` };

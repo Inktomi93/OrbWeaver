@@ -2,8 +2,9 @@
 // @subject packages/server/src/domain/buddy/workload-contributions.ts
 // @subject packages/server/src/domain/workloads/substrate/authorize.ts
 // A buddy build (D364) through the composed root: `buddy.send` queues a `buddy-build` workload and the harness's
-// one-shot driver runs it, with the model scripted at its HTTP edge. A build stops at its token or money cap, after a
-// run of failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
+// one-shot driver runs it, with the model scripted at its HTTP edge. A build stops before the step that would cross its
+// workspace's token limit and at its money limit, and a raised limit continues the same build; it stops after a run of
+// failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
 // builds one at a time; a rerun after a restart continues the build it began; and another user's build is invisible
 // to an admin.
 import { spawn } from "node:child_process";
@@ -14,7 +15,7 @@ import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
 import { reclaimLocksOnBoot } from "@orb/server/entry/boot";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -125,25 +126,34 @@ async function kindsOf(member: Member): Promise<readonly string[]> {
   return (await member.caller.buddy.transcript({ sessionId: member.sessionId })).map((entry) => entry.kind);
 }
 
-test("a build stops at its token cap before the next step, and a continue with a raised cap carries on in the same session", {
+test("a build stops before the step that would cross its workspace's token limit, and raising the limit continues that same build", {
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
-  using replies = finiteReplies("token-cap", [bash("echo one"), bash("echo two"), bash("echo three"), done("Done.")]);
+  using replies = finiteReplies("token-limit", [bash("echo one"), bash("echo two"), bash("echo three"), done("Done.")]);
   await using build = await buildRoot(corpus(replies).execute);
   const { root, member } = build;
+  await expect(member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 3 * STEP_TOKENS - 1, usd: null } })).resolves.toBeNull();
 
-  // Two steps spend below the cap and the third crosses it, so the build stops before a fourth.
-  const capped = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Count.", tokenCap: 3 * STEP_TOKENS - 1 }));
-  expect(capped).toStrictEqual({ end: "capped", reply: "", steps: 3, spend: { tokens: 3 * STEP_TOKENS, costUsd: null }, failedCheck: null });
+  // Two steps spend below the limit, and a third would cross it, so the build stops before it.
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Count." });
+  const capped = builtResult(await runQueued(root, member.principal, id));
+  expect(capped).toStrictEqual({ end: "capped", reply: "", steps: 2, spend: { tokens: 2 * STEP_TOKENS, costUsd: null }, failedCheck: null });
+  await expect(member.caller.buddy.budget({ sessionId: member.sessionId })).resolves.toMatchObject({
+    workspace: { sessionId: member.sessionId, limit: { tokens: 3 * STEP_TOKENS - 1, usd: null }, spent: { tokens: 2 * STEP_TOKENS, usd: null } },
+  });
 
-  const continued = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: null, tokenCap: 10 * STEP_TOKENS }));
-  // The continue spends only its own step and adds no message of its own.
-  expect(continued).toStrictEqual({ end: "replied", reply: "Done.", steps: 1, spend: { tokens: STEP_TOKENS, costUsd: null }, failedCheck: null });
+  // A limit still short of the next step continues nothing.
+  await expect(member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 2 * STEP_TOKENS, usd: null } })).resolves.toBeNull();
+  const raised = await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 10 * STEP_TOKENS, usd: null } });
+  const continued = builtResult(await runQueued(root, member.principal, present(raised).id));
+  // The same build carries on from its next step: its steps and spend run on from where it stopped, with no new message.
+  expect(continued).toStrictEqual({ end: "replied", reply: "Done.", steps: 4, spend: { tokens: 4 * STEP_TOKENS, costUsd: null }, failedCheck: null });
   expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant"]);
+  expect((await member.caller.buddy.budget({ sessionId: member.sessionId })).build?.workloadId).toBe(id);
 });
 
-test("on a metered service the money cap stops a build, and each priced step is charged to the spend ledger", {
+test("on a metered service the money limit stops a build, and each priced step is charged to the spend ledger", {
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
@@ -164,7 +174,8 @@ test("on a metered service the money cap stops a build, and each priced step is 
   });
   const { root, member } = build;
 
-  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Count.", usdCap: 0.6 }));
+  await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: null, usd: 0.6 } });
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Count." }));
 
   expect(result).toMatchObject({ end: "capped", steps: 3, spend: { tokens: 3 * STEP_TOKENS, costUsd: 0.75 } });
   expect((await member.caller.stats.overview())?.costUsd).toBe(0.75);

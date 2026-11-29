@@ -12,11 +12,11 @@ plan: buddy
 
 ## What
 
-Add backup parts for `buddy_memories` with consent state, `buddy_drafts`, `buddy_chat_entries`, `buddy_session_limits` and the main database's `buddy_project_limits`, under the same same-owner rules as the other buddy parts.
+Add backup parts for the main database's `buddies` companion row (name, temperament, pet, stats, bond, mood, memory switch) and for `buddy_memories` with consent state, `buddy_drafts`, `buddy_chat_entries` and `buddy_session_limits`, matched to their owner through `matchRecordedAccount` like the other buddy parts.
 
 ## Why
 
-The buddy restore was built before those tables existed, so a restored buddy loses its memory and limits.
+The buddy restore was built before the companion and those tables existed, so a restored buddy loses its companion, memory and limits.
 
 ## Done when
 

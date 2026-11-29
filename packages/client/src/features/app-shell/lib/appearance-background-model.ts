@@ -3,49 +3,15 @@
 // neither imports the other. The `(anchor, subId)` pair is byte-identical to the pre-split pane's own subcategory
 // (§7.1).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
-import { BACKGROUND_BLUR_LABEL, BACKGROUND_FIT_LABEL, BACKGROUND_IMAGE_NAME } from "./app-shell-names.ts";
+import { configSubcategory } from "#state";
 import { BACKGROUND_FIT_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_BACKGROUND_SUBCATEGORY: ConfigSubcategory = {
-  id: "background",
-  label: "Background",
-  keywords: ["wallpaper", "photo", "image"],
-  teach: {
-    summary: "A decorative photo layer behind the entire app, dimmed by a scrim so text stays readable. Pick a bundled scene or upload your own.",
-    affects: ["the wallpaper behind every panel, on this account everywhere you sign in"],
-  },
-  settings: [
-    {
-      id: "background-image",
-      label: BACKGROUND_IMAGE_NAME,
-      keywords: ["photo", "wallpaper"],
-      teach: {
-        summary: "A decorative photo behind the app, with a scrim so text stays readable. Pick a bundled scene or one from your own library.",
-        affects: ["the layer behind every panel, on this account everywhere you sign in"],
-        related: [{ group: "appearance", sub: "effects", setting: "frosted-glass" }],
-      },
-    },
-    {
-      id: "background-fit",
-      key: "backgroundFit",
-      options: BACKGROUND_FIT_ITEMS,
-      label: BACKGROUND_FIT_LABEL,
-      keywords: ["cover", "contain", "stretch"],
-      teach: {
-        summary: "How the picked image maps onto the window: fill and crop, letterbox, actual size, or stretch.",
-        affects: ["the background layer only"],
-      },
-    },
-    {
-      id: "background-blur",
-      key: "backgroundBlur",
-      label: BACKGROUND_BLUR_LABEL,
-      teach: { summary: "Softens the photo itself; the darkening scrim above stays sharp.", affects: ["the background image only"] },
-    },
-  ],
-};
+export const APPEARANCE_BACKGROUND_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "background", {
+  leaves: { "background-fit": { options: BACKGROUND_FIT_ITEMS } },
+});
 
 /** The `appearance` keys this section — and ONLY this section — WRITES (SET-SEAMS §2.3 S1/S2). ONE
  *  spelling, three consumers: the body's `pickKeys` projection + seeded defaults, its `Pick`-derived form

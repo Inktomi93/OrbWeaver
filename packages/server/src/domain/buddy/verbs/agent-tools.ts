@@ -70,7 +70,7 @@ interface Head {
 }
 
 // The live run and its session's head, read fresh: an earlier write in the same step moved the head.
-async function headOf(ctx: BuddyContext, runs: LiveRuns, exec: AgentToolExecutionData): Promise<Head | undefined> {
+async function headOf(ctx: BuddyContext, runs: LiveRuns, exec: AgentToolExecutionData<"workspace">): Promise<Head | undefined> {
   const live = runs.get(exec.runKey);
   const session = live === undefined ? undefined : await selectSession(ctx.buddyDb, live.owner.ownerUserId, live.sessionId);
   if (live === undefined || session === undefined) {
@@ -179,11 +179,12 @@ async function runEdit(ctx: BuddyContext, head: Head, args: z.infer<typeof editA
   return { ok: true, value: { path } };
 }
 
-export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runScript: RunScript): (register: RegisterAgentTool) => void {
+export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runScript: RunScript): (register: RegisterAgentTool<"workspace">) => void {
   return (register) => {
     register({
       name: "bash",
       source: "agent",
+      area: "workspace",
       description:
         "Run a bash script in the session's workspace (/work), with /sdk, /skills and /examples read-only beside it. Returns its exit code and output.",
       argsSchema: bashArgs,
@@ -195,6 +196,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
     register({
       name: "write",
       source: "agent",
+      area: "workspace",
       description: "Create or replace one file in /work with the whole text given.",
       argsSchema: writeArgs,
       handler: async (args, exec) => {
@@ -205,6 +207,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
     register({
       name: "edit",
       source: "agent",
+      area: "workspace",
       description: "Replace text in one file in /work. oldText must occur in the file exactly once and must be text you saw verbatim.",
       argsSchema: editArgs,
       handler: async (args, exec) => {

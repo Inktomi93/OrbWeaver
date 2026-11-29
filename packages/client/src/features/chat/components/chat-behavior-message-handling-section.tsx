@@ -18,13 +18,14 @@ import {
   TEMP_CHAT_TTL_HOURS_MAX,
   TEMP_CHAT_TTL_HOURS_MIN,
 } from "@orb/contracts/settings";
+import { RUN_CARD_SCRIPTS_CONFIG_SETTING } from "@orb/contracts/settings-catalog";
 import { Row, Section } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 import { ConfigTeachScope, QueryBoundary, SettingRow, SettingRowGroup } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
-import { configSettingLabel, RUN_CARD_SCRIPTS_CONFIG_SETTING } from "#state";
+import { configSettingLabel } from "#state";
 import { useUpdateMessageHandling } from "../hooks/use-chat-settings-mutations.ts";
 import type { ChatMessageHandlingForm } from "../lib/chat-behavior-message-handling-model.ts";
 import {

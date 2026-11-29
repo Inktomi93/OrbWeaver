@@ -10,8 +10,8 @@
 // module) and the row menu (`#components`) both import DOWN to here, and neither can mint a second
 // spelling.
 
-import type { ConfigGroupId } from "./config-group-ids.ts";
-import { isConfigGroupId } from "./config-group-ids.ts";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 
 /** A parsed `to` target. `sub`/`setting` are undefined exactly where the link omitted them. */
 export interface ConfigLinkTarget {

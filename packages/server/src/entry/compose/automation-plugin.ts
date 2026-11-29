@@ -165,6 +165,8 @@ export interface AutomationPluginComposeResult extends AsyncDisposable {
   readonly plugin: PluginService;
   /** The buddy's `js` command runs here: a guest with no grants, chat or host bridge, on the same broker. */
   readonly runScript: ProcessPluginHost["runScript"];
+  /** The buddy's test-run budgets: what its principal's runs hold at the broker against their limits. */
+  readonly ownerBudgets: ProcessPluginHost["ownerBudgets"];
 }
 
 const buildPluginQuietLlm = domainBuildPluginQuietLlm;
@@ -462,5 +464,11 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
   );
 
   const lifetime = construction.move();
-  return { automation, plugin, runScript: processHost.runScript, [Symbol.asyncDispose]: (): Promise<void> => lifetime.disposeAsync() };
+  return {
+    automation,
+    plugin,
+    runScript: processHost.runScript,
+    ownerBudgets: processHost.ownerBudgets,
+    [Symbol.asyncDispose]: (): Promise<void> => lifetime.disposeAsync(),
+  };
 }

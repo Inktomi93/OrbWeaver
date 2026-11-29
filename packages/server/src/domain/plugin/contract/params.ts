@@ -301,10 +301,18 @@ export interface GetUiBundleParams {
   readonly pluginId: PluginId;
 }
 
-/** `getBundle` — an owned plugin's stored bundle entries, for a buddy fork (D365). Owner-scoped on `pluginId`. */
+/** `getBundle` and `exportBundle` — an owned plugin's stored bundle, as entries for a buddy fork (D365) or as the zip
+ *  its owner shares. Owner-scoped on `pluginId`. */
 export interface GetBundleParams {
   readonly caller: Principal;
   readonly pluginId: PluginId;
+}
+
+/** `getBundleBySlug` — the caller's own install with this manifest slug and its stored bundle entries, for a buddy
+ *  approval and merge (D365). Owner-scoped on the slug. */
+export interface GetBundleBySlugParams {
+  readonly caller: Principal;
+  readonly slug: string;
 }
 
 /** `installOrUpgrade` — bundle bytes the caller approved, installed or applied as an update by manifest slug. */

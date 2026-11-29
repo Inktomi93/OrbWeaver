@@ -219,7 +219,7 @@ Binding rules:
 2. **Assemble each registry at the registration door (§7).**
 3. **Completeness is typed.** The `Record<Id, Def>` assembly is total over its vocabulary tuple.
 4. **Derive, do not re-declare.** Do not add a second hand-typed map for a subset of the vocabulary tuple.
-5. **Vocabulary tuples keep their one home:** each shell vocabulary tuple has its own two-reader module in `state/` (`SECTION_IDS` in `packages/client/src/state/section-ids.ts`, `MODAL_SLOT_IDS` in `packages/client/src/state/modal-slot-ids.ts`, `PanelMode` in `packages/client/src/state/panel-resolve.ts`, `CONFIG_GROUP_IDS` in `packages/client/src/state/config-group-ids.ts`). State owns the shell vocabulary so features import from state, never the reverse; `client-state-below-data` makes the reverse impossible. An id union is shell vocabulary iff it keys a door-assembled total registry whose definitions span features, or appears in `ShellState`/a shell action. An open-ended id a single host interprets (`contextTab`) is not vocabulary — it stays an opaque `string` by design.
+5. **Vocabulary tuples keep their one home:** each shell vocabulary tuple has its own two-reader module in `state/` (`SECTION_IDS` in `packages/client/src/state/section-ids.ts`, `MODAL_SLOT_IDS` in `packages/client/src/state/modal-slot-ids.ts`, `PanelMode` in `packages/client/src/state/panel-resolve.ts`, `CONFIG_SHELVES` in `packages/client/src/state/config-shelves.ts`). Features import the vocabulary from state, never the reverse; `client-state-below-data` enforces it. An id union is shell vocabulary iff it keys a door-assembled total registry whose definitions span features, or appears in `ShellState`/a shell action. An open-ended id a single host interprets (`contextTab`) is not vocabulary — it stays an opaque `string` by design.
 6. **A Def's higher-tier need inverts to a projection; the Def never moves up.** Every registry `*Definition` homes in `state/`, and `client-state-below-data` stays exemption-free — even `import type` from `data/` is RED. When a Def member needs a `data/`-tier value type (viewer gating), the Def declares a named state-owned projection consumed contravariantly (`when: (v: SettingsViewerView) => boolean`), and the host — a feature, which may import `#data` — computes and supplies it at filter/render time. The projection homes beside its Def; hoist to `packages/client/src/lib/registry-contracts.ts` only when a second party needs it without importing state.
 
 Applications: sections (§6) · settings panes (§8) · contributors (§6c) · modals (§6d) — one primitive, all completeness-checked, zero god-maps.
@@ -241,11 +241,10 @@ The shape's law is the header of `packages/client/src/state/section-registry.ts`
 - `AppShell` stays domain-agnostic: it consumes the registry (`sections.get(active)`) instead of a `Partial<Record<…>>` prop; `panelDefaults` arrives from the registry.
 - **`SectionDefinition` is non-generic.** `context` is a `ContextDefinition` that has already applied its section's context-state type `S` (§6b) — `S` never crosses the shell seam.
 
-**The planned state.** A real, planned-but-unbuilt section registers fully with `content: { planned: "<the tracked reason>" }` — the shell renders the definition's own `placeholder` copy for its content. The `SectionDefinition` union in `packages/client/src/state/section-registry.ts` excludes list, header and tab context in this case. Keep the reason, declaration and rail membership together. The planned marker and the real body are the same field, so building the section removes the marker in the same edit. A section id is full, declared-planned with a reason, or absent from the tuple.
+**The planned state.** A real, planned-but-unbuilt section registers fully with `content: { planned: "<the tracked reason>" }` — the shell renders the definition's own `placeholder` copy for its content. The `SectionDefinition` union in `packages/client/src/state/section-registry.ts` excludes list, header and tab context in this case. Keep the reason, declaration and rail membership together. Building the section replaces the marker in the same edit. A section id is full, declared-planned with a reason, or absent from the tuple.
 
 Register a section by exporting its `SectionDefinition` from the owning feature's `lib/`, then adding it to
-the `sections` registry in `packages/client/src/compose/authed-composition.tsx`, total over `SECTION_IDS`. Never add an entry to a parallel rail, panel-default or placeholder-copy map, or a `sections={{…}}` branch in a
-route — those structures do not exist.
+the `sections` registry in `packages/client/src/compose/authed-composition.tsx`, total over `SECTION_IDS`. Never add an entry to a parallel rail, panel-default or placeholder-copy map, or a `sections={{…}}` branch in a route.
 
 **The `SECTION_IDS` coupled-site checklist.** A rail membership change (adding a section, removing one,
 re-homing a surface between the rail and settings) touches a fixed set of sites; tsc only carries some of
@@ -381,7 +380,7 @@ unmount can drop it), `AriaAnnouncer`, the `?join=` token capture plus `JoinInvi
 ## 8. The settings host + pane registry
 
 The settings host is a config-GROUP registry: `packages/client/src/state/config-group-registry.ts`
-(`ConfigGroupDefinition`, total over `CONFIG_GROUP_IDS` in `packages/client/src/state/config-group-ids.ts`, the shelves
+(`ConfigGroupDefinition`, total over `CONFIG_GROUP_IDS` in `packages/contracts/src/settings-catalog/group-ids.ts`, the shelves
 in `CONFIG_SHELVES`), host `features/config` (list + content, rail
 foot). The body union is `sections | collection | placeholder`: every non-collection group is a `sections`
 skimmer over the contribution seam in `packages/client/src/state/config-section-registry.ts`, assembled at the door in
@@ -391,13 +390,10 @@ into `ConfigSectionContribution`s, D120); the collection groups (`kind: "collect
 `CollectionContribution`. `openConfigTo(group, sub?, setting?)` (`packages/client/src/state/config-nav-store.ts`) is the one
 navigation verb. `orb/config-group-definition-home` keeps a `ConfigGroupDefinition` declaration in its feature's `lib/`.
 
-`CONFIG_GROUP_IDS`, `CONFIG_SHELVES` and `ConfigGroupId` live in `packages/client/src/state/config-group-ids.ts`, its own two-reader vocabulary
-module (§5 rule 5); `ConfigGroupDefinition`, `SettingsViewerView` (the state-owned viewer projection `when`
-consumes — plain derived values only, no `data/` import, §5 rule 6) and
+`CONFIG_GROUP_IDS` and `ConfigGroupId` live in `packages/contracts/src/settings-catalog/group-ids.ts`, beside the settings catalog (`packages/contracts/src/settings-catalog/index.ts`) that holds each section's id, label, keywords, settings key and teaching copy. A section's `ConfigSubcategory` is its catalog row plus the React halves, merged by `configSubcategory` in `packages/client/src/state/config-catalog.ts`. `CONFIG_SHELVES` homes per §5 rule 5. `ConfigGroupDefinition`, `SettingsViewerView` (the viewer projection `when` consumes, §5 rule 6) and
 `ConfigSubcategory` home in `packages/client/src/state/config-group-registry.ts`. The Context+hook/Provider pair mirrors
 `modal-registry-context.ts`/`-provider.tsx`. The host computes `SettingsViewerView` from its non-suspense
-`sessions.me` probe (§10's sanctioned non-suspense exception) and supplies it at nav/search/pane filter
-time.
+`sessions.me` probe (§10's sanctioned exception) and supplies it at nav, search and pane filter time.
 
 `packages/client/src/state/config-section-registry.ts` derives each `anchorId` from its contribution's `anchor` and `nav.id`;
 keep the formatter unexported. `body(anchorId)` forwards this required value through component props to the
@@ -406,8 +402,7 @@ resolver does so for empty groups, and the scroll-spy reads that prefix. Jumps w
 registered targets. Supersede or unmount cancels observer, timer, suppression, queued flash and focus work.
 
 - The settings shell is a thin host: nav, fuzzy search and scroll-spy read `registry.get(active).body` —
-  a category with no branch can no longer silently placeholder ( forces the explicit `{placeholder: true}`
-  flag).
+  a category with no branch cannot silently placeholder; it needs the explicit `{placeholder: true}` flag.
 - **Features own their panes.** `features/user-admin` owns `admin`; `features/credentials` owns
   `connections`; `features/workloads` owns `workloads` and `backup` (backup/restore is the workloads +
   portability-serde export/import system, not a standalone feature); `features/persona` owns its pane.
@@ -417,8 +412,7 @@ registered targets. Supersede or unmount cancels observer, timer, suppression, q
 - The host imports no pane bodies — they arrive via the door assembly, so `client-features-no-cross`
   enforces the de-god split for free.
 - `openConfigTo`'s `group` argument is typed against `CONFIG_GROUP_IDS`; tsc validates every deep-link call
-  site against the tuple. `contextTab` stays an opaque `string` by design — §5 rule 5's vocabulary test
-  separates a closed door-assembled cross-feature vocabulary from an open id one host interprets.
+  site against the tuple. `contextTab` stays an opaque `string` (§5 rule 5).
 
 Add a settings group by exporting a `ConfigGroupDefinition` (a skimmer, nothing else) from the owning
 feature's `lib/`, exporting one `ConfigSectionContribution` per anchored section, and registering the group in

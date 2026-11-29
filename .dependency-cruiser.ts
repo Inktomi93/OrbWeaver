@@ -139,6 +139,7 @@ const MOUNT_HELPER_FILES = {
     "the shell surfaces the ramp elevation fills, which the ramp badge story portals into and its spec reads",
   "^tests/client/features/app-shell/_surface-stories\\.tsx$": "the production shell story the ramp badge story wraps with its badges",
   "^tests/client/components/page-template-cases\\.ts$": "the seed and density matrix the page-template stories mount and their spec reads",
+  "^tests/ui/primitives/sprite/sprite-story-pack\\.ts$": "the pose table the sprite story plays and its spec reads each row's offset and timing from",
   "^tests/client/components/_described-menu-item-labels\\.ts$": "the command labels the described-menu story authors and its spec presses",
   "^tests/client/components/_entry-list-labels\\.ts$": "the add label the entry-list rebase story authors and its spec finds the button by",
   "^tests/client/components/_form-dialog-labels\\.ts$": "the title the form dialog create story authors and its spec finds the dialog by",
@@ -602,6 +603,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/auth/lib/reauth-names.ts": "REAUTH_MODAL_TITLE: the re-auth prompt's title, which its landing test names the dialog by",
   "packages/client/src/features/plugin/lib/buddy-approval-copy.ts":
     "BUDDY_APPROVE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
+  "packages/client/src/features/buddy/lib/buddy-copy.ts":
+    "DEN_SECTION_LABEL and its siblings: the Den's rail name, hatch offer, console, Workshop and inbox names",
   "packages/client/src/features/plugin/lib/plugin-command-copy.ts":
     "PLUGIN_ACTIONS_NAME and its siblings: the composer's plugin command menu, argument dialog and undo names",
   "packages/client/src/features/workloads/lib/import-library-names.ts":
@@ -705,7 +708,15 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/app-shell/lib/app-shell-names.ts":
     "BUG_REPORT_NAME and its siblings: the bug report door and form, the command chip, the skip link, the You sheet groups and the Background section's names",
   "packages/client/src/features/user-admin/lib/user-admin-names.ts":
-    "ADMIN_CREATE_USER_NAME and its siblings: the Admin pane's create-user, approvals, sessions, embed and reset names, the Users sort labels and its override field names",
+    "ADMIN_APPROVALS_NOTE and its siblings: the Admin pane's approvals, sessions, embed and reset names, the Users sort labels and its override field names",
+  "packages/client/src/features/user-admin/lib/admin-create-user-labels.ts":
+    "ADMIN_CREATE_USER_NAME: the Users section's create-user door and dialog title, read from the settings catalog",
+  "packages/client/src/features/app-shell/lib/appearance-background-labels.ts":
+    "BACKGROUND_IMAGE_NAME and its siblings: the Background section's library grid, fit and blur names, read from the settings catalog",
+  "packages/client/src/features/workloads/lib/workloads-schedule-labels.ts":
+    "SCHEDULE_CREATE_TITLE: the create-schedule dialog's title, read from the settings catalog",
+  "packages/client/src/features/credentials/lib/connections-list-labels.ts":
+    "CONNECTIONS_LIST_NAME: the Connections list's heading, read from the settings catalog",
   "packages/client/src/features/auth/lib/pending-join-names.ts":
     "PENDING_JOIN_NOT_NOW_NAME and its siblings: the sign-in card's headings and presses, and the invite arms' headings, notes and persona field",
   "packages/client/src/features/discovery/lib/character-facet.ts": "characterFacetLine: the genre, tone and setting line a browse row prints",

@@ -16,7 +16,7 @@ import type {
   Task,
   Wire,
 } from "@orb/contracts/inference";
-import { CATALOG_STRATEGIES, CONNECTION_OP_CODES, DIALECTS, PROVIDER_AUTHS, providerDefSchema, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CATALOG_STRATEGIES, CONNECTION_OP_CODES, DIALECTS, PROVIDER_AUTHS, providerDefSchema, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import type { SelectOption } from "@orb/ui/select";
 import type { SelectItems } from "@orb/ui/select/items";
@@ -187,8 +187,11 @@ export const CATALOG_ITEMS: SelectItems = labelled(CATALOG_STRATEGIES, PROVIDER_
 export function wireApiItems(wire: Wire): readonly SelectOption[] {
   return labelled(WIRE_DEFS[wire].apis, CHAT_API_LABELS);
 }
-export function wireTaskItems(wire: Wire): readonly SelectOption[] {
-  return labelled(WIRE_DEFS[wire].serves, PROVIDER_TASK_LABELS);
+/** The tasks the editor offers for a wire. The buddy task shows only while the instance's buddy switch is on, a display
+ *  filter: a row that already serves it keeps it on show, so saving the row never drops the stored task. */
+export function wireTaskItems(wire: Wire, buddyEnabled: boolean, saved: readonly Task[]): readonly SelectOption[] {
+  const offered = WIRE_DEFS[wire].serves.filter((task) => task !== BUDDY_TASK || buddyEnabled || saved.includes(BUDDY_TASK));
+  return labelled(offered, PROVIDER_TASK_LABELS);
 }
 
 const REFUSAL_PROBLEMS: Readonly<Partial<Record<RefusalReason, AdminProviderProblem>>> = {

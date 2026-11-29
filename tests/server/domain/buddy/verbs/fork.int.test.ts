@@ -12,11 +12,13 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability, PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { CharacterHandle, PluginId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -32,10 +34,21 @@ import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import type { BUDDY_MERGE_CHOICES } from "#server/domain/buddy/index.ts";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Session = Awaited<ReturnType<Caller["buddy"]["forkPlugin"]>>;
+
+type Approval = Awaited<ReturnType<Caller["buddy"]["reviewSession"]>>;
+
+/** The plugin half of a session's approval screen; every session this suite reviews holds a plugin. */
+function pluginOf(approval: Approval): NonNullable<Approval["plugin"]> {
+  if (approval.plugin === null) {
+    throw new Error("the approval screen holds no plugin");
+  }
+  return approval.plugin;
+}
 
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
 const SLUG = "forked";
@@ -106,7 +119,7 @@ function write(path: string, text: string): string {
 
 /** The user's approval of the session as its review screen shows it. */
 async function approve(user: User, session: Session): ReturnType<Caller["buddy"]["installSession"]> {
-  const { pin } = await user.caller.buddy.reviewSession({ sessionId: session.id });
+  const { pin } = pluginOf(await user.caller.buddy.reviewSession({ sessionId: session.id }));
   return await user.caller.buddy.installSession({ sessionId: session.id, pin });
 }
 
@@ -149,6 +162,111 @@ test("a fork installed over its source row, then a newer upstream over that row,
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toMatchObject({ kind: "merged", fromVersion: "1.1.0", toVersion: "1.2.0" });
 });
 
+const textOf = (bytes: Uint8Array | undefined): string | undefined => (bytes === undefined ? undefined : new TextDecoder().decode(bytes));
+
+async function rowMain(root: ServerTestHarness, user: User, pluginId: PluginId): Promise<string | undefined> {
+  return textOf((await root.services.plugin.getBundle({ caller: user.principal, pluginId })).files.get(PLUGIN_MAIN_ENTRY));
+}
+
+test("an outside change to an installed fork shows an outside base, stales an approval shown before it, and an informed overwrite installs", SLOW, async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  await run(root, user, session, "printf '// mine\\n' >> main.js");
+  await approve(user, session);
+  await run(root, user, session, "printf '// more\\n' >> main.js");
+  const before = await user.caller.buddy.reviewSession({ sessionId: session.id });
+  expect(before).toMatchObject({ plugin: { diffBase: "installed", files: [{ path: PLUGIN_MAIN_ENTRY, before: "// v1\n// mine\n" }] } });
+
+  // The user changes the installed plugin outside the buddy, at the same version.
+  await upgraded(root, user, pluginId, bundle(root, manifest("1.0.0", { description: "edited outside" }), "// v1\n// mine\n// user\n"));
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(before).pin })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalStale },
+  });
+  await expect(
+    user.caller.buddy.applyProposals({ sessionId: session.id, pin: before.pin, items: [BUDDY_PLUGIN_ITEM], timeZone: UTC_TIME_ZONE }),
+  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale } });
+  expect(await rowMain(root, user, pluginId)).toBe("// v1\n// mine\n// user\n");
+
+  // The screen diffs from what the row holds now, so the user sees the edit an overwrite would undo.
+  const outside = await user.caller.buddy.reviewSession({ sessionId: session.id });
+  expect(outside).toMatchObject({
+    plugin: {
+      diffBase: "outside",
+      files: [
+        { path: PLUGIN_MAIN_ENTRY, change: "changed", before: "// v1\n// mine\n// user\n", after: "// v1\n// mine\n// more\n" },
+        { path: PLUGIN_MANIFEST_ENTRY, change: "changed" },
+      ],
+    },
+  });
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(outside).pin })).toMatchObject({ id: pluginId, version: "1.0.0" });
+  expect(await rowMain(root, user, pluginId)).toBe("// v1\n// mine\n// more\n");
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
+});
+
+test("a fork of an install whose row changed before the fork ever installed diffs from the row, not the import", async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "import", files: [] } });
+
+  await upgraded(root, user, pluginId, bundle(root, manifest("1.0.0"), "// v1\n// user\n"));
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({
+    plugin: { diffBase: "outside", files: [{ path: PLUGIN_MAIN_ENTRY, change: "changed", before: "// v1\n// user\n", after: "// v1\n" }] },
+  });
+});
+
+// Each choice settles the one file both sides changed; the user's other outside edit merges by itself either way.
+const INSTALL_MERGE_CASES: readonly (readonly [(typeof BUDDY_MERGE_CHOICES)[number], string])[] = [
+  ["keep-theirs", "// v1\n// mine\n// more\n"],
+  ["take-upstream", "// v1\n// mine\n// user\n"],
+];
+
+test.for(INSTALL_MERGE_CASES)("a merge from the install under %s keeps the user's outside edit", SLOW, async ([choice, main]) => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  await run(root, user, session, "printf '// mine\\n' >> main.js");
+  await approve(user, session);
+  await run(root, user, session, "printf '// more\\n' >> main.js");
+  await upgraded(root, user, pluginId, bundle(root, manifest("1.0.0", { description: "edited outside" }), "// v1\n// mine\n// user\n"));
+  const before = await head(user, session);
+
+  // Against the install, only main.js changed on both sides since the session installed it.
+  const conflicts = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" });
+  expect(conflicts).toMatchObject({ kind: "conflicts", fromVersion: "1.0.0", toVersion: "1.0.0", conflicts: [PLUGIN_MAIN_ENTRY] });
+  expect(await head(user, session)).toBe(before);
+  const upstream = conflicts.kind === "conflicts" ? { version: conflicts.toVersion, digest: conflicts.digest } : { version: "", digest: "" };
+
+  const merged = await user.caller.buddy.mergeUpstream({
+    sessionId: session.id,
+    from: "install",
+    resolutions: { upstream, choices: [{ path: PLUGIN_MAIN_ENTRY, choice }] },
+  });
+  expect(merged).toMatchObject({ kind: "merged", toVersion: "1.0.0", handedToBuddy: [] });
+  const shown = await run(root, user, session, `cat main.js && grep -c '"description":"edited outside"' ${PLUGIN_MANIFEST_ENTRY}`);
+  expect(shown.stdout).toBe(`${main}1\n`);
+  expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" })).toEqual({ kind: "current", version: "1.0.0" });
+  // The merge settled the session against the row, and the row still holds the user's edit until the user approves.
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "outside" } });
+  expect(await rowMain(root, user, pluginId)).toBe("// v1\n// mine\n// user\n");
+});
+
+test("a merge from the install refuses a session whose plugin the user holds no install of", async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" })).toEqual({ kind: "current", version: "1.0.0" });
+  await user.caller.plugin.uninstall({ pluginId });
+  await expect(user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.notInstalled },
+  });
+});
+
 test("a fork whose own manifest widens reach shows the widening, and only a fresh approval of it installs", SLOW, async () => {
   // The source plugin runs before the fork lands, so the root spawns the real plugin broker.
   await using root = await buddyRoot({ pluginSpawn: spawn });
@@ -157,29 +275,31 @@ test("a fork whose own manifest widens reach shows the widening, and only a fres
   await root.services.plugin.setGrant({ caller: user.principal, pluginId, grant: [], acknowledgedNetHosts: [], enable: true });
   const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
   const untouched = await user.caller.buddy.reviewSession({ sessionId: session.id });
-  expect(untouched).toMatchObject({ diffBase: "import", files: [], review: { widening: { capabilities: [], netHosts: [] } } });
+  expect(untouched).toMatchObject({ plugin: { diffBase: "import", files: [], review: { widening: { capabilities: [], netHosts: [] } } } });
 
   await run(root, user, session, write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(manifest("1.0.1", { capabilities: ["chat.read"] }))));
   const widened = await user.caller.buddy.reviewSession({ sessionId: session.id });
   expect(widened).toMatchObject({
-    diffBase: "import",
-    files: [{ path: PLUGIN_MANIFEST_ENTRY, change: "changed" }],
-    review: { installed: { id: pluginId, version: "1.0.0" }, widening: { capabilities: ["chat.read"] }, manifest: { capabilities: ["chat.read"] } },
+    plugin: {
+      diffBase: "import",
+      files: [{ path: PLUGIN_MANIFEST_ENTRY, change: "changed" }],
+      review: { installed: { id: pluginId, version: "1.0.0" }, widening: { capabilities: ["chat.read"] }, manifest: { capabilities: ["chat.read"] } },
+    },
   });
   // An approval of the screen from before the widening names a head that has moved on.
-  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: untouched.pin })).rejects.toMatchObject({
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(untouched).pin })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   expect((await user.caller.plugin.list()).find((plugin) => plugin.id === pluginId)).toMatchObject({ version: "1.0.0", status: "enabled" });
 
-  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: widened.pin })).toMatchObject({
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(widened).pin })).toMatchObject({
     id: pluginId,
     version: "1.0.1",
     status: "enabled",
     reconsentPending: false,
     grantedCapabilities: ["chat.read"],
   });
-  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ diffBase: "installed", files: [] });
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
 });
 
 test("files changed on both sides wait for a choice per file, pinned to the upstream they were chosen against", SLOW, async () => {
@@ -383,5 +503,20 @@ test("a session that did not start from a plugin has no upstream, and one with n
   const showcase = await user.caller.buddy.forkPlugin({ name: "showcase", source: { kind: "showcase", slug: SHOWCASE } });
   await expect(user.caller.buddy.reviewSession({ sessionId: showcase.id })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.notBundle, message: "this session holds no build of its current source; build it first" },
+  });
+});
+
+test("a fork's image is a plugin file and no issue, while an image copied to a proposal path is named as not UTF-8 and reaches no card", SLOW, async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n", { [ICON]: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)) }));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ proposals: [], issues: [] });
+
+  const proposalPath = `${BUDDY_RULE_PROPOSALS_DIR}copied.json`;
+  await run(root, user, session, `mkdir -p ${BUDDY_RULE_PROPOSALS_DIR} && cp ${ICON} ${proposalPath}`);
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({
+    proposals: [],
+    issues: [`${proposalPath}: not UTF-8 text`],
   });
 });

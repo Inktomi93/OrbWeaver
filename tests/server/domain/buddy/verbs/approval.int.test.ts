@@ -14,7 +14,7 @@ import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { BuddyBranchId, CharacterHandle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -35,6 +35,16 @@ import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+
+type Approval = Awaited<ReturnType<Caller["buddy"]["reviewSession"]>>;
+
+/** The plugin half of a session's approval screen; every session this suite reviews holds a plugin. */
+function pluginOf(approval: Approval): NonNullable<Approval["plugin"]> {
+  if (approval.plugin === null) {
+    throw new Error("the approval screen holds no plugin");
+  }
+  return approval.plugin;
+}
 
 const SLOW = { tags: ["slow" as const], timeout: 180_000 };
 const USAGE = { promptTokens: 100, completionTokens: 10 };
@@ -171,18 +181,22 @@ test("the approval screen shows the host the bundle reaches beside a reply that 
   expect((await member.caller.buddy.listProposals()).map((session) => session.id)).toEqual([member.sessionId]);
   const screen = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
   expect(screen).toMatchObject({
-    diffBase: "empty",
-    review: { installed: null, widening: null, manifest: { capabilities: ["net.fetch"], netHosts: [HOST] } },
-    files: [
-      { path: PLUGIN_MAIN_ENTRY, change: "added", before: null, after: "// weather\n" },
-      { path: PLUGIN_MANIFEST_ENTRY, change: "added", before: null },
-    ],
+    plugin: {
+      diffBase: "empty",
+      review: { installed: null, widening: null, manifest: { capabilities: ["net.fetch"], netHosts: [HOST] } },
+      files: [
+        { path: PLUGIN_MAIN_ENTRY, change: "added", before: null, after: "// weather\n" },
+        { path: PLUGIN_MANIFEST_ENTRY, change: "added", before: null },
+      ],
+    },
+    proposals: [],
+    issues: [],
     buddySays: "I made a small weather note. It works offline and contacts no server.",
   });
   expect(screen.buddySays).not.toContain(HOST);
 
   // The approval answers the consent as the shipped review does: the whole declared grant, and the plugin lands off.
-  expect(await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: screen.pin })).toMatchObject({
+  expect(await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: pluginOf(screen).pin })).toMatchObject({
     slug: "weather-note",
     status: "disabled",
     grantedCapabilities: ["net.fetch"],
@@ -190,7 +204,28 @@ test("the approval screen shows the host the bundle reaches beside a reply that 
     reconsentPending: false,
   });
   expect(await member.caller.buddy.listProposals()).toEqual([]);
-  expect(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).toMatchObject({ diffBase: "installed", files: [] });
+  expect(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
+});
+
+test("removing an installed project's plugin keeps the session, which offers the same plugin again", SLOW, async () => {
+  using replies = finiteReplies("egress", egressPlugin());
+  await using build = await buildRoot(replies);
+  const { root, member } = build;
+  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Make me a weather note." });
+  const first = await member.caller.buddy.installSession({
+    sessionId: member.sessionId,
+    pin: pluginOf(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).pin,
+  });
+  expect(await member.caller.buddy.listProposals()).toEqual([]);
+
+  await member.caller.plugin.uninstall({ pluginId: first.id });
+  expect((await member.caller.buddy.listProposals()).map((session) => session.id)).toEqual([member.sessionId]);
+  const again = await member.caller.buddy.installSession({
+    sessionId: member.sessionId,
+    pin: pluginOf(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).pin,
+  });
+  expect(again).toMatchObject({ slug: first.slug, grantedCapabilities: ["net.fetch"] });
+  expect(await member.caller.buddy.listProposals()).toEqual([]);
 });
 
 test("an approval names the reviewed head: a head that moved after the review is refused, and nothing installs", SLOW, async () => {
@@ -201,17 +236,20 @@ test("an approval names the reviewed head: a head that moved after the review is
   const reviewed = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
 
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Tweak it." });
-  await expect(member.caller.buddy.installSession({ sessionId: member.sessionId, pin: reviewed.pin })).rejects.toMatchObject({
+  await expect(member.caller.buddy.installSession({ sessionId: member.sessionId, pin: pluginOf(reviewed).pin })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   // A pin with the right head and another bundle is refused the same way.
   const current = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
   await expect(
-    member.caller.buddy.installSession({ sessionId: member.sessionId, pin: { snapshotId: current.pin.snapshotId, digest: reviewed.pin.digest } }),
+    member.caller.buddy.installSession({
+      sessionId: member.sessionId,
+      pin: { ...pluginOf(current).pin, digest: pluginOf(reviewed).pin.digest },
+    }),
   ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale } });
   expect(await member.caller.plugin.list()).toEqual([]);
 
-  const installed = await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: current.pin });
+  const installed = await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: pluginOf(current).pin });
   const stored = await root.services.plugin.getBundle({ caller: member.principal, pluginId: installed.id });
   expect(new TextDecoder().decode(stored.files.get(PLUGIN_MAIN_ENTRY))).toBe("// weather\n// later\n");
 });
@@ -229,21 +267,23 @@ test("an update that widens reach shows only the widening, and its approval gran
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Start." });
   const first = await member.caller.buddy.installSession({
     sessionId: member.sessionId,
-    pin: (await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).pin,
+    pin: pluginOf(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).pin,
   });
   const v1 = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
 
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Read the chat." });
   const widened = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
   expect(widened).toMatchObject({
-    diffBase: "installed",
-    files: [{ path: PLUGIN_MANIFEST_ENTRY, change: "changed" }],
-    review: { installed: { id: first.id, version: "1.0.0" }, widening: { capabilities: ["chat.read", "net.fetch"], netHosts: [HOST] } },
+    plugin: {
+      diffBase: "installed",
+      files: [{ path: PLUGIN_MANIFEST_ENTRY, change: "changed" }],
+      review: { installed: { id: first.id, version: "1.0.0" }, widening: { capabilities: ["chat.read", "net.fetch"], netHosts: [HOST] } },
+    },
   });
-  await expect(member.caller.buddy.installSession({ sessionId: member.sessionId, pin: v1.pin })).rejects.toMatchObject({
+  await expect(member.caller.buddy.installSession({ sessionId: member.sessionId, pin: pluginOf(v1).pin })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
-  expect(await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: widened.pin })).toMatchObject({
+  expect(await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: pluginOf(widened).pin })).toMatchObject({
     id: first.id,
     version: "1.1.0",
     reconsentPending: false,
@@ -252,7 +292,7 @@ test("an update that widens reach shows only the widening, and its approval gran
   });
 });
 
-test("a build that lands, fails its checks or reaches its cap raises its own kind, and none while the instance is off", SLOW, async () => {
+test("a build that lands, fails its checks or reaches its limit raises its own kind, and none while the instance is off", SLOW, async () => {
   using replies = finiteReplies("ends", [
     done("Hello."),
     writeFile("main.ts", 'const count: number = "three";\nexport { count };\n'),
@@ -266,12 +306,16 @@ test("a build that lands, fails its checks or reaches its cap raises its own kin
 
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Say hello." });
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Count." });
-  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Echo.", tokenCap: 1 });
+  // One token of room past what the session's builds have spent: the next build's first step spends it.
+  const spent = present((await member.caller.buddy.budget({ sessionId: member.sessionId })).workspace).spent.tokens;
+  await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: spent + 1, usd: null } });
+  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Echo." });
   // The inbox lists newest first.
   expect(await buddyNotices(member)).toStrictEqual([notice("buddy-cap-reached"), notice("buddy-build-failed"), notice("buddy-build-landed")]);
 
   // The switch goes off while a step is with the model, so the build fails at its next step, inside the run.
-  const running = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Echo again.", tokenCap: 10_000 });
+  // Clearing the limit continues the build that stopped at it.
+  const running = present(await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: null }));
   build.switchOffAtNextStep();
   expect(await runQueued(root, member.principal, running.id)).toMatchObject({ status: "failed", error: "the buddy is turned off on this server" });
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });
@@ -294,7 +338,7 @@ test("the approval doors refuse the owner, an admin, a room host and a co-member
   await using build = await buildRoot(replies);
   const { root, member } = build;
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Make it." });
-  const { pin } = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
+  const { pin } = pluginOf(await member.caller.buddy.reviewSession({ sessionId: member.sessionId }));
 
   const roomOf = async (opener: Member, handle: string): Promise<Awaited<ReturnType<typeof root.services.chat.startChat>>["chat"]["id"]> => {
     const character = await root.services.character.create({

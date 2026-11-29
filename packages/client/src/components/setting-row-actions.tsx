@@ -34,6 +34,7 @@
 // select and command item in `@orb/ui`; retuning it here would be a cross-cutting change to a surface this
 // row does not own.
 
+import type { CatalogSettingRef } from "@orb/contracts/settings-catalog";
 import { Icon, Link2, RotateCcw, Tag } from "@orb/ui/icons";
 import { InlineAction } from "@orb/ui/inline-action";
 import { Row } from "@orb/ui/layout";
@@ -41,7 +42,6 @@ import { MenuItem, MenuSeparator } from "@orb/ui/menu";
 import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { copyWithNotice, IS_DEV, rowActionsName } from "#lib";
-import type { ConfigSettingRef } from "#state";
 import { formatConfigLink } from "#state";
 import { DescribedMenuItem } from "./described-menu-item.tsx";
 
@@ -56,7 +56,7 @@ function manualCopyStep(text: string): string {
 
 export interface SettingRowActionsProps {
   /** The row's address — Copy id copies its dotted spelling, Copy link its `/config?to=` form. */
-  readonly address: ConfigSettingRef;
+  readonly address: CatalogSettingRef;
   /** The row's visible label — every affordance here is named for it. */
   readonly label: string;
   /** The leaf's value seam, `null` when the leaf declares no `key`. */

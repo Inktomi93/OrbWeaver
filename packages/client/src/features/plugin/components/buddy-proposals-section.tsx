@@ -20,13 +20,12 @@ import type { ReactElement } from "react";
 import { MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure } from "#lib";
 import {
   BUDDY_APPROVE_NAME,
   BUDDY_ASKS_HEADING,
   BUDDY_BINARY_FILE_LINE,
   BUDDY_DIFF_BASE_LINE,
-  BUDDY_FILE_CHANGE_LABEL,
   BUDDY_FILES_HEADING,
   BUDDY_PROPOSALS_EMPTY,
   BUDDY_SAYS_HEADING,
@@ -39,7 +38,7 @@ import { PluginGrantList } from "./plugin-grant-list.tsx";
 
 type Approval = inferOutput<Trpc["buddy"]["reviewSession"]>;
 
-function FileChange({ file }: { readonly file: Approval["files"][number] }): ReactElement {
+function FileChange({ file }: { readonly file: NonNullable<Approval["plugin"]>["files"][number] }): ReactElement {
   const text = file.change === "removed" ? file.before : file.after;
   return (
     <Stack gap="tight">
@@ -49,11 +48,15 @@ function FileChange({ file }: { readonly file: Approval["files"][number] }): Rea
   );
 }
 
-function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement | null {
   const trpc = useTRPC();
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
   const approve = useApproveBuddySession({ trpc, invalidation: useInvalidation() });
-  const { manifest, installed, widening } = approval.review;
+  const { plugin } = approval;
+  if (plugin === null) {
+    return null;
+  }
+  const { manifest, installed, widening } = plugin.review;
   const installedVersion = installed?.version ?? null;
   const title = buddyProposalTitle(manifest.name, manifest.version, installedVersion);
   return (
@@ -82,8 +85,8 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
       </Stack>
       <Stack gap="block">
         <Text voice="label">{BUDDY_FILES_HEADING}</Text>
-        <MutedLine>{BUDDY_DIFF_BASE_LINE[approval.diffBase]}</MutedLine>
-        {approval.files.map((file) => (
+        <MutedLine>{BUDDY_DIFF_BASE_LINE[plugin.diffBase]}</MutedLine>
+        {plugin.files.map((file) => (
           <FileChange key={file.path} file={file} />
         ))}
       </Stack>
@@ -103,13 +106,36 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           loading={approve.isPending}
           onClick={(): void => {
             // useApproveBuddySession carries its errorToast; a stale pin's reason reaches the user there.
-            approve.mutateAsync({ sessionId, pin: approval.pin }).catch(rethrowUnlessTrpcFailure);
+            approve.mutateAsync({ sessionId, pin: plugin.pin }).catch(rethrowUnlessTrpcFailure);
           }}
         >
           {BUDDY_APPROVE_NAME}
         </Button>
       </Row>
     </Stack>
+  );
+}
+
+/** One session's approval screen with its own loading and error states: Settings lists one per proposal, and the
+ *  buddy's Workshop shows the session it is on through the door (`makeDenSection`). */
+export function BuddyProposalReview({
+  sessionId,
+  headSnapshotId,
+  name,
+}: {
+  readonly sessionId: BuddyBranchId;
+  readonly headSnapshotId: string;
+  readonly name: string;
+}): ReactElement {
+  return (
+    <QueryBoundary
+      resetKeys={[headSnapshotId]}
+      fallback={<SkeletonRows count={3} shape="line" />}
+      renderError={(_error, retry): ReactElement => <QueryErrorState label={`the session "${name}"`} onRetry={retry} />}
+      reserveKey="config.plugins.buddy-proposal"
+    >
+      <ProposalReview sessionId={sessionId} />
+    </QueryBoundary>
   );
 }
 
@@ -122,15 +148,7 @@ function ProposalList(): ReactElement {
   return (
     <Stack gap="section">
       {proposals.map((session) => (
-        <QueryBoundary
-          key={session.id}
-          resetKeys={[session.headSnapshotId]}
-          fallback={<SkeletonRows count={3} shape="line" />}
-          renderError={(_error, retry): ReactElement => <QueryErrorState label={`the session "${session.name}"`} onRetry={retry} />}
-          reserveKey="config.plugins.buddy-proposal"
-        >
-          <ProposalReview sessionId={session.id} />
-        </QueryBoundary>
+        <BuddyProposalReview key={session.id} headSnapshotId={session.headSnapshotId} name={session.name} sessionId={session.id} />
       ))}
     </Stack>
   );

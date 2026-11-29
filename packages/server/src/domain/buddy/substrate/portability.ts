@@ -111,7 +111,12 @@ export function sessionPartRefusal(part: PortableBuddySession): string | undefin
     ...part.logs.map((log) => log.id),
     ...part.entries.map((entry) => String(entry.seq)),
   ]);
-  return duplicate === undefined ? undefined : `${duplicate} appears twice`;
+  if (duplicate !== undefined) {
+    return `${duplicate} appears twice`;
+  }
+  // A session holds one build per ordinal (`buddy_builds_branch_ordinal_unique`); refused here, never by the insert.
+  const ordinal = firstDuplicate(part.builds.map((build) => String(build.ordinal)));
+  return ordinal === undefined ? undefined : `build ordinal ${ordinal} appears twice`;
 }
 
 function firstDuplicate(keys: readonly string[]): string | undefined {
