@@ -7,7 +7,7 @@ import type { CatalogGroup, CatalogSection } from "@orb/contracts/settings-catal
 import type { ConfigSettingLeaf, ConfigSubcategory, SettingTeach } from "./config-group-registry.ts";
 
 /** The React halves of one lesson. */
-export type TeachHalves = Pick<SettingTeach, "more" | "overriddenBy">;
+type TeachHalves = Pick<SettingTeach, "more" | "overriddenBy">;
 
 /** The client halves of one leaf: its control's option table or its value formatter, and its lesson's React halves. */
 type LeafHalves = { readonly teach?: TeachHalves } & (
