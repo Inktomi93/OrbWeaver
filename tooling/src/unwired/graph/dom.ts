@@ -9,11 +9,13 @@
 //   or `toggleAttribute`, or a `dataset` assignment, in product code. A read is an attribute getter, `toggleAttribute`, `toHaveAttribute`, a
 //   `dataset` read, a sheet selector, or a selector or Tailwind data variant a string spells. A read in tests or tooling
 //   only annotates its row, as the graph's roles do (./state.ts header), except that a test's `getByTestId` or selector
-//   reads a test id, since those hooks exist for tests, and that a snap read ({@link productReader}) counts as the product's.
+//   reads a test id, since those hooks exist for tests, and that a snap read ({@link productReader}) counts as the product's,
+//   as a ui-audit read does (UI_AUDIT_SOURCE, D357): both run page scripts in the real app.
 // - A call is a site only when its method resolves to its declarer: an attribute method to the DOM library,
 //   `toHaveAttribute` and `getByTestId` to a test runner's package, a model's `get` and `has` to a platform Map.
 // - Script source a string holds runs in a page or a frame, so an attribute call or a `dataset` use it spells is a
-//   site of the string's world (SCRIPT_CALL, SCRIPT_DATASET).
+//   site of the string's world (SCRIPT_CALL, SCRIPT_DATASET). A snap or ui-audit page script that substitutes a data-*
+//   name, bare or through `JSON.stringify`, holds it only to use it in the page, so the substitution reads it.
 // - A read by name of a house attribute model (ATTRIBUTE_MODELS) is an attribute read: snap's DOM snapshot and
 //   ui-facts' parsed JSX element hold an element's attributes by name. The member's declaring file decides, so a
 //   look-alike record is no model. A `MutationObserver`'s `attributeFilter` list, and a name compared with a mutation
@@ -103,14 +105,20 @@ export const DOM_BUCKETS = [
 ] as const;
 export type DomBucket = (typeof DOM_BUCKETS)[number];
 
-/** Which code a site sits in: the product, snap, its tests, or the other tooling. */
-export const WORLDS = ["product", "snap", "tests", "tooling"] as const;
+/** Which code a site sits in: the product, snap, ui-audit, its tests, or the other tooling. */
+export const WORLDS = ["product", "snap", "audit", "tests", "tooling"] as const;
 export type World = (typeof WORLDS)[number];
 
-// D357: snap drives the real app, so a hook only snap reads is used, as a dev-bridge global read is. Other tooling and
-// the tests only annotate.
+// D357: snap and ui-audit's page scripts drive the real app, so a hook only they read is used, as a dev-bridge global
+// read is. Other tooling and the tests only annotate.
 /** The worlds whose read of a data-* attribute counts; a test id counts its tests' reads too. */
-const USES: ReadonlySet<World> = new Set<World>(["product", "snap"]);
+const USES: ReadonlySet<World> = new Set<World>(["product", "snap", "audit"]);
+/** The worlds whose strings are page scripts run in the app. */
+const PAGE_SCRIPTS: ReadonlySet<World> = new Set<World>(["snap", "audit"]);
+/** Where ui-audit lives: its page scripts read the app's DOM as snap's do. */
+const UI_AUDIT_SOURCE = "tooling/src/ui-audit/";
+// A page script spells a held name into its source as a JSON string literal.
+const STRINGIFY = { holder: "JSON", method: "stringify" } as const;
 const TEST_ID_USES: ReadonlySet<World> = new Set<World>([...USES, "tests"]);
 
 /** A mention the checker cannot carry to an attribute site, at `file:line` in `world`. */
@@ -307,6 +315,8 @@ class Hooks {
   /** The lists a `MutationObserver` filter names: each is an attribute the observer reads. */
   readonly #filterReads: { readonly node: Node; readonly at: string; readonly world: World }[] = [];
   readonly #testIdLookups: { readonly node: Expression; readonly world: World }[] = [];
+  /** A page script's substitutions: the names it holds to use in the page. */
+  readonly #scriptNames: { readonly node: Expression; readonly world: World }[] = [];
   /** Calls spelled like an attribute method, a test id lookup or a model lookup, kept until the checker proves the
    *  declaration their method resolves to: the DOM's own, a test runner's, or a platform collection's. */
   readonly #calls: PendingCall[] = [];
@@ -335,6 +345,8 @@ class Hooks {
       world = "product";
     } else if (productReader(file)) {
       world = "snap";
+    } else if (file.startsWith(UI_AUDIT_SOURCE)) {
+      world = "audit";
     } else if (testSource(file)) {
       world = "tests";
     }
@@ -389,6 +401,11 @@ class Hooks {
     }
     if (parts.some((part) => part.includes("[") || part.includes(DATA))) {
       this.#selectorTemplates.push({ node, world, at });
+    }
+    if (PAGE_SCRIPTS.has(world)) {
+      for (const { expression } of node.templateSpans) {
+        this.#scriptNames.push({ node: unstringified(expression), world });
+      }
     }
   }
 
@@ -624,6 +641,7 @@ class Hooks {
     const asks: Expression[] = [
       ...this.#selectorTemplates.map(({ node }) => node),
       ...this.#testIdLookups.map(({ node }) => node),
+      ...this.#scriptNames.map(({ node }) => node),
       ...this.#sites.flatMap((site) => [...(typeof site.name === "string" ? [] : [site.name]), ...(isExpression(site.value) ? [site.value] : [])]),
     ];
     const answers = world.batch(asks.map((node) => this.#held.texts(node)));
@@ -639,6 +657,7 @@ class Hooks {
       }
     }
     this.#testIdSites(textsOf);
+    this.#scriptNameReads(textsOf);
     this.#filterSites();
     for (const site of this.#sites) {
       this.#site(site, textsOf);
@@ -654,6 +673,16 @@ class Hooks {
     for (const [index, { member, name, at, world: reader }] of this.#modelReads.entries()) {
       if (ATTRIBUTE_MODELS.some((model) => model.member === member.name.text && (homes[index] ?? []).includes(model.file))) {
         this.#sites.push({ at, world: reader, key: false, name, dataset: false, write: false, read: true, value: null });
+      }
+    }
+  }
+
+  #scriptNameReads(textsOf: Answers): void {
+    for (const { node, world: reader } of this.#scriptNames) {
+      for (const { text, parts } of textsOf.get(node) ?? []) {
+        if (parts === undefined && DATA_NAME.test(text)) {
+          this.read(text, undefined, reader);
+        }
       }
     }
   }
@@ -857,6 +886,21 @@ function writtenValues(value: Site["value"], textsOf: Answers): readonly string[
   const texts = textsOf.get(value) ?? null;
   // A template value is judged as any value: a sheet's few values are not worth a part-by-part match.
   return texts === null ? [ANY] : texts.map(({ text, open, parts }) => (open || parts !== undefined ? ANY : text));
+}
+
+// `JSON.stringify(name)` holds what `name` holds, quoted.
+function unstringified(node: Expression): Expression {
+  if (
+    isCallExpression(node) &&
+    isPropertyAccessExpression(node.expression) &&
+    isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === STRINGIFY.holder &&
+    node.expression.name.text === STRINGIFY.method &&
+    node.arguments[0] !== undefined
+  ) {
+    return node.arguments[0];
+  }
+  return node;
 }
 
 function addWorld(map: Map<string, Set<World>>, key: string, world: World): void {
