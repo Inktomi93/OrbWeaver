@@ -795,6 +795,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/compose/config-groups.ts": "configGroups: the shipped config group registry",
   "packages/client/src/compose/contributors.ts": "chromeWidgets: the shipped chrome widget registry",
   "packages/client/src/compose/home-tiles.ts": "homeTiles: the shipped home tile registry",
+  "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
+  "packages/workbench/src/host-result.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
+  "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
+  "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants

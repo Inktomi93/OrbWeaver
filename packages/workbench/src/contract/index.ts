@@ -1,5 +1,5 @@
 // The workbench's public shapes: what a run takes, what it returns, and the ports the host injects.
-import type { AgentAction } from "@orb/contracts/identity";
+import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
 import type { SnippetResult } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
 
@@ -8,17 +8,18 @@ export type WorkspaceFiles = ReadonlyMap<string, Uint8Array>;
 
 /** The read-only mounts beside `/work`. */
 export const READ_ONLY_MOUNTS = ["sdk", "skills", "examples"] as const;
-export type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
+type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 
 /** The host-side commands a bash script reaches through the Worker's message port. */
 export const HOST_COMMANDS = ["js", "check"] as const;
 export type HostCommand = (typeof HOST_COMMANDS)[number];
 
 /**
- * Whether the agent principal may take an action now. The workbench calls it before every host command acts.
+ * Whether the agent principal may take an action now, and why not. The workbench calls it before every host command
+ * acts, and a refused command prints the refusal.
  * @remarks just-bash treats a host-supplied command as trusted code, so the grant is checked at the host, per call.
  */
-export type GrantCheck = (principal: UserId, action: AgentAction) => Promise<boolean>;
+type GrantCheck = (principal: UserId, action: AgentAction) => Promise<AgentVerdict>;
 
 /** Run one guest script in the plugin runtime with no grants, no chat and no host bridge. */
 export type RunGuestScript = (code: string) => Promise<SnippetResult>;
@@ -40,7 +41,7 @@ export interface WorkbenchRunInput {
 export type WorkbenchStop = "deadline" | "heap" | "crashed";
 
 /** The files that differ from the seed: written or changed, and removed. */
-export interface WorkspaceChanges {
+interface WorkspaceChanges {
   readonly written: WorkspaceFiles;
   readonly removed: readonly string[];
 }

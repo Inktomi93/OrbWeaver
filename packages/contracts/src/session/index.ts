@@ -80,3 +80,6 @@ export type IsReservedSignupHandleOp = (handle: Handle) => boolean;
  *  `ownerUserId`, idempotent per owner. `null` when `ownerUserId` names no enabled human row, including an owner
  *  disabled after the mint. */
 export type ProvisionAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
+
+/** The agent principal a human owns, minting none (D60). `null` when there is none, or the owner is no enabled human. */
+export type FindAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;

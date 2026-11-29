@@ -370,13 +370,17 @@ D60 is the ruling. This section states what is on the tree.
   `tests/server/entry/auth/agent-principal-bridge.int.test.ts` and
   `tests/server/domain/admin/persistence/agent-principal-unreachable.int.test.ts` hold these. Every live
   `Principal` is human.
-- **Not yet built:** the agent's grant set and the seat wave.
+- **The agent gate is built.** `canAgent` in `packages/server/src/domain/admin/guard.ts` decides every agent action over the closed
+  `AGENT_ACTIONS` tuple with one decision row per action. The instance switch, the owner's `users.enabled` and the agent's
+  `users.enabled` each refuse first, with their own reason. The grant set is the agent's `agent_grants` rows, which
+  `buddy.setGrants` replaces for its caller. The buddy's workbench re-reads that standing for every host command
+  (`packages/server/src/domain/buddy/substrate/agent.ts`). `tests/server/domain/admin/guard-agent.test.ts` and
+  `tests/server/domain/buddy/verbs/run-workbench.int.test.ts` hold these.
+- **Not yet built:** the seat wave.
   `chat_participants_kind_shape` carries the dormant `agent` (userId-backed) and `observer` (both-null)
   branches (`packages/db/src/schema/chat.ts`), and the deny seam is pre-named in
   `packages/server/src/domain/admin/guard.ts` and `packages/server/src/domain/chat/guard.ts`.
-- **Committed, not yet built — the capability factor:** the agent ceiling (`canAgent` over the closed
-  `AGENT_ACTIONS` tuple, decided at the kernel, landing with its first buddy consumer), its containment suite, and
-  `ChatMembership` widening to carry `kind` (the construction sites are the compile-forced update set:
+- **Committed, not yet built — the capability factor for a seated agent:** `ChatMembership` widening to carry `kind` (the construction sites are the compile-forced update set:
   `decide.ts`, `packages/server/src/domain/chat/guard.ts`, `resolve-stream-authority.ts`, the tool-use ceiling check).
 - **The constraint the seat wave inherits** (D121 clause A, the agents rider): chat tools execute under
   the host principal, so an agent initiator would otherwise inherit the host's full tool ceiling. It

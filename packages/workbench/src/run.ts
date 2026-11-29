@@ -6,6 +6,7 @@
 // Worker, which ends anything still running in it; a run stopped that way returns no files, so nothing it half-wrote
 // can be committed.
 import { Worker } from "node:worker_threads";
+import { agentRefusalLabel } from "@orb/contracts/identity";
 import { runCheckCommand } from "./check-command.ts";
 import { HOST_COMMAND_ACTION } from "./commands.ts";
 import type { WorkbenchRunInput, WorkbenchRunResult, WorkbenchStop, WorkspaceFiles } from "./contract/index.ts";
@@ -78,8 +79,9 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
   };
   const hostCommand = async (request: HostCommandRequest): Promise<HostResult> => {
     const action = HOST_COMMAND_ACTION[request.command];
-    if (!(await input.grants(input.principal, action))) {
-      return { stdout: "", stderr: `${request.command}: refused: the agent holds no ${action} grant\n`, exitCode: HOST_REFUSED_EXIT };
+    const verdict = await input.grants(input.principal, action);
+    if (!verdict.allowed) {
+      return { stdout: "", stderr: `${request.command}: refused: ${agentRefusalLabel(verdict.refusal, action)}\n`, exitCode: HOST_REFUSED_EXIT };
     }
     if (request.command === "js") {
       return request.source === undefined ? malformed(request.command) : await runJsCommand(input.runGuestScript, request.source);

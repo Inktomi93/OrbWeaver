@@ -9,13 +9,22 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentAction } from "@orb/contracts/identity";
+import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { SnippetResult } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { RunGuestScript, WorkbenchRunInput, WorkbenchRunResult, WorkspaceFiles } from "@orb/workbench";
-import { HOST_COMMAND_ACTION, HOST_REFUSED_EXIT, runWorkbench, WORK_BYTES_MAX, WorkbenchInputError } from "@orb/workbench";
+import type { WorkbenchRunResult } from "@orb/workbench";
+import { runWorkbench } from "@orb/workbench";
+import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { WORK_BYTES_MAX } from "#workbench/limits.ts";
+import { WorkbenchInputError } from "#workbench/run.ts";
+
+type WorkbenchRunInput = Parameters<typeof runWorkbench>[0];
+type RunGuestScript = WorkbenchRunInput["runGuestScript"];
+type WorkspaceFiles = WorkbenchRunInput["work"];
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const COMMAND_NOT_FOUND_EXIT = 127;
@@ -40,7 +49,7 @@ const refusingGuest: RunGuestScript = () => Promise.reject(new Error("this case 
 async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): Promise<WorkbenchRunResult> {
   return await runWorkbench({
     principal: AGENT,
-    grants: () => Promise.resolve(true),
+    grants: () => Promise.resolve({ allowed: true }),
     runGuestScript: refusingGuest,
     work: files({ "notes.txt": "seed\n" }),
     mounts: { sdk: files({ "main.d.ts": "declare const orb: unknown;\n" }), skills: new Map(), examples: new Map() },
@@ -178,13 +187,13 @@ test("a host command is refused and runs nothing when the principal lacks its ac
       runGuestScript: guest.port,
       grants: (_principal, action) => {
         asked.push(action);
-        return Promise.resolve(false);
+        return Promise.resolve({ allowed: false, refusal: "not-granted" });
       },
     }),
   );
   expect(asked).toEqual([HOST_COMMAND_ACTION.js, HOST_COMMAND_ACTION.check]);
   expect(result.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\ncheck=${String(HOST_REFUSED_EXIT)}\n`);
-  expect(result.stderr).toContain(`no ${HOST_COMMAND_ACTION.js} grant`);
+  expect(result.stderr).toContain(`js: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.js)}`);
   expect(guest.sent).toEqual([]);
 });
 

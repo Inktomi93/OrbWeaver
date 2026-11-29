@@ -1219,6 +1219,9 @@ importers:
       '@orb/showcase-plugins':
         specifier: workspace:*
         version: link:../showcase-plugins
+      '@orb/workbench':
+        specifier: workspace:*
+        version: link:../workbench
       '@trpc/server':
         specifier: 'catalog:'
         version: 11.23.0(@types/ws@8.18.2)

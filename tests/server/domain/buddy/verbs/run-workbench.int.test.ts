@@ -1,0 +1,112 @@
+// @subject packages/server/src/domain/buddy/verbs/run-workbench.ts
+// @subject packages/server/src/domain/buddy/verbs/set-grants.ts
+// @subject packages/server/src/infra/plugin-host/process-runtime.ts
+// The buddy's workbench run through the composed root, with the real plugin broker behind its `js` command (D60,
+// D363). A `js` script runs in a guest with no grants, chat or host bridge: it holds no ambient authority, every host
+// call and fetch is refused, and each guest limit stops it with that limit named. Every host command asks `canAgent`
+// over the standing read when it runs, so a buddy without the grant runs nothing.
+import { spawn } from "node:child_process";
+import type { AgentAction } from "@orb/contracts/identity";
+import { agentRefusalLabel } from "@orb/contracts/identity";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import type { WorkbenchRunResult } from "@orb/workbench";
+import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+
+type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
+type RunScript = (script: string) => Promise<Finished>;
+
+async function turnBuddyOn(root: ServerTestHarness, on: boolean): Promise<void> {
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: on } });
+}
+
+/** A run of one script for a new member who hatched a buddy and approved `grants` for it. */
+async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[]): Promise<RunScript> {
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch();
+  await caller.buddy.setGrants({ actions: grants });
+  const principal = await root.principalFor(member.id);
+  return async (script: string): Promise<Finished> => {
+    const result = await root.services.buddy.runWorkbench({ principal, script });
+    if (result.kind !== "finished") {
+      throw new Error(`the run stopped: ${result.limit}: ${result.detail}`);
+    }
+    return result;
+  };
+}
+
+/** Pipe `source` to the `js` command, as the buddy's model would. */
+const js = (source: string): string => `printf '%s' '${source}' | js`;
+
+test("a js script holds no process, require or fetch, and its host call and fetch are refused", { tags: ["slow"], timeout: 60_000 }, async () => {
+  await using root = await createServerHarness({ pluginSpawn: spawn });
+  await turnBuddyOn(root, true);
+  const run = await buddyOf(root, [HOST_COMMAND_ACTION.js]);
+
+  // The guest ran: it sees the one name the realm installs, and nothing of the host's.
+  expect(await run(js("console.log(typeof orb, typeof process, typeof require, typeof fetch)"))).toMatchObject({
+    exitCode: 0,
+    stdout: "object undefined undefined undefined\n",
+  });
+  const hostCall = await run(js('orb.host(1).variables.get("x")'));
+  expect(hostCall).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(hostCall.stderr).toMatch(/^js: plugin capability not granted: /u);
+  const fetched = await run(js('(async () => { await orb.host(1).net.fetch("https://example.com"); console.log("fetched"); })()'));
+  expect(fetched).toMatchObject({ exitCode: 1, stdout: "", stderr: "js: plugin capability not granted: net.fetch\n" });
+});
+
+test("the guest heap, the CPU window and the settlement wall each stop a js script with that limit named", { tags: ["slow"], timeout: 90_000 }, async () => {
+  await using root = await createServerHarness({ pluginSpawn: spawn });
+  await turnBuddyOn(root, true);
+  const run = await buddyOf(root, [HOST_COMMAND_ACTION.js]);
+
+  const heap = await run(js("const held = []; for (;;) held.push(new Array(100000).fill(1.5));"));
+  expect(heap).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(heap.stderr).toMatch(/^js: out of memory/u);
+  const cpu = await run(js("for (;;) {}"));
+  expect(cpu.stderr).toMatch(/^js: plugin host: the run passed its \d+ms CPU window/u);
+  // A guest that throws the interrupt's own word is not mistaken for the host's limit.
+  const forged = await run(js('throw new Error("interrupted")'));
+  expect(forged.stderr).toMatch(/^js: interrupted/u);
+  const wall = await run(js("(async () => { await new Promise(() => {}); })()"));
+  expect(wall.stderr).toMatch(/^js: plugin host: invocation ended — it did not settle within its \d+ms wall\n$/u);
+});
+
+test("a buddy without the grant runs no host command and names why, while its user's grant runs the same script", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  await using root = await createServerHarness({ pluginSpawn: spawn });
+  await turnBuddyOn(root, true);
+  const granted = await buddyOf(root, [HOST_COMMAND_ACTION.js]);
+  const ungranted = await buddyOf(root, []);
+  const script = `${js('console.log("ran")')}; echo js=$?; check; echo check=$?`;
+
+  expect((await granted(script)).stdout).toMatch(/^ran\njs=0\n/u);
+  const refused = await ungranted(script);
+  expect(refused.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\ncheck=${String(HOST_REFUSED_EXIT)}\n`);
+  expect(refused.stderr).toBe(
+    `js: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.js)}\ncheck: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.check)}\n`,
+  );
+});
+
+test("a run and a grant change are refused before hatch and while the instance switch is off", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const principal = await root.principalFor(member.id);
+  await turnBuddyOn(root, true);
+
+  await expect(caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.js] })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
+  await expect(root.services.buddy.runWorkbench({ principal, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
+  await caller.buddy.hatch();
+  await caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.js] });
+
+  await turnBuddyOn(root, false);
+  await expect(caller.buddy.setGrants({ actions: [] })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
+  await expect(root.services.buddy.runWorkbench({ principal, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.disabled });
+});

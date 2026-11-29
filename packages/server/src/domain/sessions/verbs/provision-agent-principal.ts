@@ -1,4 +1,5 @@
-// verb: provisionAgentPrincipal — mint or find the one agent principal (D60) a human owns. Sessions owns the
+// verbs: provisionAgentPrincipal and findAgentPrincipal — mint or find the one agent principal (D60) a human owns, and
+// find it without a mint. Sessions owns the
 // `users` table, so the buddy domain reaches this through an injected op. The row is loginless by DDL
 // (`users_agent_shape`) and invisible to every handle-keyed sign-in read (`persistence/users.ts`), so it never
 // becomes a `Principal`. Idempotent per owner: the guarded insert writes only while the owner owns no agent.
@@ -16,7 +17,10 @@ const AGENT_HANDLE_PREFIX = "agent-";
 const AGENT_PRINCIPAL_MINTED = "AGENT_PRINCIPAL_MINTED";
 const USER_ENTITY = "user";
 
-export function createProvisionAgentPrincipal(ctx: SessionsContext): Pick<SessionsService, "provisionAgentPrincipal"> {
+export function createProvisionAgentPrincipal(ctx: SessionsContext): Pick<SessionsService, "provisionAgentPrincipal" | "findAgentPrincipal"> {
+  async function findAgentPrincipal(ownerUserId: UserId): Promise<UserId | null> {
+    return (await selectAgentPrincipalId(ctx.db, ownerUserId)) ?? null;
+  }
   async function provisionAgentPrincipal(ownerUserId: UserId): Promise<UserId | null> {
     const existing = await selectAgentPrincipalId(ctx.db, ownerUserId);
     if (existing !== undefined) {
@@ -33,5 +37,5 @@ export function createProvisionAgentPrincipal(ctx: SessionsContext): Pick<Sessio
     }
     return settled;
   }
-  return { provisionAgentPrincipal };
+  return { provisionAgentPrincipal, findAgentPrincipal };
 }

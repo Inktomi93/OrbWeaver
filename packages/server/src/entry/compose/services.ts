@@ -62,7 +62,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest } from "@orb/showcase-plugins";
-import { can, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
+import { can, canAgent, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -1519,10 +1519,17 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
   );
 
-  // The buddy's principal is minted by sessions, the one `users` writer; the instance switch is settings'.
+  // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
+  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker.
   const buddy = createBuddyService({
+    db,
+    now,
     getEffectiveConfig: () => settings.getEffectiveConfig(),
     provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+    findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+    resolveUserEnabled: createResolveUserEnabled(sessions),
+    canAgent,
+    runScript: automationPlugin.runScript,
   });
 
   const services: Services = {
