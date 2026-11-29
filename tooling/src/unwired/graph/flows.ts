@@ -57,6 +57,7 @@ import {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
+  isBinaryExpression,
   isBindingElement,
   isCallExpression,
   isFunctionExpression,
@@ -165,6 +166,18 @@ function* declarationOf(type: Type): APIRequestGenerator<string> {
 const GLOBAL_SCOPE = "global";
 // The platform's mutable list, whose `push` and index writes land in the list a slot of it holds.
 const MUTABLE_ARRAY = "Array";
+
+// The member name `o.member = value` assigns `value` into.
+function assignedMember(value: Expression): Node | undefined {
+  const { parent } = value;
+  return isBinaryExpression(parent) &&
+    parent.operatorToken.kind === SyntaxKind.EqualsToken &&
+    sameNode(parent.right, value) &&
+    isPropertyAccessExpression(parent.left)
+    ? parent.left.name
+    : undefined;
+}
+
 const OPAQUE_FLAGS = [TypeFlags.Any, TypeFlags.Unknown, TypeFlags.NonPrimitive] as const;
 // zod's methods whose argument is a value parse returns in place of the input: a default, a fallback on failure.
 const ZOD_OUTPUT_VALUES: ReadonlySet<string> = new Set(["default", "prefault", "catch"]);
@@ -1387,7 +1400,16 @@ export class Flows {
     // handed straight to that parameter does
     const inferred = this.#libraryInferred(sites.flowSites.map((site) => (site.slot === "contextual" ? argumentHolding(site.whole) : undefined)));
     const variables = state.declarations(state.world.symbolsAt(declared.map(({ node }) => node)));
-    const holders = new Map(declared.map(({ at }, y) => [at, variables[y] ?? []]));
+    // a list assigned into a member is the list the member holds, so a push through the member adds to it
+    const assigned = sites.flowSites.flatMap((site, at) => {
+      const member = assignedMember(site.whole);
+      return member === undefined ? [] : [{ at, node: member }];
+    });
+    const members = state.declarations(state.world.symbolsAt(assigned.map(({ node }) => node)));
+    const holders = new Map([
+      ...declared.map(({ at }, y) => [at, variables[y] ?? []] as const),
+      ...assigned.map(({ at }, y) => [at, members[y] ?? []] as const),
+    ]);
     return sites.flowSites.flatMap((site, at) => {
       const slot = slots.get(at);
       const value = values[at];

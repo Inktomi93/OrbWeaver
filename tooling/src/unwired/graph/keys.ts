@@ -136,6 +136,7 @@ export class Keys {
     this.#sinkReads(sites, flows);
     this.#formPaths(sites);
     this.#keyTests(sites);
+    this.#guardedReads(sites);
     this.#typeKeys(sites);
     this.#reflectiveReads(sites);
     this.#logSpreads(sites);
@@ -169,6 +170,17 @@ export class Keys {
         sites.file,
         at,
       );
+    }
+  }
+
+  // A type predicate's read of its guarded parameter takes its position's roles on the narrowed type's member (sites.ts
+  // `#guardedRead`).
+  #guardedReads(sites: FileSites): void {
+    const named = this.#state.world
+      .typedAt(sites.guardedReads, ({ receiver }) => receiver)
+      .flatMap(({ item: { keys, argument, roles }, type }) => (keys ?? []).flatMap((name) => roles.map((role) => ({ type, name, at: argument.pos, role }))));
+    for (const [role, asks] of Map.groupBy(named, (ask) => ask.role)) {
+      this.#state.roleNamed(asks, role, sites.file);
     }
   }
 

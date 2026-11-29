@@ -780,6 +780,8 @@ export class FileSites {
   readonly logSpreads: Expression[] = [];
   /** `"k" in x`: a key test touches the member it names without reading its value. */
   readonly keyTests: ElementKey[] = [];
+  /** `x.k` inside a type predicate on `x`, keyed to the type the predicate narrows to: the guard reads the value as it. */
+  readonly guardedReads: KeyedAccess[] = [];
   /** Members a lib arm selector's pattern names: `Extract<T, { k: … }>`. */
   readonly armSelectorMembers: { readonly key: DeclKey; readonly at: number }[] = [];
   readonly tvCalls: CallExpression[] = [];
@@ -1389,6 +1391,15 @@ class Walker {
     }
   }
 
+  // Inside a type predicate on x, `x.k` reads the member `k` of the type it narrows to, as `frame.__subscriptionError`
+  // does off an `in`-narrowed `unknown`: the guard admits the value as that type by what it reads.
+  #guardedRead(access: Node, inType: boolean): void {
+    const guarded = !inType && isPropertyAccessExpression(access) ? guardedType(access.expression) : undefined;
+    if (guarded !== undefined && isPropertyAccessExpression(access) && isIdentifier(access.name)) {
+      this.#sites.guardedReads.push({ receiver: guarded, keys: [access.name.text], argument: access.name, roles: accessRoles(access) });
+    }
+  }
+
   // The value a type predicate narrows is the guarded parameter's own, so a read through the narrowed type, as
   // `filter((p): p is Recorded => …)` hands on, reads the parameter's member. The parameter name binds in its own
   // signature, so its text names it.
@@ -1740,6 +1751,7 @@ class Walker {
     if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.InKeyword && !inType) {
       this.#keyTest(node.left, node.right);
     }
+    this.#guardedRead(node, inType);
     this.#typePatterns(node);
     // `T[K]`: a literal key names one member of T; a generic or union key reads T as a dispatch table
     if (isIndexedAccessTypeNode(node) && !isTypeQueryNode(unparenType(node.objectType))) {
@@ -2216,14 +2228,26 @@ const memberAssigned = (node: Node): Expression | undefined =>
     ? node.right
     : undefined;
 
-// A value written into a slot its position types: a declaration's annotation, a concise arrow body or a return (its
+// The value an annotated binding or parameter holds, `const all: Opts = preset` or `from: Seed = START`: a parameter's
+// default fills the parameter as an argument does. A literal writes its own keys.
+function annotatedValue(node: Node): FlowSite | undefined {
+  return (isVariableDeclaration(node) || isParameterDeclaration(node)) &&
+    node.type !== undefined &&
+    node.initializer !== undefined &&
+    !isLiteralValue(node.initializer)
+    ? { value: node.initializer, slot: "declared", holder: node.name }
+    : undefined;
+}
+
+// A value written into a slot its position types: a declaration's or a parameter's annotation, a concise arrow body or a return (its
 // function's return), a member assignment, a literal property's value, or an array literal's element (`const all: Opts[] = [preset]`). An
 // unannotated binding of a conditional or of `??` or `||` is typed by one branch where the branches are two declared
 // shapes of one structure, which the checker reduces to one: each branch fills the binding, so a read of the other
 // shape reaches it.
 function valueFlowSite(node: Node): FlowSite | undefined {
-  if (isVariableDeclaration(node) && node.type !== undefined && node.initializer !== undefined && !isLiteralValue(node.initializer)) {
-    return { value: node.initializer, slot: "declared", holder: node.name };
+  const annotated = annotatedValue(node);
+  if (annotated !== undefined) {
+    return annotated;
   }
   if (isVariableDeclaration(node) && node.initializer !== undefined && bindsBranches(node.type, node.initializer)) {
     return { value: node.initializer, slot: "declared", holder: node.name };
