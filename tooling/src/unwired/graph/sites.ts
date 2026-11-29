@@ -1296,7 +1296,7 @@ class Walker {
       }
     }
     // a type predicate's literal is matched against the parameter it narrows (`decl is { none: string }`): its members
-    // key, while the parameter's own members stay as they are, since a wider parameter still admits the predicate
+    // key, and a read through the narrowed type carries to the parameter's member of that name
     if (isTypePredicateNode(node) && node.type !== undefined) {
       this.#keyMembers(patternMembers(unparenType(node.type)));
       this.#narrowedPair(node, node.type);
