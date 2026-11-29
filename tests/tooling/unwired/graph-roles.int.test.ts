@@ -164,21 +164,22 @@ test("a member read only by snap counts as read; one read only by another tool s
   expect(notes).toEqual([["Shown.other", expect.stringContaining(OUTSIDE_NOTES.read)]]);
 });
 
-// `__orb` is the dev bridge: our own `declare global` publishes it, so a tooling read through the global, in code or in
-// a script's text, is a product read: `Bridge.foo` and `Bridge.scripted` leave the buckets. `Bridge.bar`, which nothing
-// reads, stays sent, and so does `Bridge.direct`, read only off the imported value: that is a test's read, not the
-// door's. `Plain.p`, read from tooling without the global, stays write-only with the outside note.
-test("a dev-bridge member read through the global counts as read; one read off its import does not", { timeout: 120_000 }, async ({ plantedTree }) => {
+// `__orb` is the dev bridge: our own `declare global` publishes it, and outside agents pick from its declared contract by
+// name, so every member `Bridge` declares is read, whoever reads it in the tree (owner ruling: dev-bridge reads are
+// product reads). `Installed.dropped`, which the installed value holds and the contract does not declare, gets no
+// credit and stays sent. `Plain.p`, never published, stays write-only with the outside note.
+test("a value published on the dev bridge is read through the members its declared contract names", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     ...source([
       "export interface Bridge { readonly foo: string; readonly bar: string; readonly direct: string; readonly scripted: string }",
+      "export interface Installed extends Bridge { readonly dropped: string }",
       "declare global {",
       "  var __orb: Bridge | undefined;",
       "}",
-      "export const install = (bridge: Bridge): void => {",
+      "export const install = (bridge: Installed): void => {",
       "  globalThis.__orb = bridge;",
       "};",
-      'export const made: Bridge = { foo: "f", bar: "b", direct: "d", scripted: "s" };',
+      'export const made: Installed = { foo: "f", bar: "b", direct: "d", scripted: "s", dropped: "x" };',
       "export interface Plain { readonly p: string }",
       'export const plain: Plain = { p: "1" };',
     ]),
@@ -193,7 +194,7 @@ test("a dev-bridge member read through the global counts as read; one read off i
   });
   const judged = (bucket: "member-sent-only" | "member-write-only"): readonly (readonly [string, string | null])[] =>
     scan.analysis[bucket].filter(({ label }) => label.startsWith(`${FILE}:`)).map(({ label, note }) => [label.slice(FILE.length + 1), note]);
-  expect(judged("member-sent-only").map(([label]) => label)).toEqual(["Bridge.bar", "Bridge.direct"]);
+  expect(judged("member-sent-only").map(([label]) => label)).toEqual(["Installed.dropped"]);
   expect(judged("member-write-only")).toEqual([["Plain.p", expect.stringContaining(OUTSIDE_NOTES.read)]]);
 });
 
