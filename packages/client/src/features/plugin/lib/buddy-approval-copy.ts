@@ -19,9 +19,6 @@ export const BUDDY_DIFF_BASE_LINE = {
   empty: "Every file of the plugin, as it would be installed.",
 } as const;
 
-/** What one file's change says beside its path. */
-export const BUDDY_FILE_CHANGE_LABEL = { added: "added", changed: "changed", removed: "removed" } as const;
-
 export const BUDDY_BINARY_FILE_LINE = "Not text, so it has no line-by-line view.";
 
 /** What approving does, under the permissions it grants: the shipped install review's own promise. */

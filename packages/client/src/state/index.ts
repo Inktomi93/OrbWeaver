@@ -36,6 +36,8 @@ export {
 } from "./appearance-boot-hint.ts";
 export { assembleChrome } from "./assemble-chrome.ts";
 export type { AuthedComposition } from "./authed-composition.ts";
+export type { DenView } from "./buddy-session-selection-store.ts";
+export { DEN_VIEWS, openBuddySession, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "./buddy-session-selection-store.ts";
 export { closeCharacterGallery, openCharacterGallery, useCharacterGalleryTarget } from "./character-gallery-store.ts";
 export {
   clearCharacterFilters,

@@ -44,6 +44,7 @@ const JOURNEY_OWNER = {
   databank: "sections",
   presets: "sections",
   refinery: "sections",
+  den: "sections",
 } as const satisfies Record<SectionId, string>;
 const CHAT_SECTION: SectionId = "chats";
 const CONFIG_SECTION: SectionId = "config";
