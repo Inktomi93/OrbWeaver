@@ -963,6 +963,10 @@ export class Flows {
     const identityAsks = [...slots.entries()].flatMap(([at, slot]) => (slot !== undefined && calls.library.has(at) ? [{ at, slot }] : []));
     const identity = state.batch(identityAsks.map(({ slot }) => identitySlot(state.world, slot)));
     const taken = new Set([...identityAsks.flatMap(({ at }, y) => (identity[y] === true ? [at] : [])), ...this.#weakKeys(handed, slots, nodes, sites.file)]);
+    this.#libraryExtensions(
+      [...slots.entries()].flatMap(([at, slot]) => (calls.library.has(at) ? [{ slot, value: values[at], node: nodes[at] }] : [])),
+      sites.file,
+    );
     const spreads = this.#spreadPairs(handed, values);
     const holders = this.#parameterHolders(handed);
     const armed = this.#objectArmsOfOpaque(handed.map((_, at) => ({ slot: slots.get(at), value: values[at] })));
@@ -1000,6 +1004,32 @@ export class Flows {
       }),
     );
     return { pairs: [...validated, ...spreads.pairs, ...pairs], taken: [...taken].flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])) };
+  }
+
+  // A library argument our type extends, `Parameters<Client["createOrder"]>[0] & { profile }` handed to `createOrder`:
+  // the intersection holds the library's own parameter type, so the library takes the value whole and reads each
+  // member that type does not declare. A slot the intersection does not hold reads none of them.
+  #libraryExtensions(
+    handed: readonly { readonly slot: Type | undefined; readonly value: Type | undefined; readonly node: Node | undefined }[],
+    file: string,
+  ): void {
+    const state = this.#state;
+    const { checker } = state.world;
+    const extended = handed.flatMap(({ slot, value, node }) =>
+      slot !== undefined && node !== undefined && value?.isIntersectionType() === true ? [{ slot, value, node }] : [],
+    );
+    const extensions = state.batch(
+      extended.map(function* ({ slot, value }): APIRequestGenerator<readonly NativeSymbol[]> {
+        if (!(yield* value.getTypes.gen()).some((part) => part.id === slot.id)) {
+          return [];
+        }
+        const declared = new Set((yield* checker.getPropertiesOfType.gen(slot)).map(({ name }) => name));
+        return (yield* checker.getPropertiesOfType.gen(value)).filter(({ name }) => !declared.has(name));
+      }),
+    );
+    for (const [y, { node }] of extended.entries()) {
+      state.roleAll(state.declarations(extensions[y] ?? []).flat(), "read", file, node.pos);
+    }
   }
 
   // A WeakMap or WeakSet holds its key by identity and never hands it back, so a key fills nothing of the key type: each

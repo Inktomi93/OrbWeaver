@@ -14,7 +14,8 @@
 // - A tRPC mutation's one-member output is the procedure's whole answer: its unread member is acknowledged, never judged.
 // - A member the product never reads and sends only to an observability sink (boundaries.ts OBSERVABILITY_SINKS: a log
 //   line, the observability home's declarations) is observed by the operator, and needs no judging. The
-//   sink is each send's resolved target, never the member's or the value's name. The judged list outranks the observed
+//   sink is each send's resolved target, never the member's or the value's name. A row's sends are its own and those
+//   the carry hands it from each member its value fills, for the sent list, the observed split and the provider alike. The judged list outranks the observed
 //   split as the deliberate list does: an observed row an open item owns reports as judged.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
 //   whatever its bucket, and the sort never calls it dead (field-sort.ts).
@@ -442,10 +443,44 @@ function siteFacts(facts: GraphFacts, decl: DeclKey): { readonly product: readon
   };
 }
 
-// A row's product sends, when it has some and each one reaches an observability sink.
-function onlyObserved(product: readonly RoleSite[]): boolean {
-  const sends = product.flatMap((site) => (site.role === "escape" ? [site.destination] : []));
-  return sends.length > 0 && sends.every((destination) => OBSERVABILITY_SINKS.has(destination));
+// The members whose sends a member's value takes, by the carry's own links (analyse.ts settleRoles): a send of a slot
+// sends the value member that filled it, and a zod twin's halves send each other.
+function sendSources(facts: GraphFacts): ReadonlyMap<DeclKey, readonly DeclKey[]> {
+  const from = new Map<DeclKey, DeclKey[]>();
+  const add = (to: DeclKey, source: DeclKey): void => {
+    from.set(to, [...(from.get(to) ?? []), source]);
+  };
+  for (const [slot, values] of facts.flows) {
+    for (const value of values) {
+      add(value, slot);
+    }
+  }
+  for (const [a, b] of facts.twins) {
+    add(a, b);
+    add(b, a);
+  }
+  return from;
+}
+
+// A row's product sends: its own, and each one the carry hands it from a member its value fills, so a value that
+// fills an observed log field is sent where that field is.
+function productSends(facts: GraphFacts, sources: ReadonlyMap<DeclKey, readonly DeclKey[]>, decl: DeclKey, product: readonly RoleSite[]): readonly RoleSite[] {
+  const sends = product.filter(({ role }) => role === "escape");
+  const seen = new Set<DeclKey>([decl]);
+  for (let queue = [...(sources.get(decl) ?? [])], at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (seen.has(at)) {
+      continue;
+    }
+    seen.add(at);
+    sends.push(...(facts.roleSites.get(at) ?? []).filter(({ role, file }) => role === "escape" && inProduct(facts, file)));
+    queue.push(...(sources.get(at) ?? []));
+  }
+  return sends;
+}
+
+// Whether a row has sends and each one reaches an observability sink.
+function onlyObserved(sends: readonly RoleSite[]): boolean {
+  return sends.length > 0 && sends.every((site) => site.role === "escape" && OBSERVABILITY_SINKS.has(site.destination));
 }
 
 const sampleOf = (sites: readonly RoleSite[], sources: Sources): readonly string[] =>
@@ -490,15 +525,20 @@ export function judgeMembers(
   const sdkReceived: readonly ReceivedRow[] = published.flatMap(({ row, cite }) =>
     cite === null ? [] : [{ key: row.key, file: row.file, line: row.line, home: row.home, member: row.member, receiver: "plugin-sdk", cite }],
   );
-  const facted = found.map((entry) => ({
-    ...entry,
-    promise: promised.get(entry.row.key) ?? { onlyHome: false, siblings: [], setting: null, namedSetting: null },
-    ...siteFacts(facts, entry.decl),
-    name: sources.name(entry.decl),
-  }));
+  const senders = sendSources(facts);
+  const facted = found.map((entry) => {
+    const own = siteFacts(facts, entry.decl);
+    return {
+      ...entry,
+      promise: promised.get(entry.row.key) ?? { onlyHome: false, siblings: [], setting: null, namedSetting: null },
+      ...own,
+      sends: productSends(facts, senders, entry.decl, own.product),
+      name: sources.name(entry.decl),
+    };
+  });
   // A read-only row's question is its writer, which no outside reader answers.
-  const providerReceived = facted.flatMap(({ row, promise, product }): ReceivedRow[] => {
-    const sentThere = row.bucket !== READ_ONLY && product.some((site) => site.role === "escape" && site.destination === PROVIDER);
+  const providerReceived = facted.flatMap(({ row, promise, sends }): ReceivedRow[] => {
+    const sentThere = row.bucket !== READ_ONLY && sends.some((site) => site.role === "escape" && site.destination === PROVIDER);
     const cite = sentThere ? sorter.providerCite({ ...row, ...promise }) : null;
     return cite === null ? [] : [{ key: row.key, file: row.file, line: row.line, home: row.home, member: row.member, receiver: "provider", cite }];
   });
@@ -507,9 +547,9 @@ export function judgeMembers(
   const judged = facted.filter(({ row }) => !providerKeys.has(row.key));
   const words = sources.words(judged.map(({ name }) => name));
   const persisted = persistedMembers(world);
-  const sorted = judged.map(({ decl, info, row, name, promise, product, tests }, at): Sorted => {
+  const sorted = judged.map(({ decl, info, row, name, promise, product, sends, tests }, at): Sorted => {
     // two walks can send one value from one site to one destination
-    const sent = [...new Set(product.flatMap((site) => sendLine(site, sources)))];
+    const sent = [...new Set(sends.flatMap((site) => sendLine(site, sources)))];
     const handAuthored = product.some(({ role, file, at: site }) => role === "write" && sources.handWritten(file, site));
     const stored = persisted.get(decl) ?? [];
     const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent, stored });
@@ -532,7 +572,7 @@ export function judgeMembers(
   const acknowledging = new Set([...acknowledgements(world, facts), ...returningAcknowledgements(world, facts)]);
   const acknowledgedKeys = new Set(judged.filter(({ decl, row }) => NEVER_READ.has(row.bucket) && acknowledging.has(decl)).map(({ row }) => row.key));
   const observedKeys = new Set(
-    judged.filter(({ row, product }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(product)).map(({ row }) => row.key),
+    judged.filter(({ row, sends }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(sends)).map(({ row }) => row.key),
   );
   const { unwired, deliberate } = sortDeliberate(rows, rulings.deliberate);
   // The judged list sees the observed rows, so an owner's entry on one still holds; the rest of them stay observed.
