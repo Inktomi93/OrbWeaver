@@ -58,7 +58,8 @@ function shapeArgs(call: ModelCall, dialect: Dialect): ShapeArgs {
     imageDetail: call.imageDetail,
     warnings: call.warnings,
     cacheMarkers: call.cacheMarkers,
-    cacheFormat: call.connection.capability.kind === "generation" ? call.connection.capability.generation.turns?.promptCacheFormat : undefined,
+    // The resolved prefix plan names the marker spelling; a call with no plan sends no markers.
+    cacheFormat: call.cachePolicy?.prefix.format ?? undefined,
   };
 }
 

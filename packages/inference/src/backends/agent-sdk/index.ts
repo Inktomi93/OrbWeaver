@@ -119,7 +119,7 @@ export function createAgentToolServer(opts: { readonly name: string; readonly ve
     tool(spec.name, spec.description, spec.inputSchema, async (args: Record<string, unknown>) => {
       const result = await spec.handler(args);
       return {
-        content: result.content.map((c) => ({ type: "text" as const, text: c.text })),
+        content: result.content.map((c) => ({ type: c.type, text: c.text })),
         ...(result.isError !== undefined ? { isError: result.isError } : {}),
       };
     }),

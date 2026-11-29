@@ -227,7 +227,8 @@ export type AssetId = TypeIdOf<"asset">;
  * Assignable to `AssetId`, never the reverse, and it carries its own phantom key (see {@link VerifiedUserId}).
  *
  * ONE MINT: `roomPicture` in `packages/server/src/domain/imagery/verbs/generate-picture.ts`. `orb/no-unsafe-cast` refuses a
- * `castId`, an `as` cast or a type predicate that adds this brand in every other file.
+ * `castId`, an `as` cast or a type predicate that adds this brand in every other file. A generic
+ * `<T>(value: unknown): value is T` helper still mints it, because the predicate names a type parameter and no brand.
  */
 export type HostOwnedAssetId = AssetId & { readonly [hostOwned]: true };
 export type ImageryGenerationId = TypeIdOf<"imagery_generation">;

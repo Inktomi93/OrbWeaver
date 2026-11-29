@@ -8,8 +8,8 @@ import type { CharacterHandle, CharacterId, ChatId, ChatParticipantId, Embedding
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
 import { z } from "zod";
-import type { GenerationUsageLeg, ProviderId } from "#inference";
-import { modelIdSchema, providerIdSchema } from "#inference";
+import type { GenerationUsageLeg, ProviderId, TokenDetails, Wire } from "#inference";
+import { modelIdSchema, providerIdSchema, tokenDetailsSchema, wireSchema } from "#inference";
 import { storedCharacterHandleSchema } from "../character/index.ts";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
@@ -637,11 +637,15 @@ export interface EmbeddingCallRow {
   /** The model the provider reports having served; `null` when it names none. */
   readonly servedModel: string | null;
   readonly provider: ProviderId;
+  /** The backend the call ran over. */
+  readonly wire: Wire;
   /** The connection's label now; `null` once the connection is deleted. */
   readonly connectionLabel: string | null;
   readonly inputCount: number;
   readonly inputModalities: readonly Modality[];
   readonly totalTokens: number | null;
+  /** The provider's per-modality token split; `null` when it reports none. */
+  readonly tokenDetails: TokenDetails | null;
   readonly costUsd: number | null;
   readonly costProvenance: TokenProvenance;
   /** `null` for a call recorded before outcomes were kept. */
@@ -778,10 +782,12 @@ export const embeddingCallRowSchema = z.strictObject({
   model: z.string(),
   servedModel: z.string().nullable(),
   provider: providerIdSchema,
+  wire: wireSchema,
   connectionLabel: z.string().nullable(),
   inputCount: z.int(),
   inputModalities: z.array(modalitySchema).readonly(),
   totalTokens: z.int().nullable(),
+  tokenDetails: tokenDetailsSchema.nullable(),
   costUsd: z.number().nullable(),
   costProvenance: tokenProvenanceSchema,
   outcome: z.enum(EMBEDDING_INVOCATION_OUTCOMES).nullable(),

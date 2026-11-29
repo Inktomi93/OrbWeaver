@@ -1,8 +1,9 @@
 // The generatePicture orchestrator (doc 02 §1): step 2 B2 reuse gate (short-circuit before any provider
-// call) → step 3 resolve the prompt (user | captioned | extracted) → step 4 prefix belt → step 5 negative +
-// size → step 6 resolve role + capability → step 7 B3 avatar-reference gate (drop-with-warning when the model
-// can't edit — doc 03 §3) → steps 8-12 the shared generation tail (`runGeneration`). The store-then-provenance
-// GC ordering + materialization live in `generate-core` (one home, shared with `editImage`).
+// call) → step 3 resolve role + capability (a host with no image connection refuses before any paid call) →
+// step 4 resolve the prompt (user | captioned | extracted) → step 5 prefix belt → step 6 negative + size →
+// step 7 B3 avatar-reference gate (drop-with-warning when the model can't edit — doc 03 §3) → steps 8-12 the
+// shared generation tail (`runGeneration`). The store-then-provenance GC ordering + materialization live in
+// `generate-core` (one home, shared with `editImage`).
 
 import type { RoomRunAs } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
@@ -240,17 +241,19 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
     }
     const identityHash = gate.identityHash;
 
-    // Step 3: resolve the prompt (user | captioned | extracted).
+    // Step 3: resolve role + capability (one resolution — the B3 gate + the request build read the same model).
+    // It precedes the prompt extraction, so a host with no image connection is refused before any paid call.
+    const resolution = await resolveGenerateImageOrThrow(ctx, p, runAs, p.signal);
+
+    // Step 4: resolve the prompt (user | captioned | extracted).
     const resolved = await orchestratorPrompt(deps.resolvePrompt, p, runAs, p.signal);
-    // Step 4: prefix belt — re-assert the mode's required opening on an extracted/captioned prompt; a user's
+    // Step 5: prefix belt — re-assert the mode's required opening on an extracted/captioned prompt; a user's
     // literal words are used verbatim.
     const prompt = resolved.source === "user" ? resolved.prompt : ensurePrefix(resolved.prompt, p.mode);
-    // Step 5: compose negative (DEFAULT_NEGATIVE + user's, appended) + size (preset or the mode default).
+    // Step 6: compose negative (DEFAULT_NEGATIVE + user's, appended) + size (preset or the mode default).
     const negativePrompt = composeNegative(await ctx.resolveNegativeBase(runAs), p.negative);
     const size = SIZE_PRESETS[p.size ?? defaultSizeFor(p.mode)];
 
-    // Step 6: resolve role + capability (one resolution — the B3 gate + the request build read the same model).
-    const resolution = await resolveGenerateImageOrThrow(ctx, p, runAs, p.signal);
     // Step 7: B3 avatar-reference gate — an init image (or a drop-with-warning when the model can't edit).
     const reference = await avatarReferenceGate(
       ctx,

@@ -71,7 +71,8 @@ export interface AgentSdkBackend extends AgentSdkLifetime {
 
 // ── The SDK-free tool-server seam (agent mode) ─────────────────────────────────────────────────────────
 
-/** A tool's result — a thin, SDK-free shape mapped to the MCP `CallToolResult` at the boundary. */
+/** A tool's result — a thin, SDK-free shape mapped to the MCP `CallToolResult` at the boundary. The SDK reads each
+ *  block's `type` to tell a text block from an image or a resource; this seam carries text blocks only. */
 export interface AgentToolResult {
   readonly content: ReadonlyArray<{ readonly type: "text"; readonly text: string }>;
   readonly isError?: boolean;

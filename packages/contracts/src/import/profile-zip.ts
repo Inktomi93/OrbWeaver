@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { personaCollisionReviewSchema } from "./persona-collision.ts";
-import { importStartedSchema } from "./started.ts";
+import { importRefusalSchema, importStartedSchema } from "./started.ts";
 
 /**
  * Why the profile zip route refuses an upload, so the client can say what the file is and what to do with it.
@@ -26,7 +26,7 @@ const PROFILE_ZIP_REFUSALS = [
 export type ProfileZipRefusal = (typeof PROFILE_ZIP_REFUSALS)[number];
 
 /** A refusal's body: the reason the client keys its words on, and the server's own line naming what it met. */
-export const profileZipRefusalSchema = z.strictObject({ error: z.string(), reason: z.enum(PROFILE_ZIP_REFUSALS) });
+export const profileZipRefusalSchema = importRefusalSchema.extend({ reason: z.enum(PROFILE_ZIP_REFUSALS) });
 
 /** A started profile zip import: its workload and, for a dry run, the personas whose answers it was judged under. */
 export const profileZipStartedSchema = importStartedSchema.extend(personaCollisionReviewSchema.shape);

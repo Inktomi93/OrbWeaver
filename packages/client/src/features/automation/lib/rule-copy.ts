@@ -29,6 +29,7 @@ import {
   SPEND_ARM_TYPES,
 } from "@orb/contracts/automation";
 import type { RoutableTask } from "@orb/contracts/inference";
+import type { ChatId } from "@orb/kit/ids";
 import type { Notify } from "#lib";
 import { ITEM_ENABLED_SETTING, itemSwitchName, timeLib } from "#lib";
 import type { FireOutcomeView } from "./fire-outcome.ts";
@@ -258,6 +259,13 @@ export const RULE_WRITE_OWN_NAME = "Write your own";
 /** The VISIBLE label beside the switch. The accessible name is built to CONTAIN this string verbatim
  *  (WCAG 2.5.3 label-in-name) — see {@link suggestOnRefusalAccessibleName}. */
 export const SUGGEST_ON_REFUSAL_LABEL = "Offer to run it when rate-capped";
+
+const RULE_SCOPE_LABELS = { room: "This chat", everyChat: "Every chat" } as const;
+
+/** Where a rule watches: its own room, or every chat for an owner-global rule (`chatId: null`). */
+export function ruleScopeLabel(chatId: ChatId | null): string {
+  return chatId === null ? RULE_SCOPE_LABELS.everyChat : RULE_SCOPE_LABELS.room;
+}
 
 /** The switch's help line — what the host will SEE if they leave it on, and what "off" buys them. */
 export const SUGGEST_ON_REFUSAL_HELP =

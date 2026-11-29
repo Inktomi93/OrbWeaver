@@ -81,7 +81,7 @@ export function RuleManager({ chatId, rules }: { readonly chatId: ChatId | null;
           aria-label="Rule order"
           onReorder={(ids): void => reorder.mutate({ chatId, orderedIds: ids.flatMap((id) => rules.filter((rule) => rule.id === id).map((rule) => rule.id)) })}
           renderItem={(rule): ReactElement | null => (
-            <RuleRow chatId={chatId} rule={rule} {...(ready ? { onEdit: (trigger: HTMLButtonElement): void => openRule(rule, trigger) } : {})} />
+            <RuleRow rule={rule} {...(ready ? { onEdit: (trigger: HTMLButtonElement): void => openRule(rule, trigger) } : {})} />
           )}
         />
       )}

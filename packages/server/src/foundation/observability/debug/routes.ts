@@ -41,6 +41,7 @@ import { versionIdentity } from "#foundation/version";
 import type { DebugAuthOptions, DebugRoutesOptions } from "../contract/debug.ts";
 import type { Logger } from "../contract/logging.ts";
 import { securityEvent } from "../logger.ts";
+import { requestRecordRow } from "../rings.ts";
 import { mintBugReportId, readBuildIdentity, secretLiterals, snapshotServerEvidence, writeBugReport } from "./bug-report.ts";
 import {
   automationFireRows,
@@ -447,10 +448,10 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
     const userId = c.req.query("userId");
     const limit = toDebugLimit(c.req.query("limit"), DEFAULT_LIST_LIMIT);
     if (userId === undefined) {
-      return c.json({ requests: rings.requests.recent(limit) });
+      return c.json({ requests: rings.requests.recent(limit).map(requestRecordRow) });
     }
     const filtered = rings.requests.recent().filter((r) => r.userId === userId);
-    return c.json({ requests: filtered.slice(0, limit) });
+    return c.json({ requests: filtered.slice(0, limit).map(requestRecordRow) });
   });
 
   app.get("/api/_debug/traces", (c) => {
@@ -471,7 +472,10 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
 
   if (appSettingRows !== null) {
     app.get("/api/_debug/config/app", async (c) =>
-      c.json({ effective: effectiveConfig === undefined ? null : effectiveConfig(), rows: await appSettingRows() }),
+      c.json({
+        effective: effectiveConfig === undefined ? null : effectiveConfig(),
+        rows: (await appSettingRows()).map((row) => ({ key: row.key, value: row.value, updatedAt: row.updatedAt })),
+      }),
     );
   }
 

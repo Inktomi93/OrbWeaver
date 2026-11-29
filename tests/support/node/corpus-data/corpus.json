@@ -5124,6 +5124,7 @@
       "rulesFirst": [
         {
           "id": "automation_rule_00000000000000000000000630",
+          "chatId": "chat_0000000000000000000000062b",
           "name": "Opener chips",
           "description": "When you open the room, offer a short deck of starters you can edit before sending.",
           "enabled": true,
@@ -5157,6 +5158,7 @@
       "rulesRepeated": [
         {
           "id": "automation_rule_00000000000000000000000630",
+          "chatId": "chat_0000000000000000000000062b",
           "name": "Opener chips",
           "description": "When you open the room, offer a short deck of starters you can edit before sending.",
           "enabled": true,

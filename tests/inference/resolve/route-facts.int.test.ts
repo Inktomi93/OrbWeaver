@@ -18,8 +18,8 @@ function listing(rows: readonly Record<string, unknown>[]): typeof fetch {
   };
 }
 
-async function generationOf(providerId: string, model: string): Promise<GenerationCapability> {
-  await using root = await createRuntimeRoot({ providerFetch: listing([{ id: model }]) });
+async function generationOf(providerId: string, model: string, row: Readonly<Record<string, unknown>> = {}): Promise<GenerationCapability> {
+  await using root = await createRuntimeRoot({ providerFetch: listing([{ id: model, ...row }]) });
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
@@ -42,6 +42,15 @@ test("DeepSeek's prefix-flag continue carries a reasoning seed and offers no pro
   expect(generation.reasoning.seedable).toBe(true);
   expect(statesKnob(generation, "reasoningSeed")).toBe(true);
   expect(generation.contextCompression).toBeUndefined();
+});
+
+test("the parallel tool-call switch is stated only for a model the listing says calls tools in parallel", async () => {
+  const serial = await generationOf("nanogpt", PLAIN_MODEL, { capabilities: { ["tool_calling"]: true, ["parallel_tool_calls"]: false } });
+  expect(serial.tools?.parallel).toBe(false);
+  expect(statesKnob(serial, "parallelToolCalls")).toBe(false);
+  const parallel = await generationOf("nanogpt", PLAIN_MODEL, { capabilities: { ["tool_calling"]: true, ["parallel_tool_calls"]: true } });
+  expect(parallel.tools?.parallel).toBe(true);
+  expect(statesKnob(parallel, "parallelToolCalls")).toBe(true);
 });
 
 test("a plain hosted route states neither route control", async () => {

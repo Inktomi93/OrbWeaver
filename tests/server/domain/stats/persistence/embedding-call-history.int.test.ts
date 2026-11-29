@@ -1,6 +1,6 @@
 // @subject packages/server/src/domain/stats/persistence/embedding-calls.ts
 // @subject packages/server/src/domain/stats/verbs/embedding-calls.ts
-// The owner reads the embedding_calls history the real executor writes: each paid call with its task, inputs, tokens,
+// The owner reads the embedding_calls history the real executor writes: each paid call with its task, wire, inputs, tokens,
 // cost provenance, outcome and the connection it ran under, newest first, and nobody else's.
 
 import { expect } from "@orb/testkit/node";
@@ -30,12 +30,15 @@ test("the owner's embedding history lists each real call newest first with its t
   expect(embed).toMatchObject({
     model: FUNDING_MODEL,
     provider: embedding.providerId,
+    wire: "openai-compat",
     inputCount: 1,
     inputModalities: ["text"],
     totalTokens: 1,
+    // The embedding backends report no per-modality split, so the ledger holds none to show.
+    tokenDetails: null,
     outcome: "completed",
   });
-  expect(rerank).toMatchObject({ inputCount: 2, outcome: "completed" });
+  expect(rerank).toMatchObject({ wire: "openai-compat", inputCount: 2, outcome: "completed" });
   // The connection reads by the label its owner gave it, not by id.
   const labels = new Map((await ownerCaller.connection.list()).map((row) => [row.id, row.label]));
   expect(embed?.connectionLabel).toBe(labels.get(embedding.connectionId));

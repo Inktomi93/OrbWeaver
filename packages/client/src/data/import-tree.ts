@@ -9,6 +9,7 @@ import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { ImportStarted, PersonaCollision, PersonaCollisionChoices, TreeLayoutDeclaration } from "@orb/contracts/import";
 import {
   encodePersonaCollisionChoices,
+  importRefusalSchema,
   importStartedSchema,
   isStSecretsFile,
   PERSONA_COLLISION_FIELD,
@@ -20,7 +21,7 @@ import {
   TREE_LAYOUT_FIELD,
 } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
-import { throwHttpError } from "./http-error.ts";
+import { HttpError, readJsonBody, throwHttpError } from "./http-error.ts";
 
 /** `webkitRelativePath` is present on a directory-picked File in a real browser, but it's a non-standard
  *  Chromium extension the DOM lib types as always-`string` — jsdom (and any spec-faithful `File`) doesn't
@@ -31,9 +32,19 @@ export function relativePathOf(file: File): string {
   return "webkitRelativePath" in file && file.webkitRelativePath.length > 0 ? file.webkitRelativePath : file.name;
 }
 
+/** Throw the server's own refusal line for a non-OK tree route answer, so the dialog shows the sentence and not the
+ *  JSON that carried it. An answer that is not that body keeps the status-line error. */
+async function throwTreeRefusal(prefix: string, response: Response): Promise<never> {
+  const refusal = importRefusalSchema.safeParse(await readJsonBody(response.clone()));
+  if (refusal.success) {
+    throw new HttpError(refusal.data.error, response.status);
+  }
+  return await throwHttpError(prefix, response);
+}
+
 /** POST one upload's files (each carrying its `webkitRelativePath`) to the tree-import route; resolve the
  *  enqueued workload id. Throws on a non-OK response (400 = unrecognized/invalid layout or a rejected path;
- *  409 = an import is already running; 413 = too large; 401/403 = auth/CSRF) with the server's `{ error }`.
+ *  409 = an import is already running; 413 = too large; 401/403 = auth/CSRF) whose message is the server's `{ error }` line.
  *  A `secrets.json` is dropped here whatever the caller planned — API keys never leave the browser. `layout`
  *  is the plan's declaration for one upload of a split native folder. `dryRun` asks the same workload to report
  *  what the upload holds and write nothing. `signal` ends the request, and the bytes still in flight, when it aborts. */
@@ -68,7 +79,7 @@ export async function importTree(
     ...(signal === undefined ? {} : { signal }),
   });
   if (!response.ok) {
-    await throwHttpError("importTree", response);
+    await throwTreeRefusal("importTree", response);
   }
   return importStartedSchema.parse(await response.json());
 }
@@ -100,7 +111,7 @@ export async function reviewTreePersonas(files: readonly File[]): Promise<readon
   }
   const response = await fetch(PORTABILITY_ROUTES.importTreeReview, { method: "POST", body: form, headers: { [CSRF_HEADER]: "1" } });
   if (!response.ok) {
-    await throwHttpError("reviewTreePersonas", response);
+    await throwTreeRefusal("reviewTreePersonas", response);
   }
   return personaCollisionReviewSchema.parse(await response.json()).collisions;
 }

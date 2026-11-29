@@ -49,6 +49,7 @@ const useRecentModelsStore = createPersistedStore<RecentModelsState>("recent-mod
   version: PERSIST_VERSION,
   migrate,
   partialize: (s): RecentModelsState => s,
+  followSiblingTabs: true,
 });
 
 /** Push a picked id to the front of a provider's device-local MRU (de-duped, capped) and persist it. */

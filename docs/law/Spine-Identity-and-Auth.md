@@ -259,7 +259,8 @@ and enabled, so a disabled host stands as a departed one. Its `consents` variant
 - A request principal that acts on its own account proves itself through its `Principal`, not through this brand.
 
 `tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
-shows, and `orb/no-unsafe-cast` refuses a second mint, by a cast or by a type predicate that adds the brand.
+shows, and `orb/no-unsafe-cast` refuses a second mint, by a cast or by a type predicate that adds the brand. A generic
+`<T>(value: unknown): value is T` helper still mints a brand, because its predicate names a type parameter and no brand.
 
 ## 2d. Who owns what — the map is derived, not written here
 

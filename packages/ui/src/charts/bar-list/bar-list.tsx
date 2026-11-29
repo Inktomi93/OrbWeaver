@@ -73,7 +73,7 @@ export function BarList({
       table={labelledValueTable(
         "Item",
         "Value",
-        items.map((item) => ({ label: item.label, value: valueFormatter(item.value) })),
+        items.map((item) => ({ id: item.id, label: item.label, value: valueFormatter(item.value) })),
       )}
     >
       {isEmpty ? null : (

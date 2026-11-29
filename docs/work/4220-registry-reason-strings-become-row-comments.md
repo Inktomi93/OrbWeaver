@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
-updated: 2026-11-28
+status: blocked
+updated: 2026-11-29
 priority: P3
 challenge: C
 area: client
+blocked: on 4182
 plan: unwired-code
 ---
 
