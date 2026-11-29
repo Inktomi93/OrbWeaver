@@ -141,7 +141,7 @@ export const buddyLoopEntries = sqliteTable(
 
 /** A build the workloads queue runs (D366): the session it works in and where in the record it started, so a rerun
  *  after a restart continues the same build instead of starting a second, and its spend is read back from the entries
- *  after `start_seq`. The caps are the build's own; a null money cap sets none. */
+ *  after `start_seq`. A build stopped at its limit keeps its row, and a raised limit continues it from its next step. */
 export const buddyBuilds = sqliteTable(
   "buddy_builds",
   {
@@ -157,8 +157,9 @@ export const buddyBuilds = sqliteTable(
     startSeq: integer("start_seq").notNull(),
     /** The build's place among its session's builds, from 0: the tier-0 block of the memory it leaves. */
     ordinal: integer("ordinal").notNull(),
-    tokenCap: integer("token_cap").notNull(),
-    usdCap: real("usd_cap"),
+    /** The project the build works on: the head manifest's slug when the build was queued, or `null` before the session
+     *  holds a manifest. Its spend draws on that project's limit, or on the session's limit while it is `null` (D364). */
+    pluginSlug: nulFreeText("plugin_slug"),
     /** The companion block every step of the build sends, written once when the build begins, so a rerun after a
      *  restart sends the same bytes. */
     preamble: nulFreeText("preamble").notNull(),
@@ -200,4 +201,42 @@ export const buddyMemories = sqliteTable(
     index("buddy_memories_owner_idx").on(t.ownerUserId),
     check("buddy_memories_grid_check", sql`${t.tier} >= 0 and ${t.blockIdx} >= 0`),
   ],
+);
+
+/** The limit on a session's builds before its head holds a manifest (D364). Once a build is queued with a manifest,
+ *  the project's own limit in the main database applies instead. An absent row is no limit. */
+export const buddySessionLimits = sqliteTable(
+  "buddy_session_limits",
+  {
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .primaryKey()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    tokenLimit: integer("token_limit"),
+    usdLimit: real("usd_limit"),
+    updatedAt: stampColumn("updated_at"),
+  },
+  (t) => [
+    index("buddy_session_limits_owner_idx").on(t.ownerUserId),
+    check("buddy_session_limits_token_limit_check", sql`${t.tokenLimit} is null or ${t.tokenLimit} > 0`),
+    check("buddy_session_limits_usd_limit_check", sql`${t.usdLimit} is null or ${t.usdLimit} > 0`),
+    check("buddy_session_limits_set_check", sql`${t.tokenLimit} is not null or ${t.usdLimit} is not null`),
+  ],
+);
+
+/** The chat area's record: talk with the buddy outside any workspace, in `seq` order per buddy. A chat turn never runs a
+ *  workspace tool and no project limit meters it; its usage is here and in the spend ledger. Append-only. */
+export const buddyChatEntries = sqliteTable(
+  "buddy_chat_entries",
+  {
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    seq: integer("seq").notNull(),
+    /** The entry, its kind included; the buddy domain parses it on read. */
+    body: storedJsonText("body").$type<JsonValue | UnreadableJsonText>().notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.ownerUserId, t.seq] })],
 );
