@@ -6,7 +6,7 @@ import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
-import type { PluginBundleReview, PluginLogView, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
+import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
@@ -23,6 +23,7 @@ import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type { BuddyApproval, BuddyUpstreamMerge } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
+import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
   BuddyContextParams,
   BuddySendParams,
@@ -61,6 +62,8 @@ export interface BuddyContext {
   readonly canAgent: CanAgent;
   /** The plugin host's guest-script run: no grants, no chat and no host bridge. */
   readonly runScript: ProcessPluginHost["runScript"];
+  /** What one owner's plugin runs hold at the broker against their limits; the buddy asks for its own principal only. */
+  readonly ownerBudgets: (owner: UserId) => PluginOwnerBudgets;
   /** One of the caller's installs: its slug, version and stored bundle entries. The plugin domain's owner-scoped read,
    *  so another user's id throws its leak-free NOT_FOUND. */
   readonly readPluginBundle: (
@@ -189,6 +192,16 @@ export interface BuddyService {
   readonly setContextSize: (params: SetBuddyContextSizeParams) => Promise<void>;
   /** The session's record, in order: what the pane's console shows. */
   readonly transcript: (params: BuddySessionParams) => Promise<readonly BuddyTranscriptEntry[]>;
+  /** The files of the session's head snapshot, by path, each with its size in bytes and no contents.
+   *  @throws a `DomainNotFoundError` for a session that is not the caller's. */
+  readonly sessionFiles: (params: BuddySessionParams) => Promise<readonly BuddySessionFile[]>;
+  /** What the caller's buddy's test runs draw on at the broker (D349) against their limits: its principal's Workers in
+   *  use and requests waiting against the most it may hold, and the CPU and wall limits one `js` or `run` ends at. */
+  readonly testRunBudgets: (params: ListBuddySessionsParams) => Promise<PluginOwnerBudgets>;
+  /** The house default caps, the buddy role's bound connection with its own pricing, and the named session's latest
+   *  build against its caps. Never refuses for want of a model: the connection reads `null` until one is bound.
+   *  @throws a `DomainNotFoundError` for a session that is not the caller's. */
+  readonly budget: (params: BuddyContextParams) => Promise<BuddyBudgetView>;
   /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
   readonly registerAgentTools: (register: RegisterAgentTool) => void;
   /** Compose-time only: the `buddy-build` kind the workloads registry runs builds through. */

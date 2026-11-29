@@ -60,7 +60,7 @@ import { selectContextTokens, writeContextTokens } from "../persistence/settings
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { compactionCopy, contextFill, contextSizeOf, sendCopy, visibleEntries } from "../substrate/context.ts";
+import { compactionCopy, contextFill, contextSizeOf, recordUsages, sendCopy, spendOf, visibleEntries } from "../substrate/context.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
 
@@ -113,18 +113,6 @@ async function contextViewOf(
 
 function usageOf(result: ChatResult): BuddyStepUsage {
   return { tokensIn: result.usage.tokensIn, tokensOut: result.usage.tokensOut, costUsd: result.usage.costUsd };
-}
-
-// A local connection has no money check: it still counts tokens, and its spend carries no money.
-function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): BuddyBuildSpend {
-  return {
-    tokens: usages.reduce((sum, usage) => sum + (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0), 0),
-    costUsd: metered ? usages.reduce((sum, usage) => sum + (usage.costUsd ?? 0), 0) : null,
-  };
-}
-
-function recordUsages(entries: readonly BuddyLoopEntry[]): BuddyStepUsage[] {
-  return entries.flatMap((entry) => (entry.kind === "assistant" || entry.kind === "compaction" ? [entry.usage] : []));
 }
 
 // A priced call leaves no canon row of its own, so its money lands in the spend ledger. A crash between the entry and

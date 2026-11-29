@@ -269,6 +269,32 @@ export type PluginTrialCall =
  *  by type, each surface by id and each private subscription by emitter and name. */
 export type PluginTrialRegistrations = Readonly<Record<keyof PluginInstance, readonly string[]>>;
 
+/** One broker budget an owner draws on: what it holds now against what it may hold now. */
+export interface PluginBudgetUse {
+  readonly used: number;
+  readonly limit: number;
+}
+
+/** The limits one guest run ends at, in milliseconds. A run ends at its CPU account, and a run that stops executing
+ *  bytecode ends at its wall. */
+export interface PluginRunLimits {
+  /** A `js` script: no grants, no host bridge. */
+  readonly scriptCpuMs: number;
+  readonly scriptWallMs: number;
+  /** A dev run's plugin: its activation and its one call each run under a resident invocation's limits. */
+  readonly devRunCpuMs: number;
+  readonly devRunWallMs: number;
+}
+
+/** What one owner's plugin runs draw on at the broker (D349). `workers` is the Workers the owner has in use against
+ *  the most it may hold, which is every Worker while it is the only owner who can run plugin code and all but one once
+ *  another can. `queue` is its requests waiting for a Worker against the most it may queue. */
+export interface PluginOwnerBudgets {
+  readonly workers: PluginBudgetUse;
+  readonly queue: PluginBudgetUse;
+  readonly run: PluginRunLimits;
+}
+
 /** How a dev run went: the funnel refused the bundle, its `main.js` failed, or it activated and ran the call. */
 export type PluginTrialOutcome =
   | { readonly kind: "refused"; readonly error: string }

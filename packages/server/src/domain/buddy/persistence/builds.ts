@@ -30,6 +30,26 @@ export async function selectBuild(db: BuddyDb, ownerUserId: UserId, workloadId: 
   return rows[0];
 }
 
+/** The session's latest build with the workload row it runs as, or `undefined` when the session has run none. */
+export async function selectLatestSessionBuild(
+  db: BuddyDb,
+  scope: { readonly ownerUserId: UserId; readonly branchId: BuddyBranchId },
+): Promise<(BuddyBuild & { readonly workloadId: WorkloadId }) | undefined> {
+  const rows = await db
+    .select({
+      workloadId: buddyBuilds.workloadId,
+      branchId: buddyBuilds.branchId,
+      startSeq: buddyBuilds.startSeq,
+      tokenCap: buddyBuilds.tokenCap,
+      usdCap: buddyBuilds.usdCap,
+    })
+    .from(buddyBuilds)
+    .where(and(eq(buddyBuilds.branchId, scope.branchId), eq(buddyBuilds.ownerUserId, scope.ownerUserId)))
+    .orderBy(desc(buddyBuilds.createdAt), desc(buddyBuilds.workloadId))
+    .limit(1);
+  return rows[0];
+}
+
 /** Record the build and append its opening entries after the session's last one, in one batch. One loop runs per
  *  session at a time, so the sequence number read here is not raced. */
 export async function beginBuild(

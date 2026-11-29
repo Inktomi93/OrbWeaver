@@ -21,9 +21,10 @@ import type { ChatContentPart } from "@orb/contracts/chat";
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { windowForPreset } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
+import type { BuddyBuildSpend } from "@orb/contracts/workloads";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
-import type { BuddyContextView, BuddyLoopEntry } from "../contract/loop.ts";
+import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
 import { BATCH_NUDGE_LINE, CONTINUE_LINE, compactionRowText, RESTATE_LINE } from "./prompt.ts";
 
@@ -263,4 +264,16 @@ export function compactionCopy(entries: readonly BuddyLoopEntry[], size: number)
     const content = message.content.flatMap(flatPart);
     return content.length === 0 ? [] : [{ role: message.role === "tool" ? "user" : message.role, content }];
   });
+}
+
+// A local connection has no money check: it still counts tokens, and its spend carries no money.
+export function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): BuddyBuildSpend {
+  return {
+    tokens: usages.reduce((sum, usage) => sum + (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0), 0),
+    costUsd: metered ? usages.reduce((sum, usage) => sum + (usage.costUsd ?? 0), 0) : null,
+  };
+}
+
+export function recordUsages(entries: readonly BuddyLoopEntry[]): BuddyStepUsage[] {
+  return entries.flatMap((entry) => (entry.kind === "assistant" || entry.kind === "compaction" ? [entry.usage] : []));
 }

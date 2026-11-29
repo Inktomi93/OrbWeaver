@@ -1472,6 +1472,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
     runScript: automationPlugin.runScript,
+    ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
     readShowcaseSource,
     readMounts: () => {
