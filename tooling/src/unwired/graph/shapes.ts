@@ -59,7 +59,8 @@ interface UnwiredShape {
   /** A verb's `…Params` in a domain's `contract/params.ts` or `…Result` in its `contract/results.ts` (both sides of a
    *  restated pair), the per-verb names Core-0 §4 keeps. */
   readonly perVerb: boolean;
-  /** A side is the params of an injected op two server domains read, or a base of such params: D367 keeps it in contracts. */
+  /** Both sides are the params of an injected op two server domains read, or a base of such params: D367 keeps each in
+   *  contracts as the one home of its own op's shape, so two ops whose params coincide are no second home. */
   readonly opParams: boolean;
 }
 
@@ -99,7 +100,7 @@ const isPerVerb = (name: string, file: string): boolean => PER_VERB_HOMES.some((
 const PER_VERB_ENTRY = "per-verb restatement";
 const PER_VERB_REASON = "docs/law/Core-0-Architecture-and-Structure.md §4: every verb keeps its own *Params and *Result";
 const OP_PARAMS_ENTRY = "injected-op params";
-const OP_PARAMS_REASON = "D367: an injected op two server domains read keeps its params in contracts";
+const OP_PARAMS_REASON = "D367: each side is the one contracts home of its injected op's params";
 // Type operators whose result is computed from a schema or a value, so the type is the schema's own shape, by the
 // package that declares them (`null` for the platform's): a local `ReturnType` or a `z` namespace of our own computes
 // nothing.
@@ -540,7 +541,7 @@ const restatement = ({ key, first, second }: Pair, credited: ReadonlySet<string>
   kind: "restated",
   at: [`${second.site.file}:${second.line}`],
   perVerb: first.perVerb && second.perVerb,
-  opParams: [first.key, second.key].some((side) => credited.has(side)),
+  opParams: [first.key, second.key].every((side) => credited.has(side)),
 });
 
 // The file and name of each side of a restated pair, so a deliberate entry or the distinct registry naming either
