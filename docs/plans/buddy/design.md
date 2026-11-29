@@ -32,7 +32,13 @@ Settled with the project owner in the concept session (the buddy concept report 
 - Each buddy session is its own workspace. A session starts empty or from a fork. Only the buddy's user lists, reopens and deletes sessions.
 - The buddy gets git inside its sandbox, over the workspace's own snapshot graph. Each commit is a snapshot, each session is a branch, and undo is a checkout.
 - The buddy only builds and changes plugins. No core feature depends on it, and a core failure reports its own error instead of sending the user to the buddy.
-- Each build has a token and money cap, shown before the build and while it runs. At the cap the build stops and asks the user.
+- The buddy runs under the same budget rules as automation. A project is a plugin the buddy builds, and each project can carry a spend limit, shown before a build and while it runs. At the limit the build stops and asks the user.
+- Installing a project puts an ordinary plugin into Orbweaver, under the same install, consent, update and removal rules as any other. The project keeps its workspace, so the user goes on changing the plugin there, and each later install is a normal update with its own review. A fork is only for a user who wants a separate copy.
+- The buddy runs on the server, so it keeps working with no tab open. The user sets how long it may run:
+  - an optional spend limit per project (per plugin), which every build of that plugin draws on;
+  - an idle timer, after which the buddy goes to sleep, or "never" to let it run as long as the user wants.
+- The instance admin sets a server-wide inactivity ceiling. Past it, the host unloads the buddy's worker and puts the buddy to sleep whatever the user's timer says, so a forgotten buddy cannot hold a worker forever.
+- A sleeping buddy holds no worker and runs no background job. It wakes on its user's next message.
 - After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output.
 - A build failure shows the real checker, build or run output, never a paraphrase.
 - The context is cache-friendly: a stable prefix, and workspace search through the shell instead of pasted source.
@@ -58,6 +64,10 @@ Stages, in order, each shippable alone.
 1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a spend cap, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
 2. Providers and proposals. Provider plugins (a manifest `providers` entry, claimed per installing user under D265) with the host's own credential form, plus settings and automation proposals through the same approval screen.
 3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory through the existing memory subsystem with consent before a memory about the user is written, and time awareness from last-seen stamps.
+   - Memory runs on the existing memory engine (`@orb/kit/recall`), over a consent-gated table in the buddy database.
+   - Every user hatches a pet from a bundled set of animated sprites that ship with Orbweaver under a license that allows redistribution (CC0), committed in the repository, so no user needs an image model to get a cute, expressive buddy. Each bundled pack maps its atlas rows onto the buddy's states through one mapping table per pack.
+   - "Make your own" is an option at hatch for a user with an image model: the hatch skill generates a sheet to the same atlas contract on that user's own image connection.
+   - There are no evolutions.
 4. Sharing. Buddy-made plugins publish through the existing plugin distribution, which is the contribution path.
 
 How a build runs:
@@ -176,6 +186,16 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 8. Automation gets extra visibility. Buddy-made rules show their origin, egress on an automation-triggered plugin is labeled, one control turns off every buddy-made rule, cascade-depth limits and D188 still apply, and triggers without cascade depth stay unoffered.
 
 An update to a buddy-made plugin that asks for more than it had stops for a fresh approval. Growth never gates capability: personality, memories, forms, celebrations and approved skills are flavor that records real work, never an unlock.
+
+The Orbweaver expert (not yet built). The buddy knows the app from the app's own registries, never from a second hand-written instruction set:
+
+- A host-side reference reads the live schemas and their own copy: the settings registry and its teaching and explanation text, the automation rule schema and the CEL environment, the connection and provider catalog, and the section and pane map for deep links. Nothing in the buddy restates a setting, a rule field or a provider.
+- What the buddy sees follows its human's role. For an owner it sees what an owner sees, for an admin what an admin sees, and for a user what a user sees. The reference and every agent tool filter by that role through the same authorization the human's own doors use, so the buddy never sees or drafts anything its human could not.
+- The buddy calls that reference through agent tools on its own tool partition: look up a setting and its explanation, list what a pane holds, describe a rule field, validate a CEL predicate against the real environment.
+- It can point the user to a setting with a deep link that opens that pane, and explain the setting with the app's own teaching copy.
+- It can draft a settings change, an automation rule or a CEL predicate. The host validates each draft against the same schema the user's own door uses, so the buddy cannot produce an invalid value. The user applies it with one tap on a host-rendered card that shows the old and new value. The buddy never applies a change itself.
+- It can help add a custom connection: it fills the non-secret fields (name, base URL, model ids, features) as a validated draft the user applies. When a key is needed, the host opens its own credential form and the user types the key there. The buddy never reads a credential, never sees the form's value, and never calls a connection's test or models endpoint, because either path could carry a key out.
+- A new setting, rule field or provider reaches the buddy the moment it is in its registry. A check fails when a registry entry has no teaching copy the reference can serve.
 
 ### Owner rulings on the concept's open questions
 
