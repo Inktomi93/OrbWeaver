@@ -69,7 +69,7 @@ import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { preambleText } from "../substrate/companion.ts";
+import { ceilingDueIn, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
 import { compactionCopy, contextFill, recordUsages, sendCopy, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
@@ -410,14 +410,55 @@ async function recordEnd(ctx: BuddyContext, agentUserId: UserId, end: BuddyBuild
   }
 }
 
+// The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
+// through its own signal, so it lets go of its model call and its Worker and the buddy can sleep. The watch re-reads
+// the user's last visit when it fires, so a user who came back in the meantime moves the deadline instead.
+function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSignal): Disposable & { readonly signal: AbortSignal } {
+  const stop = new AbortController();
+  let disposed = false;
+  let disarm = (): void => undefined;
+  const arm = async (): Promise<void> => {
+    const row = await selectCompanion(ctx.db, agentUserId);
+    const due = ceilingDueIn({
+      lastActiveAt: row?.lastSeenAt ?? row?.hatchedAt ?? ctx.now(),
+      ceilingMinutes: ctx.getEffectiveConfig().buddyIdleCeilingMinutes,
+      now: ctx.now(),
+    });
+    if (disposed) {
+      return;
+    }
+    if (due <= 0) {
+      stop.abort(new DomainOperationError(BUDDY_OP_CODES.asleep, "the buddy went to sleep: its user was away past the inactivity ceiling"));
+      return;
+    }
+    disarm = ctx.scheduleTimeout(watch, due);
+  };
+  // A failed read of the last visit ends the build rather than leaving it unwatched.
+  const watch = (): void => {
+    arm().catch((err: unknown) => {
+      stop.abort(err);
+    });
+  };
+  watch();
+  return {
+    signal: AbortSignal.any([workload, stop.signal]),
+    [Symbol.dispose]: (): void => {
+      disposed = true;
+      disarm();
+    },
+  };
+}
+
 /** One build, run by the `buddy-build` workload. */
 export function createRunBuild(ctx: BuddyContext, runs: LiveRuns): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
-  return async (run) => {
-    const principal = await ctx.resolvePrincipal(run.ownerUserId);
-    const owned = await callerSession(ctx, principal, run.params.sessionId);
+  return async (queued) => {
+    const principal = await ctx.resolvePrincipal(queued.ownerUserId);
+    const owned = await callerSession(ctx, principal, queued.params.sessionId);
     if (runs.has(owned.session.id)) {
       throw new DomainConflictError(BUSY_SESSION);
     }
+    using ceiling = watchCeiling(ctx, owned.owner.agentUserId, queued.signal);
+    const run: BuddyBuildRunParams = { ...queued, signal: ceiling.signal };
     const resolved = await loopConnection(ctx, principal, run.signal);
     const { metered } = resolved.provider;
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);

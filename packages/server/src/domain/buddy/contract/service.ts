@@ -33,7 +33,7 @@ import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput 
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import type { AssetId, IdSource, PluginId, UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
-import type { Clock, IanaTimeZone } from "@orb/kit/time";
+import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
@@ -80,6 +80,8 @@ export interface BuddyContext {
   readonly setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
   /** Whether `ownerId` owns the image asset `assetId`, through the assets domain's owner-scoped read. */
   readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
+  /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
+  readonly scheduleTimeout: ScheduleOp;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */

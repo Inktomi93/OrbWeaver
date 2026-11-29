@@ -59,6 +59,12 @@ export function asleepAt(args: {
   return !args.running && args.now - args.lastActiveAt > minutes * MS_PER_MINUTE;
 }
 
+/** How long until the admin's inactivity ceiling passes for a buddy last active at `lastActiveAt`; zero or less when it
+ *  has passed. The user's own timer never stops a running build: only the ceiling does. */
+export function ceilingDueIn(args: { readonly lastActiveAt: number; readonly ceilingMinutes: number; readonly now: number }): number {
+  return args.lastActiveAt + args.ceilingMinutes * MS_PER_MINUTE - args.now;
+}
+
 /** The companion block every step of a build sends after the stable system prompt: who the buddy is, and the kept
  *  memories of this workspace as recall shows them. Written once when the build begins, so a resume sends the same
  *  bytes. */
