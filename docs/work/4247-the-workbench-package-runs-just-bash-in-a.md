@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-11-29
 priority: P2
 challenge: S
 area: buddy
+lane: claude-b
 plan: buddy
 ---
 
