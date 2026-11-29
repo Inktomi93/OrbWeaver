@@ -23,13 +23,29 @@ CREATE TABLE `buddy_build_logs` (
 	`id` text PRIMARY KEY NOT NULL,
 	`owner_user_id` text NOT NULL,
 	`agent_user_id` text NOT NULL,
+	`branch_id` text NOT NULL,
 	`command` text NOT NULL,
-	`output` text NOT NULL,
+	`stdout` blob NOT NULL,
+	`stderr` blob NOT NULL,
 	`exit_code` integer NOT NULL,
-	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
 CREATE INDEX `buddy_build_logs_owner_idx` ON `buddy_build_logs` (`owner_user_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `buddy_build_logs_branch_idx` ON `buddy_build_logs` (`branch_id`,`created_at`);--> statement-breakpoint
+CREATE TABLE `buddy_loop_entries` (
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`branch_id` text NOT NULL,
+	`seq` integer NOT NULL,
+	`body` text NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`branch_id`, `seq`),
+	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_loop_entries_owner_idx` ON `buddy_loop_entries` (`owner_user_id`);--> statement-breakpoint
 CREATE TABLE `buddy_snapshot_files` (
 	`snapshot_id` text NOT NULL,
 	`owner_user_id` text NOT NULL,
