@@ -177,13 +177,11 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 
 An update to a buddy-made plugin that asks for more than it had stops for a fresh approval. Growth never gates capability: personality, memories, forms, celebrations and approved skills are flavor that records real work, never an unlock.
 
-### Owner questions
+### Owner rulings on the concept's open questions
 
-From the concept's §9, plus the forks the tree check found.
-
-- Starter grants: do buddy-built plugins start with a narrower grant set, such as UI surfaces, storage and declared egress, and earn more later?
-- Sizing: the server-wide build cap comes from a measurement of a warm compiler per active build. Measure first, then set the cap.
-- Restore: does a user's backup and restore carry the buddy and its memories? The working answer is yes, for the same user only.
+- Starter grants: a buddy-built plugin asks for the grants its manifest declares, and the normal plugin consent screen covers them, the same as a hand-installed plugin. No narrower starter set.
+- Sizing: stage 1 measures one warm compiler per active build on a standard runner, then sets the server-wide build cap from that measurement. Until the cap is set, builds run one at a time.
+- Restore: a user's backup carries the buddy row, its workspace database and its memories. A restore brings them back for the same user only, never into another account.
 
 ## Mockup
 
