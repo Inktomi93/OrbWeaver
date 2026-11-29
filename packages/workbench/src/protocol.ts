@@ -29,7 +29,7 @@ export const bashSeedSchema = z.strictObject({
 export type BashSeed = z.output<typeof bashSeedSchema>;
 
 /** The host's answer to one host command. */
-export const hostCommandReplySchema = z.strictObject({
+const hostCommandReplySchema = z.strictObject({
   kind: z.literal("host-result"),
   id: z.int().nonnegative(),
   stdout: z.string(),

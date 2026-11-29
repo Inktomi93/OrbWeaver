@@ -63,7 +63,7 @@ export interface WorkbenchRunInput {
 }
 
 /** Why the host stopped a run: a limit it enforced, a child that broke the protocol, or a protection that was missing. */
-export const WORKBENCH_STOPS = ["deadline", "heap", "crashed", "unprotected"] as const;
+const WORKBENCH_STOPS = ["deadline", "heap", "crashed", "unprotected"] as const;
 export type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
 
 /** The files that differ from the seed: written or changed, and removed. */

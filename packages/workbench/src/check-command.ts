@@ -5,7 +5,8 @@ import type { WorkspaceFiles } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 import { CHECK_DEADLINE_MS, CHECK_HEAP_MB } from "./limits.ts";
 import type { FileEntry } from "./protocol.ts";
-import { SandboxGrantError, startSandbox } from "./sandbox.ts";
+import { startSandbox } from "./sandbox.ts";
+import { SandboxGrantError } from "./sandbox-grants.ts";
 
 const CHECK_FAILED_EXIT = 1;
 const CHECK_STOPPED_EXIT = 124;
