@@ -62,6 +62,7 @@
     "./slug": "./src/slug/index.ts",
     "./speaker-address": "./src/speaker-address/index.ts",
     "./speaker-label": "./src/speaker-label/index.ts",
+    "./sprite-atlas": "./src/sprite-atlas/index.ts",
     "./stable-stringify": "./src/stable-stringify/index.ts",
     "./stats-tally": "./src/stats-tally/index.ts",
     "./strings": "./src/strings/index.ts",

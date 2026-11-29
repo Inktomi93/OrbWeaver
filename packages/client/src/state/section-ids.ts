@@ -14,7 +14,7 @@
  *  make (recommends "beside `config`"): an extension page is a thing you configured the
  *  app to have, so it reads as the neighbour of the Configuration workspace rather than as a library you author
  *  into. It leads the `authoring` run so the libraries stay adjacent to each other. */
-export const SECTION_IDS = ["home", "chats", "characters", "corpus", "config", "extensions", "databank", "presets", "refinery"] as const;
+export const SECTION_IDS = ["home", "chats", "characters", "corpus", "config", "extensions", "databank", "presets", "refinery", "den"] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 /** RETIRED section ids → where a user whose storage still names one should LAND. A retired id is not a

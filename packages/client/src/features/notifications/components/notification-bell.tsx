@@ -14,7 +14,7 @@
 //
 // No data-testid inside the trigger: the bell is addressed by its role + accessible name.
 
-import type { ChatId, PluginId } from "@orb/kit/ids";
+import type { BuddyBranchId, ChatId, PluginId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
 import { Bell, Icon } from "@orb/ui/icons";
@@ -31,7 +31,7 @@ import type { Trpc } from "#data";
 import { QueryErrorState, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, testId, useOpenRequests } from "#lib";
 import type { ChromePresentation } from "#state";
-import { closeModal, openBuddyProposals, openConfigTo, openInstalledPlugin, selectChat, setActiveSection } from "#state";
+import { closeModal, openBuddyProposals, openBuddySession, openConfigTo, openInstalledPlugin, selectChat, setActiveSection } from "#state";
 import { useInbox, useMarkAllNotificationsRead } from "../hooks/use-inbox.ts";
 import { usePageFocus } from "../hooks/use-page-focus.ts";
 import { INBOX_CAUGHT_UP_TITLE, NOTIFICATIONS_BELL_NAME, notificationsBellLabel } from "../lib/notifications-copy.ts";
@@ -192,6 +192,13 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
     setOpen(false);
     openBuddyProposals();
   };
+  const onOpenBuddyBuild = (sessionId: BuddyBranchId): void => {
+    setOpen(false);
+    if (isSheet) {
+      closeModal();
+    }
+    openBuddySession(sessionId, "workshop");
+  };
   const onOpenPlugin = (pluginId: PluginId): void => {
     setOpen(false);
     if (isSheet) {
@@ -275,6 +282,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
               onAccepted={onAccepted}
               onOpenPlugins={onOpenPlugins}
               onOpenBuddyProposals={onOpenBuddyProposals}
+              onOpenBuddyBuild={onOpenBuddyBuild}
               onOpenPlugin={onOpenPlugin}
               onRequestHandoff={onRequestHandoff}
             />

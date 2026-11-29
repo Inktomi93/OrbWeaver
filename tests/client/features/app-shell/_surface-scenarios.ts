@@ -6,6 +6,7 @@ import { nameShape } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
 import { YOU_SHEET_ACCOUNT_NAME } from "#client/features/app-shell/lib/app-shell-names.ts";
 import { OWNER_RULE_RATE_FIELD_NAME, OWNER_RULES_INTRO } from "#client/features/automation/lib/automation-names.ts";
+import { DEN_HATCH_ACTION, DEN_HATCH_TITLE } from "#client/features/buddy/lib/buddy-copy.ts";
 import { CHARACTER_LANDING_RESUME_TITLE, CHARACTER_LIBRARY_NAME } from "#client/features/character/lib/character-names.ts";
 import { APPEARANCE_MESSAGE_STYLE_SUBCATEGORY } from "#client/features/chat/lib/appearance-message-style-model.ts";
 import { CHAT_MESSAGE_HANDLING_SUBCATEGORY } from "#client/features/chat/lib/chat-behavior-message-handling-model.ts";
@@ -88,6 +89,11 @@ const SECTION_WITNESSES = {
   refinery: (page): Witnesses => [
     page.getByRole("combobox", { name: REFINERY_START_SESSION_PICKER_NAME, exact: true }),
     page.locator(".shell-content").getByRole("option").first(),
+  ],
+  // The census root never hatches a buddy, so the Den's body is its hatch offer.
+  den: (page): Witnesses => [
+    page.locator(".shell-content").getByRole("heading", { name: DEN_HATCH_TITLE, exact: true }),
+    page.locator(".shell-content").getByRole("button", { name: DEN_HATCH_ACTION, exact: true }),
   ],
 } satisfies Record<SectionId, (page: Page) => Witnesses>;
 

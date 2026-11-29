@@ -38,6 +38,7 @@
   --primitive-size-80: 5rem;
   --primitive-size-96: 6rem;
   --primitive-size-120: 7.5rem;
+  --primitive-size-160: 10rem;
   --primitive-radius-5: 0.3125rem;
   --primitive-radius-18: 1.125rem;
   --primitive-radius-20: 1.25rem;
@@ -179,6 +180,11 @@
   --size-avatar-md: round(up, 2rem, 1px);
   --size-avatar-lg: round(up, 2.5rem, 1px);
   --size-avatar-hero: round(up, 4rem, 1px);
+  --size-log-speaker: round(up, 5rem, 1px);
+  --size-sprite-sm: round(up, 3rem, 1px);
+  --size-sprite-md: round(up, 5rem, 1px);
+  --size-sprite-lg: round(up, 7.5rem, 1px);
+  --size-sprite-hero: round(up, 10rem, 1px);
   --size-switch-track: round(up, max(4rem, 64px), 1px);
   --size-switch-track-height: round(up, max(2.75rem, 44px), 1px);
   --size-switch-inset: round(up, max(0.5625rem, 9px), 1px);
