@@ -104,8 +104,30 @@ export const SCHEDULE_DELETE_CONFIRM_NAME = "Delete schedule";
 /** The export section's kind checklist. */
 export const EXPORT_INCLUDE_LEGEND = "Include";
 
-/** The export section's download. */
+/** The export section's door to its preflight, and the preflight's download. */
 export const EXPORT_DOWNLOAD_NAME = "Download my library";
+
+/** The library export preflight's group name and the list of rows its zip report names. */
+export const EXPORT_PREFLIGHT_TITLE = "Before you download";
+export const EXPORT_NOTES_LIST_NAME = "Export notes";
+
+/** The preflight's states before its dry run answers. */
+export const EXPORT_READING = "Checking what the zip can carry. Nothing is downloaded yet.";
+export const EXPORT_PREVIEW_FAILED = "Couldn't check what the zip can carry. Try again.";
+export const EXPORT_RUNNING = "Another export of your library is running. Try again when it finishes.";
+
+/** How many rows the zip's report names, in words. */
+export function exportNotesCountLine(count: number, reportFile: string): string {
+  if (count === 0) {
+    return "Every row travels as stored.";
+  }
+  return `${reportFile} will name ${String(count)} ${count === 1 ? "row" : "rows"} the zip can't carry as stored:`;
+}
+
+/** One row the zip's report names: its kind, its name, and how the zip carries it. */
+export function exportNoteLine(kindLabel: string, item: string, leftOut: boolean): string {
+  return `${kindLabel}: ${item}, ${leftOut ? "left out" : "carried without its metadata"}`;
+}
 
 /** The tuning section's duplicate threshold field. */
 export const DUPLICATE_THRESHOLD_NAME = "Duplicate threshold";
