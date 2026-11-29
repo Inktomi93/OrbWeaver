@@ -223,7 +223,10 @@ function docTokens(root: string): DocTokens {
         note(token, at);
         note(parts.slice(-2).join("."), at);
         note(last, at);
-        tokens.add(last);
+        // a path such as `image_url.url` names each member it steps through
+        for (const part of parts) {
+          tokens.add(part);
+        }
       }
       for (const token of tokens) {
         lines.set(token, [...(lines.get(token) ?? []), { at, tokens }]);
