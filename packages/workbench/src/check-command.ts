@@ -1,56 +1,58 @@
-// The `check` command's host half: compile /work against the SDK in a checker Worker, bounded by its own heap and
-// deadline, and print the compiler's diagnostics as they are.
-import { Worker } from "node:worker_threads";
-import { checkWorkerVerdictSchema } from "./check-protocol.ts";
+// The `check` command's host half: compile /work against the SDK in a checker child process, bounded by its own heap
+// and deadline, and print the compiler's diagnostics as they are.
+import { checkVerdictSchema } from "./check-protocol.ts";
 import type { WorkspaceFiles } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 import { CHECK_DEADLINE_MS, CHECK_HEAP_MB } from "./limits.ts";
 import type { FileEntry } from "./protocol.ts";
+import { SandboxGrantError, startSandbox } from "./sandbox.ts";
 
 const CHECK_FAILED_EXIT = 1;
 const CHECK_STOPPED_EXIT = 124;
 
+const stopped = (reason: string): HostResult => ({ stdout: "", stderr: `check: ${reason}\n`, exitCode: CHECK_STOPPED_EXIT });
+
 /** Compile `work` against `sdk`; `signal` ends the checker when the run that asked for it ends. */
 export function runCheckCommand(work: readonly FileEntry[], sdk: WorkspaceFiles, signal: AbortSignal): Promise<HostResult> {
+  let sandbox: ReturnType<typeof startSandbox>;
+  try {
+    sandbox = startSandbox("check");
+  } catch (error) {
+    if (error instanceof SandboxGrantError) {
+      return Promise.resolve(stopped(`refused: ${error.message}`));
+    }
+    throw error;
+  }
+  const { child, ranOutOfHeap } = sandbox;
   const { promise, resolve } = Promise.withResolvers<HostResult>();
-  let answer: HostResult = { stdout: "", stderr: "check: the checker stopped before it answered\n", exitCode: CHECK_STOPPED_EXIT };
-  const worker = new Worker(new URL("./check-worker.ts", import.meta.url), {
-    workerData: { work, sdk: [...sdk] },
-    env: {},
-    name: "orb-workbench-check",
-    resourceLimits: { maxOldGenerationSizeMb: CHECK_HEAP_MB },
-  });
-  const stop = (reason: string): void => {
-    answer = { stdout: "", stderr: `check: ${reason}\n`, exitCode: CHECK_STOPPED_EXIT };
-    // Node's terminate settles once the thread is gone; the exit handler answers either way.
-    worker.terminate().catch(() => undefined);
+  let answer: HostResult | undefined;
+  const stop = (result: HostResult): void => {
+    answer ??= result;
+    child.kill("SIGKILL");
   };
-  const deadline = setTimeout(() => stop(`stopped at its ${String(CHECK_DEADLINE_MS)} ms deadline`), CHECK_DEADLINE_MS);
-  const onAbort = (): void => stop("stopped with its run");
+  const deadline = setTimeout(() => stop(stopped(`stopped at its ${String(CHECK_DEADLINE_MS)} ms deadline`)), CHECK_DEADLINE_MS);
+  const onAbort = (): void => stop(stopped("stopped with its run"));
   signal.addEventListener("abort", onAbort, { once: true });
-  worker.on("message", (value: unknown) => {
-    const verdict = checkWorkerVerdictSchema.safeParse(value);
+  // A send to a child that already died is the one error a child process emits; `close` still answers.
+  child.on("error", () => stop(stopped("the checker failed")));
+  child.once("message", (value: unknown) => {
+    const verdict = checkVerdictSchema.safeParse(value);
     if (!verdict.success) {
-      answer = { stdout: "", stderr: "check: the checker sent a malformed verdict\n", exitCode: CHECK_STOPPED_EXIT };
+      stop(stopped("the checker sent a malformed verdict"));
       return;
     }
     const { diagnostics, artifacts } = verdict.data;
-    answer =
+    answer ??=
       diagnostics.length === 0
         ? { stdout: `check: passed (${artifacts.join(", ")})\n`, stderr: "", exitCode: 0 }
         : { stdout: "", stderr: `${diagnostics.join("\n")}\n`, exitCode: CHECK_FAILED_EXIT };
   });
-  worker.on("error", (error: Error & { readonly code?: string }) => {
-    answer = {
-      stdout: "",
-      stderr: error.code === "ERR_WORKER_OUT_OF_MEMORY" ? `check: stopped at its ${String(CHECK_HEAP_MB)} MiB heap limit\n` : "check: the checker failed\n",
-      exitCode: CHECK_STOPPED_EXIT,
-    };
-  });
-  worker.once("exit", () => {
+  // `close` follows the child's exit once its stderr has drained, so the heap reading below is complete.
+  child.once("close", () => {
     clearTimeout(deadline);
     signal.removeEventListener("abort", onAbort);
-    resolve(answer);
+    resolve(answer ?? (ranOutOfHeap() ? stopped(`stopped at its ${String(CHECK_HEAP_MB)} MiB heap limit`) : stopped("the checker stopped before it answered")));
   });
+  child.send({ work, sdk: [...sdk] });
   return promise;
 }

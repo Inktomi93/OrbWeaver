@@ -10,7 +10,7 @@ export type WorkspaceFiles = ReadonlyMap<string, Uint8Array>;
 export const READ_ONLY_MOUNTS = ["sdk", "skills", "examples"] as const;
 type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 
-/** The host-side commands a bash script reaches through the Worker's message port. */
+/** The host-side commands a bash script reaches through the child's IPC channel. */
 export const HOST_COMMANDS = ["js", "check"] as const;
 export type HostCommand = (typeof HOST_COMMANDS)[number];
 
@@ -33,12 +33,13 @@ export interface WorkbenchRunInput {
   readonly work: WorkspaceFiles;
   readonly mounts: Readonly<Record<ReadOnlyMount, WorkspaceFiles>>;
   readonly script: string;
-  /** The wall time the whole run may take; the Worker is terminated when it passes. */
+  /** The wall time the whole run may take; the child is ended when it passes. */
   readonly deadlineMs?: number;
 }
 
-/** A limit the host enforced by stopping the Worker. */
-export type WorkbenchStop = "deadline" | "heap" | "crashed";
+/** Why the host stopped a run: a limit it enforced, a child that broke the protocol, or a protection that was missing. */
+export const WORKBENCH_STOPS = ["deadline", "heap", "crashed", "unprotected"] as const;
+export type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
 
 /** The files that differ from the seed: written or changed, and removed. */
 interface WorkspaceChanges {

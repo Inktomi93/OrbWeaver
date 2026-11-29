@@ -1,5 +1,5 @@
 // @subject packages/workbench/src/paths.ts
-// The one workspace path check every seed path and every path the bash Worker hands back passes through.
+// The one workspace path check every seed path and every path the bash child hands back passes through.
 import { expect, test } from "@orb/testkit/node";
 import { workspacePath } from "#workbench/paths.ts";
 

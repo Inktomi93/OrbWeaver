@@ -1,6 +1,6 @@
 // @subject packages/workbench/src/run.ts
-// @subject packages/workbench/src/bash-worker.ts
-// The workbench run through its package door: a real bash Worker over a seeded /work, the files it hands back, the
+// @subject packages/workbench/src/bash-child.ts
+// The workbench run through its package door: a real bash child process over a seeded /work, the files it hands back, the
 // boundaries a hostile script meets (the workspace, the read-only mounts, the turned-off interpreters, the byte cap, the
 // deadline) and the host commands' grant re-check. The plugin guest runtime is the server's, so these cases script it
 // as the package's external edge.
@@ -140,13 +140,13 @@ test("a write past the /work byte cap is refused and /work stays under the cap",
   expect(result.changes.written.get("big.txt")?.byteLength ?? 0).toBe(0);
 });
 
-test("a seed over the /work byte cap or with a path outside the workspace starts no Worker", async () => {
+test("a seed over the /work byte cap or with a path outside the workspace starts no child", async () => {
   await expect(run("true", { work: new Map([["fill.bin", new Uint8Array(WORK_BYTES_MAX + 1)]]) })).rejects.toThrow(WorkbenchInputError);
   await expect(run("true", { work: files({ "../escape.txt": "x" }) })).rejects.toThrow(WorkbenchInputError);
   await expect(run("true", { work: files({ "/abs.txt": "x" }) })).rejects.toThrow(WorkbenchInputError);
 });
 
-test("a run past its deadline is stopped by terminating its Worker and returns no files", { tags: ["slow"] }, async () => {
+test("a run past its deadline is stopped by killing its child and returns no files", { tags: ["slow"] }, async () => {
   const deadlineMs = 500;
   const started = performance.now();
   const result = await run("echo partial > half.txt; sleep 30", { deadlineMs });

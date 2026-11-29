@@ -1,11 +1,10 @@
-// One workbench run: a fresh bash Worker over a seeded /work, its host commands, and the files it changed.
+// One workbench run: a fresh bash child process over a seeded /work, its host commands, and the files it changed.
 //
-// SECURITY: the host trusts nothing the Worker sends. Each message is parsed, each returned path passes the one
+// SECURITY: the host trusts nothing the child sends. Each message is parsed, each returned path passes the one
 // workspace path check, and the returned bytes stay under the /work cap. Each host command re-checks the agent
-// principal's grant for its action before it does anything, and a refusal runs nothing. The deadline terminates the
-// Worker, which ends anything still running in it; a run stopped that way returns no files, so nothing it half-wrote
-// can be committed.
-import { Worker } from "node:worker_threads";
+// principal's grant for its action before it does anything, and a refusal runs nothing. The deadline kills the child,
+// which ends anything still running in it; a run stopped that way returns no files, so nothing it half-wrote can be
+// committed.
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { runCheckCommand } from "./check-command.ts";
 import { HOST_COMMAND_ACTION } from "./commands.ts";
@@ -15,13 +14,15 @@ import { HOST_REFUSED_EXIT } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORKBENCH_DEADLINE_MS, WORKBENCH_HEAP_MB } from "./limits.ts";
 import { workspacePath } from "./paths.ts";
-import type { BashWorkerSeed, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
-import { workerMessageSchema } from "./protocol.ts";
+import type { BashSeed, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
+import { childMessageSchema } from "./protocol.ts";
+import type { Sandbox } from "./sandbox.ts";
+import { SandboxGrantError, startSandbox } from "./sandbox.ts";
 
-// just-bash's own wall limit sits this far past the host's, so the host's terminate is the one deadline a run meets.
+// just-bash's own wall limit sits this far past the host's, so the host's kill is the one deadline a run meets.
 const INTERPRETER_TIME_SLACK_MS = 60_000;
 
-/** Why the host refused a run before it started a Worker. */
+/** Why the host refused a run before it started a child. */
 export class WorkbenchInputError extends Error {
   override readonly name = "WorkbenchInputError";
 }
@@ -43,7 +44,7 @@ function totalBytes(entries: readonly FileEntry[]): number {
   return entries.reduce((sum, [, bytes]) => sum + bytes.byteLength, 0);
 }
 
-/** The Worker's changes, or `undefined` when one breaks the workspace rules; only a forged message can. */
+/** The child's changes, or `undefined` when one breaks the workspace rules; only a forged message can. */
 function checkedChanges(written: readonly FileEntry[], removed: readonly string[]): WorkspaceFiles | undefined {
   if (totalBytes(written) > WORK_BYTES_MAX || [...written.map(([path]) => path), ...removed].some((path) => workspacePath(path) !== path)) {
     return undefined;
@@ -52,8 +53,8 @@ function checkedChanges(written: readonly FileEntry[], removed: readonly string[
 }
 
 /**
- * Run `input.script` over `input.work` in a fresh bash Worker.
- * @throws {@link WorkbenchInputError} before any Worker starts, when the seed breaks the workspace rules
+ * Run `input.script` over `input.work` in a fresh bash child process.
+ * @throws {@link WorkbenchInputError} before any child starts, when the seed breaks the workspace rules
  */
 export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchRunResult> {
   const work = checkedEntries(input.work, "/work");
@@ -61,7 +62,8 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
     throw new WorkbenchInputError(`/work holds more than its ${String(WORK_BYTES_MAX)} byte limit`);
   }
   const deadlineMs = input.deadlineMs ?? WORKBENCH_DEADLINE_MS;
-  const seed: BashWorkerSeed = {
+  const seed: BashSeed = {
+    kind: "seed",
     work,
     mounts: {
       sdk: checkedEntries(input.mounts.sdk, "/sdk"),
@@ -98,54 +100,64 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
     } catch {
       result = { stdout: "", stderr: `${request.command}: refused: the command failed on the host\n`, exitCode: HOST_REFUSED_EXIT };
     }
-    if (settled === undefined) {
-      worker.postMessage({ kind: "host-result", id: request.id, ...result } satisfies HostCommandReply);
+    if (settled === undefined && child.connected) {
+      child.send({ kind: "host-result", id: request.id, ...result } satisfies HostCommandReply);
     }
   };
 
-  const worker = new Worker(new URL("./bash-worker.ts", import.meta.url), {
-    workerData: seed,
-    env: {},
-    name: "orb-workbench-bash",
-    resourceLimits: { maxOldGenerationSizeMb: WORKBENCH_HEAP_MB },
-  });
+  let sandbox: Sandbox;
+  try {
+    sandbox = startSandbox("bash");
+  } catch (error) {
+    if (error instanceof SandboxGrantError) {
+      return { kind: "stopped", limit: "unprotected", detail: error.message };
+    }
+    throw error;
+  }
+  const { child, ranOutOfHeap } = sandbox;
   const stop = (limit: WorkbenchStop, detail: string): void => {
     settle({ kind: "stopped", limit, detail });
-    // Node's terminate settles once the thread is gone; the exit handler below resolves the run either way.
-    worker.terminate().catch(() => undefined);
+    // A forced kill ends the child on every platform; the close handler below resolves the run.
+    child.kill("SIGKILL");
   };
   const deadline = setTimeout(() => stop("deadline", `the run passed its ${String(deadlineMs)} ms deadline`), deadlineMs);
-  worker.on("message", (value: unknown) => {
-    const message = workerMessageSchema.safeParse(value);
+  child.on("message", (value: unknown) => {
+    const message = childMessageSchema.safeParse(value);
     if (!message.success) {
-      stop("crashed", "the bash Worker sent a malformed message");
+      stop("crashed", "the bash child sent a malformed message");
       return;
     }
     if (message.data.kind === "host-command") {
       const request = message.data;
-      answer(request).catch(() => stop("crashed", "the host could not answer the bash Worker"));
+      answer(request).catch(() => stop("crashed", "the host could not answer the bash child"));
+      return;
+    }
+    if (message.data.kind === "unprotected") {
+      stop("unprotected", message.data.detail);
       return;
     }
     const { stdout, stderr, exitCode, written, removed } = message.data;
     const changes = checkedChanges(written, removed);
     if (changes === undefined) {
-      stop("crashed", "the bash Worker returned files outside the workspace rules");
+      stop("crashed", "the bash child returned files outside the workspace rules");
       return;
     }
     settle({ kind: "finished", stdout, stderr, exitCode, changes: { written: changes, removed } });
   });
-  worker.on("error", (error: Error & { readonly code?: string }) => {
-    settle(
-      error.code === "ERR_WORKER_OUT_OF_MEMORY"
-        ? { kind: "stopped", limit: "heap", detail: `the run passed its ${String(WORKBENCH_HEAP_MB)} MiB heap limit` }
-        : { kind: "stopped", limit: "crashed", detail: "the bash Worker failed" },
-    );
-  });
-  worker.once("exit", () => {
+  // A send to a child that already died is the one error a child process emits; `close` still resolves the run.
+  child.on("error", () => stop("crashed", "the bash child failed"));
+  // `close` follows the child's exit once its stderr has drained, so the heap reading below is complete.
+  child.once("close", () => {
     clearTimeout(deadline);
     ended.abort();
-    resolve(settled ?? { kind: "stopped", limit: "crashed", detail: "the bash Worker exited before it finished" });
+    resolve(
+      settled ??
+        (ranOutOfHeap()
+          ? { kind: "stopped", limit: "heap", detail: `the run passed its ${String(WORKBENCH_HEAP_MB)} MiB heap limit` }
+          : { kind: "stopped", limit: "crashed", detail: "the bash child exited before it finished" }),
+    );
   });
+  child.send(seed);
   return await promise;
 }
 
