@@ -320,6 +320,9 @@ export class Sandbox implements Disposable {
       untracked: (count): void => {
         log.push("warn", `plugin host: ${count} more promise rejections went unreported; more than ${PLUGIN_LOG_LINES_MAX} were unhandled at once`);
       },
+      unheld: (count): void => {
+        log.push("warn", `plugin host: ${count} promise rejections went unreported; the guest's memory was full when they rejected`);
+      },
     });
 
     const state: ResidentState = {

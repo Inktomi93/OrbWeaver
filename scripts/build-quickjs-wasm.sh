@@ -17,7 +17,8 @@ QE_TAG="v0.32.0"
 QE_COMMIT="df4efb9ef2cb25c417ecb57986da462d11b244ed"
 NG_TAG="v0.18.0"
 NG_AMALGAM_SHA256="6c05066a6b62b483e2ba0f83d7a16688c6958182b214bfd693529434cef84a9e"
-EMSDK_IMAGE="emscripten/emsdk:5.0.1"
+# Pinned by digest: the tag is mutable, and the vendored build is reproduced byte for byte inside this image.
+EMSDK_IMAGE="emscripten/emsdk:5.0.1@sha256:c89732ef63a56de5a96395c5a8c1c7904f7420131a045406e6fedc4cbe1cc198"
 VARIANT_DIR="packages/variant-quickjs-ng-wasmfile-release-sync"
 # The three published packages the server and the client load, as workspace name and vendor directory.
 PACKAGES=(
