@@ -17,7 +17,7 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { MutedLine } from "#components";
-import { CHAT_PREVIEW_DIAGNOSTICS_LABEL } from "../lib/chat-surface-names.ts";
+import { CHAT_PREVIEW_DIAGNOSTICS_LABEL, CHAT_PREVIEW_LATEST_MATCH_LABEL } from "../lib/chat-surface-names.ts";
 import { DatabankPassageDetail } from "./databank-passage-detail.tsx";
 import { MacroDiagnosticsDetail } from "./macro-diagnostics-detail.tsx";
 import { MacroSliceDetail } from "./macro-slice-detail.tsx";
@@ -119,6 +119,7 @@ function TraceSummary({ trace }: { readonly trace: AssembleTrace }): ReactElemen
   // line, deduped: the same member is usually cut in both.
   const cut = trace.mergedFallbackTruncated;
   const truncatedContributors: readonly string[] = [...new Set([...(cut?.mainPrompt ?? []), ...(cut?.postHistory ?? [])])];
+  const latestMatches = trace.matchedKeys.filter((match) => match.matchedLatestUserMessage).map((match) => match.key);
 
   return (
     <Section heading={<Kicker>Trace</Kicker>}>
@@ -128,6 +129,7 @@ function TraceSummary({ trace }: { readonly trace: AssembleTrace }): ReactElemen
         <TraceLine label="World info" value={`${trace.worldInfoIncluded} included, ${trace.worldInfoDropped.length} dropped`} />
         <TraceLine label="Injections" value={String(trace.chatInjectionsIncluded)} />
         {trace.matchedKeys.length > 0 ? <TraceLine label="Matched keys" value={trace.matchedKeys.map((match) => match.key).join(", ")} /> : null}
+        {latestMatches.length > 0 ? <TraceLine label={CHAT_PREVIEW_LATEST_MATCH_LABEL} value={latestMatches.join(", ")} /> : null}
         {trace.staticCacheBusters.length > 0 ? <TraceLine label="Cache busters" value={trace.staticCacheBusters.join(", ")} /> : null}
         {truncatedContributors.length > 0 ? <TraceLine label="Merged fallback cut" value={truncatedContributors.join(", ")} /> : null}
         {activeFlags.length > 0 ? (

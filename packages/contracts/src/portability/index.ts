@@ -50,7 +50,7 @@ export const PORTABLE_KINDS = [
   // Curated media rows; blobs travel via `assets`, this carries the curation. Re-links the character
   // by handle (ids aren't preserved) and the image by its content hash, then by its carried id.
   "gallery",
-  // The CAS blob bundle. Heterogeneous mime, so `ext: ""` + self-describing filenames (`assets/<hash>`).
+  // The CAS blob bundle. Heterogeneous mime, so self-describing filenames (`assets/<hash>`).
   "assets",
   "imagery",
   // The owner's spend ledger: money already paid for calls that leave no canon row of their own. One file per owner;
@@ -249,8 +249,6 @@ export interface PortableEntity {
   readonly kind: PortableKind;
   /** The bundle subdirectory (e.g. "characters/", "presets/") — the only per-entity routing key on upload. */
   readonly dir: string;
-  /** The file extension the core round-trips (".png", ".jsonl", ".json"). */
-  readonly ext: string;
   /** Stream the owner's rows as portable files, lazily. Abort is owned by the core's iteration loop, not
    *  the descriptor — AbortSignal cannot live in this isomorphic, DOM/node-free contract. */
   readonly exportAll: (ownerId: UserId, note: PortableExportNotes) => AsyncIterable<PortableFile>;

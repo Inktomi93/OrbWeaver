@@ -321,7 +321,6 @@ export type GuidedSteer = z.infer<typeof guidedSteerSchema>;
 export interface ChatMetadata {
   group?: GroupConfig;
   roomOverrides?: RoomOverrides;
-  opening?: OpeningPolicy;
   /** A chat-level knob (in a multi-human room the loop spends the host's money, so the funder tunes it). */
   toolRecurseLimit?: number;
   /** The host's per-document databank retrieval-visibility override (D85 — the membership-widened chat scope's

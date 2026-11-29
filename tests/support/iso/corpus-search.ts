@@ -89,7 +89,7 @@ function roomsOfSearch(output: CorpusRead<"search.search">["output"]): readonly 
     case "digests":
       return output.hits.flatMap((hit) => [hit.blockKey.chatId, hit.source.chatId]);
     case "corpus":
-      return output.hits.flatMap((hit) => [hit.source.chatId, ...hit.blockKeys.map((key) => key.chatId)]);
+      return output.hits.map((hit) => hit.source.chatId);
     case "entities":
     case "characters":
     case "images":

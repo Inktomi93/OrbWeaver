@@ -135,7 +135,7 @@ async function resolveHead(
   ctx: RpgContext,
   game: RpgGameRow,
 ): Promise<{
-  inPlace: { snapshotId: RpgSnapshotId; variantId: MessageVariantId } | null;
+  inPlace: { variantId: MessageVariantId } | null;
   state: RpgSnapshotState;
   locks: RpgFieldLocks | null;
 }> {
@@ -146,8 +146,7 @@ async function resolveHead(
   const { row } = head;
   const atCurrentBeat = head.seq === (await findLatestAssistantSlotSeq(ctx.db, game.chatId));
   return {
-    inPlace:
-      head.arm === "turn" && atCurrentBeat && row.variantId !== null && row.committed === UNCOMMITTED ? { snapshotId: row.id, variantId: row.variantId } : null,
+    inPlace: head.arm === "turn" && atCurrentBeat && row.variantId !== null && row.committed === UNCOMMITTED ? { variantId: row.variantId } : null,
     state: snapshotRowToState(row),
     locks: row.fieldLocks,
   };
@@ -242,14 +241,18 @@ async function writeOwnedHandState(ctx: RpgContext, room: HandWriteRoom, derive:
   if (head.inPlace !== null) {
     // In-place on the live UNcommitted variant (this turn's draft head — swipe-consistent).
     await updateSnapshotState(ctx.db, claim, head.inPlace.variantId, { ...toColumns(nextState), fieldLocks: nextLocks });
-    return { ok: true, snapshotId: head.inPlace.snapshotId };
+    return { ok: true };
   }
   // A COMMITTED head, a HAND-row head, or a turnless game must NOT be edited in place — that would corrupt a
   // locked-in past (a checkpoint's frozen state, a past swipe). CLONE FORWARD as a new HAND ROW (D124): no
   // message posted, no variant, ordered by the chat's tail slot. Nothing lands on the message plane at all.
-  const snapshotId = ctx.ids.snapshot();
-  await writeHandSnapshot(ctx.db, claim, { state: nextState, fieldLocks: nextLocks }, { id: snapshotId, gameId: game.id, chatId: game.chatId, now: ctx.now() });
-  return { ok: true, snapshotId };
+  await writeHandSnapshot(
+    ctx.db,
+    claim,
+    { state: nextState, fieldLocks: nextLocks },
+    { id: ctx.ids.snapshot(), gameId: game.id, chatId: game.chatId, now: ctx.now() },
+  );
+  return { ok: true };
 }
 
 /** The base a turn's round reads and its row is composed on. A continuation's canon and reminder INCLUDE the
@@ -303,7 +306,7 @@ async function commitOwnedTurnWrite(ctx: RpgContext, room: HandWriteRoom, input:
   // A racing delete took this turn's slot: there is no position to reconcile at.
   const fold: TurnWriteFoldOutcome =
     seq === undefined
-      ? { kind: "head", headId: written.row.id }
+      ? { kind: "head" }
       : await foldOwnedTurnWrite(ctx, room, { ...composed, patches: input.flush.patches, snapshotId: written.row.id }, { seq, turn: input.turn });
   return { kind: "written", fold, suppressedByLocks: composed.suppressed };
 }
@@ -417,18 +420,18 @@ async function foldOwnedTurnWrite(
   if (head === undefined || head.row.id === written.snapshotId) {
     // We ARE head (the ordinary flush). `undefined` is unreachable in practice — we just inserted a row — but
     // it resolves to the same answer, so it needs no branch of its own.
-    return { kind: "head", headId: written.snapshotId };
+    return { kind: "head" };
   }
   const currentBeat = await findLatestAssistantSlotSeq(ctx.db, game.chatId);
   if (currentBeat !== undefined && currentBeat > at.seq) {
     const regen = !OPENS_TAIL_SLOT[at.turn.kind] && at.turn.tailSeqAtBase !== undefined && at.turn.tailSeqAtBase > at.seq;
-    return regen ? { kind: "head", headId: head.row.id } : composeUnderLaterBeat(ctx, room, written, head.row.id);
+    return regen ? { kind: "head" } : composeUnderLaterBeat(ctx, room, written);
   }
   if (head.arm !== "hand") {
     // A non-hand row outranks us AT OUR OWN BEAT: a sibling variant selected by a mid-flight swipe, or the
     // game-wide fallback answering. There is no hand gesture to reconcile against and no defensible merge —
     // but the turn's writes ARE lost, so the caller says so.
-    return { kind: "shadowed", headId: head.row.id, reason: `the ${head.arm} row ${head.row.id} outranks this flush's row at seq ${head.seq}` };
+    return { kind: "shadowed", reason: `the ${head.arm} row ${head.row.id} outranks this flush's row at seq ${head.seq}` };
   }
   // What the HAND HEAD's locks drop out of this replay — collected at the merge and returned to the flush,
   // which puts it on the turn's tool-call record. The human keeps their field either way; the trail is what
@@ -439,9 +442,7 @@ async function foldOwnedTurnWrite(
     suppressed = replayed.suppressed;
     return { ok: true, state: replayed.state };
   });
-  return folded.ok
-    ? { kind: "folded", headId: folded.snapshotId, suppressed, superseded: [] }
-    : { kind: "refused", headId: head.row.id, reason: folded.reason };
+  return folded.ok ? { kind: "folded", suppressed, superseded: [] } : { kind: "refused", reason: folded.reason };
 }
 
 /** Put this turn's state UNDER a later concurrent beat's row: this turn's composed state first, then the later
@@ -450,14 +451,14 @@ async function foldOwnedTurnWrite(
  *  unwritten, and the section re-read its base before writing it. An element both wrote is the later beat's
  *  whole, so a field only this turn changed on it is replaced too, and recorded as such. Written onto the later
  *  head through the hand door's tail (in place on its uncommitted draft), with no lock added. */
-async function composeUnderLaterBeat(ctx: RpgContext, room: HandWriteRoom, written: WrittenTurnRow, laterId: RpgSnapshotId): Promise<TurnWriteFoldOutcome> {
+async function composeUnderLaterBeat(ctx: RpgContext, room: HandWriteRoom, written: WrittenTurnRow): Promise<TurnWriteFoldOutcome> {
   let superseded: readonly string[] = [];
   const folded = await writeOwnedHandState(ctx, room, (later) => {
     const state = applyLockedPatch(written.state, rebasePatchOntoHead(netChange(written.seed, later.state), written.seed, written.state), null);
     superseded = replacedWritePaths(written.seed, written.state, state);
     return { ok: true, state };
   });
-  return folded.ok ? { kind: "folded", headId: folded.snapshotId, suppressed: [], superseded } : { kind: "refused", headId: laterId, reason: folded.reason };
+  return folded.ok ? { kind: "folded", suppressed: [], superseded } : { kind: "refused", reason: folded.reason };
 }
 
 /** The current resolved snapshot state (a read the tracker view + the quest verbs project from). For a turnless

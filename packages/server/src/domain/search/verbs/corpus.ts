@@ -138,11 +138,10 @@ export function createCorpus(ctx: SearchContext, coverage: DigestCoverageOp): Se
         if (keys.every((key) => seen.has(key))) {
           return [];
         }
-        const blockKeys = candidate.blockKeys.filter((key) => !seen.has(blockKeyStr(key)));
         for (const key of keys) {
           seen.add(key);
         }
-        return [{ ...candidate, blockKeys }];
+        return [candidate];
       });
       const collapsed = collapseByContentHash(deduped);
       const titles = new Map(
@@ -156,7 +155,6 @@ export function createCorpus(ctx: SearchContext, coverage: DigestCoverageOp): Se
               ? await coverage(candidate.source, NO_HISTORY_FLOOR)
               : await readSourceAnchors(ctx.db, candidate.source.chatId, candidate.source, NO_HISTORY_FLOOR)),
           },
-          blockKeys: candidate.blockKeys,
           score: candidate.score,
           relevance: 1 - candidate.distance,
           text: candidate.sourceText,

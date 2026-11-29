@@ -49,7 +49,7 @@ function nativeFile(harness: ServerTestHarness, kind: PortableKind, stem: string
   if (entity === undefined) {
     throw new Error(`the production registry omitted ${kind}`);
   }
-  return pickedFile(`${WRAPPER}/${entity.dir}${stem}${entity.ext}`, "x".repeat(size));
+  return pickedFile(`${WRAPPER}/${entity.dir}${stem}`, "x".repeat(size));
 }
 
 /** One upload per lone-sniff shape in dependency order: assets, a native-only plane, characters, themes, chats. */
@@ -68,7 +68,7 @@ function uploadedPaths(batches: readonly (readonly File[])[]): string[][] {
 }
 
 test("a native backup retains every actual portability plane beside characters and chats", async ({ harness }) => {
-  const files = harness.app.portability.map((entity) => pickedFile(`${WRAPPER}/${entity.dir}fixture${entity.ext}`));
+  const files = harness.app.portability.map((entity) => pickedFile(`${WRAPPER}/${entity.dir}fixture`));
   const plan = await planTreeImport(files, {
     totalBytes: DEFAULT_UPLOAD_CAPS.importTreeTotal,
     fileBytes: DEFAULT_UPLOAD_CAPS.importTreeFile,
