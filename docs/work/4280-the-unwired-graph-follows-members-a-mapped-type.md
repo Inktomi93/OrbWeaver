@@ -9,7 +9,7 @@ lane: wt/agent-acaed63d106bc54a2
 plan: unwired-code
 ---
 
-# The unwired graph pairs generic call arguments with the instantiated parameter type
+# The unwired graph follows members a mapped type makes over literal keys
 
 ## What
 
