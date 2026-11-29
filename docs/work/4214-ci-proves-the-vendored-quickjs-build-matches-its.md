@@ -1,10 +1,11 @@
 ---
 kind: tooling
-status: open
-updated: 2026-11-28
+status: doing
+updated: 2026-11-29
 priority: P3
 challenge: B
 area: plugins
+lane: claude-b
 plan: unwired-code
 ---
 

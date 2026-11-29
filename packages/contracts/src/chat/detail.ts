@@ -25,7 +25,7 @@ const ANCHOR_STATES = ["live", "held", "none"] as const;
 export type AnchorState = (typeof ANCHOR_STATES)[number];
 
 /** The full chat read (getChat) — the row resolved + the present roster + the effective room behavior
- *  (`group`/`roomOverrides`/`opening` parsed from `metadata`, fault-isolated to their defaults). The message
+ *  (`group`/`roomOverrides` parsed from `metadata`, fault-isolated to their defaults). The message
  *  list is fetched separately (listMessages, paged). */
 export interface ChatDetail extends ChatRowFields {
   /** ST "Temporary Chat" — this room is ephemeral: hidden from `listChats` and swept once past

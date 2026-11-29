@@ -120,7 +120,7 @@ function importedThemeMessage({
 const LOOKS_SKELETON_ROWS = 7;
 
 export function AppearanceLooksSection({ anchorId }: { readonly anchorId: string }): ReactElement {
-  const firstBootRows = useFirstBootRows({ wide: LOOKS_SKELETON_ROWS, narrow: 16 });
+  const firstBootRows = useFirstBootRows({ wide: LOOKS_SKELETON_ROWS, narrow: 17 });
   return (
     <Section divider={true} heading={APPEARANCE_LOOKS_SUBCATEGORY.label} id={anchorId}>
       <QueryBoundary

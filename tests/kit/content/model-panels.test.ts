@@ -7,10 +7,10 @@
 import { heldBlockRanges, holdBlocksWhole, markupUnitRanges, modelPanels, paragraphBreaks, stripStyleElements } from "@orb/kit/content";
 import { parseSpeakerSpans } from "@orb/kit/speaker-label";
 import { expect, test } from "@orb/testkit/node";
+import { readLinearTime } from "@orb/testkit/node/helpers";
 
-const BUDGET_MS = 1000;
-// The size the reader's other linear-time rows read at.
-const LONG_CHARS = 400_000;
+// The size of the largest input a linear-time row reads.
+const LONG_CHARS = 100_000;
 
 function panelTexts(text: string, lenientHtml = false): readonly string[] {
   return modelPanels(text, { lenientHtml }).map(({ start, end }) => text.slice(start, end));
@@ -218,15 +218,19 @@ test("a speaker label line inside a panel splits nothing", () => {
   expect(parseSpeakerSpans(text, ["Bob"]).map((span) => span.speaker)).toEqual([null, "Bob", "Bob"]);
 });
 
-test.each([
-  ["many panels", `${STYLED_DIV}\n\n`.repeat(Math.floor(LONG_CHARS / (STYLED_DIV.length + 2)))],
-  ["one panel holding many blank lines", `<div style="a:b">\n${"x\n\n".repeat(LONG_CHARS / 16)}</div>`],
-  ["many unclosed nested openers", '<div style="a">\n'.repeat(LONG_CHARS / 16)],
-  ["many svg elements in one paragraph", "<svg></svg>".repeat(Math.floor(LONG_CHARS / 11))],
-])("%s is read in linear time", (_name, text) => {
-  const started = performance.now();
+// A superlinear scan shows as a slowdown past the input's growth, which a slow machine or V8 coverage does not add.
+test.each<readonly [string, number, (units: number) => string]>([
+  ["many panels", Math.floor(LONG_CHARS / (STYLED_DIV.length + 2)), (n: number): string => `${STYLED_DIV}\n\n`.repeat(n)],
+  ["one panel holding many blank lines", LONG_CHARS / 16, (n: number): string => `<div style="a:b">\n${"x\n\n".repeat(n)}</div>`],
+  ["many unclosed nested openers", LONG_CHARS / 16, (n: number): string => '<div style="a">\n'.repeat(n)],
+  ["many svg elements in one paragraph", Math.floor(LONG_CHARS / 11), (n: number): string => "<svg></svg>".repeat(n)],
+])("%s is read in linear time", (_name, units, build) => {
+  const read = readLinearTime(build, readEveryWay, units);
+  expect(read.largeMs).toBeLessThan(read.allowedMs);
+});
+
+function readEveryWay(text: string): void {
   modelPanels(text);
   holdBlocksWhole(text);
   unitsOf(text);
-  expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-});
+}

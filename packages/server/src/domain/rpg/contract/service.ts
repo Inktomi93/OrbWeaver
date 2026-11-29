@@ -147,9 +147,7 @@ export interface ResolvedSnapshotHead {
   readonly seq: number;
 }
 
-/** What the flush's post-write reconciliation did (`commitTurnWrite`). EVERY arm carries `headId` —
- *  the snapshot that is head once the fold has run, and on three of these four arms that is NOT the row the flush
- *  just wrote.
+/** What the flush's post-write reconciliation did (`commitTurnWrite`).
  *
  *  The arms are TOTAL by construction, which is the point: the previous shape returned `null` for "not folded"
  *  and so could not tell "nothing was shadowing us" apart from "something erased us and we said nothing" — a
@@ -164,13 +162,13 @@ export interface ResolvedSnapshotHead {
  *                    won. Deliberately distinct from `refused`: one is a rejected merge, the other never had a
  *                    merge to attempt. */
 export type TurnWriteFoldOutcome =
-  | { readonly kind: "head"; readonly headId: RpgSnapshotId }
+  | { readonly kind: "head" }
   /** `suppressed` — the dotted paths the HAND HEAD's locks dropped out of the replay: the second of the
    *  two suppression sites, and the only one that exists on a mid-flight hand edit. `superseded` — this turn's
    *  written paths a later concurrent beat wrote too, whose value stands. The flush records both. */
-  | { readonly kind: "folded"; readonly headId: RpgSnapshotId; readonly suppressed: readonly string[]; readonly superseded: readonly string[] }
-  | { readonly kind: "refused"; readonly headId: RpgSnapshotId; readonly reason: string }
-  | { readonly kind: "shadowed"; readonly headId: RpgSnapshotId; readonly reason: string };
+  | { readonly kind: "folded"; readonly suppressed: readonly string[]; readonly superseded: readonly string[] }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "shadowed"; readonly reason: string };
 
 /** A taken flush at its write boundary (`commitTurnWrite`): the staged flush, the turn it belongs to (its kind
  *  decides whether a later beat supersedes it — `snapshot-edit.ts` header), the row target and the journal rows
@@ -879,7 +877,7 @@ export interface HandEditLocks {
  *  bug can (`{location: null}` — a clear on a NON-nullable leaf — is the reachable case). `ok:false` carries the
  *  schema failure so the refusal is legible to the human who typed it; nothing is written and no slot is minted
  *  (the validation precedes `postNarratorMessage`, or a refused edit would leave a blank anchor behind). */
-export type HandEditResult = { readonly ok: true; readonly snapshotId: RpgSnapshotId } | { readonly ok: false; readonly reason: string };
+export type HandEditResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 /** What a READ-MODIFY-WRITE hand door (`writeHandState`) sees of the resolved head: the state its next state is
  *  derived FROM, and the locks currently stamped on it (a removal gesture releases the pins its element carried

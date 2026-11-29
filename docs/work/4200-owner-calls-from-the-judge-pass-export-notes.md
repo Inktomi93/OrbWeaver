@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
-updated: 2026-11-28
+status: doing
+updated: 2026-11-29
 priority: P3
 challenge: C
 area: client
+lane: claude-b
 plan: unwired-code
 ---
 
@@ -20,7 +21,7 @@ Collected data the app never shows is a product item, and an unread column or kn
 
 ## Done when
 
-The export dialog says how many notes the archive holds and lists them as import notes are listed; the rule list shows when each rule was edited through stampWhen; users.updated_at is dropped (migration generated on main); the admin users list sorts by its columns through TableColumn.sortable; dirtyAnimationFlags and the seed title argument are removed; each startChatSchema input and NotFoundIdRefOf.id is confirmed unread on the tree and removed, or kept with its reader named; CTs cover the dialog, the stamp and the sort.
+The export dialog says how many notes the archive holds and lists them as import notes are listed; the rule editor shows no edit stamp (owner ruling: `automation_rules.updated_at` also moves when a rule fires); users.updated_at is dropped (migration generated on main); the admin users card list gains a Sort by select over account, role, enabled and created (owner ruling; TableColumn.sortable stays in @orb/ui); dirtyAnimationFlags and the seed title argument are removed; each startChatSchema input and NotFoundIdRefOf.id is confirmed unread on the tree and removed, or kept with its reader named; CTs cover the dialog and the sort.
 
 ## Evidence
 

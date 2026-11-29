@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
-updated: 2026-11-28
+status: doing
+updated: 2026-11-29
 priority: P3
 challenge: C
 area: db
+lane: claude-b
 plan: unwired-code
 ---
 

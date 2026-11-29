@@ -275,7 +275,6 @@ export {
   humansYetToWrite,
   MEMBER_CARD_VISIBILITY_LEVELS,
   narratorPolicyOf,
-  openingPolicySchema,
   resolveCharactersCanReact,
   resolveHostDisplayScripts,
   resolveOfferChoices,

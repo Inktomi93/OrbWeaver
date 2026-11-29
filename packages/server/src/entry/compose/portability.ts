@@ -30,7 +30,6 @@ import { createImportedCardTag, createTagLibraryExport, createTagLibraryImport }
 import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
 import { createExportWorldBook, createImportWorldBook, createListOwnedBookIds } from "#domain/world-info";
 import { NEVER_ABORTED, soleResult } from "#primitives/abort";
-import { CHAT_BUNDLE_EXT } from "#primitives/serde/chat-bundle";
 import type { LifecycleDoors, NonPortableCanon } from "../contract/portability.ts";
 
 /** What the registry builder needs from the composition root to compose each descriptor. */
@@ -134,50 +133,45 @@ export function buildPortabilityRegistry(deps: PortabilityDeps): PortabilityRegi
   const importPresets = createImportPresets(deps.presetCtx);
   const importWorldBook = createImportWorldBook({ importStandalone: deps.importStandaloneLorebooks });
   return [
-    { kind: "assets", dir: PORTABLE_DIRECTORIES.assets, ext: "", exportAll: createExportAssets(deps.assetsCtx), importFile: createImportAsset(deps.assetsCtx) },
+    { kind: "assets", dir: PORTABLE_DIRECTORIES.assets, exportAll: createExportAssets(deps.assetsCtx), importFile: createImportAsset(deps.assetsCtx) },
     {
       kind: "gallery",
       dir: PORTABLE_DIRECTORIES.gallery,
-      ext: ".json",
       exportAll: exports.gallery,
       importFile: (ownerId, file) => importGallery(ownerId, file),
     },
-    { kind: "tag", dir: PORTABLE_DIRECTORIES.tag, ext: ".json", exportAll: exports.tag, importFile: imports.tag },
+    { kind: "tag", dir: PORTABLE_DIRECTORIES.tag, exportAll: exports.tag, importFile: imports.tag },
     {
       kind: "theme",
       dir: PORTABLE_DIRECTORIES.theme,
-      ext: ".json",
       exportAll: exports.theme,
       importFile: async (ownerId, file) => soleResult(await importThemes({ ownerId, files: [{ bytes: file.bytes }], dryRun: false, signal: NEVER_ABORTED })),
     },
     {
       kind: "user-settings",
       dir: PORTABLE_DIRECTORIES["user-settings"],
-      ext: ".json",
       exportAll: exports.userSettings,
       importFile: (ownerId, file) => importUserSettings(ownerId, file.bytes),
     },
     {
       kind: "preset",
       dir: PORTABLE_DIRECTORIES.preset,
-      ext: ".json",
       exportAll: exports.preset,
       importFile: async (ownerId, file) => soleResult(await importPresets({ ownerId, files: [{ bytes: file.bytes }], dryRun: false, signal: NEVER_ABORTED })),
     },
     {
       kind: "world-info",
       dir: PORTABLE_DIRECTORIES["world-info"],
-      ext: ".json",
       exportAll: exports.worldInfo,
       importFile: (ownerId, file) => importWorldBook({ ownerId, bytes: file.bytes }),
     },
-    { kind: "regex", dir: PORTABLE_DIRECTORIES.regex, ext: ".json", exportAll: exports.regex, importFile: imports.regex },
-    { kind: "databank", dir: PORTABLE_DIRECTORIES.databank, ext: ".json", exportAll: exports.databank, importFile: imports.databank },
-    { kind: "persona", dir: PORTABLE_DIRECTORIES.persona, ext: ".json", exportAll: exports.persona, importFile: imports.persona },
-    { kind: "character", dir: PORTABLE_DIRECTORIES.character, ext: ".png", exportAll: exports.character, importFile: imports.character },
-    { kind: "chat", dir: PORTABLE_DIRECTORIES.chat, ext: CHAT_BUNDLE_EXT, exportAll: exports.chat, importFile: imports.chat },
-    { kind: "imagery", dir: PORTABLE_DIRECTORIES.imagery, ext: ".json", exportAll: deps.imagery.exportAll, importFile: deps.imagery.importFile },
-    { kind: "spend", dir: PORTABLE_DIRECTORIES.spend, ext: ".json", exportAll: deps.spend.exportAll, importFile: deps.spend.importFile },
+    { kind: "regex", dir: PORTABLE_DIRECTORIES.regex, exportAll: exports.regex, importFile: imports.regex },
+    { kind: "databank", dir: PORTABLE_DIRECTORIES.databank, exportAll: exports.databank, importFile: imports.databank },
+    { kind: "persona", dir: PORTABLE_DIRECTORIES.persona, exportAll: exports.persona, importFile: imports.persona },
+    { kind: "character", dir: PORTABLE_DIRECTORIES.character, exportAll: exports.character, importFile: imports.character },
+    { kind: "chat", dir: PORTABLE_DIRECTORIES.chat, exportAll: exports.chat, importFile: imports.chat },
+    { kind: "imagery", dir: PORTABLE_DIRECTORIES.imagery, exportAll: deps.imagery.exportAll, importFile: deps.imagery.importFile },
+    { kind: "spend", dir: PORTABLE_DIRECTORIES.spend, exportAll: deps.spend.exportAll, importFile: deps.spend.importFile },
   ];
 }
 
