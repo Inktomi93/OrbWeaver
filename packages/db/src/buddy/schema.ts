@@ -92,11 +92,19 @@ export const buddyBuildLogs = sqliteTable(
     id: nulFreeText("id").$type<BuddyBuildLogId>().primaryKey(),
     ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
     agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    /** The session the run belongs to: `logs` and the repeat check read only that session's rows. */
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .notNull()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    /** The script the run executed. */
     command: nulFreeText("command").notNull(),
-    /** The full output, before any compression the model's copy gets. */
-    output: nulFreeText("output").notNull(),
+    /** The full stdout and stderr as UTF-8, before any compression the model's copy gets (D366). Bytes, not text, so a
+     *  NUL in the output survives and `logs` returns it unchanged. */
+    stdout: bytesBlob("stdout").notNull(),
+    stderr: bytesBlob("stderr").notNull(),
     exitCode: integer("exit_code").notNull(),
     createdAt: stampColumn("created_at"),
   },
-  (t) => [index("buddy_build_logs_owner_idx").on(t.ownerUserId, t.createdAt)],
+  (t) => [index("buddy_build_logs_owner_idx").on(t.ownerUserId, t.createdAt), index("buddy_build_logs_branch_idx").on(t.branchId, t.createdAt)],
 );
