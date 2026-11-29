@@ -97,6 +97,7 @@ import type {
 } from "./params.ts";
 import type {
   DistributedPluginApplication,
+  PluginBundleBytes,
   PluginBundleFiles,
   PluginDisplayTransformResult,
   PluginFrameAsset,
@@ -527,6 +528,10 @@ export interface PluginService {
   /** The caller's own install with this slug and its stored bundle entries, read as {@link getBundle} reads them;
    *  `null` when the caller holds none. Its callers are the buddy's approval pin and its merge from the install (D365). */
   readonly getBundleBySlug: (params: GetBundleBySlugParams) => Promise<PluginBundleFiles | null>;
+  /** One owned plugin's stored bundle zip, as the install funnel admitted it, for its owner to share through any install
+   *  source or the distribution (D147, D280). Owner-scoped twice like {@link getBundle}: a foreign or missing id is a
+   *  leak-free `PluginNotFoundError`. A copy the distribution landed is its recipient's own row, so it counts as theirs. */
+  readonly exportBundle: (params: GetBundleParams) => Promise<PluginBundleBytes>;
   /** Install bundle bytes the caller approved as their own plugin, or apply them as an update to the caller's row with
    *  the same manifest slug. A new row is {@link install} with the whole declared grant and lands off; an update is
    *  {@link upgrade}, and a widening it raises is answered through {@link setGrant} with the bundle's declared reach,

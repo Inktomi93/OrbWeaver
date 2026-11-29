@@ -17,6 +17,13 @@ export interface PluginBundleFiles {
   readonly files: ReadonlyMap<string, Uint8Array>;
 }
 
+/** An installed plugin's stored bundle as the install funnel admitted it: its slug and version, and the zip bytes. */
+export interface PluginBundleBytes {
+  readonly slug: string;
+  readonly version: string;
+  readonly bytes: Uint8Array;
+}
+
 /** A Git consent preview binds the displayed manifest to the exact cloned revision. */
 export interface PluginGitPreview {
   readonly manifest: PluginManifest;

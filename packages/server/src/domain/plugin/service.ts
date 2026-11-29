@@ -29,7 +29,7 @@ import type {
 import { createPluginInvocationWork } from "./substrate/invocation-work.ts";
 import { createPluginLifecycleLanes } from "./substrate/lifecycle-lanes.ts";
 import { createApplyDistributedPlugins } from "./verbs/apply-distributed-plugins.ts";
-import { createGetBundle, createGetBundleBySlug, createInstallOrUpgrade } from "./verbs/bundle-files.ts";
+import { createExportBundle, createGetBundle, createGetBundleBySlug, createInstallOrUpgrade } from "./verbs/bundle-files.ts";
 import { createCheckForUpdates } from "./verbs/check-for-updates.ts";
 import { createGetFrameAsset } from "./verbs/get-frame-asset.ts";
 import { createGetFrameBody } from "./verbs/get-frame-body.ts";
@@ -165,6 +165,8 @@ export function createPluginService(
     // the user installs from a session.
     getBundle: createGetBundle(ctx),
     getBundleBySlug: createGetBundleBySlug(ctx),
+    // …the stored zip its owner shares through any install source or the distribution (D147, D280).
+    exportBundle: createExportBundle(ctx),
     installOrUpgrade: createInstallOrUpgrade({ ctx, install, upgrade, setGrant }),
     reviewBundle: createReviewBundle(ctx),
     // …and a buddy's dev run and its plugin-log read (D364).
