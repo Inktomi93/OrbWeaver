@@ -3,7 +3,7 @@ kind: work
 status: doing
 updated: 2026-11-29
 priority: P3
-challenge: B
+challenge: C
 area: chat
 lane: wt/agent-af28ea34a72292b0f
 plan: test-foundation

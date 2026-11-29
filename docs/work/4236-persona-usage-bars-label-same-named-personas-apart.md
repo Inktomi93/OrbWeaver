@@ -3,7 +3,7 @@ kind: bug
 status: doing
 updated: 2026-11-29
 priority: P3
-challenge: B
+challenge: C
 area: stats
 lane: wt/agent-af28ea34a72292b0f
 plan: unwired-code
