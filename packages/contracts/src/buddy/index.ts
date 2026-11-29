@@ -6,6 +6,10 @@
 // approval screen and the apply path read the row, so nothing else in this module changes. A file with any issue is
 // no item at all, so the user never approves a part of a file.
 //
+// SECURITY: a connection proposal is a ConnectionDraft, which names no key, header, body field or consent, and whose
+// base URL carries no userinfo, query or fragment. Parsing it reads no network; the registry rules run in the
+// server's view and apply, and its key goes in afterwards through the app's own key form.
+//
 // SECURITY: a settings proposal names a setting only from BUDDY_SETTINGS_ALLOWLIST. Every other user setting is refused
 // by name, and so is any value the setting's own schema would heal into something else, because the settings write
 // heals a malformed value silently and the user would approve one value and get another.
@@ -15,6 +19,8 @@ import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
 import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
 import type { AgentAction } from "../identity/index.ts";
+import type { ConnectionDraft } from "../inference/index.ts";
+import { connectionDraftSchema } from "../inference/index.ts";
 import type { UserSettings, UserSettingsSection } from "../settings/index.ts";
 import { userSettingsSchema } from "../settings/index.ts";
 
@@ -25,6 +31,11 @@ export const BUDDY_SETTINGS_PROPOSAL_PATH = "proposals/settings.json";
 const PROPOSAL_FILE_SUFFIX = ".json";
 /** How many rules one session may propose. */
 const BUDDY_RULE_PROPOSALS_MAX = 16;
+/** The session directory a connection proposal file sits in, one JSON file per new connection. */
+export const BUDDY_CONNECTION_PROPOSALS_DIR = "proposals/connections/";
+/** How many new connections one session may propose. Approving one dials its server once, so approve-all stays a
+ *  handful of dials. */
+const BUDDY_CONNECTION_PROPOSALS_MAX = 4;
 
 /** Whether `path` is a JSON file directly inside `dir`, the shape of a kind that holds one file per item. */
 export const isProposalFileIn = (dir: string, path: string): boolean =>
@@ -152,14 +163,20 @@ function parseRuleFile(path: string, json: unknown): BuddyProposalFileParse<Budd
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: zodIssues(path, parsed.error) };
 }
 
+function parseConnectionFile(path: string, json: unknown): BuddyProposalFileParse<ConnectionDraft> {
+  const parsed = connectionDraftSchema.safeParse(json);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: zodIssues(path, parsed.error) };
+}
+
 /** Every kind of file a buddy may propose. Append a kind here, then give it its rows. */
-export const BUDDY_PROPOSAL_KINDS = ["rule", "settings"] as const;
+export const BUDDY_PROPOSAL_KINDS = ["rule", "settings", "connection"] as const;
 export type BuddyProposalKind = (typeof BUDDY_PROPOSAL_KINDS)[number];
 
 /** Each kind's item value. */
 export interface BuddyProposalValues {
   readonly rule: BuddyRuleProposal;
   readonly settings: readonly BuddySettingChange[];
+  readonly connection: ConnectionDraft;
 }
 
 /** One admitted proposal file of kind `K`. */
@@ -199,6 +216,12 @@ export const BUDDY_PROPOSAL_DEFS: { readonly [K in BuddyProposalKind]: BuddyProp
     action: "settings",
     matches: (path) => path === BUDDY_SETTINGS_PROPOSAL_PATH,
     parse: (path, json) => admitted("settings", path, parseSettingsFile(path, json)),
+  },
+  connection: {
+    action: "propose",
+    matches: (path) => isProposalFileIn(BUDDY_CONNECTION_PROPOSALS_DIR, path),
+    parse: (path, json) => admitted("connection", path, parseConnectionFile(path, json)),
+    max: BUDDY_CONNECTION_PROPOSALS_MAX,
   },
 };
 

@@ -1495,7 +1495,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // no buddy path tests a connection or lists a server's models (docs/plans/buddy/design.md, The Orbweaver expert).
     checkConnectionDraft: (principal, draft) => connection.checkDraft({ principal, draft }),
     readConnectionCatalog: (principal) => connection.agentCatalog({ principal }),
-    proposalOps: createBuddyProposalOps({ automation, settings }),
+    proposalOps: createBuddyProposalOps({ automation, settings, connection }),
     agentTools: (names) => {
       const set = toolUse.resolveAgentTools(names);
       return {
