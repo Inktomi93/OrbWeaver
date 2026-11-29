@@ -348,15 +348,17 @@ export const ZOD_MODULE = {
     // a pipe's own input schema, which `.in.extend` builds on
     "  readonly in: Schema<I>;",
     "  parse(value: unknown): T;",
-    "  safeParse(value: unknown): { readonly success: boolean; readonly data?: T };",
+    "  safeParse(value: unknown): { readonly success: boolean; readonly data?: T; readonly error?: { readonly issues: readonly { readonly message: string }[] } };",
     "  parseAsync(value: unknown): Promise<T>;",
     "  safeParseAsync(value: unknown): Promise<{ readonly success: boolean; readonly data?: T }>;",
     "  transform<U>(change: (value: T) => U): Schema<U, I>;",
     // zod types a refinement and a default by the schema's own output, `this`, never by its type parameter
     "  refine(check: (value: this['_output']) => boolean, params?: Params): Schema<T>;",
+    "  superRefine(check: (value: this['_output'], context: { addIssue(issue: { readonly message: string }): void }) => void): Schema<T, I>;",
     // zod's util.Extend: a key the extension names replaces the base's
     "  extend<S>(shape: S): Schema<{ [K in keyof T as K extends keyof S ? never : K]: T[K] } & Shape<S>>;",
     "  default(value: Exclude<this['_output'], undefined>): Schema<T>;",
+    "  pick<M>(mask: M): Schema<T>;",
     "  optional(): Schema<T | undefined>;",
     "  exactOptional(): Schema<T | undefined>;",
     "  transform<U>(make: (value: T) => U): Schema<U>;",

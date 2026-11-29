@@ -50,15 +50,15 @@ import { programsApart } from "../worlds.ts";
 import { Constraints } from "./constraints.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
-import { declaredNameOf } from "./declared.ts";
+import { declaredNameOf, nodeAt } from "./declared.ts";
 import { Flows, insideGlobalScope } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, ZOD_PACKAGE } from "./library-names.ts";
+import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, TRPC_INPUT, TRPC_SERVER, ZOD_LITERAL, ZOD_PACKAGE } from "./library-names.ts";
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
-import { addAll, allOf, answer, keyText } from "./resolve.ts";
+import { addAll, allOf, answer, keyText, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
@@ -66,7 +66,7 @@ import type { ValueSelector } from "./selectors.ts";
 import { DATA, valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey } from "./sites.ts";
-import { fileSlotWrites, settleOpaqueWrites } from "./slots.ts";
+import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
 import type { BuildSession, ComputedLoad, GraphFacts, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
@@ -287,10 +287,15 @@ function computedLoad(call: CallExpression, file: string): ComputedLoad {
   return { file, line, argument: source.text.slice(argument.getStart(source), argument.end) };
 }
 
+// Whether a parse takes a value whose type names nothing: data from outside, which the parse validates as input.
+const opaqueValue = (type: Type | undefined): boolean => type !== undefined && (hasFlag(type.flags, TypeFlags.Unknown) || hasFlag(type.flags, TypeFlags.Any));
+
 class Builder {
   readonly #state: GraphState;
   readonly #variants: Variants;
   readonly #flows: Flows;
+  // Whether each asked member is a `z.literal` schema key (`#literalKey`).
+  readonly #literalKeys = new Map<DeclKey, boolean>();
   readonly #keys: Keys;
   readonly #classes = new Map<DeclKey, ClassFacts>();
   readonly #doors: MessageDoors;
@@ -395,6 +400,7 @@ class Builder {
     this.#overrides(sites);
     this.#links.file(sites.file);
     this.#parses(sites);
+    this.#literalInputKeys(sites);
     this.#parameterHomes(sites);
     this.#memberKeyNames(sites);
     this.#hookTuples(sites);
@@ -924,6 +930,52 @@ class Builder {
     for (const [y, call] of parses.entries()) {
       state.roleAll(state.declarations(columns[y] ?? []).flat(), "read", sites.file, call.expression.end);
     }
+  }
+
+  // A `z.literal` key of a schema that validates input is read where the validation runs: the parse compares the value
+  // with the literal. Input validation is a tRPC procedure's `.input(schema)` or a zod parse of an opaque value; a
+  // literal key of a schema that only describes output keeps the receiver-read rule.
+  #literalInputKeys(sites: FileSites): void {
+    const state = this.#state;
+    const names = libraryNames(state.world);
+    const parses = schemaParses(state.world, sites.parses).filter((call) => call.arguments[0] !== undefined);
+    const handed = state.world.typesAt(parses.map((call) => call.arguments[0] ?? call));
+    const inputs = sites.inferredCalls.filter(
+      (call) => isPropertyAccessExpression(call.expression) && call.expression.name.text === TRPC_INPUT && names.declaredBy(call.expression.name, TRPC_SERVER),
+    );
+    const asks = [
+      ...parses.flatMap((call, at) =>
+        opaqueValue(handed[at]) && isPropertyAccessExpression(call.expression) ? [{ schema: call.expression.expression, at: call.expression.end }] : [],
+      ),
+      ...inputs.flatMap((call) => (call.arguments[0] === undefined ? [] : [{ schema: call.arguments[0], at: call.expression.end }])),
+    ];
+    const schemas = state.world.typesAt(asks.map(({ schema }) => schema));
+    const validated = state.batch(schemas.map((schema) => schemaInput(state, schema)));
+    for (const [y, { at }] of asks.entries()) {
+      const input = validated[y];
+      const literals = input === undefined ? [] : this.#flows.deepMembers(input, false).filter((key) => this.#literalKey(key, names));
+      state.roleAll(literals, "read", sites.file, at);
+    }
+  }
+
+  // Whether a member is a schema key a `z.literal` builds, by its declaration's syntax.
+  #literalKey(key: DeclKey, names: LibraryNames): boolean {
+    const known = this.#literalKeys.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const parts = declKeyParts(key);
+    const source = this.#state.world.source(parts.file);
+    const node = source === undefined ? undefined : nodeAt(source, parts);
+    const value = node !== undefined && isPropertyAssignment(node) ? unwrap(node.initializer) : undefined;
+    const literal =
+      value !== undefined &&
+      isCallExpression(value) &&
+      isPropertyAccessExpression(value.expression) &&
+      value.expression.name.text === ZOD_LITERAL &&
+      names.declaredBy(value.expression.name, ZOD_PACKAGE);
+    this.#literalKeys.set(key, literal);
+    return literal;
   }
 
   // The types a production parameter is annotated with: a caller may leave their optional members unset.

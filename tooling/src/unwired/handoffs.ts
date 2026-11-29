@@ -14,11 +14,9 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all, TypeFlags } from "@typescript/native/sync";
 import { rowColumns } from "./drizzle-rows.ts";
-import { libraryNames, ZOD_PACKAGE, ZOD_PARSES } from "./graph/library-names.ts";
+import { libraryNames, ZOD_PACKAGE, ZOD_PARSES, ZOD_SAFE_DATA, ZOD_SAFE_PARSES } from "./graph/library-names.ts";
 import type { NativeWorld } from "./native.ts";
 import { constituents, hasFlag } from "./native.ts";
-
-const SAFE_PARSE_DATA = "data";
 
 const isObjectLike = (type: Type): boolean => hasFlag(type.flags, TypeFlags.Object) || hasFlag(type.flags, TypeFlags.Intersection);
 
@@ -40,7 +38,7 @@ function* parsedTypes(world: NativeWorld, call: CallExpression, safe: boolean): 
     return [settled];
   }
   // zod's safe-parse result declares `data`: a library member, so no resolver lookup
-  const data = (yield* all(...(yield* constituents(settled)).map((member) => checker.getPropertyOfType.gen(member, SAFE_PARSE_DATA)))).filter(
+  const data = (yield* all(...(yield* constituents(settled)).map((member) => checker.getPropertyOfType.gen(member, ZOD_SAFE_DATA)))).filter(
     (symbol) => symbol !== undefined,
   );
   return data.length === 0 ? [] : yield* checker.getTypeOfSymbol.gen(data);
@@ -79,7 +77,7 @@ export function* parsedColumns(world: NativeWorld, call: CallExpression): APIReq
   if (argument === undefined || !isPropertyAccessExpression(call.expression)) {
     return [];
   }
-  const outputs = yield* parsedTypes(world, call, call.expression.name.text.startsWith("safe"));
+  const outputs = yield* parsedTypes(world, call, ZOD_SAFE_PARSES.has(call.expression.name.text));
   const shapes = (yield* all(...outputs.map((output) => objectMembers(world, output)))).flat();
   const named = new Set((yield* all(...shapes.map((shape) => checker.getPropertiesOfType.gen(shape)))).flat().map((property) => property.name));
   const columns: NativeSymbol[] = [];
