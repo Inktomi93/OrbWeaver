@@ -34,13 +34,13 @@ import { builtResult, runQueued } from "./build-run.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
 const FOX = BUDDY_PET_PACKS["pulsarcp-fantasy-creatures"].creatures["spirit-fox"];
-// The default pet's row for a pose, as the Cozy pack's bound sprite plays it.
-function cozyRow(pose: BuddyPose): string {
-  const fox = BUDDY_PET_PACKS["cozy-pixel-animals"].creatures[BUDDY_PET_DEFAULT.creature];
-  if (fox === undefined) {
-    throw new Error("the Cozy pack holds no default pet");
+// A Cozy creature's row for a pose, as the pack's bound sprite plays it; the default pet unless one is named.
+function cozyRow(pose: BuddyPose, creature: string = BUDDY_PET_DEFAULT.creature): string {
+  const found = BUDDY_PET_PACKS["cozy-pixel-animals"].creatures[creature];
+  if (found === undefined) {
+    throw new Error(`the Cozy pack holds no ${creature}`);
   }
-  return fox.sprite.rows[pose].name;
+  return found.sprite.rows[pose].name;
 }
 
 test("the hatch form applies once; chat and feed set the mood by priority and hold, grow stats and bond, and the mood decays", {
@@ -190,4 +190,16 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
   // A second visit names nothing new.
   await expect(caller.buddy.greet()).resolves.toMatchObject({ awayMs: 0, endedSince: [] });
+});
+
+test("a Cozy creature, which has no colour variant, reads back as itself and plays its own sprite", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const caller = await root.internalCallerFor((await root.actor()).id);
+  const cow = { pack: "cozy-pixel-animals", creature: "cow" } as const;
+  // Positive control: the creature is not the default, so a read that falls back to the default shows.
+  expect(cow.creature).not.toBe(BUDDY_PET_DEFAULT.creature);
+  await caller.buddy.hatch({ pet: cow });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: cow, pose: "idle", animation: cozyRow("idle", cow.creature) });
+  expect((await caller.buddy.companion()).pet).toStrictEqual(cow);
 });

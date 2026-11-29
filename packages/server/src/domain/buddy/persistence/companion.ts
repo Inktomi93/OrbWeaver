@@ -51,18 +51,22 @@ function petOf(row: typeof buddies.$inferSelect): BuddyPet | null {
   if (row.petPack === BUDDY_OWN_PET_PACK) {
     return row.petSheetAssetId === null ? null : { pack: BUDDY_OWN_PET_PACK, sheetAssetId: row.petSheetAssetId };
   }
-  // The shape CHECK holds a bundled pet's creature and variant together.
-  return row.petCreature === null || row.petVariant === null ? null : { pack: row.petPack, creature: row.petCreature, variant: row.petVariant };
+  // A bundled pet always names its creature; only a creature with colour variants names one (every Cozy animal has none).
+  if (row.petCreature === null) {
+    return null;
+  }
+  return row.petVariant === null ? { pack: row.petPack, creature: row.petCreature } : { pack: row.petPack, creature: row.petCreature, variant: row.petVariant };
 }
 
-/** Write the companion the first hatch chose; a later hatch keeps the one it finds. */
-// The pet's columns: a pack creature and its variant, or the user's own sheet.
+// The pet's columns: a pack creature and its variant, or the user's own sheet. Every column is stated, so a re-dress
+// clears what the last pet set (an absent variant writes null, never skips the column).
 function petColumnsOf(pet: BuddyPet): Pick<typeof buddies.$inferInsert, "petPack" | "petCreature" | "petVariant" | "petSheetAssetId"> {
   return pet.pack === BUDDY_OWN_PET_PACK
     ? { petPack: pet.pack, petCreature: null, petVariant: null, petSheetAssetId: pet.sheetAssetId satisfies AssetId }
-    : { petPack: pet.pack, petCreature: pet.creature, petVariant: pet.variant, petSheetAssetId: null };
+    : { petPack: pet.pack, petCreature: pet.creature, petVariant: pet.variant ?? null, petSheetAssetId: null };
 }
 
+/** Write the companion the first hatch chose; a later hatch keeps the one it finds. */
 export async function insertCompanion(
   db: Db,
   args: {
@@ -81,8 +85,8 @@ export async function insertCompanion(
     .onConflictDoNothing();
 }
 
-/** One host event's effect: a new mood when it wins, a stat grown by one up to its ceiling, and bond experience. */
-export async function applyCompanionEvent(
+// One host event's effect: a new mood when it wins, a stat grown by one up to its ceiling, and bond experience.
+async function applyCompanionEvent(
   db: Db,
   agentUserId: UserId,
   effect: { readonly mood: BuddyMood | null; readonly stat: BuddyStat | null; readonly xp: number; readonly at: number },

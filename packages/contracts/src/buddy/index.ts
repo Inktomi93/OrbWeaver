@@ -590,9 +590,9 @@ export const BUDDY_TEMPERAMENT_STATS = {
   studious: { lore: 4, wit: 2, warmth: 1, mischief: 1, focus: 5 },
 } as const satisfies Record<BuddyTemperament, BuddyStats>;
 
-/** The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
- *  never from model text. */
-export const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
+// The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
+// never from model text.
+const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
 export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
 
 /** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
@@ -725,9 +725,9 @@ export const buddyLimitSchema = z
   .strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() })
   .refine((limit) => limit.tokens !== null || limit.usd !== null, { error: "set a token limit, a money limit or both" }) satisfies z.ZodType<BuddyLimit>;
 
-/** What a workspace's model calls have spent, from the connection's reported usage. `usd` is `null` on a connection
- *  with no cost. */
-export interface BuddySpend {
+// What a workspace's model calls have spent, from the connection's reported usage. `usd` is `null` on a connection
+// with no cost.
+interface BuddySpend {
   readonly tokens: number;
   readonly usd: number | null;
 }
