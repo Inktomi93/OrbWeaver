@@ -49,6 +49,12 @@ export interface BuddySendParams extends BuddySessionParams {
   readonly usdCap?: number | null;
 }
 
+export interface BuddyChatParams {
+  readonly principal: Principal;
+  /** The user's message to the buddy in the chat area. */
+  readonly text: string;
+}
+
 /** One run of a build, as the `buddy-build` workload hands it over. */
 export interface BuddyBuildRunParams {
   /** The workload row the build runs as; a rerun after a restart carries the same id. */

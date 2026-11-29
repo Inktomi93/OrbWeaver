@@ -29,19 +29,16 @@ import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyBuildSpend, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_TOKEN_CAP_DEFAULT, BUDDY_BUILD_USD_CAP_DEFAULT, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import type { BatchStmt } from "@orb/db/query";
-import { batchMany } from "@orb/db/query";
-import type { ChatResult, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import { generationOf, NoConnectionError, resolveCarryReasoning } from "@orb/inference";
+import type { ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
+import { generationOf, resolveCarryReasoning } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
+import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
   BUDDY_CARRY,
   BUDDY_FAILED_CHECKS_MAX,
-  BUDDY_SPEND_KIND,
   BUDDY_TOOL_NAMES,
   COMPACT_AT_SHARE,
   LOOP_STEPS_MAX,
@@ -56,15 +53,15 @@ import type { BuddyBuild } from "../persistence/builds.ts";
 import { beginBuild, selectBuild } from "../persistence/builds.ts";
 import { appendLoopEntries, selectLoopEntries } from "../persistence/loop.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
-import { selectContextTokens, writeContextTokens } from "../persistence/settings.ts";
+import { writeContextTokens } from "../persistence/settings.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { compactionCopy, contextFill, contextSizeOf, recordUsages, sendCopy, spendOf, visibleEntries } from "../substrate/context.ts";
+import type { BuddyConnection } from "../substrate/connection.ts";
+import { chargeSpend, contextViewOf, loopConnection, usageOf } from "../substrate/connection.ts";
+import { compactionCopy, contextFill, recordUsages, sendCopy, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
-
-type BuddyConnection = Resolved<typeof BUDDY_TASK>;
 
 // The places of a dollar amount the open state prints.
 const USD_DIGITS = 4;
@@ -83,47 +80,6 @@ async function callerSession(ctx: BuddyContext, principal: Principal, sessionId:
     throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
   }
   return { owner: { ownerUserId: principal.userId, agentUserId }, session };
-}
-
-async function loopConnection(ctx: BuddyContext, principal: Principal, signal: AbortSignal): Promise<BuddyConnection> {
-  let resolved: BuddyConnection;
-  try {
-    resolved = await ctx.resolveBuddyConnection(principal, signal);
-  } catch (err) {
-    if (err instanceof NoConnectionError) {
-      const unset = new DomainOperationError(BUDDY_OP_CODES.modelUnset, "assign a model to your buddy's role first");
-      unset.cause = err;
-      throw unset;
-    }
-    throw err;
-  }
-  if (generationOf(resolved).tools === undefined) {
-    throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your buddy's model makes no tool calls; assign a model that does");
-  }
-  return resolved;
-}
-
-async function contextViewOf(
-  ctx: BuddyContext,
-  agentUserId: OwnedSession["owner"]["agentUserId"],
-  resolved: BuddyConnection,
-): Promise<Omit<BuddyContextView, "fill">> {
-  return contextSizeOf(generationOf(resolved), await selectContextTokens(ctx.db, agentUserId));
-}
-
-function usageOf(result: ChatResult): BuddyStepUsage {
-  return { tokensIn: result.usage.tokensIn, tokensOut: result.usage.tokensOut, costUsd: result.usage.costUsd };
-}
-
-// A priced call leaves no canon row of its own, so its money lands in the spend ledger. A crash between the entry and
-// this charge loses the charge only: a build's cap reads its spend from the entries.
-async function chargeSpend(ctx: BuddyContext, ownerUserId: UserId, usage: BuddyStepUsage, metered: boolean): Promise<void> {
-  if (!metered || usage.costUsd === null || usage.costUsd <= 0) {
-    return;
-  }
-  const stmts: BatchStmt[] = [];
-  ctx.recordLedgerSpend(stmts, ctx.db, { kind: BUDDY_SPEND_KIND, ownerId: ownerUserId, costUsd: usage.costUsd, now: ctx.now() });
-  await ctx.db.batch(batchMany(stmts));
 }
 
 // The open state a compaction records, from the host's own rows: never from the model's summary.
@@ -534,16 +490,7 @@ export function createLoopVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<BuddySe
     },
     transcript: async ({ principal, sessionId }: BuddySessionParams): Promise<readonly BuddyTranscriptEntry[]> => {
       const owned = await callerSession(ctx, principal, sessionId);
-      const entries = await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
-      return entries.map((entry) =>
-        entry.kind === "assistant"
-          ? {
-              ...entry,
-              reasoning: entry.reasoning.map((part) => part.text).join(""),
-              calls: entry.calls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
-            }
-          : entry,
-      );
+      return transcriptOf(await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }));
     },
   };
 }

@@ -24,7 +24,7 @@ import type { CarryReasoning } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
-import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage } from "../contract/loop.ts";
+import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
 import { BATCH_NUDGE_LINE, CONTINUE_LINE, compactionRowText, RESTATE_LINE } from "./prompt.ts";
 
@@ -276,4 +276,17 @@ export function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): Bu
 
 export function recordUsages(entries: readonly BuddyLoopEntry[]): BuddyStepUsage[] {
   return entries.flatMap((entry) => (entry.kind === "assistant" || entry.kind === "compaction" ? [entry.usage] : []));
+}
+
+/** A record as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. */
+export function transcriptOf(entries: readonly BuddyLoopEntry[]): readonly BuddyTranscriptEntry[] {
+  return entries.map((entry) =>
+    entry.kind === "assistant"
+      ? {
+          ...entry,
+          reasoning: entry.reasoning.map((part) => part.text).join(""),
+          calls: entry.calls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
+        }
+      : entry,
+  );
 }

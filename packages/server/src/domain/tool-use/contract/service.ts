@@ -54,4 +54,6 @@ export interface ToolUseService {
   /** The agent's resolve: names in that area's partition only, so no chat or plugin tool, and no tool of the other
    *  area, ever resolves here. Unknown name throws. */
   readonly resolveAgentTools: <Area extends AgentToolArea>(area: Area, names: readonly string[]) => AgentToolSet<Area>;
+  /** Every tool name registered in one area, in registration order: the buddy's chat turn offers its whole area. */
+  readonly listAgentToolNames: (area: AgentToolArea) => readonly string[];
 }

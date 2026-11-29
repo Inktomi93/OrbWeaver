@@ -27,6 +27,7 @@ import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./lo
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
   ApplyBuddyProposalsParams,
+  BuddyChatParams,
   BuddyContextParams,
   BuddySendParams,
   BuddySessionParams,
@@ -105,6 +106,8 @@ export interface BuddyContext {
   readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
   /** The workspace loop's tools, resolved through the workspace area of the tool-use registry's agent partition (D366). */
   readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
+  /** Every tool in the chat area of the agent partition: what a chat turn offers. No workspace tool is among them. */
+  readonly chatTools: () => BuddyToolOffer<"chat">;
   /** The workloads domain's enqueue door, which a send starts its build through. */
   readonly startWorkload: StartWorkloadOp;
   /** A build's user as the principal its loop acts for: the run knows only the workload row's owner. */
@@ -134,6 +137,11 @@ export interface BuddyToolOffer<Area extends AgentToolArea = "workspace"> {
 
 /** How compose registers the buddy's tools into one area of the tool-use registry's agent partition. */
 export type RegisterAgentTool<Area extends AgentToolArea> = <A>(def: AgentToolHandlerDefinition<A, AbortSignal, Area>) => void;
+
+/** What a chat turn answers: the buddy's last reply. The whole turn is on the chat record. */
+export interface BuddyChatReply {
+  readonly reply: string;
+}
 
 /** The composition root's input: both databases arrive as wiring handles. */
 export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" | "recordLedgerSpend"> & {
@@ -214,6 +222,12 @@ export interface BuddyService {
   readonly context: (params: BuddyContextParams) => Promise<BuddyContextView>;
   /** Set the caller's context size, or return it to the model's window with `null`. */
   readonly setContextSize: (params: SetBuddyContextSizeParams) => Promise<void>;
+  /** One chat-area turn: the buddy answers outside any workspace, with only the chat area's tools. Never refused by a
+   *  project limit; charged to the spend ledger.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`. */
+  readonly chat: (params: BuddyChatParams) => Promise<BuddyChatReply>;
+  /** The chat area's record, in order. */
+  readonly chatTranscript: (params: ListBuddySessionsParams) => Promise<readonly BuddyTranscriptEntry[]>;
   /** The session's record, in order: what the pane's console shows. */
   readonly transcript: (params: BuddySessionParams) => Promise<readonly BuddyTranscriptEntry[]>;
   /** The files of the session's head snapshot, by path, each with its size in bytes and no contents.

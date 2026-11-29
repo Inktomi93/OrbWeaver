@@ -1,4 +1,4 @@
-// verbs: registerAgentTool and resolveAgentTools — an agent's own tools, one partition per area (D366): the buddy's
+// verbs: registerAgentTool, resolveAgentTools and listAgentToolNames — an agent's own tools, one partition per area (D366): the buddy's
 // workspace area holds `bash`, `write` and `edit`, and its chat area the expert tools. Compose-time only, like
 // `register`, and boot-fatal on a bad or duplicate name. They live in the registry's `agent` maps, which no
 // driver-scoped lookup reads (their entry type is not a shelf entry), so a chat turn or a rule can never resolve one.
@@ -69,4 +69,8 @@ export function createResolveAgentTools(registry: ToolRegistry): <Area extends A
     }
     return { entries };
   };
+}
+
+export function createListAgentToolNames(registry: ToolRegistry): (area: AgentToolArea) => readonly string[] {
+  return (area) => [...registry.agent[area].keys()];
 }
