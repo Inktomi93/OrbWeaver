@@ -63,7 +63,8 @@ export interface AgentRegisteredTool extends RegisteredTool<AgentToolExecutionCo
   readonly owner: null;
 }
 
-export type ToolRegistryEntry = BuiltinRegisteredTool | PluginRegisteredTool | AgentRegisteredTool;
+/** An entry a chat turn or a rule may name: a first-party or a contributor tool, never an agent loop's. */
+export type ShelfRegisteredTool = BuiltinRegisteredTool | PluginRegisteredTool;
 
 declare const toolRegistryKeyBrand: unique symbol;
 
@@ -77,10 +78,17 @@ export type ToolRegistryKey = string & { readonly [toolRegistryKeyBrand]: true }
  *  fatal collision, v1); the RUNTIME plugin registrar (PL-A) adds + removes at activation/deactivation via
  *  {@link PluginToolHandle} — the ONE registry, two write paths (D48), never a parallel plugin-tool map.
  *
- *  Keyed by {@link ToolRegistryKey}, NOT by name: the same namespaced plugin tool name legitimately exists once
- *  per installing user (`substrate/partition.ts` carries the why). Iteration order stays insertion order, so
- *  `listDrivableToolNames` still reports registration order within an owner. */
-export type ToolRegistry = Map<ToolRegistryKey, ToolRegistryEntry>;
+ *  `shelves` is keyed by {@link ToolRegistryKey}, NOT by name: the same namespaced plugin tool name legitimately
+ *  exists once per installing user (`substrate/partition.ts` carries the why). Iteration order stays insertion
+ *  order, so `listDrivableToolNames` still reports registration order within an owner.
+ *
+ *  `agent` holds an agent loop's own tools (D366), keyed by name. It is a partition of its own TYPE, not of its key:
+ *  every chat and rule read takes `shelves`, whose entry type cannot hold an agent entry, so no driver-scoped lookup
+ *  can return one and none needs to refuse one. */
+export interface ToolRegistry {
+  readonly shelves: Map<ToolRegistryKey, ShelfRegisteredTool>;
+  readonly agent: Map<string, AgentRegisteredTool>;
+}
 
 /** The opaque ordered set resolveTools returns and both projections + executeToolCalls accept — resolving
  *  once per turn guarantees the tools the model saw are exactly the tools that can run. `E` ties a set to the

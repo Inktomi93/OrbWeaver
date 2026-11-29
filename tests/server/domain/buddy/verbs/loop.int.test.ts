@@ -269,6 +269,9 @@ test("compaction keeps the record, records the host's open state over the model'
   const [, compaction, restatement, after] = buddy.sent;
   expect(compaction?.tools).toBeUndefined();
   expect(lastOf(compaction ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
+  // Offered no tools, the compaction turn carries no tool rows either: the call and its result arrive as text.
+  expect(compaction?.messages.filter((message) => message.role === "tool" || "tool_calls" in message)).toStrictEqual([]);
+  expect(JSON.stringify(compaction?.messages)).toContain("[called bash");
   expect(restatement?.tools).toBeUndefined();
   expect(lastOf(restatement ?? { messages: [] })).toBe(RESTATE_LINE);
   expect(after?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit"]);

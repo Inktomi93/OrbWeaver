@@ -16,8 +16,9 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
+import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import type { ChatResult, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import { generationOf, NoConnectionError } from "@orb/inference";
+import { generationOf, NoConnectionError, resolveCarryReasoning } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -31,7 +32,7 @@ import type {
   BuddyStepUsage,
   BuddyTranscriptEntry,
 } from "../contract/loop.ts";
-import { BUDDY_TOOL_NAMES, COMPACT_AT_SHARE, LOOP_STEPS_MAX, REPLY_RESERVE_SHARE, SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
+import { BUDDY_CARRY, BUDDY_TOOL_NAMES, COMPACT_AT_SHARE, LOOP_STEPS_MAX, REPLY_RESERVE_SHARE, SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 import type { BuddyContextParams, BuddySendParams, BuddySessionParams, SetBuddyContextSizeParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
@@ -41,7 +42,7 @@ import { selectContextTokens, writeContextTokens } from "../persistence/settings
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { contextFill, contextSizeOf, sendCopy, visibleEntries } from "../substrate/context.ts";
+import { compactionCopy, contextFill, contextSizeOf, sendCopy, visibleEntries } from "../substrate/context.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
 
@@ -127,10 +128,20 @@ interface LoopTurn {
   readonly signal: AbortSignal;
 }
 
-function turnInput(turn: LoopTurn, history: ChatTurnInput["history"], tools: ChatTurnInput["tools"]): ChatTurnInput {
+// A step asks the house carry policy for the tool-chain rung; the wire reads the same intent, so a prefix-bound model
+// gets `drop_block` exactly when the copy carries reasoning.
+const STEP_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
+// A compaction turn carries no reasoning and no tool blocks (`compactionCopy`).
+const COMPACTION_INTENT: UserIntent = {};
+
+function stepCarry(turn: LoopTurn): CarryReasoning {
+  return resolveCarryReasoning(STEP_INTENT, generationOf(turn.resolved), []);
+}
+
+function turnInput(turn: LoopTurn, params: UserIntent, history: ChatTurnInput["history"], tools: ChatTurnInput["tools"]): ChatTurnInput {
   return {
     connection: turn.resolved,
-    params: {},
+    params,
     systemPrompt: { static: buddySystemPrompt(turn.smallWindow), dynamic: "" },
     signal: turn.signal,
     history,
@@ -148,8 +159,10 @@ async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number,
     }
     return undefined;
   }
-  const { history } = sendCopy(entries, size);
-  const result = await ctx.runChatTurn(turnInput(turn, [...history, { role: "user", content: [{ type: "text", text: COMPACTION_INSTRUCTION }] }], undefined));
+  const history = compactionCopy(entries, size);
+  const result = await ctx.runChatTurn(
+    turnInput(turn, COMPACTION_INTENT, [...history, { role: "user", content: [{ type: "text", text: COMPACTION_INSTRUCTION }] }], undefined),
+  );
   const usage = usageOf(result);
   const openState = await openStateOf(ctx, owned, entries, turn.resolved.provider.metered);
   await appendLoopEntries(
@@ -225,7 +238,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
     compactionUsage = await compactSession(turn, owned, view.size, false);
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
-  const copy = sendCopy(entries, view.size);
+  const copy = sendCopy(entries, view.size, stepCarry(turn));
   const sending = contextFill(entries) + estimateTokens(buddySystemPrompt(turn.smallWindow));
   if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
     throw new DomainOperationError(
@@ -248,7 +261,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
           },
         },
       };
-  const result = await ctx.runChatTurn(turnInput(turn, copy.history, tools));
+  const result = await ctx.runChatTurn(turnInput(turn, STEP_INTENT, copy.history, tools));
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
   await appendLoopEntries(
@@ -266,6 +279,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
             name: call.name,
             arguments: call.arguments,
             ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
+            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
           })),
         ],
         usage,
@@ -358,7 +372,15 @@ export function createLoopVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<BuddySe
     transcript: async ({ principal, sessionId }: BuddySessionParams): Promise<readonly BuddyTranscriptEntry[]> => {
       const owned = await callerSession(ctx, principal, sessionId);
       const entries = await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
-      return entries.map((entry) => (entry.kind === "assistant" ? { ...entry, reasoning: entry.reasoning.map((part) => part.text).join("") } : entry));
+      return entries.map((entry) =>
+        entry.kind === "assistant"
+          ? {
+              ...entry,
+              reasoning: entry.reasoning.map((part) => part.text).join(""),
+              calls: entry.calls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
+            }
+          : entry,
+      );
     },
   };
 }

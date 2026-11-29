@@ -3,6 +3,8 @@
 // to the copy one step sends.
 
 import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
+import type { CarryReasoning } from "@orb/contracts/preset";
+import type { ToolCallInput } from "@orb/inference";
 import type { HostCommand } from "@orb/workbench";
 
 /** The three tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
@@ -16,13 +18,19 @@ export interface BuddyStepUsage {
   readonly costUsd: number | null;
 }
 
+/** One call as the step made it. */
 export interface BuddyToolCall {
   readonly toolCallId: ToolCallId;
   readonly name: string;
   readonly arguments: string;
-  /** Opaque transport provenance a wire needs back on the next round. */
+  /** Opaque transport provenance a wire needs back on the next round: Gemini's thought signature. */
   readonly thoughtSignature?: string | undefined;
+  /** Opaque transport provenance: the reasoning details OpenRouter hangs on a call, which it needs back unchanged. */
+  readonly openrouter?: ToolCallInput["openrouter"];
 }
+
+/** A call as the pane reads it: the opaque provenance stays on the server. */
+export type BuddyTranscriptCall = Pick<BuddyToolCall, "toolCallId" | "name" | "arguments">;
 
 /** The session record, in order. `seq` orders entries within one session. */
 export type BuddyLoopEntry =
@@ -65,10 +73,13 @@ export type BuddyLoopEntry =
       readonly usage: BuddyStepUsage;
     };
 
-/** An entry as the pane reads it: a step's reasoning as its text, without the wire's opaque provenance. */
+/** An entry as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. */
 export type BuddyTranscriptEntry =
   | Exclude<BuddyLoopEntry, { readonly kind: "assistant" }>
-  | (Omit<Extract<BuddyLoopEntry, { readonly kind: "assistant" }>, "reasoning"> & { readonly reasoning: string });
+  | (Omit<Extract<BuddyLoopEntry, { readonly kind: "assistant" }>, "reasoning" | "calls"> & {
+      readonly reasoning: string;
+      readonly calls: readonly BuddyTranscriptCall[];
+    });
 
 /** A stored entry before its sequence number is assigned. */
 type WithoutSeq<E> = E extends unknown ? Omit<E, "seq"> : never;
@@ -89,6 +100,9 @@ export const REPLY_RESERVE_SHARE = 0.15;
 export const KEEP_RECENT_STEPS = 2;
 /** After this many consecutive steps of one `bash` call each, the next step's copy asks the model to batch. */
 export const BATCH_NUDGE_AFTER = 3;
+/** The reasoning rung a step asks the house carry policy for: the current tool chain's thinking rides back, because
+ *  Anthropic requires it inside a tool-use turn; an earlier send's does not. */
+export const BUDDY_CARRY = "tool-chain" satisfies CarryReasoning;
 /** The most model steps one `send` runs before it stops and reports. */
 export const LOOP_STEPS_MAX = 40;
 

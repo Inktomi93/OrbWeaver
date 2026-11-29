@@ -61,9 +61,7 @@ const loopEntrySchema = z.discriminatedUnion("kind", [
     seq: z.number(),
     text: z.string(),
     reasoning: z.string(),
-    calls: z
-      .array(z.strictObject({ toolCallId: toolCallIdSchema, name: z.string(), arguments: z.string(), thoughtSignature: z.string().optional() }))
-      .readonly(),
+    calls: z.array(z.strictObject({ toolCallId: toolCallIdSchema, name: z.string(), arguments: z.string() })).readonly(),
     usage: usageSchema,
     restatement: z.boolean(),
   }),

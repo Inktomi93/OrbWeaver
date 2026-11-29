@@ -133,7 +133,7 @@ The loop (not yet built):
 - `domain/buddy` owns the agent loop over `@orb/inference` and the tool-use registry (`packages/server/src/domain/tool-use/`). Connection, credentials, stats, budgets and authz apply to it like any other caller.
 - Small-window mode: under a context-size threshold, the loop sends a compact prompt and only the core commands, and unlocks the rest on demand.
 - Batch nudge: after consecutive single-lookup steps, the loop adds a one-line reminder to batch to the copy sent to the model.
-- Old bulk (tool output, written file bodies and old reasoning) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged.
+- Old bulk (tool output and written file bodies) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged. Reasoning rides back by the carry rung, never by the trim: the current tool chain's reasoning is sent whole, an earlier send's is not sent (D366).
 - The model's window is `generationOf(resolved).context.window` (`packages/inference/src/contract/resolved.ts`), from the connection's capability fold. The context size clamps to it the way `windowForPreset` (`packages/contracts/src/inference/capability/reads.ts`) clamps a preset's Max context, so the two caps share one rule.
 - A size above the window is clamped, and the pane says why. Changing the assigned model clamps the size again.
 - Compaction runs automatically when the fill passes a threshold of the user's context size. The user can also compact by hand at any time, and the pane offers it when the fill nears full.
@@ -281,7 +281,7 @@ Where it diverges from the rulings:
 - Context size: a size above the model's window is clamped with a reason shown; a smaller size turns small-window mode on; trimming starts at the user's size, not the model's window; changing the model clamps the size again.
 - Compaction: a pass at the threshold keeps the session goal, the user's rulings and the open state; a manual compact works mid-session; the session record is unchanged after compaction; the turn after a compaction restates where it is before its first tool call.
 - Usage-based budgets: a build's budget moves by the connection's reported usage; a local connection counts tokens and runs no money check.
-- Bulk trimming: old tool output, written file bodies and old reasoning are trimmed in the copy sent to the model, while the transcript and the cached prefix stay byte-identical.
+- Bulk trimming: old tool output and written file bodies are trimmed in the copy sent to the model, while the transcript and the cached prefix stay byte-identical; the current tool chain's reasoning reaches the model whole with its provenance, and a compaction turn sends no tool blocks.
 - Compression scrub: ANSI codes are stripped; pretty JSON is minified; blank-line runs collapse; four or more identical lines collapse with a count; a passing-test or progress run collapses and a failure line inside it stays.
 - Compression elision: output past the threshold keeps its head and tail plus the capped error-looking lines from the middle, verbatim.
 - Compression dedup: a repeat of a command's previous output becomes the marker.

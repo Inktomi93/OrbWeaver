@@ -5,15 +5,27 @@
 // shape the copy one step sends. The trim decision reads the record's own size, which only grows, and trims whole
 // blocks of old steps, so the sent history stays byte-identical from one step to the next until a block boundary
 // moves; the system prompt and the tool definitions never change within a build.
+//
+// REASONING RIDES BY THE CARRY RUNG, NEVER BY THE TRIM. Anthropic requires the thinking blocks of a tool-use turn back
+// with its tool results, and refuses a carried block whose prefix changed unless the request asks to drop it. So a
+// step of the current tool chain (every step after the latest user entry) sends its reasoning parts whole, provenance
+// included, even when its other bulk is trimmed; an earlier step sends none, which the vendor allows outside tool
+// use; an `off` rung sends none at all. The wire asks `drop_block` on any rung above `off`, so a trimmed prefix
+// costs a carried block, never the turn.
+//
+// A COMPACTION TURN SENDS NO TOOL BLOCKS. It is offered no tools, and Anthropic refuses tool blocks without tool
+// definitions, so its copy writes each call and result as text. The Agent SDK runs every offered tool itself and has
+// no tool choice that forbids a call, so offering the tools under such a choice is no route on every wire.
 
 import type { ChatContentPart } from "@orb/contracts/chat";
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { windowForPreset } from "@orb/contracts/inference";
+import type { CarryReasoning } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyContextView, BuddyLoopEntry } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
-import { BATCH_NUDGE_LINE, compactionRowText, RESTATE_LINE } from "./prompt.ts";
+import { BATCH_NUDGE_LINE, CONTINUE_LINE, compactionRowText, RESTATE_LINE } from "./prompt.ts";
 
 type Entry<K extends BuddyLoopEntry["kind"]> = Extract<BuddyLoopEntry, { readonly kind: K }>;
 
@@ -116,9 +128,37 @@ function trimmed(entry: BuddyLoopEntry): BuddyLoopEntry {
     return { ...entry, result: trimmedNote(entry.result.length, "of tool output; run the command again, or logs, to see it") };
   }
   if (entry.kind === "assistant") {
-    return { ...entry, reasoning: [], calls: entry.calls.map((call) => ({ ...call, arguments: trimmedArguments(call.name, call.arguments) })) };
+    return { ...entry, calls: entry.calls.map((call) => ({ ...call, arguments: trimmedArguments(call.name, call.arguments) })) };
   }
   return entry;
+}
+
+function withoutReasoning(entry: BuddyLoopEntry): BuddyLoopEntry {
+  return entry.kind === "assistant" && entry.reasoning.length > 0 ? { ...entry, reasoning: [] } : entry;
+}
+
+// Where the current tool chain starts in `rest`: after the latest user entry, or at the start when a compaction
+// covered it.
+function chainStart(rest: readonly BuddyLoopEntry[]): number {
+  return rest.findLastIndex((entry) => entry.kind === "user") + 1;
+}
+
+// The entries with reasoning only where `carry` lets it ride back.
+function carriedEntries(rest: readonly BuddyLoopEntry[], carry: CarryReasoning): readonly BuddyLoopEntry[] {
+  switch (carry) {
+    case "off":
+      return rest.map(withoutReasoning);
+    case "tool-chain": {
+      const chain = chainStart(rest);
+      return rest.map((entry, index) => (index < chain ? withoutReasoning(entry) : entry));
+    }
+    case "conversation":
+      return rest;
+    default: {
+      const exhausted: never = carry;
+      throw new Error(`unhandled carry rung ${JSON.stringify(exhausted)}`);
+    }
+  }
 }
 
 function rowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
@@ -137,6 +177,7 @@ function rowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
               name: call.name,
               arguments: call.arguments,
               ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
+              ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
             }) as const,
         ),
       ];
@@ -168,15 +209,25 @@ function singleLookupRun(rest: readonly BuddyLoopEntry[]): number {
   return run;
 }
 
-/** The copy one step sends, and whether it is the restatement step after a compaction (offered no tools). */
-export function sendCopy(entries: readonly BuddyLoopEntry[], size: number): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean } {
+/** The copy one step sends, and whether it is the restatement step after a compaction (offered no tools). `carry` is
+ *  the turn's resolved reasoning rung, the one the wire also reads. */
+export function sendCopy(
+  entries: readonly BuddyLoopEntry[],
+  size: number,
+  carry: CarryReasoning,
+): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean } {
   const { compaction, rest } = visibleEntries(entries);
-  const steps = stepsOf(rest);
+  const steps = stepsOf(carriedEntries(rest, carry));
   const trimSteps =
     recordTokens(entries) > size * TRIM_START_SHARE ? Math.max(0, Math.floor((steps.length - KEEP_RECENT_STEPS) / KEEP_RECENT_STEPS) * KEEP_RECENT_STEPS) : 0;
   const shaped = steps.flatMap((step, index) => (index < trimSteps ? step.map(trimmed) : step));
   const restatement = compaction !== undefined && !rest.some((entry) => entry.kind === "assistant");
-  const tail = [...(restatement ? [RESTATE_LINE] : []), ...(singleLookupRun(rest) >= BATCH_NUDGE_AFTER ? [BATCH_NUDGE_LINE] : [])];
+  const endsOnReply = rest.at(-1)?.kind === "assistant";
+  const tail = [
+    ...(restatement ? [RESTATE_LINE] : []),
+    ...(endsOnReply ? [CONTINUE_LINE] : []),
+    ...(singleLookupRun(rest) >= BATCH_NUDGE_AFTER ? [BATCH_NUDGE_LINE] : []),
+  ];
   return {
     history: [
       ...(compaction === undefined
@@ -187,4 +238,29 @@ export function sendCopy(entries: readonly BuddyLoopEntry[], size: number): { re
     ],
     restatement,
   };
+}
+
+// A call or a result as the text a compaction turn reads in place of its tool block.
+function flatPart(part: ChatContentPart): ChatContentPart[] {
+  switch (part.type) {
+    case "reasoning":
+      return [];
+    case "tool-call":
+      return [{ type: "text", text: `[called ${part.name} ${part.arguments}]` }];
+    case "tool-result":
+      return [{ type: "text", text: `[${part.isError === true ? "failed" : "result"}: ${part.content}]` }];
+    case "text":
+    case "image":
+    case "video":
+      return [part];
+  }
+}
+
+/** A compaction turn's copy: the step copy with every tool block written as text and no reasoning, so the turn needs
+ *  no tools on any wire. The record is unchanged. */
+export function compactionCopy(entries: readonly BuddyLoopEntry[], size: number): readonly ChatHistoryMessage[] {
+  return sendCopy(entries, size, "off").history.flatMap((message): ChatHistoryMessage[] => {
+    const content = message.content.flatMap(flatPart);
+    return content.length === 0 ? [] : [{ role: message.role === "tool" ? "user" : message.role, content }];
+  });
 }

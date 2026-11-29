@@ -44,6 +44,10 @@ export const BATCH_NUDGE_LINE = "Reminder: batch your lookups. Run several comma
 export const RESTATE_LINE =
   "The session was just compacted. Before you act, restate in a few short lines where you are: the goal, the open state and the next step.";
 
+/** The ask the step after the restatement ends with: a copy may not end on the model's own row, which Anthropic
+ *  4.6 and later refuse as a prefill. */
+export const CONTINUE_LINE = "Continue with the next step.";
+
 /** The row a compacted session's copy starts with: the model's summary, then the host's open state. */
 export function compactionRowText(summary: string, openState: string): string {
   return `Summary of the session so far, written when it was compacted:\n${summary}\n\nOpen state, from the host's records:\n${openState}`;

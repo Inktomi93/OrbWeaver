@@ -1,7 +1,7 @@
 // verbs: registerAgentTool and resolveAgentTools — an agent loop's own tools (D366: the buddy's `bash`, `write` and
-// `edit`). Compose-time only, like `register`, and boot-fatal on a bad or duplicate name. They live on the agent
-// partition (`substrate/partition.ts`), which no driver-scoped lookup reaches, so a chat turn or a rule can never
-// resolve one, and the agent resolve reads only that partition, so the loop can never resolve a chat or plugin tool.
+// `edit`). Compose-time only, like `register`, and boot-fatal on a bad or duplicate name. They live in the registry's
+// `agent` map, which no driver-scoped lookup reads (its entry type is not a shelf entry), so a chat turn or a rule can
+// never resolve one, and the agent resolve reads only that map, so the loop can never resolve a chat or plugin tool.
 // The entry has no `can()` gate: the loop's agent gate (`canAgent`, D60) decides what each act may do.
 
 import { errorMessage } from "@orb/kit/error-message";
@@ -11,7 +11,6 @@ import { ToolNameCollisionError, ToolNotFoundError } from "../contract/errors.ts
 import type { AgentToolDefinition, AgentToolExecutionContext } from "../contract/params.ts";
 import { TOOL_NAME_RE } from "../contract/params.ts";
 import type { AgentRegisteredTool, AgentToolSet, RunOutcome, ToolRegistry } from "../contract/results.ts";
-import { agentToolRegistryKey } from "../substrate/partition.ts";
 
 function eraseAgentDefinition<A>(def: AgentToolDefinition<A>): AgentRegisteredTool {
   if (!(def.argsSchema instanceof z.ZodObject)) {
@@ -46,11 +45,10 @@ export function createRegisterAgentTool(registry: ToolRegistry): <A>(def: AgentT
     if (!TOOL_NAME_RE.test(def.name)) {
       throw new ToolNameCollisionError(`${def.name} (invalid — must match OpenAI∩MCP name charset ${TOOL_NAME_RE.source})`);
     }
-    const key = agentToolRegistryKey(def.name);
-    if (registry.has(key)) {
+    if (registry.agent.has(def.name)) {
       throw new ToolNameCollisionError(def.name);
     }
-    registry.set(key, eraseAgentDefinition(def));
+    registry.agent.set(def.name, eraseAgentDefinition(def));
   };
 }
 
@@ -58,8 +56,8 @@ export function createResolveAgentTools(registry: ToolRegistry): (names: readonl
   return (names: readonly string[]): AgentToolSet => {
     const entries: AgentRegisteredTool[] = [];
     for (const name of names) {
-      const entry = registry.get(agentToolRegistryKey(name));
-      if (entry?.source !== "agent") {
+      const entry = registry.agent.get(name);
+      if (entry === undefined) {
         throw new ToolNotFoundError(name);
       }
       entries.push(entry);

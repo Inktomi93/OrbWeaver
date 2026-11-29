@@ -7,6 +7,7 @@ import { chatReasoningPartSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { BuddyDb } from "@orb/db";
 import { buddyLoopEntries } from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { HOST_COMMANDS } from "@orb/workbench";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -25,7 +26,20 @@ const bodySchema = z.discriminatedUnion("kind", [
       text: z.string(),
       reasoning: z.array(chatReasoningPartSchema).readonly(),
       calls: z
-        .array(z.object({ toolCallId: toolCallIdSchema, name: z.string(), arguments: z.string(), thoughtSignature: z.string().optional() }).strip())
+        .array(
+          z
+            .object({
+              toolCallId: toolCallIdSchema,
+              name: z.string(),
+              arguments: z.string(),
+              thoughtSignature: z.string().optional(),
+              openrouter: z
+                .object({ reasoningDetails: z.array(jsonValueSchema).transform((details): readonly JsonValue[] => details) })
+                .strip()
+                .optional(),
+            })
+            .strip(),
+        )
         .readonly(),
       usage: usageSchema,
       restatement: z.boolean(),

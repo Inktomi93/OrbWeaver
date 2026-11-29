@@ -21,6 +21,7 @@ import {
   seedInstalledPlugin,
   seedPluginGrant,
 } from "@orb/testkit/node/composed";
+import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 import { BUDDY_TOOL_NAMES } from "#server/domain/buddy/contract/loop.ts";
@@ -48,6 +49,16 @@ const call = (name: string, args: Record<string, unknown>): { readonly name: str
   argumentsJson: JSON.stringify(args),
 });
 
+// A server with no grammar on its tool calls (vLLM, llama.cpp) returns whatever name the model wrote. The corpus
+// refuses an unoffered name, so this one step answers as such a server does.
+function unofferedCallStream(name: string): Response {
+  const toolCalls = [{ index: 0, id: "unoffered-call", type: "function", function: { name, arguments: "{}" } }];
+  return new Response(
+    `data: ${JSON.stringify({ choices: [{ delta: { content: "", ["tool_calls"]: toolCalls } }] })}\n\n${terminalSseLine({ finishReason: "tool_calls" })}\n\ndata: [DONE]\n\n`,
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
 test("a rule never reaches the buddy's tools, and the buddy never reaches a plugin tool", { tags: ["slow"], timeout: 120_000 }, async () => {
   const offered: string[][] = [];
   using replies = finiteReplies("partition", [
@@ -61,12 +72,18 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
     chatText: "",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
-    completion: (body) => {
-      offered.push(toolsSchema.parse(JSON.parse(body)).tools?.map((tool) => tool.function.name) ?? []);
-      return replies.take();
-    },
+    completion: () => replies.take(),
   });
-  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute });
+  // The second step names the live plugin tool the buddy was never offered.
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method !== "POST" || !request.url.endsWith("/chat/completions")) {
+      return await provider.execute(request);
+    }
+    offered.push(toolsSchema.parse(await request.clone().json()).tools?.map((tool) => tool.function.name) ?? []);
+    return offered.length === 2 ? unofferedCallStream(PLUGIN_TOOL) : await provider.execute(request);
+  };
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: edge });
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
@@ -102,8 +119,8 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
     await expect(root.services.automation.createRule(ruleNaming(name))).rejects.toMatchObject({ code: ruleRefusalReason("unknown_tool") });
   }
 
-  // The buddy is offered only its own tools while the plugin tool is live on its user's shelf. The corpus refuses a
-  // call to a tool the request did not offer, so the offer is the whole of the model's reach.
+  // The buddy is offered only its own tools while the plugin tool is live on its user's shelf, and a call that names
+  // the plugin tool anyway is answered as unknown: the plugin never runs.
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -125,14 +142,17 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
     ["bash", "write", "edit"],
     ["bash", "write", "edit"],
     ["bash", "write", "edit"],
+    ["bash", "write", "edit"],
   ]);
   const results = (await caller.buddy.transcript({ sessionId })).filter((entry) => entry.kind === "tool");
   expect(results.map((entry) => [entry.name, entry.isError])).toStrictEqual([
     ["write", true],
+    [PLUGIN_TOOL, true],
     ["bash", false],
   ]);
+  expect(JSON.parse(present(results[1]).result)).toStrictEqual({ error: `unknown tool: ${PLUGIN_TOOL}` });
   // Without the workspace-write grant the offered write lands nothing; bash, which build covers, still runs.
-  const bashResult = present(results[1]).result;
+  const bashResult = present(results[2]).result;
   expect(bashResult).toContain("control");
   expect(bashResult).not.toContain("kept-out.txt");
 });
