@@ -235,6 +235,8 @@ export const TABLE_SCOPING = {
   rosterPresetRules: { sqlName: "roster_preset_rules", scope: "parent" },
   // D60 — a buddy's grant set: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
   agentGrants: { sqlName: "agent_grants", scope: "parent" },
+  // D362 — the buddy row: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
+  buddies: { sqlName: "buddies", scope: "parent" },
   // D366 — a buddy's settings (its context size): scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
   buddySettings: { sqlName: "buddy_settings", scope: "parent" },
   // S5 (C1) the run_analysis arm's plot state — scope derives ruleId → automation_rules (ownerId, chatId); D23-clean, no member/plugin read surface.
