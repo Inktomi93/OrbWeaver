@@ -47,6 +47,7 @@ type ChatUpdates = {
     | "setCharactersCanReact"
     | "setReactionsEnabled"
     | "setMemberPersonaLore"
+    | "setMemberCharacterPictures"
     | "setToolRecurseLimit"
     | "setChatInjection"
     | "setSeatKnobs"
@@ -114,6 +115,7 @@ export async function seedCorpusChatOutputs(root: ServerTestHarness): Promise<Co
     setCharactersCanReact: await caller.chat.setCharactersCanReact({ ...scope, enabled: false }),
     setReactionsEnabled: await caller.chat.setReactionsEnabled({ ...scope, enabled: true }),
     setMemberPersonaLore: await caller.chat.setMemberPersonaLore({ ...scope, enabled: false }),
+    setMemberCharacterPictures: await caller.chat.setMemberCharacterPictures({ ...scope, enabled: false }),
     setToolRecurseLimit: await caller.chat.setToolRecurseLimit({ ...scope, limit: TOOL_RECURSE_LIMIT_DEFAULT }),
     setChatInjection: await caller.chat.setChatInjection({
       ...scope,

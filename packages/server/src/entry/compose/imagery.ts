@@ -2,6 +2,7 @@
 
 import type { CharacterOwnedOp } from "@orb/contracts/character";
 import type { ResolveViewerVisibility } from "@orb/contracts/chat";
+import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { ProviderExecutor } from "@orb/inference";
 import type { IdSource } from "@orb/kit/ids";
@@ -21,7 +22,9 @@ import type { ScopedEgress } from "#infra/network";
 import { minter } from "./minter.ts";
 
 // The chat room reads and the settings read are their owners' own members, picked so a call through them resolves there.
-export interface ImageryComposeDeps extends Pick<ImageryRoomAccessDeps, "resolveConsentingHostUserId" | "isCharacterSeated">, ImageryInstructionDeps {
+export interface ImageryComposeDeps
+  extends Pick<ImageryRoomAccessDeps, "resolveConsentingHostUserId" | "isCharacterSeated" | "membersPictureCharacters">,
+    ImageryInstructionDeps {
   readonly fetchImageBytes: ScopedEgress["fetchImageBytes"];
   readonly idSource: IdSource;
   readonly db: DatabaseHandle;
@@ -37,7 +40,7 @@ export interface ImageryComposeDeps extends Pick<ImageryRoomAccessDeps, "resolve
    *  principal's own `summarize` row. */
   readonly roleClientsFor: CaptionImageDeps["roleClientsFor"];
   /** The row-derived host Principal (`createHostPrincipalResolver`), so a run-as principal carries its real role. */
-  readonly resolveHostPrincipal: ImageryRoomAccessDeps["resolveHostPrincipal"];
+  readonly resolveHostPrincipal: ResolveHostPrincipalOp;
   /** A user's Utility-role preset params (D304), for caption and extract-quiet. */
   readonly resolveUtilityPresetParams: ExtractQuietDeps["resolveUtilityPresetParams"];
   /** IMGMAC — late-bound (chat + rpg both compose after imagery): the chat's authored user-macro defs from
@@ -64,7 +67,6 @@ export function buildImagery(deps: ImageryComposeDeps): ImageryService {
     ...createImageryRoomAccess(deps),
     ...createImageryInstructions(deps),
     fetchImage: (url, signal) => fetchImage(url, signal, deps.maxImageBytes()),
-    resolveRunAs: deps.resolveHostPrincipal,
     storeAsset: createGeneratedAssetStore((params) => assets.store(params)),
     extractQuiet: createVisibleExtractQuiet({
       db,

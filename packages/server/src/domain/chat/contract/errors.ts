@@ -14,6 +14,7 @@ import type { PromptTransformResult } from "@orb/contracts/chat";
 import {
   CHAT_NOT_HOST_OP_CODE,
   EMPTY_GENERATION_OP_CODE,
+  MEMBER_CHARACTER_PICTURES_OFF_OP_CODE,
   MEMORY_ITEM_STALE_OP_CODE,
   MESSAGE_MACRO_BUDGET_OP_CODE,
   MESSAGE_TOO_LONG_OP_CODE,
@@ -91,6 +92,10 @@ export const CHAT_OP_CODES = {
    *  caller holds a present seat there, so the reason leaks nothing a member cannot already read from the dropped
    *  owed-turn notice. Every other caller keeps the not found. Derived from the contract home. */
   hostUnavailable: TURN_HOST_UNAVAILABLE_OP_CODE,
+  /** A member asked for a picture or prompt preview of a seated character while the host's member-pictures switch
+   *  is off. Thrown only after the room and seat checks, so it names nothing a member cannot read on the room detail.
+   *  Derived from the contract home. */
+  memberCharacterPicturesOff: MEMBER_CHARACTER_PICTURES_OFF_OP_CODE,
   /** `undoContinue`/`revertContinue` on a variant that was never continued (the `preContinue*`/
    *  `lastContinuation*` snapshot columns are empty — D26; nothing to restore). */
   noContinuation: "no_continuation",

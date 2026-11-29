@@ -8,6 +8,7 @@
 import type { ChatIdentity, ParticipantData } from "@orb/contracts/chat";
 import { DEFAULT_GROUP_CONFIG, DEFAULT_ROOM_OVERRIDES, resolveHostDisplayScripts, resolveNarratorRenderPolicy } from "@orb/contracts/chat";
 import type { CharacterId, UserId } from "@orb/kit/ids";
+import { membersPictureCharacters } from "../contract/metadata.ts";
 import type { ChatDetailData } from "../contract/views.ts";
 import type { ResolvedAnchor } from "../persistence/anchor.ts";
 import type { loadChatRow } from "../persistence/queries.ts";
@@ -67,6 +68,7 @@ export function toChatDetail({ chat, participants, identities, viewerUserId, vie
     charactersCanReact: chat.metadata.charactersCanReact ?? null,
     reactionsEnabled: chat.metadata.reactionsEnabled ?? null,
     memberPersonaLore: chat.metadata.memberPersonaLore !== false,
+    memberCharacterPictures: membersPictureCharacters(chat.metadata),
     background: chat.metadata.background ?? null,
     rpg: chat.metadata.rpg ?? null,
     createdAt: chat.createdAt,

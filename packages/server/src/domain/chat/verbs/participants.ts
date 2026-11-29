@@ -72,6 +72,7 @@ import type {
   SetChatBackgroundParams,
   SetChatDocumentVisibilityParams,
   SetHostDisplayScriptsParams,
+  SetMemberCharacterPicturesParams,
   SetMemberHistoryVisibilityParams,
   SetMemberPersonaLoreParams,
   SetOfferChoicesParams,
@@ -146,6 +147,7 @@ type ParticipantVerbs = Pick<
   | "setCharactersCanReact"
   | "setReactionsEnabled"
   | "setMemberPersonaLore"
+  | "setMemberCharacterPictures"
   | "setToolRecurseLimit"
   | "getGroupConfigForChat"
   | "kick"
@@ -205,6 +207,7 @@ export function createParticipants(ctx: ChatContext, deps: ParticipantDeps): Par
     setCharactersCanReact: createSetCharactersCanReact(ctx, emit, claimChat),
     setReactionsEnabled: createSetReactionsEnabled(ctx, emit, claimChat),
     setMemberPersonaLore: createSetMemberPersonaLore(ctx, emit, claimChat),
+    setMemberCharacterPictures: createSetMemberCharacterPictures(ctx, emit, claimChat),
     setToolRecurseLimit: createSetToolRecurseLimit(ctx, emit, claimChat),
     getGroupConfigForChat: createGetGroupConfigForChat(ctx),
     addCharacterToChat: createAddCharacterToChat(ctx, emit, claimChat, deps.saveGreetingTexts),
@@ -532,6 +535,23 @@ function createSetMemberPersonaLore(ctx: ChatContext, emit: EmitChatEvent, claim
     await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     await ctx.audit(
       { actorUserId: principal.userId, action: "chat.setMemberPersonaLore", entityType: "chat", entityId: chatId, metadata: { enabled } },
+      ctx.now(),
+    );
+    return enabled;
+  };
+}
+
+/** `setMemberCharacterPictures` — host-only. Writes `chatMetadata.memberCharacterPictures`; chat's
+ *  `resolveRoomRunAs` reads it before it lends a member the host's authority over a seated character. */
+function createSetMemberCharacterPictures(ctx: ChatContext, emit: EmitChatEvent, claimChat: ClaimChatOp): ChatService["setMemberCharacterPictures"] {
+  return async ({ principal, chatId, enabled }: SetMemberCharacterPicturesParams): Promise<boolean> => {
+    const { chat, admission } = await requireHost(ctx, principal, chatId);
+    const claim = await claimChat(admission);
+    const effective: ChatMetadata = { ...chat.metadata, memberCharacterPictures: enabled };
+    await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "memberCharacterPictures", value: enabled, effective, authority: "carried" });
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
+    await ctx.audit(
+      { actorUserId: principal.userId, action: "chat.setMemberCharacterPictures", entityType: "chat", entityId: chatId, metadata: { enabled } },
       ctx.now(),
     );
     return enabled;

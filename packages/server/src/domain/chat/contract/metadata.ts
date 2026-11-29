@@ -51,6 +51,9 @@ const chatMetadataSchema = z.looseObject({
   regexEnabled: z.boolean().optional().catch(undefined),
   // Heals to ABSENT (= on), the regexEnabled direction: a corrupt blob only ever restores the default.
   memberPersonaLore: z.boolean().optional().catch(undefined),
+  // Fails closed, the hostDisplayScripts direction: absent means on, so a stored value that does not parse reads as
+  // the host's off and never lends a member the host's characters.
+  memberCharacterPictures: z.boolean().optional().catch(false),
   regexTiers: regexTierAllowSchema.optional().catch(undefined),
 }) satisfies z.ZodType<{ [K in keyof ChatMetadata]?: ChatMetadata[K] | undefined }>;
 
@@ -66,6 +69,12 @@ function asRecord(raw: unknown): Record<string, unknown> {
  *  arm in its TYPE even though the runtime value can no longer hold it. */
 export function parseChatMetadata(raw: unknown): ChatMetadata {
   return stripUndefined(chatMetadataSchema.parse(asRecord(raw))) as ChatMetadata;
+}
+
+/** Does the host let members picture the room's seated characters? The room detail and the imagery seat check both
+ *  read it here, so the absent ⇒ on default has one spelling. */
+export function membersPictureCharacters(metadata: Pick<ChatMetadata, "memberCharacterPictures">): boolean {
+  return metadata.memberCharacterPictures !== false;
 }
 
 /** The effective recurse-depth cap for a chat's parsed `toolRecurseLimit`: the engine's two prep sites

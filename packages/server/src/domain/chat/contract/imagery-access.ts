@@ -10,7 +10,11 @@ export interface ImageryRoomAccessDeps {
   /** The present host when it is also in the room's consent set (present and enabled), else null. */
   readonly resolveConsentingHostUserId: (chatId: ChatId) => Promise<ConsentingHostId | null>;
   readonly isCharacterSeated: (chatId: ChatId, characterId: CharacterId) => Promise<boolean>;
-  readonly resolveHostPrincipal: ResolveHostPrincipalOp;
+  /** The host's member-pictures switch (`ChatMetadata.memberCharacterPictures`, absent ⇒ on). */
+  readonly membersPictureCharacters: (chatId: ChatId) => Promise<boolean>;
+  /** Loads the run-as host. It takes only the consent read's proof, so a picture runs on a host's account only after
+   *  that host consents (Spine-Identity-and-Auth §2c). */
+  readonly resolveHostPrincipal: (hostUserId: ConsentingHostId) => Promise<Principal>;
 }
 
 export interface ImageryRoomAccess {
@@ -28,7 +32,7 @@ export type VisibleExtractQuiet = (params: VisibleExtractQuietParams) => ReturnT
 export interface VisibleExtractQuietDeps extends Pick<ExtractQuietDeps, "db" | "now" | "resolveUtilityPresetParams" | "resolveUserMacroDefs"> {
   readonly roleClientsFor: (userId: UserId) => Promise<Pick<RoleClientsWithSignal, "summarize">>;
   readonly getCard: GetCharacterCardOp;
-  readonly resolveHostPrincipal: ImageryRoomAccessDeps["resolveHostPrincipal"];
+  readonly resolveHostPrincipal: ResolveHostPrincipalOp;
   readonly resolveViewerVisibility: ResolveViewerVisibility;
 }
 

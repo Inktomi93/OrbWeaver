@@ -55,6 +55,7 @@ export {
 export {
   hasRedeemableInvite,
   isCharacterSeated,
+  loadMembersPictureCharacters,
   loadPluginCharacters,
   loadPluginMessages,
   loadPresentCharacterSeats,

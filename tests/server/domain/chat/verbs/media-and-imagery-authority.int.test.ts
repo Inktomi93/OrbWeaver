@@ -1,7 +1,7 @@
 // @subject packages/server/src/entry/compose/imagery.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import { TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
+import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE, TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
@@ -17,6 +17,7 @@ import {
   createResolveMediaRef,
   createResolveViewerVisibility,
   isCharacterSeated,
+  loadMembersPictureCharacters,
 } from "@orb/server/domain/chat";
 import { createResolveUserEnabled } from "@orb/server/domain/sessions";
 import { expect, test } from "@orb/testkit/node";
@@ -84,6 +85,7 @@ test("room admission and subject seating run before host principal, card or Util
     resolveViewerVisibility: createResolveViewerVisibility({ db: databaseHandle(db) }),
     resolveConsentingHostUserId,
     isCharacterSeated: (chatId, characterId) => isCharacterSeated(databaseHandle(db), chatId, characterId),
+    membersPictureCharacters: (chatId) => loadMembersPictureCharacters(databaseHandle(db), chatId),
     resolveHostPrincipal,
   });
   await seatMember(harness, host, room.id, member);
@@ -96,6 +98,15 @@ test("room admission and subject seating run before host principal, card or Util
   expect(await access.resolveRoomRunAs(member, room.id, subject.id)).toBe(host);
   expect(await access.callerInChat(member, room.id)).toBe(true);
   expect(await access.callerInChat(outsider, room.id)).toBe(false);
+
+  // The host's switch withholds its seated characters from members before the host is loaded; it lends characters,
+  // so a member's subjectless picture and the host's own still run.
+  expect(await services.chat.setMemberCharacterPictures({ principal: host, chatId: room.id, enabled: false })).toBe(false);
+  resolveHostPrincipal.mockClear();
+  await expect(access.resolveRoomRunAs(member, room.id, subject.id)).rejects.toMatchObject({ code: MEMBER_CHARACTER_PICTURES_OFF_OP_CODE });
+  expect(resolveHostPrincipal).not.toHaveBeenCalled();
+  expect(await access.resolveRoomRunAs(member, room.id, undefined)).toBe(host);
+  expect(await access.resolveRoomRunAs(host, room.id, subject.id)).toBe(host);
 });
 
 test("quiet extraction sends only the caller's visible scene through the host's real funded provider path", async () => {

@@ -1,24 +1,27 @@
 import type { GeneratePicture } from "@orb/contracts/imagery";
 import type { GeneratePictureOp } from "../contract/context.ts";
 
-/** Chat's `generatePicture` op over imagery's orchestrator: forwards the request and maps imagery's
+/** Chat's `generatePicture` op over imagery's orchestrator: forwards the request as a room picture, so imagery
+ * resolves its run-as principal through chat's one seat check (`resolveRoomRunAs`), and maps imagery's
  * `GeneratedPicture` onto chat's chat-local structural result (chat cannot import imagery's types). */
 
 export function createGeneratePictureOp(generatePicture: GeneratePicture<AbortSignal>): GeneratePictureOp {
   return async (p): ReturnType<GeneratePictureOp> => {
+    const { caller, chatId, subjectCharacterId, useAvatarReference, n, size, negative, gallery, timeZone, signal } = p;
     const picture = await generatePicture({
-      caller: p.caller,
-      runAsUserId: p.runAsUserId,
-      chatId: p.chatId,
+      caller,
+      room: true,
+      chatId,
       automationDepth: 0,
-      ...(p.mode === "free" ? { mode: p.mode, prompt: p.prompt } : { mode: p.mode, ...(p.prompt !== undefined ? { prompt: p.prompt } : {}) }),
-
-      ...(p.n !== undefined ? { n: p.n } : {}),
-      ...(p.size !== undefined ? { size: p.size } : {}),
-      ...(p.negative !== undefined ? { negative: p.negative } : {}),
-      ...(p.gallery !== undefined ? { gallery: p.gallery } : {}),
-      ...(p.timeZone !== undefined ? { timeZone: p.timeZone } : {}),
-      signal: p.signal,
+      ...(p.mode === "free" ? { mode: p.mode, prompt: p.prompt } : { mode: p.mode, prompt: p.prompt }),
+      subjectCharacterId,
+      useAvatarReference,
+      n,
+      size,
+      negative,
+      gallery,
+      timeZone,
+      signal,
     });
     return {
       images: picture.images.map((img) => ({ assetId: img.assetId })),

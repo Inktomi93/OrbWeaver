@@ -85,6 +85,7 @@ import {
   createResolveViewerVisibility,
   createWiredChatGuards,
   isCharacterSeated,
+  loadMembersPictureCharacters,
 } from "#domain/chat";
 import type { ConnectionAssemblyContext } from "#domain/connection";
 import { createConnectionPorts, createConnectionService, createSessionEntryWriter } from "#domain/connection";
@@ -1017,6 +1018,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // D298: a room picture runs as the present host, loaded with its real role.
     resolveConsentingHostUserId,
     isCharacterSeated: (chatId, characterId) => isCharacterSeated(db, chatId, characterId),
+    membersPictureCharacters: (chatId) => loadMembersPictureCharacters(db, chatId),
     resolveHostPrincipal: resolveFunderPrincipal,
     maxImageBytes: () => effectiveConfig.getEffectiveConfig().maxImageBytes,
     resolveViewerVisibility: (chatId, userId) => resolveViewerVisibility(chatId, userId),

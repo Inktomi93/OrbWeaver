@@ -1,5 +1,5 @@
 import type { Principal } from "@orb/contracts/identity";
-import type { MultimodalCaptionMode, PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
+import type { PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
 import type { AssetId, CharacterId, ChatId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 
@@ -9,10 +9,6 @@ export type { GeneratePictureParams } from "@orb/contracts/imagery";
 // input (`generatePictureRequestSchema`) lives in `@orb/contracts/imagery`; the verb params WRAP it with the
 // acting `caller` Principal (resolved at the entry seam — the verb gates on the principal it is handed) and
 // the branded chat id. P5 drives `mode:"free"` with a required `prompt`; the extraction modes are Phase 7.
-
-/** The subject-bearing "portrait" modes the reuse gate scopes to (doc 03 §4.4) — character/face + their
- *  multimodal variants. Scenario/background/free are moment art, never reuse-matched. */
-export type PortraitMode = Extract<PromptTemplateMode, "character" | "face" | MultimodalCaptionMode>;
 
 /** `readProvenance` — read a generated image's durable provenance by its asset (owner-scoped through the
  *  `assets` join). The gallery detail + the regenerate affordance (doc 04 §3). */

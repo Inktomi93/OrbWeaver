@@ -101,6 +101,7 @@ export function makeChatDetail(overrides: Partial<ChatDetailWire> = {}): ChatDet
       charactersCanReact: null,
       reactionsEnabled: null,
       memberPersonaLore: true,
+      memberCharacterPictures: true,
       background: null,
       rpg: null,
       createdAt: FROZEN_AT_MS,

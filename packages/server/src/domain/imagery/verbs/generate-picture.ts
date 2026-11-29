@@ -6,6 +6,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { PromptSource } from "@orb/contracts/imagery";
+import { isPortraitMode } from "@orb/contracts/imagery";
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { acceptsImageEdit } from "@orb/contracts/inference";
 import type { CharacterId } from "@orb/kit/ids";
@@ -16,7 +17,6 @@ import type { ImageGenerateRequest, ImageryContext, ImageryService, ResolvedGene
 import { runGeneration } from "../persistence/generate-core.ts";
 import { findReusableGeneration } from "../persistence/queries.ts";
 import { identityHashFor } from "../substrate/identity-hash.ts";
-import { isPortraitMode } from "../substrate/mode.ts";
 import { defaultSizeFor, SIZE_PRESETS } from "../substrate/size.ts";
 import { composeNegative, ensurePrefix } from "../substrate/templates.ts";
 
@@ -50,17 +50,19 @@ interface AvatarReference {
 /** Step 7 — B3 avatar-reference gate (doc 03 §3): condition a portrait generation on the subject's avatar for
  *  identity consistency. Applies only to a subject (portrait) mode carrying `useAvatarReference`; absent avatar
  *  ⇒ skip silently; a model without `input.imageEdit` ⇒ drop-with-warning (the asymmetric posture — never
- *  throws, unlike `editImage`). The avatar rides the img2img INIT channel (`image`). */
+ *  throws, unlike `editImage`). The avatar rides the img2img INIT channel (`image`). The card and the bytes are
+ *  read as the run-as principal, which is the host only for a subject the room seats (`resolveRoomRunAs`). */
 async function avatarReferenceGate(
   ctx: ImageryContext,
   p: GeneratePictureParams,
   resolution: { readonly model: string; readonly capability: GenerationCapability },
-  subjectCharacterId: CharacterId | null,
+  subject: { readonly runAs: Principal; readonly characterId: CharacterId | null },
 ): Promise<{ readonly edit: AvatarReference | undefined; readonly warnings: readonly ImageryWarning[] }> {
-  if (p.useAvatarReference !== true || subjectCharacterId === null) {
+  const { runAs, characterId } = subject;
+  if (p.useAvatarReference !== true || characterId === null) {
     return { edit: undefined, warnings: [] };
   }
-  const card = await ctx.getCard(p.caller, subjectCharacterId);
+  const card = await ctx.getCard(runAs, characterId);
   if (card.avatarAssetId === null) {
     return { edit: undefined, warnings: [] };
   }
@@ -70,7 +72,7 @@ async function avatarReferenceGate(
       warnings: [{ code: "image_edit_dropped", detail: `${resolution.model} lacks image-edit; generated without the avatar reference` }],
     };
   }
-  const { bytes } = await ctx.readAsset(p.caller, card.avatarAssetId);
+  const { bytes } = await ctx.readAsset(runAs, card.avatarAssetId);
   // The avatar rides the img2img init channel.
   const edit: AvatarReference = { image: bytes };
   return { edit, warnings: [] };
@@ -148,15 +150,22 @@ async function reuseGate(
   if (subjectCharacterId === null || hasPromptOverride || customizesPicture(p)) {
     return { identityHash: null, hit: null };
   }
-  const card = await ctx.getCard(p.caller, subjectCharacterId);
+  const card = await ctx.getCard(runAs, subjectCharacterId);
   const identityHash = identityHashFor(p.mode, subjectCharacterId, card.contentHash);
   if ((p.reuse ?? "prefer") === "never") {
     return { identityHash, hit: null };
   }
-  // Reuse searches the run-as principal's generations across every chat. A member's room picture never
-  // reaches this lookup: chat's picture op carries no subject. A room path that adds one must scope this
-  // lookup to its chat, or a member could pull the host's picture from another room into this one.
-  const hits = await findReusableGeneration(ctx.db, { ownerId: runAs.userId, subjectCharacterId, mode: p.mode, identityHash });
+  // A caller who runs as someone else is a member running as the host, and searches only this room's pictures:
+  // the host's generations in another room or chat are not the member's to pull into this one. The run-as
+  // principal's own call searches every chat it owns.
+  const roomChatId = p.room === true && runAs.userId !== p.caller.userId ? p.chatId : undefined;
+  const hits = await findReusableGeneration(ctx.db, {
+    ownerId: runAs.userId,
+    subjectCharacterId,
+    mode: p.mode,
+    identityHash,
+    ...(roomChatId === undefined ? {} : { chatId: roomChatId }),
+  });
   return { identityHash, hit: hits.length > 0 ? reusedResult(hits) : null };
 }
 
@@ -183,11 +192,12 @@ async function curate(ctx: ImageryContext, runAs: Principal, target: CharacterId
   return picture;
 }
 
-/** The principal the picture runs as (D298): the room host chat named, else the caller. It funds, styles
- *  and owns the picture; the caller stays the extraction viewer and, in this orchestrator, the reader of the subject card for the reuse and avatar-reference gates (the caption reads it as the run-as principal). The caller's own
- *  id skips the row read, so a host's own picture keeps its request Principal. */
+/** The principal the picture runs as. A room picture asks chat's one seat check (D298): the host for a member, after
+ *  the room, seat and member-pictures checks, and the caller's own request Principal for the host. Every other
+ *  lane runs as its caller (D204). The run-as principal funds, styles and owns the picture and reads the subject's
+ *  card and avatar; the caller stays the extraction viewer. Runs first, so a refusal precedes every read and spend. */
 async function runAsFor(ctx: ImageryContext, p: GeneratePictureParams): Promise<Principal> {
-  return p.runAsUserId === undefined || p.runAsUserId === p.caller.userId ? p.caller : await ctx.resolveRunAs(p.runAsUserId);
+  return p.room === true ? await ctx.resolveRoomRunAs(p.caller, p.chatId, p.subjectCharacterId) : p.caller;
 }
 
 export function createGeneratePicture(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): ImageryService["generatePicture"] {
@@ -215,7 +225,12 @@ export function createGeneratePicture(ctx: ImageryContext, deps: { readonly reso
     // Step 6: resolve role + capability (one resolution — the B3 gate + the request build read the same model).
     const resolution = await resolveGenerateImageOrThrow(ctx, p, runAs, p.signal);
     // Step 7: B3 avatar-reference gate — an init image (or a drop-with-warning when the model can't edit).
-    const reference = await avatarReferenceGate(ctx, p, { model: resolution.connection.model, capability: resolution.capability }, subjectCharacterId);
+    const reference = await avatarReferenceGate(
+      ctx,
+      p,
+      { model: resolution.connection.model, capability: resolution.capability },
+      { runAs, characterId: subjectCharacterId },
+    );
     const edit = composeEdit(reference.edit);
 
     // Steps 8-12: the shared generation tail (generate → materialize → store+provenance → stats).

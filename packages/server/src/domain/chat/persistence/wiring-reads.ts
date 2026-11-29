@@ -1,6 +1,7 @@
 import type { BootDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { bootDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import { membersPictureCharacters } from "../contract/metadata.ts";
 import { sweepLandingChats as sweepLanding } from "./import-landing.ts";
 import { hasRedeemableInvite as readRedeemableInvite } from "./invites.ts";
 import { reclaimChatLocksOnBoot as reclaimLocks } from "./lock.ts";
@@ -9,11 +10,18 @@ import { migrateSeededRoomBackgrounds as migrateBackgrounds } from "./migrate-se
 import { migrateHandoffOfferVocab as migrateOfferVocab, repairStaleJoinSeq as repairJoinSeq } from "./participant.ts";
 import { loadPresentCharacterSeats as readCharacterSeats, isCharacterSeated as readSeated } from "./participants-read.ts";
 import { loadPluginCharacters as readPluginCharacters, loadPluginMessages as readPluginMessages } from "./plugin-reads.ts";
+import { loadChatRow } from "./queries.ts";
 import { loadPresentHostUserId as readHost } from "./reactions.ts";
 
 /** Reuse the private seat predicate without returning a query context to wiring. */
 export function isCharacterSeated(db: DatabaseHandle, chatId: ChatId, characterId: CharacterId): ReturnType<typeof readSeated> {
   return readSeated(databaseForOwner(db), chatId, characterId);
+}
+
+/** The host's member-pictures switch off the room's parsed metadata. A room that is gone answers off. */
+export async function loadMembersPictureCharacters(db: DatabaseHandle, chatId: ChatId): Promise<boolean> {
+  const row = await loadChatRow(databaseForOwner(db), chatId);
+  return row !== undefined && membersPictureCharacters(row.metadata);
 }
 
 /** Present-host identity retains its existing owner and presence predicate. */

@@ -1,5 +1,5 @@
 // Strip mode: these schemas also read plugin guest data, model output and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { AssetId, CharacterId, ChatId, ConsentingHostId, ModelId } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, ModelId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
@@ -38,6 +38,16 @@ export type ExtractionMode = (typeof EXTRACTION_MODES)[number];
  *  so these carry no `{{macros}}`). */
 export const MULTIMODAL_MODES = ["character_multimodal", "face_multimodal"] as const satisfies readonly PromptTemplateMode[];
 export type MultimodalCaptionMode = (typeof MULTIMODAL_MODES)[number];
+
+/** The subject-bearing portrait modes: the reuse gate and the avatar reference apply to these only. Scenario,
+ *  background and free are moment art. */
+const PORTRAIT_MODES = ["character", "face", ...MULTIMODAL_MODES] as const satisfies readonly PromptTemplateMode[];
+export type PortraitMode = (typeof PORTRAIT_MODES)[number];
+const PORTRAIT_MODE_SET: ReadonlySet<PromptTemplateMode> = new Set(PORTRAIT_MODES);
+
+export function isPortraitMode(mode: PromptTemplateMode): mode is PortraitMode {
+  return PORTRAIT_MODE_SET.has(mode);
+}
 
 // The shipped-default extraction instructions. Each instructs the LLM to open with the mode's REQUIRED
 // composition prefix (the size defaults assume it; `ensurePrefix` re-asserts it as a drift belt), and opens by
@@ -221,12 +231,16 @@ export const MAX_NEGATIVE_CHARS = 1000;
 
 /** The chat-client wire for `chat.generateImage` → `imagery.generatePicture`.
  *  Free mode requires a nonempty prompt. `gallery` is the per-request opt-out of the auto-add: absent or
- *  `true` joins each picture to the room character's gallery, `false` keeps it out. */
+ *  `true` joins each picture to the room character's gallery, `false` keeps it out. `subjectCharacterId` names
+ *  the character the picture is of; a member may name only a character the room seats, and only while the host's
+ *  member-pictures switch is on. `useAvatarReference` conditions a portrait mode on that subject's avatar. */
 const generatePictureRequestFields = z.strictObject({
   n: z.int().min(MIN_IMAGE_COUNT).max(MAX_IMAGE_COUNT).optional(),
   size: sizePresetSchema.optional(),
   negative: z.string().max(MAX_NEGATIVE_CHARS).optional(),
   gallery: z.boolean().optional(),
+  subjectCharacterId: typeIdSchema(ID_PREFIX.character).optional(),
+  useAvatarReference: z.boolean().optional(),
 });
 const freePromptSchema = z
   .string()
@@ -374,19 +388,14 @@ interface GalleryCuration {
 // The reuse-gate policy: `"prefer"` (default) short-circuits to a matching prior portrait;
 //  `"never"` is the regenerate affordance (always a fresh generation).
 type ReusePolicy = z.infer<typeof reusePolicySchema>;
-/** `generatePicture` — the orchestrator's params. `caller` is the requesting human: the extraction viewer and
- *  the reader of the subject card for the reuse and avatar-reference gates. The run-as principal (`runAsUserId`, else `caller`) funds, styles and owns the
- *  picture. `chatId` is provenance + the extraction-shaper's history scope (REQUIRED unless `mode:"free"`
- *  with a `prompt`); `prompt` present OR `mode:"free"` skips extraction (used verbatim);
- *  `subjectCharacterId` focuses the char macro / picks the avatar for character/face + multimodal modes. */
+/** `generatePicture` — the orchestrator's params. `caller` is the requesting human and the extraction viewer. The
+ *  run-as principal funds, styles and owns the picture, and reads the subject's card and avatar.
+ *  `prompt` present OR `mode:"free"` skips extraction (used verbatim); `subjectCharacterId` focuses the char
+ *  macro / picks the avatar for character/face + multimodal modes. */
 interface GeneratePictureFields {
   readonly caller: Principal;
-  /** The room host a room picture runs as (D298), resolved by chat through the turn identity. Absent
-   *  outside a room: the caller funds, styles and owns its own picture. */
-  readonly runAsUserId?: ConsentingHostId | undefined;
   /** The binding actor whose own generateImage binding is folded before the caller's (an automation rule's). */
   readonly actor?: BindingActor | undefined;
-  readonly chatId?: ChatId | undefined;
   readonly n?: number | undefined;
   readonly subjectCharacterId?: CharacterId | undefined;
   /** Appended to `DEFAULT_NEGATIVE`, never replaces it. */
@@ -413,7 +422,13 @@ interface GeneratePictureFields {
 export type GeneratePicturePrompt =
   | { readonly mode: "free"; readonly prompt: string }
   | { readonly mode: Exclude<PromptTemplateMode, "free">; readonly prompt?: string | undefined };
-export type GeneratePictureParams = GeneratePictureFields & GeneratePicturePrompt;
+/** Whose authority a picture spends. `room: true` is a person's picture in a room (chat's picture op): imagery
+ *  takes its run-as principal from chat's `resolveRoomRunAs`, which answers the host for a member only after the
+ *  seat and member-pictures checks (D298). Without it the caller funds, styles and owns its own picture: the
+ *  automation, plugin and model-tool lanes (D204). `chatId` is provenance and the extraction shaper's history scope,
+ *  REQUIRED unless `mode:"free"` with a `prompt`. */
+type GeneratePictureScope = { readonly room: true; readonly chatId: ChatId } | { readonly room?: undefined; readonly chatId?: ChatId | undefined };
+export type GeneratePictureParams = GeneratePictureFields & GeneratePicturePrompt & GeneratePictureScope;
 /** `Signal` cancels the prompt extraction and the provider call; a type parameter because this package cannot name
  *  `AbortSignal`. */
 export type GeneratePicture<Signal> = (params: GeneratePictureParams & { readonly signal: Signal }) => Promise<GeneratedPicture>;
