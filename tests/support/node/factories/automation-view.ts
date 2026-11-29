@@ -1,6 +1,6 @@
 // Rule defaults represent an admitted, disabled owner-global birth; complete hard-state overrides remain explicit.
 
-import { automationRuleEditableSchema, automationTriggerFor, ruleViewSchema } from "@orb/contracts/automation";
+import { automationRuleEditableSchema, automationTriggerFor, RULE_ORIGINS, ruleViewSchema } from "@orb/contracts/automation";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "../../iso/clock.ts";
@@ -25,6 +25,7 @@ export function makeRuleView(overrides: Partial<RuleViewWire> = {}): RuleViewWir
       chatId: null,
       description: null,
       enabled: false,
+      origin: RULE_ORIGINS[0],
       position: 0,
       predicateCel: null,
       actionsCorrupt: false,

@@ -313,12 +313,16 @@ function postReply(script: CorpusProviderScript, path: string, fields: ProviderR
   }
 }
 
-// A request's route under the endpoint's own path, spelled under the local base.
+// A request's route under the endpoint's own path, spelled under the local base. An origin-only endpoint, such as
+// Anthropic's, has its client spell the versioned path itself, so the request path already is the route.
 function localRoute(endpoint: URL, url: URL): string {
   if (url.origin !== endpoint.origin) {
     throw new Error(`unscripted corpus provider origin: ${url.origin}`);
   }
   const base = endpoint.pathname.replace(/\/$/u, "");
+  if (base === "") {
+    return url.pathname;
+  }
   if (!url.pathname.startsWith(`${base}/`)) {
     throw new Error(`unscripted corpus provider path: ${url.pathname}`);
   }

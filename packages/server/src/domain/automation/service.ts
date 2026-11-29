@@ -14,6 +14,7 @@ import { createCreateRule, createPlanRule } from "./verbs/create-rule.ts";
 import { createCreateRuleFromPreset } from "./verbs/create-rule-from-preset.ts";
 import { createDeleteGlobalVariable } from "./verbs/delete-global-variable.ts";
 import { createDeleteRule } from "./verbs/delete-rule.ts";
+import { createDisableBuddyRules } from "./verbs/disable-buddy-rules.ts";
 import { createDismissSuggestion } from "./verbs/dismiss-suggestion.ts";
 import { createGetGlobalVariable } from "./verbs/get-global-variable.ts";
 import { createGetOwnerBudgets } from "./verbs/get-owner-budgets.ts";
@@ -67,6 +68,7 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
     listRulePresets: createListRulePresets(),
     updateRule: createUpdateRule(ctx),
     setRuleEnabled: createSetRuleEnabled(ctx),
+    disableBuddyRules: createDisableBuddyRules(ctx),
     setRuleSuggestOnRefusal: createSetRuleSuggestOnRefusal(ctx),
     deleteRule: createDeleteRule(ctx),
     reorderRules: createReorderRules(ctx),

@@ -68,6 +68,11 @@ export const automationRouter = t.router({
     .input(z.strictObject({ ruleId: typeIdSchema(ID_PREFIX.automationRule), enabled: z.boolean() }))
     .mutation(({ ctx, input }) => ctx.services.automation.setRuleEnabled({ principal: ctx.auth, ruleId: input.ruleId, enabled: input.enabled })),
 
+  // The buddy kill switch (D364): every rule the caller's buddy made turns off. No input: it acts on the caller's own rows.
+  disableBuddyRules: authedProcedure
+    .output(z.strictObject({ disabled: z.int().nonnegative() }))
+    .mutation(async ({ ctx }) => ({ disabled: await ctx.services.automation.disableBuddyRules({ principal: ctx.auth }) })),
+
   // RULED F4's per-rule OPT-OUT (spec row B4) — whether a RATE REFUSAL of this rule still offers the host
   // the "run it now?" invitation. Its OWN procedure preserves the rule's mint provenance when the preference
   // flips. Same rule-scoped host gate as `setRuleEnabled`, which is the procedure this one is shaped on.

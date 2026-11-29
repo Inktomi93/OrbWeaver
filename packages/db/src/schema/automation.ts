@@ -46,6 +46,7 @@ import {
   DOMAIN_TRIGGER_TYPES,
   GLOBAL_VARIABLE_KEY_MAX_CHARS,
   GLOBAL_VARIABLE_VALUE_MAX_BYTES,
+  RULE_ORIGINS,
 } from "@orb/contracts/automation";
 import type { AutomationFireId, AutomationRuleCreationId, AutomationRuleId, ChatId, UserId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
@@ -91,6 +92,9 @@ export const automationRules = sqliteTable(
     description: nulFreeText("description"),
     // Born disabled — enabling is the consent act.
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+    // Who made the rule (`RULE_ORIGINS`). `buddy` is stamped only by the buddy approval path, and the one buddy kill
+    // switch disables exactly these rows.
+    origin: text("origin", { enum: RULE_ORIGINS }).notNull().default("user"),
     // Explicit order among a chat's rules (list-reorderable; order is SEMANTICS — arms mutate the
     // shared variable env).
     position: integer("position").notNull(),
@@ -150,6 +154,7 @@ export const automationRules = sqliteTable(
     // unrepresentable, so every reader may treat one field's presence as the pair's.
     check("automation_rules_rule_preset_check", sql.raw("(rule_preset_id IS NULL) = (rule_preset_knobs IS NULL)")),
     check("automation_rules_trigger_bus_check", sql.raw(`trigger_bus in (${checkList(AUTOMATION_TRIGGER_BUSES)})`)),
+    check("automation_rules_origin_check", sql.raw(`origin in (${checkList(RULE_ORIGINS)})`)),
     // The bus↔tuple pairing (the kind-shape CHECK pattern): each bus admits ONLY its own tuple's
     // members, both derived from the contracts tuples — a cross-bus trigger name is unrepresentable.
     check(

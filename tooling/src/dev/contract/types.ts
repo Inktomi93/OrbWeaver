@@ -11,6 +11,8 @@ export interface WorkspacePackage {
   readonly name: string;
   /** Absolute package directory. */
   readonly dir: string;
+  /** Absolute directory its loadable files sit under: `src`, or the package directory for a package with no `src`. */
+  readonly sourceDir: string;
   /** The workspace package names in its runtime `dependencies`. */
   readonly workspaceDeps: readonly string[];
 }
