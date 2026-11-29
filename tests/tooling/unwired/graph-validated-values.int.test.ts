@@ -111,3 +111,23 @@ test("a validator whose output its site never reads credits only what the schema
   const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, DRAFT).map((label) => `${bucket} ${label}`));
   expect(rows).toEqual(["member-write-only SchemaDraft.description", "member-write-only Probe.description"]);
 });
+
+const MASKS = `${GRAPH_SOURCE}/masks.ts`;
+
+// Only a parse takes its argument as the schema's input: a typed value another zod method takes, such as `pick`'s mask,
+// fills nothing, though the parsed key of its name is read.
+test("a typed value a zod method other than a parse takes fills nothing of the schema's input", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...ZOD_MODULE,
+    [MASKS]: [
+      'import { z } from "zod";',
+      "export interface Mask { readonly name: true; readonly spare: true }",
+      "const mask: Mask = { name: true, spare: true };",
+      "const base = z.strictObject({ name: z.string(), spare: z.string() });",
+      "export const picked = base.pick(mask);",
+      "export const named = (raw: unknown): string => base.parse(raw).name;",
+    ].join("\n"),
+  });
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, MASKS).map((label) => `${bucket} ${label}`));
+  expect(rows).toEqual(["member-write-only Mask.name", "member-write-only Mask.spare", "member-validated base.spare"]);
+});

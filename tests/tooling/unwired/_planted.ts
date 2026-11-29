@@ -358,6 +358,7 @@ export const ZOD_MODULE = {
     // zod's util.Extend: a key the extension names replaces the base's
     "  extend<S>(shape: S): Schema<{ [K in keyof T as K extends keyof S ? never : K]: T[K] } & Shape<S>>;",
     "  default(value: Exclude<this['_output'], undefined>): Schema<T>;",
+    "  pick<M>(mask: M): Schema<T>;",
     "  optional(): Schema<T | undefined>;",
     "  exactOptional(): Schema<T | undefined>;",
     "  transform<U>(make: (value: T) => U): Schema<U>;",

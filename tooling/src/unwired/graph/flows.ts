@@ -1003,8 +1003,9 @@ export class Flows {
   }
 
   // A WeakMap or WeakSet holds its key by identity and never hands it back, so a key fills nothing of the key type: each
-  // member of that type takes a key use where the key is handed, as tsc holds the key to it. A Map's keys come back
-  // through iteration, so a Map key still pairs.
+  // member of that type the key value does not itself declare takes a key use where the key is handed, as tsc holds the
+  // key to it. The value's own members keep their own roles. A Map's keys come back through iteration, so a Map key
+  // still pairs.
   #weakKeys(handed: readonly HandedWhole[], slots: ReadonlyMap<number, Type | undefined>, nodes: readonly Node[], file: string): readonly number[] {
     const state = this.#state;
     const asks = handed.flatMap(({ call, spread }, x) => {
@@ -1014,11 +1015,25 @@ export class Flows {
     const symbols = state.world.symbolsAt(asks.map(({ name }) => name));
     const members = state.batch(symbols.map((symbol) => platformMember(state.world, symbol)));
     const weak = asks.filter((_, y) => WEAK_COLLECTIONS.has(members[y]?.container ?? "")).map(({ x }) => x);
-    for (const x of weak) {
+    const held = weak.flatMap((x) => {
+      const node = nodes[x];
+      return node === undefined ? [] : [{ x, node }];
+    });
+    const keys = state.world.typesAt(held.map(({ node }) => node));
+    for (const [y, { x, node }] of held.entries()) {
       const slot = slots.get(x);
-      if (slot !== undefined) {
-        state.roleAll(this.deepMembers(slot, false), "key", file, nodes[x]?.pos ?? 0);
+      const key = keys[y];
+      if (slot === undefined || key === undefined) {
+        continue;
       }
+      // only a restated key type is held to the key by tsc alone; the key's own members keep their own roles
+      const own = new Set(this.deepMembers(key, false));
+      state.roleAll(
+        this.deepMembers(slot, false).filter((member) => !own.has(member)),
+        "key",
+        file,
+        node.pos,
+      );
     }
     return weak;
   }
