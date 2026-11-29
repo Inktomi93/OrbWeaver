@@ -2,6 +2,7 @@
 // user any buddy verb acts for (D60), so no verb carries a target user id. A build run takes its workload row's owner,
 // which the queue stamped from the caller who started it.
 
+import type { BuddyLimit } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserId, WorkloadId } from "@orb/kit/ids";
@@ -43,10 +44,11 @@ export interface RunBuddyWorkbenchParams extends BuddySessionParams {
 export interface BuddySendParams extends BuddySessionParams {
   /** The user's message to the buddy, or `null` to continue where the session's last build stopped. */
   readonly text: string | null;
-  /** The build's token cap; absent takes the house default. */
-  readonly tokenCap?: number;
-  /** The build's money cap in US dollars, `null` for none; absent takes the house default. */
-  readonly usdCap?: number | null;
+}
+
+export interface SetBuddyLimitParams extends BuddySessionParams {
+  /** The limit on the session's project, or `null` to clear it. */
+  readonly limit: BuddyLimit | null;
 }
 
 export interface BuddyChatParams {

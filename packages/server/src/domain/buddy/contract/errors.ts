@@ -25,6 +25,8 @@ export const BUDDY_OP_CODES = {
   modelNoTools: "buddy_model_no_tools",
   /** The session's context stays past its size after compaction, so no step can start inside it. */
   contextOver: "buddy_context_over",
+  /** The session's project has spent its limit, so no build of it may start until the user raises the limit. */
+  limitReached: "buddy_limit_reached",
   /** Nothing follows the session's last compaction, so a compaction has nothing to summarize. */
   nothingToCompact: "buddy_nothing_to_compact",
 } as const;

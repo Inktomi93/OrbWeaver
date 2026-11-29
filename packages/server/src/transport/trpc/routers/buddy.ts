@@ -4,7 +4,7 @@
 
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
-import { buddyRuleProposalSchema, buddySettingsSectionSchema } from "@orb/contracts/buddy";
+import { buddyLimitSchema, buddyRuleProposalSchema, buddySettingsSectionSchema } from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
 import { modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
@@ -161,10 +161,9 @@ const testRunBudgetsSchema = z.strictObject({
   }),
 }) satisfies z.ZodType<PluginOwnerBudgets>;
 
-const spendCapsSchema = z.strictObject({ tokenCap: z.int().positive(), usdCap: z.number().positive().nullable() });
+const buildSpendSchema = z.strictObject({ tokens: z.number().nonnegative(), costUsd: z.number().nonnegative().nullable() });
 
 const budgetViewSchema = z.strictObject({
-  defaultCaps: spendCapsSchema,
   connection: z
     .strictObject({
       connectionId: typeIdSchema(ID_PREFIX.userConnection),
@@ -173,12 +172,19 @@ const budgetViewSchema = z.strictObject({
       pricing: tokenPricingSchema.nullable(),
     })
     .nullable(),
+  project: z
+    .strictObject({
+      key: z.union([z.strictObject({ slug: z.string() }), z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch) })]),
+      limit: z.strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() }).nullable(),
+      spent: z.strictObject({ tokens: z.number().nonnegative(), usd: z.number().nonnegative().nullable() }),
+    })
+    .nullable(),
   build: z
     .strictObject({
       workloadId: typeIdSchema(ID_PREFIX.workload),
       sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
-      caps: spendCapsSchema,
-      spend: z.strictObject({ tokens: z.number().nonnegative(), costUsd: z.number().nonnegative().nullable() }),
+      spend: buildSpendSchema,
+      turns: z.array(z.strictObject({ seq: z.int().positive(), spend: buildSpendSchema })).readonly(),
     })
     .nullable(),
 }) satisfies z.ZodType<BuddyBudgetView>;
@@ -255,23 +261,13 @@ export const buddyRouter = t.router({
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.setContextSize({ principal: ctx.auth, tokens: input.tokens })),
   send: authedProcedure
-    .input(
-      sessionInputSchema.extend({
-        text: buddyBuildWorkloadParams.shape.text,
-        tokenCap: buddyBuildWorkloadParams.shape.tokenCap.optional(),
-        usdCap: buddyBuildWorkloadParams.shape.usdCap.optional(),
-      }),
-    )
+    .input(sessionInputSchema.extend({ text: buddyBuildWorkloadParams.shape.text }))
     .output(workloadRefSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.services.buddy.send({
-        principal: ctx.auth,
-        sessionId: input.sessionId,
-        text: input.text,
-        ...(input.tokenCap === undefined ? {} : { tokenCap: input.tokenCap }),
-        ...(input.usdCap === undefined ? {} : { usdCap: input.usdCap }),
-      }),
-    ),
+    .mutation(({ ctx, input }) => ctx.services.buddy.send({ principal: ctx.auth, sessionId: input.sessionId, text: input.text })),
+  setLimit: authedProcedure
+    .input(sessionInputSchema.extend({ limit: buddyLimitSchema.nullable() }))
+    .output(workloadRefSchema.nullable())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setLimit({ principal: ctx.auth, sessionId: input.sessionId, limit: input.limit })),
   chat: authedProcedure
     .input(z.strictObject({ text: z.string().min(1) }))
     .output(z.strictObject({ reply: z.string() }))

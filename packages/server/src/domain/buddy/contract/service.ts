@@ -40,6 +40,7 @@ import type {
   RunBuddyWorkbenchParams,
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
+  SetBuddyLimitParams,
   StartBuddySessionParams,
 } from "./params.ts";
 import type { BuddySession } from "./workspace.ts";
@@ -215,6 +216,10 @@ export interface BuddyService {
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`
    *  before anything is queued, and a `DomainConflictError` while another of the caller's builds is active. */
   readonly send: (params: BuddySendParams) => Promise<WorkloadRef>;
+  /** Set or clear the limit on the session's project: its plugin's slug once the head holds a manifest, else the session
+   *  itself (D364). When the session's last build stopped at that limit and the new one leaves room, the same build
+   *  continues from its next step: the answer is its queued run, else `null`. */
+  readonly setLimit: (params: SetBuddyLimitParams) => Promise<WorkloadRef | null>;
   /** Compact the session now, whatever its fill. The record keeps every entry; only what later steps send changes.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.nothingToCompact` when nothing follows the last compaction. */
   readonly compact: (params: BuddySessionParams) => Promise<void>;

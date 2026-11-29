@@ -17,7 +17,7 @@
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { MS_PER_HOUR, MS_PER_MINUTE } from "@orb/kit/time";
+import { MS_PER_MINUTE } from "@orb/kit/time";
 import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
 import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
@@ -398,9 +398,12 @@ const MOOD_DECAY_MINUTES = 15;
 export const BUDDY_MOOD_HOLD_MS = MOOD_HOLD_MINUTES * MS_PER_MINUTE;
 /** With no new host event for this long, a mood settles to `content`. */
 export const BUDDY_MOOD_DECAY_MS = MOOD_DECAY_MINUTES * MS_PER_MINUTE;
-/** With no host event and no visit for this long, and no build running, the buddy is asleep. Asleep has no pose of
- *  its own, so it shows the idle pose. */
-export const BUDDY_ASLEEP_AFTER_MS = MS_PER_HOUR;
+
+/** The user's idle timer, `buddy.idleMinutes`: minutes without them before the buddy sleeps, or `never`. The admin's
+ *  ceiling (`EffectiveAppConfig.buddyIdleCeilingMinutes`) puts it to sleep whatever the timer says. */
+export type BuddyIdleMinutes = number | "never";
+/** The idle timer a user who set none has. */
+export const BUDDY_IDLE_MINUTES_DEFAULT = 60 satisfies BuddyIdleMinutes;
 
 /** The bond tiers and the experience each starts at, in order. */
 export const BUDDY_BOND_TIERS = ["stranger", "acquaintance", "friend", "bestie"] as const;
@@ -412,6 +415,33 @@ export const BUDDY_BOND_TIER_XP = { stranger: 0, acquaintance: ACQUAINTANCE_XP, 
   BuddyBondTier,
   number
 >;
+
+/** Each temperament's starting stats. The hatch seeds them; host events grow them from there. */
+export const BUDDY_TEMPERAMENT_STATS = {
+  steady: { lore: 3, wit: 2, warmth: 3, mischief: 1, focus: 5 },
+  curious: { lore: 5, wit: 3, warmth: 2, mischief: 2, focus: 2 },
+  warm: { lore: 2, wit: 2, warmth: 5, mischief: 2, focus: 3 },
+  playful: { lore: 1, wit: 4, warmth: 3, mischief: 5, focus: 1 },
+  studious: { lore: 4, wit: 2, warmth: 1, mischief: 1, focus: 5 },
+} as const satisfies Record<BuddyTemperament, BuddyStats>;
+
+/** The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
+ *  never from model text. */
+export const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
+export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
+
+/** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
+export const BUDDY_EVENT_DEFS = {
+  talk: { mood: "curious", stat: "wit", xp: 1 },
+  fed: { mood: "playful", stat: "warmth", xp: 2 },
+  "build-started": { mood: "working", stat: "focus", xp: 1 },
+  landed: { mood: "proud", stat: "lore", xp: 5 },
+  failed: { mood: "queasy", stat: "focus", xp: 1 },
+  "limit-warning": { mood: "anxious", stat: null, xp: 0 },
+  capped: { mood: "grumpy", stat: null, xp: 0 },
+  "plugin-approved": { mood: "excited", stat: "lore", xp: 10 },
+  "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
+} as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
 
 /** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel. */
 export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "failed", "cancelled"] as const;
@@ -425,6 +455,18 @@ export const buddyHatchFormSchema = z.strictObject({
 });
 export type BuddyHatchForm = z.infer<typeof buddyHatchFormSchema>;
 
+/** A build that stopped at its project's limit and waits for the user to raise it. `warning` stopped before a step that
+ *  would cross the limit; `reached` stopped at it. Raising the limit continues the same build from its next step. */
+export interface BuddyLimitStop {
+  readonly sessionId: BuddyBranchId;
+  readonly kind: "warning" | "reached";
+}
+
+const limitStopSchema = z.strictObject({
+  sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+  kind: z.enum(["warning", "reached"]),
+}) satisfies z.ZodType<BuddyLimitStop>;
+
 /** The companion as the pane shows it, worked out from the stored state when it is read. */
 export interface BuddyCompanionView {
   readonly name: string | null;
@@ -435,11 +477,14 @@ export interface BuddyCompanionView {
   readonly pose: BuddyPose;
   /** The pet's animation for the pose, by its name in the pack's atlas or its row on a made-your-own sheet. */
   readonly animation: string;
+  /** Worked out from the user's last visit and the running builds, never stored. A sleeping buddy shows the idle pose. */
   readonly asleep: boolean;
   readonly stats: BuddyStats;
   readonly bond: { readonly xp: number; readonly tier: BuddyBondTier; readonly nextTierXp: number | null };
   /** Whether the user lets the buddy remember their work together. */
   readonly memoryOn: boolean;
+  /** The build waiting at its limit, or `null`. */
+  readonly stopped: BuddyLimitStop | null;
 }
 
 const statsSchema = z.strictObject({
@@ -461,6 +506,7 @@ export const buddyCompanionViewSchema = z.strictObject({
   stats: statsSchema,
   bond: z.strictObject({ xp: z.int(), tier: z.enum(BUDDY_BOND_TIERS), nextTierXp: z.int().nullable() }),
   memoryOn: z.boolean(),
+  stopped: limitStopSchema.nullable(),
 }) satisfies z.ZodType<BuddyCompanionView>;
 
 /** What happened while the user was away: the builds that ended since their last visit and the proposals waiting. */
@@ -469,7 +515,16 @@ export interface BuddyGreeting {
   readonly awayMs: number | null;
   readonly endedSince: readonly { readonly sessionId: BuddyBranchId; readonly outcome: BuddyBuildOutcome; readonly endedAt: number }[];
   readonly proposalsWaiting: number;
+  /** The build waiting at its limit, or `null`. */
+  readonly stopped: BuddyLimitStop | null;
 }
+
+export const buddyGreetingSchema = z.strictObject({
+  awayMs: z.int().nonnegative().nullable(),
+  endedSince: z.array(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), outcome: z.enum(BUDDY_BUILD_OUTCOMES), endedAt: z.int() })).readonly(),
+  proposalsWaiting: z.int().nonnegative(),
+  stopped: limitStopSchema.nullable(),
+}) satisfies z.ZodType<BuddyGreeting>;
 
 /** One memory as its user sees it. A pending one waits for the user's keep and is never recalled. */
 export interface BuddyMemoryView {
@@ -479,4 +534,41 @@ export interface BuddyMemoryView {
   readonly text: string;
   readonly kept: boolean;
   readonly createdAt: number;
+}
+
+export const buddyMemoryViewSchema = z.strictObject({
+  sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+  tier: z.int().nonnegative(),
+  blockIdx: z.int().nonnegative(),
+  text: z.string(),
+  kept: z.boolean(),
+  createdAt: z.int(),
+}) satisfies z.ZodType<BuddyMemoryView>;
+
+/** A token and money limit. `usd` is `null` for no money limit; a connection with no cost never meets one. */
+export interface BuddyLimit {
+  readonly tokens: number | null;
+  readonly usd: number | null;
+}
+
+export const buddyLimitSchema = z
+  .strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() })
+  .refine((limit) => limit.tokens !== null || limit.usd !== null, { error: "set a token limit, a money limit or both" }) satisfies z.ZodType<BuddyLimit>;
+
+/** What a project's builds have spent, from the connection's reported usage. `usd` is `null` on a connection with no
+ *  cost. */
+export interface BuddySpend {
+  readonly tokens: number;
+  readonly usd: number | null;
+}
+
+/** The project a session's builds draw on: the plugin's slug once the head holds a manifest, else the session itself. */
+export type BuddyProjectKey = { readonly slug: string } | { readonly sessionId: BuddyBranchId };
+
+/** A project's limit against what its builds have spent. */
+export interface BuddyProjectBudget {
+  readonly key: BuddyProjectKey;
+  /** `null` while the user set none. On a connection with no cost the money half is always `null`. */
+  readonly limit: BuddyLimit | null;
+  readonly spent: BuddySpend;
 }

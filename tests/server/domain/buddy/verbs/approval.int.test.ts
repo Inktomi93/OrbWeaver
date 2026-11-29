@@ -14,7 +14,7 @@ import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { BuddyBranchId, CharacterHandle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -271,7 +271,7 @@ test("an update that widens reach shows only the widening, and its approval gran
   });
 });
 
-test("a build that lands, fails its checks or reaches its cap raises its own kind, and none while the instance is off", SLOW, async () => {
+test("a build that lands, fails its checks or reaches its limit raises its own kind, and none while the instance is off", SLOW, async () => {
   using replies = finiteReplies("ends", [
     done("Hello."),
     writeFile("main.ts", 'const count: number = "three";\nexport { count };\n'),
@@ -285,12 +285,16 @@ test("a build that lands, fails its checks or reaches its cap raises its own kin
 
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Say hello." });
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Count." });
-  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Echo.", tokenCap: 1 });
+  // One token of room past what the session's builds have spent: the next build's first step spends it.
+  const spent = present((await member.caller.buddy.budget({ sessionId: member.sessionId })).project).spent.tokens;
+  await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: spent + 1, usd: null } });
+  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Echo." });
   // The inbox lists newest first.
   expect(await buddyNotices(member)).toStrictEqual([notice("buddy-cap-reached"), notice("buddy-build-failed"), notice("buddy-build-landed")]);
 
   // The switch goes off while a step is with the model, so the build fails at its next step, inside the run.
-  const running = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Echo again.", tokenCap: 10_000 });
+  // Clearing the limit continues the build that stopped at it.
+  const running = present(await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: null }));
   build.switchOffAtNextStep();
   expect(await runQueued(root, member.principal, running.id)).toMatchObject({ status: "failed", error: "the buddy is turned off on this server" });
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });

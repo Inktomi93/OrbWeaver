@@ -12,7 +12,7 @@ A build runs on the server while the user's tab is idle or closed, on a model th
 
 ## Decision
 
-A buddy build is a durable, capped, unattended job. It parks at the user's approval and reports through notifications. Built: the role and its spend, and the job with its caps and broker share. Not yet built: the cap readout and model pricing in the buddy pane, the approval screens, and the notifications.
+A buddy build is a durable, capped, unattended job. It parks at the user's approval and reports through notifications. Built: the role and its spend, the job with its project limit and broker share, and the chat area.
 
 **The role and its spend.**
 
@@ -22,10 +22,14 @@ A buddy build is a durable, capped, unattended job. It parks at the user's appro
 
 **The job and its caps.**
 
-- A build is a durable job in the workloads domain (D117), raised by the buddy domain. It survives an idle or closed tab, and after a restart it resumes or fails with a named reason. Each build charges the spend ledger in `packages/server/src/domain/stats/write/ledger-spend.ts`.
-- Every message to the buddy is a build: `buddy.send` queues one, and no uncapped path runs a step. A build's spend is read from its own loop entries, so the cap holds even when a crash loses a ledger charge.
+- A build is a durable job in the workloads domain (D117). It survives an idle or closed tab, and after a restart it resumes or fails with a named reason. Each build charges the spend ledger in `packages/server/src/domain/stats/write/ledger-spend.ts`.
+- Building happens only in a workspace: `buddy.send` queues a build, and every build step meets the project limit.
+- Chat is its own area. `buddy.chat` runs a turn with only the chat area's tools (D363), records it in `buddy_chat_entries` and charges the ledger. No project limit meters it, and it never reaches a workspace tool.
 - A build's row is its owner's alone. An admin meets another user's build as not found at every workloads door. The admin's control over builds is the instance switch, which stops a running build at its next step and fails a queued one.
-- Each build has a token and money cap, shown before the build and while it runs. At the cap the build stops and asks the user. This cap is a guard for an unattended loop, in the family D155 keeps (the per-rule fire-rate cap and the runaway-loop freeze). It protects the system from a loop nobody is watching. It does not police what the user may spend: the user raises the cap and the build continues.
+- A project carries an optional token or money limit, keyed on the user and plugin slug in `buddy_project_limits`, so it outlives install and uninstall. A session with no manifest yet keys on itself in `buddy_session_limits`. A build takes its project from the head manifest when queued.
+- Every build of a project draws on its limit. Spend is derived from the builds' loop entries, never stored, so a lost ledger charge cannot lift it. The limit is checked at queue time and before each step.
+- The pane shows the limit and each step's spend. A build stops with a warning before a step would cross the token limit. A no-cost connection meets no money limit.
+- The limit guards an unattended loop, in the family D155 keeps beside the fire-rate cap and the runaway-loop freeze. It never polices the user's spend: the user raises it and the same build continues from its next step.
 - After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output. A failure shows the real checker, build or run output, never a paraphrase.
 - One build is active per user. A server-wide cap limits concurrent buddy loops. Stage 1 measures one warm compiler per active build on a standard runner and sets that cap from the measurement. Until the cap is set, builds run one at a time.
 - Buddy test runs take a bounded share of the broker's Workers under D349 (and D347 and D348), so a build cannot starve the user's live plugins.
@@ -50,7 +54,7 @@ Homes: the role row in `packages/contracts/src/inference/tasks.ts` and every exh
 
 ## Consequences
 
-A closed tab never stops a build, and a runaway loop never spends without a visible stop. The user learns of a result through the notification center and its per-kind mute, so a muted kind raises no toast. The path from an approved plugin to a live plugin in a running client, with no reload, has not been traced end to end and is a stage 1 proof. A model without tool calls cannot take the role, and a connection without background spend cannot fund a build.
+A closed tab never stops a build, and a runaway loop never spends without a visible stop. The user learns of a result through the notification center and its per-kind mute, so a muted kind raises no toast. The path from an approved plugin to a live plugin in a running client, with no reload, has not been traced end to end and is a stage 1 proof. A model without tool calls cannot take the role, nor a connection without background spend fund a build.
 
 ## Alternatives rejected
 
@@ -59,5 +63,5 @@ A closed tab never stops a build, and a runaway loop never spends without a visi
 - The buddy approving, installing, enabling, widening grants or changing settings on its own: rejected, it proposes and the user decides.
 - Approval screens rendered from the buddy's summary: rejected, the buddy's text is untrusted, and the screen renders from the bundle and the diff.
 - A narrower starter grant set for buddy-built plugins: rejected, the normal consent screen already covers the manifest's grants.
-- A build result that opens or navigates on its own: rejected, a notification with a deep link carries it.
+- A build result that opens on its own: rejected, a notification with a deep link carries it.
 - A separate buddy notification setting: rejected, the notifications domain's per-kind preference is the one control.

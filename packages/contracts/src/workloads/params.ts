@@ -122,19 +122,16 @@ export const importBundleWorkloadParams = z
 /** No-tunable kinds share this schema — the explicit empty object every uniform parse runs against. */
 export const emptyWorkloadParams = noParams;
 
-/** The token cap a buddy build gets when its user sets none: input and output of every step it runs. */
-export const BUDDY_BUILD_TOKEN_CAP_DEFAULT = 2_000_000;
-/** The money cap a buddy build gets on a metered connection when its user sets none, in US dollars. */
-export const BUDDY_BUILD_USD_CAP_DEFAULT = 2;
-
 /** buddy-build: one build in one of the user's buddy sessions (D364). `text` is the user's message; `null` continues
- *  the session where an earlier build stopped. A `null` money cap sets none. */
+ *  the session where an earlier build stopped. `pluginSlug` is the project whose limit the build draws on, read from
+ *  the head manifest when it was queued, or `null` for the session's own limit. `resumes` names the build a raised
+ *  limit continues from its next step; absent starts a new one. */
 export const buddyBuildWorkloadParams = z
   .object({
     sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
     text: z.string().min(1).nullable(),
-    tokenCap: z.int().positive(),
-    usdCap: z.number().positive().nullable(),
+    pluginSlug: z.string().min(1).nullable(),
+    resumes: typeIdSchema(ID_PREFIX.workload).optional(),
   })
   .strip();
 

@@ -68,8 +68,6 @@ export type { StartWorkloadInput, WorkloadParamsByKind } from "./params.ts";
 export {
   asStartWorkloadInput,
   assetsRebuildIndexWorkloadParams,
-  BUDDY_BUILD_TOKEN_CAP_DEFAULT,
-  BUDDY_BUILD_USD_CAP_DEFAULT,
   buddyBuildWorkloadParams,
   databankIngestWorkloadParams,
   databankReindexWorkloadParams,
