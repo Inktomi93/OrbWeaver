@@ -1,10 +1,11 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-11-29
 priority: P2
 challenge: B
 area: tooling
+lane: claude-b
 plan: unwired-code
 ---
 
