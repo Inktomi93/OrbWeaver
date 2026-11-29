@@ -66,9 +66,8 @@ The judge pass found these graph rows wrong: each member has a reader or a recei
 - `HastNode.type` (packages/ui/src/markdown/frame/raw-text-lift.ts): a stand-in for the hast node the rehype pipeline hands in
 - `FlipAnimation.animationName` (packages/client/src/lib/flip-phase.ts): a stand-in for the browser's CSSAnimation, which sets animationName (client lib/flip-phase.ts:42,96)
 
-### restated-param-type: 54 rows
+### restated-param-type: 53 rows
 
-- `AssetInspector.fsck.signal` (packages/server/src/foundation/observability/contract/debug.ts): the fsck implementation takes the signal through its own parameter type (server domain/assets/workload-contributions.ts:115 passes it too)
 - `WorkloadClaim.admissionSystem` (packages/server/src/domain/workloads/contract/workload-row\.ts): the claim variant is read through the stored row's own admissionSystem column (server workloads/substrate/authorize.ts:108, persistence/queries.ts:428,517)
 - `*` (packages/server/src/domain/chat/assembly/injections.ts): the spliced rows' speakerless, anchored and newChatMarker flags are read through the history row type at server chat/assembly/names.ts:139, context.ts:1069 and substrate/wire-history.ts:1045
 - `*` (packages/server/src/domain/chat/assembly/shape.ts): role and content of the injected and squashed stage rows are read through the CanonRow union the stages carry

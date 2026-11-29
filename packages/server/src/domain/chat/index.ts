@@ -55,10 +55,12 @@ export {
 export {
   hasRedeemableInvite,
   isCharacterSeated,
+  loadMembersPictureCharacters,
   loadPluginCharacters,
   loadPluginMessages,
   loadPresentCharacterSeats,
   loadPresentHostUserId,
+  loadPresentJoinedAt,
   migrateHandoffOfferVocab,
   migratePluginToolWireNames,
   migrateSeededRoomBackgrounds,

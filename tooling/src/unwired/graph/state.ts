@@ -8,8 +8,15 @@
 //   instruments (tooling/src/floor/instrument/) are the probe code snap drives, so their reads count the same way.
 
 import { relative } from "node:path";
-import type { Expression } from "@typescript/native/ast";
-import { SyntaxKind } from "@typescript/native/ast";
+import type { Expression, Node } from "@typescript/native/ast";
+import {
+  isExportDeclaration,
+  isExternalModuleReference,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isLiteralTypeNode,
+  SyntaxKind,
+} from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { TypeFlags } from "@typescript/native/sync";
 import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
@@ -64,11 +71,14 @@ export const productReader = (file: string): boolean => isProduction(file) || fi
 const PACKAGE_ROOT_FILE = /^packages\/[^/]+\/(?!src\/|node_modules\/)/u;
 
 // The package-root modules product source imports, and those they import in turn: they load with the product, so they
-// are product code. A root module no product file imports, such as a build script, stays outside.
+// are product code. A root module no product file imports, such as a build script, stays outside, and so does one only
+// an `import type`, a type-only export or an `import("…")` type names: nothing loads it.
 function productRootModules(root: string, world: NativeWorld): ReadonlySet<string> {
   const found = new Set<string>();
   for (let importers = world.files.filter((source) => isProduction(world.fileOfSource(source))); importers.length > 0; ) {
-    const asks = importers.flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ specifier, from: source.fileName })));
+    const asks = importers.flatMap((source) =>
+      moduleSpecifiers(source).flatMap((specifier) => (loadsModule(specifier) ? [{ specifier, from: source.fileName }] : [])),
+    );
     const resolved = world.batch(asks.map(({ specifier, from }) => world.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
     const fresh = [...new Set(resolved.flatMap((module) => (module?.resolvedFileName === undefined ? [] : [relative(root, module.resolvedFileName)])))].filter(
       (file) => PACKAGE_ROOT_FILE.test(file) && !found.has(file) && world.has(file),
@@ -79,6 +89,22 @@ function productRootModules(root: string, world: NativeWorld): ReadonlySet<strin
     importers = fresh.flatMap((file) => world.source(file) ?? []);
   }
   return found;
+}
+
+// Whether a module specifier loads its module at run time. Under verbatimModuleSyntax `import { type A } from` keeps an
+// empty import, so only a statement marked type-only as a whole loads nothing.
+function loadsModule(specifier: Node): boolean {
+  const holder = specifier.parent;
+  if (isImportDeclaration(holder)) {
+    return holder.importClause?.phaseModifier !== SyntaxKind.TypeKeyword;
+  }
+  if (isExportDeclaration(holder)) {
+    return !holder.isTypeOnly;
+  }
+  if (isExternalModuleReference(holder)) {
+    return !(isImportEqualsDeclaration(holder.parent) && holder.parent.isTypeOnly);
+  }
+  return !isLiteralTypeNode(holder);
 }
 
 /** Whether a repository-relative file ships in the product: a product source, or a package-root module one imports. */
@@ -383,7 +409,7 @@ export class GraphState implements GraphFacts {
   readonly libraryLandings: LibraryLanding[] = [];
   readonly rowRefusals: string[] = [];
   readonly #product = new Map<string, boolean>();
-  readonly productModules: ReadonlySet<string>;
+  readonly #productModules = new Set<string>();
   readonly #origins = new Map<string, OriginWalk>();
   readonly #members = new Map<number, readonly DeclKey[]>();
 
@@ -394,7 +420,20 @@ export class GraphState implements GraphFacts {
     this.roots = roots;
     this.session = session;
     this.why = session.options.why.length > 0 ? new WhyTracker(world, session.options.why) : null;
-    this.productModules = productRootModules(root, world);
+    this.includeProductModules(world);
+  }
+
+  get productModules(): ReadonlySet<string> {
+    return this.#productModules;
+  }
+
+  /** Add the package-root modules another program's product source loads. A role records product or not when the walk
+   *  meets it, so every program the build walks adds its modules before the first walk. */
+  includeProductModules(world: NativeWorld): void {
+    for (const file of productRootModules(this.root, world)) {
+      this.#productModules.add(file);
+    }
+    this.#product.clear();
   }
 
   /** The program the build walks now. */

@@ -29,7 +29,7 @@ import { loadParticipants } from "../persistence/participants-read.ts";
 import { loadCanonHistory, loadStoredUserMacroValues } from "../persistence/queries.ts";
 import { buildTurnUserMacros } from "../substrate/assembly-access.ts";
 import { assemblyTimeZone } from "../substrate/assembly-time-zone.ts";
-import { firstCharacterIdOf } from "../substrate/participant-actor.ts";
+import { characterIdsOf, firstCharacterIdOf } from "../substrate/participant-actor.ts";
 import { hostUserIdOf } from "../substrate/participants-host.ts";
 import { isPromptEligible } from "../substrate/prompt-eligibility.ts";
 
@@ -59,11 +59,14 @@ async function resolveUserMacroRegistry(deps: ExtractQuietDeps, chatId: ChatId):
 export function createExtractQuiet(input: DbAssemblyInput<ExtractQuietDeps>): ExtractQuiet {
   const deps: ExtractQuietDeps = { ...input, db: databaseForOwner(input.db) };
   return async (p: ExtractQuietParams): Promise<ExtractQuietResult> => {
-    // {{char}} = the subject (or the roster's first present character), read under the HOST's ownership.
+    // {{char}} = the subject (or the roster's first present character). The host's card is read only for a character
+    // the room seats; any other subject is read as the funder, so a lane that funds itself (a plugin installer, a rule
+    // author) cannot name a host character outside the room and receive its name in the prompt.
     const participants = await loadParticipants(deps.db, p.chatId);
     const hostUserId = hostUserIdOf(participants);
     const subjectId = p.subjectCharacterId ?? firstCharacterIdOf(participants);
-    const charName = hostUserId !== null && subjectId !== null ? ((await deps.getCard({ ownerId: hostUserId, characterId: subjectId }))?.name ?? "") : "";
+    const cardOwner = hostUserId !== null && subjectId !== null && characterIdsOf(participants).includes(subjectId) ? hostUserId : p.funderUserId;
+    const charName = subjectId !== null ? ((await deps.getCard({ ownerId: cardOwner, characterId: subjectId }))?.name ?? "") : "";
 
     // The bounded recent-history window (ineligible rows dropped), as the scene the extractor reads.
     // VIEWER-CLAMPED FIRST: `loadCanonHistory` is a room-plane (floorless) reader, but this product is a model
