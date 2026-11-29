@@ -11,7 +11,7 @@
 
 import { createHash } from "node:crypto";
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -21,7 +21,6 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_PLUGIN_ITEM } from "#server/domain/buddy/index.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;

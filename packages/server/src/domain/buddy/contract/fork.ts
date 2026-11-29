@@ -1,7 +1,7 @@
 // domain/buddy/contract/fork — the shapes of a fork and its upstream merge (D365). A fork is a session whose root is an
 // import snapshot of the source plugin's files; the merge is a file-level three-way merge against a fresh import.
 
-import type { BuddyProposalKind, BuddyRuleProposal, BuddySettingsSection } from "@orb/contracts/buddy";
+import type { BUDDY_PLUGIN_ITEM, BuddyProposalKind, BuddyRuleProposal, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ConnectionDraftCheck } from "@orb/contracts/inference";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import type { BuddyBranchId, BuddyDraftId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
@@ -89,9 +89,6 @@ export interface BuddyPluginApproval {
   readonly diffBase: BuddyDiffBase;
   readonly files: readonly BuddyFileChange[];
 }
-
-/** The item path the plugin bundle is pinned and applied under; every proposal file path starts `proposals/`. */
-export const BUDDY_PLUGIN_ITEM = "plugin";
 
 /** One reviewed item and the digest it held on the screen: the hex SHA-256 of a proposal file's bytes, or the
  *  bundle digest for {@link BUDDY_PLUGIN_ITEM}. */

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
+import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability, PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -35,7 +35,6 @@ import type { WorkbenchRunResult } from "@orb/workbench";
 import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import type { BUDDY_MERGE_CHOICES } from "#server/domain/buddy/index.ts";
-import { BUDDY_PLUGIN_ITEM } from "#server/domain/buddy/index.ts";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;

@@ -60,7 +60,7 @@ export interface CatalogServedSetting {
 }
 
 /** Where a catalog leaf sits: its group, section and leaf ids. */
-export interface CatalogLeafAddress {
+interface CatalogLeafAddress {
   readonly group: string;
   readonly sub: string;
   readonly setting: string;

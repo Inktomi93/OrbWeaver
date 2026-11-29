@@ -13,6 +13,7 @@
 
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
 import { BUDDY_OFFERED_TRIGGERS, buddyRuleProposalSchema, buddySettingsReference, buddySettingsSectionSchema } from "@orb/contracts/buddy";
+import { CONFIG_CATALOG, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
 import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
@@ -22,17 +23,6 @@ import { visiblePane, visiblePanes, visiblePlace, visiblePlaceOf } from "../subs
 
 // The kinds draft_proposal writes. Every other kind has its own drafting tool, so each kind has one way in.
 const DRAFT_PROPOSAL_KINDS = ["rule", "settings"] as const satisfies readonly BuddyProposalKind[];
-
-/** The expert tools' names, in the order a chat turn offers them. */
-export const BUDDY_CHAT_TOOL_NAMES = [
-  "find_settings",
-  "explain_setting",
-  "describe_rule",
-  "check_condition",
-  "draft_proposal",
-  "list_pane",
-  "link_setting",
-] as const;
 
 // A schema as JSON Schema for the model; a part JSON Schema cannot state reads as any value.
 const jsonSchemaOf = (schema: z.ZodType): unknown => z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
@@ -134,6 +124,15 @@ function describeRule(args: z.infer<typeof describeRuleArgs>): ToolHandlerResult
 type WriteDraft = BuddyService["writeDraft"];
 
 export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraft): (register: RegisterAgentTool<"chat">) => void {
+  // The settings tools explain a setting from its catalog leaf alone, so a proposable setting with no single leaf
+  // fails registration instead of leaving the buddy nothing true to say.
+  const gaps = catalogServedGaps(
+    CONFIG_CATALOG,
+    buddySettingsReference().filter((entry) => entry.proposable),
+  );
+  if (gaps.length > 0) {
+    throw new Error(`the buddy's settings tools have no teaching for: ${gaps.join("; ")}`);
+  }
   return (register) => {
     register({
       name: "find_settings",

@@ -35,6 +35,9 @@ import { userSettingsSchema } from "../settings/index.ts";
 export const BUDDY_RULE_PROPOSALS_DIR = "proposals/rules/";
 /** The one settings proposal file of a session. */
 export const BUDDY_SETTINGS_PROPOSAL_PATH = "proposals/settings.json";
+
+/** The item path the plugin bundle is pinned and applied under, beside the proposal files' own paths. */
+export const BUDDY_PLUGIN_ITEM = "plugin";
 const PROPOSAL_FILE_SUFFIX = ".json";
 /** How many rules one session may propose. */
 const BUDDY_RULE_PROPOSALS_MAX = 16;

@@ -8,9 +8,8 @@ export type {
   BuddyProposalViews,
   BuddyUpstreamMerge,
   BuddyViewRefusal,
-  WrittenBuddyDraft,
 } from "./contract/fork.ts";
-export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM, BUDDY_PLUGIN_ITEM } from "./contract/fork.ts";
+export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM } from "./contract/fork.ts";
 export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts";
 export type { BuddyBudgetView, BuddySessionFile } from "./contract/pane.ts";
 export type { BuddyExpertOps, BuddyProposalOps, BuddyService } from "./contract/service.ts";
