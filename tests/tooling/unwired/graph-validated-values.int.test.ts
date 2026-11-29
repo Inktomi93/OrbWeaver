@@ -131,3 +131,50 @@ test("a typed value a zod method other than a parse takes fills nothing of the s
   const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, MASKS).map((label) => `${bucket} ${label}`));
   expect(rows).toEqual(["member-write-only Mask.name", "member-write-only Mask.spare", "member-validated base.spare"]);
 });
+
+const DOC = `${GRAPH_SOURCE}/doc.ts`;
+const USE = `${GRAPH_SOURCE}/use.ts`;
+
+// A nested schema's refine reads the value at its own key path: `inner`'s refine reads `Draft.inner.id`, never the
+// top-level `Draft.id`.
+test("a verdict-only parse credits a nested callback's read at the nested schema's path", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...ZOD_MODULE,
+    [DOC]: [
+      'import { z } from "zod";',
+      "export const docSchema = z.strictObject({",
+      "  id: z.string(),",
+      "  inner: z.strictObject({ id: z.string() }).refine((value) => value.id.length > 0),",
+      "});",
+    ].join("\n"),
+    [DRAFT]: [
+      'import { docSchema } from "./doc.ts";',
+      "export interface Inner { readonly id: string }",
+      "export interface Draft { readonly id: string; readonly inner: Inner }",
+      "export const ok = (draft: Draft): boolean => docSchema.safeParse(draft).success;",
+    ].join("\n"),
+    [USE]: ['import { ok } from "./draft.ts";', 'export const ready = ok({ id: "a", inner: { id: "b" } });'].join("\n"),
+  });
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, DRAFT).map((label) => `${bucket} ${label}`));
+  expect(rows).toEqual(["member-write-only Draft.id", "member-write-only Draft.inner"]);
+});
+
+// A nested function that reuses the result's name holds another value: its `.data` read is not this parse's output.
+test("a safe parse's result is used only where its own binding is read", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...ZOD_MODULE,
+    [DOC]: ['import { z } from "zod";', "export const docSchema = z.strictObject({ name: z.string(), spare: z.string() });"].join("\n"),
+    [DRAFT]: [
+      'import { docSchema } from "./doc.ts";',
+      "export interface Draft { readonly name: string; readonly spare: string }",
+      "export function ok(draft: Draft, other: () => { readonly data: string }): string {",
+      "  const parsed = docSchema.safeParse(draft);",
+      "  const later = (): string => { const parsed = other(); return parsed.data; };",
+      '  return parsed.success ? later() : "";',
+      "}",
+    ].join("\n"),
+    [USE]: ['import { ok } from "./draft.ts";', 'export const ready = ok({ name: "a", spare: "b" }, () => ({ data: "d" }));'].join("\n"),
+  });
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, DOC).map((label) => `${bucket} ${label}`));
+  expect(rows).toEqual(["member-validated docSchema.name", "member-validated docSchema.spare"]);
+});

@@ -84,7 +84,6 @@ import {
   isReturnStatement,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
-  isSourceFile,
   isSpreadAssignment,
   isSpreadElement,
   isTypeAssertion,
@@ -107,6 +106,7 @@ import {
   propertyNamed,
   returnsOf,
   sameNode,
+  sameTextIn,
   slotProperties,
 } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
@@ -242,8 +242,9 @@ function answerOf(call: Node): Node {
 const memberUse = (member: string): ParseUse => (member === ZOD_SAFE_DATA ? "output" : "verdict");
 
 // How a validator's site uses its answer. A parse whose answer is discarded still throws its verdict; a safe parse
-// yields its output only where `data` is read off the result, or where the result is handed on whole.
-function parseUse(call: Node, safe: boolean): ParseUse {
+// yields its output only where `data` is read off the result, or where the result is handed on whole. A result bound
+// to a name answers with the binding, whose uses decide.
+function parseUse(call: Node, safe: boolean): ParseUse | Identifier {
   const outer = answerOf(call);
   const { parent } = outer;
   if (isExpressionStatement(parent) || isVoidExpression(parent)) {
@@ -261,27 +262,45 @@ function parseUse(call: Node, safe: boolean): ParseUse {
   if (isObjectBindingPattern(parent.name)) {
     return parent.name.elements.some((element) => keyText(element.propertyName ?? element.name) === ZOD_SAFE_DATA) ? "output" : "verdict";
   }
-  return isIdentifier(parent.name) ? resultUse(parent.name) : "output";
+  return isIdentifier(parent.name) ? parent.name : "output";
 }
 
-// How the binding that holds a safe parse's result is used in its scope: any `data` read or whole hand-off is the
+// How the uses of the binding that holds a safe parse's result take it: any `data` read or whole hand-off is the
 // output, a `success` or `error` read the verdict.
-function resultUse(binding: Identifier): ParseUse {
-  let scope: Node = binding.parent;
-  while (!(isFunctionLike(scope) || isSourceFile(scope))) {
-    scope = scope.parent;
-  }
-  const uses = new Set<ParseUse>();
-  eachDescendant([scope], (node) => {
+function resultUse(uses: readonly Identifier[]): ParseUse {
+  const found = new Set<ParseUse>();
+  for (const node of uses) {
     const { parent } = node;
-    // a member another value holds under the same name is not the binding
-    if (!isIdentifier(node) || node.text !== binding.text || sameNode(node, binding) || (isPropertyAccessExpression(parent) && sameNode(parent.name, node))) {
-      return;
-    }
-    uses.add(isPropertyAccessExpression(parent) && sameNode(parent.expression, node) ? memberUse(parent.name.text) : "output");
-  });
-  return PARSE_USES.find((use) => uses.has(use)) ?? "none";
+    found.add(isPropertyAccessExpression(parent) && sameNode(parent.expression, node) ? memberUse(parent.name.text) : "output");
+  }
+  return PARSE_USES.find((use) => found.has(use)) ?? "none";
 }
+
+/** How each validator call's site uses its answer ({@link ParseUse}). A safe parse's result binding is used where an
+ *  identifier's symbol is the binding's, so a nested scope that reuses the name uses another value. */
+export function parseUses(state: GraphState, calls: readonly { readonly call: Node; readonly safe: boolean }[]): readonly ParseUse[] {
+  const { checker } = state.world;
+  const first = calls.map(({ call, safe }) => parseUse(call, safe));
+  const keyOf = (symbol: NativeSymbol | undefined): string => (symbol === undefined ? "" : declarationKeys(symbol).join(","));
+  return first.map((use) => {
+    if (typeof use === "string") {
+      return use;
+    }
+    const candidates = sameTextIn(use);
+    const symbols = state.batch(
+      [use, ...candidates].map((node) =>
+        isShorthandPropertyAssignment(node.parent) && sameNode(node.parent.name, node)
+          ? checker.getShorthandAssignmentValueSymbol.gen(node.parent)
+          : checker.getSymbolAtLocation.gen(node),
+      ),
+    );
+    const [own = "", ...others] = symbols.map(keyOf);
+    return resultUse(candidates.filter((_, at) => own !== "" && others[at] === own));
+  });
+}
+
+/** What a validator's site takes from its answer. */
+export type { ParseUse };
 
 // The member names one zod callback reads off the value it runs on: its parameter's member reads, or the keys it
 // destructures.
@@ -307,18 +326,59 @@ function parameterReads(callback: Node, names: Set<string>): void {
   });
 }
 
-// The member names a zod schema's own callbacks read off the value they run on, through its declarations' initializers:
-// `.superRefine((doc) => doc.stage …)` reads `stage`, as does a callback that destructures it.
-function callbackReadNames(declarations: readonly Node[]): ReadonlySet<string> {
-  const names = new Set<string>();
-  eachDescendant(declarations, (node) => {
-    const [callback] =
-      isCallExpression(node) && isPropertyAccessExpression(node.expression) && ZOD_CALLBACKS.has(node.expression.name.text) ? node.arguments : [];
-    if (callback !== undefined) {
-      parameterReads(callback, names);
+// The member names a zod schema's own callbacks read off the value they run on, through its declarations' initializers,
+// each at the key path of the schema the callback is chained on: `.superRefine((doc) => doc.stage …)` on the root reads
+// `stage`, and the same on the schema under `inner` reads `inner.stage`. A callback inside another callback's body is
+// not the schema's.
+function callbackReadNames(declarations: readonly Node[]): readonly { readonly path: readonly string[]; readonly name: string }[] {
+  const found: { readonly path: readonly string[]; readonly name: string }[] = [];
+  for (const root of declarations) {
+    eachDescendant([root], (node) => {
+      const [callback] =
+        isCallExpression(node) && isPropertyAccessExpression(node.expression) && ZOD_CALLBACKS.has(node.expression.name.text) ? node.arguments : [];
+      const path = callback === undefined ? null : schemaPath(node, root);
+      if (callback !== undefined && path !== null) {
+        const names = new Set<string>();
+        parameterReads(callback, names);
+        found.push(...[...names].map((name) => ({ path, name })));
+      }
+    });
+  }
+  return found;
+}
+
+// The object keys from a schema declaration's root down to a schema inside it, or null where a function body lies
+// between them.
+function schemaPath(schema: Node, root: Node): readonly string[] | null {
+  const path: string[] = [];
+  for (let at = schema; !sameNode(at, root); at = at.parent) {
+    if (isFunctionLike(at.parent)) {
+      return null;
     }
-  });
-  return names;
+    const key = isPropertyAssignment(at.parent) && sameNode(at.parent.initializer, at) ? keyText(at.parent.name) : undefined;
+    if (key !== undefined) {
+      path.unshift(key);
+    }
+  }
+  return path;
+}
+
+// The type a value holds at a key path: each member's type, a list's elements in place of the list.
+function* typeAtPath(state: GraphState, start: Type, path: readonly string[]): APIRequestGenerator<readonly Type[]> {
+  const { checker } = state.world;
+  let level: readonly Type[] = [start];
+  for (const name of path) {
+    const next: Type[] = [];
+    for (const type of level) {
+      const bare = yield* checker.getNonNullableType.gen(type);
+      const held = (yield* checker.isArrayLikeType.gen(bare)) ? ((yield* checker.getIndexTypeOfType.gen(bare, IndexKind.Number)) ?? bare) : bare;
+      for (const member of (yield* state.membersOf(held)).filter((candidate) => candidate.name === name)) {
+        next.push(yield* checker.getTypeOfSymbol.gen(member));
+      }
+    }
+    level = next;
+  }
+  return level;
 }
 
 const opaqueFlag = (type: Type): boolean => OPAQUE_FLAGS.some((flag) => hasFlag(type.flags, flag)) || type.isTypeParameter();
@@ -963,10 +1023,6 @@ export class Flows {
     const identityAsks = [...slots.entries()].flatMap(([at, slot]) => (slot !== undefined && calls.library.has(at) ? [{ at, slot }] : []));
     const identity = state.batch(identityAsks.map(({ slot }) => identitySlot(state.world, slot)));
     const taken = new Set([...identityAsks.flatMap(({ at }, y) => (identity[y] === true ? [at] : [])), ...this.#weakKeys(handed, slots, nodes, sites.file)]);
-    this.#libraryExtensions(
-      [...slots.entries()].flatMap(([at, slot]) => (calls.library.has(at) ? [{ slot, value: values[at], node: nodes[at] }] : [])),
-      sites.file,
-    );
     const spreads = this.#spreadPairs(handed, values);
     const holders = this.#parameterHolders(handed);
     const armed = this.#objectArmsOfOpaque(handed.map((_, at) => ({ slot: slots.get(at), value: values[at] })));
@@ -1004,32 +1060,6 @@ export class Flows {
       }),
     );
     return { pairs: [...validated, ...spreads.pairs, ...pairs], taken: [...taken].flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])) };
-  }
-
-  // A library argument our type extends, `Parameters<Client["createOrder"]>[0] & { profile }` handed to `createOrder`:
-  // the intersection holds the library's own parameter type, so the library takes the value whole and reads each
-  // member that type does not declare. A slot the intersection does not hold reads none of them.
-  #libraryExtensions(
-    handed: readonly { readonly slot: Type | undefined; readonly value: Type | undefined; readonly node: Node | undefined }[],
-    file: string,
-  ): void {
-    const state = this.#state;
-    const { checker } = state.world;
-    const extended = handed.flatMap(({ slot, value, node }) =>
-      slot !== undefined && node !== undefined && value?.isIntersectionType() === true ? [{ slot, value, node }] : [],
-    );
-    const extensions = state.batch(
-      extended.map(function* ({ slot, value }): APIRequestGenerator<readonly NativeSymbol[]> {
-        if (!(yield* value.getTypes.gen()).some((part) => part.id === slot.id)) {
-          return [];
-        }
-        const declared = new Set((yield* checker.getPropertiesOfType.gen(slot)).map(({ name }) => name));
-        return (yield* checker.getPropertiesOfType.gen(value)).filter(({ name }) => !declared.has(name));
-      }),
-    );
-    for (const [y, { node }] of extended.entries()) {
-      state.roleAll(state.declarations(extensions[y] ?? []).flat(), "read", file, node.pos);
-    }
   }
 
   // A WeakMap or WeakSet holds its key by identity and never hands it back, so a key fills nothing of the key type: each
@@ -1533,13 +1563,17 @@ export class Flows {
   #validatedPairs(validated: readonly HandedWhole[], file: string): readonly FlowPair[] {
     const { state } = this;
     // a literal is typed by the schema's input where it is written (slots.ts validatedSlots)
-    const asks = validated.flatMap(({ node, call }) => {
+    const candidates = validated.flatMap(({ node, call }) => {
       const callee = call?.node.expression;
       if (callee === undefined || !isPropertyAccessExpression(callee) || isObjectLiteralExpression(unwrap(node))) {
         return [];
       }
-      const use = parseUse(callee.parent, ZOD_SAFE_PARSES.has(callee.name.text));
-      return use === "none" ? [] : [{ node, schema: callee.expression, use }];
+      return [{ node, schema: callee.expression, call: callee.parent, safe: ZOD_SAFE_PARSES.has(callee.name.text) }];
+    });
+    const uses = parseUses(state, candidates);
+    const asks = candidates.flatMap((ask, at) => {
+      const use = uses[at];
+      return use === undefined || use === "none" ? [] : [{ ...ask, use }];
     });
     const values = state.world.typesAt(asks.map(({ node }) => node));
     const outputs = asks.flatMap((ask, at) => (ask.use === "output" ? [{ ...ask, value: values[at] }] : []));
@@ -1561,12 +1595,17 @@ export class Flows {
     const handles = symbols.map((symbol) => (symbol?.declarations ?? []).filter((handle) => state.resolver.ours(handle)));
     const declared = state.batch(handles.flat().map((handle) => handle.resolve.gen()));
     let next = 0;
-    const asks = verdicts.flatMap(({ node, value }, at) => {
+    const reads = verdicts.flatMap(({ node, value }, at) => {
       const roots = declared.slice(next, next + (handles[at]?.length ?? 0)).flatMap((root) => (root === undefined ? [] : [root]));
       next += handles[at]?.length ?? 0;
-      return value === undefined || isPrimitive(value) ? [] : [...callbackReadNames(roots)].map((name) => ({ type: value, name, at: node.pos }));
+      return value === undefined || isPrimitive(value) ? [] : callbackReadNames(roots).map((read) => ({ ...read, value, at: node.pos }));
     });
-    state.roleNamed(asks, "read", file);
+    const held = state.batch(reads.map(({ value, path }) => typeAtPath(state, value, path)));
+    state.roleNamed(
+      reads.flatMap(({ name, at }, y) => (held[y] ?? []).map((type) => ({ type, name, at }))),
+      "read",
+      file,
+    );
   }
 
   // The arguments of a library call: `library` holds each, `generic` those the signature takes as a type parameter it
