@@ -18,6 +18,7 @@
 // over a box. size=sm fixes the band height at h-(--size-control-sm) for both pointer classes; an internal Badge
 // cannot move it. The band-height CT retains that contract.
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { Badge } from "@orb/ui/badge";
 import { Stack } from "@orb/ui/layout";
 import { ListRow } from "@orb/ui/list-row";
@@ -26,7 +27,7 @@ import type { ReactElement, ReactNode, RefObject } from "react";
 import { useId } from "react";
 import type { BandProps } from "#components";
 import { Band } from "#components";
-import type { ConfigGroupDefinition, ConfigGroupId, ConfigSectionPartition, ConfigSubcategory } from "#state";
+import type { ConfigGroupDefinition, ConfigSectionPartition, ConfigSubcategory } from "#state";
 import { isCollectionGroup, isPlaceholderGroup, useConfigGroupOpen } from "#state";
 import { CONFIG_UNBUILT_MARKER } from "../lib/config-copy.ts";
 import { CollectionListGroup } from "./config-list-collection-group.tsx";

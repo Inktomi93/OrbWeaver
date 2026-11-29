@@ -9,9 +9,10 @@
 // declare — is RED (the host's resolution already computes this; surfacing it here means a broken link is
 // a build failure, never a silent null door).
 
+import type { CatalogSettingRef } from "@orb/contracts/settings-catalog";
+import { CONFIG_CATALOG, catalogTeachingGaps, isConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { ContributorRegistry } from "#lib";
-import { isConfigGroupId } from "./config-group-ids.ts";
-import type { ConfigSettingRef, SettingTeach } from "./config-group-registry.ts";
+import type { SettingTeach } from "./config-group-registry.ts";
 import { isTeachNone } from "./config-group-registry.ts";
 import type { ConfigSectionContribution } from "./config-section-registry.ts";
 
@@ -24,7 +25,7 @@ function assertTeachBody(teach: SettingTeach, subject: string): void {
   }
 }
 
-function assertRefResolves(ref: ConfigSettingRef, registry: ContributorRegistry<ConfigSectionContribution>, subject: string): void {
+function assertRefResolves(ref: CatalogSettingRef, registry: ContributorRegistry<ConfigSectionContribution>, subject: string): void {
   if (!isConfigGroupId(ref.group)) {
     throw new Error(`config teach: ${subject} relates to unknown group "${String(ref.group)}"`);
   }
@@ -44,8 +45,12 @@ function assertTeach(teach: SettingTeach, registry: ContributorRegistry<ConfigSe
   }
 }
 
-/** Sweep every contribution's section teach + leaf teach declarations. Throws on the first hollow one. */
+/** Sweep the settings catalog's teaching, then every contribution's section teach + leaf teach declarations. Throws on the first hollow one. */
 export function assertTeachHonesty(registry: ContributorRegistry<ConfigSectionContribution>): void {
+  const gaps = catalogTeachingGaps(CONFIG_CATALOG);
+  if (gaps.length > 0) {
+    throw new Error(`config teach: the settings catalog has teaching gaps: ${gaps.join("; ")}`);
+  }
   for (const contribution of registry.list()) {
     const at = `${contribution.anchor}/${contribution.nav.id}`;
     if (contribution.nav.teach !== undefined) {

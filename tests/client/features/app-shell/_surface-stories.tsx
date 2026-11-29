@@ -1,9 +1,7 @@
 import { requireQueryBoundary } from "@orb/client/data";
 import { AppShell } from "@orb/client/features/app-shell";
-import type { ConfigGroupId, ImageSubject, ImagineSeed, ModalSlotId, SectionId } from "@orb/client/state";
+import type { ImageSubject, ImagineSeed, ModalSlotId, SectionId } from "@orb/client/state";
 import {
-  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
-  MEDIA_TRUST_CONFIG_SUB,
   openCharacterTrust,
   openConfigTo,
   openImageDetail,
@@ -16,6 +14,8 @@ import {
   useSectionRegistry,
 } from "@orb/client/state";
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { FORBID_EXTERNAL_MEDIA_CONFIG_SETTING, MEDIA_TRUST_CONFIG_SUB } from "@orb/contracts/settings-catalog";
 import type { CharacterId, PresetId } from "@orb/kit/ids";
 import { CtAppearanceChannels, CtClientProviders } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";

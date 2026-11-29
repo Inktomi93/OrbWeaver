@@ -2,25 +2,8 @@
 // `ConfigSubcategory` shared by the contribution def and the section body's `<Section>` anchor stamp; split
 // out so neither imports the other (the admin-users-nav precedent).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
+import { configSubcategory } from "#state";
 
-export const ADMIN_APPROVALS_SUBCATEGORY: ConfigSubcategory = {
-  id: "approvals",
-  label: "Approvals",
-  keywords: ["pending", "approve", "sso", "oidc", "disabled", "grant access", "new users"],
-  teach: {
-    summary: "SSO sign-ins awaiting admin approval when the deployment requires it. Approve an account to let it finish signing in.",
-    affects: ["who can finish signing in to this deployment"],
-  },
-  settings: [
-    {
-      id: "pending-accounts",
-      label: "Pending accounts",
-      keywords: ["approve", "enable", "grant", "sso", "oidc", "awaiting"],
-      teach: {
-        summary: "SSO sign-ins awaiting approval when the deployment requires it. Approve to let the account in.",
-        affects: ["who can finish signing in"],
-      },
-    },
-  ],
-};
+export const ADMIN_APPROVALS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.admin, "approvals");

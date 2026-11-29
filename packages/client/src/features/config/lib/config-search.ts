@@ -12,7 +12,8 @@
 // defaults AT THEIR OWN GRAIN — a leaf answers for its own key, never for its section's (#1099 F16)
 // (`use-modified-sections.ts` derives both grains; this file only consumes them).
 
-import type { ConfigGroupDefinition, ConfigGroupId, ConfigGroupRegistry, ConfigModifiedMap, ConfigShelf, ConfigSubcategory } from "#state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import type { ConfigGroupDefinition, ConfigGroupRegistry, ConfigModifiedMap, ConfigShelf, ConfigSubcategory } from "#state";
 import { CONFIG_SHELVES } from "#state";
 import { CONFIG_SHELF_LABELS } from "./config-nav-model.ts";
 

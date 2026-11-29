@@ -6,6 +6,7 @@
 // its own submit and the dialog's exit is just "Done".
 
 import { INVITE_TARGET_UNKNOWN_CODE, SIGNUP_INVITES_MINTABLE, SIGNUP_MAX_TTL_DAYS, SIGNUP_MAX_USES } from "@orb/contracts/chat";
+import { MULTI_USER_CONFIG_SUB } from "@orb/contracts/settings-catalog";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { ChatId, ChatInviteId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
@@ -35,7 +36,7 @@ import {
   useTRPC,
 } from "#data";
 import { ACCOUNT_HANDLE_FIELD_NAME, createdStamp, DIALOG_VERBS, notify, rethrowUnlessTrpcFailure, testId, timeLib, trpcErrorReason } from "#lib";
-import { MULTI_USER_CONFIG_SUB, openConfigTo } from "#state";
+import { openConfigTo } from "#state";
 import { useInviteForm } from "../hooks/use-invite-form.ts";
 import { useCreateInvite, useRevokeInvite } from "../hooks/use-invite-mutations.ts";
 import type { InviteFormValues } from "../lib/invite-form-model.ts";

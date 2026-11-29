@@ -1,5 +1,5 @@
-import type { ConfigGroupId } from "@orb/client/state";
 import { openConfigTo, setMobileViewport, useSectionRegistry } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { CtClientProviders } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ReactElement } from "react";

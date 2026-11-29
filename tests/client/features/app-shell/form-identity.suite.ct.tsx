@@ -1,8 +1,9 @@
 // Form identity (UI-Primitives-and-Reuse §13.10): every native form field of every registered section, modal and settings
 // group carries an `id` or `name` and an associated label. The rosters are the production tuples, never a list here.
 import { HTML_TRUST_STEP_LABELS } from "@orb/client/lib";
-import { CONFIG_GROUP_IDS, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
+import { MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
 import { presetIdInputSchema } from "@orb/contracts/preset";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { auditSurface, formatFormIdentityFindings } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty } from "@orb/testkit/iso";
