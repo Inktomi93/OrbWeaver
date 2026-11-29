@@ -46,23 +46,25 @@ import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, Principal } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
 import type { ImportCardScripts } from "@orb/contracts/regex";
 import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/settings";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
-import type { DatabaseHandle } from "@orb/db/wiring";
+import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal } from "@orb/inference";
-import { availableClaudeExecutable, createInferenceRuntime } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal } from "@orb/inference";
+import { availableClaudeExecutable, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
-import { packShowcaseBundle, readShowcaseManifest } from "@orb/showcase-plugins";
-import { can, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
+import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
+import type { WorkbenchMounts } from "@orb/workbench";
+import { can, canAgent, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -99,6 +101,7 @@ import type { ExportService } from "#domain/export";
 import { createImageryPortability, createImageryTeachingContributions } from "#domain/imagery";
 import type { ExportCurrentCard } from "#domain/import";
 import { buildImportContext, cardPngIdentity, createInstallerCharacterImport, serializeImportCard } from "#domain/import";
+import { createRecordAndPublishNotification } from "#domain/notifications";
 import { createSeedPersonaWithCompletion } from "#domain/persona";
 import type { DistributedPluginApplier, ExamplePluginSeeder } from "#domain/plugin";
 import {
@@ -180,6 +183,7 @@ import { buildAssetsCharacter } from "./assets-character.ts";
 import type { AutomationPluginComposeDeps, AutomationPluginComposeResult } from "./automation-plugin.ts";
 import { buildAutomationPlugin } from "./automation-plugin.ts";
 import { createAutomationWatcherEnv } from "./automation-watcher.ts";
+import { readAuthorMounts } from "./buddy-mounts.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { buildChatService, createSignupMinterCheck } from "./chat.ts";
 import { createExportCurrentCard, createExportCurrentChats, createOwnedChatTitle } from "./current-export.ts";
@@ -272,6 +276,8 @@ export interface ServicesDeps {
   /** This root's identity, minted once from its id source; the live transport publishes it so a client sees a restart. */
   readonly serverInstanceId: string;
   readonly db: DatabaseHandle;
+  /** The buddy database (D363), opened and migrated beside the main one by its physical owner. */
+  readonly buddyDb: BuddyDatabaseHandle;
   readonly now: Clock;
   /** The boot-time owner id. `undefined` in OIDC mode when no owner row exists yet (the first
    *  owner-policy OIDC login will create it). When absent, role-client binding is deferred and every
@@ -800,6 +806,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     providerKeysHeld: createProviderKeysHeld(db),
     ruleOwnedBy: createRuleOwnedBy(db),
     pluginGrantTasksOf: createPluginGrantTasksOf(db),
+    buddyRoleStanding: async (userId) => {
+      if (!settings.getEffectiveConfig().buddyEnabled) {
+        return "disabled";
+      }
+      return (await sessions.findAgentPrincipal(userId)) === null ? "not-hatched" : "ready";
+    },
     endpointAdmission: egress.resolvedEndpointAdmission,
     recordProbeOutcome: credentials.recordProbeOutcome,
     // The late-bound holder above, derefed at request time.
@@ -1441,6 +1453,59 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir,
   });
 
+  // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
+  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker. A fork reads and installs
+  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle. The
+  // workbench mounts are files this build ships, so the first run reads them and every later run reuses that read.
+  let authorMounts: Promise<WorkbenchMounts> | undefined;
+  const buddy = createBuddyService({
+    db,
+    buddyDb: deps.buddyDb,
+    now,
+    idSource,
+    getEffectiveConfig: () => settings.getEffectiveConfig(),
+    provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+    findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+    deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
+    releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
+    loadUserById: (userId) => sessions.loadUserById(userId),
+    resolveUserEnabled: createResolveUserEnabled(sessions),
+    canAgent,
+    runScript: automationPlugin.runScript,
+    readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
+    readShowcaseSource,
+    readMounts: () => {
+      authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });
+      return authorMounts;
+    },
+    installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    reviewPluginBundle: (caller, bundle) => automationPlugin.plugin.reviewBundle({ caller, bundle }),
+    emitNotification: createRecordAndPublishNotification((params) => notifications.record(params), liveBuses.notifications.publishNotification),
+    trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
+    readPluginLog: (caller, slug) => automationPlugin.plugin.getLogBySlug({ caller, slug }),
+    // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
+    resolveBuddyConnection: async (principal, signal) =>
+      (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
+    runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
+    startWorkload: (params) => workloads.start(params),
+    resolvePrincipal: resolveHostPrincipal,
+    recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
+    agentTools: (names) => {
+      const set = toolUse.resolveAgentTools(names);
+      return {
+        definitions: toolUse.toToolDefinitions(set),
+        execute: async (call, exec) => {
+          const [record] = await toolUse.executeToolCalls(set, [call], exec);
+          if (record === undefined) {
+            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
+          }
+          return record;
+        },
+      };
+    },
+  });
+  buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
+
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({
     idSource,
@@ -1454,6 +1519,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     databankIngest,
     importWorkloads,
     refineryWorkloads,
+    buddyWorkload: buddy.workloadContribution,
     // The databank and memory sweeps' completion ops: one covered-owner set, per-owner receipts.
     ...createVectorSweepOps({
       embeddings,
@@ -1519,12 +1585,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       editEnvFile: createEnvFileEditor(deps.envFilePath),
     }),
   );
-
-  // The buddy's principal is minted by sessions, the one `users` writer; the instance switch is settings'.
-  const buddy = createBuddyService({
-    getEffectiveConfig: () => settings.getEffectiveConfig(),
-    provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
-  });
 
   const services: Services = {
     admin,

@@ -7,8 +7,8 @@ import type { Can } from "@orb/contracts/identity";
 import type { IsToolDrivableByOp, ListDrivableToolNamesOp, PluginToolHandle, ResolveToolsOp } from "@orb/contracts/tool-use";
 import type { ChatToolDefinition } from "@orb/inference";
 import type { Clock } from "@orb/kit/time";
-import type { PluginToolSpec, ToolCallBatch, ToolDefinition, ToolExecutionContext } from "./params.ts";
-import type { DrivableToolSet, ResolvedToolSet } from "./results.ts";
+import type { AgentToolDefinition, PluginToolSpec, ToolCallBatch, ToolDefinition, ToolExecutionContext } from "./params.ts";
+import type { AgentToolSet, DrivableToolSet, ResolvedToolSet } from "./results.ts";
 
 export interface ToolUseContext {
   readonly can: Can;
@@ -48,5 +48,10 @@ export interface ToolUseService {
    *  `@orb/inference` projects them onto whichever wire the turn rides — an array wire's `tools[]`, or the Agent
    *  SDK's in-process MCP server whose every invocation still funnels back through `executeToolCalls` (via the
    *  caller's execute callback) — so this domain has ONE projection and never learns a backend. */
-  readonly toToolDefinitions: (set: ResolvedToolSet) => readonly ChatToolDefinition[];
+  readonly toToolDefinitions: <E extends ToolExecutionContext>(set: ResolvedToolSet<E>) => readonly ChatToolDefinition[];
+  /** Compose-time only: insert one agent loop tool on the agent partition (D366). Duplicate name throws. */
+  readonly registerAgentTool: <A>(def: AgentToolDefinition<A>) => void;
+  /** The agent loop's resolve: names on the agent partition only, so no chat or plugin tool ever resolves here.
+   *  Unknown name throws (our wiring bug). */
+  readonly resolveAgentTools: (names: readonly string[]) => AgentToolSet;
 }

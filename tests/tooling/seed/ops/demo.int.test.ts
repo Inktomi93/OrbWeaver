@@ -25,7 +25,7 @@ import { NoConnectionError } from "@orb/inference";
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createHostPrincipalResolver } from "@orb/server/entry/auth";
-import { freshDb } from "@orb/testkit/node/composed";
+import { freshBuddyDb, freshDb } from "@orb/testkit/node/composed";
 import { expect, test } from "@orb/testkit/tooling";
 import { loadDemoSeed } from "@orb/tooling/seed";
 import { and, eq, isNotNull } from "drizzle-orm";
@@ -37,7 +37,9 @@ const SEED_SECRET = "seed-demo-test-session-secret-0000000000";
 
 test("seed:demo fails before mutation when a promised bundled asset is unavailable", async () => {
   using fresh = await freshDb();
+  using freshBuddy = await freshBuddyDb();
   const db = fresh.db;
+  const buddyDb = freshBuddy.db;
   const casDir = mkdtempSync(join(tmpdir(), "seed-demo-cas-"));
   const variantDir = mkdtempSync(join(tmpdir(), "seed-demo-var-"));
   onTestFinished(() => {
@@ -46,6 +48,7 @@ test("seed:demo fails before mutation when a promised bundled asset is unavailab
   });
   const deps = {
     db,
+    buddyDb,
     now: () => FROZEN_NOW,
     sessionSecret: SEED_SECRET,
     casDir,
@@ -60,7 +63,9 @@ test("seed:demo fails before mutation when a promised bundled asset is unavailab
 
 test("seed:demo populates the marquee demo shapes against a fresh db", async () => {
   using fresh = await freshDb();
+  using freshBuddy = await freshBuddyDb();
   const db = fresh.db;
+  const buddyDb = freshBuddy.db;
   const casDir = mkdtempSync(join(tmpdir(), "seed-demo-cas-"));
   const variantDir = mkdtempSync(join(tmpdir(), "seed-demo-var-"));
   onTestFinished(() => {
@@ -70,6 +75,7 @@ test("seed:demo populates the marquee demo shapes against a fresh db", async () 
 
   const result = await runFullSeed({
     db,
+    buddyDb,
     now: () => FROZEN_NOW,
     sessionSecret: SEED_SECRET,
     casDir,

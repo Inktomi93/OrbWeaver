@@ -31,7 +31,7 @@ import type { Trpc } from "#data";
 import { QueryErrorState, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, testId, useOpenRequests } from "#lib";
 import type { ChromePresentation } from "#state";
-import { closeModal, openConfigTo, openInstalledPlugin, selectChat, setActiveSection } from "#state";
+import { closeModal, openBuddyProposals, openConfigTo, openInstalledPlugin, selectChat, setActiveSection } from "#state";
 import { useInbox, useMarkAllNotificationsRead } from "../hooks/use-inbox.ts";
 import { usePageFocus } from "../hooks/use-page-focus.ts";
 import { INBOX_CAUGHT_UP_TITLE, NOTIFICATIONS_BELL_NAME, notificationsBellLabel } from "../lib/notifications-copy.ts";
@@ -188,6 +188,10 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
     setOpen(false);
     openConfigTo("plugins");
   };
+  const onOpenBuddyProposals = (): void => {
+    setOpen(false);
+    openBuddyProposals();
+  };
   const onOpenPlugin = (pluginId: PluginId): void => {
     setOpen(false);
     if (isSheet) {
@@ -270,6 +274,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
               acceptedHandoff={acceptedHandoffIds.includes(item.id)}
               onAccepted={onAccepted}
               onOpenPlugins={onOpenPlugins}
+              onOpenBuddyProposals={onOpenBuddyProposals}
               onOpenPlugin={onOpenPlugin}
               onRequestHandoff={onRequestHandoff}
             />

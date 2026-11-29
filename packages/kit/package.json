@@ -44,6 +44,7 @@
     "./message-role": "./src/message-role/index.ts",
     "./model-name": "./src/model-name/index.ts",
     "./motion-allowance": "./src/motion-allowance/index.ts",
+    "./output-compression": "./src/output-compression/index.ts",
     "./objects": "./src/objects/index.ts",
     "./path-containment": "./src/path-containment/index.ts",
     "./persona": "./src/persona/index.ts",

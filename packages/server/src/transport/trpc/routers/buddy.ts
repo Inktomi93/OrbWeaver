@@ -1,9 +1,196 @@
 // transport/trpc/routers/buddy — the buddy surface (D60). authed; every procedure acts for its caller only, so it
-// takes no target user. Thin: `ctx.services.buddy.<verb>`.
+// takes no target user. Thin: `ctx.services.buddy.<verb>`. The workbench run has no procedure: the buddy's loop is
+// its caller, never a user's request. `send` starts a build; its row is read and stopped through the workloads doors.
 
+import { toolCallIdSchema } from "@orb/contracts/chat";
+import { agentActionSchema } from "@orb/contracts/identity";
+import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
+import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { strictTwin } from "@orb/kit/zod-schema";
+import { HOST_COMMANDS } from "@orb/workbench";
 import { z } from "zod";
+import type { BuddyApproval, BuddyContextView, BuddySession, BuddyTranscriptEntry, BuddyUpstreamMerge } from "#domain/buddy";
+import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
 import { authedProcedure, t } from "../trpc.ts";
+
+const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
+const sessionInputSchema = z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch) });
+const snapshotIdSchema = typeIdSchema(ID_PREFIX.buddySnapshot);
+
+const sessionSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddyBranch),
+  name: z.string(),
+  headSnapshotId: snapshotIdSchema,
+  createdAt: z.number(),
+  updatedAt: z.number(),
+}) satisfies z.ZodType<BuddySession>;
+
+const upstreamMergeSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("current"), version: z.string() }),
+  z.strictObject({
+    kind: z.literal("conflicts"),
+    fromVersion: z.string(),
+    toVersion: z.string(),
+    digest: z.string(),
+    conflicts: z.array(z.string()).readonly(),
+  }),
+  z.strictObject({
+    kind: z.literal("merged"),
+    fromVersion: z.string(),
+    toVersion: z.string(),
+    snapshotId: snapshotIdSchema,
+    handedToBuddy: z.array(z.string()).readonly(),
+  }),
+]) satisfies z.ZodType<BuddyUpstreamMerge>;
+
+const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string() });
+
+const approvalSchema = z.strictObject({
+  sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+  pin: approvalPinSchema,
+  review: strictTwin(pluginBundleReviewSchema),
+  diffBase: z.enum(BUDDY_DIFF_BASES),
+  files: z
+    .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
+    .readonly(),
+  buddySays: z.string(),
+}) satisfies z.ZodType<BuddyApproval>;
+
+const contextViewSchema = z.strictObject({
+  size: z.number(),
+  window: z.number(),
+  requested: z.number().nullable(),
+  clampReason: z.string().nullable(),
+  smallWindow: z.boolean(),
+  fill: z.number().nullable(),
+}) satisfies z.ZodType<BuddyContextView>;
+
+const usageSchema = z.strictObject({ tokensIn: z.number().nullable(), tokensOut: z.number().nullable(), costUsd: z.number().nullable() });
+
+const loopEntrySchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("user"), seq: z.number(), text: z.string() }),
+  z.strictObject({
+    kind: z.literal("assistant"),
+    seq: z.number(),
+    text: z.string(),
+    reasoning: z.string(),
+    calls: z.array(z.strictObject({ toolCallId: toolCallIdSchema, name: z.string(), arguments: z.string() })).readonly(),
+    usage: usageSchema,
+    restatement: z.boolean(),
+  }),
+  z.strictObject({
+    kind: z.literal("tool"),
+    seq: z.number(),
+    toolCallId: toolCallIdSchema,
+    name: z.string(),
+    arguments: z.string(),
+    result: z.string(),
+    isError: z.boolean(),
+    seen: z.array(z.string()).readonly(),
+    asked: z.array(z.enum(HOST_COMMANDS)).readonly(),
+    checks: z.array(z.strictObject({ exitCode: z.int(), output: z.string() })).readonly(),
+  }),
+  z.strictObject({
+    kind: z.literal("compaction"),
+    seq: z.number(),
+    summary: z.string(),
+    openState: z.string(),
+    throughSeq: z.number(),
+    manual: z.boolean(),
+    usage: usageSchema,
+  }),
+]) satisfies z.ZodType<BuddyTranscriptEntry>;
 
 export const buddyRouter = t.router({
   hatch: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.hatch({ principal: ctx.auth })),
+  setGrants: authedProcedure
+    .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setGrants({ principal: ctx.auth, actions: input.actions })),
+  delete: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.delete({ principal: ctx.auth })),
+  startSession: authedProcedure
+    .input(z.strictObject({ name: sessionNameSchema }))
+    .output(sessionSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.startSession({ principal: ctx.auth, name: input.name })),
+  listSessions: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listSessions({ principal: ctx.auth })),
+  deleteSession: authedProcedure
+    .input(sessionInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.deleteSession({ principal: ctx.auth, sessionId: input.sessionId })),
+  forkPlugin: authedProcedure
+    .input(
+      z.strictObject({
+        name: sessionNameSchema,
+        source: z.discriminatedUnion("kind", [
+          z.strictObject({ kind: z.literal("install"), pluginId: typeIdSchema(ID_PREFIX.plugin) }),
+          z.strictObject({ kind: z.literal("showcase"), slug: pluginManifestSchema.shape.id }),
+        ]),
+      }),
+    )
+    .output(sessionSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.forkPlugin({ principal: ctx.auth, name: input.name, source: input.source })),
+  mergeUpstream: authedProcedure
+    .input(
+      sessionInputSchema.extend({
+        resolutions: z
+          .strictObject({
+            upstream: z.strictObject({ version: z.string(), digest: z.string() }),
+            choices: z.array(z.strictObject({ path: z.string(), choice: z.enum(BUDDY_MERGE_CHOICES) })).readonly(),
+          })
+          .optional(),
+      }),
+    )
+    .output(upstreamMergeSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.services.buddy.mergeUpstream({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        ...(input.resolutions === undefined ? {} : { resolutions: input.resolutions }),
+      }),
+    ),
+  status: authedProcedure.output(z.strictObject({ hatched: z.boolean() })).query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  listProposals: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listProposals({ principal: ctx.auth })),
+  reviewSession: authedProcedure
+    .input(sessionInputSchema)
+    .output(approvalSchema)
+    .query(({ ctx, input }) => ctx.services.buddy.reviewSession({ principal: ctx.auth, sessionId: input.sessionId })),
+  installSession: authedProcedure
+    .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
+    .output(strictTwin(pluginViewSchema))
+    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+  context: authedProcedure
+    .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
+    .output(contextViewSchema)
+    .query(({ ctx, input }) => ctx.services.buddy.context({ principal: ctx.auth, ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }) })),
+  setContextSize: authedProcedure
+    .input(z.strictObject({ tokens: z.int().positive().nullable() }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setContextSize({ principal: ctx.auth, tokens: input.tokens })),
+  send: authedProcedure
+    .input(
+      sessionInputSchema.extend({
+        text: buddyBuildWorkloadParams.shape.text,
+        tokenCap: buddyBuildWorkloadParams.shape.tokenCap.optional(),
+        usdCap: buddyBuildWorkloadParams.shape.usdCap.optional(),
+      }),
+    )
+    .output(workloadRefSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.services.buddy.send({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        text: input.text,
+        ...(input.tokenCap === undefined ? {} : { tokenCap: input.tokenCap }),
+        ...(input.usdCap === undefined ? {} : { usdCap: input.usdCap }),
+      }),
+    ),
+  compact: authedProcedure
+    .input(sessionInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.compact({ principal: ctx.auth, sessionId: input.sessionId })),
+  transcript: authedProcedure
+    .input(sessionInputSchema)
+    .output(z.array(loopEntrySchema).readonly())
+    .query(({ ctx, input }) => ctx.services.buddy.transcript({ principal: ctx.auth, sessionId: input.sessionId })),
 });

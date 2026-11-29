@@ -239,6 +239,41 @@
       "when": 1795927435174,
       "tag": "0033_drop-user-updated-at",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1795937846284,
+      "tag": "0034_agent-grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1795941219549,
+      "tag": "0035_buddy-connection-task",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1795950741819,
+      "tag": "0036_buddy-settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1795962540757,
+      "tag": "0037_buddy-build-kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1795963905648,
+      "tag": "0038_buddy-notification-kinds",
+      "breakpoints": true
     }
   ]
 }

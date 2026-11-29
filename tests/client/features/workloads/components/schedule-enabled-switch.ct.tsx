@@ -2,7 +2,7 @@
 // Each schedule row's title, enable switch, Edit and Delete share one name built from its kind, cadence and, on another
 // user's row, its owner; `aria-checked` alone carries the state.
 import { testId } from "@orb/client/lib";
-import { routeTrpc, serveCorpusProcedures, trpcHold } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcHold } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { UNRESOLVED_OWNER_HANDLE } from "#client/features/workloads/lib/workloads-model.ts";
@@ -21,7 +21,7 @@ const STORY = "tests/client/features/workloads/components/_schedule-dialog-dismi
 /** A kind the corpus holds no schedule of, so each switch name belongs to the rows this case adds. */
 const ADDED_KIND = "import-token-usage-backfill";
 const READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "workloads.listSchedules",
   "workloads.setScheduleEnabled",
   "admin.listUsers",

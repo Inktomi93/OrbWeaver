@@ -6,7 +6,7 @@ import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL, WORKLOAD_RUN_ACCOUNT_REFUSAL } from "@orb/contracts/workloads";
-import { noticeToast, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { noticeToast, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nameShape } from "@orb/testkit/iso";
 import { createCorpusHarness, plantMemberOperatorRun, plantMemberOperatorSchedule } from "@orb/testkit/node/composed";
@@ -20,7 +20,7 @@ const STATS = { kind: "reconcile-stats", params: {} } satisfies StartWorkloadInp
 const SCHEDULES_STORY = "tests/client/features/workloads/components/_schedule-dialog-dismissal-stories/ScheduleDialogDismissalStory";
 const JOBS_STORY = "tests/client/features/workloads/components/_action-groups-stories/WorkloadActionGroupsStory";
 const SCHEDULE_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "workloads.listSchedules",
   "admin.listUsers",
   "settings.getUserSettings",
@@ -29,7 +29,7 @@ const SCHEDULE_READS = [
 ] as const;
 const JOBS_READS = [
   "settings.getUserSettings",
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "workloads.list",
   "workloads.get",
   "workloads.estimateRetryModelCalls",
