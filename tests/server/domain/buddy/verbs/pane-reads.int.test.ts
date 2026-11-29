@@ -182,7 +182,7 @@ test("every pane read is refused before hatch and while the switch is off, and e
   const session = await early.buddy.startSession({ name: "mine" });
   expect(await early.buddy.sessionFiles({ sessionId: session.id })).toEqual([]);
   expect((await early.buddy.testRunBudgets()).workers.used).toBe(0);
-  expect(await early.buddy.budget({})).toStrictEqual({ connection: null, project: null, build: null });
+  expect(await early.buddy.budget({})).toStrictEqual({ connection: null, workspace: null, build: null });
   await switchBuddy(root, false);
   const disabled = { cause: { code: BUDDY_OP_CODES.disabled } };
   await expect(early.buddy.sessionFiles({ sessionId: session.id })).rejects.toMatchObject(disabled);
@@ -215,35 +215,39 @@ test("the owner role, an admin, a room host and a co-member meet an unknown id's
   expect((await strangers.admin.caller.buddy.budget({})).build).toBeNull();
 });
 
-test("budget carries the bound connection's own pricing, the session's project limit against its spend, and its latest build's steps", SLOW, async () => {
+test("budget carries the bound connection's own pricing, the session's workspace limit against its spend, and its latest build's steps", SLOW, async () => {
   using replies = finiteReplies("budget", [REPLY, REPLY]);
   await using pane = await paneRoot(replies);
   const { root } = pane;
   const user = await pane.member();
   const session = await user.caller.buddy.startSession({ name: "limits" });
   const { caller, principal } = user;
-  const key = { sessionId: session.id };
+  const sessionId = session.id;
   const zero = { tokens: 0, usd: 0 };
 
-  // No model yet: the connection reads null, the project shows no limit, and nothing refuses.
-  expect(await caller.buddy.budget({ sessionId: session.id })).toStrictEqual({ connection: null, project: { key, limit: null, spent: zero }, build: null });
+  // No model yet: the connection reads null, the workspace shows no limit, and nothing refuses.
+  expect(await caller.buddy.budget({ sessionId: session.id })).toStrictEqual({
+    connection: null,
+    workspace: { sessionId, limit: null, spent: zero },
+    build: null,
+  });
 
   // A connection with a cost shows the rates it states, as stated, and the money limit; one that states none shows null.
   await caller.buddy.setLimit({ sessionId: session.id, limit: { tokens: 5000, usd: 1.5 } });
   await pane.bindModel(user, PRICED, "hosted");
   const priced = await caller.buddy.budget({ sessionId: session.id });
   expect(priced.connection).toMatchObject({ model: CORPUS_TEXT_MODEL, metered: true, pricing: PRICING });
-  expect(priced.project).toStrictEqual({ key, limit: { tokens: 5000, usd: 1.5 }, spent: zero });
+  expect(priced.workspace).toStrictEqual({ sessionId, limit: { tokens: 5000, usd: 1.5 }, spent: zero });
   await pane.bindModel(user, UNPRICED, "hosted");
   const unpriced = await caller.buddy.budget({});
   expect(unpriced.connection).toMatchObject({ metered: true, pricing: null });
-  expect(unpriced.connection?.connectionId).not.toBe(priced.connection?.connectionId);
+  expect(present(unpriced.connection).connectionId).not.toBe(present(priced.connection).connectionId);
 
   // A connection with no cost shows tokens and no money: no rates, even declared ones, no money limit, no money spent.
   await pane.bindModel(user, PRICED);
   const noCost = await caller.buddy.budget({ sessionId: session.id });
   expect(noCost.connection).toMatchObject({ metered: false, pricing: null });
-  expect(noCost.project).toStrictEqual({ key, limit: { tokens: 5000, usd: null }, spent: { tokens: 0, usd: null } });
+  expect(noCost.workspace).toStrictEqual({ sessionId, limit: { tokens: 5000, usd: null }, spent: { tokens: 0, usd: null } });
 
   const first = await runBuild(root, principal, { sessionId: session.id, text: "One." });
   const firstBuild = present((await caller.buddy.budget({ sessionId: session.id })).build);
@@ -254,19 +258,19 @@ test("budget carries the bound connection's own pricing, the session's project l
     turns: [{ seq: expect.any(Number), spend: { tokens: USAGE_TOKENS, costUsd: null } }],
   });
 
-  // The latest build wins and its spend counts its own steps only; the project's spend counts both.
+  // The latest build wins and its spend counts its own steps only; the workspace's spend counts both.
   const second = await runBuild(root, principal, { sessionId: session.id, text: "Two." });
   const after = await caller.buddy.budget({ sessionId: session.id });
   expect(after.build).toMatchObject({ workloadId: second.id, spend: { tokens: USAGE_TOKENS, costUsd: null } });
-  expect(after.project?.spent).toStrictEqual({ tokens: 2 * USAGE_TOKENS, usd: null });
+  expect(after.workspace?.spent).toStrictEqual({ tokens: 2 * USAGE_TOKENS, usd: null });
   expect((await caller.buddy.budget({})).build).toBeNull();
 
   // A money-only limit on a connection with no cost shows no limit and stops nothing.
   await caller.buddy.setLimit({ sessionId: session.id, limit: { tokens: null, usd: 0.01 } });
-  expect((await caller.buddy.budget({ sessionId: session.id })).project?.limit).toBeNull();
+  expect((await caller.buddy.budget({ sessionId: session.id })).workspace?.limit).toBeNull();
   // The control: on a connection with a cost the same limit shows.
   await pane.bindModel(user, UNPRICED, "hosted");
-  expect((await caller.buddy.budget({ sessionId: session.id })).project?.limit).toStrictEqual({ tokens: null, usd: 0.01 });
+  expect((await caller.buddy.budget({ sessionId: session.id })).workspace?.limit).toStrictEqual({ tokens: null, usd: 0.01 });
 });
 
 test("testRunBudgets reads the buddy principal's Worker share while its run holds one, and no other user's", SLOW, async () => {

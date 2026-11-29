@@ -8,7 +8,7 @@ import { createApprovalVerbs } from "./verbs/approval.ts";
 import { createChatVerbs } from "./verbs/chat.ts";
 import { createDeleteVerbs } from "./verbs/delete.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
-import { createHatch, createStatus } from "./verbs/hatch.ts";
+import { createHatch, createSetOn, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
 import { createPaneReadVerbs } from "./verbs/pane-reads.ts";
 import { createRunWorkbench, runSessionScript } from "./verbs/run-workbench.ts";
@@ -28,6 +28,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
   return {
     hatch: createHatch(ctx),
     status: createStatus(ctx),
+    setOn: createSetOn(ctx),
     setGrants: createSetGrants(ctx),
     runWorkbench: createRunWorkbench(ctx),
     ...createDeleteVerbs(ctx),

@@ -5,6 +5,8 @@ export const BUDDY_OP_CODES = {
   disabled: "buddy_disabled",
   /** The caller has not hatched a buddy, so there is no agent principal to act for. */
   notHatched: "buddy_not_hatched",
+  /** The caller turned their buddy off: its agent principal's own `users.enabled` is false (D60). */
+  off: "buddy_off",
   /** A fork source, or an upstream to merge, holds files a session cannot keep (the workspace path, count or byte rule). */
   importRefused: "buddy_import_refused",
   /** The session has no import snapshot, so it has no upstream to merge. */

@@ -3,7 +3,7 @@
 // @subject packages/server/src/domain/workloads/substrate/authorize.ts
 // A buddy build (D364) through the composed root: `buddy.send` queues a `buddy-build` workload and the harness's
 // one-shot driver runs it, with the model scripted at its HTTP edge. A build stops before the step that would cross its
-// project's token limit and at its money limit, and a raised limit continues the same build; it stops after a run of
+// workspace's token limit and at its money limit, and a raised limit continues the same build; it stops after a run of
 // failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
 // builds one at a time; a rerun after a restart continues the build it began; and another user's build is invisible
 // to an admin.
@@ -126,7 +126,7 @@ async function kindsOf(member: Member): Promise<readonly string[]> {
   return (await member.caller.buddy.transcript({ sessionId: member.sessionId })).map((entry) => entry.kind);
 }
 
-test("a build stops before the step that would cross its project's token limit, and raising the limit continues that same build", {
+test("a build stops before the step that would cross its workspace's token limit, and raising the limit continues that same build", {
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
@@ -140,7 +140,7 @@ test("a build stops before the step that would cross its project's token limit, 
   const capped = builtResult(await runQueued(root, member.principal, id));
   expect(capped).toStrictEqual({ end: "capped", reply: "", steps: 2, spend: { tokens: 2 * STEP_TOKENS, costUsd: null }, failedCheck: null });
   await expect(member.caller.buddy.budget({ sessionId: member.sessionId })).resolves.toMatchObject({
-    project: { key: { sessionId: member.sessionId }, limit: { tokens: 3 * STEP_TOKENS - 1, usd: null }, spent: { tokens: 2 * STEP_TOKENS, usd: null } },
+    workspace: { sessionId: member.sessionId, limit: { tokens: 3 * STEP_TOKENS - 1, usd: null }, spent: { tokens: 2 * STEP_TOKENS, usd: null } },
   });
 
   // A limit still short of the next step continues nothing.

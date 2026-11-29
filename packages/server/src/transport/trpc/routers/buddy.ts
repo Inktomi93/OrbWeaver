@@ -172,9 +172,9 @@ const budgetViewSchema = z.strictObject({
       pricing: tokenPricingSchema.nullable(),
     })
     .nullable(),
-  project: z
+  workspace: z
     .strictObject({
-      key: z.union([z.strictObject({ slug: z.string() }), z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch) })]),
+      sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
       limit: z.strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() }).nullable(),
       spent: z.strictObject({ tokens: z.number().nonnegative(), usd: z.number().nonnegative().nullable() }),
     })
@@ -236,7 +236,13 @@ export const buddyRouter = t.router({
         ...(input.resolutions === undefined ? {} : { resolutions: input.resolutions }),
       }),
     ),
-  status: authedProcedure.output(z.strictObject({ hatched: z.boolean() })).query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  status: authedProcedure
+    .output(z.strictObject({ hatched: z.boolean(), on: z.boolean() }))
+    .query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  setOn: authedProcedure
+    .input(z.strictObject({ on: z.boolean() }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setOn({ principal: ctx.auth, on: input.on })),
   listProposals: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listProposals({ principal: ctx.auth })),
   reviewSession: authedProcedure
     .input(sessionInputSchema)

@@ -5,7 +5,7 @@
 // chat message reaches `bash`, `write`, `edit`, check or build: a call the model names outside the area answers
 // "unknown tool" from the registry and runs nothing. Building happens only in a workspace session, through `send`.
 //
-// A chat turn is never metered by a project limit (D364): it charges the spend ledger like any model call, and its
+// A chat turn is never metered by a workspace limit (D364): it charges the spend ledger like any model call, and its
 // usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
 // the last round is offered no tools, so the turn always ends on a reply.
 //
@@ -21,10 +21,10 @@ import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer } from 
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import type { BuddyConnection } from "../substrate/connection.ts";
-import { chargeSpend, contextViewOf, loopConnection, usageOf } from "../substrate/connection.ts";
 import { contextFill, sendCopy, transcriptOf } from "../substrate/context.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
+import type { BuddyConnection } from "./connection.ts";
+import { chargeSpend, contextViewOf, loopConnection, usageOf } from "./connection.ts";
 
 /** The most model rounds one chat turn runs; the last is offered no tools. */
 export const CHAT_ROUNDS_MAX = 8;

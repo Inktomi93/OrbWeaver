@@ -76,7 +76,7 @@ test("a chat turn that names bash is answered unknown by the registry and touche
   const record = await caller.buddy.chatTranscript();
   expect(record.map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool", "assistant"]);
   const tool = present(record.find((entry) => entry.kind === "tool"));
-  expect(tool.kind === "tool" && [tool.name, tool.isError, JSON.parse(tool.result)]).toStrictEqual(["bash", true, { error: "unknown tool: bash" }]);
+  expect([tool.name, tool.isError, JSON.parse(tool.result)]).toStrictEqual(["bash", true, { error: "unknown tool: bash" }]);
   // No workspace exists for the call to have run in.
   await expect(caller.buddy.listSessions()).resolves.toStrictEqual([]);
 });

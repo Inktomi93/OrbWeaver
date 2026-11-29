@@ -1,4 +1,4 @@
-// domain/buddy/substrate/connection — the buddy role's connection for a model call, its context size, and the spend
+// domain/buddy/verbs/connection — the buddy role's connection for a model call, its context size, and the spend
 // ledger charge every priced call makes. The workspace loop and the chat turn both run on it.
 
 import type { Principal } from "@orb/contracts/identity";
@@ -14,7 +14,7 @@ import type { BuddyContextView, BuddyStepUsage } from "../contract/loop.ts";
 import { BUDDY_SPEND_KIND } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import { selectContextTokens } from "../persistence/settings.ts";
-import { contextSizeOf } from "./context.ts";
+import { contextSizeOf } from "../substrate/context.ts";
 
 export type BuddyConnection = Resolved<typeof BUDDY_TASK>;
 

@@ -52,7 +52,7 @@ async function storedActorFor(ctx: ConnectionContext, userId: UserId, actor: Bin
 }
 
 /** The buddy role is the caller's own: never a rule's or a plugin's, and only once they hatched a buddy. Clearing it
- *  stays open while the switch is off, so a user can always drop what the buddy holds. */
+ *  stays open while the switch or the user's toggle is off, so a user can always drop what the buddy holds. */
 async function requireBuddyRole(ctx: ConnectionContext, params: SetBindingParams): Promise<void> {
   if (params.actor !== undefined) {
     throw new DomainOperationError(CONNECTION_OP_CODES.actorTaskUnrouted, `only you hold the ${BUDDY_TASK} role, never a rule or a plugin.`);
@@ -63,6 +63,9 @@ async function requireBuddyRole(ctx: ConnectionContext, params: SetBindingParams
   }
   if (standing === "disabled" && params.connectionId !== null) {
     throw new DomainOperationError(CONNECTION_OP_CODES.buddyDisabled, "the buddy is turned off on this server.");
+  }
+  if (standing === "off" && params.connectionId !== null) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.buddyOff, "turn your buddy on before you pick its model.");
   }
 }
 

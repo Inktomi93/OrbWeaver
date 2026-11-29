@@ -9,7 +9,8 @@ import type { UserId } from "@orb/kit/ids";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyContext } from "../contract/service.ts";
 
-/** The caller's own agent principal; no path here names another user's. */
+/** The caller's own agent principal, while the instance switch and the user's own toggle are on; no path here names
+ *  another user's. */
 export async function requireCallerAgent(ctx: BuddyContext, ownerUserId: UserId): Promise<UserId> {
   if (!ctx.getEffectiveConfig().buddyEnabled) {
     throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
@@ -17,6 +18,9 @@ export async function requireCallerAgent(ctx: BuddyContext, ownerUserId: UserId)
   const agentUserId = await ctx.findAgentPrincipal(ownerUserId);
   if (agentUserId === null) {
     throw new DomainOperationError(BUDDY_OP_CODES.notHatched, "hatch your buddy first");
+  }
+  if (!(await ctx.resolveUserEnabled(agentUserId))) {
+    throw new DomainOperationError(BUDDY_OP_CODES.off, "your buddy is turned off; turn it on to use it");
   }
   return agentUserId;
 }

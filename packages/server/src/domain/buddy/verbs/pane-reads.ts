@@ -5,8 +5,8 @@
 // a read of the plugin host's own accounting; nothing here counts a Worker.
 //
 // `budget` carries the connection's own pricing as the connection states it: the rates its cost estimate uses. It
-// makes no claim about a vendor's terms, and it never refuses for want of a model. It carries the session's project
-// limit against what every build of that project has spent (D364), and each step's spend. A connection with no cost
+// makes no claim about a vendor's terms, and it never refuses for want of a model. It carries the session's workspace
+// limit against what every model call in it has spent (D364), and each step's spend. A connection with no cost
 // shows tokens and no money: no rates, no money limit, no money spent.
 
 import type { Principal } from "@orb/contracts/identity";
@@ -22,7 +22,7 @@ import { selectLoopEntries } from "../persistence/loop.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { recordUsages, spendOf } from "../substrate/context.ts";
-import { projectBudget, sessionProjectOf } from "../substrate/limits.ts";
+import { workspaceBudget } from "./limits.ts";
 
 // The buddy role's bound connection, or `null` when the role has no model. Any other failure is a real one. A
 // connection with no cost shows no rates: money is never shown for it.
@@ -73,8 +73,7 @@ export function createPaneReadVerbs(ctx: BuddyContext): Pick<BuddyService, "test
       const metered = connection?.metered ?? true;
       return {
         connection,
-        project:
-          session === undefined ? null : await projectBudget(ctx, principal.userId, (await sessionProjectOf(ctx, principal.userId, session)).key, metered),
+        workspace: session === undefined ? null : await workspaceBudget(ctx, principal.userId, session, metered),
         build: session === undefined ? null : await sessionBuild(ctx, { ownerUserId: principal.userId, branchId: session.id }, metered),
       };
     },
