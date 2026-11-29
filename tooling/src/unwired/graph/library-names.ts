@@ -97,6 +97,12 @@ export const ZOD_ENUM_DOORS: ReadonlySet<string> = new Set([ZOD_ENUM, "Enum"]);
 export const ZOD_INFERS: ReadonlySet<string> = new Set(["infer", "output", "input"]);
 /** zod's parse methods. */
 export const ZOD_PARSES: ReadonlySet<string> = new Set(["parse", "safeParse", "parseAsync", "safeParseAsync"]);
+/** zod's parse methods that answer with a result object, not the parsed value. */
+export const ZOD_SAFE_PARSES: ReadonlySet<string> = new Set(["safeParse", "safeParseAsync"]);
+/** The member of a safe parse's result that holds the parsed value. */
+export const ZOD_SAFE_DATA = "data";
+/** zod's builder methods whose callback runs on the value during a parse. */
+export const ZOD_CALLBACKS: ReadonlySet<string> = new Set(["refine", "superRefine", "transform"]);
 
 /** The platform calls that take every member of their arguments, by the role each gives: `Object.keys` lists names
  *  alone, so it is a key use; the others and a deep clone read each value. */

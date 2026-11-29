@@ -61,3 +61,53 @@ test("a typed value a zod schema validates fills the schema's input keys by name
   const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, DATA).map((label) => `${bucket} ${label}`));
   expect(rows).toEqual(["member-write-only SummaryData.spare", "member-sent-only Ghost.viewerRole"]);
 });
+
+const DOCUMENT = `${GRAPH_SOURCE}/document.ts`;
+const SERVER = `${GRAPH_SOURCE}/server.ts`;
+const DRAFT = `${GRAPH_SOURCE}/draft.ts`;
+const DIALOG = `${GRAPH_SOURCE}/dialog.ts`;
+
+// Shaped from the schema editor's save check, packages/client/src/features/refinery/lib/schema-draft.ts: the draft is
+// safe-parsed through the belt in packages/contracts/src/refinery/schema-authoring.ts, whose superRefine reads the
+// stage, and the editor reads only the refusal; the server reads the parsed description elsewhere. A probe that reads
+// only `.success` takes the same belt. Neither site reads the parse's output, so only what the belt's own callback
+// reads is credited.
+test("a validator whose output its site never reads credits only what the schema's own callbacks read", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...ZOD_MODULE,
+    [DOCUMENT]: [
+      'import { z } from "zod";',
+      "export const documentSchema = z",
+      "  .strictObject({ name: z.string(), description: z.string(), stage: z.string() })",
+      "  .superRefine((doc, context) => {",
+      '    if (doc.stage === "core") {',
+      '      context.addIssue({ message: "core" });',
+      "    }",
+      "  });",
+    ].join("\n"),
+    [SERVER]: [
+      'import { documentSchema } from "./document.ts";',
+      "export const describe = (raw: unknown): string => documentSchema.parse(raw).description;",
+    ].join("\n"),
+    [DRAFT]: [
+      'import { documentSchema } from "./document.ts";',
+      "export interface SchemaDraft { readonly name: string; readonly description: string; readonly stage: string }",
+      "export function issuesOf(draft: SchemaDraft): readonly string[] {",
+      "  if (draft.name.length === 0) {",
+      "    return [];",
+      "  }",
+      "  const parsed = documentSchema.safeParse(draft);",
+      "  return parsed.success ? [] : (parsed.error?.issues ?? []).map((issue) => issue.message);",
+      "}",
+      "export interface Probe { readonly description: string; readonly stage: string }",
+      "export const passes = (probe: Probe): boolean => documentSchema.safeParse(probe).success;",
+    ].join("\n"),
+    [DIALOG]: [
+      'import { issuesOf, passes } from "./draft.ts";',
+      'export const shown = issuesOf({ name: "n", description: "d", stage: "s" });',
+      'export const ready = passes({ description: "d", stage: "s" });',
+    ].join("\n"),
+  });
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, DRAFT).map((label) => `${bucket} ${label}`));
+  expect(rows).toEqual(["member-write-only SchemaDraft.description", "member-write-only Probe.description"]);
+});
