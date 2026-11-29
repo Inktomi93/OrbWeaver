@@ -340,7 +340,7 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
       onEmbedSpaceBound: (boundOwner) => ownersBoundBeforeCompose.push(boundOwner),
     }),
   });
-  const ownerIds = await seedOwner({ db: wiringDb, logger: seams.logger, sessions: bootSessions, ownerHandles: handles, now });
+  const ownerIds = await seedOwner({ db: wiringDb, logger: seams.logger, sessions: bootSessions, ownerHandles: handles });
   const ownerId = ownerIds[0];
   if (ownerId === undefined) {
     throw new Error("seed demo: seedOwner returned no owner id");

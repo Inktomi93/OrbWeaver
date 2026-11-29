@@ -1,6 +1,5 @@
 import type { Db } from "@orb/db";
 import type { BootDatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
-import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
 import type { BootSecretResolution } from "#infra/crypto";
@@ -12,7 +11,6 @@ export interface SeedOwnerContext {
   readonly db: Db;
   readonly sessions: Pick<SessionsService, "ensureUser" | "renameUserHandle">;
   readonly ownerHandles: readonly string[];
-  readonly now: Clock;
   /** AUTH_MODE=local only: the cleartext first-boot owner password. Never logged. */
   readonly initialPassword?: string;
   /** Present iff `initialPassword` is. Injected, not constructed here — infra/auth is the sole hashing home. */

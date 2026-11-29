@@ -85,7 +85,7 @@ export function createLinkSsoIdentity(ctx: AdminContext): AdminService["linkSsoI
     };
     let bound: readonly { readonly id: UserId }[];
     try {
-      bound = await commitAuditedWrite(ctx, { write: ctx.sessions.linkExternalIdStatement(userId, externalId, at), entry, at });
+      bound = await commitAuditedWrite(ctx, { write: ctx.sessions.linkExternalIdStatement(userId, externalId), entry, at });
     } catch (failure) {
       // NOTHING IS SWALLOWED HERE. The batch rolled back whole — no bind, no audit row — and the only reason
       // this frame catches is to ask durable state whether the rejection WAS an identity refusal (the unique

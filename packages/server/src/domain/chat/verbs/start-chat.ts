@@ -29,13 +29,13 @@
 // `chat_events`. This verb deliberately stays silent on it (the marker guarding against a stray emit here).
 //
 // R0 §4.2: `startChat` mints a HUSK (`chats.startedAt IS NULL`) and never claims it — creation alone is
-// never "real activity". The founding roster/greeting/injections are all part of the FOUNDING shape, not
+// never "real activity". The founding roster and greeting are part of the FOUNDING shape, not
 // a claim; the first claim comes from whatever the caller does NEXT (a send, a generated opening, an
 // explicit host config write — `verbs/claim-chat.ts`).
 
 import type { ChatRpgGameBirthPlan, MessageView, OpeningPolicy } from "@orb/contracts/chat";
 import type { ChatRpgPointer } from "@orb/contracts/rpg";
-import { chatInjections, chatParticipants, chats } from "@orb/db";
+import { chatParticipants, chats } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany, batchStmt } from "@orb/db/query";
 import type { StatementToken } from "@orb/db/wiring";
@@ -183,7 +183,6 @@ function createStartChatVerb(ctx: ChatContext, deps: StartChatDeps): ChatService
     anchorPersonaId,
     title,
     opening,
-    injections,
     temporary,
     startAsGame,
   }: StartChatParams): Promise<StartChatData> => {
@@ -243,21 +242,6 @@ function createStartChatVerb(ctx: ChatContext, deps: StartChatDeps): ChatService
       ),
       batchStmt(ctx.db.insert(chatParticipants).values(participantRows)),
       ...seed.stmts,
-      // Pre-send authored injections seeded as founding `chat_injections` rows in the same atomic batch.
-      ...(injections ?? []).map((inj) =>
-        batchStmt(
-          ctx.db.insert(chatInjections).values({
-            id: ctx.newInjectionId(),
-            chatId,
-            position: inj.position,
-            depth: inj.depth,
-            role: inj.role,
-            content: inj.content,
-            order: inj.order ?? null,
-            createdAt: now,
-          }),
-        ),
-      ),
       ...(gameBirth?.statements ?? []).map(statementForOwner),
       statementForOwner(creationEvent.statement),
     ];

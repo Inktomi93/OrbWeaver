@@ -76,7 +76,6 @@ export interface StartChatParams extends ChatActorParams {
   readonly anchorPersonaId?: PersonaId | null | undefined;
   readonly title?: string | null | undefined;
   readonly opening?: Exclude<OpeningPolicy, "generate"> | undefined;
-  readonly injections?: readonly ChatInjectionInput[] | undefined;
   /** Born ephemeral: hidden from listChats, swept by reapTemporaryChats once expired. */
   readonly temporary?: boolean | undefined;
   /** DRAFT-TIME game start: mint a lite game atomically with the new chat (turn 1 is already in-game).

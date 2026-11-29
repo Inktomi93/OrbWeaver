@@ -117,7 +117,7 @@ async function updateExisting(
     effectiveRole = policy.resolvedRole;
   }
   if (Object.keys(changes).length > 0) {
-    await updateUser(ctx.db, existing.id, { ...changes, updatedAt: ctx.now() });
+    await updateUser(ctx.db, existing.id, changes);
     const roleChange = changes.role !== undefined ? { roleChanged: { from: existing.role, to: changes.role } } : {};
     // The login's GROUPS ride every provisioning line: they are what `deriveIdentityAccess` decided
     // the role from, so a `roleChanged` with no groups beside it is an un-auditable demotion. Bounded NAMES
@@ -260,7 +260,6 @@ async function insertNew(ctx: SessionsContext, identity: ResolvedIdentity, resol
     role: resolvedRole,
     enabled,
     createdAt: now,
-    updatedAt: now,
   });
   const settled =
     identity.externalId !== null
@@ -359,12 +358,12 @@ async function refuseLostOwnerBind(
  *  that carries the binding, and a claim that lost writes nothing at all. */
 async function bindOwnerSubject(ctx: SessionsContext, owner: ProvisionCandidate, identity: ResolvedIdentity, externalId: ExternalId): Promise<ProvisionResult> {
   // EMPTY rows = this login did not win the claim (another owner-policy login bound the row first).
-  const claimed = await claimExternalIdIfUnbound(ctx.db, owner.id, externalId, ctx.now());
+  const claimed = await claimExternalIdIfUnbound(ctx.db, owner.id, externalId);
   if (claimed.length === 0) {
     return await refuseLostOwnerBind(ctx, owner, identity, externalId);
   }
   if (identity.email !== null && owner.email !== identity.email) {
-    await updateUser(ctx.db, owner.id, { email: identity.email, updatedAt: ctx.now() });
+    await updateUser(ctx.db, owner.id, { email: identity.email });
   }
   getLog(ctx.logger).info(
     { handle: identity.handle, externalId, ...groupsLogFields(identity.groups), ownerId: owner.id },
