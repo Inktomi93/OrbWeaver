@@ -1115,7 +1115,8 @@ export class Flows {
       }
       // a path the depth bound stopped is unclassified even beside the places other paths reach
       if (to.length > 0) {
-        return { read, sends: this.#requestBody(held(at), distinctSends(stopped ? [...to, UNCLASSIFIED] : to)), crossed };
+        const sends = this.#requestBody(held(at), distinctSends(to));
+        return { read, sends: stopped ? distinctSends([...sends, UNCLASSIFIED]) : sends, crossed };
       }
       return { read, sends: [this.#requested(held(at)) ? PROVIDER_SEND : UNCLASSIFIED], crossed };
     });
@@ -1125,12 +1126,14 @@ export class Flows {
     return node !== undefined && this.#providerReach().has(node);
   }
 
-  // A wire send of a value the backends' request reach holds is the request body a provider receives.
+  // A wire or unclassified send of a value the backends' request reach holds is the request body a provider receives, as
+  // an `extraBody` record the wrapped fetch spreads into the body is. A chase the depth bound stopped stays unclassified.
   #requestBody(node: Node | undefined, sends: readonly Destination[]): readonly Destination[] {
-    if (!(sends.some(({ destination }) => destination === WIRE) && this.#requested(node))) {
+    const toBody = (send: Destination): boolean => send.destination === WIRE || send.destination === UNCLASSIFIED.destination;
+    if (!(sends.some(toBody) && this.#requested(node))) {
       return sends;
     }
-    return distinctSends(sends.map((send) => (send.destination === WIRE ? PROVIDER_SEND : send)));
+    return distinctSends(sends.map((send) => (toBody(send) ? PROVIDER_SEND : send)));
   }
 
   // The type a `satisfies` holds each escaping value to, through parentheses: whoever takes the value takes that shape,

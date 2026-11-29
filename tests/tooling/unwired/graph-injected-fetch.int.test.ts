@@ -53,3 +53,43 @@ test("an injected fetch's body in the backends is a provider send, and every oth
     "OutNote.said": ["wire"],
   });
 });
+
+// The OpenRouter shape: a typed table of transports whose arrows are called through the table's member,
+// `TRANSPORTS[dialect].language(call)`, and the call's `extraBody` spread into the body the wrapped fetch sends.
+const table = (dir: string): string =>
+  [
+    "interface Wrap { readonly fetch: typeof fetch; readonly shapeBody?: (body: Record<string, unknown>) => Record<string, unknown> }",
+    "const outbound = (args: Wrap, init: RequestInit | undefined): { readonly init: RequestInit } => {",
+    "  const parsed = JSON.parse(String(init?.body)) as Record<string, unknown>;",
+    "  const shaped = args.shapeBody === undefined ? parsed : args.shapeBody(parsed);",
+    "  return { init: { ...init, body: JSON.stringify(shaped) } };",
+    "};",
+    "const wrapFetch = (args: Wrap): typeof fetch => async (input, init) => {",
+    "  const prepared = outbound(args, init);",
+    "  return await args.fetch(input, prepared.init);",
+    "};",
+    "interface Call { readonly fetch: typeof fetch; readonly extraBody?: Readonly<Record<string, unknown>> }",
+    "interface Transport { readonly language: (call: Call) => typeof fetch }",
+    "const provider = (call: Call): typeof fetch => {",
+    "  const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => ({ ...body, ...(call.extraBody ?? {}) });",
+    "  return wrapFetch({ fetch: call.fetch, shapeBody });",
+    "};",
+    'const TRANSPORTS: Record<"a" | "b", Transport> = { a: { language: (call) => provider(call) }, b: { language: (call) => call.fetch } };',
+    `interface ${dir}Routing { readonly order: string }`,
+    `const routing: ${dir}Routing = { order: "x" };`,
+    'export const send = (fetch: typeof globalThis.fetch, dialect: "a" | "b"): Promise<Response> => {',
+    "  const call: Call = { fetch, extraBody: { provider: routing } };",
+    '  return TRANSPORTS[dialect].language(call)("https://x.invalid", { body: "{}" });',
+    "};",
+  ].join("\n");
+
+test("a transport a typed table's member calls takes the call whose body the wrapped fetch sends", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    "tsconfig.world-browser.json": plantedTsconfig({ lib: DOM_LIB, include: [] }),
+    [WORLD]: plantedTsconfig({ lib: DOM_LIB, include: ["../*/src"] }),
+    [IN]: table("In"),
+    [OUT]: table("Out"),
+  });
+  const sends = Object.fromEntries(scan.members.unwired.map(({ home, member, sent }) => [`${home}.${member}`, sent.map((line) => line.split(" ")[0])]));
+  expect(sends).toEqual({ "InRouting.order": ["provider"], "OutRouting.order": ["unclassified"] });
+});
