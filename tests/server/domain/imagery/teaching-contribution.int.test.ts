@@ -1,16 +1,19 @@
 // @subject packages/server/src/domain/imagery/teaching-contribution.ts
 // @subject packages/server/src/domain/imagery/tool/index.ts
 // @subject packages/server/src/domain/chat/engine/engine.ts
+// @subject packages/server/src/domain/chat/engine/recover-narrative.ts
 // The room's model-pictures toggle decides whether a chat turn offers the model the `generate_image` tool. Off, no
 // turn offers it. On, the host's turn can make a portrait, and the reply carries it into the room: a member renders
 // it through the room asset gate and a stranger is refused. On a turn a member started, the tool asks the room's seat
 // check as that member, so with the host's member-pictures switch off a portrait refuses with its reason and makes
-// nothing, while a scene, a background and a free picture in the same turn still reach the room. Every turn runs
-// through the tRPC door on the composed root; only the provider is scripted.
+// nothing, while a scene, a background and a free picture in the same turn still reach the room. A game turn that
+// recovers from a prose-less answer keeps the picture its first pass made. Every turn runs through the tRPC door on
+// the composed root; only the provider is scripted.
 import type { MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { GenerateImageToolResult } from "@orb/contracts/imagery";
 import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
+import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { assetIdsInContent } from "@orb/kit/content";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -27,6 +30,8 @@ const CLOSING_LINE = "The traveller turns back to the loom.";
 // A turn request carries a tool list; the extraction and every other side call carry none.
 const OFFERS_TOOLS = '"tools":[';
 const CARRIES_TOOL_RESULT = '"role":"tool"';
+const SCENE_TOOL = "update_scene" satisfies (typeof RPG_TOOL_ROUND_TOOL_NAMES)[number];
+const RECOVERED_LOCATION = "The loom room";
 
 interface ScriptedTurn {
   readonly execute: typeof fetch;
@@ -76,6 +81,44 @@ function scriptedTurns(): ScriptedTurn {
       if (request.method === "POST") {
         paths.push(new URL(request.url).pathname);
         bodies.push(await request.clone().text());
+      }
+      return await provider.execute(request);
+    },
+  };
+}
+
+/** The provider edge for a folded game turn that discharges into tool calls: the turn's first request calls the image
+ *  tool, the request carrying its result answers with the scene tool and no prose, and the recovery pass, which no
+ *  longer offers the scene tool, writes the narrative. */
+function recoveringTurn(): Pick<ScriptedTurn, "execute" | "images" | "posts"> {
+  const images: Uint8Array[] = [];
+  const paths: string[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [HOST_MODEL, IMAGE_MODEL],
+    embedding: [1, 0, 0],
+    chatText: SCENE_KEYWORDS,
+    structuredReplies: new Map(),
+    images,
+    usage: { promptTokens: 40, completionTokens: 15 },
+    completion: (body) => {
+      if (body.includes(CARRIES_TOOL_RESULT)) {
+        return { text: "", toolCalls: [{ name: SCENE_TOOL, argumentsJson: JSON.stringify({ location: RECOVERED_LOCATION }) }] };
+      }
+      if (!offeredImageTool(body)) {
+        return;
+      }
+      return body.includes(`"${SCENE_TOOL}"`)
+        ? { text: "", toolCalls: [{ name: IMAGERY_GENERATE_IMAGE_TOOL_NAME, argumentsJson: JSON.stringify({ mode: "free", prompt: "the loom at dusk" }) }] }
+        : { text: CLOSING_LINE, toolCalls: [] };
+    },
+  });
+  return {
+    images,
+    posts: (suffix): number => paths.filter((path) => path.endsWith(suffix)).length,
+    execute: async (input, init): Promise<Response> => {
+      const request = new Request(input, init);
+      if (request.method === "POST") {
+        paths.push(new URL(request.url).pathname);
       }
       return await provider.execute(request);
     },
@@ -192,4 +235,27 @@ test("on a turn a member started, with the host's member-pictures switch off, th
   expect((await memberCaller.assets.resolveChatBlobRefs({ chatId: room.chat.id, assetIds: made })).map(({ assetId }) => assetId).toSorted()).toEqual(
     made.toSorted(),
   );
+});
+
+test("a game turn that makes a picture and then answers with tool calls and no prose recovers, and the recovered reply carries the picture", async () => {
+  const wire = recoveringTurn();
+  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await toolRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+  expect(await hostCaller.chat.setModelPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
+  await root.services.rpg.createGame({ principal: room.host, chatId: room.chat.id, mode: "lite" });
+  await root.services.rpg.updateConfig({ principal: room.host, chatId: room.chat.id, extractionMode: "folded" });
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+
+  const turn = await hostCaller.chat.send({ chatId: room.chat.id, content: "Paint the loom room.", timeZone: UTC_TIME_ZONE });
+  expect(turn.aborted).toBe(false);
+  expect(wire.posts(IMAGE_GENERATIONS_SUFFIX)).toBe(1);
+  // The recovery ran: the narrative is the recovery pass's, and the scene write is the first pass's.
+  const reply = replyOf(turn.messages);
+  expect(reply.content).toContain(CLOSING_LINE);
+  expect(await root.services.rpg.getTrackerView({ principal: room.host, chatId: room.chat.id })).toMatchObject({ ambient: { location: RECOVERED_LOCATION } });
+  // The recovered reply carries the first pass's picture, though its tool record went with that pass.
+  const made = (await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 })).map(({ assetId }) => assetId);
+  expect(made).toHaveLength(1);
+  expect(assetIdsInContent(reply.content)).toEqual(made);
 });
