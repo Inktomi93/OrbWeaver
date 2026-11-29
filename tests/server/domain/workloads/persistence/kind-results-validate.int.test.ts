@@ -7,6 +7,7 @@
 // @subject packages/server/src/domain/workloads/engine/runner.ts
 
 import { importStartedSchema, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { StartWorkloadInput, WorkloadKind } from "@orb/contracts/workloads";
 import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS, workloadResultSchemaOf } from "@orb/contracts/workloads";
@@ -16,6 +17,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
   CORPUS_STRUCTURED_REPLIES,
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
@@ -78,6 +80,29 @@ async function textDocument(root: ServerTestHarness): Promise<WorkloadId> {
   return ingest.id;
 }
 
+// A build starts through the buddy's own send, on a hatched buddy whose role is bound to a model with tool calls.
+async function buddyBuild(root: ServerTestHarness): Promise<WorkloadId> {
+  const owner = await root.internalCallerFor(root.ownerId);
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  await owner.buddy.hatch();
+  const connection = await root.services.connection.create({
+    principal: await root.principalFor(root.ownerId),
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await owner.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  const session = await owner.buddy.startSession({ name: "results" });
+  return (await owner.buddy.send({ sessionId: session.id, text: "Say hello." })).id;
+}
+
 const CASES = {
   index: started({ kind: "index", params: { source: "all" } }),
   "distill-characters": started({ kind: "distill-characters", params: {} }),
@@ -100,6 +125,7 @@ const CASES = {
   "databank-ingest": textDocument,
   "databank-reindex": started({ kind: "databank-reindex", params: { scope: { kind: "owner" } } }),
   "refine-score-sweep": started({ kind: "refine-score-sweep", params: {} }),
+  "buddy-build": buddyBuild,
 } as const satisfies { readonly [K in WorkloadKind]: StartCase };
 
 test.for(WORKLOAD_KINDS)("a %s run stores a result its kind's schema accepts", async (kind) => {

@@ -1,14 +1,23 @@
-// What a client may send to the start family: every kind but the route-started one, and no spelling of a staged upload.
+// What a client may send to the start family: every kind but the route-started one and the buddy's build, and no spelling
+// of a staged upload.
 // @subject packages/contracts/src/workloads/params.ts
 
-import { ROUTE_STARTED_WORKLOAD_KIND, startWorkloadEnvelope, WORKLOAD_KINDS, wireStartWorkloadEnvelope } from "@orb/contracts/workloads";
+import {
+  BUDDY_BUILD_TOKEN_CAP_DEFAULT,
+  BUDDY_BUILD_WORKLOAD_KIND,
+  ROUTE_STARTED_WORKLOAD_KIND,
+  startWorkloadEnvelope,
+  WORKLOAD_KINDS,
+  wireStartWorkloadEnvelope,
+} from "@orb/contracts/workloads";
+import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const DIGEST = "0".repeat(64);
 
 forEachNonEmpty(
-  WORKLOAD_KINDS.filter((kind) => kind !== ROUTE_STARTED_WORKLOAD_KIND),
+  WORKLOAD_KINDS.filter((kind) => kind !== ROUTE_STARTED_WORKLOAD_KIND && kind !== BUDDY_BUILD_WORKLOAD_KIND),
   "wire kinds",
   (kind) => {
     test(`${kind} has a wire form`, () => {
@@ -16,6 +25,15 @@ forEachNonEmpty(
     });
   },
 );
+
+test("a buddy build the domain door takes has no wire form: only `buddy.send` queues one", ({ ids }) => {
+  const input = {
+    kind: BUDDY_BUILD_WORKLOAD_KIND,
+    params: { sessionId: mintTypeId(ID_PREFIX.buddyBranch, ids.next), text: "hi", tokenCap: BUDDY_BUILD_TOKEN_CAP_DEFAULT, usdCap: null },
+  };
+  expect(startWorkloadEnvelope.parse(input)).toEqual(input);
+  expect(wireStartWorkloadEnvelope.safeParse(input).success).toBe(false);
+});
 
 test.for<{ name: string; input: unknown }>([
   { name: "the route-started kind", input: { kind: ROUTE_STARTED_WORKLOAD_KIND, params: {} } },

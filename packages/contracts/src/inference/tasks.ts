@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { ModelKind } from "./kinds.ts";
 import type { Modality } from "./modalities.ts";
 
-export const TASKS = ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "rerank"] as const;
+export const TASKS = ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "rerank", "buddy"] as const;
 export type Task = (typeof TASKS)[number];
 export const taskSchema = z.enum(TASKS) satisfies z.ZodType<Task>;
 
@@ -87,6 +87,8 @@ const taskDefinitions = {
   embed: { kind: "embedding", scope: "owner", spend: "background", routable: true },
   imageEmbed: { kind: "embedding", requires: { input: ["image"] }, scope: "owner", spend: "background", routable: true },
   rerank: { kind: "rerank", scope: "owner", spend: "background", routable: true },
+  // The buddy's build loop (D364): every step is a tool call, and a build keeps running after the tab closes.
+  buddy: { kind: "generation", requires: { ...TEXT_OUT, tools: true }, scope: "actor", spend: "background", routable: true },
 } as const;
 
 export const TASK_DEFS = taskDefinitions satisfies Record<Task, TaskDef>;
@@ -112,6 +114,9 @@ export const ROUTABLE_TASKS = nonEmpty(TASKS.filter((task): task is RoutableTask
 const ROUTABLE_TASK_SET: ReadonlySet<string> = new Set<string>(ROUTABLE_TASKS);
 
 export const routableTaskSchema = z.enum(ROUTABLE_TASKS) satisfies z.ZodType<RoutableTask>;
+
+/** The buddy's role (D364). Only a user who hatched a buddy holds or sees its binding (D362). */
+export const BUDDY_TASK = "buddy" satisfies RoutableTask;
 
 export function isRoutableTask(task: Task): task is RoutableTask {
   return ROUTABLE_TASK_SET.has(task);

@@ -12,12 +12,14 @@ import type { PreviewTargetMoveOp, SyncTargetGenerationsOp, VectorScope } from "
 import type { Principal } from "@orb/contracts/identity";
 import type {
   AdminProviderView,
+  BuddyRoleStanding,
   ConnectionBinding,
   ConnectionView,
   CredentialOwned,
   EmbedSpaceChangePreview,
   ModelListing,
   ProviderId,
+  ReleaseBuddyRoleOp,
   ResolveChatCapabilityOp,
   ResolveChatCapabilityParams,
   ResolvedConnectionView,
@@ -86,6 +88,9 @@ export interface ConnectionContext {
   /** The tasks this plugin routes through its own grant (`pluginGrantTasks` of its declared capabilities),
    *  or `null` when the plugin is not the caller's or does not exist (collapsed). Bound to the plugin row. */
   readonly pluginGrantTasksOf: (pluginId: PluginId, userId: UserId) => Promise<readonly RoutableTask[] | null>;
+  /** Whether this user may hold the buddy role now: the instance switch and their hatched buddy principal. Bound to
+   *  the settings and sessions domains, read fresh per call. */
+  readonly buddyRoleStanding: (userId: UserId) => Promise<BuddyRoleStanding>;
   /** The F12 write-time admission read (infra/network, over the published allowlist); a hostname is resolved. */
   readonly endpointAdmission: ScopedEgress["resolvedEndpointAdmission"];
   /** The ROW half of a probe (credentials domain): revoke / strike / clear + the throttle window. */
@@ -142,6 +147,9 @@ export interface ConnectionService {
   readonly listBindings: (params: ListBindingsParams) => Promise<readonly BindingView[]>;
   readonly setBinding: (params: SetBindingParams) => Promise<ConnectionBinding>;
   readonly useForEverything: (params: UseForEverythingParams) => Promise<readonly ConnectionBinding[]>;
+  /** Delete the user's buddy role binding row, so a deleted buddy leaves none behind (D362). The buddy domain's delete
+   *  calls it; nothing else does. */
+  readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** Would this pending change move the caller to a new embedding generation, and how much would it rebuild?
    *  Read-only: the pane asks before writing, so the user can confirm an index rebuild. */
   readonly previewEmbedSpaceChange: (params: PreviewEmbedSpaceChangeParams) => Promise<EmbedSpaceChangePreview>;
