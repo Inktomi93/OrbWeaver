@@ -126,7 +126,7 @@ import {
   skipTrivia,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Type } from "@typescript/native/sync";
-import { isRemoteNode, SymbolFlags } from "@typescript/native/sync";
+import { isRemoteNode } from "@typescript/native/sync";
 import { EXIT } from "../floor/cli/exit-contract.ts";
 import { UsageError } from "../floor/cli/run-tool.ts";
 import { execGit, runGit } from "../floor/git/git.ts";
@@ -142,7 +142,7 @@ import type { Role } from "./graph/roles.ts";
 import { occurrenceRoles } from "./graph/roles.ts";
 import { SNAP_SOURCE } from "./graph/state.ts";
 import type { NativeWorld } from "./native.ts";
-import { constituents, declarationKeys, deepestAt, hasFlag, nameAt, nodePlace, sameNode } from "./native.ts";
+import { aliasTarget, constituents, declarationKeys, deepestAt, nameAt, nodePlace, sameNode } from "./native.ts";
 import type { PluginSources } from "./plugin-surface.ts";
 import { isPluginProduction as isProduction, readPluginSources } from "./plugin-surface.ts";
 
@@ -613,7 +613,7 @@ function manifestType(root: string, world: NativeWorld): Type | undefined {
         return { held: false, type: undefined };
       }
       const exported = (yield* checker.getExportsOfModule.gen(symbol)).find(({ name }) => name === MANIFEST_TYPE.alias);
-      const alias = exported !== undefined && hasFlag(exported.flags, SymbolFlags.Alias) ? yield* checker.getAliasedSymbol.gen(exported) : exported;
+      const alias = yield* aliasTarget(checker, exported);
       return { held: true, type: alias === undefined ? undefined : yield* checker.getDeclaredTypeOfSymbol.gen(alias) };
     })(),
   ]);

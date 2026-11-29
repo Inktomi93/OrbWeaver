@@ -43,7 +43,7 @@ import { tableCalls } from "../drizzle-rows.ts";
 import { inScope } from "../files-scope.ts";
 import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
-import { constituents, hasFlag, isPropertyName, NativeWorld, propertyNamed, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
+import { aliasTarget, constituents, hasFlag, isPropertyName, NativeWorld, propertyNamed, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
@@ -744,9 +744,7 @@ class Builder {
     const state = this.#state;
     const { world } = state;
     const named = world.symbolsAt(sites.map(({ type }) => type));
-    const meant = state.batch(
-      named.map((symbol) => (symbol !== undefined && hasFlag(symbol.flags, SymbolFlags.Alias) ? world.checker.getAliasedSymbol.gen(symbol) : answer(symbol))),
-    );
+    const meant = state.batch(named.map((symbol) => aliasTarget(world.checker, symbol)));
     const zod = world.fromPackage(
       meant.map((symbol) => (symbol?.name === ZOD_TYPE ? symbol.declarations : [])),
       ZOD_PACKAGE,

@@ -44,8 +44,7 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle, Signature, Type, TypeParameter } from "@typescript/native/sync";
-import { SymbolFlags } from "@typescript/native/sync";
-import { hasFlag, propertyNamed } from "../native.ts";
+import { propertyNamed, resolvedSymbol } from "../native.ts";
 import type { FlowPair } from "./flows.ts";
 import { unparenType } from "./resolve.ts";
 import type { TypeArgumentSite } from "./sites.ts";
@@ -316,9 +315,7 @@ export class Constraints {
 
   // The declaration a type reference names, imports followed.
   *#referencedDeclaration(reference: TypeReferenceNode): APIRequestGenerator<NodeHandle | undefined> {
-    const { checker } = this.#state.world;
-    const named = yield* checker.getSymbolAtLocation.gen(isQualifiedName(reference.typeName) ? reference.typeName.right : reference.typeName);
-    const symbol = named !== undefined && hasFlag(named.flags, SymbolFlags.Alias) ? yield* checker.getAliasedSymbol.gen(named) : named;
+    const symbol = yield* resolvedSymbol(this.#state.world, isQualifiedName(reference.typeName) ? reference.typeName.right : reference.typeName);
     return symbol?.declarations[0];
   }
 

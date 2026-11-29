@@ -51,9 +51,8 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
-import { SymbolFlags } from "@typescript/native/sync";
 import type { FunctionLike, NativeWorld } from "../native.ts";
-import { hasFlag, isFunctionLike, nodeKey, returnsOf, sameNode } from "../native.ts";
+import { isFunctionLike, nodeKey, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
 import { ELEMENT_CALLBACKS, IN_PAGE, libraryNames, MAP, OBJECT, PLATFORM, PLAYWRIGHT_CORE } from "./library-names.ts";
 import { literalValues } from "./state.ts";
@@ -427,7 +426,7 @@ export class HeldTexts {
     if (!(isIdentifier(node) || isPropertyAccessExpression(node) || isElementAccessExpression(node))) {
       return null;
     }
-    const symbol = yield* this.#unalias(yield* this.#world.checker.getSymbolAtLocation.gen(node));
+    const symbol = yield* resolvedSymbol(this.#world, node);
     const held = yield* this.#symbol(symbol, path, walk);
     if (held !== null || isIdentifier(node)) {
       return held;
@@ -616,7 +615,7 @@ export class HeldTexts {
   }
 
   *#returns(callee: Expression, path: Path, walk: Walk): APIRequestGenerator<Texts> {
-    const symbol = yield* this.#unalias(yield* this.#world.checker.getSymbolAtLocation.gen(callee));
+    const symbol = yield* resolvedSymbol(this.#world, callee);
     if (symbol === undefined || symbol.declarations.length === 0) {
       return null;
     }
@@ -645,12 +644,5 @@ export class HeldTexts {
       found.push(yield* this.#at(returned, rest, walk));
     }
     return union(found);
-  }
-
-  *#unalias(symbol: NativeSymbol | undefined): APIRequestGenerator<NativeSymbol | undefined> {
-    if (symbol === undefined || !hasFlag(symbol.flags, SymbolFlags.Alias)) {
-      return symbol;
-    }
-    return yield* this.#world.checker.getAliasedSymbol.gen(symbol);
   }
 }

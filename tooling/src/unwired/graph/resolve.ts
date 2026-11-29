@@ -114,7 +114,18 @@ import type { Site } from "../classify.ts";
 import type { RowTable } from "../drizzle-rows.ts";
 import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld, PropertyName } from "../native.ts";
-import { constituents, hasFlag, isNamedMember, isPlatform, isPropertyName, propertiesNamed, propertyNamed, resolvedSymbol, slotProperties } from "../native.ts";
+import {
+  aliasTarget,
+  constituents,
+  hasFlag,
+  isNamedMember,
+  isPlatform,
+  isPropertyName,
+  propertiesNamed,
+  propertyNamed,
+  resolvedSymbol,
+  slotProperties,
+} from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
@@ -431,6 +442,16 @@ function receiverName(at: Node | undefined): Node | undefined {
   return at !== undefined && isIdentifier(at) ? at : undefined;
 }
 
+/** One step toward what a symbol means: an alias's target ({@link aliasTarget}), or, for a symbol the checker built
+ *  without declarations (an instantiated member), the target it was instantiated from; undefined where the symbol is
+ *  its own end or an import nothing resolves. */
+export function* meaningStep(checker: Checker, symbol: NativeSymbol): APIRequestGenerator<NativeSymbol | undefined> {
+  if (hasFlag(symbol.flags, SymbolFlags.Alias)) {
+    return yield* aliasTarget(checker, symbol);
+  }
+  return symbol.declarations.length === 0 ? yield* checker.getTargetSymbol.gen(symbol) : undefined;
+}
+
 /** The declarations, origin walks and key spellings of one program. Answers depend only on the snapshot, so every
  *  cache lives for the build. */
 export class Resolver {
@@ -511,14 +532,7 @@ export class Resolver {
       for (const { at, symbol } of pending) {
         handles[at]?.push(...symbol.declarations.filter((handle) => this.ours(handle)));
       }
-      const steps = this.#world.batch(
-        pending.map(({ symbol }) => {
-          if (hasFlag(symbol.flags, SymbolFlags.Alias)) {
-            return checker.getAliasedSymbol.gen(symbol);
-          }
-          return symbol.declarations.length === 0 ? checker.getTargetSymbol.gen(symbol) : answer<NativeSymbol | undefined>(undefined);
-        }),
-      );
+      const steps = this.#world.batch(pending.map(({ symbol }) => meaningStep(checker, symbol)));
       pending = pending.flatMap(({ at, symbol, seen }, step) => {
         const next = steps[step];
         return next === undefined || next.id === symbol.id ? [] : [{ at, symbol: next, seen }];
@@ -681,9 +695,7 @@ export class Resolver {
   *#aliasDeclarations(refs: readonly Node[]): APIRequestGenerator<readonly NodeHandle[]> {
     const { checker } = this.#world;
     const symbols = yield* checker.getSymbolAtLocation.gen(refs);
-    const targets = yield* allOf(
-      symbols.map((symbol) => (symbol !== undefined && hasFlag(symbol.flags, SymbolFlags.Alias) ? checker.getAliasedSymbol.gen(symbol) : answer(symbol))),
-    );
+    const targets = yield* allOf(symbols.map((symbol) => aliasTarget(checker, symbol)));
     return targets.flatMap((symbol) =>
       (symbol?.declarations ?? []).filter(
         (handle) => (handle.kind === SyntaxKind.TypeAliasDeclaration || handle.kind === SyntaxKind.InterfaceDeclaration) && this.ours(handle),
@@ -926,7 +938,6 @@ export class Resolver {
    * walked as a start.
    */
   *annotationOrigin(receiver: Node, name: string): APIRequestGenerator<OriginWalk> {
-    const { checker } = this.#world;
     const unwrapped = unwrapExpression(receiver);
     const door =
       isPropertyAccessExpression(unwrapped) && ZOD_ENUM_DOORS.has(unwrapped.name.text) && libraryNames(this.#world).declaredBy(unwrapped.name, ZOD_PACKAGE)
@@ -938,7 +949,7 @@ export class Resolver {
       const spelled = yield* this.#valueSpelling(this.keyOf(unwrapped), unwrapped, new Set());
       return yield* this.#spelledHome(spelled.roots, name, spelled.tuples);
     }
-    const symbol = yield* this.#unaliased(yield* checker.getSymbolAtLocation.gen(nameNode));
+    const symbol = yield* resolvedSymbol(this.#world, nameNode);
     const declarations = yield* this.#bindingSources(yield* this.#ownDeclarations(symbol));
     if (door !== undefined) {
       return yield* this.#enumHomes(
@@ -988,7 +999,7 @@ export class Resolver {
     if (nameNode === undefined) {
       return yield* this.#valueSpelling(this.keyOf(value), value, new Set());
     }
-    const symbol = yield* this.#unaliased(yield* this.#world.checker.getSymbolAtLocation.gen(nameNode));
+    const symbol = yield* resolvedSymbol(this.#world, nameNode);
     const declarations = yield* this.#bindingSources(yield* this.#ownDeclarations(symbol));
     if (declarations.length > 0) {
       const roots: SpellingRoot[] = [];
@@ -1008,10 +1019,6 @@ export class Resolver {
     const member = value.name.text;
     const names = libraryNames(this.#world);
     return { roots: holder.roots.flatMap(({ owner, node }) => memberValues(node, member, names).map((type) => ({ owner, node: type }))), tuples: [] };
-  }
-
-  *#unaliased(symbol: NativeSymbol | undefined): APIRequestGenerator<NativeSymbol | undefined> {
-    return symbol !== undefined && hasFlag(symbol.flags, SymbolFlags.Alias) ? yield* this.#world.checker.getAliasedSymbol.gen(symbol) : symbol;
   }
 
   // A symbol's declarations in the tree's own sources, each resolved with its key.

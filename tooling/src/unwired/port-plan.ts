@@ -154,6 +154,7 @@ function planDerive(context: PlanContext, { port, site, paramsOnly }: Restating,
     inScope === undefined
       ? undefined
       : ((): ts.Symbol =>
+          // The ports plan reads the TS6 program (D357), so it follows the alias with TS6's own checker.
           // biome-ignore lint/suspicious/noBitwiseOperators: SymbolFlags is a compiler-owned bitfield.
           (inScope.flags & ts.SymbolFlags.Alias) !== 0 ? context.checker.getAliasedSymbol(inScope) : inScope)();
   const derived = (alias: string, imports: readonly TargetImport[], exports: readonly TargetExport[]): Plan => {
