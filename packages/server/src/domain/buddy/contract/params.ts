@@ -2,9 +2,10 @@
 // user any buddy verb acts for (D60), so no verb carries a target user id. A build run takes its workload row's owner,
 // which the queue stamped from the caller who started it.
 
+import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
-import type { BuddyBranchId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyDraftId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
 
@@ -90,6 +91,21 @@ export interface ApplyBuddyProposalsParams extends BuddySessionParams {
   /** The item paths to apply: every pinned item for approve-all, one for a card tap. */
   readonly items: readonly string[];
   /** The approving browser's zone, which a created rule's clock follows, as the rule editor's save stamps it. */
+  readonly timeZone: IanaTimeZone;
+}
+
+export interface WriteBuddyDraftParams {
+  /** The buddy's user, whose buddy drafted it in chat. */
+  readonly principal: Principal;
+  readonly kind: BuddyProposalKind;
+  /** The draft as the tool received it; the kind's parse decides whether it is stored. */
+  readonly value: unknown;
+}
+
+export interface ApplyBuddyDraftsParams {
+  readonly principal: Principal;
+  /** The drafts to apply: every waiting one for approve-all, one for a card tap. */
+  readonly draftIds: readonly BuddyDraftId[];
   readonly timeZone: IanaTimeZone;
 }
 

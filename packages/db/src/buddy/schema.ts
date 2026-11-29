@@ -147,7 +147,7 @@ export const buddyDrafts = sqliteTable(
     ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
     agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
     kind: nulFreeText("kind").$type<BuddyProposalKind>().notNull(),
-    /** The item value as its kind's parse admitted it; the approval parses it again before it applies. */
+    /** The draft as the tool sent it, stored only once its kind's parse admitted it; the approval parses it again. */
     value: storedJsonText("value").$type<JsonValue | UnreadableJsonText>().notNull(),
     createdAt: stampColumn("created_at"),
   },

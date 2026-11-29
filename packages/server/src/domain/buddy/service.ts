@@ -6,6 +6,7 @@ import type { LiveRuns } from "./verbs/agent-tools.ts";
 import { createRegisterAgentTools } from "./verbs/agent-tools.ts";
 import { createApprovalVerbs } from "./verbs/approval.ts";
 import { createDeleteVerbs } from "./verbs/delete.ts";
+import { createDraftVerbs } from "./verbs/drafts.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
 import { createHatch, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
@@ -32,6 +33,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     ...createSessionVerbs(ctx, startNamedSession),
     ...createForkVerbs(ctx, startNamedSession),
     ...createApprovalVerbs(ctx),
+    ...createDraftVerbs(ctx),
     ...createLoopVerbs(ctx, runs),
     registerAgentTools: createRegisterAgentTools(ctx, runs, runSessionScript),
     workloadContribution: createBuddyWorkloadContribution({ runBuild: createRunBuild(ctx, runs), admitBuild: createAdmitBuild(ctx) }),

@@ -22,9 +22,10 @@ import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyApplied, BuddyApproval, BuddyProposalViews, BuddyUpstreamMerge } from "./fork.ts";
+import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, WrittenBuddyDraft } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type {
+  ApplyBuddyDraftsParams,
   ApplyBuddyProposalsParams,
   BuddyContextParams,
   BuddySendParams,
@@ -39,6 +40,7 @@ import type {
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
   StartBuddySessionParams,
+  WriteBuddyDraftParams,
 } from "./params.ts";
 import type { BuddySession } from "./workspace.ts";
 
@@ -194,6 +196,16 @@ export interface BuddyService {
    *  digest moved, and `approvalRefused` when its kind's grant is gone or its file no longer parses, before any item
    *  applies. */
   readonly applyProposals: (params: ApplyBuddyProposalsParams) => Promise<BuddyApplied>;
+  /** Host op for a chat-area tool: store one draft only when its kind's grant holds and its kind's parse admits it.
+   *  Never a user door; a refusal comes back as data for the tool to show the buddy. */
+  readonly writeDraft: (params: WriteBuddyDraftParams) => Promise<WrittenBuddyDraft>;
+  /** The caller's waiting chat-area drafts as cards, beside every stored draft that no longer parses. */
+  readonly reviewDrafts: (params: ListBuddySessionsParams) => Promise<BuddyDraftsReview>;
+  /** Apply the named drafts, as {@link BuddyService.applyProposals} applies files: each parsed again, each kind's
+   *  grant re-read, each through its kind's op; an applied draft is deleted.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for a draft that is no longer waiting, and
+   *  `approvalRefused` as {@link BuddyService.applyProposals} does, before any draft applies. */
+  readonly applyDrafts: (params: ApplyBuddyDraftsParams) => Promise<BuddyApplied>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;

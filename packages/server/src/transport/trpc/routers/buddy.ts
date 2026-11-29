@@ -14,7 +14,16 @@ import { jsonValueSchema } from "@orb/kit/json";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { HOST_COMMANDS } from "@orb/workbench";
 import { z } from "zod";
-import type { BuddyApplied, BuddyApproval, BuddyContextView, BuddyProposalViews, BuddySession, BuddyTranscriptEntry, BuddyUpstreamMerge } from "#domain/buddy";
+import type {
+  BuddyApplied,
+  BuddyApproval,
+  BuddyContextView,
+  BuddyDraftsReview,
+  BuddyProposalViews,
+  BuddySession,
+  BuddyTranscriptEntry,
+  BuddyUpstreamMerge,
+} from "#domain/buddy";
 import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
 import { authedProcedure, t } from "../trpc.ts";
 
@@ -88,6 +97,11 @@ const appliedSchema = z.strictObject({
   plugin: strictTwin(pluginViewSchema).nullable(),
   applied: z.array(z.string()).readonly(),
 }) satisfies z.ZodType<BuddyApplied>;
+
+const draftsReviewSchema = z.strictObject({
+  drafts: z.array(proposalCardSchema).readonly(),
+  issues: z.array(z.string()).readonly(),
+}) satisfies z.ZodType<BuddyDraftsReview>;
 
 const contextViewSchema = z.strictObject({
   size: z.number(),
@@ -191,6 +205,11 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
     .output(strictTwin(pluginViewSchema))
     .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+  reviewDrafts: authedProcedure.output(draftsReviewSchema).query(({ ctx }) => ctx.services.buddy.reviewDrafts({ principal: ctx.auth })),
+  applyDrafts: authedProcedure
+    .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
+    .output(appliedSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.applyDrafts({ principal: ctx.auth, draftIds: input.draftIds, timeZone: input.timeZone })),
   applyProposals: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
     .output(appliedSchema)
