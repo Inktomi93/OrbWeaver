@@ -195,7 +195,7 @@ export async function deleteSessionBranch(db: BuddyDb, ownerUserId: UserId, bran
 /**
  * Delete every row the buddy database holds for one owner, or for one of its agents, in one batch. The owner is always
  * part of the match, so no call can empty the whole file. Children go first so no statement leaves a dangling
- * reference: file maps and branches name snapshots, file maps name blobs.
+ * reference: file maps and branches name snapshots, file maps name blobs, build logs name branches.
  */
 export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUserId: UserId; readonly agentUserId?: UserId }): Promise<void> {
   const { ownerUserId, agentUserId } = match;
@@ -204,8 +204,8 @@ export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUse
   await db.batch(
     batchMany([
       db.delete(buddySnapshotFiles).where(by(buddySnapshotFiles)),
-      db.delete(buddyBranches).where(by(buddyBranches)),
       db.delete(buddyBuildLogs).where(by(buddyBuildLogs)),
+      db.delete(buddyBranches).where(by(buddyBranches)),
       db.delete(buddySnapshots).where(by(buddySnapshots)),
       db.delete(buddyBlobs).where(by(buddyBlobs)),
     ]),

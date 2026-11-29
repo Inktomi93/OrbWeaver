@@ -47,10 +47,17 @@ function seededFs(entries: readonly FileEntry[], maxTotalBytes?: number): InMemo
 }
 
 const work = seededFs(seed.work, WORK_BYTES_MAX);
+// Set by any read of a /work file's contents; the host then hands the model the run's output uncompressed.
+let readWork = false;
 const fs = new MountableFs({
   base: new InMemoryFs(undefined, { maxTotalBytes: SCRATCH_BYTES_MAX }),
   mounts: [
-    { mountPoint: WORK_ROOT, filesystem: workspaceFs(work) },
+    {
+      mountPoint: WORK_ROOT,
+      filesystem: workspaceFs(work, () => {
+        readWork = true;
+      }),
+    },
     ...READ_ONLY_MOUNTS.map((mount) => ({ mountPoint: `/${mount}`, filesystem: readOnlyFs(seededFs(seed.mounts[mount])) })),
   ],
 });
@@ -101,6 +108,10 @@ const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
     defineCommand(name, async (args) =>
       args.length > 0 ? usage(name, "usage: check (compiles /work)") : await askHost({ command: "check", args, files: await workFiles() }),
     ),
+  logs: (name) =>
+    defineCommand(name, async (args) =>
+      args.length === 1 ? await askHost({ command: "logs", args }) : usage(name, "usage: logs <log-id> (prints a run's full output)"),
+    ),
 };
 
 const defense = DefenseInDepthBox.getInstance(DEFENSE).getStatus();
@@ -144,6 +155,7 @@ if (defense.level !== "full" || !defense.contextualDynamicImportProtection || de
     stdout: result.stdout,
     stderr: result.stderr,
     exitCode: result.exitCode,
+    readWork,
     written: after.filter(([path, bytes]) => {
       const seededBytes = before.get(path);
       return seededBytes === undefined || Buffer.compare(seededBytes, bytes) !== 0;

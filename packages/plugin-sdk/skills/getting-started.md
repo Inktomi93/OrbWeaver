@@ -58,6 +58,8 @@ estimate from `host.tokens.count(text)`.
   host bridge. `console.log` prints to stdout. Use it to try a pure function; judge the plugin only by `check`.
 - `git status`, `git diff`, `git add`, `git commit -m "<message>"`, `git log` and `git checkout <snapshot-id>` keep
   history. Undo is a checkout of an earlier snapshot.
+- A long or repeated output reaches you shortened, and ends with `[full output: logs <id>]`. `logs <id>` prints that
+  run's full output. Output that shows a `/work` file's text is never shortened, so edit only against text you read.
 - The shell has the usual text tools (`ls`, `cat`, `rg`, `sed`, `jq` and more) and no network.
 
 ## A first build

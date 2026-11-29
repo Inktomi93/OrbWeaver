@@ -48,6 +48,8 @@ const refusingGuest: RunGuestScript = () => Promise.reject(new Error("this case 
 const noHistory = (): Promise<never> => Promise.reject(new Error("this case reaches no history"));
 // The session history is the server's; these cases reach none of it.
 const refusingGit: WorkbenchGit = { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory };
+// The session's output log is the server's; these cases record each run's output and read no earlier one.
+const recordingLog: WorkbenchRunInput["output"] = { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory };
 
 async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): Promise<WorkbenchRunResult> {
   return await runWorkbench({
@@ -55,6 +57,7 @@ async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): 
     grants: () => Promise.resolve({ allowed: true }),
     runGuestScript: refusingGuest,
     git: refusingGit,
+    output: recordingLog,
     work: files({ "notes.txt": "seed\n" }),
     mounts: { sdk: files({ "main.d.ts": "declare const orb: unknown;\n" }), skills: new Map(), examples: new Map() },
     script,

@@ -2,6 +2,7 @@
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
 import type { SnippetResult } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
+import type { CommandOutput } from "@orb/kit/output-compression";
 
 /** Workspace files by normalized POSIX path relative to the mount root, such as `src/main.ts`. */
 export type WorkspaceFiles = ReadonlyMap<string, Uint8Array>;
@@ -14,7 +15,7 @@ type ReadOnlyMount = (typeof READ_ONLY_MOUNTS)[number];
 export type WorkbenchMounts = Readonly<Record<ReadOnlyMount, WorkspaceFiles>>;
 
 /** The host-side commands a bash script reaches through the child's framed channel to the host. */
-export const HOST_COMMANDS = ["js", "check", "git"] as const;
+export const HOST_COMMANDS = ["js", "check", "git", "logs"] as const;
 export type HostCommand = (typeof HOST_COMMANDS)[number];
 
 /** The `git` subcommands. commit, log, branch and checkout reach the host through {@link WorkbenchGit}; the rest run in the child. */
@@ -51,12 +52,26 @@ type GrantCheck = (principal: UserId, action: AgentAction) => Promise<AgentVerdi
 /** Run one guest script in the plugin runtime with no grants, no chat and no host bridge. */
 export type RunGuestScript = (code: string) => Promise<SnippetResult>;
 
+/**
+ * The session's store of full run output, which the host keeps (D366). The model's copy of a run is compressed; the
+ * full output stays here, and the `logs` command reads it back unchanged.
+ */
+export interface WorkbenchOutputLog {
+  /** The output of the session's previous run of `script`, or `undefined` when there is none. */
+  readonly previous: (script: string) => Promise<CommandOutput | undefined>;
+  /** Store a finished run's full output; answers the id `logs` reads it by. */
+  readonly record: (script: string, output: CommandOutput) => Promise<string>;
+  /** A stored run's full output, or `undefined` for an id this session does not hold. */
+  readonly read: (id: string) => Promise<CommandOutput | undefined>;
+}
+
 export interface WorkbenchRunInput {
   /** The agent principal the run acts for. */
   readonly principal: UserId;
   readonly grants: GrantCheck;
   readonly runGuestScript: RunGuestScript;
   readonly git: WorkbenchGit;
+  readonly output: WorkbenchOutputLog;
   /** The `/work` snapshot the run starts from. */
   readonly work: WorkspaceFiles;
   readonly mounts: WorkbenchMounts;
@@ -82,5 +97,10 @@ export type WorkbenchRunResult =
       readonly stderr: string;
       readonly exitCode: number;
       readonly changes: WorkspaceChanges;
+      /** The model's copy of stdout and stderr: compressed, or the full text when the script read a /work file or ran
+       *  `logs`, since the model may edit against what it read. */
+      readonly shown: { readonly stdout: string; readonly stderr: string };
+      /** The id `logs` reads this run's full output by. */
+      readonly logId: string;
     }
   | { readonly kind: "stopped"; readonly limit: WorkbenchStop; readonly detail: string };

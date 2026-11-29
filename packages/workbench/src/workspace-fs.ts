@@ -13,8 +13,9 @@ function under(paths: readonly string[], root: string): string[] {
   return paths.filter((path) => path === root || path.startsWith(`${root}/`));
 }
 
-/** Wrap `inner`, the /work InMemoryFs, so a write that breaks the workspace rules fails with a named error. */
-export function workspaceFs(inner: InMemoryFs): IFileSystem {
+/** Wrap `inner`, the /work InMemoryFs, so a write that breaks the workspace rules fails with a named error, and every
+ *  read of a file's contents calls `onRead`. */
+export function workspaceFs(inner: InMemoryFs, onRead: () => void): IFileSystem {
   // Every new entry counts, directories too, so the regular files the host takes back stay within the limit.
   const admit = (targets: readonly string[]): void => {
     for (const target of targets) {
@@ -32,13 +33,17 @@ export function workspaceFs(inner: InMemoryFs): IFileSystem {
     admit(targets);
     return await write();
   };
+  const read = <T>(contents: () => Promise<T>): Promise<T> => {
+    onRead();
+    return contents();
+  };
   // A copy or a move inside /work lands a whole subtree, so each path it would create is checked first.
   const subtree = (source: string, destination: string): string[] =>
     under(inner.getAllPaths(), source).map((path) => `${destination}${path.slice(source.length)}`);
   return {
-    readFile: (path, options) => inner.readFile(path, options),
-    readFileBytes: (path) => inner.readFileBytes(path),
-    readFileBuffer: (path) => inner.readFileBuffer(path),
+    readFile: (path, options) => read(() => inner.readFile(path, options)),
+    readFileBytes: (path) => read(() => inner.readFileBytes(path)),
+    readFileBuffer: (path) => read(() => inner.readFileBuffer(path)),
     exists: (path) => inner.exists(path),
     stat: (path) => inner.stat(path),
     lstat: (path) => inner.lstat(path),

@@ -43,7 +43,7 @@ const request = (id) => encodeFrame({ kind: "host-command", id, command: "check"
 process.stdout.write(request(0));
 process.stdout.write(request(1));`,
   "a host command after the finished frame": `const { encodeFrame } = await import(${JSON.stringify(FRAMES)});
-process.stdout.write(encodeFrame({ kind: "finished", stdout: "", stderr: "", exitCode: 0, written: [], removed: [] }));
+process.stdout.write(encodeFrame({ kind: "finished", stdout: "", stderr: "", exitCode: 0, readWork: false, written: [], removed: [] }));
 process.stdout.write(encodeFrame({ kind: "host-command", id: 0, command: "js", args: [], source: "1" }));`,
 } as const;
 
@@ -57,6 +57,8 @@ function hostileHost(granted: string[]): Host {
     },
     runGuestScript: () => Promise.reject(new Error("this case runs no guest script")),
     git: { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory },
+    // The session's output log is the server's; an honest run records its output and reads no earlier one.
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory },
     mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
   };
 }

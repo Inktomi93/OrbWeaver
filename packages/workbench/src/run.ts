@@ -5,10 +5,17 @@
 // principal's grant for its action before it does anything, and a refusal runs nothing. The deadline kills the child,
 // which ends anything still running in it; a run stopped that way returns no files, so nothing it half-wrote can be
 // committed.
+//
+// The model's copy of a finished run's output is compressed here, once, on the run's final stdout and stderr; a host
+// command's answer reaches the script raw, so a pipe such as `check | grep` sees the checker's own text (D366). The
+// full output goes to the session's output log first. A run that read a /work file or ran `logs` is shown in full,
+// because the model may edit against what it read.
 import { agentRefusalLabel } from "@orb/contracts/identity";
+import type { CommandOutput } from "@orb/kit/output-compression";
+import { compressCommandOutput } from "@orb/kit/output-compression";
 import { runCheckCommand } from "./check-command.ts";
 import { HOST_COMMAND_ACTION } from "./commands.ts";
-import type { GitAnswer, WorkbenchGit, WorkbenchRunInput, WorkbenchRunResult, WorkbenchStop, WorkspaceFiles } from "./contract/index.ts";
+import type { GitAnswer, WorkbenchGit, WorkbenchOutputLog, WorkbenchRunInput, WorkbenchRunResult, WorkbenchStop, WorkspaceFiles } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 import { HOST_REFUSED_EXIT } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
@@ -22,6 +29,11 @@ import { SandboxGrantError } from "./sandbox-grants.ts";
 
 // just-bash's own wall limit sits this far past the host's, so the host's kill is the one deadline a run meets.
 const INTERPRETER_TIME_SLACK_MS = 60_000;
+
+/** The line the model's copy ends with when it differs from the full output: where `logs` reads the rest. */
+export function fullOutputFooter(logId: string): string {
+  return `[full output: logs ${logId}]\n`;
+}
 
 /** Why the host refused a run before it started a child. */
 export class WorkbenchInputError extends Error {
@@ -90,11 +102,12 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
 export async function superviseBashChild(
   sandbox: Sandbox,
   seed: BashSeed,
-  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts">,
+  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts" | "output">,
   deadlineMs: number,
 ): Promise<WorkbenchRunResult> {
   const ended = new AbortController();
-  let settled: WorkbenchRunResult | undefined;
+  let settled: RunEnd | undefined;
+  let ranLogs = false;
   const stop = (limit: WorkbenchStop, detail: string): void => {
     settled ??= { kind: "stopped", limit, detail };
     sandbox.kill();
@@ -110,6 +123,10 @@ export async function superviseBashChild(
     }
     if (request.command === "git") {
       return await runGitHostCommand(input.git, request);
+    }
+    if (request.command === "logs") {
+      ranLogs = true;
+      return await runLogsCommand(input.output, request);
     }
     const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
     return files === undefined ? malformed(request.command) : await runCheckCommand([...files], input.mounts.sdk, ended.signal);
@@ -163,13 +180,13 @@ export async function superviseBashChild(
         stop("unprotected", message.data.detail);
         return;
       }
-      const { stdout, stderr, exitCode, written, removed } = message.data;
+      const { stdout, stderr, exitCode, readWork, written, removed } = message.data;
       const changes = checkedChanges(written, removed);
       if (changes === undefined) {
         stop("crashed", "the bash child returned files outside the workspace rules");
         return;
       }
-      settled ??= { kind: "finished", stdout, stderr, exitCode, changes: { written: changes, removed } };
+      settled ??= { kind: "finished", stdout, stderr, exitCode, readWork, changes: { written: changes, removed } };
     },
     (reason) => stop("crashed", `the bash child broke the message framing: ${reason}`),
   );
@@ -177,12 +194,51 @@ export async function superviseBashChild(
   await sandbox.closed;
   clearTimeout(deadline);
   ended.abort();
-  return (
-    settled ??
-    (sandbox.ranOutOfHeap()
+  if (settled === undefined) {
+    return sandbox.ranOutOfHeap()
       ? { kind: "stopped", limit: "heap", detail: `the run passed its ${String(WORKBENCH_HEAP_MB)} MiB heap limit` }
-      : { kind: "stopped", limit: "crashed", detail: "the bash child exited before it finished" })
-  );
+      : { kind: "stopped", limit: "crashed", detail: "the bash child exited before it finished" };
+  }
+  if (settled.kind === "stopped") {
+    return settled;
+  }
+  const { readWork, ...run } = settled;
+  return { ...run, ...(await shownOutput(input.output, seed.script, run, readWork || ranLogs)) };
+}
+
+// How the run ended, before its output is logged and shown.
+type RunEnd =
+  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId"> & { readonly readWork: boolean })
+  | Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
+
+// The previous run is read before this one is recorded, so a run never repeats itself.
+async function shownOutput(
+  log: WorkbenchOutputLog,
+  script: string,
+  full: CommandOutput,
+  verbatim: boolean,
+): Promise<Pick<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId">> {
+  const previous = verbatim ? undefined : await log.previous(script);
+  const output = { stdout: full.stdout, stderr: full.stderr, exitCode: full.exitCode };
+  const logId = await log.record(script, output);
+  if (verbatim) {
+    return { shown: { stdout: full.stdout, stderr: full.stderr }, logId };
+  }
+  const shown = compressCommandOutput(output, previous);
+  const same = shown.stdout === full.stdout && shown.stderr === full.stderr;
+  return { shown: same ? shown : { stdout: `${shown.stdout}${fullOutputFooter(logId)}`, stderr: shown.stderr }, logId };
+}
+
+// `logs <id>` prints a stored run's full output as it was, on the streams it came from.
+async function runLogsCommand(log: WorkbenchOutputLog, request: HostCommandRequest): Promise<HostResult> {
+  const [id, ...rest] = request.args;
+  if (id === undefined || rest.length > 0) {
+    return malformed(request.command);
+  }
+  const stored = await log.read(id);
+  return stored === undefined
+    ? { stdout: "", stderr: `logs: this session holds no run output ${JSON.stringify(id)}\n`, exitCode: 1 }
+    : { stdout: stored.stdout, stderr: stored.stderr, exitCode: 0 };
 }
 
 // A host command's answer; only a checkout carries files back to the child.

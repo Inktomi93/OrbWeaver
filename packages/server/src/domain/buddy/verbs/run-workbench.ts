@@ -8,13 +8,21 @@
 // owner whose share of the broker's Workers it draws on (D349), because the agent holds no share of its own. The
 // child process never reaches either database: the host reads the seed and writes every commit. The /sdk, /skills and
 // /examples mounts are read-only in the child, and only /work's changes come back, so a run never commits them.
+//
+// Each finished run's full output is logged on the session (D366); the model's copy is the workbench's compressed one,
+// and `logs <id>` reads a log of this session only, so another user's or another session's id reads as absent.
 
 import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
-import type { WorkbenchRunResult } from "@orb/workbench";
+import type { BuddyBranchId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import type { CommandOutput } from "@orb/kit/output-compression";
+import type { WorkbenchOutputLog, WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
 import type { RunBuddyWorkbenchParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
+import { insertBuildLog, selectBuildLog, selectLatestBuildLog } from "../persistence/build-logs.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
+import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession, selectSnapshotFiles, sessionStore } from "../persistence/workspace.ts";
 import { readAgentStanding, requireCallerAgent } from "../substrate/agent.ts";
 import { createSessionHistory } from "../substrate/history.ts";
@@ -22,6 +30,24 @@ import { applyChanges } from "../substrate/workspace.ts";
 
 // The commit message a run's closing snapshot carries until the loop writes its own.
 const RUN_COMMIT_MESSAGE = "workbench run";
+
+const buildLogId = typeIdSchema(ID_PREFIX.buddyBuildLog);
+
+function sessionOutputLog(ctx: BuddyContext, owner: WorkspaceOwner, branchId: BuddyBranchId): WorkbenchOutputLog {
+  const scope = { ownerUserId: owner.ownerUserId, branchId };
+  return {
+    previous: (script) => selectLatestBuildLog(ctx.buddyDb, scope, script),
+    record: async (script, output): Promise<string> => {
+      const id = ctx.idSource.typeId(ID_PREFIX.buddyBuildLog);
+      await insertBuildLog(ctx.buddyDb, owner, { id, branchId, command: script, output, at: ctx.now() });
+      return id;
+    },
+    read: async (raw): Promise<CommandOutput | undefined> => {
+      const id = buildLogId.safeParse(raw);
+      return id.success ? await selectBuildLog(ctx.buddyDb, scope, id.data) : undefined;
+    },
+  };
+}
 
 export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbench"] {
   return async ({ principal, sessionId, script }: RunBuddyWorkbenchParams): Promise<WorkbenchRunResult> => {
@@ -38,6 +64,7 @@ export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbenc
       grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
       runGuestScript: (code) => ctx.runScript({ code, owner: ownerUserId }),
       git: history.git,
+      output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
       work: seed,
       mounts: await ctx.readMounts(),
       script,

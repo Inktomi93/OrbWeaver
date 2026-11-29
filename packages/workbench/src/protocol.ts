@@ -57,6 +57,8 @@ const finishedSchema = z.strictObject({
   stdout: outputSchema,
   stderr: outputSchema,
   exitCode: z.int(),
+  /** Whether the script read a /work file's contents, so its output may hold text the model edits against. */
+  readWork: z.boolean(),
   written: fileListSchema,
   removed: z.array(z.string().max(WORK_PATH_CHARS_MAX)).max(WORK_FILES_MAX).readonly(),
 });
