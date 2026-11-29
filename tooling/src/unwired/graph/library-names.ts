@@ -117,6 +117,9 @@ export const REFLECTIVE_CALLS: ReadonlyMap<string, "read" | "key"> = new Map([
 ]);
 /** The platform's weak collections: each holds its key by identity and never hands it back. */
 export const WEAK_COLLECTIONS: ReadonlySet<string> = new Set(["WeakMap", "WeakSet"]);
+/** The platform's keyed collections, whose {@link KEYED_GET} hands back a value the collection's type holds. */
+export const KEYED_COLLECTIONS: ReadonlySet<string> = new Set(["Map", "ReadonlyMap", "WeakMap"]);
+export const KEYED_GET = "get";
 /** The platform's membership tests on a list, a set, a map or a string. */
 export const MEMBERSHIP_METHODS: ReadonlySet<string> = new Set(["includes", "has", "indexOf", "lastIndexOf"]);
 /** The lib utility types whose keys are their first argument's; `Promise` and `Awaited` too, as an awaited value's keys

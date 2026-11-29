@@ -6,12 +6,19 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import process from "node:process";
 import type { MessagePort } from "node:worker_threads";
 import { parentPort, workerData } from "node:worker_threads";
-import type { InvocationChat, PluginHandlerRef, PluginInstance, PluginInvocationLiveness, PluginInvokeArgs } from "@orb/contracts/plugin";
+import type { PluginInstance, PluginInvocationLiveness, PluginInvokeArgs } from "@orb/contracts/plugin";
 import { z } from "zod";
 import { createRemoteBridge, createRemoteNetEgress } from "./bridge-rpc.ts";
 import { PLUGIN_AUTHORITY_TAIL_MS } from "./budgets.ts";
-import type { CpuSpanReport, CreateInstanceInputIn, LocalPluginHostSeams } from "./contract/port.ts";
-import type { BrokerWorkerMessage, PluginBridgeOperation, PluginSyncOperation, RpcError, WorkerBrokerMessage } from "./contract/process-protocol.ts";
+import type { CpuSpanReport, LocalPluginHostSeams } from "./contract/port.ts";
+import type {
+  BrokerWorkerMessage,
+  PluginBridgeOperation,
+  PluginCommandValues,
+  PluginSyncOperation,
+  RpcError,
+  WorkerBrokerMessage,
+} from "./contract/process-protocol.ts";
 import { createLocalPluginHost } from "./port.ts";
 import {
   decodeProcessValue,
@@ -32,22 +39,6 @@ interface WorkerIdentity {
   readonly logLevel: LocalPluginHostSeams["logLevel"];
   /** The span slots this Worker shares with its broker (`SPAN_SLOTS_BYTES`). */
   readonly spans: SharedArrayBuffer;
-}
-
-interface InvokeCommandValue {
-  readonly handler: PluginHandlerRef;
-  readonly argsJson: string | { readonly builderId: string };
-  readonly chat: InvocationChat | null;
-  /** How many cascade levels deep the invocation runs; every other command runs at 0. */
-  readonly cascadeDepth: number;
-  /** The rule-cascade depth the invocation runs at; every other command is a root at 0. */
-  readonly automationDepth: number;
-}
-
-interface SnippetCommandValue {
-  readonly code: string;
-  readonly grants: CreateInstanceInputIn["grants"];
-  readonly chat: Parameters<ReturnType<typeof createLocalPluginHost>["runSnippet"]>[0]["chat"];
 }
 
 function requireParentPort(): MessagePort {
@@ -296,7 +287,7 @@ async function run(message: Extract<BrokerWorkerMessage, { readonly kind: "comma
     if (instance !== undefined) {
       throw new Error("plugin broker worker: runtime already activated");
     }
-    const input = message.value as Omit<CreateInstanceInputIn, "bridge">;
+    const input = message.value as PluginCommandValues["create"];
     const outcome = await host.createInstance({ ...input, bridge });
     if (outcome.ok) {
       instance = outcome.instance;
@@ -307,14 +298,14 @@ async function run(message: Extract<BrokerWorkerMessage, { readonly kind: "comma
     if (instance === undefined) {
       throw new Error("plugin broker worker: invoke on inactive runtime");
     }
-    const input = message.value as InvokeCommandValue;
+    const input = message.value as PluginCommandValues["invoke"];
     const argsSource = input.argsJson;
     const argsJson: PluginInvokeArgs =
       typeof argsSource === "string" ? argsSource : (chatHandle): string => syncStringSchema.parse(callSync("invokeArgs", [argsSource.builderId, chatHandle]));
     return await host.invoke(instance, { handler: input.handler, argsJson, chat: input.chat, cancel });
   }
   if (message.operation === "snippet") {
-    const input = message.value as SnippetCommandValue;
+    const input = message.value as PluginCommandValues["snippet"];
     return await host.runSnippet({ ...input, bridge });
   }
   if (instance !== undefined) {
@@ -350,7 +341,7 @@ port.on("message", (message: BrokerWorkerMessage) => {
     return;
   }
   const lease = openLease(message.authorityId);
-  const invoked = message.operation === "invoke" ? (message.value as InvokeCommandValue) : undefined;
+  const invoked = message.operation === "invoke" ? (message.value as PluginCommandValues["invoke"]) : undefined;
   lease.cascadeDepth = invoked?.cascadeDepth ?? 0;
   lease.automationDepth = invoked?.automationDepth ?? 0;
   const cancel = new AbortController();
