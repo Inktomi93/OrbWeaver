@@ -67,6 +67,7 @@ export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "
     embed: true,
     imageEmbed: true,
     rerank: false,
+    buddy: true,
   };
   return tasks[connection.task];
 }
