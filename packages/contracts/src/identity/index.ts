@@ -523,6 +523,15 @@ export function roleGrantAction(role: UserRole): GlobalAction {
   return GRANT_ACTION_OF_ROLE[role];
 }
 
+// Each user role's standing in a list ordered by authority, owner first. A mapped record over the closed tuple, so a new
+// role must name its place here.
+const USER_ROLE_RANK = { owner: 0, admin: 1, user: 2 } as const satisfies Record<UserRole, number>;
+
+/** Orders two user roles by authority, the higher first: negative when `a` outranks `b` (invariant 6). */
+export function compareUserRoleRank(a: UserRole, b: UserRole): number {
+  return USER_ROLE_RANK[a] - USER_ROLE_RANK[b];
+}
+
 /** Whether a re-derived user role differs from the stored one; a change, not a meaning (invariant 6). */
 export function userRoleChanged(from: UserRole, to: UserRole): boolean {
   return from !== to;

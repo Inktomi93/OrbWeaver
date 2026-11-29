@@ -157,6 +157,7 @@
     "pino-pretty": "catalog:",
     "postcss-value-parser": "catalog:",
     "puppeteer-core": "catalog:",
+    "quickjs-emscripten-core": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "remark-parse": "catalog:",

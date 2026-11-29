@@ -58,7 +58,6 @@ export const users = sqliteTable(
       .$type<UserId>()
       .references((): AnySQLiteColumn => users.id, { onDelete: "cascade" }),
     createdAt: integer("created_at").notNull(),
-    updatedAt: integer("updated_at").notNull(),
   },
   (table) => [
     uniqueIndex("users_handle_unique").on(table.handle),

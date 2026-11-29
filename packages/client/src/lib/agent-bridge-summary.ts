@@ -12,7 +12,6 @@ export function motionSummary(): {
   cls: number;
   observedCls: number;
   nonVirtualizedCls: number;
-  dirtyAnimationFlags: number;
 } {
   const motion = motionSnapshot();
   return {
@@ -21,7 +20,6 @@ export function motionSummary(): {
     cls: motion.cls,
     observedCls: motion.observedCls,
     nonVirtualizedCls: motion.nonVirtualizedCls,
-    dirtyAnimationFlags: motionFlags().filter((flag) => flag.tag === "anim").length,
   };
 }
 

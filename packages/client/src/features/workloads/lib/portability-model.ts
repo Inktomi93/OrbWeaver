@@ -5,7 +5,7 @@
 import type { ImportWindow } from "@orb/contracts/chat";
 import { importWindowSchema, mergeImportWindows } from "@orb/contracts/chat";
 import type { CardImportResult, ImportPreview, ImportPreviewItem, ImportPreviewKind, ImportPreviewList } from "@orb/contracts/import";
-import { clipImportText, IMPORT_PREVIEW_KINDS, importPreviewSchema } from "@orb/contracts/import";
+import { clipImportText, IMPORT_PREVIEW_KINDS, importPreviewSchema, ST_EXPORT_DRY_RUN_QUERY } from "@orb/contracts/import";
 import type { PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_KINDS, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
 import type { TreeImportPlan } from "#data";
@@ -92,6 +92,12 @@ export function buildLibraryExportHref(selected: ReadonlySet<PortableKind>): str
   }
   const picked: PortableKind[] = [...EXPORTABLE_KINDS.filter((kind) => selected.has(kind)), ASSETS_KIND];
   return `${PORTABILITY_ROUTES.exportLibrary}?kinds=${picked.join(",")}`;
+}
+
+/** The dry run of the download {@link buildLibraryExportHref} builds: the notes its zip's report would hold. */
+export function buildLibraryExportDryRunHref(selected: ReadonlySet<PortableKind>): string {
+  const href = buildLibraryExportHref(selected);
+  return `${href}${href.includes("?") ? "&" : "?"}${ST_EXPORT_DRY_RUN_QUERY}=1`;
 }
 
 /** The counts + flattened notes a finished `import-bundle` workload reports (no per-file list — #1710's

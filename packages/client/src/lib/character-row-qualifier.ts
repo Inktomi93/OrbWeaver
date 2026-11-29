@@ -1,4 +1,4 @@
-// What tells a character's library row apart from its namesakes (ui-surface-and-interaction-rules §6.6).
+// What tells a character's row apart from its namesakes (ui-surface-and-interaction-rules §6.6), in the library and in Stats.
 //
 // The handle is the disambiguator, spent only when character.list says nameIsAmbiguous: that flag is library-wide,
 // page-independent and lens-independent, where a loaded-page collision scan would change names as later pages

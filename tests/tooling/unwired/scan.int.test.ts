@@ -261,5 +261,6 @@ test("a bridge member called through a local alias in a floor instrument is wire
       }),
     ),
   );
-  expect(rows(report)).toEqual(["Bridge.elsewhere test-only 1", "Bridge.unread builder-only 0"]);
+  // the published global's declared contract reads every member it names (flows.ts #escapeHanded)
+  expect(rows(report)).toEqual([]);
 });

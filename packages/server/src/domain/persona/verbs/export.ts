@@ -24,6 +24,7 @@ export function createExport(ctx: PersonaContext): PersonaService["export"] {
     if (row.persona.metadata instanceof UnreadableJsonText) {
       note({
         kind: "persona",
+        rowId: detail.id,
         item: detail.name,
         code: STORED_CONFIG_UNREADABLE,
         failure: VERSIONED_PARSE_FAILURES.notJson,

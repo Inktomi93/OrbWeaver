@@ -109,6 +109,7 @@ type HeapTypedArray<JS extends TypedArray, C extends number> = Lifetime<{
 declare class ModuleMemory {
     module: EitherModule;
     constructor(module: EitherModule);
+    private malloc;
     toPointerArray(handleArray: QuickJSHandle[]): Lifetime<JSValueConstPointerPointer>;
     newTypedArray<JS extends TypedArray, C extends number>(kind: TypedArrayConstructor<JS>, length: number): HeapTypedArray<JS, C>;
     newMutablePointerArray<T extends number>(length: number): Lifetime<{
@@ -1985,6 +1986,14 @@ declare class QuickJSAsyncifySuspended extends Error {
 declare class QuickJSMemoryLeakDetected extends Error {
     name: string;
 }
+/**
+ * The WASM heap had no memory for a host-side allocation: a value handle, a copy
+ * of one, or a buffer the host passes in. Nothing was written and no reference
+ * was taken.
+ */
+declare class QuickJSHostAllocationFailed extends Error {
+    name: string;
+}
 declare class QuickJSEmscriptenModuleError extends Error {
     name: string;
 }
@@ -2012,6 +2021,8 @@ type errors_QuickJSEmptyGetOwnPropertyNames = QuickJSEmptyGetOwnPropertyNames;
 declare const errors_QuickJSEmptyGetOwnPropertyNames: typeof QuickJSEmptyGetOwnPropertyNames;
 type errors_QuickJSEmscriptenModuleError = QuickJSEmscriptenModuleError;
 declare const errors_QuickJSEmscriptenModuleError: typeof QuickJSEmscriptenModuleError;
+type errors_QuickJSHostAllocationFailed = QuickJSHostAllocationFailed;
+declare const errors_QuickJSHostAllocationFailed: typeof QuickJSHostAllocationFailed;
 type errors_QuickJSHostRefInvalid = QuickJSHostRefInvalid;
 declare const errors_QuickJSHostRefInvalid: typeof QuickJSHostRefInvalid;
 type errors_QuickJSHostRefRangeExceeded = QuickJSHostRefRangeExceeded;
@@ -2031,7 +2042,7 @@ declare const errors_QuickJSUseAfterFree: typeof QuickJSUseAfterFree;
 type errors_QuickJSWrongOwner = QuickJSWrongOwner;
 declare const errors_QuickJSWrongOwner: typeof QuickJSWrongOwner;
 declare namespace errors {
-  export { errors_QuickJSAsyncifyError as QuickJSAsyncifyError, errors_QuickJSAsyncifySuspended as QuickJSAsyncifySuspended, errors_QuickJSEmptyGetOwnPropertyNames as QuickJSEmptyGetOwnPropertyNames, errors_QuickJSEmscriptenModuleError as QuickJSEmscriptenModuleError, errors_QuickJSHostRefInvalid as QuickJSHostRefInvalid, errors_QuickJSHostRefRangeExceeded as QuickJSHostRefRangeExceeded, errors_QuickJSMemoryLeakDetected as QuickJSMemoryLeakDetected, errors_QuickJSNotImplemented as QuickJSNotImplemented, errors_QuickJSPromisePending as QuickJSPromisePending, errors_QuickJSUnknownIntrinsic as QuickJSUnknownIntrinsic, errors_QuickJSUnwrapError as QuickJSUnwrapError, errors_QuickJSUseAfterFree as QuickJSUseAfterFree, errors_QuickJSWrongOwner as QuickJSWrongOwner };
+  export { errors_QuickJSAsyncifyError as QuickJSAsyncifyError, errors_QuickJSAsyncifySuspended as QuickJSAsyncifySuspended, errors_QuickJSEmptyGetOwnPropertyNames as QuickJSEmptyGetOwnPropertyNames, errors_QuickJSEmscriptenModuleError as QuickJSEmscriptenModuleError, errors_QuickJSHostAllocationFailed as QuickJSHostAllocationFailed, errors_QuickJSHostRefInvalid as QuickJSHostRefInvalid, errors_QuickJSHostRefRangeExceeded as QuickJSHostRefRangeExceeded, errors_QuickJSMemoryLeakDetected as QuickJSMemoryLeakDetected, errors_QuickJSNotImplemented as QuickJSNotImplemented, errors_QuickJSPromisePending as QuickJSPromisePending, errors_QuickJSUnknownIntrinsic as QuickJSUnknownIntrinsic, errors_QuickJSUnwrapError as QuickJSUnwrapError, errors_QuickJSUseAfterFree as QuickJSUseAfterFree, errors_QuickJSWrongOwner as QuickJSWrongOwner };
 }
 
 /**

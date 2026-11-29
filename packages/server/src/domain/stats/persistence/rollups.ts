@@ -12,6 +12,7 @@ import type {
   CharacterStatsView,
   LatencyStats,
   LeaderboardPage,
+  LeaderboardRow,
   ModelStatRow,
   OwnerStatsView,
   PersonaUsageRow,
@@ -120,7 +121,10 @@ export async function readCharacter(db: Db, ownerId: UserId, characterId: Charac
   };
 }
 
-export async function readLeaderboard(db: Db, ownerId: UserId, opts: LeaderboardOpts = {}): Promise<LeaderboardPage> {
+/** A leaderboard page as stored: the name-collision verdict is the character domain's, and the verb stamps it. */
+type StoredLeaderboardPage = Omit<LeaderboardPage, "rows"> & { rows: Omit<LeaderboardRow, "nameIsAmbiguous">[] };
+
+export async function readLeaderboard(db: Db, ownerId: UserId, opts: LeaderboardOpts = {}): Promise<StoredLeaderboardPage> {
   const sort = opts.sort ?? "assistantTurns";
   const limit = Math.min(opts.limit ?? DEFAULT_LIMIT, STATS_LIST_MAX_LIMIT);
   // Mapped Record — a new LeaderboardSort member is a `tsc` error if its arm is missing (exhaustive-dispatch).
@@ -140,7 +144,7 @@ export async function readLeaderboard(db: Db, ownerId: UserId, opts: Leaderboard
   const nameMatch = pattern === null ? undefined : sql`lower(${characters.name}) LIKE ${pattern} ESCAPE '\\'`;
   const rowsWhere = nameMatch === undefined ? eq(characters.ownerId, ownerId) : and(eq(characters.ownerId, ownerId), nameMatch);
   const rows = await db
-    .select({ cs: characterStats, name: characters.name })
+    .select({ cs: characterStats, name: characters.name, handle: characters.handle })
     .from(characterStats)
     .innerJoin(characters, eq(characters.id, characterStats.characterId))
     .where(rowsWhere)
@@ -162,9 +166,10 @@ export async function readLeaderboard(db: Db, ownerId: UserId, opts: Leaderboard
     )[0]?.n ?? 0;
   return {
     total,
-    rows: rows.map(({ cs, name }) => ({
+    rows: rows.map(({ cs, name, handle }) => ({
       characterId: cs.characterId,
       name,
+      handle,
       assistantTurns: cs.assistantTurns,
       tokensOut: recordedTokens(cs.tokensOut, cs.tokensOutMeasuredSamples, cs.tokensOutEstimatedSamples),
       tokensOutProvenance: aggregateTokenProvenance(cs.tokensOutMeasuredSamples, cs.tokensOutEstimatedSamples),

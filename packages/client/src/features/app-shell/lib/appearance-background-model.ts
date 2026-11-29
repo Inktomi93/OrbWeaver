@@ -5,7 +5,7 @@
 
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
-import { BACKGROUND_IMAGE_NAME } from "./app-shell-names.ts";
+import { BACKGROUND_BLUR_LABEL, BACKGROUND_FIT_LABEL, BACKGROUND_IMAGE_NAME } from "./app-shell-names.ts";
 import { BACKGROUND_FIT_ITEMS } from "./appearance-select-items.ts";
 
 export const APPEARANCE_BACKGROUND_SUBCATEGORY: ConfigSubcategory = {
@@ -31,7 +31,7 @@ export const APPEARANCE_BACKGROUND_SUBCATEGORY: ConfigSubcategory = {
       id: "background-fit",
       key: "backgroundFit",
       options: BACKGROUND_FIT_ITEMS,
-      label: "Fit",
+      label: BACKGROUND_FIT_LABEL,
       keywords: ["cover", "contain", "stretch"],
       teach: {
         summary: "How the picked image maps onto the window: fill and crop, letterbox, actual size, or stretch.",
@@ -41,7 +41,7 @@ export const APPEARANCE_BACKGROUND_SUBCATEGORY: ConfigSubcategory = {
     {
       id: "background-blur",
       key: "backgroundBlur",
-      label: "Image blur",
+      label: BACKGROUND_BLUR_LABEL,
       teach: { summary: "Softens the photo itself; the darkening scrim above stays sharp.", affects: ["the background image only"] },
     },
   ],

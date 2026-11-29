@@ -14,9 +14,10 @@ import { ListRow } from "@orb/ui/list-row";
 import { shownValue, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, MutedLine, QueryBoundary } from "#components";
-import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { stampWhen, testId, timeLib } from "#lib";
+import { QueryErrorState, SkeletonRows, useSuspenseQueries, useTRPC } from "#data";
+import { personaRowQualifiers, stampWhen, testId, timeLib } from "#lib";
 import { useSelectedAnalyticsCharacterId } from "#state";
+import { ANALYTICS_PERSONAS_NAME } from "../lib/analytics-names.ts";
 import { formatAccountingLabel, formatCompact, formatCompactNoun, formatTokens, personaBarItems } from "../lib/analytics-view-model.ts";
 
 export function AnalyticsPersonasTab(): ReactElement {
@@ -42,7 +43,11 @@ export function AnalyticsPersonasTab(): ReactElement {
 function PersonasBody(): ReactElement {
   const trpc = useTRPC();
   const drilled = useSelectedAnalyticsCharacterId();
-  const { data: personas } = useSuspenseQuery(trpc.stats.personaUsage.queryOptions(drilled === null ? {} : { characterId: drilled }));
+  const [{ data: personas }, { data: library }] = useSuspenseQueries({
+    queries: [trpc.stats.personaUsage.queryOptions(drilled === null ? {} : { characterId: drilled }), trpc.persona.list.queryOptions()],
+  });
+  // Over the whole persona list, so a persona whose twin was never played still reads apart from it, as it does in Settings.
+  const qualifiers = personaRowQualifiers(library, timeLib.formatRelative, timeLib.formatDateTime);
 
   return (
     <Stack gap="section">
@@ -53,7 +58,7 @@ function PersonasBody(): ReactElement {
       </Text>
 
       <Section heading="Messages by persona">
-        <BarList items={personaBarItems(personas)} label="Messages by persona" valueFormatter={formatCompact} />
+        <BarList items={personaBarItems(personas, qualifiers)} label="Messages by persona" valueFormatter={formatCompact} />
       </Section>
 
       <Section heading="Breakdown">
@@ -62,21 +67,25 @@ function PersonasBody(): ReactElement {
         ) : (
           /* `role="list"` needs `listitem` CHILDREN or every row is generic to AT and the list announces
              empty (side-eye ANALYTICS 2026-08-19, P2c). The wrapper carries the role, never the ListRow. */
-          <Stack aria-label="Personas" gap="row" role="list">
-            {personas.map((persona, index) => (
-              <Stack aria-posinset={index + 1} aria-setsize={personas.length} gap="field" key={persona.personaId} role="listitem">
-                <ListRow
-                  title={persona.name}
-                  subtitle={`${formatCompactNoun(persona.chatCount, "chat", "chats")} · ${formatCompactNoun(persona.messageCount, "message", "messages")}${persona.lastUsedAt === null ? "" : ` · last used ${stampWhen(timeLib, persona.lastUsedAt)}`}`}
-                  actions={
-                    <Text voice="datumMono" whitespace="nowrap">
-                      {shownValue(formatTokens(persona.tokensOut, persona.tokensOutProvenance))}
-                    </Text>
-                  }
-                />
-                <Text voice="gloss">Aggregate only · {formatAccountingLabel("Output tokens", persona.tokensOut, persona.tokensOutProvenance)}</Text>
-              </Stack>
-            ))}
+          <Stack aria-label={ANALYTICS_PERSONAS_NAME} gap="row" role="list">
+            {personas.map((persona, index) => {
+              const qualifier = qualifiers.get(persona.personaId);
+              return (
+                <Stack aria-posinset={index + 1} aria-setsize={personas.length} gap="field" key={persona.personaId} role="listitem">
+                  <ListRow
+                    title={persona.name}
+                    {...(qualifier === undefined ? {} : { titleQualifier: qualifier })}
+                    subtitle={`${formatCompactNoun(persona.chatCount, "chat", "chats")} · ${formatCompactNoun(persona.messageCount, "message", "messages")}${persona.lastUsedAt === null ? "" : ` · last used ${stampWhen(timeLib, persona.lastUsedAt)}`}`}
+                    actions={
+                      <Text voice="datumMono" whitespace="nowrap">
+                        {shownValue(formatTokens(persona.tokensOut, persona.tokensOutProvenance))}
+                      </Text>
+                    }
+                  />
+                  <Text voice="gloss">Aggregate only · {formatAccountingLabel("Output tokens", persona.tokensOut, persona.tokensOutProvenance)}</Text>
+                </Stack>
+              );
+            })}
           </Stack>
         )}
       </Section>

@@ -155,7 +155,7 @@ export interface SessionsService {
    *  one linking site), so the bind-once condition rides in the statement's own WHERE. NON-EMPTY rows back
    *  = bound; EMPTY = nothing was bound, and {@link SessionsService.settleUnclaimedLink} says why. Gating +
    *  audit are the admin wrapper's — this enforces only the identity invariant. @internal */
-  linkExternalIdStatement: (userId: UserId, externalId: ExternalId, at: number) => AwaitableStatementToken<{ id: UserId }[]>;
+  linkExternalIdStatement: (userId: UserId, externalId: ExternalId) => AwaitableStatementToken<{ id: UserId }[]>;
   /** B5/#1707 — the companion read for a claim that bound nothing (empty RETURNING) or whose batch REJECTED:
    *  re-reads settled durable state and names the identity refusal (`already-linked`/`not-found`/
    *  `target-bound`/`subject-taken`). `failure` is the caller's rejection, if any — when durable state does
@@ -184,7 +184,7 @@ export interface SessionsService {
     readonly at: number;
   }) => AwaitableStatementToken<{ id: UserId }[]>;
   /** D257 — boot's owner seed-key rename; the handle key moves with the handle. @internal */
-  renameUserHandle: (userId: UserId, handle: Handle, at: number) => Promise<void>;
+  renameUserHandle: (userId: UserId, handle: Handle) => Promise<void>;
   /** D259 — freeze a JIT-closed OIDC identity that arrived with a signup invite as a pending join, replacing
    *  any earlier one for the subject; returns the raw secret for the pending cookie. @internal */
   recordPendingSignup: (args: {

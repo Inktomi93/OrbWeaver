@@ -3,6 +3,9 @@
 /** The Insights context pane's per-model tab, and the list of models inside it. */
 export const ANALYTICS_MODELS_NAME = "Models";
 
+/** The Insights context pane's per-persona tab, and the breakdown list inside it. */
+export const ANALYTICS_PERSONAS_NAME = "Personas";
+
 /** The Insights context pane's calendar tab. */
 export const ANALYTICS_TIME_NAME = "Time";
 

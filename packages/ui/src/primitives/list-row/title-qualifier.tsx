@@ -3,9 +3,7 @@
 
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-
-/** The dot between a row's name and its qualifier, in both the painted line and the accessible name. */
-export const TITLE_QUALIFIER_SEPARATOR = " · ";
+import { TITLE_QUALIFIER_SEPARATOR } from "./title-name.ts";
 
 export function TitleQualifier({
   clickable,

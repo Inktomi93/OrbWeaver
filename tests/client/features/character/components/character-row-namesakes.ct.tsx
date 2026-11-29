@@ -1,7 +1,7 @@
 // Two library rows that share a name are told apart by what differs: the row whose handle is its name's own slug shows the name
 // alone, and its namesake shows its handle after the name in the name's own face. The library, its rows and the list read are the
 // production ones over a first-boot root, on a coarse phone where the list is the screen.
-// @subject packages/client/src/features/character/lib/character-row-qualifier.ts
+// @subject packages/client/src/lib/character-row-qualifier.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import { slugifyHandle } from "@orb/kit/slug";
 import type { ShellAmbientStory } from "@orb/testkit/browser";

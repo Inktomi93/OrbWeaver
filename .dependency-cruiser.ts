@@ -511,6 +511,8 @@ const TEST_CONSTANT_HOMES = {
     "pluginBrokerExecArgv: the production flags the permission-drop suite starts a real broker under",
   "packages/server/src/infra/plugin-host/process-protocol.ts":
     "parseBrokerParentMessage, parseMessageLine and serializeMessage: the frame codec the permission-drop suite speaks as the watchdog; PLUGIN_BROKER_SYNC_TIMEOUT_MS: the synchronous seam bound the command bounds suite counts; channelFullBridgeResult and channelFullResponse: the refusal frames the channel suite routes",
+  "packages/server/src/infra/plugin-host/rejection-tracker.ts":
+    "installRejectionTracker, reportUnhandledRejections and releaseRejections: the tracker its unit suite drives on a raw context at the WASM wall, where no command can enter the guest to pump it",
   "packages/server/src/infra/plugin-host/sandbox.ts": "Sandbox: the sandbox class its unit suite constructs",
   "packages/server/src/infra/plugin-host/sync-channel.ts":
     "createSyncChannel: the Worker's reused call buffers its unit suite drives, whose identity no door shows inside the broker's Worker",
@@ -697,7 +699,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/app-shell/lib/app-shell-names.ts":
     "BUG_REPORT_NAME and its siblings: the bug report door and form, the command chip, the skip link, the You sheet groups and the Background section's names",
   "packages/client/src/features/user-admin/lib/user-admin-names.ts":
-    "ADMIN_CREATE_USER_NAME and its siblings: the Admin pane's create-user, approvals, sessions, embed and reset names and its override field names",
+    "ADMIN_CREATE_USER_NAME and its siblings: the Admin pane's create-user, approvals, sessions, embed and reset names, the Users sort labels and its override field names",
   "packages/client/src/features/auth/lib/pending-join-names.ts":
     "PENDING_JOIN_NOT_NOW_NAME and its siblings: the sign-in card's headings and presses, and the invite arms' headings, notes and persona field",
   "packages/client/src/features/discovery/lib/character-facet.ts": "characterFacetLine: the genre, tone and setting line a browse row prints",

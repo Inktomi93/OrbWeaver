@@ -43,7 +43,6 @@ export function makeUser(overrides: Partial<UserRow> = {}, source: IdSource = id
     kind: "human",
     ownerUserId: null,
     createdAt: FROZEN_AT_MS,
-    updatedAt: FROZEN_AT_MS,
     ...overrides,
   };
 }

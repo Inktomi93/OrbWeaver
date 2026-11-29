@@ -37,7 +37,6 @@ export function createEnsureUser(ctx: SessionsContext): Pick<SessionsService, "e
       role,
       enabled: true,
       createdAt: now,
-      updatedAt: now,
     });
     const settled = await selectIdByHandle(ctx.db, handle);
     if (settled === undefined) {

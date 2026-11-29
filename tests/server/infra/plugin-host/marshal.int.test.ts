@@ -25,7 +25,7 @@ import {
   makePluginBundle,
   seedCorpusActors,
 } from "@orb/testkit/node/composed";
-import { HOST_FN_ARGS_MAX_BYTES } from "#server/infra/plugin-host/budgets.ts";
+import { HOST_FN_ARGS_MAX_BYTES, PLUGIN_MEMORY_LIMIT_BYTES } from "#server/infra/plugin-host/budgets.ts";
 
 const NUL = "\0";
 const WITH_NUL = `head${NUL}tail`;
@@ -62,9 +62,9 @@ test("a host string with a NUL, a quiet generation's reply, reaches the guest wh
 // Within the inbound cap, so `tokens.count` reads it whole; its JSON escapes each NUL to six bytes, 768 KiB in all.
 const CAPPED_NULS = HOST_FN_ARGS_MAX_BYTES / 8;
 const MEBIBYTE_CHARS = 1_048_576;
-// Two thirds of the guest's 48 MiB WASM memory, which it fills without a copy, so the copies below stay few enough to
-// finish inside the snippet's window. A guest heap starts near 5 MiB, so the prefill itself always fits.
-const PREFILL_MEBIBYTES = 32;
+// Two thirds of the guest's memory limit, which it fills without a copy, so the copies below stay few enough to finish
+// inside the snippet's window, and the prefill itself always fits under the limit.
+const PREFILL_MEBIBYTES = Math.floor((2 * PLUGIN_MEMORY_LIMIT_BYTES) / 3 / MEBIBYTE_CHARS);
 // A third of that escaped copy, so a heap filled in these steps runs out of room for the copy while each step still
 // fits: the first allocation that fails is the copy's.
 const BALLAST_STEP_CHARS = 262_144;

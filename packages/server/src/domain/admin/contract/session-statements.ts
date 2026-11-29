@@ -9,7 +9,7 @@ import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
 export type RevokeAllForUserStatement = (userId: UserId, revokedAt: number) => StatementToken;
 
 /** Binds an external subject to a user, unexecuted; non-empty rows back means bound. */
-export type LinkExternalIdStatement = (userId: UserId, externalId: ExternalId, at: number) => AwaitableStatementToken<{ id: UserId }[]>;
+export type LinkExternalIdStatement = (userId: UserId, externalId: ExternalId) => AwaitableStatementToken<{ id: UserId }[]>;
 
 /** Inserts a local account, unexecuted; the handle key is derived by the builder. */
 export type LocalUserInsertStatement = (row: {

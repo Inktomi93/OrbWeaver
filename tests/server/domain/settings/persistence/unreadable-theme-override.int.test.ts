@@ -58,8 +58,8 @@ test("a theme override holding text that is not JSON reads as empty, duplicates 
     names: ["Dawn"],
     report: {
       notes: [
-        { ...dusk, item: "Dusk" },
-        { ...dusk, item: copy.name },
+        { ...dusk, rowId: theme.id, item: "Dusk" },
+        { ...dusk, rowId: copy.id, item: copy.name },
       ],
     },
   });

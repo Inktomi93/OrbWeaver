@@ -2,7 +2,7 @@
 // names a token of the wrapper the parser reads the source inside, and never quotes the library's own summary.
 // @subject packages/kit/src/cel/index.ts
 
-import { isCelParseError, PARSE_REASON_QUOTE_OPEN, PARSE_REASON_STRAY_CLOSE, PARSE_REASON_UNFINISHED, parseCel } from "@orb/kit/cel";
+import { isCelParseError, PARSE_REASON_QUOTE_OPEN, PARSE_REASON_STRAY_CLOSE, PARSE_REASON_UNFINISHED, parseCel, parseReasonUnexpected } from "@orb/kit/cel";
 import { expect, test } from "@orb/testkit/node";
 
 function reasonFor(source: string): string {
@@ -24,7 +24,7 @@ test("a stray closing parenthesis is named as what the author typed", () => {
 });
 
 test("a token in the middle of the source is quoted as written", () => {
-  expect(reasonFor("1 + * 2")).toBe('unexpected "*"');
+  expect(reasonFor("1 + * 2")).toBe(parseReasonUnexpected("*"));
 });
 
 test("a quote that never closes is said in words", () => {

@@ -25,7 +25,14 @@ type PresetRow = Awaited<ReturnType<typeof listOwned>>[number];
 function presetFileOf<Skip>(row: PresetRow, scripts: PresetScripts, unreadable: (note: PortableExportNote) => Skip): PortableFile | Skip {
   const config = exportableStoredConfig(promptConfigConfig.parseOutcome(row.config, row.schemaVersion));
   if (!config.carried) {
-    return unreadable({ kind: "preset", item: row.name, code: STORED_CONFIG_UNREADABLE, failure: config.failure, carried: PORTABLE_EXPORT_CARRY.leftOut });
+    return unreadable({
+      kind: "preset",
+      rowId: row.id,
+      item: row.name,
+      code: STORED_CONFIG_UNREADABLE,
+      failure: config.failure,
+      carried: PORTABLE_EXPORT_CARRY.leftOut,
+    });
   }
   const file = buildPresetFile(row.name, config.value, scripts.get(row.id) ?? []);
   return { filename: `${slugifyHandle(row.name)}.json`, bytes: new TextEncoder().encode(JSON.stringify(file)) };

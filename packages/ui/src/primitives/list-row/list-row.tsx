@@ -17,7 +17,7 @@ import { CollapsiblePanel } from "#primitives/collapsible";
 import { ChevronDown, Icon } from "#primitives/icons";
 import type { Slots } from "./parts.tsx";
 import { ListRowContent } from "./parts.tsx";
-import { TITLE_QUALIFIER_SEPARATOR } from "./title-qualifier.tsx";
+import { qualifiedTitleName } from "./title-name.ts";
 import { listRowVariants } from "./variants.ts";
 
 interface ListRowPropsBase {
@@ -437,7 +437,7 @@ export function ListRow({
     <ListRowRoot className={slots.root({ className })} expand={expand} selected={selected}>
       <ListRowBody
         ariaDescribedBy={describedBy}
-        ariaLabel={nameQualifier === undefined ? title : `${title}${TITLE_QUALIFIER_SEPARATOR}${nameQualifier}`}
+        ariaLabel={qualifiedTitleName(title, nameQualifier)}
         clickable={clickable}
         disclosure={expand !== undefined}
         disabled={disabled}

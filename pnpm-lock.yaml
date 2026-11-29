@@ -910,6 +910,9 @@ importers:
       puppeteer-core:
         specifier: 'catalog:'
         version: 25.15.0(patch_hash=96f4db523f1cc526f6e95db378edd894567a063fbc844b183d0404996511e7d9)
+      quickjs-emscripten-core:
+        specifier: file:vendor/quickjs-emscripten/quickjs-emscripten-core
+        version: file:vendor/quickjs-emscripten/quickjs-emscripten-core
       react:
         specifier: 'catalog:'
         version: 19.3.1
