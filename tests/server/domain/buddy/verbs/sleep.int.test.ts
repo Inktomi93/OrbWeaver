@@ -99,7 +99,7 @@ test("the inactivity ceiling cancels a stuck build once its user is away past it
 
   // Asleep: nothing of the buddy runs and no workload of it is active.
   root.timers.advance(CEILING_MS + MS_PER_MINUTE);
-  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "idle" });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping" });
   const rows = await root.services.workloads.list({ caller: principal, kind: "buddy-build" });
   expect(rows.filter((row) => ACTIVE_WORKLOAD_STATUSES.includes(row.status))).toStrictEqual([]);
   expect(rows).toHaveLength(1);

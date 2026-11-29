@@ -12,8 +12,7 @@ import {
   BUDDY_MOOD_HOLD_MS,
   BUDDY_OWN_PET_PACK,
   BUDDY_OWN_SHEET_POSES,
-  BUDDY_PET_DEFAULT,
-  BUDDY_PET_PACKS,
+  creaturePose,
 } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 
@@ -42,8 +41,7 @@ export function animationOf(pet: BuddyPet, pose: BuddyPose): string {
   if (pet.pack === BUDDY_OWN_PET_PACK) {
     return BUDDY_OWN_SHEET_POSES[pose];
   }
-  const creatures: Readonly<Record<string, { readonly poses: Readonly<Record<BuddyPose, string>> }>> = BUDDY_PET_PACKS[pet.pack].creatures;
-  return creatures[pet.creature]?.poses[pose] ?? BUDDY_PET_PACKS[BUDDY_PET_DEFAULT.pack].creatures[BUDDY_PET_DEFAULT.creature].poses[pose];
+  return creaturePose(pet.pack, pet.creature, pose);
 }
 
 /** Whether the buddy sleeps at `now`: nothing of it runs, and its user has been away past the shorter of their idle

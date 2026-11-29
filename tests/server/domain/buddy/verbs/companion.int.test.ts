@@ -6,12 +6,13 @@
 // waits out a higher one's hold and every mood decays; the buddy sleeps by time and never while a build runs; and the
 // greeting names what ended while the user was away.
 import { spawn } from "node:child_process";
-import type { BuddyCompanionView } from "@orb/contracts/buddy";
+import type { BuddyCompanionView, BuddyPose } from "@orb/contracts/buddy";
 import {
   BUDDY_EVENT_DEFS,
   BUDDY_IDLE_MINUTES_DEFAULT,
   BUDDY_MOOD_DECAY_MS,
   BUDDY_MOOD_HOLD_MS,
+  BUDDY_PET_DEFAULT,
   BUDDY_PET_PACKS,
   BUDDY_TEMPERAMENT_STATS,
 } from "@orb/contracts/buddy";
@@ -33,6 +34,14 @@ import { builtResult, runQueued } from "./build-run.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
 const FOX = BUDDY_PET_PACKS["pulsarcp-fantasy-creatures"].creatures["spirit-fox"];
+// The default pet's row for a pose, as the Cozy pack's bound sprite plays it.
+function cozyRow(pose: BuddyPose): string {
+  const fox = BUDDY_PET_PACKS["cozy-pixel-animals"].creatures[BUDDY_PET_DEFAULT.creature];
+  if (fox === undefined) {
+    throw new Error("the Cozy pack holds no default pet");
+  }
+  return fox.sprite.rows[pose].name;
+}
 
 test("the hatch form applies once; chat and feed set the mood by priority and hold, grow stats and bond, and the mood decays", {
   tags: ["slow"],
@@ -159,11 +168,17 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   expect(builtResult(await runQueued(root, principal, id))).toMatchObject({ end: "replied" });
   const endedAt = root.clock.now();
 
-  // Past the idle timer with nothing running, the buddy sleeps and shows its idle pose; a minute short, it is awake.
+  // Past the idle timer with nothing running, the buddy sleeps; a minute short, it is awake. The default pet is a Cozy
+  // animal, so each pose plays its row of the creature's bound sprite: the sleep row while asleep.
   root.clock.advance(BUDDY_IDLE_MINUTES_DEFAULT * MS_PER_MINUTE - MS_PER_MINUTE);
-  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({
+    asleep: false,
+    pet: BUDDY_PET_DEFAULT,
+    pose: "idle",
+    animation: cozyRow("idle"),
+  });
   root.clock.advance(2 * MS_PER_MINUTE);
-  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "idle" });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping", animation: cozyRow("sleeping") });
 
   // The greeting names the build that ended while the user was away, and wakes the buddy.
   await expect(caller.buddy.greet()).resolves.toStrictEqual({
