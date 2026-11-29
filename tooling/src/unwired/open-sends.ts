@@ -1632,7 +1632,8 @@ interface Calls {
 interface Callee {
   readonly pkg: string | null;
   readonly declaration: Node | undefined;
-  /** The callee's resolved name, and the platform member it is when it is one. */
+  /** The callee's resolved name, and the platform member it is when it is one: for an in-tree callee, the platform
+   *  member its type is, as an injected `typeof fetch` is the platform fetch. */
   readonly name: string | null;
   readonly platform: PlatformMember | null;
 }
@@ -1644,7 +1645,8 @@ function* calleeAt(world: NativeWorld, call: Invocation): APIRequestGenerator<Ca
   const inTree = declarations.find((handle) => world.fileOf(handle) !== null);
   const outside = declarations.find((handle) => world.fileOf(handle) === null);
   if (inTree !== undefined) {
-    return { pkg: null, declaration: yield* resolved(inTree), name: symbol?.name ?? null, platform: null };
+    const typed = name === null ? undefined : yield* (yield* world.checker.getTypeAtLocation.gen(name)).getSymbol.gen();
+    return { pkg: null, declaration: yield* resolved(inTree), name: symbol?.name ?? null, platform: yield* platformMember(world, typed) };
   }
   return {
     pkg: outside === undefined ? null : yield* libraryPackage(world, outside),
@@ -1654,7 +1656,8 @@ function* calleeAt(world: NativeWorld, call: Invocation): APIRequestGenerator<Ca
   };
 }
 
-// The request carriers a call holds: an AI SDK model request's arguments and the platform `fetch` call's body.
+// The request carriers a call holds: an AI SDK model request's arguments and the body of a call to the platform
+// `fetch`, held globally or injected.
 function seedsOf(call: Invocation, { pkg, name, platform }: Callee): readonly Node[] {
   if (pkg !== null && isAiSdk(pkg) && name !== null && REQUEST_METHODS.has(name)) {
     return [...(call.arguments ?? [])];
@@ -1669,7 +1672,7 @@ function seedsOf(call: Invocation, { pkg, name, platform }: Callee): readonly No
   return [body !== undefined && isPropertyAssignment(body) ? body.initializer : init];
 }
 
-// The platform's Fetch `Response`: a backend function that takes one reads what a provider sent back.
+// A fetch `Response`, the platform's or a library's: a backend function that takes one reads what a provider sent back.
 const RESPONSE = "Response";
 
 interface Backends {
@@ -1698,14 +1701,11 @@ function* readsResponse(world: NativeWorld, fn: FunctionLike): APIRequestGenerat
   const types = yield* all(...fn.parameters.map((parameter) => world.checker.getTypeAtLocation.gen(parameter)));
   const symbols = yield* all(...types.map((type) => type.getSymbol.gen()));
   const responses = symbols.filter((symbol) => symbol?.name === RESPONSE);
-  const platform = yield* all(
-    ...responses.map(function* (symbol): APIRequestGenerator<boolean> {
-      const declarations = symbol?.declarations ?? [];
-      const answers = yield* all(...declarations.map((handle) => isPlatform(world, handle)));
-      return answers.length > 0 && answers.every(Boolean);
-    }),
-  );
-  return platform.includes(true);
+  // the platform's Response or a fetch library's: either is a reply the provider sent
+  return responses.some((symbol) => {
+    const declarations = symbol?.declarations ?? [];
+    return declarations.length > 0 && declarations.every((handle) => world.fileOf(handle) === null);
+  });
 }
 
 // The request carriers of the backends, every call of an in-tree function by the key its callee is declared at, and
@@ -1716,7 +1716,8 @@ function backendCalls(world: NativeWorld, files: ReadonlySet<string>): Calls {
   const callers = new Map<string, Invocation[]>();
   for (const [at, call] of calls.entries()) {
     const declaration = callees[at]?.declaration;
-    if (declaration !== undefined && functionOf(declaration) !== null) {
+    // a call through a typed member, `TRANSPORTS[k].language(call)`, resolves to the member's signature
+    if (declaration !== undefined && (functionOf(declaration) !== null || isNamedSignature(declaration))) {
       const key = nodeKey(declaration);
       callers.set(key, [...(callers.get(key) ?? []), call]);
     }
@@ -1781,12 +1782,13 @@ interface Marking {
 
 function markReached(marking: Marking, node: Node): void {
   const key = nodeKey(node);
-  if (marking.reached.has(key)) {
+  // a Response reader is no request value, and neither is anything it returns
+  if (marking.reached.has(key) || (isFunctionLike(node) && marking.readers.has(key))) {
     return;
   }
   marking.reached.add(key);
   if (isFunctionLike(node)) {
-    for (const result of marking.readers.has(key) ? [] : returnsOf(node)) {
+    for (const result of returnsOf(node)) {
       markReached(marking, result);
     }
     return;
@@ -1824,6 +1826,25 @@ function keyedWrites(world: NativeWorld, declaration: Node & { readonly name: No
   return own === undefined ? [] : writes.filter((_, at) => held[at]?.id === own.id).map(({ value }) => value);
 }
 
+// The member signatures a function an object literal's key holds is called through: `{ language: (call) => … }` in a
+// table typed `Record<K, Transport>` is called as `TRANSPORTS[k].language(call)`, which resolves to `Transport.language`.
+function* heldMembers(world: NativeWorld, fn: Node): APIRequestGenerator<readonly string[]> {
+  const holder = fn.parent;
+  if (!(isPropertyAssignment(holder) && holder.initializer === fn && isIdentifier(holder.name) && isObjectLiteralExpression(holder.parent))) {
+    return [];
+  }
+  const type = yield* world.checker.getContextualType.gen(holder.parent);
+  const member = type === undefined ? undefined : yield* world.checker.getPropertyOfType.gen(type, holder.name.text);
+  const keys: string[] = [];
+  for (const handle of (member?.declarations ?? []).filter((at) => world.fileOf(at) !== null)) {
+    const node = yield* resolved(handle);
+    if (node !== undefined && isNamedSignature(node)) {
+      keys.push(nodeKey(node));
+    }
+  }
+  return keys;
+}
+
 // The expressions that give a declaration its value.
 function feeding(world: NativeWorld, declaration: Node, calls: Calls): readonly Node[] {
   const fn = functionOf(declaration);
@@ -1843,10 +1864,13 @@ function feeding(world: NativeWorld, declaration: Node, calls: Calls): readonly 
   if (isParameterDeclaration(declaration) && isFunctionLike(declaration.parent)) {
     const owner = declaration.parent;
     const index = owner.parameters.indexOf(declaration);
-    return (calls.callers.get(callableKey(owner)) ?? []).flatMap((call) => {
-      const argument = (call.arguments ?? [])[index];
-      return argument === undefined ? [] : [argument];
-    });
+    const keys = [callableKey(owner), ...(world.batch([heldMembers(world, owner)])[0] ?? [])];
+    return keys
+      .flatMap((key) => calls.callers.get(key) ?? [])
+      .flatMap((call) => {
+        const argument = (call.arguments ?? [])[index];
+        return argument === undefined ? [] : [argument];
+      });
   }
   return [];
 }

@@ -21,6 +21,9 @@
 //   not spell, typed `keyof T` and so every key, or a caller the walk cannot narrow, reads nothing. A literal option
 //   of a generic index (`idField: "id"` on `MiniSearch<T>`) names a member of each type the same index's handed key
 //   lists resolved to.
+// - A function in a TanStack Form validator option form-core declares (library-names.ts FORM_VALIDATORS) hands its
+//   result to form-core, which reads its `form` and `fields`: those members of each awaited return are read, through
+//   our own option wrappers too. An option of ours that shares a validator's name reads nothing.
 // - Script text (`page.evaluate(\`window.__orb.nav.go()\`)`) reads each member on the chain in the string's world;
 //   a computed key after the chain reads the last type whole. Each such read is a dev-bridge door read (analyse.ts).
 import type { CallExpression, Node, TypeNode } from "@typescript/native/ast";
@@ -59,9 +62,9 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import { constituents, hasFlag, isFunctionLike, returnsOf, sameNode, symbolMemberName } from "../native.ts";
+import { constituents, hasFlag, isFunctionLike, propertyNamed, returnsOf, sameNode, symbolMemberName } from "../native.ts";
 import type { Flows } from "./flows.ts";
-import { FORM_NAME, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
+import { FORM_CORE, FORM_NAME, FORM_RESULT_KEYS, FORM_VALIDATORS, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { answer, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
@@ -133,18 +136,21 @@ export class Keys {
     this.#sinkReads(sites, flows);
     this.#formPaths(sites);
     this.#keyTests(sites);
+    this.#guardedReads(sites);
     this.#typeKeys(sites);
     this.#reflectiveReads(sites);
     this.#logSpreads(sites);
     this.#keyofAssertions(sites);
     this.#fieldOptions(sites);
+    this.#formValidators(sites);
     for (const { key, at } of sites.armSelectorMembers) {
       this.#state.role(key, "key", sites.file, at);
     }
     this.#scriptReads.push(...sites.scriptGlobalReads.map((read) => ({ ...read, file: sites.file })));
   }
 
-  // A key test's literal, or each literal its key's type can be, touches that member of the tested value as a key use.
+  // A key test's literal, or each literal its key's type can be, touches that member of the tested value as a key use. A
+  // member typed the literal `true` is read too: the test sees the only value it holds (sites.ts `presenceFlag`).
   #keyTests(sites: FileSites): void {
     const state = this.#state;
     const receivers = state.world.typedAt(sites.keyTests, ({ receiver }) => receiver);
@@ -154,7 +160,28 @@ export class Keys {
       ...receivers.flatMap(({ item: { keys, argument }, type }) => (keys ?? []).map((name) => ({ type, name, at: argument.pos }))),
       ...computed.flatMap(({ item: { argument }, type }, y) => (typedKeys[y] ?? []).map((name) => ({ type, name, at: argument.pos }))),
     ];
-    state.roleNamed(named, "key", sites.file);
+    const members = state.slotMembers(named);
+    for (const [y, { at }] of named.entries()) {
+      const tested = members[y] ?? [];
+      state.roleAll(tested, "key", sites.file, at);
+      state.roleAll(
+        tested.filter((key) => state.decls.get(key)?.presenceFlag === true),
+        "read",
+        sites.file,
+        at,
+      );
+    }
+  }
+
+  // A type predicate's read of its guarded parameter takes its position's roles on the narrowed type's member (sites.ts
+  // `#guardedRead`).
+  #guardedReads(sites: FileSites): void {
+    const named = this.#state.world
+      .typedAt(sites.guardedReads, ({ receiver }) => receiver)
+      .flatMap(({ item: { keys, argument, roles }, type }) => (keys ?? []).flatMap((name) => roles.map((role) => ({ type, name, at: argument.pos, role }))));
+    for (const [role, asks] of Map.groupBy(named, (ask) => ask.role)) {
+      this.#state.roleNamed(asks, role, sites.file);
+    }
   }
 
   // `x[k]` takes its position's roles (roles.ts accessRoles) for each member its key names: a literal it can be, a literal
@@ -476,6 +503,53 @@ export class Keys {
         sites.file,
       );
     }
+  }
+
+  // A validator in a TanStack Form validator option form-core declares hands its result to form-core, which reads its
+  // `form` and `fields` (library-names.ts FORM_RESULT_KEYS): those members of each awaited return are read. An option of
+  // ours that shares the name hands its result to nothing that reads it.
+  #formValidators(sites: FileSites): void {
+    const state = this.#state;
+    const named = sites.literalProperties.flatMap(({ literal, name, value, at }) =>
+      value !== undefined && FORM_VALIDATORS.has(name) ? [{ literal, name, value, at }] : [],
+    );
+    if (named.length === 0) {
+      return;
+    }
+    const declared = state.batch(named.map(({ literal, name }) => this.#formCoreOption(literal, name)));
+    const validators = named.filter((_, at) => declared[at] === true);
+    const returns = state.batch(state.world.typesAt(validators.map(({ value }) => value)).map((type) => this.#awaitedObjectReturns(type)));
+    state.roleNamed(
+      validators.flatMap(({ at }, y) => (returns[y] ?? []).flatMap((type) => FORM_RESULT_KEYS.map((name) => ({ type, name, at })))),
+      "read",
+      sites.file,
+    );
+  }
+
+  // Whether the literal's contextual type takes the option of this name from form-core's own declaration.
+  *#formCoreOption(literal: Node, name: string): APIRequestGenerator<boolean> {
+    const { world } = this.#state;
+    const contextual = isExpression(literal) ? yield* world.checker.getContextualType.gen(literal) : undefined;
+    const option = contextual === undefined ? undefined : yield* propertyNamed(world.checker, yield* world.checker.getNonNullableType.gen(contextual), name);
+    const declarations = option?.declarations ?? [];
+    for (const handle of declarations) {
+      if ((yield* world.packageOf(handle)) !== FORM_CORE) {
+        return false;
+      }
+    }
+    return declarations.length > 0;
+  }
+
+  // The object arms of what each call of a function type returns, awaited.
+  *#awaitedObjectReturns(type: Type): APIRequestGenerator<readonly Type[]> {
+    const { checker } = this.#state.world;
+    const out: Type[] = [];
+    for (const signature of yield* type.getCallSignatures.gen()) {
+      const returned = yield* signature.getReturnType.gen();
+      const awaited = (yield* checker.getAwaitedType.gen(returned)) ?? returned;
+      out.push(...(yield* constituents(awaited)).filter((arm) => !(hasFlag(arm.flags, TypeFlags.Undefined) || hasFlag(arm.flags, TypeFlags.Null))));
+    }
+    return out;
   }
 
   // The members a key list handed on from a parameter names: each caller end's literals, on the type argument its
