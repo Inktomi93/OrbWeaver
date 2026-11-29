@@ -1,10 +1,13 @@
-// Browser-session views, not agent-SDK prompt-cache lineage. Tokens, token hashes, sealed OIDC credentials and
-// the owning user's id never cross this boundary.
+// Browser-session views, not agent-SDK prompt-cache lineage, and the ops other domains take from sessions. Tokens,
+// token hashes, sealed OIDC credentials and a session's owning user id never cross this boundary. A login identity
+// names how an account signs in and carries no credential.
 
+import { withinHandleLength } from "@orb/kit/handle-key";
 import type { ExternalId, Handle, SessionId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { UserKind, UserRoleState } from "#identity";
+import { externalIdSchema, handleSchema } from "#identity";
 
 /** One browser-session row as exposed to the admin device list. `revokedAt` is `null` while the device
  *  is live. Deliberately secret-free: no `tokenHash`/token/pepper/`userId`, and no `oidcIdToken*` column
@@ -86,3 +89,36 @@ export type FindAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | nul
 
 /** Delete the agent principal a human owns, and its grants with it (D60). The deleted id, or `null` when there was none. */
 export type DeleteAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
+
+/** How an account signs in, as a backup names its maker: `sso` for an account bound to a stable SSO subject, `local`
+ *  for every other account, which signs in by its handle. */
+export const LOGIN_PROVIDERS = ["sso", "local"] as const;
+export type LoginProvider = (typeof LOGIN_PROVIDERS)[number];
+
+/** An account's login identity: its SSO subject, or its handle when it has none. Never a secret, a token or an email.
+ *  The handle is bounded before anyone computes its key (D257). */
+export const loginIdentitySchema = z.discriminatedUnion("provider", [
+  z.strictObject({ provider: z.literal("sso" satisfies LoginProvider), subject: externalIdSchema }),
+  z.strictObject({ provider: z.literal("local" satisfies LoginProvider), handle: handleSchema.refine(withinHandleLength) }),
+]);
+export type LoginIdentity = z.infer<typeof loginIdentitySchema>;
+
+/** The account a file says made it: its id on the box that wrote it, and its login identity, or `null` for a file
+ *  written before files carried one. */
+export interface RecordedAccount {
+  readonly userId: UserId;
+  readonly identity: LoginIdentity | null;
+}
+
+/** Why a file's recorded account is not the caller: its id names another account on this box, the file carries no
+ *  login identity to match by, or the identity is another one. */
+export const RECORDED_ACCOUNT_REFUSALS = ["id-held", "no-identity", "other-identity"] as const;
+export type RecordedAccountRefusal = (typeof RECORDED_ACCOUNT_REFUSALS)[number];
+
+export type RecordedAccountMatch = { readonly match: true } | { readonly match: false; readonly refusal: RecordedAccountRefusal };
+
+/** The login identity of a human account, or `null` for an unknown id or an agent row (D60). */
+export type LoadLoginIdentityOp = (userId: UserId) => Promise<LoginIdentity | null>;
+
+/** Whether `recorded` names the account `userId`: by id first, then by login identity. */
+export type MatchRecordedAccountOp = (userId: UserId, recorded: RecordedAccount) => Promise<RecordedAccountMatch>;

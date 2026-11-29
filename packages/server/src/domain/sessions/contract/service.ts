@@ -7,7 +7,9 @@ import type {
   FindAgentPrincipalOp,
   GetOwnerUserId,
   ListSessionsForUserOp,
+  LoadLoginIdentityOp,
   LoadUserByIdOp,
+  MatchRecordedAccountOp,
   OwnerNeedsPassword,
   ProvisionAgentPrincipalOp,
   RevokeAllSessionsForUserOp,
@@ -144,6 +146,10 @@ export interface SessionsService {
   /** D60 — delete the agent principal a human owns; its `agent_grants` rows cascade. The buddy delete verb takes it
    *  as an injected op. @internal */
   deleteAgentPrincipal: DeleteAgentPrincipalOp;
+  /** D362 — the login identity a backup records for its maker; `null` for an unknown id or an agent row. @internal */
+  loadLoginIdentity: LoadLoginIdentityOp;
+  /** D362 — whether a backup's recorded account is the caller's, by id first, then by login identity. @internal */
+  matchRecordedAccount: MatchRecordedAccountOp;
   /** Local password login: resolve `(handle, password)` → the row's `UserId`, or `null` for
    *  unknown/SSO-only/wrong-password/disabled — all collapse into one leak-free null with the same KDF
    *  time burned (no user-enumeration timing oracle). @internal */

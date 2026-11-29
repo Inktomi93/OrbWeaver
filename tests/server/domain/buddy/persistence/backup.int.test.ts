@@ -1,24 +1,37 @@
 // A user's backup carries their buddy, and a restore brings it back for the same user only (D362): the grants and context
 // size in the main database, and every session's snapshots, files, builds, build logs and loop record in the buddy
-// database. Restore is refused by name for another account, follows the instance switch, writes nothing for a part
-// that is damaged or names another account's rows, and leaves rows the orphan sweep keeps. Storage-subject suite:
+// database. A part names its maker by id and by login identity, so the same person's backup restores on a rebuilt box
+// where the account id is new. Restore is refused by name for an account that signs in as someone else, follows the
+// instance switch, writes nothing for a part that is damaged or names another account's rows, and leaves rows the
+// orphan sweep keeps. Storage-subject suite:
 // the backup's subject is the rows it writes, which no production read shows whole (the agent row, the grants, the
 // build logs and the agent id every buddy row carries).
 // @subject packages/server/src/domain/buddy/verbs/portability.ts
 // @subject packages/server/src/domain/buddy/persistence/portability.ts
 // @subject packages/server/src/domain/buddy/substrate/portability.ts
 // @subject packages/server/src/primitives/serde/buddy/index.ts
+// @subject packages/server/src/domain/sessions/verbs/login-identity.ts
+// @subject packages/server/src/domain/sessions/substrate/login-identity.ts
 import { spawn } from "node:child_process";
 import type { AgentAction } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import {
+  AUTH_FALLBACK_KEY,
+  AUTH_MODE_KEY,
+  CSRF_HEADER,
+  DEFAULT_USER_HANDLE_KEY,
+  externalIdSchema,
+  handleSchema,
+  OWNER_HANDLES_KEY,
+} from "@orb/contracts/identity";
 import { stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
+import type { LoginIdentity } from "@orb/contracts/session";
 import type { BuddyDb } from "@orb/db";
 import { agentGrants, buddySettings, users } from "@orb/db";
 import { buddyBlobs, buddyBranches, buddyBuildLogs, buddyBuilds, buddyLoopEntries, buddySnapshotFiles, buddySnapshots } from "@orb/db/buddy-schema";
-import type { BuddyBranchId, UserId } from "@orb/kit/ids";
+import type { BuddyBranchId, ExternalId, Handle, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SeededIds } from "@orb/testkit/iso";
 import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -49,6 +62,7 @@ import { builtResult, runBuild } from "../verbs/build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+type ActorSpec = NonNullable<Parameters<ServerTestHarness["actor"]>[0]>;
 
 const SLOW = { tags: ["slow" as const], timeout: 180_000 };
 const USAGE = { promptTokens: 100, completionTokens: 10 };
@@ -57,6 +71,12 @@ const CONTEXT_TOKENS = 4096;
 const LOOPBACK = "127.0.0.1";
 // SHA-256 of "a": the one blob the hand-made parts carry, so a part's hash is a fact and not a call to the code under test.
 const HASH_OF_A = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb";
+// The version every part had before parts recorded their maker's login identity: a file users may still hold.
+const PRE_IDENTITY_VERSION = 1;
+const AGENT_FILE = "agent.json";
+
+const subject = (text: string): ExternalId => externalIdSchema.parse(text);
+const handle = (text: string): Handle => handleSchema.parse(text);
 
 const step = (calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = ""): CorpusProviderCompletion => ({
   text,
@@ -89,10 +109,11 @@ interface Box extends AsyncDisposable {
   readonly caller: Caller;
 }
 
-/** A local box whose loopback requests act as its owner, over `buddyDb` and a scripted model, with the buddy switched on. */
-async function box(buddyDb: BuddyDb, options: { readonly replies?: Replies; readonly ids?: SeededIds } = {}): Promise<Box> {
+/** A local box whose loopback requests act as its owner, over `buddyDb` and a scripted model, with the buddy switched on.
+ *  `ownerHandle` names the owner's account; without it the owner holds the default handle every such box gives it. */
+async function box(buddyDb: BuddyDb, options: { readonly replies?: Replies; readonly ids?: SeededIds; readonly ownerHandle?: Handle } = {}): Promise<Box> {
   await using construction = new AsyncDisposableStack();
-  const { replies, ids } = options;
+  const { replies, ids, ownerHandle } = options;
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -110,6 +131,7 @@ async function box(buddyDb: BuddyDb, options: { readonly replies?: Replies; read
     await createServerHarness({
       buddyDb,
       ...(ids === undefined ? {} : { ids }),
+      ...(ownerHandle === undefined ? {} : { rolePolicyConfig: { [OWNER_HANDLES_KEY]: ownerHandle, [DEFAULT_USER_HANDLE_KEY]: ownerHandle } }),
       physicalPeer: () => LOOPBACK,
       startJobs: false,
       env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
@@ -207,6 +229,19 @@ function wireOf(bytes: Uint8Array): SessionWire {
 
 function bytesOfWire(part: unknown): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(part));
+}
+
+// The keys a case rewrites on any part, agent or session; the rest rides along as the export wrote it.
+const headerWireSchema = z.looseObject({ schemaVersion: z.int(), ownerUserId: brandedId("UserId"), ownerIdentity: z.json().optional() });
+
+/** A part with its header rewritten, the way an older build or a forger would write it. */
+function rewrittenHeader(bytes: Uint8Array, rewrite: (header: z.infer<typeof headerWireSchema>) => object): Uint8Array {
+  return bytesOfWire(rewrite(headerWireSchema.parse(JSON.parse(new TextDecoder().decode(bytes)))));
+}
+
+/** The part as a build from before login identities wrote it: version 1, no `ownerIdentity`. */
+function preIdentityPart(bytes: Uint8Array): Uint8Array {
+  return rewrittenHeader(bytes, ({ ownerIdentity: _identity, ...header }) => ({ ...header, schemaVersion: PRE_IDENTITY_VERSION }));
 }
 
 function firstOf<T>(items: readonly T[], what: string): T {
@@ -369,11 +404,34 @@ test("a restore beside a session of the same name lands the restored one under a
   });
 });
 
-test("a restore into another account is refused by name and writes nothing, not even a hatched buddy", SLOW, async () => {
+test("the same person's backup restores into their account on a rebuilt box, where the account id is new", SLOW, async () => {
   using sourceHeld = await freshBuddyDb();
   using targetHeld = await freshBuddyDb();
   await using source = await box(sourceHeld.db);
   await using target = await box(targetHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR) });
+  await hatched(source.root, source.caller);
+  const session = await source.caller.buddy.startSession({ name: "mine" });
+  const bundle = await exportLibrary(source.root);
+  // The rebuilt box minted its owner a new id; the owner signs in with the same handle on both.
+  expect(target.root.ownerId).not.toBe(source.root.ownerId);
+  expect(await target.caller.buddy.status()).toEqual({ hatched: false });
+
+  expect(await restoreBundle(target.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
+
+  expect(await target.caller.buddy.status()).toEqual({ hatched: true });
+  expect((await target.caller.buddy.listSessions()).map((restored) => [restored.id, restored.name])).toEqual([[session.id, "mine"]]);
+  expect(await countsOf(targetHeld.db, target.root.ownerId)).toMatchObject({ branches: 1, snapshots: 1 });
+  // Nothing lands under the id the file names, and the rows the account now holds survive the orphan sweep.
+  expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
+  expect(await target.root.services.buddy.sweepOrphans()).toBe(0);
+  expect(await grantsOf(target.root, (await agentIdOf(target.root, target.root.ownerId)) ?? target.root.ownerId)).toEqual([...GRANTS].toSorted());
+});
+
+test("a restore into an account that signs in as someone else is refused by name and writes nothing, not even a hatched buddy", SLOW, async () => {
+  using sourceHeld = await freshBuddyDb();
+  using targetHeld = await freshBuddyDb();
+  await using source = await box(sourceHeld.db);
+  await using target = await box(targetHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR), ownerHandle: handle("someone-else") });
   await hatched(source.root, source.caller);
   const session = await source.caller.buddy.startSession({ name: "mine" });
   const files = await exportedFiles(source.root, source.root.ownerId);
@@ -381,13 +439,13 @@ test("a restore into another account is refused by name and writes nothing, not 
 
   // Positive control: the account that made the files restores them.
   expect(
-    await buddyPort(source.root).importFile(source.root.ownerId, { filename: "agent.json", bytes: files.get("agent.json") ?? new Uint8Array() }),
+    await buddyPort(source.root).importFile(source.root.ownerId, { filename: AGENT_FILE, bytes: files.get(AGENT_FILE) ?? new Uint8Array() }),
   ).toMatchObject({
     ok: true,
   });
 
   for (const [filename, bytes] of [
-    ["agent.json", files.get("agent.json") ?? new Uint8Array()],
+    [AGENT_FILE, files.get(AGENT_FILE) ?? new Uint8Array()],
     [`session-${session.id}.json`, sessionFile(files, session.id)],
   ] as const) {
     expect(await targetBuddy.importFile(target.root.ownerId, { filename, bytes })).toMatchObject({
@@ -401,6 +459,168 @@ test("a restore into another account is refused by name and writes nothing, not 
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toEqual(NOTHING);
   expect((await restoreBundle(target.root, await exportLibrary(source.root))).failed).toBeGreaterThan(0);
   expect(await agentIdOf(target.root, target.root.ownerId)).toBeUndefined();
+});
+
+interface IdentityCase {
+  readonly label: string;
+  readonly source: ActorSpec;
+  readonly target: ActorSpec;
+  readonly restores: boolean;
+}
+
+// Every account is minted on its own box, so each case's handles and subjects are its own.
+const IDENTITY_CASES: readonly IdentityCase[] = [
+  { label: "the same handle", source: { handle: handle("wren") }, target: { handle: handle("wren") }, restores: true },
+  { label: "a case variant of the handle", source: { handle: handle("Moss") }, target: { handle: handle("moss") }, restores: true },
+  {
+    label: "the same SSO subject under another handle",
+    source: { handle: handle("fern-a"), externalId: subject("sub-fern") },
+    target: { handle: handle("fern-b"), externalId: subject("sub-fern") },
+    restores: true,
+  },
+  { label: "another handle", source: { handle: handle("reed") }, target: { handle: handle("rush") }, restores: false },
+  {
+    label: "another SSO subject under the same handle",
+    source: { handle: handle("sage"), externalId: subject("sub-sage-1") },
+    target: { handle: handle("sage"), externalId: subject("sub-sage-2") },
+    restores: false,
+  },
+  {
+    label: "an SSO subject against a local handle of the same text",
+    source: { handle: handle("ivy-sso"), externalId: subject("ivy") },
+    target: { handle: handle("ivy") },
+    restores: false,
+  },
+  {
+    label: "a local handle against an SSO subject of the same text",
+    source: { handle: handle("oak") },
+    target: { handle: handle("oak-sso"), externalId: subject("oak") },
+    restores: false,
+  },
+];
+
+test("a backup restores on another box only into the account with the same login: its SSO subject, else its handle", SLOW, async () => {
+  using sourceHeld = await freshBuddyDb();
+  using targetHeld = await freshBuddyDb();
+  await using source = await box(sourceHeld.db);
+  await using target = await box(targetHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR) });
+  const targetBuddy = buddyPort(target.root);
+
+  for (const { label, source: made, target: restoring, restores } of IDENTITY_CASES) {
+    const maker = await source.root.actor(made);
+    const makerCaller = await source.root.internalCallerFor(maker.id);
+    await makerCaller.buddy.hatch();
+    await makerCaller.buddy.setGrants({ actions: GRANTS });
+    const session = await makerCaller.buddy.startSession({ name: label });
+    const files = await exportedFiles(source.root, maker.id);
+    const account = await target.root.actor(restoring);
+    const accountCaller = await target.root.internalCallerFor(account.id);
+
+    const outcomes = [
+      await targetBuddy.importFile(account.id, { filename: AGENT_FILE, bytes: files.get(AGENT_FILE) ?? new Uint8Array() }),
+      await targetBuddy.importFile(account.id, { filename: `session-${session.id}.json`, bytes: sessionFile(files, session.id) }),
+    ];
+    const agent = await agentIdOf(target.root, account.id);
+    const status = await accountCaller.buddy.status();
+
+    expect({
+      label,
+      outcomes: outcomes.map((outcome) => (outcome.ok ? { created: outcome.created } : outcome.error.split(":")[0])),
+      status,
+      // Only a hatched buddy has sessions to list; the status above says which this is.
+      sessions: status.hatched ? (await accountCaller.buddy.listSessions()).map((restored) => restored.id) : [],
+      grants: agent === undefined ? [] : await grantsOf(target.root, agent),
+      counts: await countsOf(targetHeld.db, account.id),
+    }).toEqual({
+      label,
+      outcomes: restores ? [{ created: true }, { created: true }] : [BUDDY_OP_CODES.backupForeignOwner, BUDDY_OP_CODES.backupForeignOwner],
+      status: { hatched: restores },
+      sessions: restores ? [session.id] : [],
+      grants: restores ? [...GRANTS].toSorted() : [],
+      counts: restores ? { ...NOTHING, branches: 1, snapshots: 1 } : NOTHING,
+    });
+  }
+});
+
+test("a part from before parts named their maker's login restores by id only, and a part whose version and identity disagree is refused", SLOW, async () => {
+  using sourceHeld = await freshBuddyDb();
+  using targetHeld = await freshBuddyDb();
+  await using source = await box(sourceHeld.db);
+  await using target = await box(targetHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR) });
+  await hatched(source.root, source.caller);
+  const session = await source.caller.buddy.startSession({ name: "old" });
+  const files = await exportedFiles(source.root, source.root.ownerId);
+  const sessionName = `session-${session.id}.json`;
+  const parts = [
+    [AGENT_FILE, files.get(AGENT_FILE) ?? new Uint8Array()],
+    [sessionName, sessionFile(files, session.id)],
+  ] as const;
+
+  // The rebuilt box's owner signs in as the maker did, and the current parts restore there.
+  for (const [filename, bytes] of parts) {
+    expect(await buddyPort(target.root).importFile(target.root.ownerId, { filename, bytes })).toMatchObject({ ok: true, created: true });
+  }
+  await target.caller.buddy.delete();
+
+  // The same parts as an older build wrote them carry no login, so the new id refuses them and nothing is written.
+  for (const [filename, bytes] of parts) {
+    expect(await buddyPort(target.root).importFile(target.root.ownerId, { filename, bytes: preIdentityPart(bytes) })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
+    });
+  }
+  expect(await agentIdOf(target.root, target.root.ownerId)).toBeUndefined();
+  expect(await countsOf(targetHeld.db, target.root.ownerId)).toEqual(NOTHING);
+
+  // A current part that lost its identity, or an old part that carries one, is not a file any build wrote.
+  const currentWithout = rewrittenHeader(sessionFile(files, session.id), ({ ownerIdentity: _identity, ...header }) => header);
+  const oldWith = rewrittenHeader(sessionFile(files, session.id), (header) => ({ ...header, schemaVersion: PRE_IDENTITY_VERSION }));
+  for (const bytes of [currentWithout, oldWith]) {
+    expect(await buddyPort(source.root).importFile(source.root.ownerId, { filename: sessionName, bytes })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("do not match"),
+    });
+  }
+
+  // The old parts still restore into the account whose id they name.
+  await source.caller.buddy.delete();
+  for (const [filename, bytes] of parts) {
+    expect(await buddyPort(source.root).importFile(source.root.ownerId, { filename, bytes: preIdentityPart(bytes) })).toMatchObject({
+      ok: true,
+      created: true,
+    });
+  }
+  expect((await source.caller.buddy.listSessions()).map((restored) => restored.id)).toEqual([session.id]);
+});
+
+test("a part whose id names another account on this box is that account's, even when it records the restoring account's login", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root } = source;
+  const maker = await root.actor({ handle: handle("kestrel") });
+  const makerCaller = await root.internalCallerFor(maker.id);
+  await makerCaller.buddy.hatch();
+  const session = await makerCaller.buddy.startSession({ name: "theirs" });
+  const made = sessionFile(await exportedFiles(root, maker.id), session.id);
+  // The maker's buddy is gone, so no row the part names is held; the maker's account stays.
+  await makerCaller.buddy.delete();
+  const account = await root.actor({ handle: handle("merlin") });
+  const accountLogin: LoginIdentity = { provider: "local", handle: account.handle };
+  const recording = (userId: UserId): Uint8Array => rewrittenHeader(made, (header) => ({ ...header, ownerUserId: userId, ownerIdentity: accountLogin }));
+
+  expect(await buddyPort(root).importFile(account.id, { filename: "collide.json", bytes: recording(maker.id) })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
+  });
+  expect(await agentIdOf(root, account.id)).toBeUndefined();
+  expect(await countsOf(held.db, account.id)).toEqual(NOTHING);
+
+  // Positive control: the same part under an id no account here holds restores by the login it records.
+  expect(await buddyPort(root).importFile(account.id, { filename: "fresh.json", bytes: recording(root.idSource.userId()) })).toMatchObject({
+    ok: true,
+    created: true,
+  });
+  expect((await (await root.internalCallerFor(account.id)).buddy.listSessions()).map((restored) => restored.id)).toEqual([session.id]);
 });
 
 test("a member of the same box cannot restore the owner's buddy, and the owner's rows stay the owner's", async () => {
@@ -508,7 +728,7 @@ test("a part that is damaged, newer than this build or names another account's r
     expect({ label, counts: await countsOf(held.db, root.ownerId) }).toEqual({ label, counts: NOTHING });
   }
 
-  const newer = new TextDecoder().decode(original).replace('"schemaVersion": 1', '"schemaVersion": 999');
+  const newer = new TextDecoder().decode(original).replace(/"schemaVersion": \d+/u, '"schemaVersion": 999');
   expect(await buddyPort(root).importFile(root.ownerId, { filename: "newer.json", bytes: new TextEncoder().encode(newer) })).toMatchObject({
     ok: false,
     error: expect.stringContaining("newer version of orbweaver"),

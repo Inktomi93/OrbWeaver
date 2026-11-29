@@ -2,14 +2,17 @@
 // `session` part per session for an account that hatched, and nothing for one that did not. Import restores a part
 // into the account that made it and into no other.
 //
-// SECURITY: every check that decides whose rows these are runs before a write. A part made by another account is
-// refused by name, before the instance switch or the principal is touched. While the instance switch is off nothing
-// is written, as a hatch writes nothing. Rows are written under the principal the restoring account holds, minted the
+// SECURITY: every check that decides whose rows these are runs before a write. A part names its maker by id and by
+// login identity, and sessions decides whether that is the restoring account (`matchRecordedAccount`: the id first,
+// then the identity, so the same person's backup restores on a rebuilt box where account ids are new). A part made
+// by another account is refused by name, before the instance switch or the principal is touched. While the instance
+// switch is off nothing is written, as a hatch writes nothing. Rows are written under the principal the restoring account holds, minted the
 // way a hatch mints it, never under an id the file names, so the orphan sweep keeps them and no restored row can name
 // an owner or an agent other than the restoring account's. A file naming a row another account holds is refused whole.
 
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
+import type { RecordedAccountRefusal } from "@orb/contracts/session";
 import { buddyDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
 import type { PortableBuddySession } from "#primitives/serde/buddy";
@@ -38,6 +41,13 @@ const AGENT_FILE = "agent.json";
 const SESSION_FILE_PREFIX = "session-";
 const SESSION_FILE_SUFFIX = ".json";
 const RESTORED_SUFFIX = " (restored";
+const ONLY_ITS_MAKER = "and a buddy restores only into the account that made it";
+
+const FOREIGN_OWNER_TEXT: Record<RecordedAccountRefusal, string> = {
+  "id-held": `this buddy was backed up by another account on this server, ${ONLY_ITS_MAKER}`,
+  "no-identity": `this buddy was backed up by another account, and its file is too old to name the account's sign-in, ${ONLY_ITS_MAKER}`,
+  "other-identity": `this buddy was backed up by an account that signs in as someone else, ${ONLY_ITS_MAKER}`,
+};
 
 function refused(code: string, text: string, filename: string): PortableImportOutcome {
   return { ok: false, error: `${code}: ${text} (${filename})` };
@@ -71,11 +81,12 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
 
   async function* exportAll(ownerId: UserId): AsyncIterable<PortableFile> {
     const agentUserId = await input.findAgentPrincipal(ownerId);
-    if (agentUserId === null) {
+    const ownerIdentity = await input.loadLoginIdentity(ownerId);
+    if (agentUserId === null || ownerIdentity === null) {
       return;
     }
     const owner = { ownerUserId: ownerId, agentUserId };
-    yield { filename: AGENT_FILE, bytes: buildBuddyPart({ part: "agent", ...owner, ...(await selectAgentBackup(db, agentUserId)) }) };
+    yield { filename: AGENT_FILE, bytes: buildBuddyPart({ part: "agent", ...owner, ownerIdentity, ...(await selectAgentBackup(db, agentUserId)) }) };
     const graph = await selectSnapshotGraph(buddyDb, ownerId);
     for (const branch of await selectBranchRows(buddyDb, ownerId)) {
       const roots = branch.installedSnapshotId === null ? [branch.headSnapshotId] : [branch.headSnapshotId, branch.installedSnapshotId];
@@ -85,9 +96,10 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
         snapshotClosure(graph, roots).map((node) => node.id),
       );
       const hashes = [...new Set(snapshots.flatMap((snapshot) => Object.values(snapshot.files)))];
-      const part: PortableBuddySession = {
-        part: "session",
+      const part = {
+        part: "session" as const,
         ...owner,
+        ownerIdentity,
         branch,
         snapshots,
         blobs: await selectBlobRows(buddyDb, ownerId, hashes),
@@ -103,12 +115,9 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
       return { ok: false, error: `${portableParseError(BUDDY_SCHEMA_KIND, parsed.reason)} (${file.filename})` };
     }
     const part = parsed.value;
-    if (part.ownerUserId !== ownerId) {
-      return refused(
-        BUDDY_OP_CODES.backupForeignOwner,
-        "this buddy was backed up by another account, and a buddy restores only into the account that made it",
-        file.filename,
-      );
+    const maker = await input.matchRecordedAccount(ownerId, { userId: part.ownerUserId, identity: part.ownerIdentity });
+    if (!maker.match) {
+      return refused(BUDDY_OP_CODES.backupForeignOwner, FOREIGN_OWNER_TEXT[maker.refusal], file.filename);
     }
     if (!input.getEffectiveConfig().buddyEnabled) {
       return refused(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server, so nothing of it was restored", file.filename);

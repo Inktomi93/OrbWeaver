@@ -1417,13 +1417,16 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
     galleryCtx,
     spendLedgerPortability: createSpendLedgerBackup(db, idSource),
-    // The buddy's backup halves mint the principal and read the instance switch the way a hatch does (D362).
+    // The buddy's backup halves mint the principal and read the instance switch the way a hatch does, and sessions
+    // records and matches a part's maker (D362).
     buddyPortability: createBuddyBackup({
       db,
       buddyDb: deps.buddyDb,
       getEffectiveConfig: () => settings.getEffectiveConfig(),
       provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
       findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId),
+      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
     }),
     imageryPortability: createImageryPortability({
       db,

@@ -2,10 +2,11 @@
 // and in any order, because an uploaded folder splits into batches: one `agent` part (its grants and settings, which
 // live in the main database) and one `session` part per session (everything the buddy database holds for it).
 //
-// Every part names the account that made it and the buddy principal it was made under (`ownerUserId`,
-// `agentUserId`). A restore reads the first to refuse another account's file and ignores the second except to
-// re-key rows onto the principal the restoring account holds, so no wire id decides who owns a restored row.
-// A snapshot's author is `agent` or `owner`, never an id, for the same reason.
+// Every part names the account that made it, by its id and its login identity (`ownerUserId`, `ownerIdentity`), and
+// the buddy principal it was made under (`agentUserId`). A restore reads the first two to refuse another account's
+// file and ignores the third except to re-key rows onto the principal the restoring account holds, so no wire id
+// decides who owns a restored row. A snapshot's author is `agent` or `owner`, never an id, for the same reason.
+// Version 1 parts carry no login identity and are read forever; they match the restoring account by id only.
 //
 // A session part is closed: it holds every snapshot its head and installed pointer reach, the file maps and blobs of
 // those snapshots, and the builds, build logs and loop entries of the session. Snapshots no session reaches are
@@ -13,6 +14,8 @@
 
 import { AGENT_ACTIONS, userIdSchema } from "@orb/contracts/identity";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
+import type { LoginIdentity } from "@orb/contracts/session";
+import { loginIdentitySchema } from "@orb/contracts/session";
 import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -20,7 +23,9 @@ import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
 
-const BUDDY_SCHEMA_VERSION = 1;
+const BUDDY_SCHEMA_VERSION = 2;
+// The first version whose parts carry `ownerIdentity`; it is required from here on and absent before.
+const OWNER_IDENTITY_SINCE = 2;
 
 /** Who wrote a snapshot: the buddy's agent principal or its user. */
 export const BUDDY_SNAPSHOT_AUTHORS = ["agent", "owner"] as const;
@@ -76,7 +81,7 @@ const entrySchema = z.strictObject({ seq: z.int().positive(), body: jsonValueSch
 const grantSchema = z.strictObject({ action: z.enum(AGENT_ACTIONS), grantedAt: stamp });
 
 const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
-const headerShape = { ownerUserId: userIdSchema, agentUserId: userIdSchema };
+const headerShape = { ownerUserId: userIdSchema, ownerIdentity: loginIdentitySchema.optional(), agentUserId: userIdSchema };
 
 const agentPartSchema = z.strictObject({
   ...envelopeShape,
@@ -100,18 +105,21 @@ const sessionPartSchema = z.strictObject({
   entries: z.array(entrySchema),
 });
 
-export interface PortableBuddyAgent {
-  readonly part: "agent";
+/** The header every part carries. `ownerIdentity` is `null` only on a part an older build wrote. */
+interface PortableBuddyHeader {
   readonly ownerUserId: UserId;
+  readonly ownerIdentity: LoginIdentity | null;
   readonly agentUserId: UserId;
+}
+
+export interface PortableBuddyAgent extends PortableBuddyHeader {
+  readonly part: "agent";
   readonly grants: readonly { readonly action: (typeof AGENT_ACTIONS)[number]; readonly grantedAt: number }[];
   readonly contextTokens: { readonly value: number; readonly updatedAt: number } | null;
 }
 
-export interface PortableBuddySession {
+export interface PortableBuddySession extends PortableBuddyHeader {
   readonly part: "session";
-  readonly ownerUserId: UserId;
-  readonly agentUserId: UserId;
   readonly branch: {
     readonly id: BuddyBranchId;
     readonly name: string;
@@ -154,11 +162,23 @@ export type PortableBuddyPart = PortableBuddyAgent | PortableBuddySession;
 
 const bodySchema = z
   .discriminatedUnion("part", [agentPartSchema, sessionPartSchema])
-  .transform(({ schemaKind: _kind, schemaVersion: _version, ...part }) => part);
+  .superRefine((part, ctx) => {
+    if (part.schemaVersion >= OWNER_IDENTITY_SINCE !== (part.ownerIdentity !== undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ownerIdentity"],
+        message: `ownerIdentity is required from version ${String(OWNER_IDENTITY_SINCE)} and absent before it`,
+      });
+    }
+  })
+  .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, ...part }) => ({ ...part, ownerIdentity: ownerIdentity ?? null }));
 type WireBody = z.output<typeof bodySchema>;
 
 const encode = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 const decode = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "base64"));
+
+// A built part is always the current version, so it always carries the maker's login identity.
+type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentity };
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {
@@ -193,5 +213,5 @@ const serde = defineJsonObjectSerde<PortableBuddyPart, WireBody>({
   fromWire,
 });
 
-export const buildBuddyPart = serde.build;
+export const buildBuddyPart: (part: BuiltBuddyPart) => Uint8Array = serde.build;
 export const parseBuddyPart = serde.parse;
