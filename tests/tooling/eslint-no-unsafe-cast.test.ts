@@ -1,6 +1,6 @@
 // `orb/no-unsafe-cast` refuses a cast the checker cannot hold to account: a double cast through `unknown`, a parsed JSON
 // blob named as a type, an untyped value named as a contract, row, brand or object type, a brand stripped with `as string`,
-// and a plain string made a brand outside a mint home.
+// and a plain string made a brand, by a cast or a type predicate, outside a mint home.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
@@ -55,7 +55,11 @@ const importsFor = (file: string): string => {
   ].join("\n");
 };
 
-const homes = { [HOME_FILE]: { boundary: "the probe host reads guest JSON that arrives untyped by construction" } };
+const PREDICATE_HOME_FILE = "packages/contracts/src/probe-name.ts";
+const homes = {
+  [HOME_FILE]: { boundary: "the probe host reads guest JSON that arrives untyped by construction" },
+  [PREDICATE_HOME_FILE]: { "value is ProbeId": "the predicate is the probe id's whole validation" },
+};
 const mintHomes = { [MINT_FILE]: "the probe id module owns the probe id's validation" };
 
 function lint(root: string, file: string, source: string): readonly string[] {
@@ -122,7 +126,34 @@ test.for([
     source: "const parsed = JSON.parse(raw);\nexport const a = parsed as Shape;",
     found: "named as an object type",
   },
+  {
+    name: "a type predicate that makes a plain string a brand",
+    source: "export function a(value: string): value is ProbeId {\n  return value.length > 0;\n}",
+    found: "type predicate that adds a brand",
+  },
+  {
+    name: "a type predicate that narrows a brand to its sub-brand",
+    source:
+      "declare const owned: unique symbol;\ntype OwnedProbeId = ProbeId & { readonly [owned]: true };\nexport const a = (value: ProbeId): value is OwnedProbeId => value.length > 0;",
+    found: "type predicate that adds a brand",
+  },
+  {
+    name: "an assertion predicate that makes a plain string a brand",
+    source: "export function a(value: string): asserts value is ProbeId {\n  void value;\n}",
+    found: "type predicate that adds a brand",
+  },
+  {
+    name: "a type predicate that makes an unknown value a brand",
+    source: 'export const a = (value: unknown): value is ProbeId => typeof value === "string";',
+    found: "type predicate that adds a brand",
+  },
   // Controls: the shapes the rule must leave alone.
+  {
+    name: "a type predicate that drops null from a brand",
+    source: "export const a = (value: ProbeId | null): value is ProbeId => value !== null;",
+    found: null,
+  },
+  { name: "a type predicate to a shape", source: 'export const a = (value: Shape): value is WiderShape => "m" in value;', found: null },
   { name: "a cast to unknown", source: "export const a = JSON.parse(raw) as unknown;", found: null },
   { name: "a const assertion", source: 'export const a = ["a", "b"] as const;', found: null },
   { name: "a widened list used for includes", source: 'export const a = (names as readonly string[]).includes("a");', found: null },
@@ -159,9 +190,17 @@ test.for([
 });
 
 test("a mint home makes a brand from a plain string; the same lines elsewhere are refused", ({ scratch }) => {
-  const source = "export const a = castId<ProbeId>(raw);\nexport const b = raw as ProbeId;";
+  const source =
+    "export const a = castId<ProbeId>(raw);\nexport const b = raw as ProbeId;\nexport const c = (value: string): value is ProbeId => value.length > 0;";
   expect(lint(scratch, MINT_FILE, source)).toEqual([]);
-  expect(lint(scratch, FILE, source)).toHaveLength(2);
+  expect(lint(scratch, FILE, source)).toHaveLength(3);
+});
+
+test("a home keeps its one validating predicate and no other in that file", ({ scratch }) => {
+  const homed = "export const a = (value: string): value is ProbeId => value.length > 0;";
+  const other = "export const b = (raw: string): raw is ProbeId => raw.length > 0;";
+  expect(lint(scratch, PREDICATE_HOME_FILE, homed)).toEqual([]);
+  expect(lint(scratch, PREDICATE_HOME_FILE, `${homed}\n${other}`)).toEqual([expect.stringContaining("type predicate that adds a brand")]);
 });
 
 test("a home keeps its one boundary cast and no other in that file", ({ scratch }) => {

@@ -77,6 +77,14 @@ export const useSetMemberCharacterPictures = createEntityMutation<inferInput<Trp
   errorToast: "Couldn't change whether members can make pictures of your characters.",
 });
 
+/** `chat.setModelPictures` — the host's switch for the model's image tool in this chat. */
+export const useSetModelPictures = createEntityMutation<inferInput<Trpc["chat"]["setModelPictures"]>, unknown>({
+  options: (trpc) => trpc.chat.setModelPictures.mutationOptions(),
+  // `chatUpdated` → getChat → `ChatDetail.modelPictures`.
+  busDriven: true,
+  errorToast: "Couldn't change whether the model can make pictures in this chat.",
+});
+
 /** `chat.setToolRecurseLimit` (Phase A L3, ⑦) — the host's per-chat tool-call recursion cap (int
  *  1..20, server-re-validated) + the target chat. Host-gated INSIDE the verb (`requireHost`). */
 export const useSetToolRecurseLimit = createEntityMutation<inferInput<Trpc["chat"]["setToolRecurseLimit"]>, unknown>({

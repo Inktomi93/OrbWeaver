@@ -86,7 +86,7 @@ export function buildImagery(deps: ImageryComposeDeps): ImageryService {
     applyStatsDelta: stats.applyStatsDelta,
     recordLedgerSpend: stats.recordLedgerSpend,
   });
-  for (const def of imageryToolDefinitions({ generatePicture: imagery.generatePicture })) {
+  for (const def of imageryToolDefinitions({ generatePicture: imagery.generatePicture, resolvePrincipal: deps.resolveHostPrincipal })) {
     deps.toolUse.register(def);
   }
   return imagery;

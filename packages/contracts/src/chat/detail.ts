@@ -112,6 +112,9 @@ export interface ChatDetail extends ChatRowFields {
    *  absent ⇒ `true`). WRITE: `chat.setMemberCharacterPictures` (host-gated). Room-public: the member's imagine
    *  dialog reads it to offer or withhold its subject picker; the server enforces it either way. */
   readonly memberCharacterPictures: boolean;
+  /** Whether this room's turns offer the model the image tool (`metadata.modelPictures`, absent ⇒ `false`). WRITE:
+   *  `chat.setModelPictures` (host-gated). Room-public. */
+  readonly modelPictures: boolean;
   /** The host-set per-chat carried BACKGROUND source (parsed `metadata.background`), or `null` when
    *  unset. Applied at the app-root background layer in a TRUE-SOLO room, above the card-carried twin; INERT
    *  for every viewer in any other composition (client-resolved). */
@@ -163,6 +166,7 @@ export const chatDetailSchema = z.strictObject({
   reactionsEnabled: z.boolean().nullable(),
   memberPersonaLore: z.boolean(),
   memberCharacterPictures: z.boolean(),
+  modelPictures: z.boolean(),
   // Lenient on purpose: strips and heals a stale stored blob so it cannot fail a committed join; no secrets here.
   background: themeBackgroundSchema.nullable(),
   // Lenient on purpose: strips and heals a stale stored blob so it cannot fail a committed join; no secrets here.

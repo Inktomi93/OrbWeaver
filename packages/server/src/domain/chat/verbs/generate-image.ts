@@ -71,8 +71,9 @@ export function createGenerateImage(ctx: ChatContext, deps: PostNarratorMessageD
       }
       const { hostUserId } = consent;
       // The picture joins the gallery of the character it was generated for: the named subject, else the room's
-      // first character, never every member. Imagery adds it only when the run-as principal owns that character, and
-      // its run-as resolution refuses a member's subject the room does not seat before this is read.
+      // first character, never every member. Imagery adds it only when the run-as principal owns that character and
+      // chat's seat check admits it: that check refuses a member's subject the room does not seat before this is read,
+      // and files a member's picture into no host gallery while the host's member-pictures switch is off.
       const galleryCharacterId = gallery === false ? null : (pictureParams.subjectCharacterId ?? firstCharacterIdOf(participants));
       const picture = await ctx.generatePicture({
         caller: principal,

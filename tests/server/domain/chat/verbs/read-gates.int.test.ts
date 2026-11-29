@@ -126,6 +126,8 @@ const READ_GATES = {
   setReactionsEnabled: "elsewhere",
   setMemberPersonaLore: "elsewhere",
   setMemberCharacterPictures: "elsewhere",
+  // A member's refusal is driven in `tests/server/domain/imagery/teaching-contribution.int.test.ts`.
+  setModelPictures: "elsewhere",
   setToolRecurseLimit: "elsewhere",
   getGroupConfigForChat: "elsewhere",
   setSeatKnobs: "elsewhere",

@@ -124,6 +124,7 @@ import type {
   SetMemberHistoryVisibilityParams,
   SetMemberPersonaLoreParams,
   SetMessageHiddenParams,
+  SetModelPicturesParams,
   SetOfferChoicesParams,
   SetReactionsEnabledParams,
   SetRegexAllowParams,
@@ -403,6 +404,10 @@ export interface ChatService {
   /** Host-only room switch for members' pictures of the seated characters (`chatMetadata.memberCharacterPictures`).
    *  Returns the stored value. Off is enforced at chat's `resolveRoomRunAs`, never merely hidden. */
   readonly setMemberCharacterPictures: (params: SetMemberCharacterPicturesParams) => Promise<boolean>;
+
+  /** Host-only room toggle for the model's image tool (`chatMetadata.modelPictures`). Returns the stored value. Off
+   *  is enforced at the turn's attach: no turn offers the tool, so the model cannot call it. */
+  readonly setModelPictures: (params: SetModelPicturesParams) => Promise<boolean>;
 
   /** Host-only write of the per-chat tool-call recursion cap (`chatMetadata.toolRecurseLimit`, 1..20).
    *  Returns the stored value. */

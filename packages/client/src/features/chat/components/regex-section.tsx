@@ -50,6 +50,7 @@ import { roomRosterOptions, useDisplayEntries, useInvalidation, useSuspenseQuery
 import { REGEX_PASS_GLYPHS, REGEX_PASS_LABELS, REGEX_TARGET_GLYPHS, REGEX_TARGET_LABELS } from "#lib";
 import { useSetRegexAllow } from "../hooks/use-chat-regex-mutations.ts";
 import { useDropUnheldRegexRowRequest } from "../hooks/use-drop-unheld-regex-row-request.ts";
+import { CHAT_REGEX_SECTION_LABEL } from "../lib/chat-settings-names.ts";
 import type { RegexRosterOffEntry } from "../lib/regex-section-model.ts";
 import {
   REGEX_DISPLAY_PASS,
@@ -84,7 +85,7 @@ export function RegexHeading({ chatId, isHost }: RegexSectionProps): ReactNode {
 function RegexKicker({ chip }: { readonly chip: string | null }): ReactNode {
   return (
     <>
-      Regex
+      {CHAT_REGEX_SECTION_LABEL}
       {chip === null ? null : (
         <>
           {" "}

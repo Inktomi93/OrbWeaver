@@ -1,7 +1,7 @@
 // The tool registry's definition data and the ops its consumers reach. Handler signatures and the resolved set
 // stay with their domains; the registry itself lives in the server's tool-use domain.
 
-import type { ChatId, ChatTurnId, UserId } from "@orb/kit/ids";
+import type { ChatId, ChatTurnId, HostOwnedAssetId, UserId } from "@orb/kit/ids";
 import type { z } from "zod";
 import type { ChatAction, ChatMembership, GlobalAction, Principal } from "../identity/index.ts";
 import type { ChatAuthority } from "../plugin/index.ts";
@@ -40,6 +40,12 @@ export interface ToolExecutionData {
 export interface ChatToolExecutionData extends ToolExecutionData {
   readonly chatId: ChatId;
   readonly turnId: ChatTurnId;
+  /** The human who started the turn (D19). `principal` is the host the turn runs as; a handler that spends the host's
+   *  authority on the starter's behalf asks the room what the starter may ask for. */
+  readonly triggeredBy: UserId;
+  /** Attach pictures to this turn's reply, after its prose. Only a room picture's {@link HostOwnedAssetId} fits, so
+   *  the reply never links an asset the turn's host does not own. */
+  readonly attachReplyPictures: (pictures: readonly HostOwnedAssetId[]) => void;
 }
 
 /** What a handler returns: `ok:false` is a legality result the model narrates, distinct from a genuine bug

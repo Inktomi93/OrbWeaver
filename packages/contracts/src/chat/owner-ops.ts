@@ -104,6 +104,9 @@ export interface RoomRunAs {
   /** The epoch-ms instant a member's history floor opens at: only pictures made at or after it are theirs to reuse.
    *  `null` when the caller reads the room's whole history (the host, or a member with full visibility). */
   readonly reuseFloorAt: number | null;
+  /** Whether the picture may join a gallery of the run-as principal's character. `false` for a member while the
+   *  host's member-pictures switch is off: the host has withheld its characters, so no member picture lands there. */
+  readonly mayJoinGallery: boolean;
 }
 
 /** The principal a room picture or prompt preview runs as: the room host (D298). Refuses a caller the room does not

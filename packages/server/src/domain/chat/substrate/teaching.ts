@@ -18,6 +18,7 @@ import type { ChatInjection, ChatMetadata, TeachingCollection, TeachingContext, 
 import { resolveCharactersCanReact, resolveOfferChoices, resolveReactionsEnabled } from "@orb/contracts/chat";
 import type { ChatTeachingRegistry } from "../contract/context.ts";
 import type { ChatBehaviorInputs } from "../contract/foreign.ts";
+import { modelMakesPictures } from "../contract/metadata.ts";
 
 /** Resolves the per-chat teaching knobs every turn hands the collection ({@link TeachingKnobs}).
  *
@@ -39,6 +40,8 @@ export function resolveTeachingKnobs(metadata: ChatMetadata, behavior: ChatBehav
     // direction: charactersCanReact is opt-in at both tiers, reactionsEnabled ships ON).
     charactersCanReact: resolveCharactersCanReact(metadata.charactersCanReact, behavior.charactersCanReact),
     reactionsEnabled: resolveReactionsEnabled(metadata.reactionsEnabled, behavior.reactionsEnabled),
+    // Room-only, no host default: the tool spends the host's image connection, so each room opts in.
+    modelPictures: modelMakesPictures(metadata),
   };
 }
 

@@ -5,7 +5,8 @@
 // and the host's own pictures reaches a member only for a character the room seats, and only while the host's
 // member-pictures switch is on; with it off a member's portrait refuses whether or not it names a subject. Every
 // other subject refuses before a card read or a provider request, and a member's reuse finds only the pictures made in
-// that room from the member's history floor on.
+// that room from the member's history floor on, a rejoin included. With the switch off a member's other pictures join
+// no host character's gallery.
 import { createCharacterSchema } from "@orb/contracts/character";
 import { CHAT_NOT_HOST_OP_CODE, MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
@@ -267,6 +268,67 @@ test("a member whose history starts at their join reuses only the room's picture
   // A portrait made after the join is theirs to reuse.
   expect(assetIdsIn((await newcomerCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content)).toEqual(afterJoin);
   expect(wire.spends()).toBe(spent + 2);
+});
+
+test("a floored member who leaves and rejoins reuses none of the portraits the host made while they were away", async () => {
+  using execution = physicalExecution([SCENE_KEYWORDS, SCENE_KEYWORDS]);
+  const wire = withEditRoute(execution);
+  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await policyRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+  await root.services.chat.setMemberHistoryVisibility({ principal: room.host, chatId: room.chat.id, userId: room.member.userId, visibility: "from-join" });
+  await root.services.chat.selfLeave({ principal: room.member, chatId: room.chat.id });
+
+  root.clock.advance(JOIN_GAP_MS);
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const whileAway = assetIdsIn((await hostCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content);
+  expect(whileAway).toHaveLength(1);
+
+  root.clock.advance(JOIN_GAP_MS);
+  const invite = await seedChatInvite(root, { principal: room.host, chatId: room.chat.id, input: { invitedHandle: room.member.handle } });
+  await seedInvitedChatParticipant(root, { principal: room.member, inviteId: invite.inviteId });
+  await root.services.chat.commitMessage({ principal: room.member, chatId: room.chat.id, content: "The traveller's friend returns to the loom." });
+  await root.settleBackground();
+  const memberCaller = await root.internalCallerFor(room.member.userId);
+
+  const spent = wire.spends();
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const afterRejoin = assetIdsIn((await memberCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content);
+  expect(afterRejoin).toHaveLength(1);
+  expect(afterRejoin).not.toEqual(whileAway);
+  expect(wire.spends()).toBe(spent + 2);
+  // A portrait made after the rejoin is theirs to reuse.
+  expect(assetIdsIn((await memberCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content)).toEqual(afterRejoin);
+  expect(wire.spends()).toBe(spent + 2);
+});
+
+test("with the host's switch off a member's scene, background and free pictures join no host character's gallery, and join the first character's once it is on", async () => {
+  using execution = physicalExecution([SCENE_KEYWORDS, SCENE_KEYWORDS, SCENE_KEYWORDS, SCENE_KEYWORDS]);
+  const wire = withEditRoute(execution);
+  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await policyRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+  const memberCaller = await root.internalCallerFor(room.member.userId);
+  const gallery = async (): Promise<number> => (await hostCaller.assets.listGallery({ subjectCharacterId: room.character.id, limit: 50 })).length;
+  const draw = async (caller: typeof memberCaller, request: PictureRequest): Promise<void> => {
+    wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+    expect(assetIdsIn((await caller.chat.generateImage(request)).content), request.mode).toHaveLength(1);
+  };
+  const scene = { chatId: room.chat.id, mode: "scenario", timeZone: UTC_TIME_ZONE } as const;
+  expect(await hostCaller.chat.setMemberCharacterPictures({ chatId: room.chat.id, enabled: false })).toBe(false);
+
+  // The host's own picture still joins its character's gallery.
+  await draw(hostCaller, scene);
+  expect(await gallery()).toBe(1);
+
+  await draw(memberCaller, scene);
+  await draw(memberCaller, { ...scene, mode: "background" });
+  await draw(memberCaller, { chatId: room.chat.id, mode: "free", prompt: "the loom at dusk", timeZone: UTC_TIME_ZONE });
+  expect(await gallery()).toBe(1);
+
+  expect(await hostCaller.chat.setMemberCharacterPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
+  await draw(memberCaller, scene);
+  expect(await gallery()).toBe(2);
 });
 
 test("a lane that funds itself names a host character outside the room and its prompt never reads that character's name", async () => {
