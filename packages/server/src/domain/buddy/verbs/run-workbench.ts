@@ -4,8 +4,9 @@
 // one snapshot past its last commit at most. A stopped run (deadline, heap, crash) commits nothing at its end.
 //
 // SECURITY: every host command the script reaches asks `canAgent` over a standing read at that moment (D60, D363).
-// The `js` command runs in a plugin guest with no grants, chat or host bridge; the human, never the agent, is the
-// owner whose share of the broker's Workers it draws on (D349), because the agent holds no share of its own. The
+// The `js` command runs in a plugin guest with no grants, chat or host bridge, as its own pool owner, the agent
+// principal: D349 then holds the buddy to all but one of the broker's Workers while its user's plugins run, so a build
+// never starves them. A run asks one host command at a time, so a build holds at most one Worker. The
 // child process never reaches either database: the host reads the seed and writes every commit. The /sdk, /skills and
 // /examples mounts are read-only in the child, and only /work's changes come back, so a run never commits them.
 //
@@ -64,7 +65,7 @@ export async function runSessionScript(
   const result = await runWorkbench({
     principal: agentUserId,
     grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
-    runGuestScript: (code) => ctx.runScript({ code, owner: ownerUserId }),
+    runGuestScript: (code) => ctx.runScript({ code, owner: agentUserId }),
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     work: seed,

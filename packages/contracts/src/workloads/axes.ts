@@ -51,8 +51,10 @@ export const ROUTE_STARTED_WORKLOAD_KIND = "import-bundle" satisfies WorkloadKin
 /** The kind that reads the operator's tree when no upload stands behind it, which only the box owner may do (D340). */
 export const OPERATOR_TREE_WORKLOAD_KIND = "import-st" satisfies WorkloadKind;
 
+/** The kind the buddy's own door starts: its params name the caller's session, which the buddy domain checks there. */
+export const BUDDY_BUILD_WORKLOAD_KIND = "buddy-build" satisfies WorkloadKind;
 /** The kinds a client may name at all. */
-export type WireWorkloadKind = Exclude<WorkloadKind, typeof ROUTE_STARTED_WORKLOAD_KIND>;
+export type WireWorkloadKind = Exclude<WorkloadKind, typeof ROUTE_STARTED_WORKLOAD_KIND | typeof BUDDY_BUILD_WORKLOAD_KIND>;
 
 /** A row that may still run, of any kind, with its params as stored: a row this build cannot parse still names what it holds. */
 export interface ActiveWorkloadRow {

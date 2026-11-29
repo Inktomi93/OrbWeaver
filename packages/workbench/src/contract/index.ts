@@ -93,6 +93,12 @@ interface WorkspaceChanges {
   readonly removed: readonly string[];
 }
 
+/** One `check` the host ran: its exit code (0 passed) and its stdout and stderr as the checker wrote them. */
+export interface WorkbenchCheckRun {
+  readonly exitCode: number;
+  readonly output: string;
+}
+
 export type WorkbenchRunResult =
   | {
       readonly kind: "finished";
@@ -107,5 +113,7 @@ export type WorkbenchRunResult =
       readonly logId: string;
       /** The host commands the script called that this run had not loaded, in first-call order. */
       readonly asked: readonly HostCommand[];
+      /** Each `check` the host ran for this run, in order, with the checker's full output. */
+      readonly checks: readonly WorkbenchCheckRun[];
     }
   | { readonly kind: "stopped"; readonly limit: WorkbenchStop; readonly detail: string };

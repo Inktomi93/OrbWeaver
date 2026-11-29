@@ -1,8 +1,10 @@
 // domain/buddy/contract/params — every verb's params. A verb takes only its caller: the buddy's user is the only
-// user any buddy verb acts for (D60), so no verb carries a target user id.
+// user any buddy verb acts for (D60), so no verb carries a target user id. A build run takes its workload row's owner,
+// which the queue stamped from the caller who started it.
 
 import type { AgentAction, Principal } from "@orb/contracts/identity";
-import type { BuddyBranchId } from "@orb/kit/ids";
+import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
+import type { BuddyBranchId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { BuddyForkSource, BuddyMergeResolutions } from "./fork.ts";
 
 export interface HatchBuddyParams {
@@ -38,8 +40,23 @@ export interface RunBuddyWorkbenchParams extends BuddySessionParams {
 }
 
 export interface BuddySendParams extends BuddySessionParams {
-  /** The user's message to the buddy. */
-  readonly text: string;
+  /** The user's message to the buddy, or `null` to continue where the session's last build stopped. */
+  readonly text: string | null;
+  /** The build's token cap; absent takes the house default. */
+  readonly tokenCap?: number;
+  /** The build's money cap in US dollars, `null` for none; absent takes the house default. */
+  readonly usdCap?: number | null;
+}
+
+/** One run of a build, as the `buddy-build` workload hands it over. */
+export interface BuddyBuildRunParams {
+  /** The workload row the build runs as; a rerun after a restart carries the same id. */
+  readonly workloadId: WorkloadId;
+  /** The build's user: the row's owner. */
+  readonly ownerUserId: UserId;
+  readonly params: WorkloadParamsByKind[typeof BUDDY_BUILD_WORKLOAD_KIND];
+  readonly report: ReportProgress;
+  readonly signal: AbortSignal;
 }
 
 export interface BuddyContextParams {

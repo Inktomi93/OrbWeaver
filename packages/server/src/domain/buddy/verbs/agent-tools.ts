@@ -15,7 +15,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import type { BuddyBranchId } from "@orb/kit/ids";
-import type { HostCommand } from "@orb/workbench";
+import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { workspaceFilesRefusal, workspacePath } from "@orb/workbench";
 import { z } from "zod";
 import type { BuddyContext, RegisterAgentTool } from "../contract/service.ts";
@@ -40,8 +40,8 @@ export interface LiveRun {
   readonly loaded: Set<HostCommand> | undefined;
   /** What this step's earlier calls showed the model, before the step is stored. */
   readonly stepSeen: string[];
-  /** The current call's shown text and asked commands, which the loop stores on the call's record. */
-  call: { readonly seen: string[]; readonly asked: HostCommand[] };
+  /** The current call's shown text, asked commands and check runs, which the loop stores on the call's record. */
+  call: { readonly seen: string[]; readonly asked: HostCommand[]; readonly checks: WorkbenchCheckRun[] };
 }
 
 /** The live runs by run key: a session's id, since one loop runs per session at a time. */
@@ -114,6 +114,7 @@ async function runBash(ctx: BuddyContext, runScript: RunScript, head: Head, scri
   }
   live.call.seen.push(result.shown.stdout, result.shown.stderr);
   live.call.asked.push(...result.asked);
+  live.call.checks.push(...result.checks);
   for (const command of result.asked) {
     live.loaded?.add(command);
   }

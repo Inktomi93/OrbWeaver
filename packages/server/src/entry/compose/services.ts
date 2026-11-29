@@ -1453,6 +1453,56 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir,
   });
 
+  // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
+  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker. A fork reads and installs
+  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle. The
+  // workbench mounts are files this build ships, so the first run reads them and every later run reuses that read.
+  let authorMounts: Promise<WorkbenchMounts> | undefined;
+  const buddy = createBuddyService({
+    db,
+    buddyDb: deps.buddyDb,
+    now,
+    idSource,
+    getEffectiveConfig: () => settings.getEffectiveConfig(),
+    provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+    findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+    deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
+    releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
+    loadUserById: (userId) => sessions.loadUserById(userId),
+    resolveUserEnabled: createResolveUserEnabled(sessions),
+    canAgent,
+    runScript: automationPlugin.runScript,
+    readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
+    readShowcaseSource,
+    readMounts: () => {
+      authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });
+      return authorMounts;
+    },
+    readShowcaseBundle: deps.showcaseBundles ?? packShowcaseBundle,
+    installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
+    resolveBuddyConnection: async (principal, signal) =>
+      (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
+    runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
+    startWorkload: (params) => workloads.start(params),
+    resolvePrincipal: resolveHostPrincipal,
+    recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
+    agentTools: (names) => {
+      const set = toolUse.resolveAgentTools(names);
+      return {
+        definitions: toolUse.toToolDefinitions(set),
+        execute: async (call, exec) => {
+          const [record] = await toolUse.executeToolCalls(set, [call], exec);
+          if (record === undefined) {
+            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
+          }
+          return record;
+        },
+      };
+    },
+  });
+  buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
+
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({
     idSource,
@@ -1466,6 +1516,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     databankIngest,
     importWorkloads,
     refineryWorkloads,
+    buddyWorkload: buddy.workloadContribution,
     // The databank and memory sweeps' completion ops: one covered-owner set, per-owner receipts.
     ...createVectorSweepOps({
       embeddings,
@@ -1531,53 +1582,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       editEnvFile: createEnvFileEditor(deps.envFilePath),
     }),
   );
-
-  // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
-  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker. A fork reads and installs
-  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle. The
-  // workbench mounts are files this build ships, so the first run reads them and every later run reuses that read.
-  let authorMounts: Promise<WorkbenchMounts> | undefined;
-  const buddy = createBuddyService({
-    db,
-    buddyDb: deps.buddyDb,
-    now,
-    idSource,
-    getEffectiveConfig: () => settings.getEffectiveConfig(),
-    provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
-    findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
-    deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
-    releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
-    loadUserById: (userId) => sessions.loadUserById(userId),
-    resolveUserEnabled: createResolveUserEnabled(sessions),
-    canAgent,
-    runScript: automationPlugin.runScript,
-    readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
-    readShowcaseSource,
-    readMounts: () => {
-      authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });
-      return authorMounts;
-    },
-    readShowcaseBundle: deps.showcaseBundles ?? packShowcaseBundle,
-    installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
-    // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
-    resolveBuddyConnection: async (principal, signal) =>
-      (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
-    runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
-    agentTools: (names) => {
-      const set = toolUse.resolveAgentTools(names);
-      return {
-        definitions: toolUse.toToolDefinitions(set),
-        execute: async (call, exec) => {
-          const [record] = await toolUse.executeToolCalls(set, [call], exec);
-          if (record === undefined) {
-            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
-          }
-          return record;
-        },
-      };
-    },
-  });
-  buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
 
   const services: Services = {
     admin,

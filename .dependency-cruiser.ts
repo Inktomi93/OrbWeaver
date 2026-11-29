@@ -844,6 +844,10 @@ const SERVER_TEST_REACHES = {
     "entry/boot": "reclaimLocksOnBoot: the boot step the sweep runs in",
     "infra/storage": "ZIP_STAGING_PREFIX: the name an extraction directory carries",
   },
+  // A buddy build that dies with its process is re-queued by the boot step and continued by its rerun.
+  "tests/server/domain/buddy/verbs/build.int.test.ts": {
+    "entry/boot": "reclaimLocksOnBoot: the boot step a restart runs",
+  },
   // Each cross-owner boot verb must refuse a plain handle cast to the boot grant before a row moves (D335).
   "tests/server/entry/boot/persistence/forged-boot-grant.int.test.ts": {
     "domain/automation": "migratePluginToolWireNames: a cross-owner boot verb",

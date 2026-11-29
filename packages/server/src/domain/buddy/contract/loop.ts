@@ -4,8 +4,9 @@
 
 import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
 import type { CarryReasoning } from "@orb/contracts/preset";
+import type { SpendLedgerKind } from "@orb/contracts/stats";
 import type { ToolCallInput } from "@orb/inference";
-import type { HostCommand } from "@orb/workbench";
+import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 
 /** The three tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
 export const BUDDY_TOOL_NAMES = ["bash", "write", "edit"] as const;
@@ -58,6 +59,8 @@ export type BuddyLoopEntry =
       readonly seen: readonly string[];
       /** The host commands a small-window run asked for that it had not loaded. */
       readonly asked: readonly HostCommand[];
+      /** Each `check` the call's run made, as the workbench reports it: what the failed-rounds stop counts. */
+      readonly checks: readonly WorkbenchCheckRun[];
     }
   | {
       readonly kind: "compaction";
@@ -103,26 +106,12 @@ export const BATCH_NUDGE_AFTER = 3;
 /** The reasoning rung a step asks the house carry policy for: the current tool chain's thinking rides back, because
  *  Anthropic requires it inside a tool-use turn; an earlier send's does not. */
 export const BUDDY_CARRY = "tool-chain" satisfies CarryReasoning;
-/** The most model steps one `send` runs before it stops and reports. */
+/** The most model steps one build runs before it stops and reports. */
 export const LOOP_STEPS_MAX = 40;
-
-/** Why a `send` ended. */
-export const BUDDY_LOOP_ENDS = ["replied", "step-limit", "stopped"] as const;
-export type BuddyLoopEnd = (typeof BUDDY_LOOP_ENDS)[number];
-
-/** A loop run's spend, from the connection's reported usage. Money counts only on a metered connection. */
-export interface BuddyLoopSpend {
-  readonly tokens: number;
-  /** `null` on a connection with no money check (a local one). */
-  readonly costUsd: number | null;
-}
-
-export interface BuddySendResult {
-  readonly end: BuddyLoopEnd;
-  readonly reply: string;
-  readonly steps: number;
-  readonly spend: BuddyLoopSpend;
-}
+/** A build stops after this many check runs in a row fail, and shows the last one's output (D364). */
+export const BUDDY_FAILED_CHECKS_MAX = 3;
+/** The spend-ledger kind every buddy model call is charged under: a build's steps and a compaction alike. */
+export const BUDDY_SPEND_KIND = "buddy" satisfies SpendLedgerKind;
 
 /** What the pane reads: the user's size against the model's window, and the current fill. */
 export interface BuddyContextView {

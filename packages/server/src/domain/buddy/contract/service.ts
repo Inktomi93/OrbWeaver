@@ -8,16 +8,20 @@ import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
+import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import type { AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
+import type { StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
 import type { BuddyDb, Db } from "@orb/db";
-import type { BuddyDatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
+import type { BatchStmt } from "@orb/db/query";
+import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import type { IdSource, PluginId } from "@orb/kit/ids";
+import type { IdSource, PluginId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
+import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type { BuddyUpstreamMerge } from "./fork.ts";
-import type { BuddyContextView, BuddySendResult, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
+import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type {
   BuddyContextParams,
   BuddySendParams,
@@ -81,6 +85,12 @@ export interface BuddyContext {
   readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
   /** The loop's tools, resolved through the tool-use registry's agent partition (D366). */
   readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
+  /** The workloads domain's enqueue door, which a send starts its build through. */
+  readonly startWorkload: StartWorkloadOp;
+  /** A build's user as the principal its loop acts for: the run knows only the workload row's owner. */
+  readonly resolvePrincipal: (userId: UserId) => Promise<Principal>;
+  /** stats' spend-ledger write, in the caller's batch: a priced buddy call has no canon row of its own. */
+  readonly recordLedgerSpend: RecordLedgerSpend<BatchStmt[], Db>;
 }
 
 /** The loop's resolved tools: their definitions for the model, and the registry's one execute path for a call. */
@@ -93,7 +103,10 @@ export interface BuddyToolOffer {
 export type RegisterAgentTool = <A>(def: AgentToolHandlerDefinition<A, AbortSignal>) => void;
 
 /** The composition root's input: both databases arrive as wiring handles. */
-export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb"> & { readonly buddyDb: BuddyDatabaseHandle };
+export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" | "recordLedgerSpend"> & {
+  readonly buddyDb: BuddyDatabaseHandle;
+  readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
+};
 
 export interface BuddyService {
   /** Opt the caller in: mint their buddy's agent principal, or keep the one they have. The caller is the only
@@ -133,11 +146,12 @@ export interface BuddyService {
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;
-  /** Send the caller's message to their buddy on one of their sessions and run the loop until the buddy replies with
-   *  no tool call, or the step limit. One loop runs per session at a time.
-   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.modelUnset`, `modelNoTools` or `contextOver` before any
-   *  step runs, and `DomainConflictError` while another loop runs on the session. */
-  readonly send: (params: BuddySendParams) => Promise<BuddySendResult>;
+  /** Send the caller's message to their buddy on one of their sessions as a build: a `buddy-build` workload that runs
+   *  the loop until the buddy replies with no tool call, the step limit, a cap or a run of failed checks. The build
+   *  outlives the request; its row carries its progress and result.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`
+   *  before anything is queued, and a `DomainConflictError` while another of the caller's builds is active. */
+  readonly send: (params: BuddySendParams) => Promise<WorkloadRef>;
   /** Compact the session now, whatever its fill. The record keeps every entry; only what later steps send changes.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.nothingToCompact` when nothing follows the last compaction. */
   readonly compact: (params: BuddySessionParams) => Promise<void>;
@@ -149,4 +163,6 @@ export interface BuddyService {
   readonly transcript: (params: BuddySessionParams) => Promise<readonly BuddyTranscriptEntry[]>;
   /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
   readonly registerAgentTools: (register: RegisterAgentTool) => void;
+  /** Compose-time only: the `buddy-build` kind the workloads registry runs builds through. */
+  readonly workloadContribution: WorkloadContribution<"buddy-build">;
 }

@@ -1,42 +1,58 @@
-// verbs: send, compact, context, setContextSize and transcript — the buddy loop (D366). Orbweaver's own loop over
-// `@orb/inference`: each step is one chat turn on the buddy role's connection, which the executor funds as the buddy
-// task under background consent, and the tools resolve only through the tool-use registry's agent partition.
+// verbs: send, compact, context, setContextSize and transcript, and the build run — the buddy loop (D364, D366).
+// Orbweaver's own loop over `@orb/inference`: each step is one chat turn on the buddy role's connection, which the
+// executor funds as the buddy task under background consent, and the tools resolve only through the tool-use
+// registry's agent partition.
+//
+// `send` starts a build: a `buddy-build` workload, which runs the loop until the buddy replies with no tool call, the
+// step limit, its token or money cap, or a run of failed checks. The workloads queue admits one active build per
+// user and runs builds one at a time on the box. A build's record and spend are the session's entries after the one
+// it started after, read back before every step, so a rerun after a restart continues the build it began and no
+// counter can drift from the record.
 //
 // One step: compact first when the fill passes the compaction threshold, refuse the step when the copy would still
 // start past the context size, send the copy, store the reply, then run its tool calls one at a time. On a wire whose
 // backend runs the tool rounds itself (the Agent SDK), the calls arrive through the offer's execute during the turn,
-// so trimming and compaction apply between steps only.
+// so trimming and compaction apply between steps only. Each priced step and compaction charges the spend ledger
+// after its entry is stored.
 //
-// NEVER READS MODEL PROSE. The loop acts only on tool calls and the finish of a turn. A compaction's summary is context
-// the next steps send; the open state beside it is written from the host's own rows, and nothing reads state back out
-// of the summary.
+// NEVER READS MODEL PROSE. The loop acts only on tool calls, the finish of a turn and the workbench's structured check
+// runs. A compaction's summary is context the next steps send; the open state beside it is written from the host's own
+// rows, and nothing reads state back out of the summary.
 //
 // SECURITY: every verb acts for its caller's own buddy (`requireCallerAgent`) on one of the caller's own sessions,
-// so another user's session id reads as not found, whatever the caller's role.
+// so another user's session id reads as not found, whatever the caller's role. A build re-reads the caller's buddy
+// before every step, so the instance switch or a deleted buddy stops it at the next step.
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
+import type { BuddyBuildResult, BuddyBuildSpend, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
+import { BUDDY_BUILD_TOKEN_CAP_DEFAULT, BUDDY_BUILD_USD_CAP_DEFAULT, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
+import type { BatchStmt } from "@orb/db/query";
+import { batchMany } from "@orb/db/query";
 import type { ChatResult, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import { generationOf, NoConnectionError, resolveCarryReasoning } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
-import type { BuddyBranchId } from "@orb/kit/ids";
+import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type {
-  BuddyContextView,
-  BuddyLoopEntry,
-  BuddyLoopEntryWrite,
-  BuddyLoopSpend,
-  BuddySendResult,
-  BuddyStepUsage,
-  BuddyTranscriptEntry,
+import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
+import {
+  BUDDY_CARRY,
+  BUDDY_FAILED_CHECKS_MAX,
+  BUDDY_SPEND_KIND,
+  BUDDY_TOOL_NAMES,
+  COMPACT_AT_SHARE,
+  LOOP_STEPS_MAX,
+  REPLY_RESERVE_SHARE,
+  SMALL_WINDOW_CORE_COMMANDS,
 } from "../contract/loop.ts";
-import { BUDDY_CARRY, BUDDY_TOOL_NAMES, COMPACT_AT_SHARE, LOOP_STEPS_MAX, REPLY_RESERVE_SHARE, SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
-import type { BuddyContextParams, BuddySendParams, BuddySessionParams, SetBuddyContextSizeParams } from "../contract/params.ts";
+import type { BuddyBuildRunParams, BuddyContextParams, BuddySendParams, BuddySessionParams, SetBuddyContextSizeParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectLatestSessionRun } from "../persistence/build-logs.ts";
+import type { BuddyBuild } from "../persistence/builds.ts";
+import { beginBuild, selectBuild } from "../persistence/builds.ts";
 import { appendLoopEntries, selectLoopEntries } from "../persistence/loop.ts";
 import { selectContextTokens, writeContextTokens } from "../persistence/settings.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
@@ -50,6 +66,8 @@ type BuddyConnection = Resolved<typeof BUDDY_TASK>;
 
 // The places of a dollar amount the open state prints.
 const USD_DIGITS = 4;
+
+const BUSY_SESSION = "your buddy is already working in this session";
 
 interface OwnedSession {
   readonly owner: WorkspaceOwner;
@@ -96,7 +114,7 @@ function usageOf(result: ChatResult): BuddyStepUsage {
 }
 
 // A local connection has no money check: it still counts tokens, and its spend carries no money.
-function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): BuddyLoopSpend {
+function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): BuddyBuildSpend {
   return {
     tokens: usages.reduce((sum, usage) => sum + (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0), 0),
     costUsd: metered ? usages.reduce((sum, usage) => sum + (usage.costUsd ?? 0), 0) : null,
@@ -105,6 +123,17 @@ function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): BuddyLoop
 
 function recordUsages(entries: readonly BuddyLoopEntry[]): BuddyStepUsage[] {
   return entries.flatMap((entry) => (entry.kind === "assistant" || entry.kind === "compaction" ? [entry.usage] : []));
+}
+
+// A priced call leaves no canon row of its own, so its money lands in the spend ledger. A crash between the entry and
+// this charge loses the charge only: a build's cap reads its spend from the entries.
+async function chargeSpend(ctx: BuddyContext, ownerUserId: UserId, usage: BuddyStepUsage, metered: boolean): Promise<void> {
+  if (!metered || usage.costUsd === null || usage.costUsd <= 0) {
+    return;
+  }
+  const stmts: BatchStmt[] = [];
+  ctx.recordLedgerSpend(stmts, ctx.db, { kind: BUDDY_SPEND_KIND, ownerId: ownerUserId, costUsd: usage.costUsd, now: ctx.now() });
+  await ctx.db.batch(batchMany(stmts));
 }
 
 // The open state a compaction records, from the host's own rows: never from the model's summary.
@@ -149,7 +178,7 @@ function turnInput(turn: LoopTurn, params: UserIntent, history: ChatTurnInput["h
   };
 }
 
-async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number, manual: boolean): Promise<BuddyStepUsage | undefined> {
+async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number, manual: boolean): Promise<void> {
   const { ctx } = turn;
   const entries = await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
   const last = entries.at(-1);
@@ -157,21 +186,22 @@ async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number,
     if (manual) {
       throw new DomainOperationError(BUDDY_OP_CODES.nothingToCompact, "nothing has happened since the last compaction");
     }
-    return undefined;
+    return;
   }
   const history = compactionCopy(entries, size);
   const result = await ctx.runChatTurn(
     turnInput(turn, COMPACTION_INTENT, [...history, { role: "user", content: [{ type: "text", text: COMPACTION_INSTRUCTION }] }], undefined),
   );
   const usage = usageOf(result);
-  const openState = await openStateOf(ctx, owned, entries, turn.resolved.provider.metered);
+  const { metered } = turn.resolved.provider;
+  const openState = await openStateOf(ctx, owned, entries, metered);
   await appendLoopEntries(
     ctx.buddyDb,
     { owner: owned.owner, branchId: owned.session.id },
     [{ kind: "compaction", summary: result.reply, openState, throughSeq: last.seq, manual, usage }],
     ctx.now(),
   );
-  return usage;
+  await chargeSpend(ctx, owned.owner.ownerUserId, usage, metered);
 }
 
 async function executeCall(
@@ -180,7 +210,7 @@ async function executeCall(
   call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">,
   signal: AbortSignal,
 ): Promise<Extract<BuddyLoopEntryWrite, { kind: "tool" }>> {
-  live.call = { seen: [], asked: [] };
+  live.call = { seen: [], asked: [], checks: [] };
   const record = await offer.execute(call, {
     principal: live.principal,
     chatId: null,
@@ -199,11 +229,12 @@ async function executeCall(
     isError: record.isError,
     seen: live.call.seen,
     asked: live.call.asked,
+    checks: live.call.checks,
   };
 }
 
 // A call the record shows with no answer: the loop stopped between a step and its calls. The wire needs an answer for
-// each call, so the next send records one before it sends anything.
+// each call, so the next run records one before it sends anything.
 function unansweredCalls(entries: readonly BuddyLoopEntry[]): BuddyLoopEntryWrite[] {
   const lastStep = entries.findLastIndex((entry) => entry.kind === "assistant");
   const step = entries[lastStep];
@@ -215,17 +246,18 @@ function unansweredCalls(entries: readonly BuddyLoopEntry[]): BuddyLoopEntryWrit
     .filter((call) => !answered.has(call.toolCallId))
     .map((call) => ({
       kind: "tool",
-      ...call,
+      toolCallId: call.toolCallId,
+      name: call.name,
+      arguments: call.arguments,
       result: JSON.stringify({ error: "not run: the loop stopped before this call ran" }),
       isError: true,
       seen: [],
       asked: [],
+      checks: [],
     }));
 }
 
 interface StepOutcome {
-  readonly usage: BuddyStepUsage;
-  readonly reply: string;
   readonly continues: boolean;
 }
 
@@ -233,9 +265,8 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
   const { ctx } = turn;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx, owned.owner.agentUserId, turn.resolved);
-  let compactionUsage: BuddyStepUsage | undefined;
   if (contextFill(await selectLoopEntries(ctx.buddyDb, scope)) > view.size * COMPACT_AT_SHARE) {
-    compactionUsage = await compactSession(turn, owned, view.size, false);
+    await compactSession(turn, owned, view.size, false);
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
   const copy = sendCopy(entries, view.size, stepCarry(turn));
@@ -289,68 +320,154 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
     ],
     ctx.now(),
   );
+  await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
   live.stepSeen.length = 0;
   for (const call of calls) {
     await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [await executeCall(offer, live, call, turn.signal)], ctx.now());
   }
-  const usages = compactionUsage === undefined ? [usage] : [compactionUsage, usage];
-  return { usage: usages.length === 1 ? usage : sumUsage(usages), reply: result.reply, continues: copy.restatement || calls.length > 0 };
+  return { continues: copy.restatement || calls.length > 0 };
 }
 
-function sumUsage(usages: readonly BuddyStepUsage[]): BuddyStepUsage {
-  const sum = (pick: (usage: BuddyStepUsage) => number | null): number | null =>
-    usages.every((usage) => pick(usage) === null) ? null : usages.reduce((total, usage) => total + (pick(usage) ?? 0), 0);
-  return { tokensIn: sum((usage) => usage.tokensIn), tokensOut: sum((usage) => usage.tokensOut), costUsd: sum((usage) => usage.costUsd) };
+// The last check of a run of failed checks at least BUDDY_FAILED_CHECKS_MAX long, or `undefined`. A passing check ends
+// a run, so only failures in a row count.
+function failedCheckRun(record: readonly BuddyLoopEntry[]): BuddyFailedCheck | undefined {
+  const checks = record.flatMap((entry) => (entry.kind === "tool" ? entry.checks : []));
+  const failing = checks.slice(checks.findLastIndex((check) => check.exitCode === 0) + 1);
+  return failing.length >= BUDDY_FAILED_CHECKS_MAX ? failing.at(-1) : undefined;
+}
+
+function pastCap(spend: BuddyBuildSpend, build: BuddyBuild): boolean {
+  return spend.tokens >= build.tokenCap || (spend.costUsd !== null && build.usdCap !== null && spend.costUsd >= build.usdCap);
+}
+
+// What the build has done so far, read from its own entries.
+function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, end: BuddyBuildResult["end"]): BuddyBuildResult {
+  const steps = record.filter((entry) => entry.kind === "assistant");
+  return {
+    end,
+    reply: steps.at(-1)?.text ?? "",
+    steps: steps.length,
+    spend: spendOf(recordUsages(record), metered),
+    failedCheck: end === "failed-checks" ? (failedCheckRun(record) ?? null) : null,
+  };
+}
+
+// Why the build must stop before its next step, or `undefined` to run it.
+function stopBefore(record: readonly BuddyLoopEntry[], build: BuddyBuild, metered: boolean): BuddyBuildResult["end"] | undefined {
+  if (failedCheckRun(record) !== undefined) {
+    return "failed-checks";
+  }
+  if (pastCap(spendOf(recordUsages(record), metered), build)) {
+    return "capped";
+  }
+  return record.filter((entry) => entry.kind === "assistant").length >= LOOP_STEPS_MAX ? "step-limit" : undefined;
+}
+
+// The build's row, begun with its opening entries on the first run; a rerun after a restart finds it and answers only
+// the calls the dead run left open.
+async function openBuild(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuildRunParams): Promise<BuddyBuild> {
+  const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+  const open = unansweredCalls(await selectLoopEntries(ctx.buddyDb, scope));
+  const found = await selectBuild(ctx.buddyDb, owned.owner.ownerUserId, run.workloadId);
+  if (found !== undefined) {
+    await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, open, ctx.now());
+    return found;
+  }
+  const { text, tokenCap, usdCap } = run.params;
+  return await beginBuild(ctx.buddyDb, {
+    owner: owned.owner,
+    workloadId: run.workloadId,
+    build: { branchId: owned.session.id, startSeq: 0, tokenCap, usdCap },
+    entries: text === null ? open : [...open, { kind: "user", text }],
+    at: ctx.now(),
+  });
+}
+
+/** One build, run by the `buddy-build` workload. */
+export function createRunBuild(ctx: BuddyContext, runs: LiveRuns): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
+  return async (run) => {
+    const principal = await ctx.resolvePrincipal(run.ownerUserId);
+    const owned = await callerSession(ctx, principal, run.params.sessionId);
+    if (runs.has(owned.session.id)) {
+      throw new DomainConflictError(BUSY_SESSION);
+    }
+    const resolved = await loopConnection(ctx, principal, run.signal);
+    const { metered } = resolved.provider;
+    const view = await contextViewOf(ctx, owned.owner.agentUserId, resolved);
+    const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+    const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
+    const live: LiveRun = {
+      principal,
+      owner: owned.owner,
+      sessionId: owned.session.id,
+      loaded: view.smallWindow ? new Set([...SMALL_WINDOW_CORE_COMMANDS, ...asked]) : undefined,
+      stepSeen: [],
+      call: { seen: [], asked: [], checks: [] },
+    };
+    runs.set(owned.session.id, live);
+    try {
+      const build = await openBuild(ctx, owned, run);
+      const turn: LoopTurn = { ctx, resolved, smallWindow: view.smallWindow, signal: run.signal };
+      const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
+      const record = async (): Promise<readonly BuddyLoopEntry[]> =>
+        (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
+      for (;;) {
+        await requireCallerAgent(ctx, principal.userId);
+        const before = await record();
+        const progress = buildResult(before, metered, "replied");
+        run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens, total: build.tokenCap });
+        const stop = stopBefore(before, build, metered);
+        if (stop !== undefined) {
+          return buildResult(before, metered, stop);
+        }
+        if (!(await runStep(turn, owned, live, offer)).continues) {
+          return buildResult(await record(), metered, "replied");
+        }
+      }
+    } finally {
+      runs.delete(owned.session.id);
+    }
+  };
+}
+
+/** Whether a build for `ownerUserId` may be queued at all: the reason it may not, or `null`. */
+export function createAdmitBuild(ctx: BuddyContext): (ownerUserId: UserId | null) => Promise<string | null> {
+  return async (ownerUserId) => {
+    if (!ctx.getEffectiveConfig().buddyEnabled) {
+      return "the buddy is turned off on this server";
+    }
+    return ownerUserId === null || (await ctx.findAgentPrincipal(ownerUserId)) === null ? "hatch your buddy first" : null;
+  };
 }
 
 export function createLoopVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<BuddyService, "send" | "compact" | "context" | "setContextSize" | "transcript"> {
   return {
-    send: async ({ principal, sessionId, text }: BuddySendParams): Promise<BuddySendResult> => {
-      const owned = await callerSession(ctx, principal, sessionId);
-      if (runs.has(owned.session.id)) {
-        throw new DomainConflictError("your buddy is already working in this session");
-      }
-      const signal = new AbortController().signal;
-      const resolved = await loopConnection(ctx, principal, signal);
-      const view = await contextViewOf(ctx, owned.owner.agentUserId, resolved);
-      const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
-      const entries = await selectLoopEntries(ctx.buddyDb, scope);
-      const asked = entries.flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
-      const live: LiveRun = {
-        principal,
-        owner: owned.owner,
-        sessionId: owned.session.id,
-        loaded: view.smallWindow ? new Set([...SMALL_WINDOW_CORE_COMMANDS, ...asked]) : undefined,
-        stepSeen: [],
-        call: { seen: [], asked: [] },
+    send: async ({ principal, sessionId, text, tokenCap, usdCap }: BuddySendParams): Promise<WorkloadRef> => {
+      await callerSession(ctx, principal, sessionId);
+      // A build with no model, or one that makes no tool calls, is refused here rather than queued to fail.
+      await loopConnection(ctx, principal, new AbortController().signal);
+      const params = {
+        sessionId,
+        text,
+        tokenCap: tokenCap ?? BUDDY_BUILD_TOKEN_CAP_DEFAULT,
+        usdCap: usdCap === undefined ? BUDDY_BUILD_USD_CAP_DEFAULT : usdCap,
       };
-      runs.set(owned.session.id, live);
       try {
-        await appendLoopEntries(
-          ctx.buddyDb,
-          { owner: owned.owner, branchId: owned.session.id },
-          [...unansweredCalls(entries), { kind: "user", text }],
-          ctx.now(),
-        );
-        const turn: LoopTurn = { ctx, resolved, smallWindow: view.smallWindow, signal };
-        const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
-        const usages: BuddyStepUsage[] = [];
-        for (let steps = 1; steps <= LOOP_STEPS_MAX; steps += 1) {
-          const outcome = await runStep(turn, owned, live, offer);
-          usages.push(outcome.usage);
-          if (!outcome.continues) {
-            return { end: "replied", reply: outcome.reply, steps, spend: spendOf(usages, resolved.provider.metered) };
-          }
+        return await ctx.startWorkload({ caller: principal, ownerId: principal.userId, mode: "singular", input: { kind: BUDDY_BUILD_WORKLOAD_KIND, params } });
+      } catch (err) {
+        // The queue's one-active rule for the user's builds, in the buddy's words.
+        if (err instanceof DomainConflictError) {
+          const busy = new DomainConflictError("your buddy is already building; wait for that build to end or stop it first");
+          busy.cause = err;
+          throw busy;
         }
-        return { end: "step-limit", reply: "", steps: LOOP_STEPS_MAX, spend: spendOf(usages, resolved.provider.metered) };
-      } finally {
-        runs.delete(owned.session.id);
+        throw err;
       }
     },
     compact: async ({ principal, sessionId }: BuddySessionParams): Promise<void> => {
       const owned = await callerSession(ctx, principal, sessionId);
       if (runs.has(owned.session.id)) {
-        throw new DomainConflictError("your buddy is already working in this session");
+        throw new DomainConflictError(BUSY_SESSION);
       }
       const signal = new AbortController().signal;
       const resolved = await loopConnection(ctx, principal, signal);

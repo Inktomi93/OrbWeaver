@@ -8,7 +8,7 @@
 // `PortableEntity.exportAll` signal-free in `@orb/contracts/portability`. It homes one tier up, in
 // `domain/workloads/contract/contribution.ts`, reached type-only through the workloads front door.
 
-import type { UserId } from "@orb/kit/ids";
+import type { UserId, WorkloadId } from "@orb/kit/ids";
 
 /** Execution lane — which worker loop runs the row. `interactive` = per-user latency-sensitive (a document
  *  ingest a user is waiting on). `sweep` = bulk maintenance (a 20-minute import, a whole-CAS GC). `agent` = a buddy
@@ -67,6 +67,8 @@ export type WorkloadEstimateScope =
  * closed over at compose — never a shared per-dispatch bundle the next job can quietly grow.
  */
 export type WorkloadRunContext = WorkloadRunScope & {
+  /** The row this run executes: a rerun after a restart carries the same id, so a run can find what it began. */
+  readonly workloadId: WorkloadId;
   /** The acting user — the row's owner, or a synthetic `system` id for an ownerless (scheduler) row. */
   readonly userId: UserId;
   /** Admitted model liability, independent of enumeration and the synthetic execution actor. */

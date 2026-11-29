@@ -1,10 +1,11 @@
 // transport/trpc/routers/buddy — the buddy surface (D60). authed; every procedure acts for its caller only, so it
 // takes no target user. Thin: `ctx.services.buddy.<verb>`. The workbench run has no procedure: the buddy's loop is
-// its caller, never a user's request.
+// its caller, never a user's request. `send` starts a build; its row is read and stopped through the workloads doors.
 
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
 import { pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
+import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { HOST_COMMANDS } from "@orb/workbench";
@@ -75,6 +76,7 @@ const loopEntrySchema = z.discriminatedUnion("kind", [
     isError: z.boolean(),
     seen: z.array(z.string()).readonly(),
     asked: z.array(z.enum(HOST_COMMANDS)).readonly(),
+    checks: z.array(z.strictObject({ exitCode: z.int(), output: z.string() })).readonly(),
   }),
   z.strictObject({
     kind: z.literal("compaction"),
@@ -146,6 +148,24 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ tokens: z.int().positive().nullable() }))
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.setContextSize({ principal: ctx.auth, tokens: input.tokens })),
+  send: authedProcedure
+    .input(
+      sessionInputSchema.extend({
+        text: buddyBuildWorkloadParams.shape.text,
+        tokenCap: buddyBuildWorkloadParams.shape.tokenCap.optional(),
+        usdCap: buddyBuildWorkloadParams.shape.usdCap.optional(),
+      }),
+    )
+    .output(workloadRefSchema)
+    .mutation(({ ctx, input }) =>
+      ctx.services.buddy.send({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        text: input.text,
+        ...(input.tokenCap === undefined ? {} : { tokenCap: input.tokenCap }),
+        ...(input.usdCap === undefined ? {} : { usdCap: input.usdCap }),
+      }),
+    ),
   compact: authedProcedure
     .input(sessionInputSchema)
     .output(z.void())

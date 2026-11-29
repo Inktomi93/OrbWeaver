@@ -27,8 +27,8 @@ import {
   toolUseBlock,
 } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { COMPACTION_INSTRUCTION, CONTINUE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
+import { builtResult, runBuild } from "./build-run.ts";
 
 const CLAUDE = modelIdSchema.parse("claude-opus-5-5");
 
@@ -54,6 +54,7 @@ async function buddyOn(
       ...edge,
       secretBoxKey: SECRET_BOX_TEST_KEY,
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+      startJobs: false,
     }),
   );
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
@@ -200,10 +201,8 @@ test("on Claude a trimmed send keeps its tool chain's thinking and asks drop_blo
   await using buddy = await buddyOn({ providerFetch: vendor.fetch }, claudeConnection);
   await buddy.caller.buddy.setContextSize({ tokens: 17_000 });
 
-  const sent = await appendedBy(vendor.bodies, () =>
-    buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Mark the file." }),
-  );
-  expect(sent.outcome).toMatchObject({ end: "replied", reply: "Done." });
+  const sent = await appendedBy(vendor.bodies, () => runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Mark the file." }));
+  expect(builtResult(sent.outcome)).toMatchObject({ end: "replied", reply: "Done." });
 
   expect(vendor.refusals).toStrictEqual([]);
   const last = sent.newest;
@@ -229,7 +228,7 @@ test("on Claude a compaction sends no tool blocks, and the steps after it run", 
   await using buddy = await buddyOn({ providerFetch: vendor.fetch }, claudeConnection);
   await buddy.caller.buddy.setContextSize({ tokens: 20_000 });
 
-  await expect(buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Say hi." })).resolves.toMatchObject({
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }))).toMatchObject({
     reply: "Finished.",
   });
 
@@ -307,7 +306,7 @@ test("on OpenRouter the reasoning details a call carried ride back on the step t
     });
   });
 
-  await expect(buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Say hi." })).resolves.toMatchObject({
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }))).toMatchObject({
     reply: "Done.",
   });
   expect(refusals).toStrictEqual([]);
@@ -339,13 +338,12 @@ test("on the Agent SDK a step that would start past the context size after compa
       });
     },
   );
-  const send = (text: string): ReturnType<ServerTestHarness["services"]["buddy"]["send"]> =>
-    buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text });
+  const send = (text: string): ReturnType<typeof runBuild> => runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text });
 
-  // The SDK runs a step's tool rounds in its own session, so a send is one step; this one reports a large prompt.
-  await expect(send("Look around.")).resolves.toMatchObject({ end: "replied", reply: "Looked.", steps: 1 });
-  // The next send compacts first (the stand-in answers the tool-less turn with an oversize summary), then refuses.
-  await expect(send("Now build it.")).rejects.toMatchObject({ code: BUDDY_OP_CODES.contextOver });
+  // The SDK runs a step's tool rounds in its own session, so a build is one step; this one reports a large prompt.
+  expect(builtResult(await send("Look around."))).toMatchObject({ end: "replied", reply: "Looked.", steps: 1 });
+  // The next build compacts first (the stand-in answers the tool-less turn with an oversize summary), then fails.
+  expect(await send("Now build it.")).toMatchObject({ status: "failed", error: expect.stringContaining("even after compaction") });
 
   const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
   expect(transcript.map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "user", "compaction"]);

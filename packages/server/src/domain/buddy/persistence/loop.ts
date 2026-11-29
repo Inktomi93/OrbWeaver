@@ -55,6 +55,7 @@ const bodySchema = z.discriminatedUnion("kind", [
       isError: z.boolean(),
       seen: z.array(z.string()).readonly(),
       asked: z.array(z.enum(HOST_COMMANDS)).readonly(),
+      checks: z.array(z.object({ exitCode: z.int(), output: z.string() }).strip()).readonly(),
     })
     .strip(),
   z
@@ -100,6 +101,11 @@ export async function appendLoopEntries(
   const written = entries.map((entry, index): BuddyLoopEntry => ({ ...entry, seq: first + index }));
   await db
     .insert(buddyLoopEntries)
-    .values(written.map(({ seq, ...body }) => ({ ...owner, branchId, seq, body: jsonValueSchema.parse(bodySchema.parse(body)), createdAt: at })));
+    .values(written.map(({ seq, ...body }) => ({ ...owner, branchId, seq, body: jsonValueSchema.parse(loopEntryBody(body)), createdAt: at })));
   return written;
+}
+
+/** An entry's stored body: the shape every reader parses, checked before it is written. */
+export function loopEntryBody(entry: BuddyLoopEntryWrite): z.infer<typeof bodySchema> {
+  return bodySchema.parse(entry);
 }

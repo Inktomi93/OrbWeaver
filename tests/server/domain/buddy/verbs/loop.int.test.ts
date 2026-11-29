@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -27,6 +28,7 @@ import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { SMALL_WINDOW_TOKENS } from "#server/domain/buddy/contract/loop.ts";
 import { BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { builtResult, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
@@ -82,7 +84,7 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
     },
   });
   await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute }));
+  const root = construction.use(await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false }));
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
@@ -134,7 +136,7 @@ test("the loop offers bash, write and edit from the registry, shows the model th
   ]);
   await using buddy = await loopBuddy(replies, 32_000);
 
-  const result = await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Make a notes file." });
+  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Make a notes file." }));
 
   expect(result).toMatchObject({
     end: "replied",
@@ -190,7 +192,7 @@ test("old bulk is trimmed in the copy only, a trimmed write still counts as seen
   await using buddy = await loopBuddy(replies, 32_000);
   await buddy.caller.buddy.setContextSize({ tokens: 17_000 });
 
-  await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Mark the big file." });
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Mark the big file." }));
 
   const [, second, third, , fifth] = buddy.sent;
   // Two steps before any block boundary moves: the later copy starts with every byte of the earlier one.
@@ -213,7 +215,7 @@ test("a small window loads only the core commands and a locked command loads for
   await using buddy = await loopBuddy(replies, 8000);
 
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, smallWindow: true, clampReason: null });
-  await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Add one and one." });
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Add one and one." }));
 
   const tools = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "tool");
   expect(tools.map((entry) => entry.asked)).toStrictEqual([["js"], []]);
@@ -264,7 +266,7 @@ test("compaction keeps the record, records the host's open state over the model'
   await using buddy = await loopBuddy(replies, 20_000);
   const before = (await buddy.caller.buddy.listSessions())[0];
 
-  await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Say hi." });
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
 
   const [, compaction, restatement, after] = buddy.sent;
   expect(compaction?.tools).toBeUndefined();
@@ -296,8 +298,10 @@ test("a step that would start past the context size even after compaction is ref
   using replies = finiteReplies("over", [bash("echo hi", { promptTokens: 19_000, completionTokens: 10 }), done("x ".repeat(60_000))]);
   await using buddy = await loopBuddy(replies, 20_000);
 
-  await expect(buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Say hi." })).rejects.toMatchObject({
-    code: BUDDY_OP_CODES.contextOver,
+  // The build fails with the loop's reason as its named failure.
+  expect(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." })).toMatchObject({
+    status: "failed",
+    error: expect.stringContaining("even after compaction"),
   });
   expect(buddy.sent).toHaveLength(2);
 });
@@ -313,9 +317,7 @@ test("every loop door refuses before hatch and with the switch off, and another 
   await expect(strangerCaller.buddy.context({})).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
   await expect(strangerCaller.buddy.compact({ sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
   const strangerPrincipal = await buddy.root.principalFor(stranger.id);
-  await expect(buddy.root.services.buddy.send({ principal: strangerPrincipal, sessionId, text: "hi" })).rejects.toMatchObject({
-    code: BUDDY_OP_CODES.notHatched,
-  });
+  await expect(strangerCaller.buddy.send({ sessionId, text: "hi" })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
 
   // A hatched admin and a hatched member each meet the same not-found an unknown id meets.
   await strangerCaller.buddy.hatch();
@@ -326,6 +328,7 @@ test("every loop door refuses before hatch and with the switch off, and another 
     for (const id of [sessionId, unknown]) {
       await expect(other.buddy.transcript({ sessionId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(other.buddy.compact({ sessionId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(other.buddy.send({ sessionId: id, text: "hi" })).rejects.toMatchObject({ code: "NOT_FOUND" });
       await expect(other.buddy.context({ sessionId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
     }
   }
@@ -337,5 +340,7 @@ test("every loop door refuses before hatch and with the switch off, and another 
   await expect(buddy.caller.buddy.context({})).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
   await expect(buddy.caller.buddy.setContextSize({ tokens: 9000 })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
   await expect(buddy.caller.buddy.compact({ sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
-  await expect(buddy.root.services.buddy.send({ principal: buddy.principal, sessionId, text: "hi" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.disabled });
+  await expect(buddy.caller.buddy.send({ sessionId, text: "hi" })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
+  // Nothing was queued by any refused send.
+  expect(await buddy.root.services.workloads.list({ caller: null, kind: BUDDY_BUILD_WORKLOAD_KIND })).toStrictEqual([]);
 });

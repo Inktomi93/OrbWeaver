@@ -25,6 +25,7 @@ import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 import { BUDDY_TOOL_NAMES } from "#server/domain/buddy/contract/loop.ts";
+import { builtResult, runBuild } from "./build-run.ts";
 
 const MANIFEST = pluginManifestSchema.parse({
   id: "partition-control",
@@ -83,7 +84,7 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
     offered.push(toolsSchema.parse(await request.clone().json()).tools?.map((tool) => tool.function.name) ?? []);
     return offered.length === 2 ? unofferedCallStream(PLUGIN_TOOL) : await provider.execute(request);
   };
-  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: edge });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: edge, startJobs: false });
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
@@ -136,7 +137,7 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
   const sessionId = (await caller.buddy.startSession({ name: "partition" })).id;
-  await root.services.buddy.send({ principal, sessionId, text: "Stamp it." });
+  builtResult(await runBuild(root, principal, { sessionId, text: "Stamp it." }));
 
   expect(offered).toStrictEqual([
     ["bash", "write", "edit"],

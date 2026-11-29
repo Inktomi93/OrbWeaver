@@ -18,6 +18,7 @@ import { HOST_COMMAND_ACTION } from "./commands.ts";
 import type {
   GitAnswer,
   HostCommand,
+  WorkbenchCheckRun,
   WorkbenchGit,
   WorkbenchOutputLog,
   WorkbenchRunInput,
@@ -116,7 +117,7 @@ export async function superviseBashChild(
 ): Promise<WorkbenchRunResult> {
   const ended = new AbortController();
   let settled: RunEnd | undefined;
-  const seen: HostCommandsSeen = { ranLogs: false, asked: new Set() };
+  const seen: HostCommandsSeen = { ranLogs: false, asked: new Set(), checks: [] };
   const stop = (limit: WorkbenchStop, detail: string): void => {
     settled ??= { kind: "stopped", limit, detail };
     sandbox.kill();
@@ -194,13 +195,14 @@ export async function superviseBashChild(
     return settled;
   }
   const { readWork, ...run } = settled;
-  return { ...run, asked: [...seen.asked], ...(await shownOutput(input.output, seed.script, run, readWork || seen.ranLogs)) };
+  return { ...run, asked: [...seen.asked], checks: seen.checks, ...(await shownOutput(input.output, seed.script, run, readWork || seen.ranLogs)) };
 }
 
 // What a run's host commands did that changes how its result is shown.
 interface HostCommandsSeen {
   ranLogs: boolean;
   readonly asked: Set<HostCommand>;
+  readonly checks: WorkbenchCheckRun[];
 }
 
 // One host command: loaded, then granted, then run. A command that is not loaded or not granted runs nothing.
@@ -230,12 +232,17 @@ async function runHostCommand(
     return await runLogsCommand(input.output, request);
   }
   const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
-  return files === undefined ? malformed(request.command) : await runCheckCommand([...files], input.mounts.sdk, signal);
+  if (files === undefined) {
+    return malformed(request.command);
+  }
+  const checked = await runCheckCommand([...files], input.mounts.sdk, signal);
+  seen.checks.push({ exitCode: checked.exitCode, output: `${checked.stdout}${checked.stderr}` });
+  return checked;
 }
 
 // How the run ended, before its output is logged and shown.
 type RunEnd =
-  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked"> & { readonly readWork: boolean })
+  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked" | "checks"> & { readonly readWork: boolean })
   | Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
 
 // The previous run is read before this one is recorded, so a run never repeats itself.

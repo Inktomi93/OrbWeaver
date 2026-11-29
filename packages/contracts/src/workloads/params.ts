@@ -13,6 +13,7 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { isAssetHash } from "@orb/kit/assets";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { assetKindSchema } from "#assets";
 import type { MemoryBackfillWorkloadParams } from "#chat";
@@ -21,7 +22,7 @@ import type { ComputeThemesWorkloadParams, FindDuplicatesWorkloadParams } from "
 import { personaCollisionChoicesSchema } from "#import";
 import type { RefineScoreSweepWorkloadParams } from "#refinery";
 import type { WorkloadKind } from "./axes.ts";
-import { indexSourceSchema, OPERATOR_TREE_WORKLOAD_KIND, ROUTE_STARTED_WORKLOAD_KIND, workloadKindSchema } from "./axes.ts";
+import { BUDDY_BUILD_WORKLOAD_KIND, indexSourceSchema, OPERATOR_TREE_WORKLOAD_KIND, ROUTE_STARTED_WORKLOAD_KIND, workloadKindSchema } from "./axes.ts";
 
 const noParams = z.object({}).strip();
 
@@ -121,6 +122,22 @@ export const importBundleWorkloadParams = z
 /** No-tunable kinds share this schema — the explicit empty object every uniform parse runs against. */
 export const emptyWorkloadParams = noParams;
 
+/** The token cap a buddy build gets when its user sets none: input and output of every step it runs. */
+export const BUDDY_BUILD_TOKEN_CAP_DEFAULT = 2_000_000;
+/** The money cap a buddy build gets on a metered connection when its user sets none, in US dollars. */
+export const BUDDY_BUILD_USD_CAP_DEFAULT = 2;
+
+/** buddy-build: one build in one of the user's buddy sessions (D364). `text` is the user's message; `null` continues
+ *  the session where an earlier build stopped. A `null` money cap sets none. */
+export const buddyBuildWorkloadParams = z
+  .object({
+    sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+    text: z.string().min(1).nullable(),
+    tokenCap: z.int().positive(),
+    usdCap: z.number().positive().nullable(),
+  })
+  .strip();
+
 /**
  * kind → its params TYPE. The map the wire (`StartWorkloadInput`), the row projection
  * (`WorkloadRowAnyKind`), and every `WorkloadContribution<K>` index by kind. A kind missing an entry here is
@@ -148,6 +165,7 @@ export interface WorkloadParamsByKind {
   "databank-ingest": z.infer<typeof databankIngestWorkloadParams>;
   "databank-reindex": z.infer<typeof databankReindexWorkloadParams>;
   "refine-score-sweep": RefineScoreSweepWorkloadParams;
+  "buddy-build": z.infer<typeof buddyBuildWorkloadParams>;
 }
 
 /**
@@ -172,11 +190,12 @@ export const startWorkloadEnvelope = z.strictObject({ kind: workloadKindSchema, 
 /**
  * What a client may send to `start`, `createSchedule`, `updateSchedule` and `estimateModelCalls` (D340). A staged handle
  * and its digest are the server's: `import-bundle` has no wire form, and `import-st` has no wire spelling of either, so
- * every wire `import-st` reads the operator's tree. Any other kind keeps the plain envelope.
+ * every wire `import-st` reads the operator's tree. `buddy-build` starts only through the buddy's own door. Any other
+ * kind keeps the plain envelope.
  */
 export const wireStartWorkloadEnvelope = z.discriminatedUnion("kind", [
   z.strictObject({
-    kind: workloadKindSchema.exclude([ROUTE_STARTED_WORKLOAD_KIND, OPERATOR_TREE_WORKLOAD_KIND]),
+    kind: workloadKindSchema.exclude([ROUTE_STARTED_WORKLOAD_KIND, OPERATOR_TREE_WORKLOAD_KIND, BUDDY_BUILD_WORKLOAD_KIND]),
     params: z.record(z.string(), z.unknown()),
   }),
   z.strictObject({ kind: z.literal(OPERATOR_TREE_WORKLOAD_KIND), params: importStWorkloadParams.pick({ dryRun: true, personaCollisions: true }).strict() }),

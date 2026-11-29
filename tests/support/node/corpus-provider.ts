@@ -14,6 +14,8 @@ import type { TerminalFrameOptions } from "./provider-stream.ts";
 import { terminalSseLine } from "./provider-stream.ts";
 
 export const CORPUS_PROVIDER_ENDPOINT = "http://127.0.0.1:8704/v1";
+// The path every route below is spelled under; a hosted base answers as this one.
+const LOCAL_BASE = "/v1";
 export const CORPUS_EMBED_MODEL = modelIdSchema.parse("corpus-embed-v2");
 export const CORPUS_TEXT_MODEL = modelIdSchema.parse("corpus-text-v1");
 const EMBEDDING_DIGEST = "sha512";
@@ -142,6 +144,8 @@ export const CORPUS_STRUCTURED_REPLIES: ReadonlyMap<string, string> = new Map([
 ]);
 
 interface CorpusProviderScript {
+  /** The endpoint the corpus answers; routes are read under its path, so a hosted service's base such as OpenRouter's
+   *  `/api/v1` answers as the local `/v1` does. */
   readonly baseUrl?: string;
   readonly modelIds: readonly ModelId[];
   readonly embedding: readonly number[] | ((input: string) => readonly number[]);
@@ -309,6 +313,18 @@ function postReply(script: CorpusProviderScript, path: string, fields: ProviderR
   }
 }
 
+// A request's route under the endpoint's own path, spelled under the local base.
+function localRoute(endpoint: URL, url: URL): string {
+  if (url.origin !== endpoint.origin) {
+    throw new Error(`unscripted corpus provider origin: ${url.origin}`);
+  }
+  const base = endpoint.pathname.replace(/\/$/u, "");
+  if (!url.pathname.startsWith(`${base}/`)) {
+    throw new Error(`unscripted corpus provider path: ${url.pathname}`);
+  }
+  return `${LOCAL_BASE}${url.pathname.slice(base.length)}`;
+}
+
 /** Shared physical input for corpus producers, never a role-client, Resolved or persistence substitute. */
 export function createCorpusProviderExecution(script: CorpusProviderScript): CorpusProviderExecution {
   const endpoint = new URL(script.baseUrl ?? CORPUS_PROVIDER_ENDPOINT);
@@ -316,11 +332,8 @@ export function createCorpusProviderExecution(script: CorpusProviderScript): Cor
   const execute: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    const path = url.pathname;
-    requests.push(`${request.method} ${path}`);
-    if (url.origin !== endpoint.origin) {
-      throw new Error(`unscripted corpus provider origin: ${url.origin}`);
-    }
+    requests.push(`${request.method} ${url.pathname}`);
+    const path = localRoute(endpoint, url);
     if (request.method === "GET" && path === "/v1/models") {
       const data = script.modelIds.map((id) => `{"id":${JSON.stringify(id)},"object":"model","created":0,"owned_by":"corpus"}`).join(",");
       return new Response(`{"data":[${data}]}`, { headers: { "content-type": "application/json" } });
