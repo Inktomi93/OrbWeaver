@@ -38,6 +38,8 @@ export async function beginBuild(
     readonly owner: WorkspaceOwner;
     readonly workloadId: WorkloadId;
     readonly build: BuddyBuild;
+    /** The companion block every step of the build sends. */
+    readonly preamble: string;
     readonly entries: readonly BuddyLoopEntryWrite[];
     readonly at: number;
   },
@@ -50,8 +52,9 @@ export async function beginBuild(
     .orderBy(desc(buddyLoopEntries.seq))
     .limit(1);
   const startSeq = last.at(0)?.seq ?? 0;
+  const ordinal = await db.$count(buddyBuilds, and(eq(buddyBuilds.ownerUserId, owner.ownerUserId), eq(buddyBuilds.branchId, build.branchId)));
   const begun = { ...build, startSeq };
-  const row = db.insert(buddyBuilds).values({ ...owner, ...begun, workloadId: args.workloadId, createdAt: at });
+  const row = db.insert(buddyBuilds).values({ ...owner, ...begun, ordinal, preamble: args.preamble, workloadId: args.workloadId, createdAt: at });
   const entries = args.entries.map((entry, index) => ({
     ...owner,
     branchId: build.branchId,
