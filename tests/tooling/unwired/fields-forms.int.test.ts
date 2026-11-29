@@ -71,21 +71,28 @@ test("a spread links the nested members of a twin type", { timeout: 120_000 }, a
 });
 
 // `"key" in value` narrows by the property of that name: a key use, which reads no value, so the narrowed read is the
-// one that counts and the tested member itself stays unread.
+// one that counts and the tested member itself stays unread, unless it is required and typed the literal `true` alone,
+// whose presence is its one value.
 const IN_CHECK = {
   [`${GRAPH_SOURCE}/frames.ts`]: [
     "export interface Frame { readonly kind: string; readonly payload: string }",
     "export interface Fault { readonly __fault: true; readonly code: string; readonly spare: string }",
+    "export interface Late { readonly late: boolean; readonly note: string }",
+    "export interface Soon { readonly soon?: true; readonly when: string }",
     "export const route = (frame: Frame | Fault): string => ('__fault' in frame ? frame.code : frame.payload);",
+    "export const noteOf = (frame: Frame | Late): string => ('late' in frame ? frame.note : frame.payload);",
+    "export const whenOf = (frame: Frame | Soon): string => ('soon' in frame ? frame.when : frame.payload);",
     "export const fault: Fault = { __fault: true, code: 'c', spare: 's' };",
     "export const frame: Frame = { kind: 'k', payload: 'p' };",
-    "export const routed = route(fault) + route(frame);",
+    "export const late: Late = { late: true, note: 'n' };",
+    "export const soon: Soon = { soon: true, when: 'w' };",
+    "export const routed = route(fault) + route(frame) + noteOf(late) + whenOf(soon);",
   ].join("\n"),
 };
 
 test("an in check narrows the value and reads no member", { timeout: 120_000 }, async ({ plantedTree }) => {
   const report = await fieldsScan(plantedTree, IN_CHECK);
-  expect(fieldRows(report.unwired, "frames.ts")).toEqual(["Fault.__fault never-read", "Fault.spare never-read", "Frame.kind never-read"]);
+  expect(fieldRows(report.unwired, "frames.ts")).toEqual(["Fault.spare never-read", "Frame.kind never-read", "Late.late never-read", "Soon.soon never-read"]);
 });
 
 // A server codec re-declares a contract key under a stricter schema with `.extend({ key })`: the override is the same wire
