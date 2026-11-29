@@ -417,8 +417,23 @@ export class NativeWorld implements Disposable {
       while (step.done !== true) {
         const request = step.value;
         if (isAll(request)) {
-          joined(request.generators as readonly APIRequestGenerator[], (answers) => run(generator, finish, answers));
-          return;
+          // An `all` whose children settle without a round trip resumes here in the loop, not inside the last child's
+          // frame: a generator that asks thousands of memo-hit `all`s in a row would otherwise nest frames per ask.
+          let joining = true;
+          let settled: readonly unknown[] | undefined;
+          joined(request.generators as readonly APIRequestGenerator[], (answers) => {
+            if (joining) {
+              settled = answers;
+            } else {
+              run(generator, finish, answers);
+            }
+          });
+          joining = false;
+          if (settled === undefined) {
+            return;
+          }
+          step = generator.next(settled);
+          continue;
         }
         const key = requestKey(request);
         if (!this.#answers.has(key)) {

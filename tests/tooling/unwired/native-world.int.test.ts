@@ -3,8 +3,9 @@
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
-import { API } from "@typescript/native/sync";
+import { API, all } from "@typescript/native/sync";
 import { vi } from "vitest";
+import { allOf } from "../../../tooling/src/unwired/graph/resolve.ts";
 import { homeFiles, NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
@@ -54,6 +55,31 @@ test("a request generator that runs a batch of its own is refused, and the outer
   expect(() => world.batch([releasing()])).toThrow(/NativeWorld\.releaseAnswers ran inside a request generator/u);
   // positive control: the same ask from outside a generator settles once the refusal has unwound
   expect(world.batch([world.checker.getTypeAtLocation.gen(node)])[0]?.id).toEqual(expect.any(Number));
+});
+
+// The whole-tree params run overflowed the stack here: an `all` whose children settle without a round trip (a memo hit,
+// or a request generator that asks nothing, as `handleKey` on a library handle does) resumed its parent inside the
+// child's frame, so a loop of such asks nested frames per iteration.
+test("a generator that runs many asks the batch answers at once settles without growing the stack", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const node = world.files[0]?.statements[0] as Node;
+  const ask = (): APIRequestGenerator<Type> => world.checker.getTypeAtLocation.gen(node);
+  const [warm] = world.batch([ask()]);
+  // an empty `allOf` sends no request, as a walk over no declarations does
+  function* asksNothing(): APIRequestGenerator<number> {
+    return (yield* allOf<number>([])).length + 1;
+  }
+  const steps = 100_000;
+  function* sequential(): APIRequestGenerator<number> {
+    let total = 0;
+    for (let step = 0; step < steps; step++) {
+      const [type, one] = yield* all(ask(), asksNothing());
+      total += type?.id === warm?.id ? (one ?? 0) : 0;
+    }
+    return total;
+  }
+  expect(world.batch([sequential()])).toEqual([steps]);
 });
 
 test("each file is homed in the first world that names it a root, else the first that holds it", { timeout: 120_000 }, async ({ plantedTree }) => {
