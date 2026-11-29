@@ -33,7 +33,7 @@ export {
   notificationSectionId,
 } from "./notifications.ts";
 export { PERSONA_LIST_SUB } from "./personas.ts";
-export { INSTALLED_PLUGINS_SUBCATEGORY_ID } from "./plugins.ts";
+export { BUDDY_PROPOSALS_SUBCATEGORY_ID, INSTALLED_PLUGINS_SUBCATEGORY_ID } from "./plugins.ts";
 export { catalogRequiredAction } from "./roles.ts";
 export { CONFIG_CATALOG } from "./tree.ts";
 export type { CatalogGroup, CatalogLeaf, CatalogSection, CatalogSettingRef, CatalogTeach } from "./types.ts";

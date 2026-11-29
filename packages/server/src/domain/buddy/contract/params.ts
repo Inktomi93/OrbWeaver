@@ -2,7 +2,7 @@
 // user any buddy verb acts for (D60), so no verb carries a target user id. A build run takes its workload row's owner,
 // which the queue stamped from the caller who started it.
 
-import type { BuddyProposalKind } from "@orb/contracts/buddy";
+import type { BuddyHatchForm, BuddyLimit, BuddyProposalKind } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { BuddyBranchId, BuddyDraftId, UserId, WorkloadId } from "@orb/kit/ids";
@@ -11,6 +11,31 @@ import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResol
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
+  /** The hatch form's choices; they apply at the first hatch only, and a later hatch keeps the companion it finds. */
+  readonly form?: BuddyHatchForm;
+}
+
+export interface SetBuddyOnParams {
+  readonly principal: Principal;
+  readonly on: boolean;
+}
+
+/** One memory on the grid of one of the caller's sessions. */
+export interface BuddyMemoryParams extends BuddySessionParams {
+  readonly tier: number;
+  readonly blockIdx: number;
+}
+
+/** "Make your own": what the user wants their pet to look like, drawn as an own-sheet on their image connection. */
+export interface DrawBuddyPetParams {
+  readonly principal: Principal;
+  readonly description: string;
+  readonly signal: AbortSignal;
+}
+
+export interface SetBuddyMemoryOnParams {
+  readonly principal: Principal;
+  readonly on: boolean;
 }
 
 export interface SetBuddyGrantsParams {
@@ -44,10 +69,11 @@ export interface RunBuddyWorkbenchParams extends BuddySessionParams {
 export interface BuddySendParams extends BuddySessionParams {
   /** The user's message to the buddy, or `null` to continue where the session's last build stopped. */
   readonly text: string | null;
-  /** The build's token cap; absent takes the house default. */
-  readonly tokenCap?: number;
-  /** The build's money cap in US dollars, `null` for none; absent takes the house default. */
-  readonly usdCap?: number | null;
+}
+
+export interface SetBuddyLimitParams extends BuddySessionParams {
+  /** The session's workspace limit, or `null` to clear it. */
+  readonly limit: BuddyLimit | null;
 }
 
 export interface BuddyChatParams {

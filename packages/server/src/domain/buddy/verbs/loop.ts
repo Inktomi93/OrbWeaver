@@ -23,12 +23,13 @@
 // so another user's session id reads as not found, whatever the caller's role. A build re-reads the caller's buddy
 // before every step, so the instance switch or a deleted buddy stops it at the next step.
 
+import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import type { BuddyBuildResult, BuddyBuildSpend, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
-import { BUDDY_BUILD_TOKEN_CAP_DEFAULT, BUDDY_BUILD_USD_CAP_DEFAULT, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
+import type { BuddyBuildResult, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
+import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import { generationOf, resolveCarryReasoning } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
@@ -45,21 +46,35 @@ import {
   REPLY_RESERVE_SHARE,
   SMALL_WINDOW_CORE_COMMANDS,
 } from "../contract/loop.ts";
-import type { BuddyBuildRunParams, BuddyContextParams, BuddySendParams, BuddySessionParams, SetBuddyContextSizeParams } from "../contract/params.ts";
+import type {
+  BuddyBuildRunParams,
+  BuddyContextParams,
+  BuddySendParams,
+  BuddySessionParams,
+  SetBuddyContextSizeParams,
+  SetBuddyLimitParams,
+} from "../contract/params.ts";
 import type { BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectLatestSessionRun } from "../persistence/build-logs.ts";
 import type { BuddyBuild } from "../persistence/builds.ts";
-import { beginBuild, selectBuild } from "../persistence/builds.ts";
+import { beginBuild, endBuild, reopenBuild, selectBuild } from "../persistence/builds.ts";
+import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
+import { stoppedBuildOf, workspaceBudget, writeLimit } from "../persistence/limits.ts";
 import { appendLoopEntries, selectLoopEntries } from "../persistence/loop.ts";
+import { insertMemory, selectKeptMemories } from "../persistence/memories.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
-import { writeContextTokens } from "../persistence/settings.ts";
+import { contextViewOf, writeContextTokens } from "../persistence/settings.ts";
+import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import { ceilingDueIn, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { chargeSpend, contextViewOf, loopConnection, usageOf } from "../substrate/connection.ts";
+import { loopConnection, usageOf } from "../substrate/connection.ts";
 import { compactionCopy, contextFill, recordUsages, sendCopy, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
+import { limitStopOf } from "../substrate/limits.ts";
+import { digestSourceOf, recalledArcs, writeMemoryText } from "../substrate/memory.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
@@ -102,6 +117,8 @@ interface LoopTurn {
   readonly resolved: BuddyConnection;
   readonly smallWindow: boolean;
   readonly signal: AbortSignal;
+  /** The build's companion block, or empty outside a build. */
+  readonly preamble: string;
 }
 
 // A step asks the house carry policy for the tool-chain rung; the wire reads the same intent, so a prefix-bound model
@@ -118,7 +135,7 @@ function turnInput(turn: LoopTurn, params: UserIntent, history: ChatTurnInput["h
   return {
     connection: turn.resolved,
     params,
-    systemPrompt: { static: buddySystemPrompt(turn.smallWindow), dynamic: "" },
+    systemPrompt: { static: buddySystemPrompt(turn.smallWindow), dynamic: turn.preamble },
     signal: turn.signal,
     history,
     ...(tools === undefined ? {} : { tools }),
@@ -212,13 +229,13 @@ interface StepOutcome {
 async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer: BuddyToolOffer): Promise<StepOutcome> {
   const { ctx } = turn;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
-  const view = await contextViewOf(ctx, owned.owner.agentUserId, turn.resolved);
+  const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
   if (contextFill(await selectLoopEntries(ctx.buddyDb, scope)) > view.size * COMPACT_AT_SHARE) {
     await compactSession(turn, owned, view.size, false);
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
   const copy = sendCopy(entries, view.size, stepCarry(turn));
-  const sending = contextFill(entries) + estimateTokens(buddySystemPrompt(turn.smallWindow));
+  const sending = contextFill(entries) + estimateTokens(buddySystemPrompt(turn.smallWindow)) + estimateTokens(turn.preamble);
   if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
     throw new DomainOperationError(
       BUDDY_OP_CODES.contextOver,
@@ -284,10 +301,6 @@ function failedCheckRun(record: readonly BuddyLoopEntry[]): BuddyFailedCheck | u
   return failing.length >= BUDDY_FAILED_CHECKS_MAX ? failing.at(-1) : undefined;
 }
 
-function pastCap(spend: BuddyBuildSpend, build: BuddyBuildRunParams["params"]): boolean {
-  return spend.tokens >= build.tokenCap || (spend.costUsd !== null && build.usdCap !== null && spend.costUsd >= build.usdCap);
-}
-
 // What the build has done so far, read from its own entries.
 function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, end: BuddyBuildResult["end"]): BuddyBuildResult {
   const steps = record.filter((entry) => entry.kind === "assistant");
@@ -300,50 +313,155 @@ function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, end: B
   };
 }
 
-// Why the build must stop before its next step, or `undefined` to run it.
-function stopBefore(record: readonly BuddyLoopEntry[], build: BuddyBuildRunParams["params"], metered: boolean): BuddyBuildResult["end"] | undefined {
+// Why the build must stop before its next step, or `undefined` to run it. The workspace limit is read last, because it
+// is the only stop the user lifts by raising a number.
+async function stopBefore(ctx: BuddyContext, loop: LoopRun, record: readonly BuddyLoopEntry[]): Promise<BuildStop | undefined> {
   if (failedCheckRun(record) !== undefined) {
-    return "failed-checks";
+    return { end: "failed-checks" };
   }
-  if (pastCap(spendOf(recordUsages(record), metered), build)) {
-    return "capped";
+  if (record.filter((entry) => entry.kind === "assistant").length >= LOOP_STEPS_MAX) {
+    return { end: "step-limit" };
   }
-  return record.filter((entry) => entry.kind === "assistant").length >= LOOP_STEPS_MAX ? "step-limit" : undefined;
+  const { owner, session } = loop.owned;
+  const budget = await workspaceBudget(ctx.buddyDb, owner.ownerUserId, session.id, loop.metered);
+  const limit = limitStopOf(budget, nextStepTokens(record));
+  return limit === null ? undefined : { end: "capped", limit };
 }
 
-// The build's row, begun with its opening entries on the first run; a rerun after a restart finds it and answers only
-// the calls the dead run left open.
-async function openBuild(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuildRunParams): Promise<BuddyBuild> {
+// What the next step will spend at the least, from the connection's own report: it sends everything the last step sent
+// and answered. Before the build's first step nothing is reported, so only the limit itself can stop it.
+function nextStepTokens(record: readonly BuddyLoopEntry[]): number {
+  const last = record.findLast((entry) => entry.kind === "assistant");
+  return last === undefined ? 0 : (last.usage.tokensIn ?? 0) + (last.usage.tokensOut ?? 0);
+}
+
+// The build's row, begun with its opening entries on the first run. A rerun after a restart finds it and answers only
+// the calls the dead run left open; a build a raised limit resumes is reopened, so the same build continues.
+async function openBuild(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuildRunParams, size: number): Promise<BuddyBuild> {
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const open = unansweredCalls(await selectLoopEntries(ctx.buddyDb, scope));
-  const found = await selectBuild(ctx.buddyDb, owned.owner.ownerUserId, run.workloadId);
+  const found = await selectBuild(ctx.buddyDb, owned.owner.ownerUserId, run.params.resumes ?? run.workloadId);
   if (found !== undefined) {
+    if (found.outcome !== null) {
+      await reopenBuild(ctx.buddyDb, owned.owner.ownerUserId, found.workloadId);
+    }
     await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, open, ctx.now());
-    return found;
+    return { ...found, outcome: null, endedAt: null };
   }
   const { text } = run.params;
+  await recordCompanionEvent(ctx.db, owned.owner.agentUserId, "build-started", ctx.now());
   return await beginBuild(ctx.buddyDb, {
     owner: owned.owner,
     workloadId: run.workloadId,
-    build: { branchId: owned.session.id, startSeq: 0, pluginSlug: null },
-    // The companion block is piece 14's, not yet built: every build stores an empty one until it lands.
-    preamble: "",
+    branchId: owned.session.id,
+    preamble: async () => {
+      const kept = await selectKeptMemories(ctx.buddyDb, owned.owner.ownerUserId, owned.session.id);
+      return preambleText(await selectCompanion(ctx.db, owned.owner.agentUserId), recalledArcs(kept, Math.floor(size * RECALL_SHARE)));
+    },
     entries: text === null ? open : [...open, { kind: "user", text }],
     at: ctx.now(),
   });
 }
 
+// The companion event each end of a build raises. A limit stop raises its own event where the loop stops, because only
+// the loop knows whether it was the warning or the limit itself.
+const END_EVENT = {
+  replied: "landed",
+  capped: null,
+  "failed-checks": "failed",
+  "step-limit": "failed",
+} as const satisfies Record<BuddyBuildResult["end"], BuddyEvent | null>;
+
+// The share of the context size the recalled memories may take in a build's companion block.
+const RECALL_SHARE = 0.1;
+
+// The build's digest, written at its end while the user has memory on. It waits until the user keeps it.
+async function digestBuild(
+  ctx: BuddyContext,
+  input: {
+    readonly owned: OwnedSession;
+    readonly build: BuddyBuild;
+    readonly resolved: BuddyConnection;
+    readonly end: BuddyBuildResult["end"];
+    readonly signal: AbortSignal;
+  },
+): Promise<void> {
+  const { owned, build } = input;
+  // A build stopped at its limit has not ended for good: its digest waits for the end the resume reaches.
+  if (input.end === "capped" || (await selectCompanion(ctx.db, owned.owner.agentUserId))?.memoryOn !== true) {
+    return;
+  }
+  const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+  const source = digestSourceOf((await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq));
+  if (source === "") {
+    return;
+  }
+  const { text, usage } = await writeMemoryText(ctx, { resolved: input.resolved, kind: "digest", source, signal: input.signal });
+  await chargeSpend(ctx, owned.owner.ownerUserId, usage, input.resolved.provider.metered);
+  if (text !== "") {
+    await insertMemory(ctx.buddyDb, owned.owner, { branchId: owned.session.id, tier: 0, blockIdx: build.ordinal, text, keptAt: null, at: ctx.now() });
+  }
+}
+
+async function recordEnd(ctx: BuddyContext, agentUserId: UserId, end: BuddyBuildResult["end"]): Promise<void> {
+  const event = END_EVENT[end];
+  if (event !== null) {
+    await recordCompanionEvent(ctx.db, agentUserId, event, ctx.now());
+  }
+}
+
+// The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
+// through its own signal, so it lets go of its model call and its Worker and the buddy can sleep. The watch re-reads
+// the user's last visit when it fires, so a user who came back in the meantime moves the deadline instead.
+function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSignal): Disposable & { readonly signal: AbortSignal } {
+  const stop = new AbortController();
+  let disposed = false;
+  let disarm = (): void => undefined;
+  const arm = async (): Promise<void> => {
+    const row = await selectCompanion(ctx.db, agentUserId);
+    const due = ceilingDueIn({
+      lastActiveAt: row?.lastSeenAt ?? row?.hatchedAt ?? ctx.now(),
+      ceilingMinutes: ctx.getEffectiveConfig().buddyIdleCeilingMinutes,
+      now: ctx.now(),
+    });
+    if (disposed) {
+      return;
+    }
+    if (due <= 0) {
+      stop.abort(new DomainOperationError(BUDDY_OP_CODES.asleep, "the buddy went to sleep: its user was away past the inactivity ceiling"));
+      return;
+    }
+    disarm = ctx.scheduleTimeout(watch, due);
+  };
+  // A failed read of the last visit ends the build rather than leaving it unwatched.
+  const watch = (): void => {
+    arm().catch((err: unknown) => {
+      stop.abort(err);
+    });
+  };
+  watch();
+  return {
+    signal: AbortSignal.any([workload, stop.signal]),
+    [Symbol.dispose]: (): void => {
+      disposed = true;
+      disarm();
+    },
+  };
+}
+
 /** One build, run by the `buddy-build` workload. */
 export function createRunBuild(ctx: BuddyContext, runs: LiveRuns): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
-  return async (run) => {
-    const principal = await ctx.resolvePrincipal(run.ownerUserId);
-    const owned = await callerSession(ctx, principal, run.params.sessionId);
+  return async (queued) => {
+    const principal = await ctx.resolvePrincipal(queued.ownerUserId);
+    const owned = await callerSession(ctx, principal, queued.params.sessionId);
     if (runs.has(owned.session.id)) {
       throw new DomainConflictError(BUSY_SESSION);
     }
+    using ceiling = watchCeiling(ctx, owned.owner.agentUserId, queued.signal);
+    const run: BuddyBuildRunParams = { ...queued, signal: ceiling.signal };
     const resolved = await loopConnection(ctx, principal, run.signal);
     const { metered } = resolved.provider;
-    const view = await contextViewOf(ctx, owned.owner.agentUserId, resolved);
+    const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
     const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
     const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
     const live: LiveRun = {
@@ -355,12 +473,19 @@ export function createRunBuild(ctx: BuddyContext, runs: LiveRuns): (run: BuddyBu
       call: { seen: [], asked: [], checks: [] },
     };
     runs.set(owned.session.id, live);
+    const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
     try {
-      const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow });
+      const build = await openBuild(ctx, owned, run, view.size);
+      const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow }, build);
+      await endBuild(ctx.buddyDb, built, result.end, ctx.now());
+      await recordEnd(ctx, owned.owner.agentUserId, result.end);
+      await digestBuild(ctx, { owned, build, resolved, end: result.end, signal: run.signal });
       await notifyEnd(ctx, principal, owned.session.id, result.end);
       return result;
     } catch (err) {
+      await endBuild(ctx.buddyDb, built, run.signal.aborted ? "cancelled" : "failed", ctx.now());
       if (reportsFailure(err, run.signal)) {
+        await recordCompanionEvent(ctx.db, owned.owner.agentUserId, "failed", ctx.now());
         await notifyEnd(ctx, principal, owned.session.id, "failed");
       }
       throw err;
@@ -394,13 +519,16 @@ async function notifyEnd(ctx: BuddyContext, principal: Principal, sessionId: Bud
   await ctx.emitNotification({ type: proposes ? "buddy-proposal-waiting" : END_KIND[end], recipientUserId: principal.userId, sessionId });
 }
 
-// A thrown build the user learns of. A cancel is the user's own act; a switched-off instance, a deleted buddy and a
-// deleted session leave nobody to tell.
+// A thrown build the user learns of. A cancel and the user's own off toggle are the user's acts; a switched-off
+// instance, a deleted buddy and a deleted session leave nobody to tell.
 function reportsFailure(err: unknown, signal: AbortSignal): boolean {
   if (signal.aborted || err instanceof DomainNotFoundError) {
     return false;
   }
-  return !(err instanceof DomainOperationError && (err.code === BUDDY_OP_CODES.disabled || err.code === BUDDY_OP_CODES.notHatched));
+  return !(
+    err instanceof DomainOperationError &&
+    (err.code === BUDDY_OP_CODES.disabled || err.code === BUDDY_OP_CODES.notHatched || err.code === BUDDY_OP_CODES.off)
+  );
 }
 
 interface LoopRun {
@@ -412,24 +540,54 @@ interface LoopRun {
   readonly smallWindow: boolean;
 }
 
-async function runLoop(ctx: BuddyContext, { owned, run, live, resolved, metered, smallWindow }: LoopRun): Promise<BuddyBuildResult> {
+/** Why a build stopped before a step: its end, and for a limit stop whether it was the warning or the limit itself. */
+interface BuildStop {
+  readonly end: Exclude<BuddyBuildResult["end"], "replied">;
+  readonly limit?: BuddyLimitStop["kind"];
+}
+
+async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Promise<BuddyBuildResult> {
+  const { owned, run, live, resolved, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
-  const build = await openBuild(ctx, owned, run);
-  const turn: LoopTurn = { ctx, resolved, smallWindow, signal: run.signal };
+  const turn: LoopTurn = { ctx, resolved, smallWindow, signal: run.signal, preamble: build.preamble };
   const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
   const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
   for (;;) {
     await requireCallerAgent(ctx, live.principal.userId);
     const before = await record();
     const progress = buildResult(before, metered, "replied");
-    run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens, total: run.params.tokenCap });
-    const stop = stopBefore(before, run.params, metered);
+    run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens });
+    const stop = await stopBefore(ctx, loop, before);
     if (stop !== undefined) {
-      return buildResult(before, metered, stop);
+      if (stop.limit !== undefined) {
+        await recordCompanionEvent(ctx.db, owned.owner.agentUserId, stop.limit === "warning" ? "limit-warning" : "capped", ctx.now());
+      }
+      return buildResult(before, metered, stop.end);
     }
     if (!(await runStep(turn, owned, live, offer)).continues) {
       return buildResult(await record(), metered, "replied");
     }
+  }
+}
+
+// A model call the user starts in the workspace is refused once the workspace has spent its limit.
+async function requireRoom(ctx: BuddyContext, owned: OwnedSession, metered: boolean): Promise<void> {
+  if (limitStopOf(await workspaceBudget(ctx.buddyDb, owned.owner.ownerUserId, owned.session.id, metered), 0) === "reached") {
+    throw new DomainOperationError(BUDDY_OP_CODES.limitReached, "this workspace has reached its limit; raise the limit to go on");
+  }
+}
+
+// Queue a build. The queue's one-active rule for the user's builds answers in the buddy's words.
+async function startBuild(ctx: BuddyContext, principal: Principal, params: BuddyBuildRunParams["params"]): Promise<WorkloadRef> {
+  try {
+    return await ctx.startWorkload({ caller: principal, ownerId: principal.userId, mode: "singular", input: { kind: BUDDY_BUILD_WORKLOAD_KIND, params } });
+  } catch (err) {
+    if (err instanceof DomainConflictError) {
+      const busy = new DomainConflictError("your buddy is already building; wait for that build to end or stop it first");
+      busy.cause = err;
+      throw busy;
+    }
+    throw err;
   }
 }
 
@@ -443,29 +601,33 @@ export function createAdmitBuild(ctx: BuddyContext): (ownerUserId: UserId | null
   };
 }
 
-export function createLoopVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<BuddyService, "send" | "compact" | "context" | "setContextSize" | "transcript"> {
+export function createLoopVerbs(
+  ctx: BuddyContext,
+  runs: LiveRuns,
+): Pick<BuddyService, "send" | "compact" | "context" | "setContextSize" | "transcript" | "setLimit"> {
   return {
-    send: async ({ principal, sessionId, text, tokenCap, usdCap }: BuddySendParams): Promise<WorkloadRef> => {
-      await callerSession(ctx, principal, sessionId);
+    send: async ({ principal, sessionId, text }: BuddySendParams): Promise<WorkloadRef> => {
+      const owned = await callerSession(ctx, principal, sessionId);
       // A build with no model, or one that makes no tool calls, is refused here rather than queued to fail.
-      await loopConnection(ctx, principal, new AbortController().signal);
-      const params = {
-        sessionId,
-        text,
-        tokenCap: tokenCap ?? BUDDY_BUILD_TOKEN_CAP_DEFAULT,
-        usdCap: usdCap === undefined ? BUDDY_BUILD_USD_CAP_DEFAULT : usdCap,
-      };
-      try {
-        return await ctx.startWorkload({ caller: principal, ownerId: principal.userId, mode: "singular", input: { kind: BUDDY_BUILD_WORKLOAD_KIND, params } });
-      } catch (err) {
-        // The queue's one-active rule for the user's builds, in the buddy's words.
-        if (err instanceof DomainConflictError) {
-          const busy = new DomainConflictError("your buddy is already building; wait for that build to end or stop it first");
-          busy.cause = err;
-          throw busy;
-        }
-        throw err;
+      const resolved = await loopConnection(ctx, principal, new AbortController().signal);
+      await requireRoom(ctx, owned, resolved.provider.metered);
+      await stampSeen(ctx.db, owned.owner.agentUserId, ctx.now());
+      // A continue after a limit stop resumes that same build; anything else starts a new one.
+      const resumes = text === null ? await stoppedBuildOf(ctx.buddyDb, principal.userId, owned.session.id) : undefined;
+      return await startBuild(ctx, principal, { sessionId, text, ...(resumes === undefined ? {} : { resumes: resumes.workloadId }) });
+    },
+    setLimit: async ({ principal, sessionId, limit }: SetBuddyLimitParams): Promise<WorkloadRef | null> => {
+      const owned = await callerSession(ctx, principal, sessionId);
+      await writeLimit(ctx.buddyDb, { owner: owned.owner, branchId: sessionId, limit, at: ctx.now() });
+      const stopped = await stoppedBuildOf(ctx.buddyDb, principal.userId, owned.session.id);
+      if (stopped === undefined) {
+        return null;
       }
+      const resolved = await loopConnection(ctx, principal, new AbortController().signal);
+      if (limitStopOf(await workspaceBudget(ctx.buddyDb, principal.userId, owned.session.id, resolved.provider.metered), 0) === "reached") {
+        return null;
+      }
+      return await startBuild(ctx, principal, { sessionId, text: null, resumes: stopped.workloadId });
     },
     compact: async ({ principal, sessionId }: BuddySessionParams): Promise<void> => {
       const owned = await callerSession(ctx, principal, sessionId);
@@ -474,13 +636,14 @@ export function createLoopVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<BuddySe
       }
       const signal = new AbortController().signal;
       const resolved = await loopConnection(ctx, principal, signal);
-      const view = await contextViewOf(ctx, owned.owner.agentUserId, resolved);
-      await compactSession({ ctx, resolved, smallWindow: view.smallWindow, signal }, owned, view.size, true);
+      await requireRoom(ctx, owned, resolved.provider.metered);
+      const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
+      await compactSession({ ctx, resolved, smallWindow: view.smallWindow, signal, preamble: "" }, owned, view.size, true);
     },
     context: async ({ principal, sessionId }: BuddyContextParams): Promise<BuddyContextView> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
       const owned = sessionId === undefined ? undefined : await callerSession(ctx, principal, sessionId);
-      const view = await contextViewOf(ctx, agentUserId, await loopConnection(ctx, principal, new AbortController().signal));
+      const view = await contextViewOf(ctx.db, agentUserId, await loopConnection(ctx, principal, new AbortController().signal));
       const fill =
         owned === undefined ? null : contextFill(await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }));
       return { ...view, fill };

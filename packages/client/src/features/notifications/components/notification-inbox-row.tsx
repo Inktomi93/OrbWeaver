@@ -5,7 +5,7 @@
 // the list (`Stack`/`Separator`/`EmptyState`) around it; only the per-row rendering + writes live here.
 
 import type { NotificationEvent } from "@orb/contracts/notifications";
-import type { ChatId, PluginId } from "@orb/kit/ids";
+import type { BuddyBranchId, ChatId, PluginId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { IndicatorDot } from "@orb/ui/indicator-dot";
 import { Row, Stack } from "@orb/ui/layout";
@@ -27,6 +27,8 @@ import {
   acceptInvitationName,
   declineInvitationName,
   dismissRowName,
+  OPEN_BUDDY_BUILD_LABEL,
+  OPEN_BUDDY_BUILD_NAME,
   openChatName,
   openPluginsName,
   REVIEW_BUDDY_PROPOSAL_NAME,
@@ -100,6 +102,38 @@ function OpenPluginsButton({
   );
 }
 
+// The build notices that end in the Den rather than on the approval screen: each names the session it ran in.
+function OpenBuddyBuildButton({
+  payload,
+  disabled,
+  onOpen,
+}: {
+  readonly payload: InboxItem["payload"];
+  readonly disabled: boolean;
+  readonly onOpen: (sessionId: BuddyBranchId) => void;
+}): ReactElement | null {
+  switch (payload.type) {
+    case "buddy-build-landed":
+    case "buddy-build-failed":
+    case "buddy-cap-reached":
+      return (
+        <Button aria-label={OPEN_BUDDY_BUILD_NAME} type="button" disabled={disabled} size="sm" onClick={(): void => onOpen(payload.sessionId)}>
+          {OPEN_BUDDY_BUILD_LABEL}
+        </Button>
+      );
+    case "automation-notice":
+    case "buddy-proposal-waiting":
+    case "deferred-turn-dropped":
+    case "handoff-accepted":
+    case "handoff-nominated":
+    case "invite":
+    case "kicked":
+    case "plugin-disabled":
+    case "plugins-awaiting-consent":
+      return null;
+  }
+}
+
 export interface InboxRowProps {
   readonly item: InboxItem;
   /** Takes the landing focus when this row is the first of a newly loaded page. */
@@ -114,6 +148,8 @@ export interface InboxRowProps {
   readonly onOpenPlugin: (pluginId: PluginId) => void;
   /** Open the buddy's approval screen, where a waiting proposal is answered. */
   readonly onOpenBuddyProposals: () => void;
+  /** Open the Den's Workshop on the session a finished, failed or capped build ran in. */
+  readonly onOpenBuddyBuild: (sessionId: BuddyBranchId) => void;
 }
 
 /** One inbox row: the delivery copy + its actions (invite → Accept/Decline; handoff-nominated →
@@ -128,6 +164,7 @@ export function InboxRow({
   onOpenPlugins,
   onOpenPlugin,
   onOpenBuddyProposals,
+  onOpenBuddyBuild,
 }: InboxRowProps): ReactElement {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -293,6 +330,7 @@ export function InboxRow({
             Review
           </Button>
         ) : null}
+        <OpenBuddyBuildButton disabled={isPending} onOpen={onOpenBuddyBuild} payload={item.payload} />
         <OpenChatButton copy={rowCopy(named)} disabled={isPending} onOpen={onAccepted} room={noticeRoomOf(item.payload)} />
         <OpenPluginsButton disabled={isPending} onOpen={onOpenPlugin} payload={named} />
         {/* DISMISS STAYS GHOST, and that is a deviation from the brief's "Decline/Dismiss = secondary" with

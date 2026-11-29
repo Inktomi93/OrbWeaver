@@ -1,7 +1,7 @@
 ---
 kind: plan
 status: active
-updated: 2026-11-28
+updated: 2026-11-29
 rank: 20
 ---
 
@@ -24,8 +24,8 @@ Settled with the project owner in the concept session (the buddy concept report 
 - The buddy may use plugin grants, CEL automation and settings. Settings access is a grant the user approves, like the others. For automation and settings alike, the buddy proposes and the user approves.
 - What it builds can do anything a plugin can do, including automation rules, under the approval rules in Shape. A buddy-made CEL rule shows its origin, and the one control that turns off every buddy-made rule covers it.
 - The agent loop runs on the server. A build keeps running when the user's tab goes idle or closes.
-- The buddy runs on the model the user assigns it. The buddy is a connection role, resolved per task like the other roles in the `TASKS` tuple (`packages/contracts/src/inference/tasks.ts`). The role requires tool calls (`requires: { tools: true }`), so `requirementMet` refuses a model without them for the role with a plain reason. Not yet built.
-- The buddy role uses background spend (`spend: "background"`), because a build keeps running after the tab closes. The bound connection must allow background spend, and the per-build cap applies on top.
+- The buddy runs on the model the user assigns it, through its connection role in the `TASKS` tuple (`packages/contracts/src/inference/tasks.ts`). The role requires tool calls (D364).
+- The buddy role uses background spend (`spend: "background"`), because a build keeps running after the tab closes. The bound connection must allow background spend, and the workspace limit applies on top.
 - It builds on the existing plugin system. The buddy produces ordinary sandboxed plugins and never edits Orbweaver itself.
 - Plugins flow both ways. The user hands the buddy any plugin they have installed, including the shipped showcase plugins (`packages/showcase-plugins/`), and the buddy forks it into a session to change it. A build installs or updates through the existing install and consent path.
 - A fork records its source plugin and version. A fork can follow its upstream through the merge in "Sessions and history".
@@ -33,14 +33,14 @@ Settled with the project owner in the concept session (the buddy concept report 
 - The buddy gets git inside its sandbox, over the workspace's own snapshot graph. Each commit is a snapshot, each session is a branch, and undo is a checkout.
 - The buddy only builds and changes plugins. No core feature depends on it, and a core failure reports its own error instead of sending the user to the buddy.
 - A workspace can carry an optional spend limit, and every model call in that workspace draws on it. Its spend is shown before a build and while it runs, and at the limit the build stops and asks the user. Chat outside a workspace has no limit.
+- Chat is its own area. It never runs workspace tools (bash, write, edit, check, build), and no workspace limit meters it; it still counts in the ledger.
 - Installing a project puts an ordinary plugin into Orbweaver, under the same install, consent, update and removal rules as any other. The project keeps its workspace, so the user goes on changing the plugin there, and each later install is a normal update with its own review. A fork is only for a user who wants a separate copy. The limit belongs to the workspace and never follows the plugin: an installed plugin carries no limit, and a fork starts with its own.
 - The buddy runs on the server, so it keeps working with no tab open. The user sets how long it may run:
   - the optional spend limit of each workspace;
   - an idle timer, after which the buddy goes to sleep, or "never" to let it run as long as the user wants.
 - The instance admin sets a server-wide inactivity ceiling. Past it, the host unloads the buddy's worker and puts the buddy to sleep whatever the user's timer says, so a forgotten buddy cannot hold a worker forever.
 - A sleeping buddy holds no worker and runs no background job. It wakes on its user's next message.
-- After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output.
-- A build failure shows the real checker, build or run output, never a paraphrase.
+- After a fixed number of failed check-and-fix rounds, the build stops and shows the real checker, build or run output, never a paraphrase.
 - The context is cache-friendly: a stable prefix, and workspace search through the shell instead of pasted source.
 - A result never opens on its own. A landed build, a failed build, a reached cap and a waiting proposal each raise a notification through the notifications domain (`packages/server/src/domain/notifications/`), addressed to the owning user.
 - The buddy's kinds join `NOTIFICATION_TYPES` in `packages/contracts/src/notifications/index.ts`. Each carries a deep link that opens the result where it shows up.
@@ -61,18 +61,20 @@ Settled with the project owner in the concept session (the buddy concept report 
 
 Stages, in order, each shippable alone.
 
-1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a spend cap, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
+1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a workspace spend limit, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
 2. Providers and proposals. Provider plugins (a manifest `providers` entry, claimed per installing user under D265) with the host's own credential form, plus settings and automation proposals through the same approval screen.
 3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory through the existing memory subsystem with consent before a memory about the user is written, and time awareness from last-seen stamps.
    - Memory runs on the existing memory engine (`@orb/kit/recall`), over a consent-gated table in the buddy database.
    - Every user hatches a pet from a bundled set of animated sprites that ship with Orbweaver under a license that allows redistribution (CC0), committed in the repository, so no user needs an image model to get a cute, expressive buddy. Each bundled pack maps its atlas rows onto the buddy's states through one mapping table per pack.
+   - The default pack is Cozy Pixel Animals (CC0). Its files ship in `packages/client/public/pets/cozy-pixel-animals/`, each animal is its own creature with no colour variants, and `pnpm buddy:pet-pack` rebuilds the generated data in `packages/contracts/src/buddy/` from the shipped `animals.json`. `BUDDY_PET_PACKS` in `packages/contracts/src/buddy/index.ts` is the registry of every bundled pack.
+   - The hatch picker is not yet built. It reads `BUDDY_PET_PACKS["cozy-pixel-animals"]`: the tabs are `categories`, and the icon grid under a tab is each creature whose `category` matches, showing `icon` and labelled with `name`. A pick sets the form's `pet` to `{ pack, creature }`, and the preview plays the creature's `sprite` through `Sprite` in the `idle` pose. The grid composes existing `@orb/ui` parts and mints no primitive. The Pulsar pack lists after it, and its creatures carry variants.
    - "Make your own" is an option at hatch for a user with an image model: the hatch skill generates a sheet to the same atlas contract on that user's own image connection.
    - There are no evolutions.
 4. Sharing. Buddy-made plugins publish through the existing plugin distribution, which is the contribution path.
 
 How a build runs:
 
-- A build is a durable job in the workloads domain, so it survives an idle tab and resumes or fails with a named reason after a restart. Each build charges the spend ledger under a per-build cap. One active build per user, a server-wide cap on concurrent buddy loops, and a bounded share of the broker's Workers for buddy test runs under the D349 pool rule, so a build cannot starve the user's live plugins.
+- A build is a durable job in the workloads domain, so it survives an idle tab and resumes or fails with a named reason after a restart. Each build charges the spend ledger under its workspace's limit. One active build per user, a server-wide cap on concurrent buddy loops, and a bounded share of the broker's Workers for buddy test runs under the D349 pool rule, so a build cannot starve the user's live plugins.
 - The buddy works in its workspace through three tools: `bash`, `write` and `edit`. `bash` is vercel-labs just-bash, a TypeScript bash interpreter with a pluggable filesystem, so reading, listing and searching are ordinary shell commands. `write` and `edit` stay structured tools, because the approval diff needs each change as a whole file.
 - check, build, run, logs, git and js are just-bash custom commands (`customCommands`). Each one re-checks the buddy principal's grants before it acts, because just-bash's security model treats host-supplied commands as trusted code.
 - check compiles strict TypeScript against the SDK through the plugin toolchain and refuses forbidden globals and imports. Compiler errors return to the buddy automatically under a capped retry count. check runs in its own permission-locked child process with a heap limit and a deadline, because a pathological recursive type can hang the checker.
@@ -143,7 +145,7 @@ The loop (not yet built):
 - `domain/buddy` owns the agent loop over `@orb/inference` and the tool-use registry (`packages/server/src/domain/tool-use/`). Connection, credentials, stats, budgets and authz apply to it like any other caller.
 - Small-window mode: under a context-size threshold, the loop sends a compact prompt and only the core commands, and unlocks the rest on demand.
 - Batch nudge: after consecutive single-lookup steps, the loop adds a one-line reminder to batch to the copy sent to the model.
-- Old bulk (tool output and written file bodies) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged. Reasoning rides back by the carry rung, never by the trim: the current tool chain's reasoning is sent whole, an earlier send's is not sent (D366).
+- Old bulk (tool output and written file bodies) is trimmed only in the copy sent to the model. The transcript and the cached prefix stay unchanged. Reasoning rides back by the carry mode, never by the trim: the current tool chain's reasoning is sent whole, an earlier send's is not sent (D366).
 - The model's window is `generationOf(resolved).context.window` (`packages/inference/src/contract/resolved.ts`), from the connection's capability fold. The context size clamps to it the way `windowForPreset` (`packages/contracts/src/inference/capability/reads.ts`) clamps a preset's Max context, so the two caps share one rule.
 - A size above the window is clamped, and the pane says why. Changing the assigned model clamps the size again.
 - Compaction runs automatically when the fill passes a threshold of the user's context size. The user can also compact by hand at any time, and the pane offers it when the fill nears full.
@@ -313,7 +315,7 @@ Where it diverges from the rulings:
 - Forks: a fork records its source plugin and version; forking another user's install is refused; a showcase fork carries its `.ts` source; an upstream merge with no overlap merges by itself; a file changed on both sides waits for keep-theirs, take-upstream or hand-to-buddy; the merged result installs through consent and a widened grant stops for approval.
 - Opt-in: a user who never hatches a buddy has zero buddy rows, buddy-database rows, role bindings, jobs and spend, and nothing of the buddy in the prompt; the per-user toggle turns the buddy off and back on; the instance switch off refuses a hatch and every buddy door.
 - The buddy database: deleting a user and deleting a buddy each purge that user's workspace rows; the orphan sweep removes rows whose user or agent principal is gone and keeps every live one; a boot backup holds both files.
-- Build caps: the token and money cap shows before and during a build, and at the cap the build stops and asks; after the fixed number of failed check-and-fix rounds the build stops and shows the failing output.
+- Workspace limits: the limit shows before and during a build; a build stops before a step that would cross it and at it, and raising it continues the same build; a plain message turn draws on it; another workspace, an installed plugin and a fork carry none of it; a chat turn is never refused by it; after the fixed number of failed check-and-fix rounds the build stops and shows the failing output.
 - Failure output: a failed check, build or run shows the real checker, build or run output to the user.
 - Notifications: a landed build, a failed build, a reached cap and a waiting proposal each raise their own kind for the buddy's user, with a deep link that opens the result; the done message names that place; nothing navigates on its own; a muted kind raises no toast.
 - Core independence: a core failure reports its own error with the buddy not hatched, and no core path calls the buddy.

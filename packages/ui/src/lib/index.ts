@@ -91,6 +91,7 @@ export { OVERLAY_ARROW } from "./overlay-arrow.ts";
 export { OVERLAY_MOTION } from "./overlay-motion.ts";
 export { declaresOverlay, OVERLAY_RELATION_ATTRIBUTE } from "./overlay-relation.ts";
 export { ACCENT_AURA_PIGMENT, GRADIENT_RING_PIGMENT, SWATCH_LADDER_PIGMENT } from "./pigment-scopes.ts";
+export { pixelFrameLayer, pixelShapeAttrs } from "./pixel-frame.ts";
 export { CORNER, PINNED, PLACED } from "./placed.ts";
 export { HIDDEN_AT, SR_ONLY_AT } from "./pointer-visibility.ts";
 export { ITEM_ROW, ITEM_ROW_FRAME, MODAL_SURFACE, POPUP_DESCRIPTION, POPUP_SURFACE } from "./popup-surface.ts";

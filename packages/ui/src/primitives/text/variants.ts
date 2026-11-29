@@ -177,6 +177,12 @@ export const textVariants = tv({
     // tracking and color, so a prose gloss is unmistakably the same voice, just readable at length.
     //
     // DECLARED AFTER `voice` so it wins the size/leading merge (the same ordering law `voice` itself needs).
+    // THE DISPLAY FACE: the theme's `font.display` role (a pixel title face in the seed themes, a readable fallback stack
+    // behind it) for a heading or a name plate on a game-styled surface. It swaps only the family, so the voice keeps its
+    // step, weight and ink; body text never takes it. Declared after `voice` so it wins the family merge.
+    face: {
+      display: "font-display",
+    },
     prose: {
       true: "text-label leading-label-relaxed",
       false: "",

@@ -814,7 +814,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       if (!settings.getEffectiveConfig().buddyEnabled) {
         return "disabled";
       }
-      return (await sessions.findAgentPrincipal(userId)) === null ? "not-hatched" : "ready";
+      const agentUserId = await sessions.findAgentPrincipal(userId);
+      if (agentUserId === null) {
+        return "not-hatched";
+      }
+      return (await createResolveUserEnabled(sessions)(agentUserId)) ? "ready" : "off";
     },
     endpointAdmission: egress.resolvedEndpointAdmission,
     recordProbeOutcome: credentials.recordProbeOutcome,
@@ -1471,6 +1475,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
     findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
+    setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
+    scheduleTimeout: timers.timeout,
+    generatePicture: imagery.generatePicture,
+    ownsImageAsset: async (ownerId, assetId) => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1,
+    readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),

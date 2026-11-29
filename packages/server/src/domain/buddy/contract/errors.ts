@@ -5,6 +5,8 @@ export const BUDDY_OP_CODES = {
   disabled: "buddy_disabled",
   /** The caller has not hatched a buddy, so there is no agent principal to act for. */
   notHatched: "buddy_not_hatched",
+  /** The caller turned their buddy off: its agent principal's own `users.enabled` is false (D60). */
+  off: "buddy_off",
   /** A fork source, or an upstream to merge, holds files a session cannot keep (the workspace path, count or byte rule). */
   importRefused: "buddy_import_refused",
   /** The session has no import snapshot, so it has no upstream to merge. */
@@ -27,6 +29,10 @@ export const BUDDY_OP_CODES = {
   modelNoTools: "buddy_model_no_tools",
   /** The session's context stays past its size after compaction, so no step can start inside it. */
   contextOver: "buddy_context_over",
+  /** The workspace has spent its limit, so no model call in it may start until the user raises the limit. */
+  limitReached: "buddy_limit_reached",
   /** Nothing follows the session's last compaction, so a compaction has nothing to summarize. */
   nothingToCompact: "buddy_nothing_to_compact",
+  /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
+  asleep: "buddy_asleep",
 } as const;

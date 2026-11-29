@@ -21,6 +21,7 @@ import {
   INBOX_CAUGHT_UP_TITLE,
   KICKED_ROW_COPY,
   NOTIFICATIONS_BELL_NAME,
+  OPEN_BUDDY_BUILD_NAME,
   openPluginsName,
   REVIEW_BUDDY_PROPOSAL_NAME,
   REVIEW_PLUGIN_CONSENT_NAME,
@@ -129,6 +130,7 @@ function actionMarker(page: Page, item: InboxView): Locator {
     case "buddy-build-landed":
     case "buddy-build-failed":
     case "buddy-cap-reached":
+      return page.getByRole("button", { name: OPEN_BUDDY_BUILD_NAME, exact: true });
     case "automation-notice":
     case "deferred-turn-dropped":
     case "handoff-accepted":

@@ -1,5 +1,6 @@
-// domain/buddy/contract/pane — what the pane's workspace and cap readouts read.
+// domain/buddy/contract/pane — what the pane's workspace and budget readouts read.
 
+import type { BuddyWorkspaceBudget } from "@orb/contracts/buddy";
 import type { TokenPricing } from "@orb/contracts/inference";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
 import type { BuddyBranchId, ModelId, UserConnectionId, WorkloadId } from "@orb/kit/ids";
@@ -8,13 +9,6 @@ import type { BuddyBranchId, ModelId, UserConnectionId, WorkloadId } from "@orb/
 export interface BuddySessionFile {
   readonly path: string;
   readonly size: number;
-}
-
-/** A limit on a build's spend: tokens always, and money only on a connection that has a cost. */
-export interface BuddySpendCaps {
-  readonly tokenCap: number;
-  /** `null` for no money limit: the build set none, or the connection has no cost to limit. */
-  readonly usdCap: number | null;
 }
 
 /** The model the buddy role is bound to, with what the connection itself states about its price. */
@@ -28,23 +22,30 @@ export interface BuddyBudgetConnection {
   readonly pricing: TokenPricing | null;
 }
 
-/** A session's latest build against its caps. */
-export interface BuddyBuildBudget {
-  /** The workload row the build runs as: its state is read through the workloads doors. */
-  readonly workloadId: WorkloadId;
-  readonly sessionId: BuddyBranchId;
-  readonly caps: BuddySpendCaps;
-  /** From the build's own entries; `costUsd` is `null` on a connection with no cost. */
+/** One model step of a build, with its own reported spend. */
+export interface BuddyTurnSpend {
+  readonly seq: number;
+  /** `costUsd` is `null` on a connection with no cost. */
   readonly spend: BuddyBuildSpend;
 }
 
-/** What the pane reads beside the model picker and the caps: the house default caps, the bound connection's own
- *  pricing, and the named session's latest build against its caps. */
+/** A session's latest build: what it has spent so far, and each step's share. */
+export interface BuddyBuildBudget {
+  /** The workload row the build began as: its state is read through the workloads doors. */
+  readonly workloadId: WorkloadId;
+  readonly sessionId: BuddyBranchId;
+  /** From the build's own entries; `costUsd` is `null` on a connection with no cost. */
+  readonly spend: BuddyBuildSpend;
+  readonly turns: readonly BuddyTurnSpend[];
+}
+
+/** What the pane reads beside the model picker: the bound connection's own pricing, the named session's workspace limit
+ *  against what its model calls have spent, and the session's latest build. A chat turn draws on no limit. */
 export interface BuddyBudgetView {
-  /** The caps a build gets when its user sets none. The money cap is `null` on a connection with no cost. */
-  readonly defaultCaps: BuddySpendCaps;
   /** `null` while the buddy role has no model. */
   readonly connection: BuddyBudgetConnection | null;
+  /** `null` for a read not made against a session. */
+  readonly workspace: BuddyWorkspaceBudget | null;
   /** `null` for a read not made against a session, or a session that has run no build. */
   readonly build: BuddyBuildBudget | null;
 }

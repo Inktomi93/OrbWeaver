@@ -43,7 +43,6 @@ CREATE TABLE `buddy_builds` (
 	`branch_id` text NOT NULL,
 	`start_seq` integer NOT NULL,
 	`ordinal` integer NOT NULL,
-	`plugin_slug` text,
 	`preamble` text NOT NULL,
 	`outcome` text,
 	`ended_at` integer,
@@ -71,7 +70,7 @@ CREATE TABLE `buddy_drafts` (
 	`kind` text NOT NULL,
 	`value` text NOT NULL,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	CONSTRAINT "buddy_drafts_kind_check" CHECK(kind in ('rule', 'settings'))
+	CONSTRAINT "buddy_drafts_kind_check" CHECK(kind in ('rule', 'settings', 'connection'))
 );
 --> statement-breakpoint
 CREATE INDEX `buddy_drafts_owner_idx` ON `buddy_drafts` (`owner_user_id`,`created_at`);--> statement-breakpoint

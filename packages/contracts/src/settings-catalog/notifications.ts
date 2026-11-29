@@ -15,7 +15,7 @@ export const NOTIFICATION_KIND_COPY: Readonly<Record<NotificationType, { readonl
   "buddy-proposal-waiting": { label: "Buddy plugins waiting for approval", summary: "Your buddy built a plugin change that waits for you to review it." },
   "buddy-build-landed": { label: "Buddy builds that finished", summary: "Your buddy finished a build that changed nothing to install." },
   "buddy-build-failed": { label: "Buddy builds that failed", summary: "A build your buddy ran stopped with an error." },
-  "buddy-cap-reached": { label: "Buddy builds that reached their cap", summary: "A build your buddy ran reached its token or money cap and waits for you." },
+  "buddy-cap-reached": { label: "Buddy builds that reached their limit", summary: "A build your buddy ran stopped at its workspace limit and waits for you." },
 };
 
 /** The words each delivery wears in the pane's Select and in the teaching copy. */

@@ -51,6 +51,7 @@ import type {
 import type { ApplyBuddyProposalsParams, BuddySessionParams, InstallBuddySessionParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
+import { recordCompanionEvent } from "../persistence/companion.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
@@ -342,6 +343,10 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       }
       await requireInstallAsReviewed(ctx, principal, entries, pin.installedDigest);
       const view = await ctx.installPluginBundle(principal, zipBundle(entries));
+      const agentUserId = await ctx.findAgentPrincipal(principal.userId);
+      if (agentUserId !== null) {
+        await recordCompanionEvent(ctx.db, agentUserId, "plugin-approved", ctx.now());
+      }
       await markInstalled(ctx.buddyDb, principal.userId, { branchId: session.id, snapshotId: pin.snapshotId, at: ctx.now() });
       return view;
     },

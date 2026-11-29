@@ -5,7 +5,7 @@
 // chat message reaches `bash`, `write`, `edit`, check or build: a call the model names outside the area answers
 // "unknown tool" from the registry and runs nothing. Building happens only in a workspace session, through `send`.
 //
-// A chat turn is never metered by a project limit (D364): it charges the spend ledger like any model call, and its
+// A chat turn is never metered by a workspace limit (D364): it charges the spend ledger like any model call, and its
 // usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
 // the last round is offered no tools, so the turn always ends on a reply.
 //
@@ -19,15 +19,18 @@ import { BUDDY_CARRY, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
+import { recordCompanionEvent, stampSeen } from "../persistence/companion.ts";
+import { contextViewOf } from "../persistence/settings.ts";
+import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { chargeSpend, contextViewOf, loopConnection, usageOf } from "../substrate/connection.ts";
+import { loopConnection, usageOf } from "../substrate/connection.ts";
 import { contextFill, sendCopy, transcriptOf } from "../substrate/context.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
 
-/** The most model rounds one chat turn runs; the last is offered no tools. */
-export const CHAT_ROUNDS_MAX = 8;
+// The most model rounds one chat turn runs; the last is offered no tools.
+const CHAT_ROUNDS_MAX = 8;
 
 const CHAT_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
 
@@ -147,12 +150,14 @@ export function createChatVerbs(ctx: BuddyContext): Pick<BuddyService, "chat" | 
       const owner = { ownerUserId: principal.userId, agentUserId };
       const signal = new AbortController().signal;
       const resolved = await loopConnection(ctx, principal, signal);
-      const { size } = await contextViewOf(ctx, agentUserId, resolved);
+      const { size } = await contextViewOf(ctx.db, agentUserId, resolved);
       const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(), size, signal };
+      await stampSeen(ctx.db, agentUserId, ctx.now());
       await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], ctx.now());
       for (let index = 1; ; index += 1) {
         const { reply, called } = await runRound(round, index < CHAT_ROUNDS_MAX);
         if (!called) {
+          await recordCompanionEvent(ctx.db, agentUserId, "talk", ctx.now());
           return { reply };
         }
       }

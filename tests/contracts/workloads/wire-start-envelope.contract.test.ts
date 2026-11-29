@@ -3,7 +3,6 @@
 // @subject packages/contracts/src/workloads/params.ts
 
 import {
-  BUDDY_BUILD_TOKEN_CAP_DEFAULT,
   BUDDY_BUILD_WORKLOAD_KIND,
   ROUTE_STARTED_WORKLOAD_KIND,
   startWorkloadEnvelope,
@@ -29,7 +28,7 @@ forEachNonEmpty(
 test("a buddy build the domain door takes has no wire form: only `buddy.send` queues one", ({ ids }) => {
   const input = {
     kind: BUDDY_BUILD_WORKLOAD_KIND,
-    params: { sessionId: mintTypeId(ID_PREFIX.buddyBranch, ids.next), text: "hi", tokenCap: BUDDY_BUILD_TOKEN_CAP_DEFAULT, usdCap: null },
+    params: { sessionId: mintTypeId(ID_PREFIX.buddyBranch, ids.next), text: "hi" },
   };
   expect(startWorkloadEnvelope.parse(input)).toEqual(input);
   expect(wireStartWorkloadEnvelope.safeParse(input).success).toBe(false);

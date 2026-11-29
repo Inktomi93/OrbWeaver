@@ -5,12 +5,12 @@
 // a read of the plugin host's own accounting; nothing here counts a Worker.
 //
 // `budget` carries the connection's own pricing as the connection states it: the rates its cost estimate uses. It
-// makes no claim about a vendor's terms, and it never refuses for want of a model, so the cap defaults show before one
-// is bound. A connection with no cost shows tokens and no money: no rates, no money limit, no money spent.
+// makes no claim about a vendor's terms, and it never refuses for want of a model. It carries the session's workspace
+// limit against what every model call in it has spent (D364), and each step's spend. A connection with no cost
+// shows tokens and no money: no rates, no money limit, no money spent.
 
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginOwnerBudgets } from "@orb/contracts/plugin";
-import { BUDDY_BUILD_TOKEN_CAP_DEFAULT, BUDDY_BUILD_USD_CAP_DEFAULT } from "@orb/contracts/workloads";
 import { NoConnectionError } from "@orb/inference";
 import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId } from "@orb/kit/ids";
@@ -18,6 +18,7 @@ import type { BuddyBudgetConnection, BuddyBudgetView, BuddyBuildBudget } from ".
 import type { BuddyContextParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { selectLatestSessionBuild } from "../persistence/builds.ts";
+import { workspaceBudget } from "../persistence/limits.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
@@ -37,13 +38,10 @@ async function boundConnection(ctx: BuddyContext, principal: Principal): Promise
   }
 }
 
-// The money limit a connection with no cost cannot have. With no model bound nothing says it has none, so the limit stands.
-const hasNoCost = (connection: BuddyBudgetConnection | null): boolean => connection !== null && !connection.metered;
-
 async function sessionBuild(
   ctx: BuddyContext,
   scope: { readonly ownerUserId: Principal["userId"]; readonly branchId: BuddyBranchId },
-  connection: BuddyBudgetConnection | null,
+  metered: boolean,
 ): Promise<BuddyBuildBudget | null> {
   const build = await selectLatestSessionBuild(ctx.buddyDb, scope);
   if (build === undefined) {
@@ -53,8 +51,10 @@ async function sessionBuild(
   return {
     workloadId: build.workloadId,
     sessionId: build.branchId,
-    caps: { tokenCap: BUDDY_BUILD_TOKEN_CAP_DEFAULT, usdCap: hasNoCost(connection) ? null : BUDDY_BUILD_USD_CAP_DEFAULT },
-    spend: spendOf(recordUsages(record), connection?.metered ?? false),
+    spend: spendOf(recordUsages(record), metered),
+    turns: record.flatMap((entry) =>
+      entry.kind === "assistant" || entry.kind === "compaction" ? [{ seq: entry.seq, spend: spendOf([entry.usage], metered) }] : [],
+    ),
   };
 }
 
@@ -64,14 +64,17 @@ export function createPaneReadVerbs(ctx: BuddyContext): Pick<BuddyService, "test
       ctx.ownerBudgets(await requireCallerAgent(ctx, principal.userId)),
     budget: async ({ principal, sessionId }: BuddyContextParams): Promise<BuddyBudgetView> => {
       await requireCallerAgent(ctx, principal.userId);
-      if (sessionId !== undefined && (await selectSession(ctx.buddyDb, principal.userId, sessionId)) === undefined) {
+      const session = sessionId === undefined ? undefined : await selectSession(ctx.buddyDb, principal.userId, sessionId);
+      if (sessionId !== undefined && session === undefined) {
         throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
       }
       const connection = await boundConnection(ctx, principal);
+      // With no model bound nothing says the connection has no cost, so money shows as it would on a metered one.
+      const metered = connection?.metered ?? true;
       return {
-        defaultCaps: { tokenCap: BUDDY_BUILD_TOKEN_CAP_DEFAULT, usdCap: hasNoCost(connection) ? null : BUDDY_BUILD_USD_CAP_DEFAULT },
         connection,
-        build: sessionId === undefined ? null : await sessionBuild(ctx, { ownerUserId: principal.userId, branchId: sessionId }, connection),
+        workspace: session === undefined ? null : await workspaceBudget(ctx.buddyDb, principal.userId, session.id, metered),
+        build: session === undefined ? null : await sessionBuild(ctx, { ownerUserId: principal.userId, branchId: session.id }, metered),
       };
     },
   };

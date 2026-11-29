@@ -3,13 +3,29 @@
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
 import type { CheckRuleCondition } from "@orb/contracts/automation";
-import type { BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
+import type {
+  BuddyCompanionView,
+  BuddyGreeting,
+  BuddyIdleMinutes,
+  BuddyMemoryView,
+  BuddyPet,
+  BuddyProposalKind,
+  BuddyProposalValues,
+  BuddySettingsSection,
+} from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { GeneratePicture } from "@orb/contracts/imagery";
 import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
-import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
+import type {
+  DeleteAgentPrincipalOp,
+  FindAgentPrincipalOp,
+  LoadUserByIdOp,
+  ProvisionAgentPrincipalOp,
+  SetAgentPrincipalEnabledOp,
+} from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
@@ -18,9 +34,9 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import type { IdSource, PluginId, UserId } from "@orb/kit/ids";
+import type { AssetId, IdSource, PluginId, UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
-import type { Clock, IanaTimeZone } from "@orb/kit/time";
+import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
@@ -32,9 +48,11 @@ import type {
   ApplyBuddyProposalsParams,
   BuddyChatParams,
   BuddyContextParams,
+  BuddyMemoryParams,
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
+  DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
   InstallBuddySessionParams,
@@ -43,6 +61,9 @@ import type {
   RunBuddyWorkbenchParams,
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
+  SetBuddyLimitParams,
+  SetBuddyMemoryOnParams,
+  SetBuddyOnParams,
   StartBuddySessionParams,
   WriteBuddyDraftParams,
 } from "./params.ts";
@@ -60,6 +81,15 @@ export interface BuddyContext {
   readonly provisionAgentPrincipal: ProvisionAgentPrincipalOp;
   readonly findAgentPrincipal: FindAgentPrincipalOp;
   readonly deleteAgentPrincipal: DeleteAgentPrincipalOp;
+  readonly setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
+  /** Whether `ownerId` owns the image asset `assetId`, through the assets domain's owner-scoped read. */
+  readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
+  /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
+  readonly generatePicture: GeneratePicture<AbortSignal>;
+  /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
+  readonly scheduleTimeout: ScheduleOp;
+  /** The user's idle timer, `buddy.idleMinutes`. */
+  readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The orphan sweep's existence read: `null` for a user row that is gone. */
@@ -74,7 +104,7 @@ export interface BuddyContext {
   /** The plugin host's guest-script run: no grants, no chat and no host bridge. */
   readonly runScript: ProcessPluginHost["runScript"];
   /** What one owner's plugin runs hold at the broker against their limits; the buddy asks for its own principal only. */
-  readonly ownerBudgets: (owner: UserId) => PluginOwnerBudgets;
+  readonly ownerBudgets: ProcessPluginHost["ownerBudgets"];
   /** One of the caller's installs: its slug, version and stored bundle entries. The plugin domain's owner-scoped read,
    *  so another user's id throws its leak-free NOT_FOUND. */
   readonly readPluginBundle: (
@@ -183,11 +213,42 @@ export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" |
   readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
 };
 
+/** Whether the caller holds a buddy, and whether they have it turned on. */
+export interface BuddyStatus {
+  /** Hatched while the instance switch is on. */
+  readonly hatched: boolean;
+  /** The user's own toggle; `false` for a buddy not hatched. */
+  readonly on: boolean;
+}
+
 export interface BuddyService {
   /** Opt the caller in: mint their buddy's agent principal, or keep the one they have. The caller is the only
    *  target, so no user reaches another user's buddy through this verb.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off; nothing is written. */
   readonly hatch: (params: HatchBuddyParams) => Promise<void>;
+  /** Turn the caller's buddy on or off through its agent principal's own `users.enabled` (D60). Off, every buddy door
+   *  but this one, `status` and `delete` refuses with `BUDDY_OP_CODES.off`, and a running build stops at its next step.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
+  readonly setOn: (params: SetBuddyOnParams) => Promise<void>;
+  /** The companion as it reads now: mood, pose, sleep, stats, bond and the build waiting at its limit. */
+  readonly companion: (params: ListBuddySessionsParams) => Promise<BuddyCompanionView>;
+  /** What happened since the user's last visit, and stamp this one. */
+  readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
+  /** Feed the buddy: a host event of its own. */
+  readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
+  /** Every memory, kept or waiting for the user: the one door that shows a waiting memory. */
+  readonly listMemories: (params: ListBuddySessionsParams) => Promise<readonly BuddyMemoryView[]>;
+  /** Keep a waiting memory; a block whose children are all kept then gets its consolidation, charged to the ledger.
+   *  @throws a `DomainNotFoundError` when nothing waits there. */
+  readonly keepMemory: (params: BuddyMemoryParams) => Promise<void>;
+  /** Forget a memory and every memory that overlaps it, up and down the tiers.
+   *  @throws a `DomainNotFoundError` when there is none there. */
+  readonly forgetMemory: (params: BuddyMemoryParams) => Promise<void>;
+  /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
+   *  hatch, the hatch form names it. */
+  readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
+  /** Let the buddy remember the user's builds, or stop it. Off writes no digest and charges nothing. */
+  readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
@@ -204,7 +265,7 @@ export interface BuddyService {
   readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
   /** Whether the caller has a buddy they can use: hatched, and the instance switch on. Never refuses, so a surface asks
    *  it before it shows anything of the buddy (D362). */
-  readonly status: (params: ListBuddySessionsParams) => Promise<{ readonly hatched: boolean }>;
+  readonly status: (params: ListBuddySessionsParams) => Promise<BuddyStatus>;
   /** @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly deleteSession: (params: BuddySessionParams) => Promise<void>;
   /** Start a session from a plugin: its root is an import snapshot of the source's files that records the source
@@ -259,6 +320,9 @@ export interface BuddyService {
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`
    *  before anything is queued, and a `DomainConflictError` while another of the caller's builds is active. */
   readonly send: (params: BuddySendParams) => Promise<WorkloadRef>;
+  /** Set or clear the session's workspace limit (D364). When the session's last build stopped at the limit and the new
+   *  one leaves room, the same build continues from its next step: the answer is its queued run, else `null`. */
+  readonly setLimit: (params: SetBuddyLimitParams) => Promise<WorkloadRef | null>;
   /** Compact the session now, whatever its fill. The record keeps every entry; only what later steps send changes.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.nothingToCompact` when nothing follows the last compaction. */
   readonly compact: (params: BuddySessionParams) => Promise<void>;
@@ -267,7 +331,7 @@ export interface BuddyService {
   /** Set the caller's context size, or return it to the model's window with `null`. */
   readonly setContextSize: (params: SetBuddyContextSizeParams) => Promise<void>;
   /** One chat-area turn: the buddy answers outside any workspace, with only the chat area's tools. Never refused by a
-   *  project limit; charged to the spend ledger.
+   *  workspace limit; charged to the spend ledger.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled`, `notHatched`, `modelUnset` or `modelNoTools`. */
   readonly chat: (params: BuddyChatParams) => Promise<BuddyChatReply>;
   /** The chat area's record, in order. */

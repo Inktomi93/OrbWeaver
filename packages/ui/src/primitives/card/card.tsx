@@ -1,6 +1,6 @@
 import type { ComponentProps, KeyboardEvent, ReactElement } from "react";
 import type { VariantProps } from "tailwind-variants";
-import { cn, variantAttrs } from "#lib";
+import { cn, pixelFrameLayer, pixelShapeAttrs, variantAttrs } from "#lib";
 import { cardVariants } from "./variants.ts";
 
 /** The card's own axes, shared by both element arms below. */
@@ -50,6 +50,20 @@ function activateOnKey(event: KeyboardEvent<HTMLDivElement>): void {
 // Island padding is resolved from the surface's tier by tiers.css (D7); `padding="none"` delegates the inset
 // to the card's own content, which takes any step through a Row or Stack. `data-elevated`, `data-nested` and `data-padding` are the
 // attributes the tiers.css rules key on; the variant's utility alone would lose to the tier rule inside a Surface.
+// The attributes the ui-layer elevated-/nested-radius rules key on, plus the D336 tone scope: inside a Surface the tier rule
+// outranks any `rounded-*` utility the variant emits. `data-slot` is set after the caller's props on each arm, so a stray
+// `data-slot` cannot drop a card out of the tier map; only `ownSlot` does, on purpose. A framed card stamps its pixel shape.
+function cardMarks({ elevated, nested, padding, shape, tone, variant, frame }: CardOwnProps): Record<string, string | undefined> {
+  return {
+    "data-elevated": elevated === true ? "" : undefined,
+    "data-nested": nested === true ? "" : undefined,
+    "data-padding": padding === undefined || padding === "tier" ? undefined : padding,
+    "data-shape": shape === undefined || shape === "island" ? undefined : shape,
+    ...variantAttrs(cardVariants, { tone, variant }, tone ?? "neutral"),
+    ...(frame === undefined || frame === "none" ? {} : pixelShapeAttrs(frame, variant === "soft" ? "tint" : "card", padding !== "none")),
+  };
+}
+
 export function Card(props: CardProps): ReactElement {
   const {
     className,
@@ -69,8 +83,10 @@ export function Card(props: CardProps): ReactElement {
     rail,
     artDecoration,
     focusable,
+    frame,
     ownSlot,
   } = props;
+  const framed = frame !== undefined && frame !== "none";
   const skin = cn(
     cardVariants({
       width,
@@ -89,20 +105,13 @@ export function Card(props: CardProps): ReactElement {
       rail,
       artDecoration,
       focusable,
+      frame,
     }),
     className,
   );
-  const slot = ownSlot ?? "card-root";
-  // The attributes the ui-layer elevated-/nested-radius rules key on, plus the D336 tone scope: inside a Surface the tier rule
-  // outranks any `rounded-*` utility the variant emits. `data-slot` is set after the caller's props on each arm, so a
-  // stray `data-slot` cannot drop a card out of the tier map; only `ownSlot` does, on purpose.
-  const marks = {
-    "data-elevated": elevated === true ? "" : undefined,
-    "data-nested": nested === true ? "" : undefined,
-    "data-padding": padding === undefined || padding === "tier" ? undefined : padding,
-    "data-shape": shape === undefined || shape === "island" ? undefined : shape,
-    ...variantAttrs(cardVariants, { tone, variant }, tone ?? "neutral"),
-  } as const;
+  // A framed card leaves the tier map: its inset is its frame's slice, not the surface's tier step.
+  const slot = ownSlot ?? (framed ? "card-pixel" : "card-root");
+  const marks = cardMarks(props);
   if (props.as === "button") {
     const {
       as: _as,
@@ -119,7 +128,9 @@ export function Card(props: CardProps): ReactElement {
       rail: _rail,
       artDecoration: _artDecoration,
       focusable: _focusable,
+      frame: _frame,
       ownSlot: _ownSlot,
+      children,
       ...rest
     } = props;
     // `type="button"` BEFORE the spread, so a caller that genuinely needs a submit card can still say so —
@@ -130,7 +141,12 @@ export function Card(props: CardProps): ReactElement {
     // and background but NOT either of those — so an un-reset button arm renders the same card's prose
     // centred, which is a silent visual regression the div arm never had. It is prepended (never appended),
     // so both the variant and the caller's own className still win the merge.
-    return <button type="button" {...rest} className={cn("block text-start", skin)} {...marks} data-slot={slot} />;
+    return (
+      <button type="button" {...rest} className={cn("block text-start", skin)} {...marks} data-slot={slot}>
+        {framed ? pixelFrameLayer() : null}
+        {children}
+      </button>
+    );
   }
   const {
     as: _as,
@@ -147,7 +163,9 @@ export function Card(props: CardProps): ReactElement {
     rail: _rail,
     artDecoration: _artDecoration,
     focusable: _focusable,
+    frame: _frame,
     ownSlot: _ownSlot,
+    children,
     ...rest
   } = props;
   const a11y =
@@ -158,5 +176,10 @@ export function Card(props: CardProps): ReactElement {
           onKeyDown: rest.onKeyDown ?? activateOnKey,
         }
       : undefined;
-  return <div {...rest} {...a11y} className={skin} {...marks} data-slot={slot} />;
+  return (
+    <div {...rest} {...a11y} className={skin} {...marks} data-slot={slot}>
+      {framed ? pixelFrameLayer() : null}
+      {children}
+    </div>
+  );
 }

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6a9949f4-6666-4166-9687-852c31617ca7",
+  "id": "8e396f0f-7174-4c74-bdd6-93f53ae8973f",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -993,80 +993,6 @@
         "buddies_bond_xp_check": {
           "name": "buddies_bond_xp_check",
           "value": "\"buddies\".\"bond_xp\" >= 0"
-        }
-      }
-    },
-    "buddy_project_limits": {
-      "name": "buddy_project_limits",
-      "columns": {
-        "owner_id": {
-          "name": "owner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "plugin_slug": {
-          "name": "plugin_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "token_limit": {
-          "name": "token_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "usd_limit": {
-          "name": "usd_limit",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "buddy_project_limits_owner_id_users_id_fk": {
-          "name": "buddy_project_limits_owner_id_users_id_fk",
-          "tableFrom": "buddy_project_limits",
-          "tableTo": "users",
-          "columnsFrom": ["owner_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "buddy_project_limits_owner_id_plugin_slug_pk": {
-          "columns": ["owner_id", "plugin_slug"],
-          "name": "buddy_project_limits_owner_id_plugin_slug_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "buddy_project_limits_token_limit_check": {
-          "name": "buddy_project_limits_token_limit_check",
-          "value": "\"buddy_project_limits\".\"token_limit\" is null or \"buddy_project_limits\".\"token_limit\" > 0"
-        },
-        "buddy_project_limits_usd_limit_check": {
-          "name": "buddy_project_limits_usd_limit_check",
-          "value": "\"buddy_project_limits\".\"usd_limit\" is null or \"buddy_project_limits\".\"usd_limit\" > 0"
-        },
-        "buddy_project_limits_set_check": {
-          "name": "buddy_project_limits_set_check",
-          "value": "\"buddy_project_limits\".\"token_limit\" is not null or \"buddy_project_limits\".\"usd_limit\" is not null"
         }
       }
     },
