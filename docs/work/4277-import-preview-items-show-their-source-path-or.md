@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Resolve `importSourceSchema.path` (`packages/contracts/src/import/preview.ts`): the preview reads an item source only for `profile`; show the path in the preview or drop it.
+Wire `importSourceSchema.path` (`packages/contracts/src/import/preview.ts`): the import preview shows each item's source path. Owner ruling: wire, not delete.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner verdict named `import-preview-summary.tsx`, which reads a skip's sourc
 
 ## Done when
 
-The preview shows the path with a CT, or the member is gone, and the graph reports no row.
+The preview shows each item's source path, with a CT; the graph reports no row.
 
 ## Evidence
 

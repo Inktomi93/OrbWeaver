@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Resolve `StreamControlFrame` `ref` on the attached and detached acks and the roomLagged `cursor` (`packages/contracts/src/stream/index.ts`): pass the cursor to the room registry so it heals from it as its comment says, or drop it, and read or drop the ack refs.
+Wire the socket control frames (`packages/contracts/src/stream/index.ts`): the room registry heals a lagged room from the roomLagged `cursor`, as the frame's comment says, and reads the attached and detached ack `ref` to settle the matching attach or detach. Owner ruling: wire, not delete.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner verdict says the room registry reads control frames by type and ref; `
 
 ## Done when
 
-The registry heals from the lagged cursor with a test, or the frame drops it, the ack refs are read or dropped, and the graph reports no row.
+A lagged room resumes from the sent cursor and an ack settles its own attach or detach, each with a red-first test through the socket door; the graph reports no `StreamControlFrame` row.
 
 ## Evidence
 

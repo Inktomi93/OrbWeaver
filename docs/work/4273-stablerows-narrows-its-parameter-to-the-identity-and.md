@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Narrow the row parameter of `stableRows` in `packages/server/src/domain/chat/assembly/shape.ts` to what it reads, row identity and `anchored`, instead of restating role and content.
+Find what `stableRows` in `packages/server/src/domain/chat/assembly/shape.ts` was meant to do with each row's role and content (the stable-prefix decision for injected and squashed stage rows) and wire that read; narrow the parameter only if the evidence shows the stable test needs neither. Owner ruling: wire first.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner verdict says role and content are read through the stage row union; th
 
 ## Done when
 
-The parameter states only what is read, the assembly suites pass, and the graph reports no `stableRows.role` or `stableRows.content` row.
+The stable-row decision reads what it is meant to, with a red-first case through the assembly door, or the lane reports evidence that neither member belongs and narrows the type; the graph reports no `stableRows` row.
 
 ## Evidence
 

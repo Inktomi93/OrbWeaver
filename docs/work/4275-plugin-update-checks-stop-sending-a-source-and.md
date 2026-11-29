@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Resolve `PluginUpdateCheck.source` and `bundleHash` (`packages/server/src/domain/plugin/contract/results.ts`): the client reads only status, newVersion and sourceCommit; show them or drop them from the options.
+Wire `PluginUpdateCheck.source` and `bundleHash` (`packages/server/src/domain/plugin/contract/results.ts`) into the plugin row's update view, so the user sees where an update comes from and which bundle it is. Owner ruling: wire, not delete.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner verdict named `plugin-row-leaves.tsx` reads that belong to the stored-
 
 ## Done when
 
-The client shows the fields with a CT, or the options drop them, and the graph reports no `PluginUpdateCheck` row.
+The plugin row's update view shows the source and bundle hash, with a CT; the graph reports no `PluginUpdateCheck` row.
 
 ## Evidence
 

@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Resolve `BundleImportFileOutcome.path` and the ok option's `kind` (`packages/server/src/domain/import/contract/bundle.ts`): the outcomes reach only `tally` and `settleBundle`; give the operator-auditable report a reader or drop the fields.
+Wire the bundle import report (`packages/server/src/domain/import/contract/bundle.ts`): show each file's `path` and outcome `kind` to the user in the import result, so the report is auditable as its comment says. Owner ruling: wire, not delete.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner verdict named `st-export-model.ts` as the reader, but that file reads 
 
 ## Done when
 
-A production reader shows the per-file outcome with a test, or the fields are gone, and the graph reports neither row.
+The import result view lists each file with its outcome, with a CT through the import surface and a server test through the import door; the graph reports neither row.
 
 ## Evidence
 

@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Resolve `refusedScriptSchema.name` and `reason` (`packages/contracts/src/preset/portability.ts`): the preset import dialog reads only the list length; list each refused script by name and reason, or send a count.
+Wire `refusedScriptSchema.name` and `reason` (`packages/contracts/src/preset/portability.ts`): the preset import dialog lists each refused regex script by name with its reason. Owner ruling: wire, not delete.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner verdict named the dialog and the server destructure as readers; neithe
 
 ## Done when
 
-The dialog lists refused scripts with a CT, or the wire carries a count, and the graph reports neither row.
+The dialog lists refused scripts by name and reason, with a CT that imports a preset carrying a refused script; the graph reports neither row.
 
 ## Evidence
 

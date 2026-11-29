@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Drop `toolExchange` from the parameter of `cacheDepthCovering` (`packages/inference/src/backends/wire/cache-control.ts`), or make its callers in `chat/assembly/shape.ts` and `chat/substrate/wire-history.ts` pass it.
+Wire `toolExchange` into `cacheDepthCovering` (`packages/inference/src/backends/wire/cache-control.ts`): make its callers in `chat/assembly/shape.ts` and `chat/substrate/wire-history.ts` pass the history row's `toolExchange`, so the cache depth skips tool exchanges as the function intends. Owner ruling: wire, not delete.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner verdict says the member is read through a restated history row type, b
 
 ## Done when
 
-The parameter matches what callers pass or the callers supply the member with a test, and the graph reports no `cacheDepthCovering.toolExchange` row.
+Both callers pass `toolExchange`; a red-first test through the chat assembly door shows a tool exchange changes the cache depth; the graph reports no `cacheDepthCovering.toolExchange` row.
 
 ## Evidence
 
