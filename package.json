@@ -43,6 +43,8 @@
     "plugin:author-release": "node scripts/release-plugin-authoring.ts",
     "plugin:author-support": "node scripts/generate-plugin-author-support.ts",
     "check:plugin-author-support": "node scripts/generate-plugin-author-support.ts --check",
+    "buddy:pet-pack": "node scripts/generate-buddy-pet-pack.ts",
+    "check:buddy-pet-pack": "node scripts/generate-buddy-pet-pack.ts --check",
     "sse-tap": "node tooling/src/wire-tap/cli.ts sse",
     "cache:check": "node tooling/src/cache-check/cli.ts",
     "unwired": "node tooling/src/unwired/cli.ts",
