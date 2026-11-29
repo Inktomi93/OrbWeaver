@@ -566,9 +566,7 @@ export const BUDDY_MOOD_DECAY_MS = MOOD_DECAY_MINUTES * MS_PER_MINUTE;
 
 /** The user's idle timer, `buddy.idleMinutes`: minutes without them before the buddy sleeps, or `never`. The admin's
  *  ceiling (`EffectiveAppConfig.buddyIdleCeilingMinutes`) puts it to sleep whatever the timer says. */
-export type BuddyIdleMinutes = number | "never";
-/** The idle timer a user who set none has. */
-export const BUDDY_IDLE_MINUTES_DEFAULT = 60 satisfies BuddyIdleMinutes;
+export type BuddyIdleMinutes = UserSettings["buddy"]["idleMinutes"];
 
 /** The bond tiers and the experience each starts at, in order. */
 export const BUDDY_BOND_TIERS = ["stranger", "acquaintance", "friend", "bestie"] as const;

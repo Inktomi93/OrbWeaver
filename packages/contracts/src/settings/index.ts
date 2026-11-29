@@ -405,7 +405,7 @@ export function parseAppSettings(raw: unknown): AppSettings {
 // `connection_bindings` rows (`actorKind: "user"`), never `roleDefaults.<task>` leaves here, and there are no
 // source lists mirroring the firewall. v8 → v9 DROPS the `routing`
 // section outright (no lift, pre-launch posture).
-export const USER_SETTINGS_SCHEMA_VERSION = 11;
+export const USER_SETTINGS_SCHEMA_VERSION = 12;
 
 /** How the Utility role picks its preset. Absent (`null`) is task defaults: each background task runs at its
  *  own posture with no preset params. `same-as-chat` follows the active preset; `preset` names one. */
@@ -624,6 +624,22 @@ const personaSchema = z
   .strip()
   .prefault({});
 
+/** The idle timer a user who set none has: minutes without them before their buddy sleeps. */
+export const BUDDY_IDLE_MINUTES_DEFAULT = 60;
+/** The longest idle timer a user may set; past a day only "never" is longer. */
+export const BUDDY_IDLE_MINUTES_MAX = 1440;
+
+// The buddy's per-user settings. `idleMinutes` is the user's sleep timer, or "never" to leave only the admin's ceiling.
+const buddySettingsSchema = z
+  .object({
+    idleMinutes: z
+      .union([z.int().min(1).max(BUDDY_IDLE_MINUTES_MAX), z.literal("never")])
+      .catch(BUDDY_IDLE_MINUTES_DEFAULT)
+      .default(BUDDY_IDLE_MINUTES_DEFAULT),
+  })
+  .strip()
+  .prefault({});
+
 const workloadsSchema = z
   .object({
     dupThreshold: z.number().min(DUP_THRESHOLD_FLOOR).max(DUP_THRESHOLD_CEIL).optional().catch(undefined),
@@ -714,6 +730,7 @@ export const userSettingsSchema = z
     notifications: notificationsSchema,
     onboarding: onboardingSchema,
     workloads: workloadsSchema,
+    buddy: buddySettingsSchema,
     profile: profileSchema,
     appearance: appearanceSettingsSchema,
     theme: themeSettingsSchema,
@@ -748,6 +765,8 @@ export const USER_SETTINGS_SECTIONS = [
   "notifications",
   "onboarding",
   "workloads",
+  // The buddy's sleep timer; the writer is the buddy pane's sleep row (settings catalog `buddy.idleMinutes`).
+  "buddy",
   "profile",
   "appearance",
   "theme",
@@ -979,6 +998,9 @@ const USER_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => R
   // v10→v11: the settings cleanup. Dead and duplicate knobs leave the blob and merged pairs fold into their one key,
   // so the stored blob is rewritten clean at the next write instead of carrying keys no reader or editor addresses.
   10: liftSettingsCleanup,
+  // v11→v12: the `buddy` section is purely ADDITIVE. An old blob has no buddy key, which reads back as `.prefault({})`,
+  // the default idle timer. Carry every namespace through untouched.
+  11: (c) => ({ ...c }),
 };
 
 export const userSettingsConfig = defineVersionedConfig<UserSettings>({

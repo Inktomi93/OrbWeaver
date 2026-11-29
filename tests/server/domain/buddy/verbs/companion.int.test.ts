@@ -7,16 +7,9 @@
 // greeting names what ended while the user was away.
 import { spawn } from "node:child_process";
 import type { BuddyCompanionView, BuddyPose } from "@orb/contracts/buddy";
-import {
-  BUDDY_EVENT_DEFS,
-  BUDDY_IDLE_MINUTES_DEFAULT,
-  BUDDY_MOOD_DECAY_MS,
-  BUDDY_MOOD_HOLD_MS,
-  BUDDY_PET_DEFAULT,
-  BUDDY_PET_PACKS,
-  BUDDY_TEMPERAMENT_STATS,
-} from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -202,4 +195,37 @@ test("a Cozy creature, which has no colour variant, reads back as itself and pla
   await caller.buddy.hatch({ pet: cow });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: cow, pose: "idle", animation: cozyRow("idle", cow.creature) });
   expect((await caller.buddy.companion()).pet).toStrictEqual(cow);
+});
+
+test("the user's own idle timer puts the buddy to sleep at that time, and never leaves only the admin's ceiling", async () => {
+  const ceilingMinutes = 30;
+  const timerMinutes = 5;
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({
+    partial: { buddyEnabled: true, buddyIdleCeilingMinutes: ceilingMinutes },
+  });
+  const caller = await root.internalCallerFor((await root.actor()).id);
+  await caller.buddy.hatch();
+  await caller.buddy.greet();
+
+  // A timer the user set: awake a minute short of it, asleep a minute past it, long before the ceiling.
+  await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: timerMinutes } });
+  root.clock.advance((timerMinutes - 1) * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
+  root.clock.advance(2 * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping" });
+
+  // "never": the user's timer no longer sleeps it, and the ceiling still does.
+  await caller.buddy.greet();
+  await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: "never" } });
+  root.clock.advance((ceilingMinutes - 1) * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
+  root.clock.advance(2 * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true });
+});
+
+test("a user settings blob from before the buddy section reads back with the default idle timer", () => {
+  // The version before the buddy section: the lift carries it through and the absent section reads as its default.
+  const before = parseUserSettings({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION - 1 }, USER_SETTINGS_SCHEMA_VERSION - 1);
+  expect(before.buddy).toStrictEqual({ idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT });
 });
