@@ -16,7 +16,7 @@ type CeilingKind = Extract<WireSchemaViolation, { readonly limit: number }>["kin
 
 const ANTHROPIC_MODE = "anthropic-format" satisfies WireSchemaMode;
 const OPENAI_MODE = "strict-compatible" satisfies WireSchemaMode;
-const NATIVE_FORMAT_ORIGIN = { shape: 0, vehicle: "response-format" } as const;
+const NATIVE_FORMAT_ORIGIN = { vehicle: "response-format" } as const;
 /** A caller tool keeps the structured payload on the native carrier, so a schema over a ceiling has no tool to fall back to. */
 const CALLER_TOOL = { name: "lookup", description: "Look up a fact", parameters: { type: "object", properties: {}, additionalProperties: false } };
 
@@ -64,7 +64,6 @@ function strictTools(count: number): Ask {
 }
 
 interface Origin {
-  readonly shape?: number;
   readonly vehicle?: "response-format";
 }
 
