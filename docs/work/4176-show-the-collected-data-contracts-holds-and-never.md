@@ -27,7 +27,7 @@ plan: unwired-code
 - `adminProviderViewSchema.createdAt` (packages/contracts/src/inference/admin-provider.ts): sent by the connection router (server transport/trpc/routers/connection.ts:265,270); the admin provider editor shows which admin added a row (owner ruling) but not when
 - `cachePolicySchema.replay.provenance` (packages/contracts/src/inference/cache-policy.ts): written at inference funnel/resolve-cache.ts:92-93 and sent to the connection editor (server routers/connection.ts:124), which never says whether replay caching is on by default, by the provider or by the user
 - `stExportRefusalSchema.error` (packages/contracts/src/import/st-export.ts): the client reads the refusal code only (client data/st-export-preview\.ts:17); the refusal's message never reaches the export dialog
-- `ChatMetadata.opening` (packages/contracts/src/chat/metadata.ts): the opening policy a chat started under is stored in chat metadata (server domain/chat/verbs/start-chat.ts:87) and never read back; the chat's details could say how it opened
+- `ChatMetadata.opening` (packages/contracts/src/chat/metadata.ts): owner ruling: not worth showing, so the chat no longer stores it; the opening policy stays an input to start-chat, and a stored row that still carries the key reads unchanged
 - `ImportTokenUsageBackfillResult.*` (packages/contracts/src/workloads/result.ts): the backfill counts how many turns were already measured or estimated (server domain/import/verbs/backfill-token-usage.ts:48,52); the workload result row never says so
 
 ## Why
