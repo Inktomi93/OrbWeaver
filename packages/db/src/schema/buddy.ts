@@ -87,7 +87,7 @@ export const buddies = sqliteTable(
       sql`(${t.petPack} = ${sql.raw(`'${BUDDY_OWN_PET_PACK}'`)}) = (${t.petCreature} is null) and (${t.petCreature} is null) = (${t.petVariant} is null)`,
     ),
     index("buddies_pet_sheet_asset_idx").on(t.petSheetAssetId),
-    check("buddies_name_check", sql`${t.name} is null or length(${t.name}) between 1 and ${sql.raw(String(BUDDY_NAME_MAX))}`),
+    check("buddies_name_check", sql.raw(`length(name) <= ${String(BUDDY_NAME_MAX)}`)),
     check("buddies_stats_check", sql.raw(STATS_CHECK)),
     check("buddies_bond_xp_check", sql`${t.bondXp} >= 0`),
   ],
