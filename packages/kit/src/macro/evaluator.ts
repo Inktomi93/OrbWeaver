@@ -20,11 +20,6 @@ import { macroValueText } from "./variables.ts";
  *  the caller can fall through to the literal-passthrough. A case-fold COLLISION (env has both
  *  `pov` and `POV`) resolves to whichever the exact-case branch caught, else the first
  *  insertion-order match — deterministic and vanishingly rare for ChoiceBlock names. */
-/** What a diagnostic says about a macro the registry does not know. */
-export function unknownMacroMessage(name: string): string {
-  return `unknown macro {{${name}}}`;
-}
-
 function lookupEnvCI(env: MacroEnv, name: string): string | undefined {
   if (Object.hasOwn(env, name)) {
     return macroValueText(env[name] ?? "");
@@ -161,7 +156,7 @@ function evalMacroNode(node: MacroCallNode, registry: MacroRegistry, ctx: MacroC
     ctx.diagnostics.push({
       severity: ctx.strictArgs === true ? "error" : "warning",
       code: "unknown-macro",
-      message: unknownMacroMessage(node.name),
+      message: `unknown macro {{${node.name}}}`,
       span: node.span,
     });
   }
