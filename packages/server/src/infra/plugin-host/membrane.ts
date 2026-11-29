@@ -2063,12 +2063,37 @@ function settleGuestPromise(spec: AsyncFnSpec, deferred: QuickJSDeferredPromise,
     using settled = build();
     settle(settled);
   } catch (error) {
-    if (error instanceof GuestCallFailure) {
-      error.thrown.dispose();
-    }
-    deferred.dispose();
-    spec.log.warn({ err: error, hostFunction: hostFunctionName(spec.ref) }, "plugin host: the realm could not settle a host call's guest promise");
+    dropUnsettled(spec, deferred, error);
   }
+}
+
+// The guest promise will never settle: release it and its failure, and say why.
+function dropUnsettled(spec: AsyncFnSpec, deferred: QuickJSDeferredPromise, error: unknown): void {
+  if (error instanceof GuestCallFailure) {
+    error.thrown.dispose();
+  }
+  deferred.dispose();
+  spec.log.warn({ err: error, hostFunction: hostFunctionName(spec.ref) }, "plugin host: the realm could not settle a host call's guest promise");
+}
+
+/** Settle a host call's guest promise with its result text, parsed in the realm: the value, or the realm's own parse
+ *  failure as the rejection. A full WASM heap can leave no room for the text itself, and that throw is released like any
+ *  other failure to settle. */
+function settleGuestResult(spec: AsyncFnSpec, deferred: QuickJSDeferredPromise, crossing: string): void {
+  let parsed: ReturnType<GuestMarshal["parseIntoGuest"]>;
+  try {
+    parsed = spec.marshal.parseIntoGuest(crossing);
+  } catch (error) {
+    dropUnsettled(spec, deferred, error);
+    return;
+  }
+  if (parsed.error) {
+    const { error } = parsed;
+    settleGuestPromise(spec, deferred, deferred.reject, () => error);
+    return;
+  }
+  const { value } = parsed;
+  settleGuestPromise(spec, deferred, deferred.resolve, () => value);
 }
 
 /** Build + attach ONE async host function: guest args via `fromGuest`, the impl races a real-time deadline, the
@@ -2193,12 +2218,7 @@ function attachAsync(ctx: QuickJSContext, target: QuickJSHandle, spec: AsyncFnSp
               );
               return;
             }
-            const parsed = marshal.parseIntoGuest(crossing);
-            if (parsed.error) {
-              settleGuestPromise(spec, deferred, deferred.reject, () => parsed.error);
-              return;
-            }
-            settleGuestPromise(spec, deferred, deferred.resolve, () => parsed.value);
+            settleGuestResult(spec, deferred, crossing);
           });
         },
         (reason: unknown) => {

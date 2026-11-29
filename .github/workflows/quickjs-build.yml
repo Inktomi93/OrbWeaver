@@ -1,0 +1,42 @@
+name: QuickJS build
+
+# The plugin sandbox runs the vendored build in vendor/quickjs-emscripten/. This rebuilds it from the pinned sources,
+# patches and digest-pinned emsdk image in scripts/build-quickjs-wasm.sh and fails unless the rebuild matches the
+# committed tree byte for byte, the WASM binary included.
+on:
+  push:
+    branches: [main]
+    paths: [vendor/quickjs-emscripten/**, scripts/build-quickjs-wasm.sh, .github/workflows/quickjs-build.yml]
+  pull_request:
+    branches: [main]
+    paths: [vendor/quickjs-emscripten/**, scripts/build-quickjs-wasm.sh, .github/workflows/quickjs-build.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickjs-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rebuild the vendored QuickJS in place
+        run: bash scripts/build-quickjs-wasm.sh "$RUNNER_TEMP/quickjs-build"
+      - name: Require the rebuild to match the committed tree
+        env:
+          WASM: vendor/quickjs-emscripten/quickjs-ng-wasmfile-release-sync/dist/emscripten-module.wasm
+        run: |
+          committed="$(git show "HEAD:$WASM" | sha256sum | cut -d' ' -f1)"
+          rebuilt="$(sha256sum "$WASM" | cut -d' ' -f1)"
+          echo "committed wasm $committed"
+          echo "rebuilt wasm   $rebuilt"
+          git status --porcelain --untracked-files=all -- vendor/quickjs-emscripten
+          test "$committed" = "$rebuilt"
+          test -z "$(git status --porcelain --untracked-files=all -- vendor/quickjs-emscripten)"

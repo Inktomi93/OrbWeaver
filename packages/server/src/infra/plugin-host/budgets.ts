@@ -108,9 +108,9 @@ export const PLUGIN_MEMORY_LIMIT_BYTES = 33_554_432;
 export const PLUGIN_WASM_MEMORY_INITIAL_BYTES = WASM_INITIAL_MEBIBYTES * BYTES_PER_MEBIBYTE;
 
 /** Hard linear-memory maximum for ONE recyclable QuickJS Worker. The supported `newVariant({wasmMemory})`
- *  hook enforces it in WebAssembly itself. Probe receipt: a 4 MiB guest allocation bomb fills this whole
- *  48 MiB (confirming `setMemoryLimit` alone is not the wall) and then returns a contained OOM; a 31 MiB
- *  typed allocation still succeeds under the normal 32 MiB guest-accounting cap. Worker termination returns
+ *  hook enforces it in WebAssembly itself. A guest that keeps one object per allocator arena still reaches it under
+ *  the 32 MiB guest-accounting cap, since that cap counts live blocks, not the arenas they sit in; a 31 MiB
+ *  typed allocation succeeds under the cap. Worker termination returns
  *  the high-water allocation to the OS. This does not bound Node/FFI memory; the broker RSS watchdog monitors
  *  and terminates the isolated process when its aggregate crosses the configured ceiling. */
 export const PLUGIN_WASM_MEMORY_MAX_BYTES = WASM_MAX_MEBIBYTES * BYTES_PER_MEBIBYTE;

@@ -232,7 +232,11 @@ catalog:
   # scripts/build-quickjs-wasm.sh and owes a re-run of
   # tests/server/infra/plugin-host/worker-escape-containment.int.test.ts (its heap-ceiling bomb case is the
   # memory-bomb proof), tests/server/infra/plugin-host/cpu-guard.test.ts,
-  # tests/server/infra/plugin-host/heap-growth.int.test.ts (guest WASM growth on the real module) and
+  # tests/server/infra/plugin-host/heap-growth.int.test.ts (guest WASM growth on the real module),
+  # tests/server/infra/plugin-host/guest-memory-limit.test.ts (the guest limit counts large blocks),
+  # tests/server/infra/plugin-host/rejection-tracker.test.ts,
+  # tests/server/infra/plugin-host/host-slot-failure.test.ts and
+  # tests/server/infra/plugin-host/near-wall-rejections.int.test.ts (allocation failure at the WASM wall) and
   # tests/server/infra/plugin-host/realm.int.test.ts (the reviewed guest global surface).
   quickjs-emscripten-core: 0.32.0
   "@jitl/quickjs-ng-wasmfile-release-sync": 0.32.0
