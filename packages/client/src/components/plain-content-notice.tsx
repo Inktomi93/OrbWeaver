@@ -7,6 +7,13 @@
 // authored markup, so both mount these from this one home.
 
 import { viewerRunsCardScripts } from "@orb/contracts/settings";
+import {
+  DEFAULT_HTML_STEP_CONFIG_SETTING,
+  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
+  MEDIA_TRUST_CONFIG_SUB,
+  MESSAGE_HANDLING_CONFIG_SUB,
+  RUN_CARD_SCRIPTS_CONFIG_SETTING,
+} from "@orb/contracts/settings-catalog";
 import type { PlainNoticeAction } from "@orb/ui/immersive-card";
 import { PlainNotice } from "@orb/ui/immersive-card";
 import { useQuery } from "@tanstack/react-query";
@@ -24,16 +31,7 @@ import {
   resolveFramedHolds,
   resolvePlainHolds,
 } from "#lib";
-import {
-  DEFAULT_HTML_STEP_CONFIG_SETTING,
-  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
-  MEDIA_TRUST_CONFIG_SUB,
-  MESSAGE_HANDLING_CONFIG_SUB,
-  openCharacterTrust,
-  openConfigTo,
-  openGameSettings,
-  RUN_CARD_SCRIPTS_CONFIG_SETTING,
-} from "#state";
+import { openCharacterTrust, openConfigTo, openGameSettings } from "#state";
 import type { ReportedFrame, RowTrust } from "./row-trust.ts";
 import { RowTrustFrames, RowTrustReport, sameFrame } from "./row-trust.ts";
 

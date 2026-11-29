@@ -1,9 +1,9 @@
 import { COLLECTION_LARGE_GROUP, sectionBackName } from "@orb/client/lib";
-import type { ConfigGroupId } from "@orb/client/state";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { createRosterPresetSchema } from "@orb/contracts/roster-preset";
 import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { actionGroupGeometry, PLATFORM_TEXT_SCALES, resolvedLength, setPlatformTextSize } from "@orb/testkit/browser/spec";
 import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

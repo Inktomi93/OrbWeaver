@@ -11,11 +11,11 @@
 
 import type { DEFAULT_MARKER_TEMPLATES, MarkerType } from "@orb/contracts/preset";
 import { NARRATOR_MAIN_PROMPT_TEMPLATE } from "@orb/contracts/preset";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { LucideIcon } from "@orb/ui/icons";
 import { BookOpen, CircleUser, Drama, FileText, History, Library, MapPin, MessagesSquare, Scroll, ScrollText, Sparkles, Zap } from "@orb/ui/icons";
 import { CHARACTER_PROMPT_SLOT_LABELS } from "#lib";
 import { PRESET_CHAT_HISTORY_LABEL } from "#src/features/preset/lib/preset-names.ts";
-import type { ConfigGroupId } from "#state";
 
 export interface MarkerCopy {
   readonly label: string;

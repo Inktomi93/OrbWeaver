@@ -1,7 +1,8 @@
 import { globSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { HomeTileContribution, SectionDefinition } from "@orb/client/state";
-import { assembleChrome, CONFIG_GROUP_IDS, HOME_TILE_IDS, isCollectionGroup, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
+import { assembleChrome, HOME_TILE_IDS, isCollectionGroup, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { createAuthedComposition, createClientRuntime } from "@orb/testkit/browser";
 import { expect, test } from "@orb/testkit/node";
 import ts from "typescript";

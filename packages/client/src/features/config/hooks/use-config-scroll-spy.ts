@@ -17,9 +17,9 @@
 // shape: the scroller and its suppression window are the spy's own instrumentation, and the pane borrows
 // them back for the JSX `ref` and for `config-jump.ts`'s two verbs, which already take both as arguments.
 
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
-import type { ConfigGroupId } from "#state";
 import { resolveConfigSectionAnchorPrefix, setActiveConfigSub, useConfigSectionRegistry } from "#state";
 import { computeActiveSub, computeVisibleSettings } from "../lib/config-scroll-spy.ts";
 

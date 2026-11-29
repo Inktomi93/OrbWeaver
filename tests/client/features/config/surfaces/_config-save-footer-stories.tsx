@@ -1,6 +1,7 @@
 import { useReportSaveStatus } from "@orb/client/forms";
-import type { ConfigGroupId, SaveLifecycleState } from "@orb/client/state";
+import type { SaveLifecycleState } from "@orb/client/state";
 import { openConfigTo, useSectionRegistry } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { CtClientProviders } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ReactElement } from "react";

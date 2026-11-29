@@ -22,12 +22,13 @@
 
 import type { UserSettings, UserSettingsSection } from "@orb/contracts/settings";
 import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import type { CatalogSettingRef } from "@orb/contracts/settings-catalog";
 import { useQuery } from "@tanstack/react-query";
 import { use } from "react";
 import { useInvalidation, useTRPC } from "#data";
 import type { ContributorRegistry } from "#lib";
 import { notify, rethrowUnlessTrpcFailure, settingsPatchAt, settingsValueAtPath, settingsValueDiffers } from "#lib";
-import type { ConfigSectionContribution, ConfigSettingRef } from "#state";
+import type { ConfigSectionContribution } from "#state";
 import { configSectionRegistryContext } from "#state";
 import { useResetLeaf } from "./use-config-leaf-mutations.ts";
 
@@ -66,7 +67,7 @@ export function configLeafKey(address: { readonly sub: string; readonly setting:
  * no value chrome", never an error (the partition assert owns the only illegal shape: a declared key
  * outside its section's claim).
  */
-export function useConfigLeaf(address: ConfigSettingRef | null): ConfigLeafValue | null {
+export function useConfigLeaf(address: CatalogSettingRef | null): ConfigLeafValue | null {
   const registry = use(configSectionRegistryContext.Context);
   const trpc = useTRPC();
   const invalidation = useInvalidation();
@@ -118,7 +119,7 @@ export function useConfigLeaf(address: ConfigSettingRef | null): ConfigLeafValue
  * the map (a composite row, an app-tier section, a leaf with no `key`) — the caller renders those rows
  * without a value, never with a wrong one.
  */
-export function useConfigLeafReadings(addresses: readonly ConfigSettingRef[]): ReadonlyMap<string, ConfigLeafReading> {
+export function useConfigLeafReadings(addresses: readonly CatalogSettingRef[]): ReadonlyMap<string, ConfigLeafReading> {
   const registry = use(configSectionRegistryContext.Context);
   const trpc = useTRPC();
   const { data: user } = useQuery(trpc.settings.getUserSettings.queryOptions());
@@ -141,7 +142,7 @@ export function useConfigLeafReadings(addresses: readonly ConfigSettingRef[]): R
 function resolveLeaf(
   registry: ContributorRegistry<ConfigSectionContribution>,
   config: UserSettings,
-  address: ConfigSettingRef,
+  address: CatalogSettingRef,
 ): (ConfigLeafReading & { readonly section: UserSettingsSection; readonly key: string }) | null {
   const contribution = registry.list().find((c) => c.anchor === address.group && c.nav.id === address.sub);
   const leaf = (contribution?.nav.settings ?? []).find((s) => s.id === address.setting);

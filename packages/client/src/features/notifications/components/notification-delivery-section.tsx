@@ -10,6 +10,7 @@
 
 import type { NotificationDelivery, NotificationType } from "@orb/contracts/notifications";
 import { NOTIFICATION_DELIVERY_DEFAULTS } from "@orb/contracts/notifications";
+import { notificationLeafId } from "@orb/contracts/settings-catalog";
 import { Row, Section } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 import { ConfigTeachScope, QueryBoundary, SettingRow, SettingRowGroup } from "#components";
@@ -18,7 +19,7 @@ import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
 import { useSetNotificationDelivery } from "../hooks/use-delivery-mutations.ts";
 import type { DeliveryGroup } from "../lib/notification-delivery-model.ts";
-import { DELIVERY_ITEMS, deliveryKindLabel, deliveryLeafId } from "../lib/notification-delivery-model.ts";
+import { DELIVERY_ITEMS, deliveryKindLabel } from "../lib/notification-delivery-model.ts";
 
 type DeliveryForm = Record<NotificationType, NotificationDelivery>;
 
@@ -80,7 +81,7 @@ function DeliveryBody({
       <ConfigTeachScope value={{ group: "notifications", sub: group.subcategory }}>
         <SettingRowGroup>
           {group.kinds.map((type) => (
-            <SettingRow key={type} settingId={deliveryLeafId(type)}>
+            <SettingRow key={type} settingId={notificationLeafId(type)}>
               <form.AppField name={type}>{(field): ReactElement => <field.SelectField label={deliveryKindLabel(type)} items={DELIVERY_ITEMS} />}</form.AppField>
             </SettingRow>
           ))}

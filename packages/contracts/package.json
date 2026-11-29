@@ -42,6 +42,7 @@
     "./session": "./src/session/index.ts",
     "./settings": "./src/settings/index.ts",
     "./settings/appearance": "./src/settings/appearance.ts",
+    "./settings-catalog": "./src/settings-catalog/index.ts",
     "./stats": "./src/stats/index.ts",
     "./stream": "./src/stream/index.ts",
     "./tag": "./src/tag/index.ts",

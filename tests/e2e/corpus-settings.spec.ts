@@ -1,11 +1,12 @@
 // Settings writes use the shipped controls and HTTP owners; About is intentionally read-only.
 
 import { stat } from "node:fs/promises";
-import type { ConfigGroupId } from "@orb/client/state";
 import { authConfigSchema } from "@orb/contracts/auth-config";
 import type { portableTextFileSchema } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { RegexScriptRow } from "@orb/contracts/regex";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import { WORKLOAD_LIST_MAX_LIMIT } from "@orb/contracts/workloads";
 import { formatVersionIdentity } from "@orb/kit/version-identity";
@@ -182,7 +183,7 @@ test.describe("committed corpus settings", () => {
   test.skip(SELECTED_CORPUS_FIXTURE === undefined, "Requires the committed corpus");
 
   test("Personas notification preferences survive reload", { tag: "@smoke" }, async ({ page }) => {
-    const label = "Notify me when my persona changes in a chat";
+    const label = CONFIG_CATALOG.personas.notifications.settings["persona-notifications"].label;
     const checked = await toggleAndReload(page, "personas", label);
     await expect(page.getByRole("switch", { name: label, exact: true })).toHaveAttribute("aria-checked", String(checked));
   });

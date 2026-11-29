@@ -32,6 +32,7 @@
 // roster" true by construction rather than by a second clearing rule — and it subsumes the group/section
 // predicate, because a row that is off screen cannot be in the set.
 
+import type { CatalogSettingRef, ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { isPrimitive } from "@orb/kit/guards";
 import type { ConfigLeafValue } from "#components";
 import { configLeafKey, useConfigLeaf, useConfigLeafReadings } from "#components";
@@ -42,11 +43,9 @@ import type {
   CollectionGroupDefinition,
   ConfigFocus,
   ConfigGroupDefinition,
-  ConfigGroupId,
   ConfigGroupRegistry,
   ConfigSectionContribution,
   ConfigSettingLeaf,
-  ConfigSettingRef,
   ConfigSubcategory,
   ConfigVisibleSetting,
   SettingTeach,
@@ -89,7 +88,7 @@ function groupLesson(group: ConfigGroupDefinition): ConfigTeachView {
  *  cross-section deep link. The compose door's `assertTeachHonesty` already proved every ref resolves to a
  *  declared leaf, so the fallback here is type-narrowing, not a real absence. A door NEVER wears a section's
  *  name: that is the LIST's row, and a knob is the only thing this pane may point at (#1101). */
-function relatedDoor(ref: ConfigSettingRef, sections: readonly ConfigSectionContribution[]): ConfigTeachDoor {
+function relatedDoor(ref: CatalogSettingRef, sections: readonly ConfigSectionContribution[]): ConfigTeachDoor {
   const target = sections.find((c) => c.anchor === ref.group && c.nav.id === ref.sub);
   const leaf = (target?.nav.settings ?? []).find((s) => s.id === ref.setting);
   return {
@@ -172,7 +171,7 @@ function memberArm(group: CollectionGroupDefinition, memberId: CollectionMemberI
 }
 
 /** The focused leaf's address for `useConfigLeaf`, or null when no LEAF is focused. */
-function focusedLeafAddress(focus: ConfigFocus | null): ConfigSettingRef | null {
+function focusedLeafAddress(focus: ConfigFocus | null): CatalogSettingRef | null {
   return focus === null || focus.setting === null ? null : { group: focus.group, sub: focus.sub, setting: focus.setting };
 }
 
@@ -261,7 +260,7 @@ function buildRoster(
  *  focus cannot leak a value or a Reset into a resting pane — the address itself is null when the row is off
  *  screen, which is the one place that can be true for the lesson and the value at once. It subsumes the
  *  old group/section match: a row outside the active group is never in the active group's visible set. */
-function drillAddressOf(focus: ConfigFocus | null, activeGroup: ConfigGroupId | null, visible: readonly ConfigVisibleSetting[]): ConfigSettingRef | null {
+function drillAddressOf(focus: ConfigFocus | null, activeGroup: ConfigGroupId | null, visible: readonly ConfigVisibleSetting[]): CatalogSettingRef | null {
   const address = focusedLeafAddress(focus);
   if (address === null || address.group !== activeGroup) {
     return null;
@@ -271,7 +270,7 @@ function drillAddressOf(focus: ConfigFocus | null, activeGroup: ConfigGroupId | 
 
 interface DrillInput {
   readonly group: ConfigGroupDefinition;
-  readonly address: ConfigSettingRef;
+  readonly address: CatalogSettingRef;
   readonly sections: readonly ConfigSectionContribution[];
   /** The group's own lesson — what the §7.2 ladder falls back to when the leaf declares no teach. */
   readonly fallback: ConfigTeachView;

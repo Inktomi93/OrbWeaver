@@ -1,5 +1,5 @@
-import type { ConfigGroupId } from "@orb/client/state";
 import { CONFIG_ADVANCED_FOLD_NAME } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
 import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

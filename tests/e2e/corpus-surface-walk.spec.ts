@@ -1,5 +1,6 @@
 import type { SectionId } from "@orb/client/state";
-import { CONFIG_GROUP_IDS, SECTION_IDS } from "@orb/client/state";
+import { SECTION_IDS } from "@orb/client/state";
+import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import { observeSurfaceSession } from "@orb/testkit/browser/spec";
 import { attachNativeFile, SURFACE_BOOT_DIAGNOSTIC_TITLE } from "@orb/testkit/node/helpers";

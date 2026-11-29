@@ -13,9 +13,9 @@ import { useInvalidation, useTRPC } from "#data";
 import { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME, rethrowUnlessTrpcFailure } from "#lib";
 import { useCreateUser } from "../hooks/use-admin-mutations.ts";
 import { useCreateUserForm } from "../hooks/use-create-user-form.ts";
+import { ADMIN_CREATE_USER_NAME, adminCreateUserLabel } from "../lib/admin-create-user-labels.ts";
 import type { CreateUserFormValues } from "../lib/admin-model.ts";
 import { ROLE_ITEMS } from "../lib/admin-model.ts";
-import { ADMIN_CREATE_USER_NAME, adminCreateUserLabel } from "../lib/user-admin-names.ts";
 
 export interface AdminCreateUserDialogProps {
   readonly open: boolean;

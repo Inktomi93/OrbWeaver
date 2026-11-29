@@ -30,6 +30,7 @@
 // Client tier 2 (NOT @orb/ui — it reads `#state`, the character-picker precedent) because contributions
 // across many features mount it and features may not import each other.
 
+import type { CatalogSettingRef, ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { CurrentGrid } from "@orb/ui/current";
 import { FieldLayout } from "@orb/ui/field";
 import { HintTrigger } from "@orb/ui/hint-trigger";
@@ -38,7 +39,7 @@ import { Text } from "@orb/ui/text";
 import type { PointerEvent, ReactElement, ReactNode } from "react";
 import { createContext, use, useEffect, useRef } from "react";
 import { settingGloss } from "#lib";
-import type { ConfigGroupId, ConfigRowAnnotation, ConfigSettingRef, ConfigSubcategory, SettingTeach } from "#state";
+import type { ConfigRowAnnotation, ConfigSubcategory, SettingTeach } from "#state";
 import { ConfigRowAnnotationProvider, isTeachNone, revealContextPanel, setConfigFocus, useConfigSearchMatch } from "#state";
 import { SettingRowActions } from "./setting-row-actions.tsx";
 import type { ConfigLeafValue } from "./use-config-leaf.ts";
@@ -107,7 +108,7 @@ function RowActionsCell({
   binding,
   focusControl,
 }: {
-  readonly address: ConfigSettingRef;
+  readonly address: CatalogSettingRef;
   readonly label: string | undefined;
   readonly binding: ConfigLeafValue | null;
   readonly focusControl: () => void;
