@@ -23,7 +23,7 @@
 // carrying a SPEND arm — the same condition the server ANDs the stored knob with — and it sits in its OWN
 // labelled row because the trailing cluster is already tight at this pane's context width.
 //
-// SCOPE rides as `chatId: ChatId | null` and reaches only the MUTATIONS, where it addresses which cached
+// SCOPE is the rule's own `chatId` (`null` for an owner-global rule) and reaches only the MUTATIONS, where it addresses which cached
 // rule list a settle repaints (`lib/rule-mutations.ts`). Nothing a host SEES differs between the two
 // surfaces, which is the point: a rule is a rule, and where it watches is what the enclosing list already
 // says.
@@ -47,7 +47,6 @@
 // `transform_not_runnable`. Unlike the unreadable rule it keeps every other affordance: a draft rewriter is a
 // healthy rule that simply has no out-of-turn meaning, so its enable switch, Test and Delete all stay live.
 
-import type { ChatId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
@@ -160,8 +159,6 @@ function TestResultView({ rule, result }: TestResultViewProps): ReactElement {
 }
 
 export interface RuleRowProps {
-  /** The rule's SCOPE — its chat, or `null` for an owner-global rule. Reaches the mutations only. */
-  readonly chatId: ChatId | null;
   readonly rule: Rule;
   readonly onEdit?: (trigger: HTMLButtonElement) => void;
 }
@@ -188,7 +185,7 @@ function runNowRefusal(rule: Rule): string | null {
 /** One rule: its name + what it does + when it last ran, the enable toggle, the free Test action, and the
  *  overflow menu carrying the two actions that are not free (Run now — it spends) and not reversible
  *  (Delete — behind the composite's confirm). Then the last dry-run verdict and the collapsible fire log. */
-export function RuleRow({ chatId, rule, onEdit }: RuleRowProps): ReactElement {
+export function RuleRow({ rule, onEdit }: RuleRowProps): ReactElement {
   const mobile = useMobileViewport();
   const trpc = useTRPC();
   const invalidation = useInvalidation();
@@ -215,7 +212,7 @@ export function RuleRow({ chatId, rule, onEdit }: RuleRowProps): ReactElement {
     }
     enableAdmission.current = true;
     setEnabled.mutate(
-      { ruleId: rule.id, enabled: next, chatId },
+      { ruleId: rule.id, enabled: next, chatId: rule.chatId },
       {
         onSettled: (): void => {
           enableAdmission.current = false;
@@ -231,13 +228,13 @@ export function RuleRow({ chatId, rule, onEdit }: RuleRowProps): ReactElement {
     // mutation's own error surface owns the reason. Clearing FIRST also removes the window where a slow
     // retest shows the old verdict as if it were the new one.
     setTestResult(null);
-    testRule.mutateAsync({ ruleId: rule.id, chatId }).then(
+    testRule.mutateAsync({ ruleId: rule.id, chatId: rule.chatId }).then(
       (result) => setTestResult({ result, rule }),
       (): void => setTestResult(null),
     );
   };
   const onRunNow = (): void => {
-    runNow.mutateAsync({ ruleId: rule.id, chatId }).then((result) => {
+    runNow.mutateAsync({ ruleId: rule.id, chatId: rule.chatId }).then((result) => {
       const notice = runOutcomeNotice(rule.name, result.outcome);
       notify[notice.channel](notice.line);
     }, rethrowUnlessTrpcFailure);
@@ -289,7 +286,7 @@ export function RuleRow({ chatId, rule, onEdit }: RuleRowProps): ReactElement {
                   title: deleteConfirmTitle(rule.name),
                   description: "This removes the rule and its activity. It can't be undone, but you can add the rule again.",
                   confirmLabel: "Delete rule",
-                  onConfirm: (): void => deleteRule.mutate({ ruleId: rule.id, chatId }),
+                  onConfirm: (): void => deleteRule.mutate({ ruleId: rule.id, chatId: rule.chatId }),
                 }}
               >
                 {/* THE DOORS AGREE: a rule the enable control refuses is refused here too, with the reason as
@@ -323,7 +320,7 @@ export function RuleRow({ chatId, rule, onEdit }: RuleRowProps): ReactElement {
                     checked={rule.suggestOnRefusal}
                     disabled={setSuggestOnRefusal.isPending}
                     onCheckedChange={(next: boolean): void => {
-                      setSuggestOnRefusal.mutate({ ruleId: rule.id, suggestOnRefusal: next, chatId });
+                      setSuggestOnRefusal.mutate({ ruleId: rule.id, suggestOnRefusal: next, chatId: rule.chatId });
                     }}
                   />
                 </Row>
