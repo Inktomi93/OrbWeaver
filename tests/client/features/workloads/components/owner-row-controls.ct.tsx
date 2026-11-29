@@ -9,7 +9,7 @@
 import { DIALOG_VERBS } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nameShape } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -25,7 +25,7 @@ const STORY = "tests/client/features/workloads/components/_action-groups-stories
 const STATS = { kind: "reconcile-stats", params: {} } satisfies StartWorkloadInput;
 const READS = [
   "settings.getUserSettings",
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "workloads.list",
   "workloads.get",
   "workloads.listSchedules",

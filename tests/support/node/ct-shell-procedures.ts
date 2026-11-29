@@ -2,9 +2,12 @@
 // from a corpus root's internal caller.
 import type { TrpcProcedurePath } from "./route-trpc.ts";
 
+/** The reads behind the settings viewer projection every settings gate runs on: the role, and the buddy's hatch (D362). */
+export const SETTINGS_VIEWER_PROCEDURES = ["sessions.me", "buddy.status"] as const satisfies readonly TrpcProcedurePath[];
+
 /** Every procedure a section, its context pane, the palette or the You sheet sends past Home's captures. */
 export const SECTION_PROCEDURES = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "notifications.markAllRead",
   "chat.listChats",
   "chat.countChats",

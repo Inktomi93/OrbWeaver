@@ -29,6 +29,7 @@ import {
   dismissRowName,
   openChatName,
   openPluginsName,
+  REVIEW_BUDDY_PROPOSAL_NAME,
   REVIEW_PLUGIN_CONSENT_NAME,
 } from "../lib/notifications-copy.ts";
 
@@ -111,12 +112,23 @@ export interface InboxRowProps {
   readonly acceptedHandoff: boolean;
   readonly onOpenPlugins: () => void;
   readonly onOpenPlugin: (pluginId: PluginId) => void;
+  /** Open the buddy's approval screen, where a waiting proposal is answered. */
+  readonly onOpenBuddyProposals: () => void;
 }
 
 /** One inbox row: the delivery copy + its actions (invite → Accept/Decline; handoff-nominated →
  *  Accept/Dismiss; the rest → Dismiss). The handoff's Accept OPENS the disclosure confirm rather than
  *  firing the verb — what a nomination copies into your library is the bell's one two-step decision. */
-export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHandoff, onOpenPlugins, onOpenPlugin }: InboxRowProps): ReactElement {
+export function InboxRow({
+  item,
+  ref,
+  onAccepted,
+  onRequestHandoff,
+  acceptedHandoff,
+  onOpenPlugins,
+  onOpenPlugin,
+  onOpenBuddyProposals,
+}: InboxRowProps): ReactElement {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const invalidation = useInvalidation();
@@ -133,6 +145,7 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
   const isInvite = item.type === "invite";
   const isHandoff = item.type === "handoff-nominated";
   const isConsent = item.type === "plugins-awaiting-consent";
+  const isProposal = item.type === "buddy-proposal-waiting";
   const named = useNamedPayload(item.payload);
   const isPending = accept.isPending || decline.isPending || dismiss.isPending;
   // The handoff's own in-flight copy moved to the confirm with the verb (#1762): the only write this row
@@ -271,6 +284,12 @@ export function InboxRow({ item, ref, onAccepted, onRequestHandoff, acceptedHand
         ) : null}
         {isConsent ? (
           <Button aria-label={REVIEW_PLUGIN_CONSENT_NAME} type="button" disabled={isPending} size="sm" onClick={reviewConsent}>
+            Review
+          </Button>
+        ) : null}
+        {/* The proposal's door is the approval screen itself; the row is not dismissed, the approval answers it. */}
+        {isProposal ? (
+          <Button aria-label={REVIEW_BUDDY_PROPOSAL_NAME} type="button" disabled={isPending} size="sm" onClick={onOpenBuddyProposals}>
             Review
           </Button>
         ) : null}

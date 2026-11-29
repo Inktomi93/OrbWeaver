@@ -1,7 +1,7 @@
 import { testId } from "@orb/client/lib";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
@@ -38,7 +38,7 @@ test("scheduling the asset index rebuild without choosing a kind saves nothing",
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.listSchedules",
       "workloads.createSchedule",
       "workloads.estimateModelCalls",
@@ -72,7 +72,7 @@ test("running the asset index rebuild without choosing a kind sends nothing", as
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.list",
       "workloads.start",
       "workloads.estimateModelCalls",
@@ -115,7 +115,7 @@ test("scheduling the asset index rebuild offers the asset kind and saves the one
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.listSchedules",
       "workloads.createSchedule",
       "workloads.estimateModelCalls",

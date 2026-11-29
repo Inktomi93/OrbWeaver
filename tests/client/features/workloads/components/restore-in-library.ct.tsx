@@ -7,7 +7,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeAuthConfig, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness, exportLibrary, readLibraryExport, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { IMPORT_CONFIRM_NAMES, summarizeBundleCounts, summaryCaption } from "#client/features/workloads/lib/portability-model.ts";
@@ -33,7 +33,12 @@ test("a backup restored onto its own library says every file is already in your 
   const { files } = await readLibraryExport(root);
   await routeAuthConfig(page, corpus.auth.signedInConfig);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["settings.getUserSettings", "sessions.me", "workloads.list", "workloads.get"]),
+    ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), [
+      "settings.getUserSettings",
+      ...SETTINGS_VIEWER_PROCEDURES,
+      "workloads.list",
+      "workloads.get",
+    ]),
     "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
   });

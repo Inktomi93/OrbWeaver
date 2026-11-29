@@ -5,7 +5,7 @@
 import { ingestRunResultSchema } from "@orb/contracts/databank";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -18,7 +18,7 @@ const DOCUMENT_NAME = "lamps.txt";
 const DOCUMENT_REINDEX = { kind: "databank-reindex", params: { scope: { kind: "owner" }, mode: "chunk-embed" } } satisfies StartWorkloadInput;
 const READS = [
   "settings.getUserSettings",
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "workloads.list",
   "workloads.get",
   "admin.listUsers",

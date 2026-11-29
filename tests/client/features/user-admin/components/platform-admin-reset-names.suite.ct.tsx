@@ -1,5 +1,5 @@
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -51,7 +51,7 @@ for (const regime of REGIMES) {
       const calls = await routeTrpc(
         page,
         serveCorpusProcedures(caller, [
-          "sessions.me",
+          ...SETTINGS_VIEWER_PROCEDURES,
           "settings.getUserSettings",
           "settings.getAppSettingsWithOverrides",
           "settings.listGlobalSettings",

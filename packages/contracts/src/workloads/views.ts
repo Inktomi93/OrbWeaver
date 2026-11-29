@@ -20,6 +20,7 @@ import { WORKLOAD_LANES } from "./execution.ts";
 import type { WorkloadParamsByKind } from "./params.ts";
 import {
   assetsRebuildIndexWorkloadParams,
+  buddyBuildWorkloadParams,
   databankIngestWorkloadParams,
   databankReindexWorkloadParams,
   emptyWorkloadParams,
@@ -30,7 +31,13 @@ import {
   WORKLOAD_LIST_MAX_LIMIT,
 } from "./params.ts";
 import type { WorkloadResultByKind } from "./result.ts";
-import { bundleImportWorkloadResultSchema, deferredResultSchema, importTokenUsageBackfillResultSchema, maintenanceResultSchema } from "./result.ts";
+import {
+  buddyBuildResultSchema,
+  bundleImportWorkloadResultSchema,
+  deferredResultSchema,
+  importTokenUsageBackfillResultSchema,
+  maintenanceResultSchema,
+} from "./result.ts";
 
 interface WorkloadRowBase {
   readonly id: WorkloadId;
@@ -124,6 +131,7 @@ const workloadOutputShapes = {
     result: ingestRunResultSchema,
   },
   "refine-score-sweep": { params: refineScoreSweepWorkloadParams.strict(), result: refineryScoreSweepResultSchema },
+  "buddy-build": { params: buddyBuildWorkloadParams.strict(), result: buddyBuildResultSchema },
 } satisfies { [K in WorkloadKind]: { params: z.ZodType<WorkloadParamsByKind[K]>; result: z.ZodType<WorkloadResultByKind[K]> } };
 /** The canonical result validator for one stored workload kind. */
 export function workloadResultSchemaOf(kind: WorkloadKind): z.ZodType<WorkloadResultByKind[WorkloadKind]> {
@@ -255,6 +263,12 @@ const workloadRunnableRowSchema = z.discriminatedUnion("kind", [
     kind: z.literal("refine-score-sweep"),
     params: workloadOutputShapes["refine-score-sweep"].params,
     result: workloadOutputShapes["refine-score-sweep"].result.nullable(),
+    poison: z.literal(false),
+  }),
+  workloadRowBaseSchema.extend({
+    kind: z.literal("buddy-build"),
+    params: workloadOutputShapes["buddy-build"].params,
+    result: workloadOutputShapes["buddy-build"].result.nullable(),
     poison: z.literal(false),
   }),
 ]) satisfies z.ZodType<WorkloadRunnableRow>;
