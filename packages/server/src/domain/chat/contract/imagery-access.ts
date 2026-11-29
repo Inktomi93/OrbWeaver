@@ -12,6 +12,8 @@ export interface ImageryRoomAccessDeps {
   readonly isCharacterSeated: (chatId: ChatId, characterId: CharacterId) => Promise<boolean>;
   /** The host's member-pictures switch (`ChatMetadata.memberCharacterPictures`, absent ⇒ on). */
   readonly membersPictureCharacters: (chatId: ChatId) => Promise<boolean>;
+  /** When the user's present seat last joined the room, in epoch ms; `null` when they hold no present seat. */
+  readonly loadPresentJoinedAt: (chatId: ChatId, userId: UserId) => Promise<number | null>;
   /** Loads the run-as host. It takes only the consent read's proof, so a picture runs on a host's account only after
    *  that host consents (Spine-Identity-and-Auth §2c). */
   readonly resolveHostPrincipal: (hostUserId: ConsentingHostId) => Promise<Principal>;

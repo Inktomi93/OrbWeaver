@@ -107,16 +107,21 @@ function useSeedDraft(seed: ImagineSeed | undefined): readonly [ImagineDraft, (p
   return [draft, (patch): void => setDraft((current) => ({ ...current, ...patch }))];
 }
 
-/** Free mode needs an explicit prompt; an extraction mode can generate from the conversation with none. A picked
- *  subject keeps its portrait mode with a typed prompt too. */
-function generationPromptFor(mode: ImagineMode, trimmed: string, subjectPicked: boolean): GeneratePicturePrompt | null {
+/** Free mode needs an explicit prompt; an extraction mode can generate from the conversation with none, except a
+ *  portrait the host's member-pictures switch withholds. A picked subject keeps its portrait mode with a typed prompt
+ *  too; any other typed prompt is sent as free mode. */
+function generationPromptFor(
+  mode: ImagineMode,
+  trimmed: string,
+  posture: { readonly subjectPicked: boolean; readonly portraitWithheld: boolean },
+): GeneratePicturePrompt | null {
   if (mode === "free") {
     return trimmed.length > 0 ? { mode, prompt: trimmed } : null;
   }
   if (trimmed.length === 0) {
-    return { mode };
+    return posture.portraitWithheld ? null : { mode };
   }
-  return subjectPicked ? { mode, prompt: trimmed } : { mode: "free", prompt: trimmed };
+  return posture.subjectPicked ? { mode, prompt: trimmed } : { mode: "free", prompt: trimmed };
 }
 
 interface SubjectFields {
@@ -136,6 +141,29 @@ function subjectFieldsFor(room: ImagineRoom, draft: ImagineDraft): SubjectFields
     : { subjectCharacterId: picked.characterId };
 }
 
+/** What the draft would spend: the request's subject fields and prompt, and the two spend notices' states. */
+interface SpendPlan {
+  readonly subjectFields: SubjectFields;
+  readonly generationPrompt: GeneratePicturePrompt | null;
+  /** An extraction mode with nothing typed makes the server run the read call too. */
+  readonly blindDoubleSpend: boolean;
+  /** The server refuses a member's portrait while the host's switch is off, named or not, so neither the read nor the
+   *  blind generate is offered; a typed prompt still goes as free mode. */
+  readonly portraitWithheld: boolean;
+}
+
+function spendPlanFor(room: ImagineRoom, draft: ImagineDraft): SpendPlan {
+  const trimmed = draft.prompt.trim();
+  const subjectFields = subjectFieldsFor(room, draft);
+  const portraitWithheld = room.subjectsWithheld && isPortraitMode(draft.mode);
+  return {
+    subjectFields,
+    generationPrompt: generationPromptFor(draft.mode, trimmed, { subjectPicked: subjectFields.subjectCharacterId !== undefined, portraitWithheld }),
+    blindDoubleSpend: draft.mode !== "free" && trimmed.length === 0 && !portraitWithheld,
+    portraitWithheld,
+  };
+}
+
 export function useImagineCommit(): ModalCommit {
   const seed = useImagineSeed();
   const [draft, edit] = useSeedDraft(seed);
@@ -151,14 +179,10 @@ export function useImagineCommit(): ModalCommit {
   const extract = useExtractPrompt({ trpc, invalidation });
   const generate = useGeneratePicture({ trpc, invalidation });
 
-  const trimmed = prompt.trim();
   const isExtraction = mode !== "free";
   const busy = extract.isPending || generate.isPending;
-  const subjectFields = subjectFieldsFor(room, draft);
+  const { subjectFields, generationPrompt, blindDoubleSpend, portraitWithheld } = spendPlanFor(room, draft);
   const subjectCharacterId = subjectFields.subjectCharacterId;
-  const generationPrompt = generationPromptFor(mode, trimmed, subjectCharacterId !== undefined);
-  // The DOUBLE-spend arm: an extraction mode with nothing typed makes the server run the read call too.
-  const blindDoubleSpend = isExtraction && trimmed.length === 0;
   const preview = (): void => {
     if (seed === undefined || mode === "free") {
       return;
@@ -265,7 +289,7 @@ export function useImagineCommit(): ModalCommit {
               <Stack gap="tight">
                 <DoubleSpendNotice blind={blindDoubleSpend} count={count} />
                 <Row align="center" wrap={true} gap="field">
-                  <Button disabled={busy} variant="outline" onClick={preview} size="sm" type="button">
+                  <Button disabled={busy || portraitWithheld} variant="outline" onClick={preview} size="sm" type="button">
                     Read the chat first
                   </Button>
                   {extract.isPending ? (
@@ -320,8 +344,8 @@ interface ImagineRoom {
 /** What the room read says about this picture: the character whose gallery it joins (named only for its owner,
  *  so a guest is offered no add the server would refuse), whether the room is shared, whether the host pays
  *  (D298: a member's picture runs on the host's bill), and the seated characters it can be of. A seated character is
- *  always the host's, so a member is offered them only while the host's member-pictures switch is on. The room read
- *  is cache-first. */
+ *  always the host's, so a member is offered them, and any portrait, only while the host's member-pictures switch is
+ *  on. The room read is cache-first. */
 function useImagineRoom(trpc: Trpc, chatId: ChatId | undefined): ImagineRoom {
   const { data: chat } = useGatedQuery(chatId, (id) => roomRosterOptions(trpc, { chatId: id }));
   if (chat === undefined) {
@@ -339,7 +363,7 @@ function useImagineRoom(trpc: Trpc, chatId: ChatId | undefined): ImagineRoom {
     shared: members >= SHARED_ROOM_FLOOR,
     hostPays: !chat.viewerIsHost,
     subjects,
-    subjectsWithheld: !(chat.viewerIsHost || chat.memberCharacterPictures) && subjects.length > 0,
+    subjectsWithheld: !(chat.viewerIsHost || chat.memberCharacterPictures),
   };
 }
 

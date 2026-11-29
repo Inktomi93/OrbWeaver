@@ -1,6 +1,6 @@
 // The /imagine portrait modes' subject: which seated character the picture is of, and whether that character's avatar
-// conditions it. A member reaches the host's characters only while the host's member-pictures switch is on; the
-// server refuses otherwise, so with the switch off a member sees the reason and no picker.
+// conditions it. A member reaches the host's characters, and any portrait, only while the host's member-pictures
+// switch is on; the server refuses otherwise, so with the switch off a member sees the reason and no picker.
 
 import type { CharacterId } from "@orb/kit/ids";
 import { Checkbox } from "@orb/ui/checkbox";

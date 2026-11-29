@@ -4,6 +4,7 @@
 // can't edit — doc 03 §3) → steps 8-12 the shared generation tail (`runGeneration`). The store-then-provenance
 // GC ordering + materialization live in `generate-core` (one home, shared with `editImage`).
 
+import type { RoomRunAs } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { PromptSource } from "@orb/contracts/imagery";
 import { isPortraitMode } from "@orb/contracts/imagery";
@@ -141,9 +142,10 @@ function customizesPicture(p: GeneratePictureParams): boolean {
 async function reuseGate(
   ctx: ImageryContext,
   p: GeneratePictureParams,
-  runAs: Principal,
+  room: RoomRunAs,
   subjectCharacterId: CharacterId | null,
 ): Promise<{ readonly identityHash: string | null; readonly hit: GeneratedPicture | null }> {
+  const runAs = room.principal;
   const hasPromptOverride = (p.prompt?.trim() ?? "").length > 0;
   // The identity hash covers none of these knobs. A customized picture neither reads nor seeds the reuse rows,
   // or a plain request would later receive it.
@@ -155,9 +157,9 @@ async function reuseGate(
   if ((p.reuse ?? "prefer") === "never") {
     return { identityHash, hit: null };
   }
-  // A caller who runs as someone else is a member running as the host, and searches only this room's pictures:
-  // the host's generations in another room or chat are not the member's to pull into this one. The run-as
-  // principal's own call searches every chat it owns.
+  // A caller who runs as someone else is a member running as the host, and searches only this room's pictures made
+  // from their history floor on: the host's generations in another chat, or in this one before a floored member
+  // joined, are not the member's to pull into the room. The run-as principal's own call searches every chat it owns.
   const roomChatId = p.room === true && runAs.userId !== p.caller.userId ? p.chatId : undefined;
   const hits = await findReusableGeneration(ctx.db, {
     ownerId: runAs.userId,
@@ -165,6 +167,7 @@ async function reuseGate(
     mode: p.mode,
     identityHash,
     ...(roomChatId === undefined ? {} : { chatId: roomChatId }),
+    ...(room.reuseFloorAt === null ? {} : { createdSince: room.reuseFloorAt }),
   });
   return { identityHash, hit: hits.length > 0 ? reusedResult(hits) : null };
 }
@@ -196,18 +199,21 @@ async function curate(ctx: ImageryContext, runAs: Principal, target: CharacterId
  *  the room, seat and member-pictures checks, and the caller's own request Principal for the host. Every other
  *  lane runs as its caller (D204). The run-as principal funds, styles and owns the picture and reads the subject's
  *  card and avatar; the caller stays the extraction viewer. Runs first, so a refusal precedes every read and spend. */
-async function runAsFor(ctx: ImageryContext, p: GeneratePictureParams): Promise<Principal> {
-  return p.room === true ? await ctx.resolveRoomRunAs(p.caller, p.chatId, p.subjectCharacterId) : p.caller;
+async function runAsFor(ctx: ImageryContext, p: GeneratePictureParams): Promise<RoomRunAs> {
+  return p.room === true
+    ? await ctx.resolveRoomRunAs(p.caller, p.chatId, { mode: p.mode, subjectCharacterId: p.subjectCharacterId })
+    : { principal: p.caller, reuseFloorAt: null };
 }
 
 export function createGeneratePicture(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): ImageryService["generatePicture"] {
   return async (p): Promise<GeneratedPicture> => {
-    const runAs = await runAsFor(ctx, p);
+    const room = await runAsFor(ctx, p);
+    const runAs = room.principal;
     const target = await galleryTarget(ctx, p, runAs);
     // The subject the reuse gate + the provenance columns key on — only for a portrait mode carrying a subject.
     const subjectCharacterId = isPortraitMode(p.mode) && p.subjectCharacterId !== undefined ? p.subjectCharacterId : null;
     // Step 2: B2 reuse gate — a hit short-circuits before any provider call.
-    const gate = await reuseGate(ctx, p, runAs, subjectCharacterId);
+    const gate = await reuseGate(ctx, p, room, subjectCharacterId);
     if (gate.hit !== null) {
       return await curate(ctx, runAs, target, gate.hit);
     }

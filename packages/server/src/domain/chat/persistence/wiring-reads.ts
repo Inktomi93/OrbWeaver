@@ -8,7 +8,7 @@ import { reclaimChatLocksOnBoot as reclaimLocks } from "./lock.ts";
 import { migratePluginToolWireNames as migrateToolCallNames } from "./migrate-plugin-tool-wire-names.ts";
 import { migrateSeededRoomBackgrounds as migrateBackgrounds } from "./migrate-seeded-backgrounds.ts";
 import { migrateHandoffOfferVocab as migrateOfferVocab, repairStaleJoinSeq as repairJoinSeq } from "./participant.ts";
-import { loadPresentCharacterSeats as readCharacterSeats, isCharacterSeated as readSeated } from "./participants-read.ts";
+import { loadPresentCharacterSeats as readCharacterSeats, loadPresentJoinedAt as readJoinedAt, isCharacterSeated as readSeated } from "./participants-read.ts";
 import { loadPluginCharacters as readPluginCharacters, loadPluginMessages as readPluginMessages } from "./plugin-reads.ts";
 import { loadChatRow } from "./queries.ts";
 import { loadPresentHostUserId as readHost } from "./reactions.ts";
@@ -16,6 +16,11 @@ import { loadPresentHostUserId as readHost } from "./reactions.ts";
 /** Reuse the private seat predicate without returning a query context to wiring. */
 export function isCharacterSeated(db: DatabaseHandle, chatId: ChatId, characterId: CharacterId): ReturnType<typeof readSeated> {
   return readSeated(databaseForOwner(db), chatId, characterId);
+}
+
+/** When the user's present seat last joined, for a floored member's picture reuse. */
+export function loadPresentJoinedAt(db: DatabaseHandle, chatId: ChatId, userId: UserId): Promise<number | null> {
+  return readJoinedAt(databaseForOwner(db), chatId, userId);
 }
 
 /** The host's member-pictures switch off the room's parsed metadata. A room that is gone answers off. */

@@ -4,6 +4,7 @@ import type { AssetId, CharacterId, ChatId, ChatParticipantId, EmbedGenerationId
 import type { BlockKey } from "@orb/kit/recall";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { Principal } from "#identity";
+import type { PromptTemplateMode } from "#imagery";
 import type { BindingActor } from "#inference";
 import type { UserMacroSpec } from "#preset";
 import type { RegexScriptRow } from "#regex";
@@ -91,9 +92,24 @@ export type ResolveViewerVisibility = (chatId: ChatId, userId: UserId) => Promis
 /** Is the caller a present participant of the chat? */
 export type CallerInChatOp = (caller: Principal, chatId: ChatId) => Promise<boolean>;
 
-/** The principal a chat-scoped preview runs as: the room host. Refuses a caller the room does not admit and a subject
- *  that is not a present character seat, with the leak-free not-found. */
-export type ResolveRoomRunAsOp = (caller: Principal, chatId: ChatId, subjectCharacterId: CharacterId | undefined) => Promise<Principal>;
+/** The room picture or prompt preview a caller asks for: its mode and the character it is of, if it names one. */
+interface RoomPictureAsk {
+  readonly mode: PromptTemplateMode;
+  readonly subjectCharacterId: CharacterId | undefined;
+}
+
+/** Whose authority a room picture spends, and what of that authority's past pictures the caller may reuse. */
+export interface RoomRunAs {
+  readonly principal: Principal;
+  /** The epoch-ms instant a member's history floor opens at: only pictures made at or after it are theirs to reuse.
+   *  `null` when the caller reads the room's whole history (the host, or a member with full visibility). */
+  readonly reuseFloorAt: number | null;
+}
+
+/** The principal a room picture or prompt preview runs as: the room host (D298). Refuses a caller the room does not
+ *  admit and a member's subject that is not a present character seat, with the leak-free not-found, and a member's
+ *  portrait or named subject while the host's member-pictures switch is off. */
+export type ResolveRoomRunAsOp = (caller: Principal, chatId: ChatId, ask: RoomPictureAsk) => Promise<RoomRunAs>;
 
 /** Is the memory subsystem on for this host? */
 export type IsMemoryEnabledOp = (hostUserId: UserId) => Promise<boolean>;

@@ -23,7 +23,7 @@ import { minter } from "./minter.ts";
 
 // The chat room reads and the settings read are their owners' own members, picked so a call through them resolves there.
 export interface ImageryComposeDeps
-  extends Pick<ImageryRoomAccessDeps, "resolveConsentingHostUserId" | "isCharacterSeated" | "membersPictureCharacters">,
+  extends Pick<ImageryRoomAccessDeps, "resolveConsentingHostUserId" | "isCharacterSeated" | "membersPictureCharacters" | "loadPresentJoinedAt">,
     ImageryInstructionDeps {
   readonly fetchImageBytes: ScopedEgress["fetchImageBytes"];
   readonly idSource: IdSource;

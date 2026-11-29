@@ -122,16 +122,27 @@ test("a member's picked host character and its avatar choice travel on the read 
 
 const WITHHELD_SLOT = '[data-slot="imagine-subjects-withheld"]';
 
-test("with the host's switch off a member reads the reason and no picker, and still makes the room's default picture", async ({ corpus, mount, page }) => {
+test("with the host's switch off a member reads the reason and can neither read nor generate a portrait, and a typed prompt still goes as free mode", async ({
+  corpus,
+  mount,
+  page,
+}) => {
   const room = await sharedRoom(corpus);
   await using _off = await switchedOff(room);
   const calls = await routeImagine(page, room.member, "scripted");
   await mount<typeof ImagineOptionsStory>(STORY, { seed: { chatId: room.chatId, mode: "character", prompt: "" } });
   await expect(page.locator(WITHHELD_SLOT)).toHaveText(IMAGINE_SUBJECTS_WITHHELD_TEXT);
   await expect(page.getByRole("group", { name: IMAGINE_SUBJECT_NAME, exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: IMAGINE_GENERATE_NAME, exact: true }).click();
+  const generate = page.getByRole("button", { name: IMAGINE_GENERATE_NAME, exact: true });
+  // A portrait that names no one still portrays the room's first character, so the server refuses it.
+  await expect(generate).toBeDisabled();
+  await expect(page.getByRole("button", { name: READ_THE_CHAT_NAME, exact: true })).toBeDisabled();
+  await page.getByRole("textbox", { name: IMAGINE_PROMPT_NAME, exact: true }).fill("a lantern over the loom");
+  await generate.click();
   await expect.poll(() => calls.count("chat.generateImage")).toBe(1);
+  expect(calls.lastInput("chat.generateImage")).toMatchObject({ mode: "free", prompt: "a lantern over the loom" });
   expect(calls.lastInput("chat.generateImage")).not.toHaveProperty("subjectCharacterId");
+  expect(calls.count("imagery.extractPrompt")).toBe(0);
 });
 
 test("with the host's switch off the host still picks its own characters", async ({ corpus, mount, page }) => {

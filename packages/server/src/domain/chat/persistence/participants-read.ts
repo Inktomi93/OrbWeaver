@@ -52,6 +52,17 @@ export async function loadPresentVisibilityRow(
   return row === undefined ? null : { ...row, role: captureParticipantRole(row.role) };
 }
 
+/** When the user's PRESENT seat in a chat last joined, in epoch ms, or `null` when they hold none. A re-join
+ *  restamps it, as it moves `joinSeq`, so it is the time-side twin of a floored member's history floor. */
+export async function loadPresentJoinedAt(db: Db, chatId: ChatId, userId: UserId): Promise<number | null> {
+  const rows = await db
+    .select({ joinedAt: chatParticipants.joinedAt })
+    .from(chatParticipants)
+    .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.userId, userId), isNull(chatParticipants.leftSeq)))
+    .limit(LIMIT_ONE);
+  return rows.at(0)?.joinedAt ?? null;
+}
+
 /** The BATCHED twin of {@link loadPresentVisibilityRow}: one viewer's present participant row across a SET
  *  of chats, in ONE read (the listing projections resolve a per-caller floor for every row on the page — a
  *  per-chat call would be the N+1 the `loadChatMessageStats` precedent exists to avoid). Same three raw

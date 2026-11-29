@@ -60,6 +60,7 @@ export {
   loadPluginMessages,
   loadPresentCharacterSeats,
   loadPresentHostUserId,
+  loadPresentJoinedAt,
   migrateHandoffOfferVocab,
   migratePluginToolWireNames,
   migrateSeededRoomBackgrounds,

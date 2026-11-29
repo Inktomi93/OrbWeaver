@@ -307,6 +307,7 @@ export type {
   ResolveSeatDecoOp,
   ResolveSeatDecosOp,
   ResolveViewerVisibility,
+  RoomRunAs,
   RoomTierForMemberOp,
   SignupMinterCheckOp,
   StoreSegmentParams,

@@ -22,7 +22,7 @@ export function MemberCharacterPicturesControl({ chatId }: MemberCharacterPictur
   return (
     <SettingSwitchRow
       label={MEMBER_CHARACTER_PICTURES_LABEL}
-      description="Members can make pictures of the characters in this chat with your image connection, your characters' cards and avatars, and you pay. When off, members can still make pictures from a prompt."
+      description="Members can make portraits of the characters in this chat with your image connection, your characters' cards and avatars, and you pay. When off, members can still make scene, background and typed-prompt pictures."
       checked={chat.memberCharacterPictures}
       onChange={(next): void => {
         setEnabled.mutate({ chatId, enabled: next });

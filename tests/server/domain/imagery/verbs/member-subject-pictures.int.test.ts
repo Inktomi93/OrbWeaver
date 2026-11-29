@@ -3,10 +3,11 @@
 // @subject packages/server/src/domain/chat/verbs/extract-quiet.ts
 // A room member's picture of a host character, through the tRPC door. The host's authority over the card, the avatar
 // and the host's own pictures reaches a member only for a character the room seats, and only while the host's
-// member-pictures switch is on. Every other subject refuses before a card read or a provider request, and a member's
-// reuse finds only the pictures made in that room.
+// member-pictures switch is on; with it off a member's portrait refuses whether or not it names a subject. Every
+// other subject refuses before a card read or a provider request, and a member's reuse finds only the pictures made in
+// that room from the member's history floor on.
 import { createCharacterSchema } from "@orb/contracts/character";
-import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
+import { CHAT_NOT_HOST_OP_CODE, MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
@@ -23,6 +24,7 @@ const IMAGE_GENERATIONS_SUFFIX = "/images/generations";
 const IMAGE_EDITS_SUFFIX = "/images/edits";
 const CHAT_COMPLETIONS_SUFFIX = "/chat/completions";
 const SCENE_KEYWORDS = "traveller, blue coat, loom";
+const JOIN_GAP_MS = 60_000;
 
 type RoomExecution = ReturnType<typeof physicalExecution>;
 
@@ -160,10 +162,11 @@ test("a member's subject the room does not seat is refused before any card read 
   const getCard = vi.spyOn(root.services.character, "get");
   const spent = wire.spends();
   for (const subject of [unseated, seatedElsewhere, strangers]) {
-    await expect(memberCaller.chat.generateImage({ ...pictureRequest(room.chat.id, subject), prompt: "a portrait" })).toThrowTRPCError("NOT_FOUND");
+    const unseatedSubject = { code: "NOT_FOUND", cause: { ref: { kind: "character", id: subject } } };
+    await expect(memberCaller.chat.generateImage({ ...pictureRequest(room.chat.id, subject), prompt: "a portrait" })).rejects.toMatchObject(unseatedSubject);
     await expect(
       memberCaller.imagery.extractPrompt({ chatId: room.chat.id, mode: "character", subjectCharacterId: subject, timeZone: UTC_TIME_ZONE }),
-    ).toThrowTRPCError("NOT_FOUND");
+    ).rejects.toMatchObject(unseatedSubject);
   }
   expect(getCard).not.toHaveBeenCalled();
   expect(wire.spends()).toBe(spent);
@@ -177,8 +180,8 @@ test("a member's subject the room does not seat is refused before any card read 
   );
 });
 
-test("with the host's switch off a member's picture or preview of a seated character refuses with its reason, and the host's own and a subjectless one still run", async () => {
-  using execution = physicalExecution([]);
+test("with the host's switch off a member's portrait or preview refuses with its reason, named or not, and the host's own, a scene and a free one still run", async () => {
+  using execution = physicalExecution([SCENE_KEYWORDS]);
   const wire = withEditRoute(execution);
   await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
   const room = await policyRoom(root);
@@ -186,7 +189,11 @@ test("with the host's switch off a member's picture or preview of a seated chara
   const memberCaller = await root.internalCallerFor(room.member.userId);
   expect((await memberCaller.chat.getChat({ chatId: room.chat.id })).memberCharacterPictures).toBe(true);
 
-  await expect(memberCaller.chat.setMemberCharacterPictures({ chatId: room.chat.id, enabled: false })).toThrowTRPCError("BAD_REQUEST");
+  await expect(memberCaller.chat.setMemberCharacterPictures({ chatId: room.chat.id, enabled: false })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+    cause: { code: CHAT_NOT_HOST_OP_CODE },
+  });
+  expect((await hostCaller.chat.getChat({ chatId: room.chat.id })).memberCharacterPictures).toBe(true);
   expect(await hostCaller.chat.setMemberCharacterPictures({ chatId: room.chat.id, enabled: false })).toBe(false);
   expect((await memberCaller.chat.getChat({ chatId: room.chat.id })).memberCharacterPictures).toBe(false);
 
@@ -197,7 +204,16 @@ test("with the host's switch off a member's picture or preview of a seated chara
   await expect(
     memberCaller.imagery.extractPrompt({ chatId: room.chat.id, mode: "character", subjectCharacterId: room.character.id, timeZone: UTC_TIME_ZONE }),
   ).rejects.toMatchObject(switchedOff);
+  // A portrait that names no one still portrays the room's first character, so it refuses too, before any spend.
+  const subjectlessPortrait = { chatId: room.chat.id, mode: "character", gallery: false, timeZone: UTC_TIME_ZONE } as const;
+  await expect(memberCaller.chat.generateImage(subjectlessPortrait)).rejects.toMatchObject(switchedOff);
+  await expect(memberCaller.imagery.extractPrompt({ chatId: room.chat.id, mode: "face", timeZone: UTC_TIME_ZONE })).rejects.toMatchObject(switchedOff);
   expect(wire.spends()).toBe(spent);
+
+  // A scene is not a portrait of anyone: it still runs as the host.
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const scene = await memberCaller.chat.generateImage({ ...subjectlessPortrait, mode: "scenario" });
+  expect(assetIdsIn(scene.content)).toHaveLength(1);
 
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   const subjectless = await memberCaller.chat.generateImage({
@@ -209,11 +225,48 @@ test("with the host's switch off a member's picture or preview of a seated chara
   });
   expect(assetIdsIn(subjectless.content)).toHaveLength(1);
   expect(assetIdsIn((await hostCaller.chat.generateImage(subjectPicture)).content)).toHaveLength(1);
-  expect(wire.posts(IMAGE_GENERATIONS_SUFFIX)).toHaveLength(2);
+  expect(wire.posts(IMAGE_GENERATIONS_SUFFIX)).toHaveLength(3);
 
   expect(await hostCaller.chat.setMemberCharacterPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   expect(assetIdsIn((await memberCaller.chat.generateImage(subjectPicture)).content)).toHaveLength(1);
+});
+
+test("a member whose history starts at their join reuses only the room's pictures made after they joined", async () => {
+  using execution = physicalExecution([SCENE_KEYWORDS, SCENE_KEYWORDS]);
+  const wire = withEditRoute(execution);
+  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: Buffer.alloc(32, 3) });
+  const room = await policyRoom(root);
+  const hostCaller = await root.internalCallerFor(room.host.userId);
+
+  // The host's portrait, made before the newcomer joins.
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const beforeJoin = assetIdsIn((await hostCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content);
+  expect(beforeJoin).toHaveLength(1);
+  root.clock.advance(JOIN_GAP_MS);
+  const newcomer = await root.principalFor((await root.actor()).id);
+  const invite = await seedChatInvite(root, { principal: room.host, chatId: room.chat.id, input: { invitedHandle: newcomer.handle } });
+  await seedInvitedChatParticipant(root, { principal: newcomer, inviteId: invite.inviteId });
+  const newcomerCaller = await root.internalCallerFor(newcomer.userId);
+
+  // With the room's whole history visible, the earlier portrait is the newcomer's to reuse.
+  const spent = wire.spends();
+  expect(assetIdsIn((await newcomerCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content)).toEqual(beforeJoin);
+  expect(wire.spends()).toBe(spent);
+
+  // Floored at the join, the newcomer misses it and spends a fresh portrait from the scene after the join.
+  await root.services.chat.setMemberHistoryVisibility({ principal: room.host, chatId: room.chat.id, userId: newcomer.userId, visibility: "from-join" });
+  await root.services.chat.commitMessage({ principal: newcomer, chatId: room.chat.id, content: "The newcomer studies the loom." });
+  await root.settleBackground();
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const afterJoin = assetIdsIn((await newcomerCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content);
+  expect(afterJoin).toHaveLength(1);
+  expect(afterJoin).not.toEqual(beforeJoin);
+  expect(wire.spends()).toBe(spent + 2);
+
+  // A portrait made after the join is theirs to reuse.
+  expect(assetIdsIn((await newcomerCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content)).toEqual(afterJoin);
+  expect(wire.spends()).toBe(spent + 2);
 });
 
 test("a lane that funds itself names a host character outside the room and its prompt never reads that character's name", async () => {

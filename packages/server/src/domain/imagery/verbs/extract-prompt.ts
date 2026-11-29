@@ -98,7 +98,7 @@ export function createExtractPrompt(ctx: ImageryContext, deps: { readonly resolv
   return async (p: ExtractPromptParams): Promise<ExtractedPrompt> => {
     const resolved = await deps.resolvePrompt({
       caller: p.caller,
-      runAs: await ctx.resolveRoomRunAs(p.caller, p.chatId, p.subjectCharacterId),
+      runAs: (await ctx.resolveRoomRunAs(p.caller, p.chatId, { mode: p.mode, subjectCharacterId: p.subjectCharacterId })).principal,
       chatId: p.chatId,
       mode: p.mode,
       subjectCharacterId: p.subjectCharacterId,
