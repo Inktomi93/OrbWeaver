@@ -51,13 +51,12 @@ const MANIFEST = JSON.stringify(
   } satisfies PluginManifest),
 );
 
-interface LimitRoot extends AsyncDisposable {
-  readonly root: ServerTestHarness;
+interface LimitUser {
   readonly principal: Principal;
   readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 }
 
-async function limitRoot(replies: { readonly take: () => CorpusProviderCompletion }): Promise<LimitRoot> {
+async function limitHarness(replies: { readonly take: () => CorpusProviderCompletion }): Promise<ServerTestHarness> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -66,7 +65,11 @@ async function limitRoot(replies: { readonly take: () => CorpusProviderCompletio
     images: [],
     completion: () => replies.take(),
   });
-  const root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  return await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+}
+
+// A member with a hatched, granted buddy bound to the scripted connection.
+async function limitUser(root: ServerTestHarness): Promise<LimitUser> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const user = await root.actor();
   const principal = await root.principalFor(user.id);
@@ -87,7 +90,7 @@ async function limitRoot(replies: { readonly take: () => CorpusProviderCompletio
     },
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
-  return { root, principal, caller, [Symbol.asyncDispose]: () => root[Symbol.asyncDispose]() };
+  return { principal, caller };
 }
 
 test("a plain message turn draws on its workspace's limit and is refused at it; another workspace and the chat area are not", {
@@ -95,14 +98,14 @@ test("a plain message turn draws on its workspace's limit and is refused at it; 
   timeout: 120_000,
 }, async () => {
   using replies = finiteReplies("workspace-limit", [done("Hello."), done("Hello from the other one."), done("Still chatting."), done("Again.")]);
-  await using root = await limitRoot(replies);
-  const { principal, caller } = root;
+  await using root = await limitHarness(replies);
+  const { principal, caller } = await limitUser(root);
   const limited = (await caller.buddy.startSession({ name: "limited" })).id;
   const open = (await caller.buddy.startSession({ name: "open" })).id;
   await caller.buddy.setLimit({ sessionId: limited, limit: { tokens: STEP_TOKENS, usd: null } });
 
   // A message that runs no tool is one model turn, and it spends the whole limit.
-  expect(builtResult(await runBuild(root.root, principal, { sessionId: limited, text: "Hi." }))).toMatchObject({ end: "replied", steps: 1 });
+  expect(builtResult(await runBuild(root, principal, { sessionId: limited, text: "Hi." }))).toMatchObject({ end: "replied", steps: 1 });
   await expect(caller.buddy.send({ sessionId: limited, text: "Hi again." })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.limitReached } });
   await expect(caller.buddy.compact({ sessionId: limited })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.limitReached } });
   await expect(caller.buddy.budget({ sessionId: limited })).resolves.toMatchObject({
@@ -110,7 +113,7 @@ test("a plain message turn draws on its workspace's limit and is refused at it; 
   });
 
   // The other workspace has no limit and spends on its own; the limited one's spend is not on it.
-  expect(builtResult(await runBuild(root.root, principal, { sessionId: open, text: "Hi." }))).toMatchObject({ end: "replied" });
+  expect(builtResult(await runBuild(root, principal, { sessionId: open, text: "Hi." }))).toMatchObject({ end: "replied" });
   await expect(caller.buddy.budget({ sessionId: open })).resolves.toMatchObject({
     workspace: { sessionId: open, limit: null, spent: { tokens: STEP_TOKENS, usd: null } },
   });
@@ -119,7 +122,7 @@ test("a plain message turn draws on its workspace's limit and is refused at it; 
   await expect(caller.buddy.chat({ text: "Are you there?" })).resolves.toStrictEqual({ reply: "Still chatting." });
   // The control: a raised limit lets the limited workspace go on.
   await caller.buddy.setLimit({ sessionId: limited, limit: { tokens: 10 * STEP_TOKENS, usd: null } });
-  expect(builtResult(await runBuild(root.root, principal, { sessionId: limited, text: "Hi again." }))).toMatchObject({ reply: "Again." });
+  expect(builtResult(await runBuild(root, principal, { sessionId: limited, text: "Hi again." }))).toMatchObject({ reply: "Again." });
 });
 
 test("a plugin installed from a limited workspace carries no limit, and a fork of it starts a workspace with none", {
@@ -133,19 +136,19 @@ test("a plugin installed from a limited workspace carries no limit, and a fork o
     bash("echo fork"),
     done("Forked."),
   ]);
-  await using root = await limitRoot(replies);
-  const { principal, caller } = root;
+  await using root = await limitHarness(replies);
+  const { principal, caller } = await limitUser(root);
   const sessionId = (await caller.buddy.startSession({ name: "note" })).id;
   const limit = { tokens: 10 * STEP_TOKENS, usd: null };
   await caller.buddy.setLimit({ sessionId, limit });
-  builtResult(await runBuild(root.root, principal, { sessionId, text: "Make a note plugin." }));
+  builtResult(await runBuild(root, principal, { sessionId, text: "Make a note plugin." }));
   const review = await caller.buddy.reviewSession({ sessionId });
   const installed = await caller.buddy.installSession({ sessionId, pin: present(review.plugin).pin });
 
   // The fork is a new workspace: no limit, and none of the source workspace's spend.
   const fork = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: installed.id } });
   await expect(caller.buddy.budget({ sessionId: fork.id })).resolves.toMatchObject({ workspace: { sessionId: fork.id, limit: null, spent: { tokens: 0 } } });
-  expect(builtResult(await runBuild(root.root, principal, { sessionId: fork.id, text: "Echo." }))).toMatchObject({ end: "replied", steps: 2 });
+  expect(builtResult(await runBuild(root, principal, { sessionId: fork.id, text: "Echo." }))).toMatchObject({ end: "replied", steps: 2 });
 
   // Uninstalling changes nothing on either side: the source keeps its own limit, the fork still has none.
   await caller.plugin.uninstall({ pluginId: installed.id });

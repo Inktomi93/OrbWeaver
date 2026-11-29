@@ -2,7 +2,15 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
-import type { BuddyCompanionView, BuddyGreeting, BuddyIdleMinutes, BuddyProposalKind, BuddyProposalValues, BuddySettingsSection } from "@orb/contracts/buddy";
+import type {
+  BuddyCompanionView,
+  BuddyGreeting,
+  BuddyIdleMinutes,
+  BuddyMemoryView,
+  BuddyProposalKind,
+  BuddyProposalValues,
+  BuddySettingsSection,
+} from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
@@ -37,6 +45,7 @@ import type {
   ApplyBuddyProposalsParams,
   BuddyChatParams,
   BuddyContextParams,
+  BuddyMemoryParams,
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
@@ -49,6 +58,7 @@ import type {
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
   SetBuddyLimitParams,
+  SetBuddyMemoryOnParams,
   SetBuddyOnParams,
   StartBuddySessionParams,
   WriteBuddyDraftParams,
@@ -202,6 +212,16 @@ export interface BuddyService {
   readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
   /** Feed the buddy: a host event of its own. */
   readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
+  /** Every memory, kept or waiting for the user: the one door that shows a waiting memory. */
+  readonly listMemories: (params: ListBuddySessionsParams) => Promise<readonly BuddyMemoryView[]>;
+  /** Keep a waiting memory; a block whose children are all kept then gets its consolidation, charged to the ledger.
+   *  @throws a `DomainNotFoundError` when nothing waits there. */
+  readonly keepMemory: (params: BuddyMemoryParams) => Promise<void>;
+  /** Forget a memory and every memory that overlaps it, up and down the tiers.
+   *  @throws a `DomainNotFoundError` when there is none there. */
+  readonly forgetMemory: (params: BuddyMemoryParams) => Promise<void>;
+  /** Let the buddy remember the user's builds, or stop it. Off writes no digest and charges nothing. */
+  readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
