@@ -137,6 +137,27 @@ export async function selectSession(db: BuddyDb, ownerUserId: UserId, branchId: 
   return rows.at(0);
 }
 
+/** The snapshot the session last installed, or `null`; `undefined` when the owner holds no such session. */
+export async function selectInstalledSnapshot(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<BuddySnapshotId | null | undefined> {
+  const rows = await db
+    .select({ installedSnapshotId: buddyBranches.installedSnapshotId })
+    .from(buddyBranches)
+    .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)));
+  return rows.at(0)?.installedSnapshotId;
+}
+
+/** Record that the session installed `snapshotId`. */
+export async function markInstalled(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  installed: { readonly branchId: BuddyBranchId; readonly snapshotId: BuddySnapshotId; readonly at: number },
+): Promise<void> {
+  await db
+    .update(buddyBranches)
+    .set({ installedSnapshotId: installed.snapshotId, updatedAt: installed.at })
+    .where(and(eq(buddyBranches.id, installed.branchId), eq(buddyBranches.ownerUserId, ownerUserId)));
+}
+
 // One of the owner's snapshots, or undefined when the owner holds no snapshot by that id.
 async function selectSnapshot(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId): Promise<BuddySnapshotSummary | undefined> {
   const rows = await db

@@ -59,6 +59,13 @@ const GROUP_SUMMARIES: Readonly<Record<DeliveryGroupId, string>> = {
   buddy: "How the notices about your buddy's builds reach you.",
 };
 
+const GROUP_GATES: Readonly<Record<DeliveryGroupId, DeliveryGroupGate>> = {
+  "shared-chats": "multi-human",
+  "plugins-and-automations": "everyone",
+  replies: "everyone",
+  buddy: "buddy",
+};
+
 const KIND_GROUP: Readonly<Record<NotificationType, DeliveryGroupId>> = {
   invite: "shared-chats",
   kicked: "shared-chats",
@@ -108,12 +115,16 @@ function deliveryLeaf(type: NotificationType): ConfigSettingLeaf {
   };
 }
 
-/** One group of the pane's rows: a settings section with its own kinds, claim and nav. `multiHuman` marks the group whose
- *  kinds can only arrive where a second human can be seated: a single-human install never shows its section. */
+/** Who sees a group's section: everyone, a deployment that can seat a second human (the only place its kinds arrive), or
+ *  a viewer who hatched a buddy (D362: nothing of the buddy shows before the hatch). */
+const DELIVERY_GROUP_GATES = ["everyone", "multi-human", "buddy"] as const;
+export type DeliveryGroupGate = (typeof DELIVERY_GROUP_GATES)[number];
+
+/** One group of the pane's rows: a settings section with its own kinds, claim, nav and gate. */
 export interface DeliveryGroup {
   readonly id: DeliveryGroupId;
   readonly label: string;
-  readonly multiHuman: boolean;
+  readonly gate: DeliveryGroupGate;
   readonly kinds: readonly NotificationType[];
   /** The section's id in the config-section registry. */
   readonly sectionId: string;
@@ -128,7 +139,7 @@ export const DELIVERY_GROUPS: readonly DeliveryGroup[] = DELIVERY_GROUP_IDS.map(
   return {
     id,
     label: GROUP_LABELS[id],
-    multiHuman: id === "shared-chats",
+    gate: GROUP_GATES[id],
     kinds,
     sectionId,
     claimKeys: kinds.map(deliveryKey),

@@ -25,6 +25,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
+import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyBuildSpend, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_TOKEN_CAP_DEFAULT, BUDDY_BUILD_USD_CAP_DEFAULT, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
@@ -54,6 +55,7 @@ import { selectLatestSessionRun } from "../persistence/build-logs.ts";
 import type { BuddyBuild } from "../persistence/builds.ts";
 import { beginBuild, selectBuild } from "../persistence/builds.ts";
 import { appendLoopEntries, selectLoopEntries } from "../persistence/loop.ts";
+import { holdsProposal } from "../persistence/proposal.ts";
 import { selectContextTokens, writeContextTokens } from "../persistence/settings.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession } from "../persistence/workspace.ts";
@@ -406,28 +408,81 @@ export function createRunBuild(ctx: BuddyContext, runs: LiveRuns): (run: BuddyBu
     };
     runs.set(owned.session.id, live);
     try {
-      const build = await openBuild(ctx, owned, run);
-      const turn: LoopTurn = { ctx, resolved, smallWindow: view.smallWindow, signal: run.signal };
-      const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
-      const record = async (): Promise<readonly BuddyLoopEntry[]> =>
-        (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
-      for (;;) {
-        await requireCallerAgent(ctx, principal.userId);
-        const before = await record();
-        const progress = buildResult(before, metered, "replied");
-        run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens, total: build.tokenCap });
-        const stop = stopBefore(before, build, metered);
-        if (stop !== undefined) {
-          return buildResult(before, metered, stop);
-        }
-        if (!(await runStep(turn, owned, live, offer)).continues) {
-          return buildResult(await record(), metered, "replied");
-        }
+      const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow });
+      await notifyEnd(ctx, principal, owned.session.id, result.end);
+      return result;
+    } catch (err) {
+      if (reportsFailure(err, run.signal)) {
+        await notifyEnd(ctx, principal, owned.session.id, "failed");
       }
+      throw err;
     } finally {
       runs.delete(owned.session.id);
     }
   };
+}
+
+// The kind each end of a build raises (D364). A reply that leaves a plugin change to install raises the proposal
+// instead of `landed`; a thrown build is `failed`.
+const END_KIND = {
+  replied: "buddy-build-landed",
+  capped: "buddy-cap-reached",
+  "failed-checks": "buddy-build-failed",
+  "step-limit": "buddy-build-failed",
+  failed: "buddy-build-failed",
+} as const satisfies Record<BuddyBuildResult["end"] | "failed", NotificationType>;
+
+// Tell the buddy's user how the build ended. A switched-off instance raises nothing of the buddy (D362), and a session
+// deleted mid-build raises nothing, because its row would open onto nothing.
+async function notifyEnd(ctx: BuddyContext, principal: Principal, sessionId: BuddyBranchId, end: keyof typeof END_KIND): Promise<void> {
+  if (!ctx.getEffectiveConfig().buddyEnabled) {
+    return;
+  }
+  const session = await selectSession(ctx.buddyDb, principal.userId, sessionId);
+  if (session === undefined) {
+    return;
+  }
+  const proposes = end === "replied" && (await holdsProposal(ctx.buddyDb, principal.userId, session));
+  await ctx.emitNotification({ type: proposes ? "buddy-proposal-waiting" : END_KIND[end], recipientUserId: principal.userId, sessionId });
+}
+
+// A thrown build the user learns of. A cancel is the user's own act; a switched-off instance, a deleted buddy and a
+// deleted session leave nobody to tell.
+function reportsFailure(err: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted || err instanceof DomainNotFoundError) {
+    return false;
+  }
+  return !(err instanceof DomainOperationError && (err.code === BUDDY_OP_CODES.disabled || err.code === BUDDY_OP_CODES.notHatched));
+}
+
+interface LoopRun {
+  readonly owned: OwnedSession;
+  readonly run: BuddyBuildRunParams;
+  readonly live: LiveRun;
+  readonly resolved: Resolved<typeof BUDDY_TASK>;
+  readonly metered: boolean;
+  readonly smallWindow: boolean;
+}
+
+async function runLoop(ctx: BuddyContext, { owned, run, live, resolved, metered, smallWindow }: LoopRun): Promise<BuddyBuildResult> {
+  const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+  const build = await openBuild(ctx, owned, run);
+  const turn: LoopTurn = { ctx, resolved, smallWindow, signal: run.signal };
+  const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
+  const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
+  for (;;) {
+    await requireCallerAgent(ctx, live.principal.userId);
+    const before = await record();
+    const progress = buildResult(before, metered, "replied");
+    run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens, total: build.tokenCap });
+    const stop = stopBefore(before, build, metered);
+    if (stop !== undefined) {
+      return buildResult(before, metered, stop);
+    }
+    if (!(await runStep(turn, owned, live, offer)).continues) {
+      return buildResult(await record(), metered, "replied");
+    }
+  }
 }
 
 /** Whether a build for `ownerUserId` may be queued at all: the reason it may not, or `null`. */

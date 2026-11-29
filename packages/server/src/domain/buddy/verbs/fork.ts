@@ -1,36 +1,31 @@
-// verbs: forkPlugin, mergeUpstream and installSession — a buddy fork and its upstream (D365).
+// verbs: forkPlugin and mergeUpstream — a buddy fork and its upstream (D365).
 //
 // A fork's root is an import snapshot of the source's files, which records the source plugin (an install's id, or
 // none for a showcase plugin) and its version. The merge base is the newest import the session's head reaches;
 // upstream is read fresh on every call, so the verb keeps no merge state between calls.
 //
 // A showcase fork imports the authored source alone, never the shipped bundle's `main.js` beside it, so its head
-// compiles as it stands and installs only what `build` made of it. A head with no `main.js` of its own installs its
-// build output, and only while a fresh compile of its source gives those bytes exactly; anything else is stale, and
-// the user is told to build it first.
+// compiles as it stands and installs only what `build` made of it (`verbs/approval.ts`).
 //
 // OWNER-ONLY: each verb acts for its caller's own buddy. An install is read through the plugin domain's owner-scoped
-// `getBundle`, so another user's install answers its leak-free NOT_FOUND, whatever the caller's role. installSession is
-// the user's act and goes through the plugin domain's own install and consent path; the buddy has no door to it.
+// `getBundle`, so another user's install answers its leak-free NOT_FOUND, whatever the caller's role.
 //
 // A FORK THE USER INSTALLED replaces its source row's bundle, so that row then holds the session's own output. An
 // upstream whose files equal any snapshot the head reaches is therefore `current`, never a change to merge.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { PluginView } from "@orb/contracts/plugin";
-import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ASSET_ENTRY_RE, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
+import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { builtBundle, compileWorkspace, storedBuildOutput } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyForkSource, BuddyMergeChoice, BuddyUpstreamMerge } from "../contract/fork.ts";
-import type { BuddySessionParams, ForkBuddyPluginParams, MergeBuddyUpstreamParams } from "../contract/params.ts";
+import type { ForkBuddyPluginParams, MergeBuddyUpstreamParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession, BuddySnapshotWrite, StartNamedSession } from "../contract/workspace.ts";
 import { commitSnapshots, selectSession, selectSnapshotFiles, selectSnapshotGraph, selectSnapshotHashes } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { manifestIdentityOf, zipBundle } from "../substrate/bundle.ts";
+import { manifestIdentityOf } from "../substrate/bundle.ts";
 import { admittedFiles, filesDigest, forkHistory, settled, threeWay } from "../substrate/fork.ts";
 
 type Files = ReadonlyMap<string, Uint8Array>;
@@ -80,38 +75,6 @@ async function callerSession(
   return { ...session, agentUserId };
 }
 
-const notBundle = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.notBundle, `this session ${detail}`);
-
-const sameFiles = (a: Files, b: Files): boolean =>
-  a.size === b.size &&
-  [...a].every(([path, bytes]) => {
-    const other = b.get(path);
-    return other !== undefined && Buffer.compare(other, bytes) === 0;
-  });
-
-/** The head's bundle entries: its own `main.js` as it stands, or else its build output while that output is current. */
-async function installable(ctx: BuddyContext, head: Files): Promise<Files> {
-  if (!head.has(PLUGIN_MANIFEST_ENTRY)) {
-    throw notBundle(`holds no ${PLUGIN_MANIFEST_ENTRY} to install; build the plugin first`);
-  }
-  if (head.has(PLUGIN_MAIN_ENTRY)) {
-    return new Map(
-      [...head].filter(
-        ([path]) => path === PLUGIN_MANIFEST_ENTRY || path === PLUGIN_MAIN_ENTRY || path === PLUGIN_UI_ENTRY || PLUGIN_UI_ASSET_ENTRY_RE.test(path),
-      ),
-    );
-  }
-  // The install is the user's request, which nothing cancels; the checker's own deadline bounds the compile.
-  const compiled = await compileWorkspace(head, (await ctx.readMounts()).sdk, new AbortController().signal);
-  if (compiled.kind === "failed") {
-    throw notBundle(`does not compile, so it has no build to install:\n${compiled.answer.stderr}${compiled.answer.stdout}`);
-  }
-  if (!sameFiles(storedBuildOutput(head), compiled.outputs)) {
-    throw notBundle("holds no build of its current source; build it first");
-  }
-  return builtBundle(head, compiled.outputs);
-}
-
 /** The merged files with each conflict settled by its choice, and the paths handed to the buddy. */
 function settleConflicts(merge: {
   readonly merged: Files;
@@ -137,10 +100,7 @@ function settleConflicts(merge: {
   return { files, handedToBuddy };
 }
 
-export function createForkVerbs(
-  ctx: BuddyContext,
-  startNamedSession: StartNamedSession,
-): Pick<BuddyService, "forkPlugin" | "mergeUpstream" | "installSession"> {
+export function createForkVerbs(ctx: BuddyContext, startNamedSession: StartNamedSession): Pick<BuddyService, "forkPlugin" | "mergeUpstream"> {
   return {
     forkPlugin: async ({ principal, name, source }: ForkBuddyPluginParams): Promise<BuddySession> => {
       const ownerUserId = principal.userId;
@@ -214,12 +174,6 @@ export function createForkVerbs(
       };
       await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId: session.agentUserId }, session.id, [importWrite, mergeWrite]);
       return { kind: "merged", fromVersion: base.sourceVersion, toVersion, snapshotId, handedToBuddy };
-    },
-
-    installSession: async ({ principal, sessionId }: BuddySessionParams): Promise<PluginView> => {
-      const session = await callerSession(ctx, principal, sessionId);
-      const head = await selectSnapshotFiles(ctx.buddyDb, principal.userId, session.headSnapshotId);
-      return await ctx.installPluginBundle(principal, zipBundle(await installable(ctx, head)));
     },
   };
 }

@@ -254,6 +254,7 @@ export {
 export type {
   DistributedPluginView,
   PluginBundleAssetView,
+  PluginBundleReview,
   PluginDisplayTransformView,
   PluginFanoutResult,
   PluginFanoutSkip,
@@ -268,6 +269,7 @@ export {
   distributedPluginViewSchema,
   PLUGIN_FANOUT_SKIP_REASONS,
   pluginBundleAssetViewSchema,
+  pluginBundleReviewSchema,
   pluginDisplayTransformViewSchema,
   pluginFanoutResultSchema,
   pluginLogViewSchema,

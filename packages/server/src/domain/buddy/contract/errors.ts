@@ -15,6 +15,8 @@ export const BUDDY_OP_CODES = {
   handOffBinary: "buddy_merge_hand_off_binary",
   /** The session's head holds no installable bundle (`manifest.json` and `main.js`). */
   notBundle: "buddy_session_not_bundle",
+  /** The session's head or its bundle changed after the user reviewed it, so the approval names something else. */
+  approvalStale: "buddy_approval_stale",
   /** The buddy role has no model assigned. */
   modelUnset: "buddy_model_unset",
   /** The buddy role's model makes no tool calls, and the loop needs them. */

@@ -101,6 +101,7 @@ import type { ExportService } from "#domain/export";
 import { createImageryPortability, createImageryTeachingContributions } from "#domain/imagery";
 import type { ExportCurrentCard } from "#domain/import";
 import { buildImportContext, cardPngIdentity, createInstallerCharacterImport, serializeImportCard } from "#domain/import";
+import { createRecordAndPublishNotification } from "#domain/notifications";
 import { createSeedPersonaWithCompletion } from "#domain/persona";
 import type { DistributedPluginApplier, ExamplePluginSeeder } from "#domain/plugin";
 import {
@@ -1478,6 +1479,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       return authorMounts;
     },
     installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    reviewPluginBundle: (caller, bundle) => automationPlugin.plugin.reviewBundle({ caller, bundle }),
+    emitNotification: createRecordAndPublishNotification((params) => notifications.record(params), liveBuses.notifications.publishNotification),
     trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
     readPluginLog: (caller, slug) => automationPlugin.plugin.getLogBySlug({ caller, slug }),
     // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.

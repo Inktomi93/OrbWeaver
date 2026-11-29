@@ -307,8 +307,14 @@ export interface GetBundleParams {
   readonly pluginId: PluginId;
 }
 
-/** `installOrUpgrade` — bundle bytes the caller holds as their own, installed or applied as an update by manifest slug. */
+/** `installOrUpgrade` — bundle bytes the caller approved, installed or applied as an update by manifest slug. */
 export interface InstallOrUpgradeParams {
+  readonly caller: Principal;
+  readonly bundle: Uint8Array;
+}
+
+/** `reviewBundle` — bundle bytes the caller may approve, read as the install funnel reads them. */
+export interface ReviewBundleParams {
   readonly caller: Principal;
   readonly bundle: Uint8Array;
 }

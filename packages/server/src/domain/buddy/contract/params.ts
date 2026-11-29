@@ -5,7 +5,7 @@
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserId, WorkloadId } from "@orb/kit/ids";
-import type { BuddyForkSource, BuddyMergeResolutions } from "./fork.ts";
+import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeResolutions } from "./fork.ts";
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
@@ -76,6 +76,11 @@ export interface ForkBuddyPluginParams {
   /** The new session's name. */
   readonly name: string;
   readonly source: BuddyForkSource;
+}
+
+export interface InstallBuddySessionParams extends BuddySessionParams {
+  /** The head and bundle the caller approved on the session's approval screen. */
+  readonly pin: BuddyApprovalPin;
 }
 
 export interface MergeBuddyUpstreamParams extends BuddySessionParams {

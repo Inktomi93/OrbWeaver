@@ -1,5 +1,5 @@
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { SCHEDULE_DELETE_CONFIRM_NAME } from "#client/features/workloads/lib/workloads-names.ts";
@@ -12,7 +12,14 @@ import type { ScheduleDialogDismissalStory } from "./_schedule-dialog-dismissal-
 const ADDED = { kind: "reconcile-stats", cadence: "daily", ownerHandle: null, mode: "singular" } as const satisfies ScheduleIdentity;
 
 const STORY = "tests/client/features/workloads/components/_schedule-dialog-dismissal-stories/ScheduleDialogDismissalStory";
-const READS = ["sessions.me", "workloads.listSchedules", "admin.listUsers", "settings.getUserSettings", "connection.listBindings", "connection.list"] as const;
+const READS = [
+  ...SETTINGS_VIEWER_PROCEDURES,
+  "workloads.listSchedules",
+  "admin.listUsers",
+  "settings.getUserSettings",
+  "connection.listBindings",
+  "connection.list",
+] as const;
 
 test("Delete schedule asks first: Cancel keeps the schedule, Delete removes it once", async ({ mount, page }) => {
   await using root = await createCorpusHarness();

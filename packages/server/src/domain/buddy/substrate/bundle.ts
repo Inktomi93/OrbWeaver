@@ -1,6 +1,7 @@
 // domain/buddy/substrate/bundle — a session's files as the plugin domain takes them: a deterministic zip, and the
 // identity a manifest names. The plugin domain's funnel judges everything else when the bytes reach it.
-import { pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ASSET_ENTRY_RE, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { builtBundle, storedBuildOutput } from "@orb/workbench";
 import { zipSync } from "fflate";
 import { z } from "zod";
 
@@ -35,4 +36,21 @@ function parseJson(text: string): unknown {
     }
     throw err;
   }
+}
+
+/** Whether a path is one the plugin bundle carries. */
+export const isBundleEntry = (path: string): boolean =>
+  path === PLUGIN_MANIFEST_ENTRY || path === PLUGIN_MAIN_ENTRY || path === PLUGIN_UI_ENTRY || PLUGIN_UI_ASSET_ENTRY_RE.test(path);
+
+/** The bundle entries a snapshot would install as it is stored, with no compile: its own `main.js`, or else its
+ *  stored build output. `undefined` when it holds neither. */
+export function storedBundle(files: Files): Files | undefined {
+  if (!files.has(PLUGIN_MANIFEST_ENTRY)) {
+    return undefined;
+  }
+  if (files.has(PLUGIN_MAIN_ENTRY)) {
+    return new Map([...files].filter(([path]) => isBundleEntry(path)));
+  }
+  const output = storedBuildOutput(files);
+  return output.size === 0 ? undefined : builtBundle(files, output);
 }

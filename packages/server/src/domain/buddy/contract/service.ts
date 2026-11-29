@@ -5,7 +5,8 @@
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { BUDDY_TASK, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
-import type { PluginLogView, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
+import type { EmitNotification } from "@orb/contracts/notifications";
+import type { PluginBundleReview, PluginLogView, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type { DeleteAgentPrincipalOp, FindAgentPrincipalOp, LoadUserByIdOp, ProvisionAgentPrincipalOp } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
@@ -20,7 +21,7 @@ import type { Clock } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyUpstreamMerge } from "./fork.ts";
+import type { BuddyApproval, BuddyUpstreamMerge } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type {
   BuddyContextParams,
@@ -29,6 +30,7 @@ import type {
   DeleteBuddyParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
+  InstallBuddySessionParams,
   ListBuddySessionsParams,
   MergeBuddyUpstreamParams,
   RunBuddyWorkbenchParams,
@@ -84,9 +86,13 @@ export interface BuddyContext {
   }) => Promise<PluginTrialOutcome>;
   /** The log of the caller's own installed plugin with `slug`, or `null` when the caller holds none. */
   readonly readPluginLog: (caller: Principal, slug: string) => Promise<readonly PluginLogView[] | null>;
-  /** Install bundle bytes as the caller's plugin, or update the caller's row with its slug, through the plugin
-   *  domain's own install and consent path. */
+  /** Install bundle bytes the caller approved as their plugin, or update the caller's row with its slug, through the
+   *  plugin domain's install, upgrade and consent verbs. */
   readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
+  /** Bundle bytes as the plugin domain's install funnel reads them, and what they would widen on the caller's row. */
+  readonly reviewPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginBundleReview>;
+  /** The notifications domain's durable write and live publish, for the end of a build. */
+  readonly emitNotification: EmitNotification;
   /** The caller's buddy role connection, through the connection domain's resolve.
    *  @throws the runtime's `NoConnectionError` when the role has no model. */
   readonly resolveBuddyConnection: (principal: Principal, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
@@ -136,6 +142,9 @@ export interface BuddyService {
    *  @throws a `DomainConflictError` when another of the caller's sessions has the name. */
   readonly startSession: (params: StartBuddySessionParams) => Promise<BuddySession>;
   readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
+  /** Whether the caller has a buddy they can use: hatched, and the instance switch on. Never refuses, so a surface asks
+   *  it before it shows anything of the buddy (D362). */
+  readonly status: (params: ListBuddySessionsParams) => Promise<{ readonly hatched: boolean }>;
   /** @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly deleteSession: (params: BuddySessionParams) => Promise<void>;
   /** Start a session from a plugin: its root is an import snapshot of the source's files that records the source
@@ -148,12 +157,20 @@ export interface BuddyService {
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.mergeStale` when the choices name an upstream that has
    *  changed, `notFork` for a session with no import, and `handOffBinary` or `importRefused`. */
   readonly mergeUpstream: (params: MergeBuddyUpstreamParams) => Promise<BuddyUpstreamMerge>;
-  /** Install the session's head as the caller's plugin through the plugin domain's install and consent path. The
-   *  caller's act, never the buddy's. A head with no `main.js` of its own installs its build output, and only while
-   *  that output is what its source compiles to now.
-   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.notBundle` when the head holds nothing to install, its
-   *  source does not compile, or its build output is missing or stale. */
-  readonly installSession: (params: BuddySessionParams) => Promise<PluginView>;
+  /** The approval screen of the session's head: the bundle as the install funnel reads it, the diff from its base and
+   *  the buddy's last reply beside them, with the pin an approval names.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.notBundle` as {@link installSession} does. */
+  readonly reviewSession: (params: BuddySessionParams) => Promise<BuddyApproval>;
+  /** The caller's sessions whose head holds a plugin change they have not installed. Builds no bundle. */
+  readonly listProposals: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
+  /** Install the reviewed head as the caller's plugin through the plugin domain's install and consent verbs. The
+   *  caller's act, never the buddy's. It installs the pinned snapshot, which is immutable, so the bytes are the ones
+   *  the screen showed. A head with no `main.js` of its own installs its build output, and only while that output is
+   *  what its source compiles to now.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` when the head or its bundle is no longer the
+   *  pinned one, and `notBundle` when the head holds nothing to install, its source does not compile, or its build
+   *  output is missing or stale. */
+  readonly installSession: (params: InstallBuddySessionParams) => Promise<PluginView>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;

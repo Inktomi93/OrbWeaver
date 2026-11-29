@@ -104,6 +104,12 @@ function write(path: string, text: string): string {
   return `printf '%s' '${text.replaceAll("'", "'\\''")}' > ${path}`;
 }
 
+/** The user's approval of the session as its review screen shows it. */
+async function approve(user: User, session: Session): ReturnType<Caller["buddy"]["installSession"]> {
+  const { pin } = await user.caller.buddy.reviewSession({ sessionId: session.id });
+  return await user.caller.buddy.installSession({ sessionId: session.id, pin });
+}
+
 async function head(user: User, session: Session): Promise<string | undefined> {
   return (await user.caller.buddy.listSessions()).find((listed) => listed.id === session.id)?.headSnapshotId;
 }
@@ -115,7 +121,7 @@ test("a fork installed over its source row, then a newer upstream over that row,
   const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
 
   await run(root, user, session, "printf '// mine\\n' >> main.js");
-  const first = await user.caller.buddy.installSession({ sessionId: session.id });
+  const first = await approve(user, session);
   expect(first).toMatchObject({ id: pluginId, version: "1.0.0" });
   // The row now holds the fork's own output, so it is no upstream change.
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toEqual({ kind: "current", version: "1.0.0" });
@@ -127,12 +133,13 @@ test("a fork installed over its source row, then a newer upstream over that row,
   expect(await head(user, session)).toBe(merged.kind === "merged" ? merged.snapshotId : "not merged");
 
   expect((await run(root, user, session, "cat main.js")).stdout).toBe("// v1\n// mine\n");
-  expect(await user.caller.buddy.installSession({ sessionId: session.id })).toMatchObject({
+  // The upstream's widening still waits on the row; approving the merged session answers it with what it declares.
+  expect(await approve(user, session)).toMatchObject({
     id: pluginId,
     version: "1.1.0",
     status: "disabled",
-    reconsentPending: true,
-    grantedCapabilities: [],
+    reconsentPending: false,
+    grantedCapabilities: ["chat.read"],
     declaredCapabilities: ["chat.read"],
   });
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toEqual({ kind: "current", version: "1.1.0" });
@@ -142,24 +149,37 @@ test("a fork installed over its source row, then a newer upstream over that row,
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toMatchObject({ kind: "merged", fromVersion: "1.1.0", toVersion: "1.2.0" });
 });
 
-test("a fork whose own manifest widens reach stops for approval when the user installs it", SLOW, async () => {
+test("a fork whose own manifest widens reach shows the widening, and only a fresh approval of it installs", SLOW, async () => {
   // The source plugin runs before the fork lands, so the root spawns the real plugin broker.
   await using root = await buddyRoot({ pluginSpawn: spawn });
   const user = await hatchedUser(root);
   const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
   await root.services.plugin.setGrant({ caller: user.principal, pluginId, grant: [], acknowledgedNetHosts: [], enable: true });
   const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  const untouched = await user.caller.buddy.reviewSession({ sessionId: session.id });
+  expect(untouched).toMatchObject({ diffBase: "import", files: [], review: { widening: { capabilities: [], netHosts: [] } } });
 
   await run(root, user, session, write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(manifest("1.0.1", { capabilities: ["chat.read"] }))));
-  const before = (await user.caller.plugin.list()).find((plugin) => plugin.id === pluginId);
-  expect(before).toMatchObject({ status: "enabled", reconsentPending: false });
-  expect(await user.caller.buddy.installSession({ sessionId: session.id })).toMatchObject({
+  const widened = await user.caller.buddy.reviewSession({ sessionId: session.id });
+  expect(widened).toMatchObject({
+    diffBase: "import",
+    files: [{ path: PLUGIN_MANIFEST_ENTRY, change: "changed" }],
+    review: { installed: { id: pluginId, version: "1.0.0" }, widening: { capabilities: ["chat.read"] }, manifest: { capabilities: ["chat.read"] } },
+  });
+  // An approval of the screen from before the widening names a head that has moved on.
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: untouched.pin })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalStale },
+  });
+  expect((await user.caller.plugin.list()).find((plugin) => plugin.id === pluginId)).toMatchObject({ version: "1.0.0", status: "enabled" });
+
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: widened.pin })).toMatchObject({
     id: pluginId,
     version: "1.0.1",
-    status: "disabled",
-    reconsentPending: true,
-    grantedCapabilities: [],
+    status: "enabled",
+    reconsentPending: false,
+    grantedCapabilities: ["chat.read"],
   });
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ diffBase: "installed", files: [] });
 });
 
 test("files changed on both sides wait for a choice per file, pinned to the upstream they were chosen against", SLOW, async () => {
@@ -358,10 +378,10 @@ test("a session that did not start from a plugin has no upstream, and one with n
   const user = await hatchedUser(root);
   const empty = await user.caller.buddy.startSession({ name: "empty" });
   await expect(user.caller.buddy.mergeUpstream({ sessionId: empty.id })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notFork } });
-  await expect(user.caller.buddy.installSession({ sessionId: empty.id })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
+  await expect(user.caller.buddy.reviewSession({ sessionId: empty.id })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
   // A showcase fork holds source and no build yet, so it has nothing to install until the buddy builds it.
   const showcase = await user.caller.buddy.forkPlugin({ name: "showcase", source: { kind: "showcase", slug: SHOWCASE } });
-  await expect(user.caller.buddy.installSession({ sessionId: showcase.id })).rejects.toMatchObject({
+  await expect(user.caller.buddy.reviewSession({ sessionId: showcase.id })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.notBundle, message: "this session holds no build of its current source; build it first" },
   });
 });

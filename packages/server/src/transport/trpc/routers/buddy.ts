@@ -4,14 +4,14 @@
 
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
-import { pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
+import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { HOST_COMMANDS } from "@orb/workbench";
 import { z } from "zod";
-import type { BuddyContextView, BuddySession, BuddyTranscriptEntry, BuddyUpstreamMerge } from "#domain/buddy";
-import { BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
+import type { BuddyApproval, BuddyContextView, BuddySession, BuddyTranscriptEntry, BuddyUpstreamMerge } from "#domain/buddy";
+import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
 import { authedProcedure, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -43,6 +43,19 @@ const upstreamMergeSchema = z.discriminatedUnion("kind", [
     handedToBuddy: z.array(z.string()).readonly(),
   }),
 ]) satisfies z.ZodType<BuddyUpstreamMerge>;
+
+const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string() });
+
+const approvalSchema = z.strictObject({
+  sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
+  pin: approvalPinSchema,
+  review: strictTwin(pluginBundleReviewSchema),
+  diffBase: z.enum(BUDDY_DIFF_BASES),
+  files: z
+    .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
+    .readonly(),
+  buddySays: z.string(),
+}) satisfies z.ZodType<BuddyApproval>;
 
 const contextViewSchema = z.strictObject({
   size: z.number(),
@@ -136,10 +149,16 @@ export const buddyRouter = t.router({
         ...(input.resolutions === undefined ? {} : { resolutions: input.resolutions }),
       }),
     ),
-  installSession: authedProcedure
+  status: authedProcedure.output(z.strictObject({ hatched: z.boolean() })).query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
+  listProposals: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listProposals({ principal: ctx.auth })),
+  reviewSession: authedProcedure
     .input(sessionInputSchema)
+    .output(approvalSchema)
+    .query(({ ctx, input }) => ctx.services.buddy.reviewSession({ principal: ctx.auth, sessionId: input.sessionId })),
+  installSession: authedProcedure
+    .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId })),
+    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
   context: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
     .output(contextViewSchema)

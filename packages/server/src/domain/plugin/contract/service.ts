@@ -14,6 +14,7 @@ import type {
   ListPluginUserHandles,
   PluginBridge,
   PluginBundleAssetView,
+  PluginBundleReview,
   PluginCapability,
   PluginCommandView,
   PluginDisplayTransformView,
@@ -79,6 +80,7 @@ import type {
   PreviewFromUrlParams,
   PreviewStoredUpgradeParams,
   ReportUiCrashParams,
+  ReviewBundleParams,
   RunSnippetParams,
   SetPluginEnabledParams,
   SetPluginGrantParams,
@@ -521,11 +523,15 @@ export interface PluginService {
    *  Owner-scoped twice (the row AND the CAS read): a foreign or missing id is a leak-free `PluginNotFoundError`.
    *  Its caller is the buddy's fork import (D365). */
   readonly getBundle: (params: GetBundleParams) => Promise<PluginBundleFiles>;
-  /** Install bundle bytes as the caller's own plugin, or apply them as an update to the caller's row with the same
-   *  manifest slug, through {@link install} (grant `[]`) or {@link upgrade}. Either way the plugin's own consent
-   *  applies: a new row lands disabled and ungranted, and an update that widens reach lands disabled pending
-   *  re-consent. Its caller is the buddy's session install (D365). */
+  /** Install bundle bytes the caller approved as their own plugin, or apply them as an update to the caller's row with
+   *  the same manifest slug. A new row is {@link install} with the whole declared grant and lands off; an update is
+   *  {@link upgrade}, and a widening it raises is answered through {@link setGrant} with the bundle's declared reach,
+   *  keeping the row as on or off as it was. Its caller is the buddy's session install after the user approved the
+   *  host-rendered screen of these bytes (D364, D365). */
   readonly installOrUpgrade: (params: InstallOrUpgradeParams) => Promise<PluginView>;
+  /** Bundle bytes as the install funnel parses them, the caller's row with their slug and what they would widen on it.
+   *  Writes nothing. Its caller is the buddy's approval screen (D364). */
+  readonly reviewBundle: (params: ReviewBundleParams) => Promise<PluginBundleReview>;
   /** A buddy's dev run of bundle bytes for the caller: parse through the install funnel, activate a reads-only instance
    *  no registrar sees, run the one call, dispose it on every path. Writes nothing and reaches no network (D364). */
   readonly trialRun: (params: TrialRunParams) => Promise<PluginTrialOutcome>;

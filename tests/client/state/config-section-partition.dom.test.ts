@@ -13,7 +13,7 @@ import { expect, test } from "@orb/testkit/node";
 import { DELIVERY_GROUPS } from "#client/features/notifications/lib/notification-delivery-model.ts";
 
 const { configSections } = createAuthedComposition(createClientRuntime("http://localhost"));
-const SHARED = DELIVERY_GROUPS.find((group) => group.multiHuman)?.sectionId ?? "";
+const SHARED = DELIVERY_GROUPS.find((group) => group.gate === "multi-human")?.sectionId ?? "";
 const REPLIES = DELIVERY_GROUPS.find((group) => group.id === "replies")?.sectionId ?? "";
 const MESSAGE_HANDLING = "chat-message-handling";
 

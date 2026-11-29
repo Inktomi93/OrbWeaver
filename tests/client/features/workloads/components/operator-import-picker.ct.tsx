@@ -2,7 +2,7 @@ import { testId } from "@orb/client/lib";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { OPERATOR_TREE_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -32,7 +32,7 @@ async function serve(root: ServerTestHarness, page: Page, viewer: UserId): Promi
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.list",
       "workloads.listSchedules",
       "admin.listUsers",

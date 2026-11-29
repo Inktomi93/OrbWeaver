@@ -52,6 +52,7 @@ import { createListSurfaces } from "./verbs/list-surfaces.ts";
 import { createPreviewFromUrl } from "./verbs/preview-from-url.ts";
 import { createPreviewStoredUpgrade } from "./verbs/preview-stored-upgrade.ts";
 import { createReportUiCrash } from "./verbs/report-ui-crash.ts";
+import { createReviewBundle } from "./verbs/review-bundle.ts";
 import { createRunSnippet } from "./verbs/run-snippet.ts";
 import { createSetEnabled } from "./verbs/set-enabled.ts";
 import { createSetGrant } from "./verbs/set-grant.ts";
@@ -163,7 +164,8 @@ export function createPluginService(
     // A buddy fork's two doors (D365): the owned bundle it imports, and the same install or upgrade funnel for what
     // the user installs from a session.
     getBundle: createGetBundle(ctx),
-    installOrUpgrade: createInstallOrUpgrade({ ctx, install, upgrade }),
+    installOrUpgrade: createInstallOrUpgrade({ ctx, install, upgrade, setGrant }),
+    reviewBundle: createReviewBundle(ctx),
     // …and a buddy's dev run and its plugin-log read (D364).
     trialRun: createTrialRun(ctx),
     getLogBySlug: createGetLogBySlug(ctx, getLog),

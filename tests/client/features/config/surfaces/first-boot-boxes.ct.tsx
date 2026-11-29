@@ -1,7 +1,7 @@
 import type { ConfigGroupId } from "@orb/client/state";
 import { CONFIG_ADVANCED_FOLD_NAME } from "@orb/client/state";
 import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
-import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { holdServed, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createFirstBootHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
@@ -44,7 +44,7 @@ const FOLDED_GROUPS: ReadonlySet<FirstBootGroup> = new Set<FirstBootGroup>(["wor
 
 // Every first-boot read runs against the fresh root; routeTrpc refuses a procedure outside this set.
 const FIRST_BOOT_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "settings.listThemes",
   "settings.getAppSettingsWithOverrides",

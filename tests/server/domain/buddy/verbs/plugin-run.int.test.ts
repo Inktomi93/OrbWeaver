@@ -126,19 +126,21 @@ test("a showcase fork checks against /sdk and installs nothing until it builds, 
 
   expect(await user.run("check")).toMatchObject({ exitCode: 0, stderr: "" });
   const notBuilt = { cause: { code: BUDDY_OP_CODES.notBundle, message: "this session holds no build of its current source; build it first" } };
-  await expect(user.caller.buddy.installSession({ sessionId: user.sessionId })).rejects.toMatchObject(notBuilt);
+  await expect(user.caller.buddy.reviewSession({ sessionId: user.sessionId })).rejects.toMatchObject(notBuilt);
+  const approve = async (): ReturnType<typeof user.caller.buddy.installSession> =>
+    await user.caller.buddy.installSession({ sessionId: user.sessionId, pin: (await user.caller.buddy.reviewSession({ sessionId: user.sessionId })).pin });
 
   expect(await user.run("build")).toMatchObject({ exitCode: 0 });
-  const installed = await user.caller.buddy.installSession({ sessionId: user.sessionId });
+  const installed = await approve();
   const stored = await root.services.plugin.getBundle({ caller: user.principal, pluginId: installed.id });
   // The release build compiled the same source in another process: the install holds exactly those bytes.
   expect(stored.files.get(PLUGIN_MAIN_ENTRY)).toStrictEqual(unzipSync(await requireShowcaseBundle(SHOWCASE))[PLUGIN_MAIN_ENTRY]);
 
   // An edit after the build leaves the stored build stale, so the install refuses until the next build.
   await user.run(`printf '\\n(globalThis as Record<string, unknown>).edited = 1;\\n' >> main.ts`);
-  await expect(user.caller.buddy.installSession({ sessionId: user.sessionId })).rejects.toMatchObject(notBuilt);
+  await expect(user.caller.buddy.reviewSession({ sessionId: user.sessionId })).rejects.toMatchObject(notBuilt);
   await user.run("build");
-  const rebuilt = await user.caller.buddy.installSession({ sessionId: user.sessionId });
+  const rebuilt = await approve();
   const restored = await root.services.plugin.getBundle({ caller: user.principal, pluginId: rebuilt.id });
   expect(new TextDecoder().decode(restored.files.get(PLUGIN_MAIN_ENTRY))).toContain("edited");
 });

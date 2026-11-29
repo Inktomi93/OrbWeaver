@@ -4,7 +4,7 @@
 import { testId } from "@orb/client/lib";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { LAYOUT_SUBPIXEL_PX as SUBPIXEL, setRootFontScale } from "@orb/testkit/browser/spec";
-import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { channelName, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 
@@ -21,7 +21,7 @@ test.use({ viewport: { width: PHONE_WIDTH, height: 844 }, hasTouch: true, isMobi
 test("the version line breaks inside the About column at 300% text", async ({ mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
-  await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "settings.getVersion"]));
+  await routeTrpc(page, serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", "settings.getVersion"]));
   await mount<typeof SettingsCompositionStory>(STORY, { sectionId: ABOUT_VERSION_SECTION, width: PHONE_PANE_WIDTH, paneInset: true });
   await setRootFontScale(page, FONT_SCALE_PROPERTY, TEXT_SCALE_300);
   const column = page.getByTestId(testId("aboutSection"));

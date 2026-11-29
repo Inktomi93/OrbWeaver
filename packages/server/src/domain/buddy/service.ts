@@ -4,9 +4,10 @@ import { batchHandle, buddyDatabaseForOwner, databaseForOwner } from "@orb/db/wi
 import type { BuddyAssemblyInput, BuddyContext, BuddyService } from "./contract/service.ts";
 import type { LiveRuns } from "./verbs/agent-tools.ts";
 import { createRegisterAgentTools } from "./verbs/agent-tools.ts";
+import { createApprovalVerbs } from "./verbs/approval.ts";
 import { createDeleteVerbs } from "./verbs/delete.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
-import { createHatch } from "./verbs/hatch.ts";
+import { createHatch, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
 import { createRunWorkbench, runSessionScript } from "./verbs/run-workbench.ts";
 import { createSessionVerbs, createStartNamedSession } from "./verbs/sessions.ts";
@@ -24,11 +25,13 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
   const runs: LiveRuns = new Map();
   return {
     hatch: createHatch(ctx),
+    status: createStatus(ctx),
     setGrants: createSetGrants(ctx),
     runWorkbench: createRunWorkbench(ctx),
     ...createDeleteVerbs(ctx),
     ...createSessionVerbs(ctx, startNamedSession),
     ...createForkVerbs(ctx, startNamedSession),
+    ...createApprovalVerbs(ctx),
     ...createLoopVerbs(ctx, runs),
     registerAgentTools: createRegisterAgentTools(ctx, runs, runSessionScript),
     workloadContribution: createBuddyWorkloadContribution({ runBuild: createRunBuild(ctx, runs), admitBuild: createAdmitBuild(ctx) }),
