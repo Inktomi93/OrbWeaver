@@ -10,7 +10,7 @@ import { once } from "node:events";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
+import { nodeFlagsRefusal, SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { expect, test } from "@orb/testkit/node";
 import {
   DEBUG_SIGNAL_SENT,
@@ -28,7 +28,9 @@ const LISTENING = '"msg":"boot: listening — healthz live"';
 const EXIT_BOOT_FAILURE = 1;
 const OK = 200;
 const BOOT_TIMEOUT_MS = 60_000;
-const REFUSAL_TIMEOUT_MS = 4000;
+// Node's documented exit code for an option it refuses.
+const NODE_INVALID_ARGUMENT_EXIT = 9;
+const DISABLE_SIGUSR1 = "--disable-sigusr1";
 
 // Node's own names for the two Windows refusals: SIGUSR1 is not a Windows signal, and `_debugProcess` fails opening
 // the debug-handler mapping a process under `--disable-sigusr1` never creates.
@@ -54,9 +56,9 @@ interface BootedApp extends AsyncDisposable {
   readonly output: () => string;
 }
 
-function entryEnv(dataDir: string, port: number, inspectorPort: number): NodeJS.ProcessEnv {
+function entryEnv(dataDir: string, port: number, inspectorPort: number, nodeOptions = ""): NodeJS.ProcessEnv {
   return testProcessEnv({
-    ["NODE_OPTIONS"]: inspectorPortOptions(inspectorPort),
+    ["NODE_OPTIONS"]: [nodeOptions, inspectorPortOptions(inspectorPort)].filter(Boolean).join(" "),
     ["DATA_DIR"]: dataDir,
     ["PORT"]: String(port),
     [AUTH_MODE_KEY]: "single-user",
@@ -119,17 +121,43 @@ test("a sandboxed sender cannot open the booted app's inspector by SIGUSR1 or _d
   expect({ app: sentToApp, control: sentToControl }).toEqual(SENDS_ANSWERED[process.platform === "win32" ? "windows" : "posix"]);
 });
 
-test("the entry refuses to boot without the Node flags, before it loads the app", async ({ importStagingDir }) => {
-  const { child, output } = spawnEntry([], entryEnv(importStagingDir, await freeLoopbackPort(), await freeLoopbackPort()));
+const LAUNCH_OUTCOMES = ["boots", "the entry refuses", "Node refuses"] as const;
+type LaunchOutcome = (typeof LAUNCH_OUTCOMES)[number];
+
+interface Launch {
+  readonly execArgv: readonly string[];
+  readonly nodeOptions: string;
+  readonly outcome: LaunchOutcome;
+}
+
+// The guard reads the options Node took effect with, from both sources: the flag counts wherever Node reads it, and
+// only there. `tests/server/entry/node-flags.test.ts` holds the rest of Node's parsing rules.
+const LAUNCHES: Readonly<Record<string, Launch>> = {
+  "the flag in execArgv only": { execArgv: [DISABLE_SIGUSR1], nodeOptions: "", outcome: "boots" },
+  "the flag in NODE_OPTIONS only": { execArgv: [], nodeOptions: DISABLE_SIGUSR1, outcome: "boots" },
+  "the flag in neither": { execArgv: [], nodeOptions: "", outcome: "the entry refuses" },
+  "the flag inside another option's quoted value": { execArgv: [], nodeOptions: `--title "x ${DISABLE_SIGUSR1}"`, outcome: "the entry refuses" },
+  "the flag negated after it": { execArgv: ["--no-disable-sigusr1"], nodeOptions: DISABLE_SIGUSR1, outcome: "the entry refuses" },
+  // Node itself refuses an option it does not know, so no app process runs.
+  "a longer name with the flag as its prefix": { execArgv: [], nodeOptions: `${DISABLE_SIGUSR1}0`, outcome: "Node refuses" },
+};
+
+const EXPECTED_EXIT: Readonly<Record<LaunchOutcome, number | null>> = {
+  boots: null,
+  "the entry refuses": EXIT_BOOT_FAILURE,
+  "Node refuses": NODE_INVALID_ARGUMENT_EXIT,
+};
+
+test.for(Object.entries(LAUNCHES))("the entry under %s", { tags: "slow" }, async ([, launch], { importStagingDir }) => {
+  const env = entryEnv(importStagingDir, await freeLoopbackPort(), await freeLoopbackPort(), launch.nodeOptions);
+  const { child, output } = spawnEntry(launch.execArgv, env);
   const closed = once(child, "close");
   try {
-    // An entry that boots instead ends this wait listening, and the exit code below names the failure.
-    await expect.poll(() => child.exitCode !== null || output().includes(LISTENING), { timeout: REFUSAL_TIMEOUT_MS }).toBe(true);
-    expect(child.exitCode).toBe(EXIT_BOOT_FAILURE);
-    for (const flag of SERVER_NODE_FLAGS) {
-      expect(output()).toContain(flag);
-    }
-    expect(output()).not.toContain(LISTENING);
+    await expect.poll(() => child.exitCode !== null || output().includes(LISTENING), { timeout: BOOT_TIMEOUT_MS }).toBe(true);
+    expect(child.exitCode).toBe(EXPECTED_EXIT[launch.outcome]);
+    expect(output().includes(LISTENING)).toBe(launch.outcome === "boots");
+    // The refusal names the flag it misses.
+    expect(output().includes(nodeFlagsRefusal([DISABLE_SIGUSR1]))).toBe(launch.outcome === "the entry refuses");
   } finally {
     child.kill("SIGKILL");
     await closed;
