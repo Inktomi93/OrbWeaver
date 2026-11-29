@@ -8,7 +8,7 @@ area: import
 plan: unwired-code
 ---
 
-# The bundle import report reads its per-file paths or drops them
+# The bundle import result shows each file's path and outcome
 
 ## What
 

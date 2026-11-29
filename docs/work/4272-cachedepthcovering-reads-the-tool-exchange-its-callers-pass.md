@@ -8,7 +8,7 @@ area: inference
 plan: unwired-code
 ---
 
-# cacheDepthCovering stops restating a toolExchange no caller passes
+# cacheDepthCovering reads the tool exchange its callers pass
 
 ## What
 

@@ -8,7 +8,7 @@ area: import
 plan: unwired-code
 ---
 
-# Import preview items show their source path or drop it
+# The import preview shows each item's source path
 
 ## What
 

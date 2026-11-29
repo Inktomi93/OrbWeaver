@@ -8,7 +8,7 @@ area: plugins
 plan: unwired-code
 ---
 
-# Plugin update checks stop sending a source and bundle hash the client never reads
+# The plugin update view shows the update's source and bundle hash
 
 ## What
 

@@ -8,7 +8,7 @@ area: preset
 plan: unwired-code
 ---
 
-# The preset import dialog names refused scripts or the wire carries a count
+# The preset import dialog lists refused scripts by name and reason
 
 ## What
 

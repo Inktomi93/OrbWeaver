@@ -8,7 +8,7 @@ area: server
 plan: unwired-code
 ---
 
-# Small dead members whose verdicts name readers that no longer read them
+# Small members get wired to the readers their verdicts named
 
 ## What
 

@@ -8,7 +8,7 @@ area: client
 plan: unwired-code
 ---
 
-# Socket control frames carry only the ref and cursor the client uses
+# The room registry heals from the lagged cursor and settles acks by ref
 
 ## What
 

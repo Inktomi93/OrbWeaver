@@ -8,7 +8,7 @@ area: chat
 plan: unwired-code
 ---
 
-# stableRows narrows its parameter to the identity and anchored flag it reads
+# stableRows reads the role and content its stable-prefix decision needs
 
 ## What
 
