@@ -1,15 +1,15 @@
 // Shared factory implementation; only the typed production door and private legacy seam may import it.
 import { create } from "zustand";
-import type { PersistOptions, StateStorage } from "zustand/middleware";
+import type { PersistOptions, PersistStorage, StateStorage } from "zustand/middleware";
 import { createJSONStorage, devtools, persist, subscribeWithSelector } from "zustand/middleware";
 import type { GatedSet, GatedStoreHook } from "./create-gated-store.ts";
 import { STORE_DEVTOOLS_ENABLED } from "./create-gated-store.ts";
-import { durableLocalKey, durableLocalWritesAllowed, registerDurableLocalStore } from "./durable-local.ts";
+import { announceDurableLocalWrite, durableLocalKey, durableLocalWritesAllowed, registerDurableLocalStore, withoutPersisting } from "./durable-local.ts";
 import { PERSISTED_STORE_PREFIX } from "./durable-local-keys.ts";
 
 const registeredNames = new Set<string>();
 
-export interface PersistedStoreOptions<T, TPersisted> {
+export interface PersistedStoreOptions<T, TPersisted extends Partial<T>> {
   /** Bump when the persisted SHAPE changes; `migrate` decides what survives a bump. */
   readonly version: number;
   /** TOTAL sanitizer, run on EVERY rehydrate — not just version bumps. Zustand's `migrate` fires only on
@@ -24,6 +24,21 @@ export interface PersistedStoreOptions<T, TPersisted> {
   readonly partialize: (state: T) => TPersisted;
   /** Injectable storage (tests pin an in-memory Map). @defaultValue localStorage */
   readonly storage?: StateStorage;
+  /** A sibling tab's write to this store's blob updates this tab's persisted fields, and this tab's own writes tell the
+   *  siblings. Never set it on a store holding this tab's own position or typing: a sibling's write would move it. */
+  readonly followSiblingTabs?: true;
+}
+
+/** The storage with every write announced to the sibling tabs under `storeName`. */
+function announcingStorage<S>(storage: PersistStorage<S>, storeName: string): PersistStorage<S> {
+  return {
+    ...storage,
+    setItem: (key, value): unknown => {
+      const written = storage.setItem(key, value);
+      announceDurableLocalWrite(storeName);
+      return written;
+    },
+  };
 }
 
 /**
@@ -32,7 +47,7 @@ export interface PersistedStoreOptions<T, TPersisted> {
  * persisted stores (a duplicate THROWS at creation). The initializer's `set` requires the devtools action
  * label at every call.
  */
-export function createPersistedStore<T, TPersisted = T>(
+export function createPersistedStore<T, TPersisted extends Partial<T> = T>(
   name: string,
   initializer: (set: GatedSet<T>, get: () => T) => T,
   options: PersistedStoreOptions<T, TPersisted>,
@@ -45,6 +60,7 @@ export function createPersistedStore<T, TPersisted = T>(
   registeredNames.add(name);
 
   const storageKey = durableLocalKey(PERSISTED_STORE_PREFIX, name);
+  const follows = options.followSiblingTabs === true;
 
   const hook = create<T>()(
     devtools(
@@ -80,6 +96,26 @@ export function createPersistedStore<T, TPersisted = T>(
     ),
   );
 
+  // Wrap whatever storage zustand resolved (the injected one, else the browser's), so every write tells the sibling tabs. A
+  // browser with storage refused resolves none, so `persist` is absent and the store has nothing to announce.
+  const persisting: { readonly persist?: typeof hook.persist } = hook;
+  const resolved = persisting.persist?.getOptions().storage;
+  if (follows && resolved !== undefined) {
+    hook.persist.setOptions({ storage: announcingStorage(resolved, name) });
+  }
+
+  // A sibling tab wrote this store's blob: take its persisted fields and leave this tab's transient ones alone. The change is
+  // in-memory only, so it neither writes the blob back nor announces itself, which would bounce between the tabs forever.
+  async function adoptSiblingWrite(): Promise<void> {
+    const { storage: live, name: key } = hook.persist.getOptions();
+    const stored = key === undefined ? null : await live?.getItem(key);
+    if (stored === null || stored === undefined) {
+      return;
+    }
+    const persisted = options.partialize(options.migrate(stored.state, stored.version ?? options.version));
+    withoutPersisting(hook, () => hook.setState(persisted, false, "durable-local/sibling-write"));
+  }
+
   // Enrolment, not a second registry: `durable-local.ts` owns the key scheme, so the rebind at identity
   // resolution reaches every mint without any store knowing an identity exists.
   registerDurableLocalStore({
@@ -89,6 +125,7 @@ export function createPersistedStore<T, TPersisted = T>(
     reset: (): void => {
       hook.setState(hook.getInitialState(), true);
     },
+    ...(follows ? { adoptSiblingWrite } : {}),
   });
 
   return hook;

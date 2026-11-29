@@ -26,7 +26,7 @@ import type { ThemeBackground } from "@orb/contracts/theme";
 import { canonicalBackgroundSource, themeBackgroundSchema, themeOverrideSchema } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
 import { assets, characterSnapshots, characterSummaries, characters, characterTags, chatParticipants, chats, tags } from "@orb/db";
-import { chatRecencyExpr, chunkRows, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
+import { chatRecencyExpr, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -606,50 +606,39 @@ export async function countOwnedCharactersWithoutVisibleTag(db: Db, ownerId: Use
   return rows.at(0)?.total ?? 0;
 }
 
-/** Ambiguous names are lowercased names shared by multiple owned non-synthetic characters. One
- *  grouped COUNT is bounded to the page names but answers against the whole library; its result is page-
- *  and lens-independent so later pages or filters cannot change a row announced identity. Case-folded names
- *  collide; empty input reads nothing. Persistence returns a list rather than owning in-memory indexes, and
+/** Ambiguous names are lowercased names shared by multiple owned non-synthetic characters, folded with JS `toLowerCase`
+ *  alone: SQLite `lower()` leaves a non-ASCII capital such as "É" unchanged, so it cannot fold "Élodie" onto "élodie". The
+ *  read groups the owner's rows by exact name and the fold happens here, so no name is bound into the statement and the
+ *  caller's list may be any length. The result is page- and lens-independent so later pages or filters cannot change a
+ *  row announced identity; empty input reads nothing. Persistence returns a list rather than owning in-memory indexes, and
  *  the caller passes its set to summaryOf.
  */
 export async function ambiguousNamesFor(db: Db, ownerId: UserId, names: readonly string[]): Promise<readonly string[]> {
   if (names.length === 0) {
     return [];
   }
-  const lowerName = sql<string>`lower(${characters.name})`;
-  // Not de-duplicated: a page can repeat a name (that IS the collision), and a repeated `IN` term costs
-  // nothing next to the de-dup structure the query layer is not allowed to hold.
+  const asked = new Set(names.map((name) => name.toLowerCase()));
   const rows = await db
-    .select({ name: lowerName, total: count() })
+    .select({ name: characters.name, total: count() })
     .from(characters)
-    .where(
-      and(
-        eq(characters.ownerId, ownerId),
-        eq(characters.synthetic, false),
-        inArray(
-          lowerName,
-          names.map((name) => name.toLowerCase()),
-        ),
-      ),
-    )
-    .groupBy(lowerName)
-    .having(sql`count(*) > 1`);
-  return rows.map((row) => row.name);
+    .where(and(eq(characters.ownerId, ownerId), eq(characters.synthetic, false)))
+    .groupBy(characters.name);
+  const owned = new Map<string, number>();
+  for (const { name, total } of rows) {
+    const folded = name.toLowerCase();
+    if (asked.has(folded)) {
+      owned.set(folded, (owned.get(folded) ?? 0) + total);
+    }
+  }
+  return [...owned].filter(([, total]) => total > 1).map(([folded]) => folded);
 }
 
 /** {@link ambiguousNamesFor} over its own owner-scoped handle: the one name-collision verdict, for a domain that lists characters
- *  outside `character.list` (stats) and must label them as the library row does. Its caller's list is unbounded (stats momentum
- *  passes a name per reply bucket over all history), so repeats collapse and the rest go in batches under the bound-variable cap. */
+ *  outside `character.list` (stats) and must label them as the library row does. Its caller's list is unbounded: stats momentum
+ *  passes a name per reply bucket over all history. */
 export function createReadAmbiguousCharacterNames(handle: DatabaseHandle): (ownerId: UserId, names: readonly string[]) => Promise<readonly string[]> {
   const db = databaseForOwner(handle);
-  return async (ownerId, names) => {
-    const ambiguous: string[] = [];
-    // Two variables per name leaves the statement room for its own owner and synthetic binds.
-    for (const batch of chunkRows([...new Set(names)], 2)) {
-      ambiguous.push(...(await ambiguousNamesFor(db, ownerId, batch)));
-    }
-    return ambiguous;
-  };
+  return (ownerId, names) => ambiguousNamesFor(db, ownerId, names);
 }
 
 /** One owned character row (no avatar join) — the `getCard`/remove fast path. Undefined when not owned. */

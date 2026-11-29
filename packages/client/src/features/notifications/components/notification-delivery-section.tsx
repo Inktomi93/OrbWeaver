@@ -59,7 +59,7 @@ function DeliveryFormBody({ anchorId, group }: { readonly anchorId: string; read
     update.mutateAsync({ section: "notifications", patch: { delivery: changedKinds(group.kinds, values, shown) } });
 
   return (
-    <DeliveryAutosaveForm entityId={group.sectionId} serverValues={shown} save={save}>
+    <DeliveryAutosaveForm entityId={group.id} serverValues={shown} save={save}>
       {(session): ReactElement => <DeliveryBody anchorId={anchorId} group={group} session={session} />}
     </DeliveryAutosaveForm>
   );
@@ -76,7 +76,7 @@ function DeliveryBody({
 }): ReactElement {
   const { form, saveState, retrySave } = session;
   return (
-    <Section container={true} divider={true} heading={group.subcategory.label} id={anchorId}>
+    <Section container={true} divider={true} heading={group.label} id={anchorId}>
       <ConfigTeachScope value={{ group: "notifications", sub: group.subcategory }}>
         <SettingRowGroup>
           {group.kinds.map((type) => (

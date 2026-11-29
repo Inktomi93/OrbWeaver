@@ -50,6 +50,7 @@ const useTagLibraryStore = createPersistedStore<TagLibraryState, Pick<TagLibrary
   version: PERSIST_VERSION,
   migrate,
   partialize: (s): Pick<TagLibraryState, "sortMode"> => ({ sortMode: s.sortMode }),
+  followSiblingTabs: true,
 });
 
 /** Reactive: the tag roster's current sort mode. */

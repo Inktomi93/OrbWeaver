@@ -218,7 +218,7 @@ export function momentumBarItems(momentum: { readonly rising: readonly MomentumB
   readonly falling: BarListItem[];
 } {
   const bars = (rows: readonly MomentumBarRow[]): BarListItem[] =>
-    rows.map((row) => ({ label: qualifiedTitleName(row.name, characterRowQualifier(row)), value: Math.abs(row.delta) }));
+    rows.map((row) => ({ id: row.characterId, label: qualifiedTitleName(row.name, characterRowQualifier(row)), value: Math.abs(row.delta) }));
   return { rising: bars(momentum.rising), falling: bars(momentum.falling) };
 }
 

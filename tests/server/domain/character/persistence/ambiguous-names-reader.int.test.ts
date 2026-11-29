@@ -1,5 +1,5 @@
 // The name-collision reader another domain is handed (stats momentum passes one name per reply bucket over all history)
-// answers for any number of names: repeats collapse and the rest go in batches under SQLite's bound-variable cap.
+// answers for any number of names: no name is bound into the statement, so SQLite's bound-variable cap never reaches it.
 // @subject packages/server/src/domain/character/persistence/queries.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import { databaseHandle } from "@orb/db/wiring-driver";

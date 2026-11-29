@@ -44,7 +44,7 @@
 // `orb/persistence-boundary`'s allowlist (`RAW_STORAGE_HOMES` in eslint.config.ts). Nothing else here touches browser storage directly.
 
 import type { UserId, VerifiedUserId } from "@orb/kit/ids";
-import { isStorageRefusal } from "#lib";
+import { isStorageRefusal, onSessionMessage, postSessionMessage } from "#lib";
 import { ACTIVE_USER_KEY, durableLocalStorageKey } from "./durable-local-keys.ts";
 
 /** A first-user legacy move may span failures, identity switches, and reloads; keep its owner durable. */
@@ -72,7 +72,7 @@ interface DurableLocalPersistApi {
         // biome-ignore lint/style/useConsistentMethodSignatures: only a method parameter is bivariant, which lets every minted store enrol here without a cast.
         setOptions(options: { readonly name?: string; readonly storage?: DurableLocalStorage | undefined }): void;
         readonly rehydrate: () => Promise<void> | void;
-        readonly getOptions: () => { readonly storage?: DurableLocalStorage | undefined };
+        readonly getOptions: () => { readonly name?: string | undefined; readonly storage?: DurableLocalStorage | undefined };
       }
     | undefined;
 }
@@ -96,6 +96,8 @@ interface RegisteredStore {
    *  an IN-MEMORY operation: every caller here goes through `resetWithoutPersisting`, which blindfolds the
    *  store's persist storage so the drop cannot reach anyone's durable bytes. */
   readonly reset: () => void;
+  /** Present on a store that follows its siblings: read the blob a sibling tab just wrote and take its persisted slice. */
+  readonly adoptSiblingWrite?: () => Promise<void>;
 }
 
 const registry: RegisteredStore[] = [];
@@ -194,6 +196,14 @@ export function durableLocalKey(prefix: string, name: string): string {
 /** Enrol a minted store so `bindDurableLocalToUser` can re-key (and, once, adopt) it. Called by the doors. */
 export function registerDurableLocalStore(entry: RegisteredStore): void {
   registry.push(entry);
+  if (entry.adoptSiblingWrite !== undefined && !listeningToSiblings) {
+    listeningToSiblings = true;
+    onSessionMessage((message) => {
+      if (message.kind === "durable-local-written") {
+        heardSibling(message.storeName);
+      }
+    });
+  }
 }
 
 /** Move a legacy blob onto the user-scoped key through the store's OWN storage, then delete the original. */
@@ -234,23 +244,46 @@ const BLIND_STORAGE: DurableLocalStorage = {
  * (the storage-less arm) persists nothing, so there is nothing to blindfold.
  */
 function resetWithoutPersisting(entry: RegisteredStore): void {
-  const persist = entry.api.persist;
-  if (persist === undefined) {
-    entry.reset();
-    return;
-  }
-  const storage = persist.getOptions().storage;
-  if (storage === undefined) {
-    entry.reset();
+  withoutPersisting(entry.api, entry.reset);
+}
+
+/** Run an in-memory change to a store without its persist middleware writing the result, or announcing it. */
+export function withoutPersisting(api: DurableLocalPersistApi, change: () => void): void {
+  const persist = api.persist;
+  const storage = persist?.getOptions().storage;
+  if (persist === undefined || storage === undefined) {
+    change();
     return;
   }
   persist.setOptions({ storage: BLIND_STORAGE });
   try {
-    entry.reset();
+    change();
   } finally {
     persist.setOptions({ storage });
   }
 }
+
+/** Tell the sibling tabs that a follower store's blob changed; they re-read it (see `heardSibling`). */
+export function announceDurableLocalWrite(storeName: string): void {
+  postSessionMessage({ kind: "durable-local-written", storeName });
+}
+
+/** A sibling tab wrote `storeName`: each follower store of that name takes its persisted slice. Skipped while an identity
+ *  bind is in flight, which rehydrates every store from its own namespace itself. */
+function heardSibling(storeName: string): void {
+  if (!durableLocalWritesAllowed()) {
+    return;
+  }
+  for (const entry of registry) {
+    if (entry.name === storeName) {
+      entry.adoptSiblingWrite?.().catch((error: unknown) => {
+        console.error(`durable-local: following a sibling tab's write to "${storeName}" failed`, error);
+      });
+    }
+  }
+}
+
+let listeningToSiblings = false;
 
 function resetRegisteredStores(): void {
   for (const entry of registry) {

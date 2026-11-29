@@ -12,25 +12,31 @@ const ids = createSeededIds(FIXTURE_ID_CURSOR);
 const handle = brandedId("CharacterHandle");
 
 test("momentum bars qualify a shared name by handle, across Rising and Falling and past the rows on screen", () => {
+  const tamsin = ids.typeId(ID_PREFIX.character);
+  const tamsinMoor = ids.typeId(ID_PREFIX.character);
+  const mara = ids.typeId(ID_PREFIX.character);
+  const rowan = ids.typeId(ID_PREFIX.character);
+  const tamsinVale = ids.typeId(ID_PREFIX.character);
   const bars = momentumBarItems({
     rising: [
       // The handle is the name's own slug, so it repeats the name and the bar keeps the name alone.
-      { characterId: ids.typeId(ID_PREFIX.character), name: "Tamsin", handle: handle.parse("tamsin"), nameIsAmbiguous: true, delta: 12 },
-      { characterId: ids.typeId(ID_PREFIX.character), name: "Tamsin", handle: handle.parse("tamsin-moor"), nameIsAmbiguous: true, delta: 5 },
+      { characterId: tamsin, name: "Tamsin", handle: handle.parse("tamsin"), nameIsAmbiguous: true, delta: 12 },
+      { characterId: tamsinMoor, name: "Tamsin", handle: handle.parse("tamsin-moor"), nameIsAmbiguous: true, delta: 5 },
       // Mara's namesake is in the library but not in momentum: the library verdict still qualifies her.
-      { characterId: ids.typeId(ID_PREFIX.character), name: "Mara", handle: handle.parse("mara-of-the-hill"), nameIsAmbiguous: true, delta: 4 },
-      { characterId: ids.typeId(ID_PREFIX.character), name: "Rowan", handle: handle.parse("rowan-ash"), nameIsAmbiguous: false, delta: 3 },
+      { characterId: mara, name: "Mara", handle: handle.parse("mara-of-the-hill"), nameIsAmbiguous: true, delta: 4 },
+      { characterId: rowan, name: "Rowan", handle: handle.parse("rowan-ash"), nameIsAmbiguous: false, delta: 3 },
     ],
-    falling: [{ characterId: ids.typeId(ID_PREFIX.character), name: "Tamsin", handle: handle.parse("tamsin-vale"), nameIsAmbiguous: true, delta: -7 }],
+    falling: [{ characterId: tamsinVale, name: "Tamsin", handle: handle.parse("tamsin-vale"), nameIsAmbiguous: true, delta: -7 }],
   });
 
+  // Each bar is keyed by its character, so two bars that read alike keep their own identity.
   expect(bars.rising).toEqual([
-    { label: "Tamsin", value: 12 },
-    { label: "Tamsin · tamsin-moor", value: 5 },
-    { label: "Mara · mara-of-the-hill", value: 4 },
-    { label: "Rowan", value: 3 },
+    { id: tamsin, label: "Tamsin", value: 12 },
+    { id: tamsinMoor, label: "Tamsin · tamsin-moor", value: 5 },
+    { id: mara, label: "Mara · mara-of-the-hill", value: 4 },
+    { id: rowan, label: "Rowan", value: 3 },
   ]);
-  expect(bars.falling).toEqual([{ label: "Tamsin · tamsin-vale", value: 7 }]);
+  expect(bars.falling).toEqual([{ id: tamsinVale, label: "Tamsin · tamsin-vale", value: 7 }]);
 });
 
 test("persona bars qualify a name another persona shares, counted over the whole persona list", () => {

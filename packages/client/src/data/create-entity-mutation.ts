@@ -357,7 +357,7 @@ export function createEntityMutation<TVars, TData, TRead = unknown>(
       onSettled: (data, _error, vars) => {
         // Always reconcile — the optimistic value is never trusted as final. The settled response rides
         // along so a no-op write can decline the refetch it does not need (see `invalidates`).
-        const invalidates = config.invalidates ?? NO_INVALIDATION;
+        const invalidates = config.busDriven === true ? NO_INVALIDATION : config.invalidates;
         invalidation.invalidateFilters(invalidates(trpc, vars, data));
       },
     });

@@ -45,3 +45,22 @@ test("leaderboard and momentum rows flag a name another owned character shares, 
   const momentum = await ownerCaller.stats.momentum();
   expect(new Map(seated(momentum).map((bucket) => [bucket.characterId, labelOf(bucket)]))).toEqual(expected);
 });
+
+test("Stats treats names that differ only in a non-ASCII capital as one shared name", async ({ harness, ownerCaller }) => {
+  const owner = await harness.principalFor(harness.ownerId);
+  const played = async (handle: string, name: string): Promise<CharacterId> => {
+    const character = await harness.services.character.create({
+      principal: owner,
+      input: createCharacterSchema.parse({ handle, name, description: `The ${handle} card`, greetings: [{ text: `${name} looks up.` }] }),
+    });
+    const room = await harness.services.chat.startChat({ principal: owner, characterIds: [character.id] });
+    await harness.app.chatRpgOps.postNarratorMessage(room.chat.id, "The room opens.");
+    return character.id;
+  };
+  const capital = await played("elodie-capital", "Élodie");
+  const lower = await played("elodie-lower", "élodie");
+
+  const board = await ownerCaller.stats.leaderboard({});
+  const verdicts = new Map(board.rows.map((row) => [row.characterId, row.nameIsAmbiguous]));
+  expect([verdicts.get(capital), verdicts.get(lower)]).toEqual([true, true]);
+});
