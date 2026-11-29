@@ -14,7 +14,7 @@ import { can, isAdmin, isOwner, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import { createAssetEmbeddingReads } from "#domain/assets";
 import type { CharacterService } from "#domain/character";
-import { createEmbeddableCardText, createLoadCharacterEmbeddingOwner } from "#domain/character";
+import { createEmbeddableCardText, createLoadCharacterEmbeddingOwner, createReadAmbiguousCharacterNames } from "#domain/character";
 import type { ChatBoundBackfillOps, ChatServiceDeps, EmitDurableChatEventOp, SignupInviteDeps } from "#domain/chat";
 import {
   consolidationHash,
@@ -288,7 +288,7 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
   };
   // Shared: the service + the portability `preset` descriptor (both write the domain's own `presets` table).
   const preset = createPresetService(presetCtx);
-  const stats = createStatsService(db, now, deps.idSource);
+  const stats = createStatsService(db, now, deps.idSource, createReadAmbiguousCharacterNames(db));
   // `resolveActiveDocumentIds` is databank's ONE scope-union home, injected into search — the
   // documents lens never re-derives which documents a scope may see.
   const search = createSearchService({

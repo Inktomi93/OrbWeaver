@@ -27,6 +27,8 @@ import { canonicalBackgroundSource, themeBackgroundSchema, themeOverrideSchema }
 import type { Db } from "@orb/db";
 import { assets, characterSnapshots, characterSummaries, characters, characterTags, chatParticipants, chats, tags } from "@orb/db";
 import { chatRecencyExpr, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
+import type { DatabaseHandle } from "@orb/db/wiring";
+import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AssetId, CharacterHandle, CharacterId, CharacterSnapshotId, ChatId, TagId, UserId } from "@orb/kit/ids";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -633,6 +635,13 @@ export async function ambiguousNamesFor(db: Db, ownerId: UserId, names: readonly
     .groupBy(lowerName)
     .having(sql`count(*) > 1`);
   return rows.map((row) => row.name);
+}
+
+/** {@link ambiguousNamesFor} over its own owner-scoped handle: the one name-collision verdict, for a domain that lists characters
+ *  outside `character.list` (stats) and must label them as the library row does. */
+export function createReadAmbiguousCharacterNames(handle: DatabaseHandle): (ownerId: UserId, names: readonly string[]) => Promise<readonly string[]> {
+  const db = databaseForOwner(handle);
+  return async (ownerId, names) => await ambiguousNamesFor(db, ownerId, names);
 }
 
 /** One owned character row (no avatar join) — the `getCard`/remove fast path. Undefined when not owned. */

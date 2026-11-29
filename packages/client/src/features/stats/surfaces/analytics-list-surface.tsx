@@ -23,18 +23,11 @@ import { useDeferredValue, useRef, useState } from "react";
 import { CHARACTER_SEARCH_NAME, LibraryRow, ListPage } from "#components";
 import type { CollectionSurface, Trpc } from "#data";
 import { COLLECTION_FETCH_BATCH, createCollectionSurface, QueryErrorState, SkeletonRows, useTRPC } from "#data";
-import { CLEAR_SEARCH_NAME, ESTIMATED_ROW_PX, NO_MATCHES_TITLE, surfaceDeferredFailure, testId, useFocusListArrival } from "#lib";
+import { CLEAR_SEARCH_NAME, characterRowQualifier, ESTIMATED_ROW_PX, NO_MATCHES_TITLE, surfaceDeferredFailure, testId, useFocusListArrival } from "#lib";
 import { selectAnalyticsCharacterFromList, setAnalyticsSearchQuery, useAnalyticsSearchQuery, useSelectedAnalyticsCharacterId } from "#state";
 import { ANALYTICS_LEADERBOARD_LOAD_MORE_FAILED_TEXT, ANALYTICS_NO_ACTIVITY_TEXT, leaderboardProgressText } from "../lib/analytics-copy.ts";
 import { ANALYTICS_LEADERBOARD_NAME, ANALYTICS_LEADERBOARD_READ_LABEL, analyticsSortName } from "../lib/analytics-names.ts";
-import {
-  ANALYTICS_DEFAULT_SORT,
-  ANALYTICS_SORT_OPTIONS,
-  disambiguatedNames,
-  formatCompactNoun,
-  formatDurationMs,
-  formatTokens,
-} from "../lib/analytics-view-model.ts";
+import { ANALYTICS_DEFAULT_SORT, ANALYTICS_SORT_OPTIONS, formatCompactNoun, formatDurationMs, formatTokens } from "../lib/analytics-view-model.ts";
 import { LEADERBOARD_ROW_ATTR } from "../lib/leaderboard-row-attr.ts";
 import { useLeaderboardRoving } from "../lib/use-leaderboard-roving.ts";
 
@@ -170,10 +163,6 @@ function LeaderboardBody({
     );
   }
 
-  // Two characters can share a name; the row, its accessible name and the crown callout were then
-  // identical. The map is computed over the WHOLE page so a ref appears on both twins, never just one.
-  const names = disambiguatedNames(rows);
-
   const total = collection.totalCount ?? rows.length;
   const moreToLoad = rows.length < total;
   // A failed page, whether the scroll or the Retry press asked for it, leaves the rows shown and says so beside the walk.
@@ -189,30 +178,35 @@ function LeaderboardBody({
         fadeEdge={true}
         gapToken="row"
         items={rows}
-        renderItem={(row, index): ReactElement => (
-          // The wrapper names the row's character, so Back from its drill can hand focus back to it.
-          <Stack {...{ [LEADERBOARD_ROW_ATTR]: row.characterId }}>
-            <LibraryRow
-              data-testid={testId("analyticsLeaderboardRow")}
-              leading={
-                // A fixed track, so a two-digit rank leaves the names where a one-digit rank put them.
-                <Text voice="datum" ink="muted" width="control" textAlign="center">
-                  {index + 1}
-                </Text>
-              }
-              onSelect={(): void => selectAnalyticsCharacterFromList(row.characterId)}
-              selected={selectedId === row.characterId}
-              subtitle={`${formatCompactNoun(row.assistantTurns, "reply", "replies")} · ${formatDurationMs(row.totalGenTimeMs)}`}
-              subtitleStep="label"
-              title={names[row.characterId] ?? row.name}
-              trailing={
-                <Text voice="datumMono" whitespace="nowrap">
-                  {shownValue(formatTokens(row.tokensOut, row.tokensOutProvenance))}
-                </Text>
-              }
-            />
-          </Stack>
-        )}
+        renderItem={(row, index): ReactElement => {
+          // The library row's qualifier: the handle, only where the server says another character shares the name.
+          const qualifier = characterRowQualifier(row);
+          return (
+            // The wrapper names the row's character, so Back from its drill can hand focus back to it.
+            <Stack {...{ [LEADERBOARD_ROW_ATTR]: row.characterId }}>
+              <LibraryRow
+                data-testid={testId("analyticsLeaderboardRow")}
+                leading={
+                  // A fixed track, so a two-digit rank leaves the names where a one-digit rank put them.
+                  <Text voice="datum" ink="muted" width="control" textAlign="center">
+                    {index + 1}
+                  </Text>
+                }
+                onSelect={(): void => selectAnalyticsCharacterFromList(row.characterId)}
+                selected={selectedId === row.characterId}
+                subtitle={`${formatCompactNoun(row.assistantTurns, "reply", "replies")} · ${formatDurationMs(row.totalGenTimeMs)}`}
+                subtitleStep="label"
+                title={row.name}
+                {...(qualifier === undefined ? {} : { titleQualifier: qualifier })}
+                trailing={
+                  <Text voice="datumMono" whitespace="nowrap">
+                    {shownValue(formatTokens(row.tokensOut, row.tokensOutProvenance))}
+                  </Text>
+                }
+              />
+            </Stack>
+          );
+        }}
       />
       {moreToLoad || loadMoreFailed ? (
         <Row align="center" className="shrink-0" gap="field" justify="center" wrap={true}>

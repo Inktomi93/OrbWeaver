@@ -29,6 +29,7 @@ export { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportPartialLine, 
 export type { ScreenTitle } from "./census-title.ts";
 export { censusSuffix, censusTitle } from "./census-title.ts";
 export { CHARACTER_FACET_LABELS, CHARACTER_PROMPT_SLOT_LABELS, MEMBER_CARD_SECTION_LABELS } from "./character-facet-labels.ts";
+export { characterRowQualifier } from "./character-row-qualifier.ts";
 export {
   BLANK_CHAT_NAME,
   CHARACTER_NEW_CHAT_NAME,
@@ -279,6 +280,7 @@ export { OS_PREFERENCE_LABELS } from "./os-preference-labels.ts";
 export type { OverflowMenuForm, OverflowMenuItem } from "./overflow-menu-form.ts";
 export { BAND_OVERFLOW_LABEL, TRAIL_OVERFLOW_LABEL } from "./overflow-names.ts";
 export { perfMark, perfMeasure } from "./perf-marks.ts";
+export { personaRowQualifiers } from "./persona-row-qualifiers.ts";
 export { pluginCommandAuditAttributes, pluginMenuAuditAttributes, pluginSurfaceAuditAttributes } from "./plugin-ui-audit-attributes.ts";
 // The Tier-C plugin guest's main-thread ↔ worker wire — a contract between two
 // EXECUTION CONTEXTS, which is why it is a client-wide lib shape rather than a feature-private one.

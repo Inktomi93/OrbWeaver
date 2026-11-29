@@ -16,7 +16,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { Tip } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { notify, readTextWithin, rethrowUnlessTrpcFailure, rowQualifiers, timeLib } from "#lib";
+import { notify, personaRowQualifiers, readTextWithin, rethrowUnlessTrpcFailure, timeLib } from "#lib";
 import { selectPersonaEditor, usePersonaEditorId } from "#state";
 import { useCreatePersona, useImportPersonaFile, useRemovePersona } from "../hooks/use-persona-mutations.ts";
 import { useDefaultPersona } from "../hooks/use-playing-persona.ts";
@@ -77,20 +77,7 @@ export function PersonaList(): ReactElement {
   // name-embedding controls (the stretched select target and the kebab) then announce IDENTICAL accessible
   // names. A per-row
   // derivation cannot see that, so the qualifier is resolved HERE, with the whole list in hand.
-  //
-  // SPENT, NOT SPRAYED — the one deviation from the chats/presets/regex call sites. `rowQualifiers` returns
-  // the stamp the row already SHOWS as its baseline, which is honest on those lists and a lie on this one:
-  // a persona row displays no timestamp at all, so naming one on a row whose name is already unique would put
-  // a datum in the accessible name that is nowhere on screen. Only a COLLIDED name buys the escalation.
-  const nameCounts = new Map<string, number>();
-  for (const persona of personas) {
-    nameCounts.set(persona.name, (nameCounts.get(persona.name) ?? 0) + 1);
-  }
-  const qualifiers = rowQualifiers(
-    personas.map((persona) => ({ name: persona.name, at: persona.updatedAt })),
-    timeLib.formatRelative,
-    timeLib.formatDateTime,
-  );
+  const qualifiers = personaRowQualifiers(personas, timeLib.formatRelative, timeLib.formatDateTime);
 
   // Deleting the default moves the crown to the last-played persona (else the newest); the server names it,
   // and the reader is told, since every new chat now starts there.
@@ -139,20 +126,23 @@ export function PersonaList(): ReactElement {
             description="Create one to start speaking as a distinct identity."
           />
         ) : (
-          personas.map((persona, index) => (
-            <PersonaPanelRow
-              key={persona.id}
-              persona={persona}
-              {...((nameCounts.get(persona.name) ?? 0) > 1 ? { qualifier: qualifiers[index] ?? "" } : {})}
-              isDefault={persona.id === seeds.defaultPersonaId}
-              expanded={persona.id === expandedId}
-              onSetDefault={(): void => crown.set(persona)}
-              onClearDefault={crown.clear}
-              nextDefaultName={persona.id === seeds.defaultPersonaId ? successorName(personas, persona.id, seeds.currentPersonaId) : null}
-              onToggleExpand={(): void => setExpandedId(expandedId === persona.id ? null : persona.id)}
-              onDelete={(): Promise<void> => onDelete(persona.id)}
-            />
-          ))
+          personas.map((persona) => {
+            const qualifier = qualifiers.get(persona.id);
+            return (
+              <PersonaPanelRow
+                key={persona.id}
+                persona={persona}
+                {...(qualifier === undefined ? {} : { qualifier })}
+                isDefault={persona.id === seeds.defaultPersonaId}
+                expanded={persona.id === expandedId}
+                onSetDefault={(): void => crown.set(persona)}
+                onClearDefault={crown.clear}
+                nextDefaultName={persona.id === seeds.defaultPersonaId ? successorName(personas, persona.id, seeds.currentPersonaId) : null}
+                onToggleExpand={(): void => setExpandedId(expandedId === persona.id ? null : persona.id)}
+                onDelete={(): Promise<void> => onDelete(persona.id)}
+              />
+            );
+          })
         )}
       </Stack>
     </Stack>

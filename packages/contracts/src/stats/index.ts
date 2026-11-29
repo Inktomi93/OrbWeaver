@@ -4,12 +4,13 @@
 // chat→stats sideways import; the apply IMPL lives in `packages/server/src/domain/stats/persistence/apply-delta.ts`.
 
 import { DomainUnavailableError } from "@orb/kit/errors";
-import type { CharacterId, ChatId, ChatParticipantId, EmbeddingCallId, ModelId, PersonaId, UserId } from "@orb/kit/ids";
+import type { CharacterHandle, CharacterId, ChatId, ChatParticipantId, EmbeddingCallId, ModelId, PersonaId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
 import { z } from "zod";
 import type { GenerationUsageLeg, ProviderId } from "#inference";
 import { modelIdSchema, providerIdSchema } from "#inference";
+import { storedCharacterHandleSchema } from "../character/index.ts";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "../embeddings/accounting.ts";
@@ -573,7 +574,14 @@ export interface CharacterStatsView extends OwnerStatsView {
   name: string;
 }
 
-export interface LeaderboardRow {
+/** What tells a character row apart from its namesakes, as `character.list` gives it: the handle, and whether another of
+ *  the owner's characters, played or not, carries the same name. */
+export interface CharacterRowIdentity {
+  handle: CharacterHandle;
+  nameIsAmbiguous: boolean;
+}
+
+export interface LeaderboardRow extends CharacterRowIdentity {
   characterId: CharacterId;
   name: string;
   assistantTurns: number;
@@ -670,7 +678,7 @@ export interface WrappedSummary {
 
 /** One character's replies in one UTC quarter-hour (`@orb/kit/time.CALENDAR_BUCKET_MS`) — the momentum timeline. The
  *  wire carries the bucket's start instant, never a month: the viewer's months are folded on the client. */
-export interface MomentumBucket {
+export interface MomentumBucket extends CharacterRowIdentity {
   characterId: CharacterId;
   name: string;
   bucketStart: number;
@@ -727,6 +735,8 @@ export const characterStatsViewSchema = ownerStatsViewSchema.extend({
 const leaderboardRowSchema = z.strictObject({
   characterId: typeIdSchema(ID_PREFIX.character),
   name: z.string(),
+  handle: storedCharacterHandleSchema,
+  nameIsAmbiguous: z.boolean(),
   assistantTurns: z.number(),
   tokensOut: z.number().nullable(),
   tokensOutProvenance: tokenProvenanceSchema,
@@ -811,6 +821,8 @@ export const wrappedSummarySchema = z.strictObject({
 export const momentumBucketSchema = z.strictObject({
   characterId: typeIdSchema(ID_PREFIX.character),
   name: z.string(),
+  handle: storedCharacterHandleSchema,
+  nameIsAmbiguous: z.boolean(),
   bucketStart: z.int(),
   replies: z.number(),
 }) satisfies z.ZodType<MomentumBucket>;

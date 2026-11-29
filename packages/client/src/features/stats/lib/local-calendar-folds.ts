@@ -4,7 +4,7 @@
 
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { combineTokenProvenance } from "@orb/contracts/chat";
-import type { ActivityBucket, MomentumBucket } from "@orb/contracts/stats";
+import type { ActivityBucket, CharacterRowIdentity, MomentumBucket } from "@orb/contracts/stats";
 import type { CharacterId } from "@orb/kit/ids";
 import type { CalendarMonth, CalendarPosition } from "@orb/kit/time";
 import { groupByCalendarMonth, MS_PER_DAY } from "@orb/kit/time";
@@ -135,8 +135,8 @@ export function rhythmOf(days: readonly LocalDay[]): Rhythm {
   return { activeDays: active.length, longestStreakDays, busiestDay };
 }
 
-/** One character's swing in replies between the two compared months. */
-interface MomentumRow {
+/** One character's swing in replies between the two compared months, with what tells its name apart. */
+interface MomentumRow extends Readonly<CharacterRowIdentity> {
   readonly characterId: CharacterId;
   readonly name: string;
   readonly delta: number;
@@ -164,21 +164,22 @@ export function localMomentum(buckets: readonly MomentumBucket[], position: (epo
   if (latest === undefined || prev === undefined) {
     return { latest: null, prev: null, rising: [], falling: [] };
   }
-  const names = new Map<CharacterId, string>();
+  const identities = new Map<CharacterId, Pick<MomentumBucket, "name" | "handle" | "nameIsAmbiguous">>();
   const repliesBy = (monthBuckets: typeof latest.rows): Map<CharacterId, number> => {
     const perCharacter = new Map<CharacterId, number>();
     for (const bucket of monthBuckets) {
       perCharacter.set(bucket.characterId, (perCharacter.get(bucket.characterId) ?? 0) + bucket.replies);
-      names.set(bucket.characterId, bucket.name);
+      identities.set(bucket.characterId, { name: bucket.name, handle: bucket.handle, nameIsAmbiguous: bucket.nameIsAmbiguous });
     }
     return perCharacter;
   };
   const current = repliesBy(latest.rows);
   const before = repliesBy(prev.rows);
-  const rows = [...new Set([...current.keys(), ...before.keys()])].map((characterId): MomentumRow => {
+  // Every id below came from a bucket, so each has its identity.
+  const rows = [...identities].map(([characterId, identity]): MomentumRow => {
     const now = current.get(characterId) ?? 0;
     const then = before.get(characterId) ?? 0;
-    return { characterId, name: names.get(characterId) ?? "", delta: now - then };
+    return { characterId, ...identity, delta: now - then };
   });
   return {
     latest: latest.month,
