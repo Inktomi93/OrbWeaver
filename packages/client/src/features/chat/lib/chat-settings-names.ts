@@ -12,6 +12,9 @@ export function injectionRowLabel(ordinal: number): string {
   return `${CHAT_INJECTION_ROW_LEAD} ${String(ordinal)}`;
 }
 
+/** The Storytelling section's host switch for members' pictures of the host's characters. */
+export const MEMBER_CHARACTER_PICTURES_LABEL = "Let members make pictures of my characters";
+
 /** The injections list's add control. */
 export const CHAT_ADD_INJECTION_NAME = "Add injection";
 

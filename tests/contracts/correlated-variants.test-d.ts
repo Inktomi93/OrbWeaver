@@ -67,9 +67,12 @@ test("freshness and free imagery close impossible states", () => {
   type Args = Pick<GenerateImageActionArgs, Exclude<keyof GenerateImageActionArgs, "mode" | "prompt">>;
   expectTypeOf<Args & { mode: "free" }>().not.toExtend<GenerateImageActionArgs>();
   expectTypeOf<Args & { mode: "free"; prompt: string }>().toExtend<GenerateImageActionArgs>();
-  type Picture = Pick<GeneratePictureParams, Exclude<keyof GeneratePictureParams, "mode" | "prompt">>;
+  type Picture = Pick<GeneratePictureParams, Exclude<keyof GeneratePictureParams, "mode" | "prompt" | "room" | "chatId">>;
   expectTypeOf<Picture & { mode: "free" }>().not.toExtend<GeneratePictureParams>();
   expectTypeOf<Picture & { mode: "character_multimodal" }>().toExtend<GeneratePictureParams>();
+  // A room picture names its room, because imagery resolves its run-as principal against that chat.
+  expectTypeOf<Picture & { mode: "character"; room: true }>().not.toExtend<GeneratePictureParams>();
+  expectTypeOf<Picture & { mode: "character"; room: true; chatId: ChatId }>().toExtend<GeneratePictureParams>();
 });
 
 test("debug existence, preview outcomes, inbox tags and actor ids remain coherent", () => {

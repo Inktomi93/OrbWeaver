@@ -6,7 +6,7 @@
 import type { GeneratedAssetStore, ImageryGalleryAdd, ReadOwnedAssetBytes } from "@orb/contracts/assets";
 import type { CharacterCard, CharacterOwnedOp } from "@orb/contracts/character";
 import type { CallerInChatOp, ResolveRoomRunAsOp } from "@orb/contracts/chat";
-import type { Principal, ResolveHostPrincipalOp } from "@orb/contracts/identity";
+import type { Principal } from "@orb/contracts/identity";
 import type { ExtractionMode, GeneratePicture, MultimodalCaptionMode, PromptTemplateMode } from "@orb/contracts/imagery";
 import type { BindingActor, GenerationCapability, GenerationUsage } from "@orb/contracts/inference";
 import type { ApplyStatsDelta, RecordLedgerSpend } from "@orb/contracts/stats";
@@ -114,12 +114,10 @@ export interface ImageryContext {
   readonly newCallId: () => ImageryCallId;
   /** The `generateImage` connection of the run-as principal (the funder). */
   readonly resolveGenerateImage: (runAs: Principal, signal: AbortSignal, actor?: BindingActor) => Promise<ResolvedGenerateImage>;
-  /** The run-as Principal for a room picture's `runAsUserId`, read from its row so the role is real. Chat
-   *  resolved the id; this op only loads it. */
-  readonly resolveRunAs: ResolveHostPrincipalOp;
-  /** The principal a chat-scoped preview runs as: the room host (D298). Refuses a caller the room does
-   *  not admit, and a subject that is not a present character seat of the room, with the leak-free
-   *  not-found BEFORE any host read, card read or spend. */
+  /** The principal a room picture or prompt preview runs as: the room host for a member (D298), the caller for the
+   *  host. Chat's one seat check: it refuses a caller the room does not admit, and a member's subject that is not a
+   *  present character seat or that the host's member-pictures switch withholds, BEFORE any host read, card read
+   *  or spend. */
   readonly resolveRoomRunAs: ResolveRoomRunAsOp;
   /** Is the caller a present participant of the chat? An edit records the chat it was made in only when they are,
    *  so a caller-named chat id never reaches provenance on the caller's word alone. */

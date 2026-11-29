@@ -1,7 +1,7 @@
 // @subject packages/server/src/entry/compose/imagery.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import { TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
+import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE, TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
@@ -17,6 +17,8 @@ import {
   createResolveMediaRef,
   createResolveViewerVisibility,
   isCharacterSeated,
+  loadMembersPictureCharacters,
+  loadPresentJoinedAt,
 } from "@orb/server/domain/chat";
 import { createResolveUserEnabled } from "@orb/server/domain/sessions";
 import { expect, test } from "@orb/testkit/node";
@@ -84,18 +86,34 @@ test("room admission and subject seating run before host principal, card or Util
     resolveViewerVisibility: createResolveViewerVisibility({ db: databaseHandle(db) }),
     resolveConsentingHostUserId,
     isCharacterSeated: (chatId, characterId) => isCharacterSeated(databaseHandle(db), chatId, characterId),
+    membersPictureCharacters: (chatId) => loadMembersPictureCharacters(databaseHandle(db), chatId),
+    loadPresentJoinedAt: (chatId, userId) => loadPresentJoinedAt(databaseHandle(db), chatId, userId),
     resolveHostPrincipal,
   });
   await seatMember(harness, host, room.id, member);
-  await expect(access.resolveRoomRunAs(outsider, room.id, subject.id)).rejects.toMatchObject({ name: "DomainNotFoundError" });
+  const portrait = { mode: "character", subjectCharacterId: subject.id } as const;
+  const asHost = { principal: host, reuseFloorAt: null };
+  await expect(access.resolveRoomRunAs(outsider, room.id, portrait)).rejects.toMatchObject({ name: "DomainNotFoundError" });
   expect(resolveConsentingHostUserId).not.toHaveBeenCalled();
-  await expect(access.resolveRoomRunAs(member, room.id, subject.id)).rejects.toMatchObject({ name: "DomainNotFoundError" });
+  await expect(access.resolveRoomRunAs(member, room.id, portrait)).rejects.toMatchObject({ ref: { kind: "character", id: subject.id } });
   expect(resolveHostPrincipal).not.toHaveBeenCalled();
-  expect(await access.resolveRoomRunAs(host, room.id, subject.id)).toBe(host);
+  expect(await access.resolveRoomRunAs(host, room.id, portrait)).toEqual(asHost);
   await services.chat.addCharacterToChat({ principal: host, chatId: room.id, characterId: subject.id });
-  expect(await access.resolveRoomRunAs(member, room.id, subject.id)).toBe(host);
+  expect(await access.resolveRoomRunAs(member, room.id, portrait)).toEqual(asHost);
   expect(await access.callerInChat(member, room.id)).toBe(true);
   expect(await access.callerInChat(outsider, room.id)).toBe(false);
+
+  // The host's switch withholds its characters from members before the host is loaded: a named subject and a
+  // subjectless portrait, which portrays the room's first character. A scene picture and the host's own still run.
+  expect(await services.chat.setMemberCharacterPictures({ principal: host, chatId: room.id, enabled: false })).toBe(false);
+  resolveHostPrincipal.mockClear();
+  const switchedOff = { code: MEMBER_CHARACTER_PICTURES_OFF_OP_CODE };
+  await expect(access.resolveRoomRunAs(member, room.id, portrait)).rejects.toMatchObject(switchedOff);
+  await expect(access.resolveRoomRunAs(member, room.id, { mode: "face_multimodal", subjectCharacterId: undefined })).rejects.toMatchObject(switchedOff);
+  await expect(access.resolveRoomRunAs(member, room.id, { mode: "scenario", subjectCharacterId: subject.id })).rejects.toMatchObject(switchedOff);
+  expect(resolveHostPrincipal).not.toHaveBeenCalled();
+  expect(await access.resolveRoomRunAs(member, room.id, { mode: "scenario", subjectCharacterId: undefined })).toEqual(asHost);
+  expect(await access.resolveRoomRunAs(host, room.id, portrait)).toEqual(asHost);
 });
 
 test("quiet extraction sends only the caller's visible scene through the host's real funded provider path", async () => {

@@ -73,3 +73,15 @@ export const IMAGE_PROVENANCE_EMPTY_TEXT = "No generation details recorded for t
 /** The strip's negative prompt line, and what a picture's subject reads when that character is no longer in the library. */
 export const IMAGE_PROVENANCE_NEGATIVE_LABEL = "Negative prompt";
 export const IMAGE_PROVENANCE_SUBJECT_GONE = "A character no longer in your library";
+
+/** The portrait modes' subject picker: its group name, a member's line when the host keeps its characters to itself
+ *  (which withholds every portrait, named or not), and the avatar-reference choice for the picked character. */
+export const IMAGINE_SUBJECT_NAME = "Picture of";
+export const IMAGINE_SUBJECTS_WITHHELD_TEXT =
+  "The host doesn't let members make pictures of their characters in this chat. Scene, background and typed-prompt pictures still work.";
+export function imagineAvatarReferenceName(characterName: string): string {
+  return `Use ${characterName}'s avatar as a reference`;
+}
+
+/** The toasts for a picture or a prompt read the host's switch refused. */
+export const IMAGINE_SUBJECTS_WITHHELD_TOAST = "The host turned off members' pictures of their characters.";

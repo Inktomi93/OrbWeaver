@@ -428,6 +428,11 @@ export const USER_MACRO_UNKNOWN_PICK_OP_CODE = "unknown_macro_pick" as const;
  *  derives this literal. A surface that offered a host control to a viewer who is no longer host keys on it. */
 export const CHAT_NOT_HOST_OP_CODE = "not_host" as const;
 
+/** The `DomainOperationError.code` a member's picture or prompt preview of a seated character refuses with while the
+ *  host's member-pictures switch (`ChatMetadata.memberCharacterPictures`) is off. The server's
+ *  `CHAT_OP_CODES.memberCharacterPicturesOff` derives this literal, and the imagine dialog names the switch on it. */
+export const MEMBER_CHARACTER_PICTURES_OFF_OP_CODE = "member_character_pictures_off" as const;
+
 // ── Turn origin — who/what started a turn + its cascade depth ──
 // TURN-PATH STATE, never a bus-event field: the D19/D50 allowlist forbids attribution on the public bus, so
 // this rides the committed reply SLOT (`messages.initiator`/`.automationDepth`) and is read back by the ONE

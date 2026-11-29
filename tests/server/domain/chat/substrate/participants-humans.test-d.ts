@@ -2,21 +2,20 @@
 // at a connection resolve, a picture spend and a memory embed-space resolve, and no other id spelling stands in for
 // the brand.
 import type { ResolveMemoryEmbedSpaceOp } from "@orb/contracts/embeddings";
-import type { GeneratePictureParams } from "@orb/contracts/imagery";
 import type { ChatId, ConsentingHostId, UserId, VerifiedUserId } from "@orb/kit/ids";
 import { brandedId, createIdSource } from "@orb/kit/ids";
-import type { ChatServiceDeps, createLoadConsentingHostUserId } from "@orb/server/domain/chat";
+import type { ChatServiceDeps, createLoadConsentingHostUserId, ImageryRoomAccessDeps } from "@orb/server/domain/chat";
 import { expectTypeOf, test } from "vitest";
 
 type ResolveArgs = Parameters<ChatServiceDeps["resolveConnection"]>[0];
-type RunAs = GeneratePictureParams["runAsUserId"];
+type RunAs = Parameters<ImageryRoomAccessDeps["resolveHostPrincipal"]>[0];
 type EmbedSpaceOwner = Parameters<ResolveMemoryEmbedSpaceOp>[0];
 
 test("the consent read is the source of the brand and the doors take only it", () => {
   type Consented = Awaited<ReturnType<ReturnType<typeof createLoadConsentingHostUserId>>>;
   expectTypeOf<Consented>().toEqualTypeOf<ConsentingHostId | null>();
   expectTypeOf<ResolveArgs["funderUserId"]>().toEqualTypeOf<ConsentingHostId>();
-  expectTypeOf<NonNullable<RunAs>>().toEqualTypeOf<ConsentingHostId>();
+  expectTypeOf<RunAs>().toEqualTypeOf<ConsentingHostId>();
   expectTypeOf<EmbedSpaceOwner>().toEqualTypeOf<ConsentingHostId>();
   // The proof widens to the plain id every read takes, never the reverse.
   expectTypeOf<ConsentingHostId>().toExtend<UserId>();

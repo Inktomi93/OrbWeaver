@@ -69,6 +69,14 @@ export const useSetMemberPersonaLore = createEntityMutation<inferInput<Trpc["cha
   errorToast: "Couldn't change whether members' persona lore joins this chat.",
 });
 
+/** `chat.setMemberCharacterPictures` — the host's switch for members' pictures of the host's seated characters. */
+export const useSetMemberCharacterPictures = createEntityMutation<inferInput<Trpc["chat"]["setMemberCharacterPictures"]>, unknown>({
+  options: (trpc) => trpc.chat.setMemberCharacterPictures.mutationOptions(),
+  // `chatUpdated` → getChat → `ChatDetail.memberCharacterPictures`.
+  busDriven: true,
+  errorToast: "Couldn't change whether members can make pictures of your characters.",
+});
+
 /** `chat.setToolRecurseLimit` (Phase A L3, ⑦) — the host's per-chat tool-call recursion cap (int
  *  1..20, server-re-validated) + the target chat. Host-gated INSIDE the verb (`requireHost`). */
 export const useSetToolRecurseLimit = createEntityMutation<inferInput<Trpc["chat"]["setToolRecurseLimit"]>, unknown>({
