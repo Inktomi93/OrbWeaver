@@ -75,7 +75,7 @@ import {
 } from "#domain/assets";
 import type { AutomationService } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
-import { createBuddyService } from "#domain/buddy";
+import { createBuddyBackup, createBuddyService } from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
 import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
 import {
@@ -1417,6 +1417,14 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
     galleryCtx,
     spendLedgerPortability: createSpendLedgerBackup(db, idSource),
+    // The buddy's backup halves mint the principal and read the instance switch the way a hatch does (D362).
+    buddyPortability: createBuddyBackup({
+      db,
+      buddyDb: deps.buddyDb,
+      getEffectiveConfig: () => settings.getEffectiveConfig(),
+      provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+      findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+    }),
     imageryPortability: createImageryPortability({
       db,
       newCallId: minter(ID_PREFIX.imageryCall, idSource),

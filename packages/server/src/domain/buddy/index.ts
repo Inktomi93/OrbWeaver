@@ -4,7 +4,9 @@
 export type { BuddyApproval, BuddyUpstreamMerge } from "./contract/fork.ts";
 export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES } from "./contract/fork.ts";
 export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts";
+export type { BuddyPortabilityService } from "./contract/portability.ts";
 export type { BuddyService } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
 export { BUDDY_SESSION_NAME_MAX } from "./contract/workspace.ts";
 export { createBuddyService } from "./service.ts";
+export { createBuddyBackup } from "./verbs/portability.ts";

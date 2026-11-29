@@ -63,6 +63,12 @@ const bodySchema = z.discriminatedUnion("kind", [
     .strip(),
 ]);
 
+/** Whether a body is one every reader parses. A restore checks each carried body through it, so no row it writes is one a
+ *  later read would refuse. */
+export function isReadableLoopEntryBody(body: unknown): boolean {
+  return bodySchema.safeParse(body).success;
+}
+
 interface LoopScope {
   readonly ownerUserId: UserId;
   readonly branchId: BuddyBranchId;
