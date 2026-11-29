@@ -61,7 +61,7 @@ import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
-import { packShowcaseBundle, readShowcaseManifest } from "@orb/showcase-plugins";
+import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource } from "@orb/showcase-plugins";
 import { can, canAgent, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
@@ -246,8 +246,9 @@ export interface ServicesDeps {
   /** The `.env` file the owner's in-app sign-in switch rewrites (`createProcessSeams`: the one this process loaded). */
   readonly envFilePath: string;
   readonly pluginExecution?: AutomationPluginComposeDeps["pluginExecution"];
-  /** Reads a shipped showcase bundle's bytes for the example-plugin seeder; absent ⇒ the `@orb/showcase-plugins` pack.
-   *  A test root withholds a bundle here to reach the seeder's missing-bundle retry. */
+  /** Reads a shipped showcase bundle's bytes for the example-plugin seeder and a buddy's showcase fork; absent ⇒ the
+   *  `@orb/showcase-plugins` pack.
+   *  A test root withholds a bundle here to reach the seeder's missing-bundle retry, or serves a newer one as a fork's upstream. */
   readonly showcaseBundles?: typeof packShowcaseBundle;
   /** Versions laid over the shipped per-format extractor versions; the one merged table is both stamped onto documents
    *  and compared by the databank banner and re-extract sweep. A test root raises one format's version here to reach
@@ -1522,7 +1523,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   );
 
   // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
-  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker.
+  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker. A fork reads and installs
+  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle.
   const buddy = createBuddyService({
     db,
     buddyDb: deps.buddyDb,
@@ -1536,6 +1538,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
     runScript: automationPlugin.runScript,
+    readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
+    readShowcaseSource,
+    readShowcaseBundle: deps.showcaseBundles ?? packShowcaseBundle,
+    installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
   });
 
   const services: Services = {

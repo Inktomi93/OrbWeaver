@@ -29,6 +29,7 @@ import type {
 import { createPluginInvocationWork } from "./substrate/invocation-work.ts";
 import { createPluginLifecycleLanes } from "./substrate/lifecycle-lanes.ts";
 import { createApplyDistributedPlugins } from "./verbs/apply-distributed-plugins.ts";
+import { createGetBundle, createInstallOrUpgrade } from "./verbs/bundle-files.ts";
 import { createCheckForUpdates } from "./verbs/check-for-updates.ts";
 import { createGetFrameAsset } from "./verbs/get-frame-asset.ts";
 import { createGetFrameBody } from "./verbs/get-frame-body.ts";
@@ -157,6 +158,10 @@ export function createPluginService(
     // server-side throw one counter rather than two.
     uiHostCall: createUiHostCall(ctx),
     getUiBundle: createGetUiBundle(ctx),
+    // A buddy fork's two doors (D365): the owned bundle it imports, and the same install or upgrade funnel for what
+    // the user installs from a session.
+    getBundle: createGetBundle(ctx),
+    installOrUpgrade: createInstallOrUpgrade({ ctx, install, upgrade }),
     reportUiCrash: createReportUiCrash(ctx, crashPolicy),
     // …and the U5 COMMAND pair (§4.5), the same two shapes over the same registry: an owner-scoped list the
     // `/plugin` dispatcher + the command palette both read, and a crash-policy'd round-trip that returns the

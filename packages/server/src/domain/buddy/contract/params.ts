@@ -3,6 +3,7 @@
 
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BuddyBranchId } from "@orb/kit/ids";
+import type { BuddyForkSource, BuddyMergeResolutions } from "./fork.ts";
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
@@ -34,4 +35,16 @@ export interface BuddySessionParams {
 
 export interface RunBuddyWorkbenchParams extends BuddySessionParams {
   readonly script: string;
+}
+
+export interface ForkBuddyPluginParams {
+  readonly principal: Principal;
+  /** The new session's name. */
+  readonly name: string;
+  readonly source: BuddyForkSource;
+}
+
+export interface MergeBuddyUpstreamParams extends BuddySessionParams {
+  /** Absent: merge only when no file changed on both sides. */
+  readonly resolutions?: BuddyMergeResolutions;
 }

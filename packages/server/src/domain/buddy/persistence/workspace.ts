@@ -10,8 +10,8 @@ import type { BatchStmt } from "@orb/db/query";
 import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, eq } from "drizzle-orm";
-import type { BuddySession, BuddySessionStore, BuddySnapshotSummary, BuddySnapshotWrite } from "../contract/workspace.ts";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { BuddySession, BuddySessionRoot, BuddySessionStore, BuddySnapshotNode, BuddySnapshotSummary, BuddySnapshotWrite } from "../contract/workspace.ts";
 
 /** The buddy's user and its agent principal: the key every buddy-database row carries. */
 export interface WorkspaceOwner {
@@ -28,7 +28,9 @@ function snapshotStatements(db: BuddyDb, owner: WorkspaceOwner, write: SnapshotW
     id: write.id,
     ...owner,
     parentId: write.parentId,
-    mergeParentId: null,
+    mergeParentId: write.mergeParentId ?? null,
+    sourcePluginId: write.source?.pluginId ?? null,
+    sourceVersion: write.source?.version ?? null,
     message: write.message,
     authorUserId: write.authorUserId,
     createdAt: write.at,
@@ -40,34 +42,75 @@ function snapshotStatements(db: BuddyDb, owner: WorkspaceOwner, write: SnapshotW
   ];
 }
 
-/** A new session: an empty root snapshot and the branch that names it, in one batch. */
+/** A new session: its root snapshot (empty, or a fork's import) and the branch that names it, in one batch. */
 export async function insertSession(
   db: BuddyDb,
   owner: WorkspaceOwner,
   session: { readonly branchId: BuddyBranchId; readonly name: string; readonly rootId: BuddySnapshotId; readonly at: number },
+  root: BuddySessionRoot = { files: new Map(), blobs: new Map() },
 ): Promise<void> {
-  const root = snapshotStatements(db, owner, {
+  const rootRows = snapshotStatements(db, owner, {
+    ...root,
     id: session.rootId,
     parentId: null,
-    message: session.name,
+    message: root.message ?? session.name,
     authorUserId: owner.ownerUserId,
-    files: new Map(),
-    blobs: new Map(),
     at: session.at,
   });
   const branch = db
     .insert(buddyBranches)
     .values({ id: session.branchId, ...owner, name: session.name, headSnapshotId: session.rootId, createdAt: session.at, updatedAt: session.at });
-  await db.batch(batchMany([...root, branch]));
+  await db.batch(batchMany([...rootRows, branch]));
 }
 
-/** Commit one snapshot on a branch and move the branch head to it, in one batch. */
-async function commitSnapshot(db: BuddyDb, owner: WorkspaceOwner, branchId: BuddyBranchId, write: SnapshotWrite): Promise<void> {
+/** Commit several snapshots on a branch, in order, and move the branch head to the last, in one batch. An upstream
+ *  merge writes the new import and the merge commit this way. */
+export async function commitSnapshots(
+  db: BuddyDb,
+  owner: WorkspaceOwner,
+  branchId: BuddyBranchId,
+  writes: readonly [SnapshotWrite, ...SnapshotWrite[]],
+): Promise<void> {
+  const last = writes.at(-1) ?? writes[0];
   const head = db
     .update(buddyBranches)
-    .set({ headSnapshotId: write.id, updatedAt: write.at })
+    .set({ headSnapshotId: last.id, updatedAt: last.at })
     .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, owner.ownerUserId)));
-  await db.batch(batchMany([...snapshotStatements(db, owner, write), head]));
+  await db.batch(batchMany([...writes.flatMap((write) => snapshotStatements(db, owner, write)), head]));
+}
+
+/** Every snapshot the owner holds, as graph nodes: the merge walks them from a head. */
+export async function selectSnapshotGraph(db: BuddyDb, ownerUserId: UserId): Promise<readonly BuddySnapshotNode[]> {
+  return await db
+    .select({
+      id: buddySnapshots.id,
+      parentId: buddySnapshots.parentId,
+      mergeParentId: buddySnapshots.mergeParentId,
+      sourcePluginId: buddySnapshots.sourcePluginId,
+      sourceVersion: buddySnapshots.sourceVersion,
+    })
+    .from(buddySnapshots)
+    .where(eq(buddySnapshots.ownerUserId, ownerUserId));
+}
+
+/** The path-to-blob-hash map of each of the owner's snapshots in `ids`. */
+export async function selectSnapshotHashes(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  ids: readonly BuddySnapshotId[],
+): Promise<ReadonlyMap<BuddySnapshotId, ReadonlyMap<string, string>>> {
+  const maps = new Map<BuddySnapshotId, Map<string, string>>(ids.map((id) => [id, new Map()]));
+  if (ids.length === 0) {
+    return maps;
+  }
+  const rows = await db
+    .select({ snapshotId: buddySnapshotFiles.snapshotId, path: buddySnapshotFiles.path, blobHash: buddySnapshotFiles.blobHash })
+    .from(buddySnapshotFiles)
+    .where(and(eq(buddySnapshotFiles.ownerUserId, ownerUserId), inArray(buddySnapshotFiles.snapshotId, ids)));
+  for (const row of rows) {
+    maps.get(row.snapshotId)?.set(row.path, row.blobHash);
+  }
+  return maps;
 }
 
 const SESSION_COLUMNS = {
@@ -121,7 +164,7 @@ async function insertBranch(db: BuddyDb, owner: WorkspaceOwner, branch: Paramete
 /** The history rows of one of the owner's sessions, for a workbench run's `git`. */
 export function sessionStore(db: BuddyDb, owner: WorkspaceOwner, branchId: BuddyBranchId): BuddySessionStore {
   return {
-    commit: (write) => commitSnapshot(db, owner, branchId, write),
+    commit: (write) => commitSnapshots(db, owner, branchId, [write]),
     snapshot: (id) => selectSnapshot(db, owner.ownerUserId, id),
     files: (id) => selectSnapshotFiles(db, owner.ownerUserId, id),
     sessions: () => selectSessions(db, owner.ownerUserId),

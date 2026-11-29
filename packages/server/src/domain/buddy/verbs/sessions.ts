@@ -7,34 +7,43 @@ import { DomainConflictError, DomainNotFoundError, notFoundIdRef } from "@orb/ki
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { BuddySessionParams, ListBuddySessionsParams, StartBuddySessionParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
-import type { BuddySession } from "../contract/workspace.ts";
+import type { BuddySession, StartNamedSession } from "../contract/workspace.ts";
 import { deleteSessionBranch, insertSession, selectSessions } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 
-export function createSessionVerbs(ctx: BuddyContext): Pick<BuddyService, "startSession" | "listSessions" | "deleteSession"> {
+export function createStartNamedSession(ctx: BuddyContext): StartNamedSession {
+  return async (owner, name, root) => {
+    const at = ctx.now();
+    const session: BuddySession = {
+      id: ctx.idSource.typeId(ID_PREFIX.buddyBranch),
+      name,
+      headSnapshotId: ctx.idSource.typeId(ID_PREFIX.buddySnapshot),
+      createdAt: at,
+      updatedAt: at,
+    };
+    try {
+      await insertSession(ctx.buddyDb, owner, { branchId: session.id, name, rootId: session.headSnapshotId, at }, root);
+    } catch (err) {
+      if (isConstraintViolation(err)?.kind === "unique") {
+        const taken = new DomainConflictError(`you already have a session named ${JSON.stringify(name)}`);
+        taken.cause = err;
+        throw taken;
+      }
+      throw err;
+    }
+    return session;
+  };
+}
+
+export function createSessionVerbs(
+  ctx: BuddyContext,
+  startNamedSession: StartNamedSession,
+): Pick<BuddyService, "startSession" | "listSessions" | "deleteSession"> {
   return {
     startSession: async ({ principal, name }: StartBuddySessionParams): Promise<BuddySession> => {
       const ownerUserId = principal.userId;
       const agentUserId = await requireCallerAgent(ctx, ownerUserId);
-      const at = ctx.now();
-      const session: BuddySession = {
-        id: ctx.idSource.typeId(ID_PREFIX.buddyBranch),
-        name,
-        headSnapshotId: ctx.idSource.typeId(ID_PREFIX.buddySnapshot),
-        createdAt: at,
-        updatedAt: at,
-      };
-      try {
-        await insertSession(ctx.buddyDb, { ownerUserId, agentUserId }, { branchId: session.id, name, rootId: session.headSnapshotId, at });
-      } catch (err) {
-        if (isConstraintViolation(err)?.kind === "unique") {
-          const taken = new DomainConflictError(`you already have a session named ${JSON.stringify(name)}`);
-          taken.cause = err;
-          throw taken;
-        }
-        throw err;
-      }
-      return session;
+      return await startNamedSession({ ownerUserId, agentUserId }, name);
     },
     listSessions: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddySession[]> => {
       await requireCallerAgent(ctx, principal.userId);
