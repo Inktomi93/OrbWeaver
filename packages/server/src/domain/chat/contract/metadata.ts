@@ -2,11 +2,11 @@
 // contract slice with runtime behavior.
 //
 // Fault isolation: the top level is loose (unknown future fields are preserved); each sub-blob (group /
-// roomOverrides / opening / providerRouting) is lazy-parsed independently, so a malformed one falls back to
+// roomOverrides / providerRouting) is lazy-parsed independently, so a malformed one falls back to
 // its default without nuking its siblings.
 
 import type { ChatMetadata } from "@orb/contracts/chat";
-import { openingPolicySchema, regexTierAllowSchema, roomOverridesSchema, storedGroupConfigSchema } from "@orb/contracts/chat";
+import { regexTierAllowSchema, roomOverridesSchema, storedGroupConfigSchema } from "@orb/contracts/chat";
 import { chatDocumentVisibilitySchema } from "@orb/contracts/databank";
 import { chatRpgPointerSchema } from "@orb/contracts/rpg";
 
@@ -29,7 +29,6 @@ const chatMetadataSchema = z.looseObject({
   // silently revert a narrator room to the per-speaker default. Write doors keep the raw strict schema.
   group: storedGroupConfigSchema.optional().catch(undefined),
   roomOverrides: roomOverridesSchema.optional().catch(undefined),
-  opening: openingPolicySchema.optional().catch(undefined),
   toolRecurseLimit: toolRecurseLimitSchema.optional().catch(undefined),
   databankVisibility: chatDocumentVisibilitySchema.optional().catch(undefined),
   background: themeBackgroundSchema.optional().catch(undefined),
