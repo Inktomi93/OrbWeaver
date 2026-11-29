@@ -859,6 +859,44 @@ test("a field bound by a template path writes the member the path names, resolve
   }).toEqual({ readOnly: [], untouched: ["Macro.spare", "Macro.ghost"], writeOnly: [] });
 });
 
+// A template path through a list of union rows, as the rule editor's `actions[${index}].speakerCharacterId` in
+// packages/client/src/features/automation/components/rule-action-fields.tsx walks its action union: a segment names the
+// member of each row option that declares it, two options' `speaker` included. `ghost` and `size` are named by no
+// path, and `ghostly` by none of the options.
+test("a template path through a list of union rows binds the member each option declares", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const form = `${GRAPH_SOURCE}/actions.tsx`;
+  const scan = await graphScan(
+    plantedTree,
+    {
+      ...FORM_API,
+      [form]: [
+        `import { useForm } from "${FORM_CORE}";`,
+        "export interface Turn { readonly speaker?: string; readonly text?: string }",
+        "export interface Note { readonly text?: string; readonly ghost?: string }",
+        "export interface Image { readonly speaker?: string; readonly text?: string; readonly size?: number }",
+        "export interface Values { readonly macros: readonly (Turn | Note | Image)[] }",
+        "export function Editor({ index }: { readonly index: number }): JSX.Element {",
+        "  const form = useForm<Values>({ defaultValues: { macros: [] } });",
+        "  const shown = form.getFieldValue('macros');",
+        "  return (",
+        "    <>",
+        boundField("index", "speaker"),
+        boundField("index", "text"),
+        boundField("index", "ghostly"),
+        "    </>",
+        "  );",
+        "}",
+      ].join("\n"),
+    },
+    { jsx: true },
+  );
+  expect({
+    readOnly: labelsIn(scan, "member-read-only", form),
+    untouched: labelsIn(scan, "member-untouched", form),
+    writeOnly: labelsIn(scan, "member-write-only", form),
+  }).toEqual({ readOnly: [], untouched: ["Note.ghost", "Image.size"], writeOnly: [] });
+});
+
 // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted source spells a template path
 const WRITE_PATH = "  form.setFieldValue(`macros[${INDEX}].MEMBER`, 'x');";
 const writePath = (index: string, member: string): string => WRITE_PATH.replace("INDEX", index).replace("MEMBER", member);

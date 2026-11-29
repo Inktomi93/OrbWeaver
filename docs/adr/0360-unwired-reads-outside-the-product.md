@@ -16,7 +16,7 @@ A member counts as read when production picks it by name for one of these reader
 
 ## Consequences
 
-Each deliberate keep for these readers cites this decision and names the read. A keep whose claimed read does not exist is removed and its row goes to a delete or show item. Other tooling reads, such as ui-audit, ui-facts and tests, still only annotate a finding (D357).
+Each deliberate keep for these readers cites this decision and names the read. A keep whose claimed read does not exist is removed and its row goes to a delete or show item. Other tooling reads, such as ui-facts, tests and ui-audit outside its page scripts' DOM reads, still only annotate a finding (D357).
 
 ## Alternatives rejected
 

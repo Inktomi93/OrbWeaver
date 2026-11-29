@@ -1,0 +1,59 @@
+// A written data-* member reaches the DOM as an attribute, so it is used where a reader whose read counts reads that
+// attribute by name (tooling/src/unwired/graph/dom.ts `attributeReads`): a sheet selector, a selector a product string
+// spells, a `dataset` read, an attribute call, or a test's test id lookup. One nothing reads stays sent, and a test's
+// read of any other attribute only annotates it.
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphScan, JSX_NAMESPACE, LIB, WORLD } from "./_planted.ts";
+
+const FILE = `${GRAPH_SOURCE}/attributes.tsx`;
+const DOM_LIB = [...LIB, "DOM"];
+// A browser test runner, installed as the real one is: its page type comes from playwright-core, whose `getByTestId` reads
+// a test id.
+const RUNNER = "@playwright/test";
+const DRIVER = "playwright-core";
+
+test("a written data attribute a counted reader reads by name is used; an unread one is sent", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    {
+      "tsconfig.world-browser.json": plantedTsconfig({ lib: DOM_LIB, include: [], jsx: "preserve" }),
+      [WORLD]: plantedTsconfig({ lib: DOM_LIB, include: ["../*/src", "../../tests"], jsx: "preserve" }),
+      [`${GRAPH_SOURCE}/jsx-env.ts`]: JSX_NAMESPACE,
+      [`${GRAPH_SOURCE}/sheet.css`]: "[data-styled] { color: red; }",
+      [`node_modules/${RUNNER}/package.json`]: JSON.stringify({ name: RUNNER, types: "index.d.ts" }),
+      [`node_modules/${RUNNER}/index.d.ts`]: `export * from "${DRIVER}";`,
+      [`node_modules/${DRIVER}/package.json`]: JSON.stringify({ name: DRIVER, types: "index.d.ts" }),
+      [`node_modules/${DRIVER}/index.d.ts`]: "export interface Locator { toString(): string }\nexport interface Page { getByTestId(id: string): Locator }",
+      [FILE]: [
+        "export interface Props {",
+        '  readonly "data-styled"?: string;',
+        '  readonly "data-queried"?: string;',
+        '  readonly "data-set"?: string;',
+        '  readonly "data-called"?: string;',
+        '  readonly "data-testid"?: string;',
+        '  readonly "data-test-read"?: string;',
+        '  readonly "data-unread"?: string;',
+        "}",
+        "export const Box = (props: Props) => <div {...props} />;",
+        "export const all = (): unknown => (",
+        '  <Box data-styled="1" data-queried="1" data-set="1" data-called="1" data-testid="box" data-test-read="1" data-unread="1" />',
+        ");",
+        'export const read = (el: HTMLElement): unknown => [el.querySelector("[data-queried]"), el.dataset.set, el.getAttribute("data-called")];',
+      ].join("\n"),
+      "tests/a/attributes.test.ts": [
+        `import type { Page } from "${RUNNER}";`,
+        "declare const page: Page;",
+        "declare const el: HTMLElement;",
+        'void page.getByTestId("box");',
+        'void el.getAttribute("data-test-read");',
+      ].join("\n"),
+    },
+    { jsx: true },
+  );
+  expect(
+    MEMBER_BUCKETS.flatMap((bucket) =>
+      scan.analysis[bucket].filter(({ label }) => label.startsWith(FILE)).map(({ label }) => `${bucket} ${label.slice(FILE.length + 1)}`),
+    ),
+  ).toEqual(["member-sent-only Props.data-test-read", "member-sent-only Props.data-unread"]);
+});

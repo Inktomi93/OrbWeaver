@@ -2,7 +2,7 @@
 // requires each member of the argument the constraint names, whether a caller writes it or not.
 //
 // Invariants:
-// - A key use, never a read: a member a constraint names is touched by the type system, so it is never untouched, and
+// - A key use, never a read, apart from a library's keyed access below: a member a constraint names is touched by the type system, so it is never untouched, and
 //   a member the product writes but nothing reads stays write-only.
 // - An explicit type argument fills its type parameter's constraint, a library's included (`customType<{ data }>`). A
 //   literal type argument whose constraint is `keyof` another type parameter names that argument's member
@@ -11,7 +11,9 @@
 //   `claim<P extends …>`) fills that generic's constraint with its own: the walk pairs the two signatures' parameter
 //   types in parallel, ending on a seen-set.
 // - A string literal argument whose contextual type is `keyof T` (`context.get("session")`) names T's member, and so
-//   does a literal returned where the function's return type is an alias of `keyof T`.
+//   does a literal returned where the function's return type is an alias of `keyof T`. Where a library declares the
+//   call and types its return `T[K]`, the call also reads the member, and where it types another parameter `T[K]`, the
+//   call writes it: the library holds the value and hands it back by key.
 // - A generic type spelled with type arguments fills its declaration's constraints as a call's type arguments do, and
 //   a list handed to a generic's list parameter fills that parameter's element constraint with its own. An alias whose
 //   body is a conditional that checks one of its parameters against a type literal (`Needs<T> = T extends { b } ? …`)
@@ -32,6 +34,7 @@ import {
   isConditionalTypeNode,
   isFunctionLikeDeclaration,
   isIdentifier,
+  isIndexedAccessTypeNode,
   isInterfaceDeclaration,
   isMethodSignatureDeclaration,
   isPropertyAccessExpression,
@@ -47,6 +50,7 @@ import type { APIRequestGenerator, NodeHandle, Signature, Type, TypeParameter } 
 import { propertyNamed, resolvedSymbol } from "../native.ts";
 import type { FlowPair } from "./flows.ts";
 import { unparenType } from "./resolve.ts";
+import type { Role } from "./roles.ts";
 import type { TypeArgumentSite } from "./sites.ts";
 import { keyLiterals } from "./sites.ts";
 import type { GraphState } from "./state.ts";
@@ -59,8 +63,15 @@ interface Named {
   readonly name: string;
 }
 
+// A member a key argument names, with the data roles a library's access by that key takes beside the key use.
+interface KeyedNamed extends Named {
+  readonly roles: readonly Role[];
+}
+
+const KEYED_ACCESS_ROLES = ["read", "write"] as const satisfies readonly Role[];
+
 // Each site's named members, at that site's position.
-const sited = (lists: readonly (readonly Named[])[], at: (y: number) => number): readonly (Named & { readonly at: number })[] =>
+const sited = <T extends Named>(lists: readonly (readonly T[])[], at: (y: number) => number): readonly (T & { readonly at: number })[] =>
   lists.flatMap((list, y) => list.map((ask) => ({ ...ask, at: at(y) })));
 
 // The operand of the `keyof` a parameter's type parameter is constrained by, as the declaration spells it:
@@ -74,6 +85,25 @@ function keyofOperand(declaration: Node, index: number): TypeNode | undefined {
   const name = type !== undefined && isTypeReferenceNode(type) && isIdentifier(type.typeName) ? type.typeName.text : undefined;
   const constraint = declaration.typeParameters?.find((parameter) => parameter.name.text === name)?.constraint;
   return constraint !== undefined && isTypeOperatorNode(constraint) && constraint.operator === SyntaxKind.KeyOfKeyword ? constraint.type : undefined;
+}
+
+// What a library's keyed member access does with the member its key names, beyond the key use: a return typed `V[K]`
+// hands the member's value back, so it reads it (`c.get("principal")`), and another parameter typed `V[K]` takes the
+// value to store, so it writes it (`c.set("principal", p)`). A body in the tree does both through its own reads.
+function keyedAccessRoles(declaration: Node, index: number): readonly Role[] {
+  if (!(isFunctionLikeDeclaration(declaration) || isCallSignatureDeclaration(declaration) || isMethodSignatureDeclaration(declaration))) {
+    return [];
+  }
+  const keyType = declaration.parameters[index]?.type;
+  const key = keyType !== undefined && isTypeReferenceNode(keyType) && isIdentifier(keyType.typeName) ? keyType.typeName.text : undefined;
+  const indexedByKey = (type: TypeNode | undefined): boolean =>
+    type !== undefined &&
+    isIndexedAccessTypeNode(type) &&
+    isTypeReferenceNode(type.indexType) &&
+    isIdentifier(type.indexType.typeName) &&
+    type.indexType.typeName.text === key;
+  const valued = declaration.parameters.some((parameter, at) => at !== index && indexedByKey(parameter.type));
+  return [...(indexedByKey(declaration.type) ? (["read"] as const) : []), ...(valued ? (["write"] as const) : [])];
 }
 
 // A parameter a conditional alias checks, the type literal it checks it against, and whether the check is over the
@@ -152,13 +182,21 @@ export class Constraints {
     file: string,
   ): void {
     const state = this.#state;
+    const keyedArguments = sited(state.batch(sites.keyArguments.map((argument) => this.#keyArgument(argument))), (y) => sites.keyArguments[y]?.pos ?? 0);
     const named = [
       ...sited(state.batch(sites.typeArguments.map((site) => this.#explicit(site))), (y) => sites.typeArguments[y]?.call.pos ?? 0),
       ...sited(state.batch(sites.genericCalls.map((call) => this.#handOff(call))), (y) => sites.genericCalls[y]?.pos ?? 0),
-      ...sited(state.batch(sites.keyArguments.map((argument) => this.#keyArgument(argument))), (y) => sites.keyArguments[y]?.pos ?? 0),
+      ...keyedArguments,
       ...sited(state.batch(sites.keyReturns.map((returned) => this.#keyReturn(returned))), (y) => sites.keyReturns[y]?.value.pos ?? 0),
     ];
     state.roleNamed(named, "key", file);
+    for (const role of KEYED_ACCESS_ROLES) {
+      state.roleNamed(
+        keyedArguments.filter(({ roles }) => roles.includes(role)),
+        role,
+        file,
+      );
+    }
     const checked = state.batch(sites.typeArguments.map((site) => this.#constraintChecks(site))).flat();
     const [values, held] = [state.slotMembers(checked.map(({ value }) => value)), state.slotMembers(checked.map(({ constraint }) => constraint))];
     for (const [y, keys] of values.entries()) {
@@ -461,7 +499,7 @@ export class Constraints {
   // `get("session")` where the parameter is `K extends keyof Vars`: the literal names Vars's member. The generic's
   // `keyof` target is spelled in its own type parameters (`keyof V`, `keyof E["Variables"]`), bound through the type
   // arguments of the callee's type (`Get<Env>`) or its receiver's (`Context<Vars>`).
-  *#keyArgument(argument: Expression): APIRequestGenerator<readonly Named[]> {
+  *#keyArgument(argument: Expression): APIRequestGenerator<readonly KeyedNamed[]> {
     const { checker } = this.#state.world;
     const keys = keyLiterals(argument);
     const call = argument.parent;
@@ -472,22 +510,18 @@ export class Constraints {
     }
     const signature = yield* checker.getResolvedSignature.gen(call);
     const declaration = signature.declaration === undefined ? undefined : yield* signature.declaration.resolve.gen();
-    const keyed =
-      declaration === undefined
-        ? undefined
-        : keyofOperand(
-            declaration,
-            call.arguments.findIndex((other) => other.pos === argument.pos),
-          );
-    if (keyed === undefined) {
+    const index = call.arguments.findIndex((other) => other.pos === argument.pos);
+    const keyed = declaration === undefined ? undefined : keyofOperand(declaration, index);
+    if (declaration === undefined || keyed === undefined || signature.declaration === undefined) {
       return [];
     }
+    const roles = this.#state.world.fileOf(signature.declaration) === null ? keyedAccessRoles(declaration, index) : [];
     const bindings = new Map<number, Type>();
     for (const bound of [call.expression, ...(isPropertyAccessExpression(call.expression) ? [call.expression.expression] : [])]) {
       yield* this.#bind(yield* checker.getTypeAtLocation.gen(bound), bindings);
     }
     const holder = yield* this.#bound(yield* checker.getTypeFromTypeNode.gen(keyed), bindings);
-    return holder === undefined ? [] : keys.map((name) => ({ type: holder, name }));
+    return holder === undefined ? [] : keys.map((name) => ({ type: holder, name, roles }));
   }
 
   // A generic instance's type parameters, each bound to its type argument.
