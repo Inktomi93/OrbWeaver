@@ -18,6 +18,8 @@ import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_
 import type { CharacterHandle, PluginId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import type { BUDDY_MERGE_CHOICES } from "@orb/server/domain/buddy";
+import { BUDDY_PLUGIN_ITEM } from "@orb/server/domain/buddy";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -33,8 +35,6 @@ import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import type { BuddyMergeChoice } from "#server/domain/buddy/contract/fork.ts";
-import { BUDDY_PLUGIN_ITEM } from "#server/domain/buddy/contract/fork.ts";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -219,7 +219,7 @@ test("a fork of an install whose row changed before the fork ever installed diff
 });
 
 // Each choice settles the one file both sides changed; the user's other outside edit merges by itself either way.
-const INSTALL_MERGE_CASES: readonly (readonly [BuddyMergeChoice, string])[] = [
+const INSTALL_MERGE_CASES: readonly (readonly [(typeof BUDDY_MERGE_CHOICES)[number], string])[] = [
   ["keep-theirs", "// v1\n// mine\n// more\n"],
   ["take-upstream", "// v1\n// mine\n// user\n"],
 ];
