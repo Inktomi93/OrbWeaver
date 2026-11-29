@@ -17,12 +17,16 @@ export const BUDDY_OP_CODES = {
   notBundle: "buddy_session_not_bundle",
   /** The session's head or its bundle changed after the user reviewed it, so the approval names something else. */
   approvalStale: "buddy_approval_stale",
+  /** An approved proposal is refused at approval: its kind's grant is gone, or its file no longer parses as one. */
+  approvalRefused: "buddy_approval_refused",
   /** The buddy role has no model assigned. */
   modelUnset: "buddy_model_unset",
   /** The buddy role's model makes no tool calls, and the loop needs them. */
   modelNoTools: "buddy_model_no_tools",
   /** The session's context stays past its size after compaction, so no step can start inside it. */
   contextOver: "buddy_context_over",
+  /** The session's project has spent its limit, so no build of it may start until the user raises the limit. */
+  limitReached: "buddy_limit_reached",
   /** Nothing follows the session's last compaction, so a compaction has nothing to summarize. */
   nothingToCompact: "buddy_nothing_to_compact",
 } as const;

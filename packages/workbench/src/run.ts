@@ -10,6 +10,9 @@
 // command's answer reaches the script raw, so a pipe such as `check | grep` sees the checker's own text (D366). The
 // full output goes to the session's output log first. A run that read a /work file or ran `logs` is shown in full,
 // because the model may edit against what it read.
+
+import { BUDDY_PROPOSAL_DEFS, BUDDY_PROPOSAL_KINDS, buddyProposalKindOf, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
+import type { AgentAction } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { PluginTrialCall } from "@orb/contracts/plugin";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
@@ -261,8 +264,14 @@ async function runCompileCommand(
   if (files === undefined || (request.command === "run" ? call === undefined : request.args.length > 0)) {
     return malformed(request.command);
   }
+  const proposals = request.command === "check" ? await proposalAnswer(input, files) : undefined;
+  if (proposals !== undefined && !files.has(PLUGIN_MANIFEST_ENTRY)) {
+    seen.checks.push({ exitCode: proposals.exitCode, output: `${proposals.stdout}${proposals.stderr}` });
+    return proposals;
+  }
   const compiled = await compileWork([...files], input.mounts.sdk, signal);
-  const checked = checkAnswer(compiled);
+  const compileAnswer = checkAnswer(compiled);
+  const checked = proposals === undefined ? compileAnswer : joinAnswers(compileAnswer, proposals);
   seen.checks.push({ exitCode: checked.exitCode, output: `${checked.stdout}${checked.stderr}` });
   if (compiled.kind === "failed" || request.command === "check") {
     return checked;
@@ -272,6 +281,40 @@ async function runCompileCommand(
     return { stdout: `build: wrote\n${written}`, stderr: "", exitCode: 0, files: [...compiled.outputs] };
   }
   return await input.plugin.trial(builtBundle(files, compiled.outputs), call, signal);
+}
+
+const PROPOSAL_TEXT = new TextDecoder();
+const PROPOSAL_FAILED_EXIT = 1;
+
+const joinAnswers = (first: HostResult, second: HostResult): HostResult => ({
+  stdout: `${first.stdout}${second.stdout}`,
+  stderr: `${first.stderr}${second.stderr}`,
+  exitCode: first.exitCode === 0 ? second.exitCode : first.exitCode,
+});
+
+// `check`'s proposal half: the session's proposal files, parsed with the approval screen's own schemas, each kind under
+// its own grant, re-read now as every host command re-reads its standing. Undefined when the session proposes nothing.
+async function proposalAnswer(input: HostCommandInput, files: WorkspaceFiles): Promise<HostResult | undefined> {
+  const texts = new Map([...files].filter(([path]) => isBuddyProposalPath(path)).map(([path, bytes]) => [path, PROPOSAL_TEXT.decode(bytes)]));
+  if (texts.size === 0) {
+    return undefined;
+  }
+  const present = new Set([...texts.keys()].map((path) => buddyProposalKindOf(path)));
+  const asks = new Set<AgentAction>(BUDDY_PROPOSAL_KINDS.filter((kind) => present.has(kind)).map((kind) => BUDDY_PROPOSAL_DEFS[kind].action));
+  const refusals: string[] = [];
+  for (const action of asks) {
+    const verdict = await input.grants(input.principal, action);
+    if (!verdict.allowed) {
+      refusals.push(`check: refused: ${agentRefusalLabel(verdict.refusal, action)}\n`);
+    }
+  }
+  if (refusals.length > 0) {
+    return { stdout: "", stderr: refusals.join(""), exitCode: HOST_REFUSED_EXIT };
+  }
+  const { items, issues } = parseBuddyProposals(texts);
+  return issues.length > 0
+    ? { stdout: "", stderr: issues.map((issue) => `${issue}\n`).join(""), exitCode: PROPOSAL_FAILED_EXIT }
+    : { stdout: `check: proposals passed (${items.map((item) => item.path).join(", ")})\n`, stderr: "", exitCode: 0 };
 }
 
 const TRIAL_ARGS_DEFAULT = "{}";

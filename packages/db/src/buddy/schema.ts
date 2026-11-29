@@ -8,12 +8,17 @@
 // A snapshot is immutable: a path-to-blob map with up to two parents (a merge has two), a message and its author. A
 // branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
 
-import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyProposalKind } from "@orb/contracts/buddy";
+import { BUDDY_BUILD_OUTCOMES, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
+import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
-import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { bytesBlob, nulFreeText, stampColumn, storedJsonText } from "../custom-types/index.ts";
+import { checkList } from "../query/check-list.ts";
+
+const OUTCOME_CHECK_LIST = checkList(BUDDY_BUILD_OUTCOMES);
 
 export const buddyBlobs = sqliteTable(
   "buddy_blobs",
@@ -135,9 +140,28 @@ export const buddyLoopEntries = sqliteTable(
   (t) => [primaryKey({ columns: [t.branchId, t.seq] }), index("buddy_loop_entries_owner_idx").on(t.ownerUserId)],
 );
 
+/** A draft the buddy made in chat (D364): one proposal item the host parsed with its kind's schema, waiting for its
+ *  user's approval. It has no workspace: the row is immutable, so it is its own pin, and approving deletes it. */
+export const buddyDrafts = sqliteTable(
+  "buddy_drafts",
+  {
+    id: nulFreeText("id").$type<BuddyDraftId>().primaryKey(),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    kind: nulFreeText("kind").$type<BuddyProposalKind>().notNull(),
+    /** The item value as its kind's parse admitted it; the approval parses it again before it applies. */
+    value: storedJsonText("value").$type<JsonValue | UnreadableJsonText>().notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [
+    index("buddy_drafts_owner_idx").on(t.ownerUserId, t.createdAt),
+    check("buddy_drafts_kind_check", sql.raw(`kind in (${checkList(BUDDY_PROPOSAL_KINDS)})`)),
+  ],
+);
+
 /** A build the workloads queue runs (D366): the session it works in and where in the record it started, so a rerun
  *  after a restart continues the same build instead of starting a second, and its spend is read back from the entries
- *  after `start_seq`. The caps are the build's own; a null money cap sets none. */
+ *  after `start_seq`. A build stopped at its limit keeps its row, and a raised limit continues it from its next step. */
 export const buddyBuilds = sqliteTable(
   "buddy_builds",
   {
@@ -151,13 +175,88 @@ export const buddyBuilds = sqliteTable(
       .references(() => buddyBranches.id, { onDelete: "cascade" }),
     /** The last entry before the build's own: the build's record and spend are the entries after it. */
     startSeq: integer("start_seq").notNull(),
-    tokenCap: integer("token_cap").notNull(),
-    usdCap: real("usd_cap"),
+    /** The build's place among its session's builds, from 0: the tier-0 block of the memory it leaves. */
+    ordinal: integer("ordinal").notNull(),
+    /** The project the build works on: the head manifest's slug when the build was queued, or `null` before the session
+     *  holds a manifest. Its spend draws on that project's limit, or on the session's limit while it is `null` (D364). */
+    pluginSlug: nulFreeText("plugin_slug"),
+    /** The companion block every step of the build sends, written once when the build begins, so a rerun after a
+     *  restart sends the same bytes. */
+    preamble: nulFreeText("preamble").notNull(),
+    /** How the build ended, or `null` while it has not. */
+    outcome: text("outcome", { enum: BUDDY_BUILD_OUTCOMES }),
+    endedAt: integer("ended_at"),
     createdAt: stampColumn("created_at"),
   },
   (t) => [
     index("buddy_builds_owner_idx").on(t.ownerUserId, t.branchId),
-    check("buddy_builds_token_cap_check", sql`${t.tokenCap} > 0`),
-    check("buddy_builds_usd_cap_check", sql`${t.usdCap} is null or ${t.usdCap} > 0`),
+    uniqueIndex("buddy_builds_branch_ordinal_unique").on(t.branchId, t.ordinal),
+    check("buddy_builds_outcome_check", sql.raw(`outcome is null or outcome in (${OUTCOME_CHECK_LIST})`)),
+    check("buddy_builds_ended_check", sql`(${t.outcome} is null) = (${t.endedAt} is null)`),
   ],
+);
+
+// buddy_memories — what the buddy remembers of its work with its user, on chat memory's principles (D55): a tier-0
+// digest per build, and a consolidation per run of `fanOut` children one tier up. A row with no `kept_at` is a
+// proposal the user has not kept: recall never reads it. A consolidation is built only over kept children, so it is
+// kept when written. A memory dies with its session.
+export const buddyMemories = sqliteTable(
+  "buddy_memories",
+  {
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .notNull()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    tier: integer("tier").notNull(),
+    blockIdx: integer("block_idx").notNull(),
+    text: nulFreeText("text").notNull(),
+    /** When the user kept the memory, or `null` while it waits for them. */
+    keptAt: integer("kept_at"),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.branchId, t.tier, t.blockIdx] }),
+    index("buddy_memories_owner_idx").on(t.ownerUserId),
+    check("buddy_memories_grid_check", sql`${t.tier} >= 0 and ${t.blockIdx} >= 0`),
+  ],
+);
+
+/** The limit on a session's builds before its head holds a manifest (D364). Once a build is queued with a manifest,
+ *  the project's own limit in the main database applies instead. An absent row is no limit. */
+export const buddySessionLimits = sqliteTable(
+  "buddy_session_limits",
+  {
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .primaryKey()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    tokenLimit: integer("token_limit"),
+    usdLimit: real("usd_limit"),
+    updatedAt: stampColumn("updated_at"),
+  },
+  (t) => [
+    index("buddy_session_limits_owner_idx").on(t.ownerUserId),
+    check("buddy_session_limits_token_limit_check", sql`${t.tokenLimit} is null or ${t.tokenLimit} > 0`),
+    check("buddy_session_limits_usd_limit_check", sql`${t.usdLimit} is null or ${t.usdLimit} > 0`),
+    check("buddy_session_limits_set_check", sql`${t.tokenLimit} is not null or ${t.usdLimit} is not null`),
+  ],
+);
+
+/** The chat area's record: talk with the buddy outside any workspace, in `seq` order per buddy. A chat turn never runs a
+ *  workspace tool and no project limit meters it; its usage is here and in the spend ledger. Append-only. */
+export const buddyChatEntries = sqliteTable(
+  "buddy_chat_entries",
+  {
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    seq: integer("seq").notNull(),
+    /** The entry, its kind included; the buddy domain parses it on read. */
+    body: storedJsonText("body").$type<JsonValue | UnreadableJsonText>().notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.ownerUserId, t.seq] })],
 );

@@ -138,6 +138,7 @@ const AGENT_DECISIONS = {
   build: needsGrant,
   "test-run": needsGrant,
   propose: needsGrant,
+  settings: needsGrant,
 } as const satisfies Record<AgentAction, AgentDecision>;
 
 /**

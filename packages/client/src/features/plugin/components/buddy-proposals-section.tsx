@@ -38,7 +38,7 @@ import { PluginGrantList } from "./plugin-grant-list.tsx";
 
 type Approval = inferOutput<Trpc["buddy"]["reviewSession"]>;
 
-function FileChange({ file }: { readonly file: Approval["files"][number] }): ReactElement {
+function FileChange({ file }: { readonly file: NonNullable<Approval["plugin"]>["files"][number] }): ReactElement {
   const text = file.change === "removed" ? file.before : file.after;
   return (
     <Stack gap="tight">
@@ -48,11 +48,15 @@ function FileChange({ file }: { readonly file: Approval["files"][number] }): Rea
   );
 }
 
-function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement | null {
   const trpc = useTRPC();
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
   const approve = useApproveBuddySession({ trpc, invalidation: useInvalidation() });
-  const { manifest, installed, widening } = approval.review;
+  const { plugin } = approval;
+  if (plugin === null) {
+    return null;
+  }
+  const { manifest, installed, widening } = plugin.review;
   const installedVersion = installed?.version ?? null;
   const title = buddyProposalTitle(manifest.name, manifest.version, installedVersion);
   return (
@@ -81,8 +85,8 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
       </Stack>
       <Stack gap="block">
         <Text voice="label">{BUDDY_FILES_HEADING}</Text>
-        <MutedLine>{BUDDY_DIFF_BASE_LINE[approval.diffBase]}</MutedLine>
-        {approval.files.map((file) => (
+        <MutedLine>{BUDDY_DIFF_BASE_LINE[plugin.diffBase]}</MutedLine>
+        {plugin.files.map((file) => (
           <FileChange key={file.path} file={file} />
         ))}
       </Stack>
@@ -102,7 +106,7 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           loading={approve.isPending}
           onClick={(): void => {
             // useApproveBuddySession carries its errorToast; a stale pin's reason reaches the user there.
-            approve.mutateAsync({ sessionId, pin: approval.pin }).catch(rethrowUnlessTrpcFailure);
+            approve.mutateAsync({ sessionId, pin: plugin.pin }).catch(rethrowUnlessTrpcFailure);
           }}
         >
           {BUDDY_APPROVE_NAME}

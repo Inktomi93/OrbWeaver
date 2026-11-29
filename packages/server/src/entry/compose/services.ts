@@ -184,6 +184,7 @@ import type { AutomationPluginComposeDeps, AutomationPluginComposeResult } from 
 import { buildAutomationPlugin } from "./automation-plugin.ts";
 import { createAutomationWatcherEnv } from "./automation-watcher.ts";
 import { readAuthorMounts } from "./buddy-mounts.ts";
+import { createBuddyProposalOps } from "./buddy-proposal-ops.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { buildChatService, createSignupMinterCheck } from "./chat.ts";
 import { createExportCurrentCard, createExportCurrentChats, createOwnedChatTitle } from "./current-export.ts";
@@ -1472,6 +1473,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
     runScript: automationPlugin.runScript,
+    ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
     readShowcaseSource,
     readMounts: () => {
@@ -1490,8 +1492,22 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     startWorkload: (params) => workloads.start(params),
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
+    proposalOps: createBuddyProposalOps({ automation, settings }),
     agentTools: (names) => {
-      const set = toolUse.resolveAgentTools(names);
+      const set = toolUse.resolveAgentTools("workspace", names);
+      return {
+        definitions: toolUse.toToolDefinitions(set),
+        execute: async (call, exec) => {
+          const [record] = await toolUse.executeToolCalls(set, [call], exec);
+          if (record === undefined) {
+            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
+          }
+          return record;
+        },
+      };
+    },
+    chatTools: () => {
+      const set = toolUse.resolveAgentTools("chat", toolUse.listAgentToolNames("chat"));
       return {
         definitions: toolUse.toToolDefinitions(set),
         execute: async (call, exec) => {

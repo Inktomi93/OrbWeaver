@@ -10,13 +10,13 @@ import { createExecuteToolCalls } from "./verbs/execute-tool-calls.ts";
 import { createIsToolDrivableBy } from "./verbs/is-tool-drivable-by.ts";
 import { createListDrivableToolNames } from "./verbs/list-drivable-tool-names.ts";
 import { createRegister } from "./verbs/register.ts";
-import { createRegisterAgentTool, createResolveAgentTools } from "./verbs/register-agent-tool.ts";
+import { createListAgentToolNames, createRegisterAgentTool, createResolveAgentTools } from "./verbs/register-agent-tool.ts";
 import { createRegisterPluginTool } from "./verbs/register-plugin-tool.ts";
 import { createResolveDrivableTools, createResolveTools } from "./verbs/resolve-tools.ts";
 import { createToToolDefinitions } from "./verbs/to-tool-definitions.ts";
 
 export function createToolUseService(ctx: ToolUseContext): ToolUseService {
-  const registry: ToolRegistry = { shelves: new Map(), agent: new Map() };
+  const registry: ToolRegistry = { shelves: new Map(), agent: { workspace: new Map(), chat: new Map() } };
   const executeToolCalls = createExecuteToolCalls(ctx);
   return {
     register: createRegister(registry),
@@ -29,5 +29,6 @@ export function createToolUseService(ctx: ToolUseContext): ToolUseService {
     toToolDefinitions: createToToolDefinitions(),
     registerAgentTool: createRegisterAgentTool(registry),
     resolveAgentTools: createResolveAgentTools(registry),
+    listAgentToolNames: createListAgentToolNames(registry),
   };
 }

@@ -1,8 +1,10 @@
 // domain/buddy/contract/fork — the shapes of a fork and its upstream merge (D365). A fork is a session whose root is an
 // import snapshot of the source plugin's files; the merge is a file-level three-way merge against a fresh import.
 
-import type { PluginBundleReview } from "@orb/contracts/plugin";
+import type { BuddyProposalKind, BuddyRuleProposal, BuddySettingsSection } from "@orb/contracts/buddy";
+import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import type { BuddyBranchId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
 
 /** How the user settles a file that changed in the fork and upstream both. `keep-theirs` keeps the fork's copy,
  *  `take-upstream` takes upstream's, and `hand-to-buddy` writes both into the file with conflict markers. */
@@ -65,14 +67,71 @@ export interface BuddyFileChange {
   readonly after: string | null;
 }
 
-/** The host-rendered approval screen of a session's proposal (D364): the bundle as the install funnel reads it, the
- *  diff from its base, and the buddy's own words, which sit beside them and never replace them. */
-export interface BuddyApproval {
-  readonly sessionId: BuddyBranchId;
+/** The plugin half of an approval: the bundle as the install funnel reads it and the diff from its base. */
+export interface BuddyPluginApproval {
+  /** What {@link BuddyService.installSession} names. */
   readonly pin: BuddyApprovalPin;
   readonly review: PluginBundleReview;
   readonly diffBase: BuddyDiffBase;
   readonly files: readonly BuddyFileChange[];
+}
+
+/** The item path the plugin bundle is pinned and applied under; every proposal file path starts `proposals/`. */
+export const BUDDY_PLUGIN_ITEM = "plugin";
+
+/** One reviewed item and the digest it held on the screen: the hex SHA-256 of a proposal file's bytes, or the
+ *  bundle digest for {@link BUDDY_PLUGIN_ITEM}. */
+export interface BuddyPinnedItem {
+  readonly path: string;
+  readonly digest: string;
+}
+
+/** What an approval names: the snapshot the screen rendered and each item's digest there. An item applies only while
+ *  the session's head still holds it with that digest, so an edit to one item never stales another. */
+export interface BuddyProposalsPin {
+  readonly snapshotId: BuddySnapshotId;
+  readonly items: readonly BuddyPinnedItem[];
+}
+
+/** One proposed setting change beside the value the user holds now. */
+export interface BuddySettingChangeView {
+  readonly section: BuddySettingsSection;
+  readonly key: string;
+  readonly before: JsonValue;
+  readonly after: JsonValue;
+}
+
+/** What a card shows for each proposal kind, built by the host from the parsed file, never from the buddy's words. */
+export interface BuddyProposalViews {
+  readonly rule: BuddyRuleProposal;
+  readonly settings: readonly BuddySettingChangeView[];
+}
+
+/** One card of kind `K`: an admitted proposal file, its digest and what the host renders for it. */
+export interface BuddyProposalCardOf<K extends BuddyProposalKind> {
+  readonly kind: K;
+  readonly path: string;
+  readonly digest: string;
+  readonly view: BuddyProposalViews[K];
+}
+
+/** One card, of any kind. */
+export type BuddyProposalCard = { readonly [K in BuddyProposalKind]: BuddyProposalCardOf<K> }[BuddyProposalKind];
+
+/** The host-rendered approval screen of a session (D364): the plugin change, if any, each admitted proposal as a card,
+ *  every issue that kept a file off the cards, and the buddy's own words, which sit beside them and never replace them. */
+export interface BuddyApproval {
+  readonly sessionId: BuddyBranchId;
+  readonly pin: BuddyProposalsPin;
+  readonly plugin: BuddyPluginApproval | null;
+  readonly proposals: readonly BuddyProposalCard[];
+  readonly issues: readonly string[];
   /** The buddy's last reply in this session, as plain text. */
   readonly buddySays: string;
+}
+
+/** What one approval applied: the installed plugin, if the bundle was an item, and each applied path. */
+export interface BuddyApplied {
+  readonly plugin: PluginView | null;
+  readonly applied: readonly string[];
 }

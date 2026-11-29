@@ -85,6 +85,8 @@ export const ZOD_EXTENDERS: ReadonlySet<string> = new Set(["extend", "safeExtend
 export const ZOD_LAZY = "lazy";
 /** The zod type a schema is checked against. */
 export const ZOD_TYPE = "ZodType";
+/** zod's schema that no value passes: a key built on it bans the key on its union option. */
+export const ZOD_NEVER: ReadonlySet<string> = new Set(["never"]);
 /** zod's builder methods that make a key optional or give it a default. */
 export const ZOD_OPTIONAL: ReadonlySet<string> = new Set(["optional", "nullish", "default", "prefault", "catch"]);
 /** zod's enum builder (`z.enum(T)`), whose tuple is the parsed value's literals. */
@@ -105,6 +107,8 @@ export const REFLECTIVE_CALLS: ReadonlyMap<string, "read" | "key"> = new Map([
   ["keys", "key"],
   ["structuredClone", "read"],
 ]);
+/** The platform's weak collections: each holds its key by identity and never hands it back. */
+export const WEAK_COLLECTIONS: ReadonlySet<string> = new Set(["WeakMap", "WeakSet"]);
 /** The platform's membership tests on a list, a set, a map or a string. */
 export const MEMBERSHIP_METHODS: ReadonlySet<string> = new Set(["includes", "has", "indexOf", "lastIndexOf"]);
 /** The lib utility types whose keys are their first argument's; `Promise` and `Awaited` too, as an awaited value's keys
@@ -220,6 +224,20 @@ export const FORM_WRITES: ReadonlySet<string> = new Set([
   "resetField",
   "deleteField",
 ]);
+/** TanStack Form's validator options. A form-level validator returns its errors as `{ form, fields }`, and form-core reads
+ *  both members off the result (its `isGlobalFormValidationError`). */
+export const FORM_VALIDATORS: ReadonlySet<string> = new Set([
+  "onMount",
+  "onChange",
+  "onChangeAsync",
+  "onBlur",
+  "onBlurAsync",
+  "onSubmit",
+  "onSubmitAsync",
+  "onDynamic",
+  "onDynamicAsync",
+]);
+export const FORM_RESULT_KEYS = ["form", "fields"] as const;
 /** The router's navigation option a URL is written to. */
 export const NAVIGATION_MEMBER = "to";
 /** tailwind-variants' table builder. */
@@ -236,6 +254,7 @@ const ZOD_NAMES: ReadonlySet<string> = new Set([
   ZOD_LAZY,
   ZOD_TYPE,
   ...ZOD_OPTIONAL,
+  ...ZOD_NEVER,
   ...ZOD_ENUM_DOORS,
   ...ZOD_INFERS,
   ...ZOD_PARSES,

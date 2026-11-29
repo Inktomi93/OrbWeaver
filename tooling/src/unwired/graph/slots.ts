@@ -664,8 +664,8 @@ function validatedSpreadWrites(state: GraphState, validated: Validated): readonl
   });
 }
 
-// The input type a zod schema declares, the type of its `_input`.
-function* schemaInput(state: GraphState, schema: Type): APIRequestGenerator<Type | undefined> {
+/** The input type a zod schema declares, the type of its `_input`. */
+export function* schemaInput(state: GraphState, schema: Type): APIRequestGenerator<Type | undefined> {
   // zod declares `_input`: a library member, so no resolver lookup
   const input = yield* state.world.checker.getPropertyOfType.gen(schema, ZOD_INPUT);
   return input === undefined ? undefined : yield* state.world.checker.getTypeOfSymbol.gen(input);

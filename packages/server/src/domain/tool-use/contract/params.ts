@@ -4,6 +4,7 @@
 
 import type { PluginInvocationScope } from "@orb/contracts/plugin";
 import type {
+  AgentToolArea,
   AgentToolExecutionData,
   AgentToolHandlerDefinition,
   ChatToolExecutionData,
@@ -24,13 +25,11 @@ export interface ChatToolExecutionContext extends ChatToolExecutionData {
   readonly signal: AbortSignal;
 }
 
-/** The execution context of an agent loop's tool: its run key, and no chat. */
-export interface AgentToolExecutionContext extends AgentToolExecutionData {
-  readonly signal: AbortSignal;
-}
+/** The execution context of an agent's tool in one area, and no chat. */
+export type AgentToolExecutionContext<Area extends AgentToolArea = AgentToolArea> = ToolExecutionContext & AgentToolExecutionData<Area>;
 
-/** An agent loop's compose-time tool bound to `AbortSignal`. */
-export type AgentToolDefinition<A = unknown> = AgentToolHandlerDefinition<A, AbortSignal>;
+/** An agent's compose-time tool in one area, bound to `AbortSignal`. */
+export type AgentToolDefinition<A = unknown, Area extends AgentToolArea = AgentToolArea> = AgentToolHandlerDefinition<A, AbortSignal, Area>;
 
 /** A RUNTIME plugin-tool registration: the contracts data plus `invoke`, which runs the guest handler under its
  *  invocation budget (the infra port's `invoke`, curried over the resident instance + the guest handler ref).

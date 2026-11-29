@@ -43,5 +43,6 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [UI surface and interaction rules](ui-surface-and-interaction-rules.md) | active |
 | [UI-Theming-and-Content](UI-Theming-and-Content.md) | active |
 | [What the unwired fields scan reads, writes and sends](unwired-fields-scan.md) | active |
+| [What the unwired graph reads, writes and sends for each class of member row](unwired-graph-member-rows.md) | active |
 | [User docs](user-docs.md) | active |
 | [THE VOCABULARY MAP — one concept, one word](vocabulary-map.md) | active |
