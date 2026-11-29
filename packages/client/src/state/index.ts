@@ -3,17 +3,6 @@
 // devtools-instrumented + action-labeled: `createGatedStore` (hook-shaped singletons), `createEntityDraftStore` (persist-shaped,
 // per-entity vanilla factories), and `createPersistedStore` (hook-shaped singletons that persist to storage).
 
-export type { ConfigGroupId } from "@orb/contracts/settings-catalog";
-export {
-  CONFIG_GROUP_IDS,
-  DEFAULT_HTML_STEP_CONFIG_SETTING,
-  FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
-  INSTALLED_PLUGINS_SUBCATEGORY_ID,
-  MEDIA_TRUST_CONFIG_SUB,
-  MESSAGE_HANDLING_CONFIG_SUB,
-  MULTI_USER_CONFIG_SUB,
-  RUN_CARD_SCRIPTS_CONFIG_SETTING,
-} from "@orb/contracts/settings-catalog";
 export {
   activeChatId,
   chatDeletedFromList,
@@ -140,7 +129,6 @@ export type {
   ConfigGroupRegistry,
   ConfigSearchRow,
   ConfigSettingLeaf,
-  ConfigSettingRef,
   ConfigSubcategory,
   SettingsViewerView,
   SettingTeach,

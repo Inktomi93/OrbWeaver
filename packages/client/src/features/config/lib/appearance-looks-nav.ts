@@ -8,7 +8,8 @@
 // leaf keeps its `shipped-looks` ID (an id is an address other rows link and deep-links resolve; renaming
 // it would break both for a label change) and takes the honest LABEL.
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 
-export const APPEARANCE_LOOKS_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "looks");
+export const APPEARANCE_LOOKS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "looks");

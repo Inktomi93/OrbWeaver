@@ -1,5 +1,6 @@
 import type { AttachmentQuality, ImageDetail, VideoMaxResolution } from "@orb/contracts/inference";
 import { attachmentQualitySchema, IMAGE_DETAILS, VIDEO_MAX_RESOLUTIONS } from "@orb/contracts/inference";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { SelectOption } from "@orb/ui/select/items";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
@@ -19,6 +20,6 @@ function formatQuality(value: unknown): string {
 }
 
 export const ATTACHMENT_QUALITY_KEYS = ["attachmentQuality"] as const;
-export const ATTACHMENT_QUALITY_SUBCATEGORY: ConfigSubcategory = configSubcategory("chat-behavior", "attachments", {
+export const ATTACHMENT_QUALITY_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG["chat-behavior"], "attachments", {
   leaves: { "attachment-quality": { formatValue: formatQuality } },
 });

@@ -5,6 +5,7 @@
 
 import type { ChatSettings } from "@orb/contracts/settings";
 import { STREAM_SCROLL_MODES } from "@orb/contracts/settings";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { SelectOption } from "@orb/ui/select/items";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
@@ -20,7 +21,7 @@ export const STREAM_SCROLL_MODE_ITEMS: readonly SelectOption[] = STREAM_SCROLL_M
   label: STREAM_SCROLL_MODE_LABELS[value],
 }));
 
-export const CHAT_STREAMING_SUBCATEGORY: ConfigSubcategory = configSubcategory("chat-behavior", "streaming", {
+export const CHAT_STREAMING_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG["chat-behavior"], "streaming", {
   leaves: { "stream-follow": { options: STREAM_SCROLL_MODE_ITEMS } },
 });
 

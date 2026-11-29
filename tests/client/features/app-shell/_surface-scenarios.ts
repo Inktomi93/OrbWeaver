@@ -1,6 +1,7 @@
 // The census's selected production states; witnesses are body content, never just shell or section chrome.
-import type { ConfigGroupId, ModalSlotId, SectionId } from "@orb/client/state";
+import type { ModalSlotId, SectionId } from "@orb/client/state";
 import { CONFIG_ADVANCED_FOLD_NAME, configSettingLabel } from "@orb/client/state";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { SurfaceAuditRequest } from "@orb/testkit/ct";
 import { nameShape } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";

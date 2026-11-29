@@ -15,10 +15,11 @@
 // beside them rather than forking a third section.
 
 import type { ChatSettings } from "@orb/contracts/settings";
+import { CONFIG_CATALOG, MESSAGE_HANDLING_CONFIG_SUB } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
-import { configSubcategory, MESSAGE_HANDLING_CONFIG_SUB } from "#state";
+import { configSubcategory } from "#state";
 
-export const CHAT_MESSAGE_HANDLING_SUBCATEGORY: ConfigSubcategory = configSubcategory("chat-behavior", MESSAGE_HANDLING_CONFIG_SUB);
+export const CHAT_MESSAGE_HANDLING_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG["chat-behavior"], MESSAGE_HANDLING_CONFIG_SUB);
 
 /** The `chat` keys this section — and ONLY this section — WRITES (SET-SEAMS §2.3 S1/S2). ONE spelling,
  *  three consumers: the {@link ChatMessageHandlingPatch} type, the seeded defaults/serverValues projection,

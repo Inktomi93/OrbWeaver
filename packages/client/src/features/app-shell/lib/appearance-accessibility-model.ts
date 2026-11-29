@@ -3,12 +3,13 @@
 // boot replay), and §6's rule is that a section is owned by its reader. It renders outside the "Customize this look"
 // fold, because a person who needs these should not have to know a fold exists.
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 import { OS_PREFERENCE_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_ACCESSIBILITY_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "accessibility", {
+export const APPEARANCE_ACCESSIBILITY_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "accessibility", {
   leaves: { "reduced-motion": { options: OS_PREFERENCE_ITEMS }, "increased-contrast": { options: OS_PREFERENCE_ITEMS } },
 });
 

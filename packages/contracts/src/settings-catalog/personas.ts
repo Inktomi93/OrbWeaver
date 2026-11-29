@@ -1,5 +1,6 @@
 import type { CatalogGroup } from "./types.ts";
 
+/** The Your personas section, which the persona concepts' related links and the connected-characters door open. */
 export const PERSONA_LIST_SUB = "your-personas";
 
 export const PERSONAS_CATALOG = {

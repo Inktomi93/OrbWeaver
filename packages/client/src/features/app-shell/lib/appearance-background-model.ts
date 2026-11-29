@@ -3,12 +3,13 @@
 // neither imports the other. The `(anchor, subId)` pair is byte-identical to the pre-split pane's own subcategory
 // (§7.1).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 import { BACKGROUND_FIT_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_BACKGROUND_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "background", {
+export const APPEARANCE_BACKGROUND_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "background", {
   leaves: { "background-fit": { options: BACKGROUND_FIT_ITEMS } },
 });
 

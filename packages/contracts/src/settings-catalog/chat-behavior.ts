@@ -1,5 +1,9 @@
 import type { CatalogGroup } from "./types.ts";
 
+// The ids another feature opens by address, so each lives here rather than in two features.
+
+/** The message-handling section and the viewer's card-script consent in it, which a row's trust notice opens from the transcript
+ *  and from the game's card archive. */
 export const MESSAGE_HANDLING_CONFIG_SUB = "message-handling";
 export const RUN_CARD_SCRIPTS_CONFIG_SETTING = "run-card-scripts";
 

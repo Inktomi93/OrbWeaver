@@ -3,8 +3,7 @@
 // option table, a value formatter, a lesson's "Learn more" render and the doors that override it. The catalog is the
 // only home of the data, so a model spells an id once, here, and the helper's type refuses an id the catalog does not hold.
 
-import type { CatalogGroupId, CatalogLeafId, CatalogSection, CatalogSectionId } from "@orb/contracts/settings-catalog";
-import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
+import type { CatalogGroup, CatalogSection } from "@orb/contracts/settings-catalog";
 import type { ConfigSettingLeaf, ConfigSubcategory, SettingTeach } from "./config-group-registry.ts";
 
 /** The React halves of one lesson. */
@@ -16,24 +15,26 @@ type LeafHalves = { readonly teach?: TeachHalves } & (
   | { readonly options?: never; readonly formatValue?: (value: unknown) => string }
 );
 
-export interface SubcategoryHalves<G extends CatalogGroupId, S extends CatalogSectionId<G>> {
+type LeafIds<Section> = Section extends { readonly settings: infer Leaves } ? keyof Leaves & string : never;
+
+export interface SubcategoryHalves<Section> {
   readonly teach?: TeachHalves;
-  readonly leaves?: { readonly [L in CatalogLeafId<G, S>]?: LeafHalves };
+  readonly leaves?: { readonly [L in LeafIds<Section>]?: LeafHalves };
 }
 
 function withTeach<T extends { readonly summary: string }>(teach: T, halves: TeachHalves | undefined): T & TeachHalves {
   return { ...teach, ...halves };
 }
 
-/** The section `sub` of group `group`, from the catalog with the client halves merged in by leaf id. */
-export function configSubcategory<G extends CatalogGroupId, S extends CatalogSectionId<G>>(
-  group: G,
-  sub: S,
-  halves: SubcategoryHalves<G, S> = {},
+/** The section `sub` of a catalog group, with the client halves merged in by leaf id. The key is `K`, not a string index, so
+ *  reading the section needs no absence check and a section or leaf id the catalog lacks fails `tsc`. */
+export function configSubcategory<K extends string, T extends CatalogGroup & Readonly<Record<K, CatalogSection>>>(
+  sections: T,
+  sub: K,
+  halves: SubcategoryHalves<T[K]> = {},
 ): ConfigSubcategory {
-  // TypeScript cannot prove a generic `S` indexes the group `G` selects, though the signature guarantees it; every catalog
-  // section satisfies `CatalogSection`, so the assertion only widens.
-  const { settings, teach, ...section } = CONFIG_CATALOG[group][sub] as CatalogSection;
+  const entry: CatalogSection = sections[sub];
+  const { settings, teach, ...section } = entry;
   const leafHalves: Readonly<Partial<Record<string, LeafHalves>>> = halves.leaves ?? {};
   return {
     ...section,

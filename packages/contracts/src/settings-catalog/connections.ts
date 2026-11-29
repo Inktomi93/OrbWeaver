@@ -1,7 +1,13 @@
 import type { CatalogGroup } from "./types.ts";
 
+// The ids the connection doors address: `ADD_CONNECTION_DOOR` and the role doors in `packages/client/src/lib/connection-roles.ts`
+// open them from outside the Connections group, so a door and the leaf it opens cannot drift apart.
+
+/** The Connections list and its add-flow leaf; the section stamps the add verb with the leaf's control id. */
 export const CONNECTIONS_LIST_SUB = "connections";
 export const ADD_CONNECTION_SETTING = "add-connection";
+
+/** The Model roles section and the leaves a deep link names, one per role row's picker. */
 export const MODEL_ROLES_SUBCATEGORY_ID = "model-roles";
 export const CHAT_MODEL_SETTING = "chat-model";
 export const UTILITY_MODEL_SETTING = "utility-model";

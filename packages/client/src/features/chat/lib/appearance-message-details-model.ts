@@ -7,12 +7,13 @@
 // behind it. The `message-details` anchor id is unchanged (§7.1); the absorbed sub's search LEAF (`message-actions`)
 // travels here intact (§7.2), so the fuzzy jump still lands on a real anchor.
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 import { MESSAGE_ACTIONS_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_MESSAGE_DETAILS_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "message-details", {
+export const APPEARANCE_MESSAGE_DETAILS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "message-details", {
   leaves: { "message-actions": { options: MESSAGE_ACTIONS_ITEMS } },
 });
 

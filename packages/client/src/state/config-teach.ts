@@ -9,9 +9,10 @@
 // declare — is RED (the host's resolution already computes this; surfacing it here means a broken link is
 // a build failure, never a silent null door).
 
+import type { CatalogSettingRef } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG, catalogTeachingGaps, isConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { ContributorRegistry } from "#lib";
-import type { ConfigSettingRef, SettingTeach } from "./config-group-registry.ts";
+import type { SettingTeach } from "./config-group-registry.ts";
 import { isTeachNone } from "./config-group-registry.ts";
 import type { ConfigSectionContribution } from "./config-section-registry.ts";
 
@@ -24,7 +25,7 @@ function assertTeachBody(teach: SettingTeach, subject: string): void {
   }
 }
 
-function assertRefResolves(ref: ConfigSettingRef, registry: ContributorRegistry<ConfigSectionContribution>, subject: string): void {
+function assertRefResolves(ref: CatalogSettingRef, registry: ContributorRegistry<ConfigSectionContribution>, subject: string): void {
   if (!isConfigGroupId(ref.group)) {
     throw new Error(`config teach: ${subject} relates to unknown group "${String(ref.group)}"`);
   }

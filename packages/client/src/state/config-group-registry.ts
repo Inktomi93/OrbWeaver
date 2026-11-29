@@ -22,20 +22,11 @@
 // `SettingsViewerView` keeps its name: it is the projection of who may SEE settings, consumed by a group's
 // and a section's `when`; `#data`'s `useSettingsViewerView` is its ONE derivation home (§5 rule 6).
 
-import type { CatalogLeaf, CatalogSection, CatalogSettingRef, CatalogTeach, ConfigGroupId } from "@orb/contracts/settings-catalog";
+import type { CatalogLeaf, CatalogSection, CatalogTeach, ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { LucideIcon } from "@orb/ui/icons";
 import type { ReactNode } from "react";
 import type { CollectionContribution, CollectionMemberId, Registry } from "#lib";
 import type { ConfigShelf } from "./config-shelves.ts";
-
-/** A reference to another KNOB — the teacher's "Related" link vocabulary (VS Code's
- *  `#other.setting#`). The host resolves it into an `openConfigTo` door; a ref that resolves to
- *  nothing is RED at the compose door (`assertTeachHonesty` — owner rider R-TEACH).
- *
- *  `setting` is REQUIRED, which is the wall (#1101): a ref without one resolves to a door labelled with its
- *  SECTION's name — a LIST row restated inside the context pane, and the context pane is never navigation
- *  (`UI-Architecture-and-Layout.md` §4.2). A cross-section jump belongs in the LIST, which already has it. */
-export type ConfigSettingRef = CatalogSettingRef;
 
 /** What the context pane TEACHES about a setting (or a section): the catalog's summary, effects and related
  *  knobs (`@orb/contracts/settings-catalog`) plus the two halves that are React. The row itself stays label +

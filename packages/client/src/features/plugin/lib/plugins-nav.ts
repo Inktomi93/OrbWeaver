@@ -4,9 +4,10 @@
 // at an anchor nobody rendered. The group itself is a `sections` skimmer —
 // these two plus the admin-gated distribute section ARE its rows.
 
+import { CONFIG_CATALOG, INSTALLED_PLUGINS_SUBCATEGORY_ID } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
-import { configSubcategory, INSTALLED_PLUGINS_SUBCATEGORY_ID } from "#state";
+import { configSubcategory } from "#state";
 
-export const PLUGINS_INSTALLED_SUBCATEGORY: ConfigSubcategory = configSubcategory("plugins", INSTALLED_PLUGINS_SUBCATEGORY_ID);
+export const PLUGINS_INSTALLED_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.plugins, INSTALLED_PLUGINS_SUBCATEGORY_ID);
 
-export const PLUGINS_INSTALL_SUBCATEGORY: ConfigSubcategory = configSubcategory("plugins", "install");
+export const PLUGINS_INSTALL_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.plugins, "install");

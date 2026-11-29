@@ -7,6 +7,7 @@
 import type { RoutableTask } from "@orb/contracts/inference";
 import {
   CHAT_MODEL_SETTING,
+  CONFIG_CATALOG,
   CONNECTIONS_LIST_SUB,
   EMBED_MODEL_SETTING,
   MODEL_ROLES_SUBCATEGORY_ID,
@@ -24,8 +25,8 @@ export const ROLE_SETTING_IDS: Readonly<Partial<Record<RoutableTask, string>>> =
   rerank: RERANK_MODEL_SETTING,
 };
 
-export const CONNECTIONS_LIST_SUBCATEGORY: ConfigSubcategory = configSubcategory("connections", CONNECTIONS_LIST_SUB);
+export const CONNECTIONS_LIST_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.connections, CONNECTIONS_LIST_SUB);
 
-export const CONNECTIONS_ROLES_SUBCATEGORY: ConfigSubcategory = configSubcategory("connections", MODEL_ROLES_SUBCATEGORY_ID);
+export const CONNECTIONS_ROLES_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.connections, MODEL_ROLES_SUBCATEGORY_ID);
 
-export const CONNECTIONS_KEYS_SUBCATEGORY: ConfigSubcategory = configSubcategory("connections", "saved-keys");
+export const CONNECTIONS_KEYS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.connections, "saved-keys");

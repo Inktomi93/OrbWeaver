@@ -3,12 +3,13 @@
 // neither imports the other. The `(anchor, subId)` pair is byte-identical to the pre-split pane's own subcategory
 // (§7.1).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 import { BLUR_SURFACE_ITEMS, SURFACE_TEXTURE_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_EFFECTS_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "effects", {
+export const APPEARANCE_EFFECTS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "effects", {
   leaves: { "frosted-glass": { options: BLUR_SURFACE_ITEMS }, "surface-texture": { options: SURFACE_TEXTURE_ITEMS } },
 });
 

@@ -15,7 +15,7 @@ export const BUDDY_CATALOG = {
         keywords: ["buddy", "sleep", "idle", "minutes", "never", "timer"],
         teach: {
           summary:
-            "How many minutes, from 1 to 1440, your buddy can sit idle before it goes to sleep. The default is 60. Never lets it run as long as you want. The server's inactivity ceiling still applies: past it the buddy sleeps whatever this says.",
+            "How long your buddy can sit idle before it goes to sleep, or whether it sleeps on its own at all. The server's inactivity ceiling still applies: past it the buddy sleeps whatever this says.",
           affects: ["when your buddy unloads its worker and stops background work", "never a build that is already running as a job"],
         },
       },

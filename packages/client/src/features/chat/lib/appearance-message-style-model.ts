@@ -8,12 +8,13 @@
 // The `density`/`elevation` leaves moved OUT to the app-shell sizing section — app-shell reads those two knobs, and
 // ownership follows the reader (§6).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 import { CHAT_STYLE_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_MESSAGE_STYLE_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "message-style", {
+export const APPEARANCE_MESSAGE_STYLE_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "message-style", {
   leaves: { "chat-style": { options: CHAT_STYLE_ITEMS } },
 });
 

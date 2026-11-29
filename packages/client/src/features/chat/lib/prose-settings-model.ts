@@ -13,10 +13,11 @@
 
 import type { ProseOverride, ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
 import { PROSE_SLOTS, proseOverBy, USER_PROSE_SLOT_IDS } from "@orb/contracts/prose";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 
-export const PROSE_SETTINGS_SUBCATEGORY: ConfigSubcategory = configSubcategory("chat-behavior", "prose");
+export const PROSE_SETTINGS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG["chat-behavior"], "prose");
 
 /** The TanStack-addressable field name for a slot (dots are path separators — see the header). */
 export function proseFieldName(id: ProseSlotId): string {

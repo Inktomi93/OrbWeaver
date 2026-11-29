@@ -1,5 +1,6 @@
 import type { CatalogGroup } from "./types.ts";
 
+/** The Installed section: a plugin notice opens it at that plugin's own card. */
 export const INSTALLED_PLUGINS_SUBCATEGORY_ID = "installed";
 
 export const PLUGINS_CATALOG = {

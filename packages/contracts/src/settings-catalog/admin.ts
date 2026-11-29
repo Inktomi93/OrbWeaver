@@ -1,7 +1,13 @@
 import type { CatalogGroup } from "./types.ts";
 
-export const MEDIA_TRUST_CONFIG_SUB = "media-trust";
+// The ids another feature opens by address, so each lives here rather than in two features.
+
+/** The Multi-user section: an invite's "open sharing settings" opens it. */
 export const MULTI_USER_CONFIG_SUB = "multi-user";
+
+/** The Character trust defaults section, its default-for-characters setting and its internet-media setting, which a chat row's
+ *  trust notice opens. */
+export const MEDIA_TRUST_CONFIG_SUB = "media-trust";
 export const DEFAULT_HTML_STEP_CONFIG_SETTING = "default-html-step";
 export const FORBID_EXTERNAL_MEDIA_CONFIG_SETTING = "forbid-external-media";
 

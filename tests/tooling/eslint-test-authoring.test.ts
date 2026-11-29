@@ -218,10 +218,46 @@ test.for([
   ["an env key as a computed key", `const env = { ["ORB_ENV_NO_FILE"]: "1" };`, SERVER_TEST, 1, "ENV_NO_FILE_KEY"],
   ["an env key read", `expect(environment["ORB_ENV_NO_FILE"]).toBe("1");`, SERVER_TEST, 1, "ENV_NO_FILE_KEY"],
   ["an env key imported", `const env = { [ENV_NO_FILE_KEY]: "1" };`, SERVER_TEST, 0, ""],
+  ["a settings section's label at a locator", `await page.getByRole("heading", { name: "Your connections" }).click();`, SPEC, 1, "CONNECTIONS_CATALOG"],
+  ["a settings leaf's label at a locator", `await page.getByLabel("Image blur").click();`, SPEC, 1, "APPEARANCE_CATALOG"],
+  ["a settings section's list label at a locator", `await page.getByRole("button", { name: "Distribute" }).click();`, SPEC, 1, "PLUGINS_CATALOG"],
+  ["a notification kind's label at a locator", `await page.getByRole("combobox", { name: "Chat invitations" }).click();`, SPEC, 1, "NOTIFICATION_KIND_COPY"],
+  [
+    "a settings label read from the catalog",
+    `await page.getByLabel(CONFIG_CATALOG.appearance.background.settings["background-blur"].label).click();`,
+    SPEC,
+    0,
+    "",
+  ],
 ] as const)("hand-copied production value: %s", CONFIG_LOAD_TIMEOUT, async ([, source, path, count, owner], { repoRoot }) => {
   const found = await findingsAll(repoRoot, LABEL, source, path);
   expect(found).toHaveLength(count);
   expect(found[0]?.message ?? "").toContain(owner);
+});
+
+test("the extended index holds the label and navLabel of every settings catalog row, and no other catalog string", async ({ plantedTree }) => {
+  const root = await plantedTree({
+    "packages/contracts/src/settings-catalog/one.ts":
+      'export const ONE_CATALOG = { first: { label: "First section", navLabel: "First", teach: { summary: "Not a label" }, settings: { a: { label: "First setting", keywords: ["Not a label either"] } } } } as const;\n',
+    "packages/contracts/src/settings-catalog/two.ts":
+      'export const TWO_CATALOG = { second: { label: "Second section" } } as const;\nexport const TWO_LABEL_FIELD = { label: "Shared name" } as const;\n',
+    "packages/contracts/src/settings-catalog/index.ts": 'export const INDEX_LABEL = { label: "Index row" } as const;\n',
+    "packages/a/src/not-a-catalog.ts": 'export const OTHER = { label: "Other row" } as const;\n',
+  });
+  const held = exportedProductionValues(root);
+  const owner = (value: string): string | undefined => {
+    const found = held.get(value);
+    return found === undefined ? undefined : `${found.kind}:${found.module.split("/").pop()}:${found.exportName}`;
+  };
+  expect(owner("First section")).toBe("copy:one.ts:ONE_CATALOG.label");
+  expect(owner("First")).toBe("copy:one.ts:ONE_CATALOG.navLabel");
+  expect(owner("First setting")).toBe("copy:one.ts:ONE_CATALOG.label");
+  expect(owner("Second section")).toBe("copy:two.ts:TWO_CATALOG.label");
+  expect(owner("Shared name")).toBe("copy:two.ts:TWO_LABEL_FIELD.label");
+  expect(owner("Not a label")).toBeUndefined();
+  expect(owner("Not a label either")).toBeUndefined();
+  expect(owner("Index row")).toBeUndefined();
+  expect(owner("Other row")).toBeUndefined();
 });
 
 test("the extended kinds are findings only under scope all, and the repository config sets scope all", CONFIG_LOAD_TIMEOUT, async ({ repoRoot }) => {

@@ -6,11 +6,12 @@
 // pane merge — that is the one anchor break §10 Q2 authorises, and it is total: no `config-anchor-system-*`
 // id survives anywhere.
 
+import { CONFIG_CATALOG, MEDIA_TRUST_CONFIG_SUB, MULTI_USER_CONFIG_SUB } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
-import { configSubcategory, MEDIA_TRUST_CONFIG_SUB, MULTI_USER_CONFIG_SUB } from "#state";
+import { configSubcategory } from "#state";
 
-export const MEDIA_TRUST_SUBCATEGORY: ConfigSubcategory = configSubcategory("admin", MEDIA_TRUST_CONFIG_SUB);
+export const MEDIA_TRUST_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.admin, MEDIA_TRUST_CONFIG_SUB);
 
-export const MULTI_USER_SUBCATEGORY: ConfigSubcategory = configSubcategory("admin", MULTI_USER_CONFIG_SUB);
+export const MULTI_USER_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.admin, MULTI_USER_CONFIG_SUB);
 
-export const OPERATIONS_SUBCATEGORY: ConfigSubcategory = configSubcategory("admin", "operations");
+export const OPERATIONS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.admin, "operations");

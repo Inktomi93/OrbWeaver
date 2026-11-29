@@ -42,16 +42,6 @@ export const CONFIG_CATALOG = {
   buddy: BUDDY_CATALOG,
 } as const satisfies Record<ConfigGroupId | "buddy", CatalogGroup>;
 
-export type CatalogGroupId = keyof typeof CONFIG_CATALOG;
-
-/** A section id of one catalogued group. */
-export type CatalogSectionId<G extends CatalogGroupId> = keyof (typeof CONFIG_CATALOG)[G] & string;
-
-/** The leaf ids of one catalogued section, or `never` for a section with no leaves. */
-export type CatalogLeafId<G extends CatalogGroupId, S extends CatalogSectionId<G>> = (typeof CONFIG_CATALOG)[G][S] extends { readonly settings: infer L }
-  ? keyof L & string
-  : never;
-
 export {
   DEFAULT_HTML_STEP_CONFIG_SETTING,
   FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,

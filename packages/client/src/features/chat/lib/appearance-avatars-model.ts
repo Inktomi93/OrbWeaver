@@ -4,12 +4,13 @@
 // owned-key tuple below). The `(anchor, subId)` pair is byte-identical to the pre-split pane's own subcategory
 // (§7.1).
 
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { APPEARANCE_OWNER_KEYS } from "#lib";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 import { AVATAR_ASPECT_ITEMS, AVATAR_RING_ITEMS, AVATAR_SHAPE_ITEMS, AVATAR_SIZE_ITEMS } from "./appearance-select-items.ts";
 
-export const APPEARANCE_AVATARS_SUBCATEGORY: ConfigSubcategory = configSubcategory("appearance", "avatars", {
+export const APPEARANCE_AVATARS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.appearance, "avatars", {
   leaves: {
     "avatar-size": { options: AVATAR_SIZE_ITEMS },
     "avatar-shape": { options: AVATAR_SHAPE_ITEMS },

@@ -12,6 +12,7 @@ import type { NotificationDelivery, NotificationType } from "@orb/contracts/noti
 import { NOTIFICATION_DELIVERIES, NOTIFICATION_DELIVERY_DEFAULTS, NOTIFICATION_TYPES } from "@orb/contracts/notifications";
 import type { NotificationDeliveryGroupId } from "@orb/contracts/settings-catalog";
 import {
+  CONFIG_CATALOG,
   NOTIFICATION_DELIVERY_GROUP_IDS,
   NOTIFICATION_DELIVERY_LABELS,
   NOTIFICATION_KIND_COPY,
@@ -57,7 +58,7 @@ export interface DeliveryGroup {
 export const DELIVERY_GROUPS: readonly DeliveryGroup[] = NOTIFICATION_DELIVERY_GROUP_IDS.map((id) => {
   const kinds = NOTIFICATION_TYPES.filter((type) => NOTIFICATION_KIND_GROUP[type] === id);
   const sectionId = notificationSectionId(id);
-  const subcategory = configSubcategory("notifications", sectionId, {
+  const subcategory = configSubcategory(CONFIG_CATALOG.notifications, sectionId, {
     leaves: Object.fromEntries(kinds.map((type) => [notificationLeafId(type), { formatValue: (value: unknown): string => deliveryValueLabel(type, value) }])),
   });
   return {

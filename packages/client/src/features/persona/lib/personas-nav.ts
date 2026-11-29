@@ -7,7 +7,7 @@
 // restamp, the SillyTavern map. A concept leaf has no row of its own; a search landing scrolls to the list and
 // the teacher shows its lesson, so search finds "{{user}}", "pin" or "sillytavern" here.
 
-import { PERSONA_LIST_SUB } from "@orb/contracts/settings-catalog";
+import { CONFIG_CATALOG, PERSONA_LIST_SUB } from "@orb/contracts/settings-catalog";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory, openConfigTo } from "#state";
 import {
@@ -21,9 +21,9 @@ import {
   renderStartOrderLearn,
 } from "../components/persona-learn.tsx";
 
-export const PERSONA_NOTIFICATIONS_SUBCATEGORY: ConfigSubcategory = configSubcategory("personas", "notifications");
+export const PERSONA_NOTIFICATIONS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.personas, "notifications");
 
-export const PERSONA_LIST_SUBCATEGORY: ConfigSubcategory = configSubcategory("personas", PERSONA_LIST_SUB, {
+export const PERSONA_LIST_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.personas, PERSONA_LIST_SUB, {
   teach: { more: renderMarksLearn },
   leaves: {
     "default-persona": {
