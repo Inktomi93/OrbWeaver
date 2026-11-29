@@ -1,11 +1,11 @@
 ---
 kind: work
-status: doing
+status: blocked
 updated: 2026-11-29
 priority: P3
 challenge: D
 area: chat
-lane: wt/agent-a475cc31a5b2a225e
+blocked: on 4182
 plan: unwired-code
 ---
 

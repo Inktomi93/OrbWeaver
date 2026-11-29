@@ -12,7 +12,7 @@ plan: unwired-code
 
 ## What
 
-Make the library export pass over any row whose asset reference the collector cannot measure, such as a card background or chat metadata it cannot read, and name that row in `export-report.json`, as it now does for an unreadable settings row.
+Make the library export pass over any row the collector cannot measure and name it in `export-report.json`, as it does for an unreadable settings row: a card background or chat metadata it cannot read, and a settings blob that is valid JSON of the wrong shape (`asset-refs.ts` skips only a zero-valid blob, so a wrong-shape blob throws inside `zip.ts` after HTTP 200 and cuts the download).
 
 ## Why
 

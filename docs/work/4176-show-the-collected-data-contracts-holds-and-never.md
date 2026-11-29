@@ -1,11 +1,11 @@
 ---
 kind: work
-status: doing
+status: blocked
 updated: 2026-11-29
 priority: P3
 challenge: C
 area: contracts
-lane: wt/agent-a63175dc57820d914
+blocked: on 4284
 plan: unwired-code
 ---
 
