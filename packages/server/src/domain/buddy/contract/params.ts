@@ -5,7 +5,8 @@
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserId, WorkloadId } from "@orb/kit/ids";
-import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeResolutions } from "./fork.ts";
+import type { IanaTimeZone } from "@orb/kit/time";
+import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
@@ -81,6 +82,15 @@ export interface ForkBuddyPluginParams {
 export interface InstallBuddySessionParams extends BuddySessionParams {
   /** The head and bundle the caller approved on the session's approval screen. */
   readonly pin: BuddyApprovalPin;
+}
+
+export interface ApplyBuddyProposalsParams extends BuddySessionParams {
+  /** The snapshot and item digests the caller's approval screen showed. */
+  readonly pin: BuddyProposalsPin;
+  /** The item paths to apply: every pinned item for approve-all, one for a card tap. */
+  readonly items: readonly string[];
+  /** The approving browser's zone, which a created rule's clock follows, as the rule editor's save stamps it. */
+  readonly timeZone: IanaTimeZone;
 }
 
 export interface MergeBuddyUpstreamParams extends BuddySessionParams {

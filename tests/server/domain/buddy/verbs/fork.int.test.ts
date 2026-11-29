@@ -37,6 +37,16 @@ import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Session = Awaited<ReturnType<Caller["buddy"]["forkPlugin"]>>;
 
+type Approval = Awaited<ReturnType<Caller["buddy"]["reviewSession"]>>;
+
+/** The plugin half of a session's approval screen; every session this suite reviews holds a plugin. */
+function pluginOf(approval: Approval): NonNullable<Approval["plugin"]> {
+  if (approval.plugin === null) {
+    throw new Error("the approval screen holds no plugin");
+  }
+  return approval.plugin;
+}
+
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
 const SLUG = "forked";
 const SHOWCASE = "scene-chips";
@@ -106,7 +116,7 @@ function write(path: string, text: string): string {
 
 /** The user's approval of the session as its review screen shows it. */
 async function approve(user: User, session: Session): ReturnType<Caller["buddy"]["installSession"]> {
-  const { pin } = await user.caller.buddy.reviewSession({ sessionId: session.id });
+  const { pin } = pluginOf(await user.caller.buddy.reviewSession({ sessionId: session.id }));
   return await user.caller.buddy.installSession({ sessionId: session.id, pin });
 }
 
@@ -157,29 +167,31 @@ test("a fork whose own manifest widens reach shows the widening, and only a fres
   await root.services.plugin.setGrant({ caller: user.principal, pluginId, grant: [], acknowledgedNetHosts: [], enable: true });
   const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
   const untouched = await user.caller.buddy.reviewSession({ sessionId: session.id });
-  expect(untouched).toMatchObject({ diffBase: "import", files: [], review: { widening: { capabilities: [], netHosts: [] } } });
+  expect(untouched).toMatchObject({ plugin: { diffBase: "import", files: [], review: { widening: { capabilities: [], netHosts: [] } } } });
 
   await run(root, user, session, write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(manifest("1.0.1", { capabilities: ["chat.read"] }))));
   const widened = await user.caller.buddy.reviewSession({ sessionId: session.id });
   expect(widened).toMatchObject({
-    diffBase: "import",
-    files: [{ path: PLUGIN_MANIFEST_ENTRY, change: "changed" }],
-    review: { installed: { id: pluginId, version: "1.0.0" }, widening: { capabilities: ["chat.read"] }, manifest: { capabilities: ["chat.read"] } },
+    plugin: {
+      diffBase: "import",
+      files: [{ path: PLUGIN_MANIFEST_ENTRY, change: "changed" }],
+      review: { installed: { id: pluginId, version: "1.0.0" }, widening: { capabilities: ["chat.read"] }, manifest: { capabilities: ["chat.read"] } },
+    },
   });
   // An approval of the screen from before the widening names a head that has moved on.
-  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: untouched.pin })).rejects.toMatchObject({
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(untouched).pin })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   expect((await user.caller.plugin.list()).find((plugin) => plugin.id === pluginId)).toMatchObject({ version: "1.0.0", status: "enabled" });
 
-  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: widened.pin })).toMatchObject({
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(widened).pin })).toMatchObject({
     id: pluginId,
     version: "1.0.1",
     status: "enabled",
     reconsentPending: false,
     grantedCapabilities: ["chat.read"],
   });
-  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ diffBase: "installed", files: [] });
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
 });
 
 test("files changed on both sides wait for a choice per file, pinned to the upstream they were chosen against", SLOW, async () => {

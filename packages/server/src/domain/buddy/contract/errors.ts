@@ -17,6 +17,8 @@ export const BUDDY_OP_CODES = {
   notBundle: "buddy_session_not_bundle",
   /** The session's head or its bundle changed after the user reviewed it, so the approval names something else. */
   approvalStale: "buddy_approval_stale",
+  /** An approved proposal is refused at approval: its kind's grant is gone, or its file no longer parses as one. */
+  approvalRefused: "buddy_approval_refused",
   /** The buddy role has no model assigned. */
   modelUnset: "buddy_model_unset",
   /** The buddy role's model makes no tool calls, and the loop needs them. */
