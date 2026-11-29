@@ -131,6 +131,9 @@ export interface ProcessPluginHost extends AsyncDisposable {
     /** The member running it, whose share of the broker's Workers the snippet draws on. */
     readonly owner: UserId;
   }) => Promise<SnippetResult>;
+  /** Run one guest script under the snippet's admission and limits with no grants, no chat and no host bridge, so it
+   *  reaches no host operation and no network. `owner` is the human whose share of the broker's Workers it draws on. */
+  readonly runScript: (input: { readonly code: string; readonly owner: UserId }) => Promise<SnippetResult>;
   readonly readLog: (instance: PluginInstance) => readonly PluginLogView[];
   /** Write a line the instance's own failure caused to the server log, on the window its guest log lines draw on. */
   readonly logFailure: (instance: PluginInstance, line: PluginFailureLine) => void;

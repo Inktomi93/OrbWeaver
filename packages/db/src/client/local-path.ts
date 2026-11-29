@@ -1,5 +1,6 @@
 // Where a database URL's file lives, dependency-free so a caller that only resolves the path (snap's stage copy, the
 // env parse) never loads the driver, drizzle and the schema. A database URL is a `file:` URL or `:memory:`.
+import { win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FILE_SCHEME = "file:";
@@ -34,6 +35,31 @@ function filePath(url: string): string | undefined {
     }
     throw error;
   }
+}
+
+const BUDDY_FILE_SUFFIX = "-buddy";
+
+/**
+ * The buddy database's URL beside the main one: `orbweaver.db` becomes `orbweaver-buddy.db` in the same directory, with
+ * the main URL's query and fragment kept. `:memory:` stays `:memory:`, a second in-memory database.
+ * @remarks `win32.basename` splits on both separators, so a Windows path in a bare `file:` URL derives the same way.
+ * The name differs from the main file's, so the two backup sets never match each other's retention patterns.
+ * @throws Error for a URL that names no local database; the env parse refuses that main URL first.
+ */
+export function buddyDatabaseUrl(url: string): string {
+  if (url === MEMORY_DATABASE_URL) {
+    return url;
+  }
+  if (localPath(url) === undefined) {
+    throw new Error("@orb/db: the buddy database sits beside a file: database or :memory:");
+  }
+  const suffixAt = url.search(/[?#]/u);
+  const location = suffixAt === -1 ? url : url.slice(0, suffixAt);
+  const suffix = suffixAt === -1 ? "" : url.slice(suffixAt);
+  const base = win32.basename(location);
+  const extension = win32.extname(base);
+  const stem = base.slice(0, base.length - extension.length);
+  return `${location.slice(0, location.length - base.length)}${stem}${BUDDY_FILE_SUFFIX}${extension}${suffix}`;
 }
 
 /** The path `node:sqlite` opens for a database URL; undefined for a URL that names no local database. */

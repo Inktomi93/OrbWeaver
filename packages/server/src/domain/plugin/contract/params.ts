@@ -301,6 +301,18 @@ export interface GetUiBundleParams {
   readonly pluginId: PluginId;
 }
 
+/** `getBundle` — an owned plugin's stored bundle entries, for a buddy fork (D365). Owner-scoped on `pluginId`. */
+export interface GetBundleParams {
+  readonly caller: Principal;
+  readonly pluginId: PluginId;
+}
+
+/** `installOrUpgrade` — bundle bytes the caller holds as their own, installed or applied as an update by manifest slug. */
+export interface InstallOrUpgradeParams {
+  readonly caller: Principal;
+  readonly bundle: Uint8Array;
+}
+
 export interface ReportUiCrashParams {
   readonly caller: Principal;
   readonly pluginId: PluginId;

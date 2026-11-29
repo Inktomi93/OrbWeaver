@@ -53,6 +53,7 @@ import type {
 import type {
   ApplyDistributedPluginsParams,
   CheckForUpdatesParams,
+  GetBundleParams,
   GetFrameAssetParams,
   GetFrameBodyParams,
   GetPluginLogParams,
@@ -61,6 +62,7 @@ import type {
   InstallForAllUsersParams,
   InstallFromGitParams,
   InstallFromUrlParams,
+  InstallOrUpgradeParams,
   InstallPluginParams,
   InvokeUiActionParams,
   InvokeUiCommandParams,
@@ -89,6 +91,7 @@ import type {
 } from "./params.ts";
 import type {
   DistributedPluginApplication,
+  PluginBundleFiles,
   PluginDisplayTransformResult,
   PluginFrameAsset,
   PluginGitPreview,
@@ -510,6 +513,15 @@ export interface PluginService {
   /** TIER C (U4). One owned plugin's `ui.js` source, re-parsed out of the stored bundle through the ONE unzip
    *  funnel; `null` when the plugin ships no client guest. Owner-scoped twice (the row AND the CAS read). */
   readonly getUiBundle: (params: GetUiBundleParams) => Promise<string | null>;
+  /** One owned plugin's stored bundle entries, byte for byte, through the same hardened unzip the install funnel runs.
+   *  Owner-scoped twice (the row AND the CAS read): a foreign or missing id is a leak-free `PluginNotFoundError`.
+   *  Its caller is the buddy's fork import (D365). */
+  readonly getBundle: (params: GetBundleParams) => Promise<PluginBundleFiles>;
+  /** Install bundle bytes as the caller's own plugin, or apply them as an update to the caller's row with the same
+   *  manifest slug, through {@link install} (grant `[]`) or {@link upgrade}. Either way the plugin's own consent
+   *  applies: a new row lands disabled and ungranted, and an update that widens reach lands disabled pending
+   *  re-consent. Its caller is the buddy's session install (D365). */
+  readonly installOrUpgrade: (params: InstallOrUpgradeParams) => Promise<PluginView>;
   /** TIER C (U4, §4.9). The client half of the 3-strike crash policy: a terminated/failed client guest feeds
    *  the SAME `consecutive_crashes` counter a throwing server handler drives. Owner-scoped (leak-free), so the
    *  worst a caller can do with it is disable their own plugin — which `setEnabled` already lets them do. */

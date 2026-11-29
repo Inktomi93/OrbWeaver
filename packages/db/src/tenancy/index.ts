@@ -398,6 +398,11 @@ export const TABLE_SCOPING = {
     scope: "parent",
     why: "B10's rules rider — a cast's captured automation RULE PRESETS. NOT `junction` even though it links two concepts: a rule preset is a CODE-catalogue id (`RULE_PRESET_IDS`), not a row, so there is no second independently-scoped parent to reach (the message_reactions reasoning) — scope derives through the ONE owning FK, presetId → roster_presets.ownerId (D23). rule_preset_id/position/knobs are captured DATA riding the link, never a read key.",
   },
+  agentGrants: {
+    sqlName: "agent_grants",
+    scope: "parent",
+    why: "D60 — a buddy's grant set: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.",
+  },
   automationRuleState: {
     sqlName: "automation_rule_state",
     scope: "parent",
