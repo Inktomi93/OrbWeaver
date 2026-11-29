@@ -42,19 +42,35 @@ export const holdsInstallOf =
   async (slug: string): Promise<boolean> =>
     (await ctx.readPluginLog(caller, slug)) !== null;
 
-/** Re-read the agent's standing now, over `grants` read at this moment, and refuse by the action's name a kind whose
- *  grant is gone. */
-export async function requireKindGrants(
+/** The agent whose standing a grant check reads, with its grants read at this moment. */
+export interface KindGrantReader {
+  readonly agentUserId: UserId;
+  readonly ownerUserId: UserId;
+  readonly grants: Promise<AgentStanding["grants"]>;
+}
+
+/** Each kind whose grant is gone, with the refusal naming its action, over the agent's standing read now. */
+export async function kindRefusals(
   ctx: BuddyContext,
-  agent: { readonly agentUserId: UserId; readonly ownerUserId: UserId; readonly grants: Promise<AgentStanding["grants"]> },
+  agent: KindGrantReader,
   kinds: Iterable<BuddyProposalKind>,
-): Promise<void> {
+): Promise<ReadonlyMap<BuddyProposalKind, string>> {
   const standing = await readAgentStanding(ctx, agent.agentUserId, agent.ownerUserId, agent.grants);
+  const refused = new Map<BuddyProposalKind, string>();
   for (const kind of new Set(kinds)) {
     const action = BUDDY_PROPOSAL_DEFS[kind].action;
     const verdict = ctx.canAgent(standing, action);
     if (!verdict.allowed) {
-      throw approvalRefused(agentRefusalLabel(verdict.refusal, action));
+      refused.set(kind, agentRefusalLabel(verdict.refusal, action));
     }
+  }
+  return refused;
+}
+
+/** Refuse, by the action's name, the first kind whose grant is gone. */
+export async function requireKindGrants(ctx: BuddyContext, agent: KindGrantReader, kinds: Iterable<BuddyProposalKind>): Promise<void> {
+  const [refusal] = (await kindRefusals(ctx, agent, kinds)).values();
+  if (refusal !== undefined) {
+    throw approvalRefused(refusal);
   }
 }

@@ -23,7 +23,7 @@ import type { StoredBuddyDraft } from "../persistence/drafts.ts";
 import { deleteDrafts, insertDraft, selectDrafts } from "../persistence/drafts.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { readAgentStanding, requireCallerAgent } from "../substrate/agent.ts";
-import { applyItem, approvalRefused, cardBuilders, cardOf, requireKindGrants } from "../substrate/proposals.ts";
+import { applyItem, approvalRefused, cardBuilders, cardOf, kindRefusals, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash } from "../substrate/workspace.ts";
 
 const DRAFT_TEXT = new TextEncoder();
@@ -62,14 +62,25 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
     },
 
     reviewDrafts: async ({ principal }: ListBuddySessionsParams): Promise<BuddyDraftsReview> => {
-      await requireCallerAgent(ctx, principal.userId);
+      const ownerUserId = principal.userId;
+      const agentUserId = await requireCallerAgent(ctx, ownerUserId);
+      const stored = await selectDrafts(ctx.buddyDb, ownerUserId);
+      // A draft whose kind lost its grant would only be refused at approval, so it is an issue, never a card.
+      const refused = await kindRefusals(
+        ctx,
+        { agentUserId, ownerUserId, grants: selectAgentGrants(ctx.db, agentUserId) },
+        stored.map((draft) => draft.kind),
+      );
       const builders = cardBuilders(ctx, principal);
       const drafts: BuddyProposalCard[] = [];
       const issues: string[] = [];
-      for (const draft of await selectDrafts(ctx.buddyDb, principal.userId)) {
+      for (const draft of stored) {
         const read = draftItem(draft);
+        const refusal = refused.get(draft.kind);
         if ("issues" in read) {
           issues.push(...read.issues);
+        } else if (refusal !== undefined) {
+          issues.push(`${draft.id}: ${refusal}`);
         } else {
           drafts.push(await cardOf(builders, read.item, read.digest));
         }

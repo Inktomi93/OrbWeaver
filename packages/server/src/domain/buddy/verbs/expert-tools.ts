@@ -7,18 +7,15 @@
 // so the excluded classes the security note names stay out of the model's context. A draft goes through `writeDraft`,
 // which re-reads the kind's grant and stores only what the kind's parse admits; the user applies it, never the buddy.
 
-import type { BuddySettingReference } from "@orb/contracts/buddy";
-import {
-  BUDDY_OFFERED_TRIGGERS,
-  BUDDY_PROPOSAL_KINDS,
-  buddyRuleProposalSchema,
-  buddySettingsReference,
-  buddySettingsSectionSchema,
-} from "@orb/contracts/buddy";
+import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
+import { BUDDY_OFFERED_TRIGGERS, buddyRuleProposalSchema, buddySettingsReference, buddySettingsSectionSchema } from "@orb/contracts/buddy";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
 import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+
+// The kinds draft_proposal writes. Every other kind has its own drafting tool, so each kind has one way in.
+const DRAFT_PROPOSAL_KINDS = ["rule", "settings"] as const satisfies readonly BuddyProposalKind[];
 
 /** The expert tools' names, in the order a chat turn offers them. */
 export const BUDDY_CHAT_TOOL_NAMES = ["find_settings", "explain_setting", "describe_rule", "check_condition", "draft_proposal"] as const;
@@ -44,7 +41,7 @@ const checkConditionArgs = z.strictObject({
   global: z.boolean().describe("True for a rule with no chat, which may not read a room's state."),
 });
 const draftProposalArgs = z.strictObject({
-  kind: z.enum(BUDDY_PROPOSAL_KINDS).describe("What the draft proposes."),
+  kind: z.enum(DRAFT_PROPOSAL_KINDS).describe("What the draft proposes."),
   json: z.string().describe("The draft as JSON text, in the shape a proposal file of this kind holds."),
 });
 

@@ -234,12 +234,15 @@ test("a draft's grant is read at its write and again at its approval, and anothe
   expect(await other.caller.automation.listOwnerRules()).toEqual([]);
 
   await buddy.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "settings"] });
+  // A stored draft whose grant is gone never reaches a card; it waits as an issue that names the grant.
+  expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [`${written.draftId}: ${agentRefusalLabel("not-granted", "propose")}`] });
   await expect(buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalRefused, message: agentRefusalLabel("not-granted", "propose") },
   });
   expect(await buddy.caller.automation.listOwnerRules()).toEqual([]);
 
   await buddy.caller.buddy.setGrants({ actions: PROPOSAL_GRANTS });
+  expect((await buddy.caller.buddy.reviewDrafts()).drafts).toMatchObject([{ kind: "rule", path: written.draftId }]);
   expect((await buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).applied).toEqual([written.draftId]);
   expect(await buddy.caller.automation.listOwnerRules()).toMatchObject([{ name: "Count edits", origin: "buddy", enabled: true }]);
 });
