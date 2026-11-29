@@ -74,6 +74,7 @@ export function denContextReadout(fill: number | null, size: number): string {
 export const DEN_INBOX_HEADING = "Inbox";
 export const DEN_INBOX_EMPTY = "Nothing is waiting. When your buddy builds a plugin change, it shows up here with its evidence.";
 export const DEN_INBOX_KIND_PLUGIN = "Plugin";
+export const DEN_INBOX_KIND_ITEMS = "Rules and settings";
 export const DEN_INBOX_ROUTE = "Review opens the approval screen. Only you can approve it, and it installs switched off.";
 export const DEN_INBOX_REVIEW = "Review";
 
@@ -85,6 +86,11 @@ export function denInboxSummary(waiting: number): string {
 /** The inbox chip's accessible description: the count it carries. */
 export function denInboxCountName(waiting: number): string {
   return `${denInboxSummary(waiting)} for your approval`;
+}
+
+/** A session's rule and settings proposals, counted from the files the build left. */
+export function denItemsEvidence(items: number): string {
+  return items === 1 ? "Evidence: 1 rule or settings change." : `Evidence: ${String(items)} rule and settings changes.`;
 }
 
 /** A proposal's evidence, read from the bundle and the diff, never from the buddy's words. */
@@ -100,10 +106,10 @@ export function denReviewProposalName(title: string): string {
 }
 
 export const WORKSHOP_FILES_HEADING = "Workspace";
-export const WORKSHOP_FILES_EMPTY = "The files show here once your buddy proposes a change.";
+export const WORKSHOP_FILES_EMPTY = "This session's workspace has no files yet. They show here as your buddy writes them.";
 export const WORKSHOP_FILES_NAME = "Workspace files";
 export const WORKSHOP_FILE_COLUMN = "File";
-export const WORKSHOP_CHANGE_COLUMN = "Change";
+export const WORKSHOP_SIZE_COLUMN = "Size";
 export const WORKSHOP_APPROVAL_HEADING = "Approval";
 export const WORKSHOP_APPROVAL_EMPTY = "Nothing to approve yet. When a build leaves a plugin change, its review shows here.";
 export const WORKSHOP_LOG_EMPTY = "No build has run in this session yet.";
@@ -113,20 +119,70 @@ export const WORKSHOP_STOP_CONFIRM_TITLE = "Stop this build?";
 export const WORKSHOP_STOP_CONFIRM_LABEL = "Stop build";
 export const WORKSHOP_STOP_CONFIRM_DESCRIPTION =
   "Your buddy stops after the step it is on. What it already wrote stays in this session, and a new message starts the next build.";
-export const WORKSHOP_CONTINUE_NAME = "Continue with a higher cap";
-export const WORKSHOP_SPEND_LABEL = "Tokens this build";
+export const WORKSHOP_CONTINUE_NAME = "Continue the build";
 
-/** The cap readout beside its meter. */
-export function workshopSpendReadout(spent: number, cap: number): string {
-  return `${spent.toLocaleString()} of ${cap.toLocaleString()}`;
+// The workspace limit: every model call in the session counts against it (builds, message turns, compaction).
+export const WORKSHOP_BUDGET_HEADING = "Workspace limit";
+export const WORKSHOP_BUDGET_TOKENS_LABEL = "Tokens spent in this workspace";
+export const WORKSHOP_BUDGET_NOTE =
+  "Every model call in this workspace counts: builds, messages and compaction. At the limit your buddy stops and waits until you raise it.";
+export const WORKSHOP_CAPPED_LINE = "This build stopped at the workspace limit. Raise the limit to continue it.";
+export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
+export const WORKSHOP_LIMIT_USD_NAME = "Money limit in US dollars";
+export const WORKSHOP_LIMIT_NONE = "No limit";
+export const WORKSHOP_LIMIT_SAVE = "Save limit";
+export const WORKSHOP_LIMIT_CLEAR = "Remove limit";
+export const WORKSHOP_LIMIT_FAILED = "Couldn't change the limit.";
+
+// The test-run budgets the buddy's plugin runs draw on at the plugin host, shared with every plugin run of yours.
+export const WORKSHOP_TEST_RUNS_HEADING = "Test runs";
+export const WORKSHOP_TEST_WORKERS_LABEL = "Workers in use";
+export const WORKSHOP_TEST_QUEUE_LABEL = "Runs waiting";
+export const WORKSHOP_TEST_RUNS_NOTE = "Test runs share these with every plugin you run.";
+
+/** A used-of-limit readout beside its meter. */
+export function workshopUseReadout(used: number, limit: number): string {
+  return `${String(used)} of ${String(limit)}`;
 }
 
-/** The money cap line, when the build has one. */
-export function workshopUsdCapLine(usdCap: number | null, costUsd: number | null): string | null {
-  if (usdCap === null) {
-    return null;
-  }
-  return costUsd === null ? `Money cap $${usdCap.toFixed(2)}` : `$${costUsd.toFixed(2)} of a $${usdCap.toFixed(2)} cap`;
+const seconds = (value: number): string => `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} s`;
+
+/** How long one test run may take, in seconds: a script, and a dev run of the plugin, each by CPU time and wall time. */
+export function workshopRunLimitsLine(limits: {
+  readonly scriptCpu: number;
+  readonly scriptWall: number;
+  readonly devRunCpu: number;
+  readonly devRunWall: number;
+}): string {
+  return `A script runs for up to ${seconds(limits.scriptCpu)} of CPU (${seconds(limits.scriptWall)} wall); a dev run for up to ${seconds(limits.devRunCpu)} (${seconds(limits.devRunWall)} wall).`;
+}
+
+/** The workspace's token readout beside its meter. */
+export function workshopTokensReadout(spent: number, limit: number): string {
+  return `${Math.round(spent).toLocaleString()} of ${limit.toLocaleString()}`;
+}
+
+/** The workspace's tokens when it has no token limit. */
+export function workshopTokensUnlimited(spent: number): string {
+  return `${Math.round(spent).toLocaleString()} tokens spent. No token limit.`;
+}
+
+const usd = (value: number): string => `$${value.toFixed(2)}`;
+
+/** The workspace's money line; a connection with no cost has none. */
+export function workshopMoneyLine(spent: number, limit: number | null): string {
+  return limit === null ? `${usd(spent)} spent. No money limit.` : `${usd(spent)} of a ${usd(limit)} limit`;
+}
+
+/** What one build or one model step spent, as a log line's gloss or the build's line. */
+export function workshopSpend(tokens: number, costUsd: number | null): string {
+  const counted = `${Math.round(tokens).toLocaleString()} tokens`;
+  return costUsd === null ? counted : `${counted} · ${usd(costUsd)}`;
+}
+
+/** The latest build's own spend, under the workspace's. */
+export function workshopBuildSpendLine(tokens: number, costUsd: number | null): string {
+  return `This build: ${workshopSpend(tokens, costUsd)}`;
 }
 
 /** The words of a build's state, as the status chip shows them. */
@@ -136,7 +192,7 @@ export const BUILD_STATE_WORDS = {
   building: "Building",
   proposal: "Waiting for your approval",
   finished: "Finished",
-  capped: "Reached its cap",
+  capped: "Stopped at its limit",
   "failed-checks": "Checks failed",
   "step-limit": "Stopped at the step limit",
   failed: "Failed",

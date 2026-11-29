@@ -1,5 +1,5 @@
 // A running build's live tail: joins its `workloads` room while it is active. Each step reports progress (the tokens
-// spent of the cap), so a progress event refetches the session's transcript and the build log grows step by step; every
+// the build has spent), so a progress event refetches the session's transcript and the build log grows step by step; every
 // other event is a state change, which refetches the workload row and the buddy's reads (the build may have left a
 // proposal). Mounted only for an active build, so the room detaches when the build ends.
 
@@ -8,10 +8,9 @@ import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
 import { useState } from "react";
 import { useBusRoom, useInvalidation, useTRPC } from "#data";
 
-/** The latest step's spend, as the build reported it. */
+/** The build's spend so far, as its latest step reported it. */
 export interface BuildProgress {
   readonly spent: number;
-  readonly cap: number;
 }
 
 export function useBuddyBuildStream(workloadId: WorkloadId, sessionId: BuddyBranchId): BuildProgress | null {
@@ -28,11 +27,16 @@ export function useBuddyBuildStream(workloadId: WorkloadId, sessionId: BuddyBran
         refetchAll();
         return;
       }
-      const { current, total } = event.progress;
-      if (current !== undefined && total !== undefined) {
-        setProgress({ spent: current, cap: total });
+      const { current } = event.progress;
+      if (current !== undefined) {
+        setProgress({ spent: current });
       }
-      invalidation.invalidateFilters([trpc.buddy.transcript.queryFilter({ sessionId }), trpc.buddy.context.pathFilter()]);
+      invalidation.invalidateFilters([
+        trpc.buddy.transcript.queryFilter({ sessionId }),
+        trpc.buddy.context.pathFilter(),
+        trpc.buddy.budget.pathFilter(),
+        trpc.buddy.sessionFiles.queryFilter({ sessionId }),
+      ]);
     },
     onError: refetchAll,
     onSocketLive: refetchAll,

@@ -1,7 +1,8 @@
 // The Den (D362, D364) through the composed section door over a real root: the buddy runs with its model scripted at the
 // HTTP edge. Before the hatch the Den is only its offer; hatched, it shows the session's console, a queued build holds the
-// prompt, a finished build lands in the Workshop's log, and a proposal's Review hands off to the approval screen, whose
-// approval installs the plugin.
+// prompt, a finished build lands in the Workshop's log with each step's spend, a build stopped at the workspace limit
+// resumes when the limit is raised, and a proposal's Review hands off to the approval screen, whose approval installs the
+// plugin.
 // @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
 
 import { spawn } from "node:child_process";
@@ -35,9 +36,15 @@ import {
   DEN_SESSION_FIELD_NAME,
   DEN_VIEW_LABEL,
   denReviewProposalName,
+  WORKSHOP_BUDGET_TOKENS_LABEL,
+  WORKSHOP_CAPPED_LINE,
   WORKSHOP_FILES_NAME,
+  WORKSHOP_LIMIT_SAVE,
+  WORKSHOP_LIMIT_TOKENS_NAME,
+  WORKSHOP_LIMIT_USD_NAME,
   WORKSHOP_LOG_NAME,
   WORKSHOP_STOP_NAME,
+  workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { BUDDY_APPROVE_NAME } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import type { DenStory } from "./_den-stories.tsx";
@@ -49,6 +56,10 @@ type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 const STORY = "tests/client/features/buddy/_den-stories/DenStory";
 const WIDTH = 960;
 const USAGE = { promptTokens: 100, completionTokens: 10 };
+const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
+// Room for one scripted step and not a second, so the build stops at the limit before its second step.
+const ONE_STEP_LIMIT = STEP_TOKENS + 1;
+const RAISED_LIMIT = 100_000;
 const ASK = "Make me a dice roller.";
 const REPLY = "Here is your dice roller.";
 const SESSION = "dice";
@@ -64,6 +75,10 @@ const PROCEDURES = [
   "buddy.installSession",
   "buddy.transcript",
   "buddy.context",
+  "buddy.budget",
+  "buddy.setLimit",
+  "buddy.sessionFiles",
+  "buddy.testRunBudgets",
   "buddy.send",
   "buddy.compact",
   "workloads.list",
@@ -172,7 +187,7 @@ test("before the hatch the Den is only its offer, and hatching opens an empty De
 
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
-  expect(await caller.buddy.status()).toEqual({ hatched: true });
+  expect(await caller.buddy.status()).toMatchObject({ hatched: true });
 });
 
 test("a hatched, idle Den shows the session's console and sends a message as a queued build that holds the prompt", async ({ mount, page }) => {
@@ -211,9 +226,40 @@ test("a finished build shows in the Workshop's log with the buddy's reply and th
   await expect(page.getByText(BUILD_STATE_WORDS.finished, { exact: true })).toBeVisible();
   await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(REPLY);
   await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
-  await expect(page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true })).toContainText(REPLY);
+  const log = page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true });
+  await expect(log).toContainText(REPLY);
+  // The reply's step carries what it spent; the scripted connection has no cost, so it reads tokens only.
+  await expect(log).toContainText(workshopSpend(STEP_TOKENS, null));
   await expect(page.getByRole("button", { name: WORKSHOP_STOP_NAME, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: DEN_SEND_NAME, exact: true })).toHaveCount(0);
+});
+
+test("a build stopped at the workspace limit says so, and raising the limit resumes it", async ({ mount, page }) => {
+  using replies = finiteReplies("den-capped", [step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: MANIFEST } }])]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const session = await caller.buddy.startSession({ name: SESSION });
+  await caller.buddy.setLimit({ sessionId: session.id, limit: { tokens: ONE_STEP_LIMIT, usd: null } });
+  const capped = await caller.buddy.send({ sessionId: session.id, text: ASK });
+  await runBuild(root, capped.id);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: WORKSHOP_CAPPED_LINE })).toBeVisible();
+  await expect(page.getByRole("meter", { name: WORKSHOP_BUDGET_TOKENS_LABEL, exact: true })).toBeVisible();
+  // The scripted connection has no cost, so the editor offers its token half and no money half.
+  const limit = page.getByRole("textbox", { name: WORKSHOP_LIMIT_TOKENS_NAME, exact: true });
+  await expect(limit).toBeVisible();
+  await expect(page.getByRole("textbox", { name: WORKSHOP_LIMIT_USD_NAME, exact: true })).toHaveCount(0);
+  await limit.fill(String(RAISED_LIMIT));
+  await page.getByRole("button", { name: WORKSHOP_LIMIT_SAVE, exact: true }).click();
+
+  await expect(page.getByText(BUILD_STATE_WORDS.queued, { exact: true })).toBeVisible();
+  expect((await caller.buddy.budget({ sessionId: session.id })).workspace?.limit).toEqual({ tokens: RAISED_LIMIT, usd: null });
+  const builds = await caller.workloads.list({ kind: "buddy-build" });
+  expect(builds.find((row) => row.status === "queued")).toMatchObject({ params: { sessionId: session.id, resumes: capped.id } });
 });
 
 test("a proposal's Review hands off to the Workshop's approval screen, and approving installs the plugin", async ({ mount, page }) => {

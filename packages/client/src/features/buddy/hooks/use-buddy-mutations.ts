@@ -5,7 +5,14 @@ import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { createEntityMutation } from "#data";
 import { trpcErrorMessage } from "#lib";
-import { DEN_COMPACT_FAILED, DEN_HATCH_FAILED, DEN_NEW_SESSION_FAILED, DEN_SEND_FAILED, WORKSHOP_STOP_FAILED } from "../lib/buddy-copy.ts";
+import {
+  DEN_COMPACT_FAILED,
+  DEN_HATCH_FAILED,
+  DEN_NEW_SESSION_FAILED,
+  DEN_SEND_FAILED,
+  WORKSHOP_LIMIT_FAILED,
+  WORKSHOP_STOP_FAILED,
+} from "../lib/buddy-copy.ts";
 
 // The buddy's refusals (the instance switch is off, the session is busy, a cap is out of range) are the server's own
 // sentences, so a toast forwards them and falls back only when the error is not one of ours.
@@ -37,6 +44,13 @@ export const useCompactBuddySession = createEntityMutation<inferInput<Trpc["budd
   options: (trpc) => trpc.buddy.compact.mutationOptions(),
   invalidates: (trpc) => [trpc.buddy.pathFilter()],
   errorToast: serverReason(DEN_COMPACT_FAILED),
+});
+
+/** Set or clear a workspace's limit. A build waiting at the old limit resumes, so its workload row moves too. */
+export const useSetBuddyLimit = createEntityMutation<inferInput<Trpc["buddy"]["setLimit"]>, inferOutput<Trpc["buddy"]["setLimit"]>>({
+  options: (trpc) => trpc.buddy.setLimit.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.pathFilter(), trpc.workloads.list.pathFilter()],
+  errorToast: serverReason(WORKSHOP_LIMIT_FAILED),
 });
 
 /** Stop the running build through the workload door, which owns cancel for every kind. */

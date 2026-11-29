@@ -4,16 +4,17 @@
 // THE CONSOLE NEVER READS THE MODEL'S PROSE FOR MEANING. A reply prints as text; a tool line prints the tool name and the
 // path or script from the call's structured arguments; a failed check prints the checker's own output verbatim (D364).
 
+import type { BuddyPose } from "@orb/contracts/buddy";
 import type { WorkloadStatus } from "@orb/contracts/workloads";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import type { LogLine } from "@orb/ui/log-viewer";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
-import { BUDDY_HOST, BUDDY_NAME, BUDDY_YOU, BUILD_STATE_WORDS, DEN_COMPACTED_LINE, DEN_COMPACTION_SOURCE } from "./buddy-copy.ts";
-import type { DenPose } from "./den-pet.ts";
+import { BUDDY_HOST, BUDDY_NAME, BUDDY_YOU, BUILD_STATE_WORDS, DEN_COMPACTED_LINE, DEN_COMPACTION_SOURCE, workshopSpend } from "./buddy-copy.ts";
 
 export type BuddyTranscriptEntry = inferOutput<Trpc["buddy"]["transcript"]>[number];
 type WorkloadRow = inferOutput<Trpc["workloads"]["list"]>[number];
+type TurnSpend = NonNullable<inferOutput<Trpc["buddy"]["budget"]>["build"]>["turns"][number];
 export type BuddyBuildRow = Extract<WorkloadRow, { readonly kind: "buddy-build"; readonly poison: false }>;
 
 const YOU = { label: BUDDY_YOU, tone: "primary" } as const;
@@ -63,9 +64,19 @@ function buildLine(entry: BuddyTranscriptEntry): LogLine[] {
   return [{ text: callSummary(entry.name, entry.arguments), speaker: tool }, { text: entry.result, level: entry.isError ? "error" : "info" }, ...failedChecks];
 }
 
-/** The Workshop's build log: the buddy's replies, each tool call and its result, and every failed check verbatim. */
-export function workshopLines(entries: readonly BuddyTranscriptEntry[]): readonly LogLine[] {
-  return entries.flatMap(buildLine);
+/** The Workshop's build log: the buddy's replies, each tool call and its result, and every failed check verbatim. A model
+ *  step the latest build paid for carries its spend as the line's gloss. */
+export function workshopLines(entries: readonly BuddyTranscriptEntry[], turns: readonly TurnSpend[]): readonly LogLine[] {
+  const spendBySeq = new Map(turns.map((turn) => [turn.seq, turn.spend]));
+  return entries.flatMap((entry) => {
+    const lines = buildLine(entry);
+    const spend = entry.kind === "assistant" ? spendBySeq.get(entry.seq) : undefined;
+    const [first, ...rest] = lines;
+    if (spend === undefined || first === undefined || typeof first === "string") {
+      return lines;
+    }
+    return [{ ...first, source: workshopSpend(spend.tokens, spend.costUsd) }, ...rest];
+  });
 }
 
 /** A build's state as the Den names it. */
@@ -121,13 +132,13 @@ export function buildState(build: BuddyBuildRow | null, proposalWaiting: boolean
 }
 
 /** The pose the buddy holds in a build state. */
-export const BUILD_STATE_POSE: Readonly<Record<BuildState, DenPose>> = {
+export const BUILD_STATE_POSE: Readonly<Record<BuildState, BuddyPose>> = {
   idle: "idle",
   queued: "thinking",
   building: "working",
   proposal: "proud",
   finished: "cheering",
-  capped: "thinking",
+  capped: "sulking",
   "failed-checks": "hurt",
   "step-limit": "thinking",
   failed: "hurt",
@@ -148,9 +159,10 @@ export const BUILD_STATE_VOCABULARY = {
   stopped: { label: BUILD_STATE_WORDS.stopped, tone: "neutral" },
 } as const;
 
-/** A stop that waits for the user to raise the cap or answer: the Workshop offers Continue. */
+/** A build that stopped at the step limit: the Workshop offers Continue. A build stopped at the project limit continues
+ *  when the user raises the limit instead. */
 export function buildWaitsToContinue(state: BuildState): boolean {
-  return state === "capped" || state === "step-limit";
+  return state === "step-limit";
 }
 
 /** The newest build of one session among the caller's buddy builds, newest first by creation. */

@@ -1,132 +1,270 @@
-// The Workshop: one session's build log, the running build's spend against its cap, the files its proposal changes, and
-// the approval screen as the last step. A build that stopped at a cap or the step limit offers Continue, which starts the
-// next build on the same session with twice the cap it had (the server's own cap rules still bound it).
-//
-// The workspace files of a session with no proposal, the per-project test-run budgets and the pricing line wait on server
-// doors (`buddy.sessionFiles`, a budgets read, a pricing wire field); until they land the files list reads the proposal's
-// diff and the budget shows the build's own token and money caps.
+// The Workshop: one session's workspace limit against what its model calls spent, the latest build's spend and each
+// step's share in the build log, the workspace's files, and the approval screen as the last step. A build that stopped at
+// the limit continues when the user raises it (`buddy.setLimit` resumes it); one that stopped at the step limit offers
+// Continue. Money shows only where the connection has a cost: the server sends `null` for it on a connection with none.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
+import { formatBytes } from "@orb/kit/strings";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { Button } from "@orb/ui/button";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { LogViewer } from "@orb/ui/log-viewer";
 import { Meter } from "@orb/ui/meter";
+import { NumberField } from "@orb/ui/number-field";
 import type { TableColumn } from "@orb/ui/table";
 import { Table } from "@orb/ui/table";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, SubmitEvent } from "react";
+import { useState } from "react";
 import { DestructiveAction, MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure } from "#lib";
+import { rethrowUnlessTrpcFailure } from "#lib";
 import type { BuildProgress } from "../hooks/use-buddy-build-stream.ts";
-import { useSendToBuddy, useStopBuddyBuild } from "../hooks/use-buddy-mutations.ts";
+import { useSendToBuddy, useSetBuddyLimit, useStopBuddyBuild } from "../hooks/use-buddy-mutations.ts";
 import {
   WORKSHOP_APPROVAL_EMPTY,
   WORKSHOP_APPROVAL_HEADING,
-  WORKSHOP_CHANGE_COLUMN,
+  WORKSHOP_BUDGET_HEADING,
+  WORKSHOP_BUDGET_NOTE,
+  WORKSHOP_BUDGET_TOKENS_LABEL,
+  WORKSHOP_CAPPED_LINE,
   WORKSHOP_CONTINUE_NAME,
   WORKSHOP_FILE_COLUMN,
   WORKSHOP_FILES_EMPTY,
   WORKSHOP_FILES_HEADING,
   WORKSHOP_FILES_NAME,
+  WORKSHOP_LIMIT_CLEAR,
+  WORKSHOP_LIMIT_NONE,
+  WORKSHOP_LIMIT_SAVE,
+  WORKSHOP_LIMIT_TOKENS_NAME,
+  WORKSHOP_LIMIT_USD_NAME,
   WORKSHOP_LOG_EMPTY,
   WORKSHOP_LOG_NAME,
-  WORKSHOP_SPEND_LABEL,
+  WORKSHOP_SIZE_COLUMN,
   WORKSHOP_STOP_CONFIRM_DESCRIPTION,
   WORKSHOP_STOP_CONFIRM_LABEL,
   WORKSHOP_STOP_CONFIRM_TITLE,
   WORKSHOP_STOP_NAME,
-  workshopSpendReadout,
-  workshopUsdCapLine,
+  WORKSHOP_TEST_QUEUE_LABEL,
+  WORKSHOP_TEST_RUNS_HEADING,
+  WORKSHOP_TEST_RUNS_NOTE,
+  WORKSHOP_TEST_WORKERS_LABEL,
+  workshopBuildSpendLine,
+  workshopMoneyLine,
+  workshopRunLimitsLine,
+  workshopTokensReadout,
+  workshopTokensUnlimited,
+  workshopUseReadout,
 } from "../lib/buddy-copy.ts";
 import type { BuddyBuildRow, BuildState } from "../lib/den-model.ts";
 import { buildWaitsToContinue, isBuildActive, workshopLines } from "../lib/den-model.ts";
 
-const CONTINUE_CAP_FACTOR = 2;
+type Budget = inferOutput<Trpc["buddy"]["budget"]>;
+type WorkspaceBudget = NonNullable<Budget["workspace"]>;
+type WorkspaceLimit = NonNullable<WorkspaceBudget["limit"]>;
+type WorkspaceFile = inferOutput<Trpc["buddy"]["sessionFiles"]>[number];
 
-function BuildLog({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+// The step is the field's smallest unit, so every whole count (and every cent) is a valid limit; the large step is
+// the coarse jump Page Up and Shift with an arrow take.
+const TOKEN_LIMIT_LARGE_STEP = 10_000;
+const USD_LIMIT_CENT = 0.01;
+const USD_LIMIT_LARGE_STEP = 1;
+
+function BuildLog({ sessionId, turns }: { readonly sessionId: BuddyBranchId; readonly turns: NonNullable<Budget["build"]>["turns"] }): ReactElement {
   const trpc = useTRPC();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.transcript.queryOptions({ sessionId }));
-  const lines = workshopLines(transcript);
+  const lines = workshopLines(transcript, turns);
   return lines.length === 0 ? <MutedLine>{WORKSHOP_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={WORKSHOP_LOG_NAME} />;
 }
 
-type ProposalFile = inferOutput<Trpc["buddy"]["reviewSession"]>["files"][number];
-
-const FILE_COLUMNS: readonly TableColumn<ProposalFile>[] = [
+const FILE_COLUMNS: readonly TableColumn<WorkspaceFile>[] = [
   { id: "path", header: WORKSHOP_FILE_COLUMN, accessor: (file) => file.path, cell: (_value, file) => <Text voice="datumMono">{file.path}</Text> },
-  { id: "change", header: WORKSHOP_CHANGE_COLUMN, accessor: (file) => BUDDY_FILE_CHANGE_LABEL[file.change] },
+  { id: "size", header: WORKSHOP_SIZE_COLUMN, accessor: (file) => formatBytes(file.size) },
 ];
 
-function ProposalFiles({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+function WorkspaceFiles({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
   const trpc = useTRPC();
-  const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
-  return <Table aria-label={WORKSHOP_FILES_NAME} columns={FILE_COLUMNS} data={approval.files} getRowId={(file): string => file.path} />;
+  const { data: files } = useSuspenseQuery(trpc.buddy.sessionFiles.queryOptions({ sessionId }));
+  return files.length === 0 ? (
+    <MutedLine>{WORKSHOP_FILES_EMPTY}</MutedLine>
+  ) : (
+    <Table aria-label={WORKSHOP_FILES_NAME} columns={FILE_COLUMNS} data={files} getRowId={(file): string => file.path} />
+  );
 }
 
-function BuildBudget({
-  build,
-  state,
-  progress,
+// The limit the editor would save: `null` when both halves are blank, which removes the limit.
+function limitOf(tokens: number | null, usd: number | null): WorkspaceLimit | null {
+  const whole = tokens === null ? null : Math.round(tokens);
+  return whole === null && usd === null ? null : { tokens: whole, usd };
+}
+
+function LimitEditor({
+  sessionId,
+  limit,
+  money,
 }: {
-  readonly build: BuddyBuildRow;
-  readonly state: BuildState;
-  readonly progress: BuildProgress | null;
+  readonly sessionId: BuddyBranchId;
+  readonly limit: WorkspaceLimit | null;
+  /** Whether the connection has a cost; a connection with none takes no money limit. */
+  readonly money: boolean;
 }): ReactElement {
+  const trpc = useTRPC();
+  const setLimit = useSetBuddyLimit({ trpc, invalidation: useInvalidation() });
+  const [tokens, setTokens] = useState(limit?.tokens ?? null);
+  const [usd, setUsd] = useState(money ? (limit?.usd ?? null) : null);
+  const save = (next: WorkspaceLimit | null): void => {
+    // useSetBuddyLimit carries its errorToast.
+    setLimit.mutateAsync({ sessionId, limit: next }).catch(rethrowUnlessTrpcFailure);
+  };
+  return (
+    <form
+      aria-label={WORKSHOP_BUDGET_HEADING}
+      onSubmit={(event: SubmitEvent<HTMLFormElement>): void => {
+        event.preventDefault();
+        save(limitOf(tokens, usd));
+      }}
+    >
+      <Row gap="field" align="end" wrap={true}>
+        <Stack gap="tight">
+          <Text voice="label" aria-hidden={true}>
+            {WORKSHOP_LIMIT_TOKENS_NAME}
+          </Text>
+          <NumberField
+            aria-label={WORKSHOP_LIMIT_TOKENS_NAME}
+            placeholder={WORKSHOP_LIMIT_NONE}
+            min={1}
+            step={1}
+            largeStep={TOKEN_LIMIT_LARGE_STEP}
+            value={tokens}
+            onValueChange={setTokens}
+          />
+        </Stack>
+        {money ? (
+          <Stack gap="tight">
+            <Text voice="label" aria-hidden={true}>
+              {WORKSHOP_LIMIT_USD_NAME}
+            </Text>
+            <NumberField
+              aria-label={WORKSHOP_LIMIT_USD_NAME}
+              placeholder={WORKSHOP_LIMIT_NONE}
+              min={USD_LIMIT_CENT}
+              step={USD_LIMIT_CENT}
+              largeStep={USD_LIMIT_LARGE_STEP}
+              value={usd}
+              onValueChange={setUsd}
+            />
+          </Stack>
+        ) : null}
+        <Button type="submit" size="sm" loading={setLimit.isPending}>
+          {WORKSHOP_LIMIT_SAVE}
+        </Button>
+        {limit === null ? null : (
+          <Button type="button" size="sm" variant="outline" disabled={setLimit.isPending} onClick={(): void => save(null)}>
+            {WORKSHOP_LIMIT_CLEAR}
+          </Button>
+        )}
+      </Row>
+    </form>
+  );
+}
+
+function WorkspaceSpend({ workspace }: { readonly workspace: WorkspaceBudget }): ReactElement {
+  const { limit, spent } = workspace;
+  const tokenLimit = limit?.tokens ?? null;
+  return (
+    <Stack gap="tight">
+      {tokenLimit === null ? (
+        <Text voice="gloss">{workshopTokensUnlimited(spent.tokens)}</Text>
+      ) : (
+        <Meter
+          kind="linear"
+          label={WORKSHOP_BUDGET_TOKENS_LABEL}
+          max={tokenLimit}
+          showValue={true}
+          value={Math.min(spent.tokens, tokenLimit)}
+          formatValue={(): string => workshopTokensReadout(spent.tokens, tokenLimit)}
+        />
+      )}
+      {spent.usd === null ? null : <Text voice="gloss">{workshopMoneyLine(spent.usd, limit?.usd ?? null)}</Text>}
+    </Stack>
+  );
+}
+
+function BuildControls({ build, state }: { readonly build: BuddyBuildRow; readonly state: BuildState }): ReactElement | null {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const stop = useStopBuddyBuild({ trpc, invalidation });
   const send = useSendToBuddy({ trpc, invalidation });
-  const spent = progress?.spent ?? build.result?.spend.tokens ?? 0;
-  const cap = progress?.cap ?? build.params.tokenCap;
-  const usdLine = workshopUsdCapLine(build.params.usdCap, build.result?.spend.costUsd ?? null);
+  const active = isBuildActive(build);
+  const continues = buildWaitsToContinue(state);
+  if (!(active || continues)) {
+    return null;
+  }
   return (
-    <Stack gap="field">
+    <Row gap="field" wrap={true}>
+      {active ? (
+        <DestructiveAction
+          trigger={
+            <Button variant="outline" tone="destructive" size="sm" loading={stop.isPending} disabled={build.status === "cancelling"}>
+              {WORKSHOP_STOP_NAME}
+            </Button>
+          }
+          confirm={{ title: WORKSHOP_STOP_CONFIRM_TITLE, description: WORKSHOP_STOP_CONFIRM_DESCRIPTION, confirmLabel: WORKSHOP_STOP_CONFIRM_LABEL }}
+          onConfirm={(): void => {
+            // useStopBuddyBuild carries its errorToast.
+            stop.mutateAsync({ id: build.id }).catch(rethrowUnlessTrpcFailure);
+          }}
+        />
+      ) : null}
+      {continues ? (
+        <Button
+          size="sm"
+          loading={send.isPending}
+          onClick={(): void => {
+            // useSendToBuddy carries its errorToast.
+            send.mutateAsync({ sessionId: build.params.sessionId, text: null }).catch(rethrowUnlessTrpcFailure);
+          }}
+        >
+          {WORKSHOP_CONTINUE_NAME}
+        </Button>
+      ) : null}
+    </Row>
+  );
+}
+
+function TestRunBudgets(): ReactElement {
+  const trpc = useTRPC();
+  const { data: budgets } = useSuspenseQuery(trpc.buddy.testRunBudgets.queryOptions());
+  const { workers, queue, run } = budgets;
+  return (
+    <Stack gap="tight">
       <Meter
         kind="linear"
-        label={WORKSHOP_SPEND_LABEL}
-        max={cap}
+        label={WORKSHOP_TEST_WORKERS_LABEL}
+        max={workers.limit}
         showValue={true}
-        value={Math.min(spent, cap)}
-        formatValue={(): string => workshopSpendReadout(spent, cap)}
+        value={Math.min(workers.used, workers.limit)}
+        formatValue={(): string => workshopUseReadout(workers.used, workers.limit)}
       />
-      {usdLine === null ? null : (
-        <Text voice="gloss" ink="muted">
-          {usdLine}
-        </Text>
-      )}
-      <Row gap="field" wrap={true}>
-        {isBuildActive(build) ? (
-          <DestructiveAction
-            trigger={
-              <Button variant="outline" tone="destructive" size="sm" loading={stop.isPending} disabled={build.status === "cancelling"}>
-                {WORKSHOP_STOP_NAME}
-              </Button>
-            }
-            confirm={{ title: WORKSHOP_STOP_CONFIRM_TITLE, description: WORKSHOP_STOP_CONFIRM_DESCRIPTION, confirmLabel: WORKSHOP_STOP_CONFIRM_LABEL }}
-            onConfirm={(): void => {
-              // useStopBuddyBuild carries its errorToast.
-              stop.mutateAsync({ id: build.id }).catch(rethrowUnlessTrpcFailure);
-            }}
-          />
-        ) : null}
-        {buildWaitsToContinue(state) ? (
-          <Button
-            size="sm"
-            loading={send.isPending}
-            onClick={(): void => {
-              // useSendToBuddy carries its errorToast.
-              send
-                .mutateAsync({ sessionId: build.params.sessionId, text: null, tokenCap: build.params.tokenCap * CONTINUE_CAP_FACTOR })
-                .catch(rethrowUnlessTrpcFailure);
-            }}
-          >
-            {WORKSHOP_CONTINUE_NAME}
-          </Button>
-        ) : null}
-      </Row>
+      <Meter
+        kind="linear"
+        label={WORKSHOP_TEST_QUEUE_LABEL}
+        max={queue.limit}
+        showValue={true}
+        value={Math.min(queue.used, queue.limit)}
+        formatValue={(): string => workshopUseReadout(queue.used, queue.limit)}
+      />
+      <Text voice="gloss" ink="muted">
+        {workshopRunLimitsLine({
+          scriptCpu: run.scriptCpuMs / MS_PER_SECOND,
+          scriptWall: run.scriptWallMs / MS_PER_SECOND,
+          devRunCpu: run.devRunCpuMs / MS_PER_SECOND,
+          devRunWall: run.devRunWallMs / MS_PER_SECOND,
+        })}
+      </Text>
+      <MutedLine>{WORKSHOP_TEST_RUNS_NOTE}</MutedLine>
     </Stack>
   );
 }
@@ -141,22 +279,54 @@ export interface WorkshopPanelProps {
 }
 
 export function WorkshopPanel({ sessionId, build, state, progress, approval }: WorkshopPanelProps): ReactElement {
+  const trpc = useTRPC();
+  const { data: budget } = useSuspenseQuery(trpc.buddy.budget.queryOptions({ sessionId }));
+  const buildSpend = budget.build?.spend ?? null;
   return (
     <Stack gap="section" data-slot="workshop">
-      {build === null ? null : <BuildBudget build={build} state={state} progress={progress} />}
-      <BuildLog sessionId={sessionId} />
+      {budget.workspace === null ? null : (
+        <Section level={2} kicker={WORKSHOP_BUDGET_HEADING}>
+          <Stack gap="field">
+            <WorkspaceSpend workspace={budget.workspace} />
+            {state === "capped" ? (
+              <Text voice="gloss" tone="warning" role="status">
+                {WORKSHOP_CAPPED_LINE}
+              </Text>
+            ) : null}
+            <LimitEditor
+              key={`${String(budget.workspace.limit?.tokens ?? null)}:${String(budget.workspace.limit?.usd ?? null)}`}
+              sessionId={sessionId}
+              limit={budget.workspace.limit}
+              money={budget.workspace.spent.usd !== null}
+            />
+            <MutedLine>{WORKSHOP_BUDGET_NOTE}</MutedLine>
+          </Stack>
+        </Section>
+      )}
+      {buildSpend === null ? null : (
+        <Text voice="gloss" ink="muted">
+          {workshopBuildSpendLine(progress?.spent ?? buildSpend.tokens, buildSpend.costUsd)}
+        </Text>
+      )}
+      {build === null ? null : <BuildControls build={build} state={state} />}
+      <BuildLog sessionId={sessionId} turns={budget.build?.turns ?? []} />
       <Section level={2} kicker={WORKSHOP_FILES_HEADING}>
-        {approval === null ? (
-          <MutedLine>{WORKSHOP_FILES_EMPTY}</MutedLine>
-        ) : (
-          <QueryBoundary
-            resetKeys={[sessionId]}
-            fallback={<SkeletonRows count={3} shape="line" />}
-            renderError={(_error, retry): ReactElement => <QueryErrorState label={WORKSHOP_FILES_NAME} onRetry={retry} />}
-          >
-            <ProposalFiles sessionId={sessionId} />
-          </QueryBoundary>
-        )}
+        <QueryBoundary
+          resetKeys={[sessionId]}
+          fallback={<SkeletonRows count={3} shape="line" />}
+          renderError={(_error, retry): ReactElement => <QueryErrorState label={WORKSHOP_FILES_NAME} onRetry={retry} />}
+        >
+          <WorkspaceFiles sessionId={sessionId} />
+        </QueryBoundary>
+      </Section>
+      <Section level={2} kicker={WORKSHOP_TEST_RUNS_HEADING}>
+        <QueryBoundary
+          resetKeys={[]}
+          fallback={<SkeletonRows count={2} shape="line" />}
+          renderError={(_error, retry): ReactElement => <QueryErrorState label={WORKSHOP_TEST_RUNS_HEADING} onRetry={retry} />}
+        >
+          <TestRunBudgets />
+        </QueryBoundary>
       </Section>
       <Section level={2} kicker={WORKSHOP_APPROVAL_HEADING}>
         {approval ?? <MutedLine>{WORKSHOP_APPROVAL_EMPTY}</MutedLine>}

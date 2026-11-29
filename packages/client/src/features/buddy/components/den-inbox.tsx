@@ -1,6 +1,6 @@
-// The Den's inbox: every buddy change that waits for the user, each with its evidence read from the bundle and the diff,
-// never from the buddy's words. Review opens the Workshop on that session, where the approval screen answers it. The
-// settings and automation proposals join this list when the server's proposal items land (piece 12).
+// The Den's inbox: every buddy change that waits for the user, each with its evidence read from the bundle, the diff and
+// the proposal files, never from the buddy's words. Review opens the Workshop on that session, where the approval screen
+// answers it.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
@@ -14,21 +14,38 @@ import { selectBuddySession } from "#state";
 import {
   DEN_INBOX_EMPTY,
   DEN_INBOX_HEADING,
+  DEN_INBOX_KIND_ITEMS,
   DEN_INBOX_KIND_PLUGIN,
   DEN_INBOX_REVIEW,
   DEN_INBOX_ROUTE,
   denInboxSummary,
+  denItemsEvidence,
   denProposalEvidence,
   denReviewProposalName,
 } from "../lib/buddy-copy.ts";
 
+// What a session proposes: a plugin change, rule and settings changes, or both, each with its own evidence line.
 function ProposalEvidence({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
   const trpc = useTRPC();
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
+  const { plugin, proposals } = approval;
   return (
-    <Text voice="gloss" ink="muted">
-      {denProposalEvidence(approval.review.manifest.capabilities.length, approval.files.length)}
-    </Text>
+    <Stack gap="tight">
+      <Row gap="field" wrap={true}>
+        {plugin === null ? null : <Badge size="sm">{DEN_INBOX_KIND_PLUGIN}</Badge>}
+        {proposals.length === 0 ? null : <Badge size="sm">{DEN_INBOX_KIND_ITEMS}</Badge>}
+      </Row>
+      {plugin === null ? null : (
+        <Text voice="gloss" ink="muted">
+          {denProposalEvidence(plugin.review.manifest.capabilities.length, plugin.files.length)}
+        </Text>
+      )}
+      {proposals.length === 0 ? null : (
+        <Text voice="gloss" ink="muted">
+          {denItemsEvidence(proposals.length)}
+        </Text>
+      )}
+    </Stack>
   );
 }
 
@@ -55,12 +72,9 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
           {proposals.map((session) => (
             <Stack role="listitem" key={session.id} gap="tight">
               <Row align="center" justify="between" gap="row" wrap={true}>
-                <Row align="center" gap="field" minWidth="shrinks">
-                  <Badge size="sm">{DEN_INBOX_KIND_PLUGIN}</Badge>
-                  <Text voice="label" truncate={true}>
-                    {session.name}
-                  </Text>
-                </Row>
+                <Text voice="label" truncate={true}>
+                  {session.name}
+                </Text>
                 <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => selectBuddySession(session.id, "workshop")}>
                   {DEN_INBOX_REVIEW}
                 </Button>
