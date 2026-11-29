@@ -28,7 +28,7 @@ import {
   importSummaryImported,
 } from "#client/features/workloads/lib/import-library-names.ts";
 import { IMPORT_CONFIRM_NAMES } from "#client/features/workloads/lib/portability-model.ts";
-import { DUPLICATE_THRESHOLD_NAME, EXPORT_DOWNLOAD_NAME } from "#client/features/workloads/lib/workloads-names.ts";
+import { DUPLICATE_THRESHOLD_NAME, EXPORT_DOWNLOAD_NAME, EXPORT_PREFLIGHT_TITLE } from "#client/features/workloads/lib/workloads-names.ts";
 import { testId } from "#client/lib/test-ids.ts";
 import { ownerActor } from "./support/actors.ts";
 import { openConfigAdvanced, openConfigGroup as openGroup } from "./support/config-flow.ts";
@@ -273,8 +273,10 @@ test.describe("committed corpus settings", () => {
     let witness: RegexScriptRow = await host.trpc.regex.updateScript.mutate({ scriptId: copy.id, input: { name: `Backup restore ${copy.id}` } });
     const exported = await host.trpc.regex.exportScript.query({ scriptId: witness.id });
     await openGroup(page, "backup");
-    const downloaded = page.waitForEvent("download");
+    // The section's download opens the preflight, whose own download fetches the zip once the dry run reads.
     await page.getByRole("button", { name: EXPORT_DOWNLOAD_NAME, exact: true }).click();
+    const downloaded = page.waitForEvent("download");
+    await page.getByRole("group", { name: EXPORT_PREFLIGHT_TITLE, exact: true }).getByRole("button", { name: EXPORT_DOWNLOAD_NAME, exact: true }).click();
     const download = await downloaded;
     expect(await download.failure()).toBeNull();
     const filename = download.suggestedFilename();

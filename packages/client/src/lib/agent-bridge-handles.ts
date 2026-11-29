@@ -40,7 +40,7 @@ export interface OrbNavCapabilities {
 }
 
 export interface OrbSeedHandle {
-  readonly game: (args: { ruleset: RpgRuleset; title?: string }) => Promise<{ readonly chatId: ChatId }>;
+  readonly game: (args: { ruleset: RpgRuleset }) => Promise<{ readonly chatId: ChatId }>;
   readonly richGame: (ruleset?: RpgRuleset) => Promise<{ readonly chatId: ChatId }>;
 }
 
