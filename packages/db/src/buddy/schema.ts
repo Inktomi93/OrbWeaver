@@ -1,0 +1,102 @@
+// buddy/schema — the buddy database's tables (producer: domain/buddy). This file is its own SQLite database with its
+// own migration chain (`drizzle.buddy.config.ts`), never part of the main schema barrel (D363).
+//
+// EVERY ROW CARRIES `owner_user_id` AND `agent_user_id`. They name rows in the MAIN database, and SQLite enforces no
+// foreign key across files, so nothing here cascades from a user delete. The buddy delete verb's purge and the boot
+// orphan sweep are what keep these rows from outliving their owner or agent.
+//
+// A snapshot is immutable: a path-to-blob map with up to two parents (a merge has two), a message and its author. A
+// branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
+
+import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId } from "@orb/kit/ids";
+import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { foreignKey, index, integer, primaryKey, sqliteTable, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { bytesBlob, nulFreeText, stampColumn } from "../custom-types/index.ts";
+
+export const buddyBlobs = sqliteTable(
+  "buddy_blobs",
+  {
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    /** The lowercase hex SHA-256 of `bytes`. */
+    hash: nulFreeText("hash").notNull(),
+    bytes: bytesBlob("bytes").notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.ownerUserId, t.hash] })],
+);
+
+export const buddySnapshots = sqliteTable(
+  "buddy_snapshots",
+  {
+    id: nulFreeText("id").$type<BuddySnapshotId>().primaryKey(),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    parentId: nulFreeText("parent_id")
+      .$type<BuddySnapshotId>()
+      .references((): AnySQLiteColumn => buddySnapshots.id),
+    /** The second parent of a merge commit. */
+    mergeParentId: nulFreeText("merge_parent_id")
+      .$type<BuddySnapshotId>()
+      .references((): AnySQLiteColumn => buddySnapshots.id),
+    message: nulFreeText("message").notNull(),
+    /** The buddy's agent principal or its user. */
+    authorUserId: nulFreeText("author_user_id").$type<UserId>().notNull(),
+    /** A fork's import snapshot names the plugin and version it came from (D365). */
+    sourcePluginId: nulFreeText("source_plugin_id").$type<PluginId>(),
+    sourceVersion: nulFreeText("source_version"),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [index("buddy_snapshots_owner_idx").on(t.ownerUserId), index("buddy_snapshots_parent_idx").on(t.parentId)],
+);
+
+export const buddySnapshotFiles = sqliteTable(
+  "buddy_snapshot_files",
+  {
+    snapshotId: nulFreeText("snapshot_id")
+      .$type<BuddySnapshotId>()
+      .notNull()
+      .references(() => buddySnapshots.id, { onDelete: "cascade" }),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    path: nulFreeText("path").notNull(),
+    blobHash: nulFreeText("blob_hash").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.snapshotId, t.path] }),
+    foreignKey({ columns: [t.ownerUserId, t.blobHash], foreignColumns: [buddyBlobs.ownerUserId, buddyBlobs.hash] }),
+    index("buddy_snapshot_files_blob_idx").on(t.ownerUserId, t.blobHash),
+  ],
+);
+
+export const buddyBranches = sqliteTable(
+  "buddy_branches",
+  {
+    id: nulFreeText("id").$type<BuddyBranchId>().primaryKey(),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    name: nulFreeText("name").notNull(),
+    headSnapshotId: nulFreeText("head_snapshot_id")
+      .$type<BuddySnapshotId>()
+      .notNull()
+      .references(() => buddySnapshots.id),
+    createdAt: stampColumn("created_at"),
+    updatedAt: stampColumn("updated_at"),
+  },
+  (t) => [uniqueIndex("buddy_branches_owner_name_unique").on(t.ownerUserId, t.name)],
+);
+
+export const buddyBuildLogs = sqliteTable(
+  "buddy_build_logs",
+  {
+    id: nulFreeText("id").$type<BuddyBuildLogId>().primaryKey(),
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    command: nulFreeText("command").notNull(),
+    /** The full output, before any compression the model's copy gets. */
+    output: nulFreeText("output").notNull(),
+    exitCode: integer("exit_code").notNull(),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [index("buddy_build_logs_owner_idx").on(t.ownerUserId, t.createdAt)],
+);

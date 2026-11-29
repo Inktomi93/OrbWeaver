@@ -89,7 +89,7 @@ The workspace:
 - The toolchain gains a file-source seam. The overlay compiler host reads /work from the same in-memory files, and reads the TypeScript lib directory and the SDK from an allowlisted read-only source; every other path does not exist. The CLI keeps its disk adapter.
 - At build end the Worker returns the files changed since the last commit. The host commits them as one snapshot on the session's branch, in one transaction.
 
-The buddy database (not yet built):
+The buddy database:
 
 - Workspace content lives in its own SQLite file: snapshots, workspace files, the commit graph and build logs. Each row carries the buddy's user id and its agent principal id.
 - The buddy row, its grants, approvals, its connection role binding and the plugins it installed stay in the main database. Scope comes from the Principal through the FK chain (`docs/law/Constitution.md` §1), and SQLite cannot enforce a foreign key across files.

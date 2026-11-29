@@ -52,7 +52,7 @@ import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/s
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
-import type { DatabaseHandle } from "@orb/db/wiring";
+import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
 import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal } from "@orb/inference";
 import { availableClaudeExecutable, createInferenceRuntime } from "@orb/inference";
@@ -272,6 +272,8 @@ export interface ServicesDeps {
   /** This root's identity, minted once from its id source; the live transport publishes it so a client sees a restart. */
   readonly serverInstanceId: string;
   readonly db: DatabaseHandle;
+  /** The buddy database (D363), opened and migrated beside the main one by its physical owner. */
+  readonly buddyDb: BuddyDatabaseHandle;
   readonly now: Clock;
   /** The boot-time owner id. `undefined` in OIDC mode when no owner row exists yet (the first
    *  owner-policy OIDC login will create it). When absent, role-client binding is deferred and every
@@ -1523,10 +1525,14 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker.
   const buddy = createBuddyService({
     db,
+    buddyDb: deps.buddyDb,
     now,
+    idSource,
     getEffectiveConfig: () => settings.getEffectiveConfig(),
     provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
     findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+    deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
+    loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
     runScript: automationPlugin.runScript,

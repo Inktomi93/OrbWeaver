@@ -312,6 +312,15 @@ export async function selectAgentPrincipalId(db: Db, ownerUserId: UserId): Promi
   return rows.at(0)?.id;
 }
 
+/** D60 — delete the agent row `ownerUserId` owns, whatever the owner's standing; its grants cascade by FK. */
+export async function deleteAgentPrincipalRow(db: Db, ownerUserId: UserId): Promise<UserId | undefined> {
+  const rows = await db
+    .delete(users)
+    .where(and(eq(users.ownerUserId, ownerUserId), eq(users.kind, "agent")))
+    .returning({ id: users.id });
+  return rows.at(0)?.id;
+}
+
 /** The provision UPDATE — only the supplied keys change (`enabled` is never among them). A handle change
  *  writes its key with it. */
 export async function updateUser(db: Db, id: UserId, patch: UserPatch): Promise<void> {

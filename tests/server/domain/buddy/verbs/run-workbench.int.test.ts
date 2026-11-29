@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import type { AgentAction } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -29,9 +30,10 @@ async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[]):
   const caller = await root.internalCallerFor(member.id);
   await caller.buddy.hatch();
   await caller.buddy.setGrants({ actions: grants });
+  const session = await caller.buddy.startSession({ name: "scratch" });
   const principal = await root.principalFor(member.id);
   return async (script: string): Promise<Finished> => {
-    const result = await root.services.buddy.runWorkbench({ principal, script });
+    const result = await root.services.buddy.runWorkbench({ principal, sessionId: session.id, script });
     if (result.kind !== "finished") {
       throw new Error(`the run stopped: ${result.limit}: ${result.detail}`);
     }
@@ -99,14 +101,15 @@ test("a run and a grant change are refused before hatch and while the instance s
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
   const principal = await root.principalFor(member.id);
+  const sessionId = root.idSource.typeId(ID_PREFIX.buddyBranch);
   await turnBuddyOn(root, true);
 
   await expect(caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.js] })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
-  await expect(root.services.buddy.runWorkbench({ principal, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
+  await expect(root.services.buddy.runWorkbench({ principal, sessionId, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
   await caller.buddy.hatch();
   await caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.js] });
 
   await turnBuddyOn(root, false);
   await expect(caller.buddy.setGrants({ actions: [] })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
-  await expect(root.services.buddy.runWorkbench({ principal, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.disabled });
+  await expect(root.services.buddy.runWorkbench({ principal, sessionId, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.disabled });
 });

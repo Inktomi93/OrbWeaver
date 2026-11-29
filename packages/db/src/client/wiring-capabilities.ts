@@ -1,6 +1,6 @@
 // Wiring carries inert identities; only admitted owners recover the original connection and statements.
 import type { AwaitableBatchStmt, BatchStmt } from "../query/batch.ts";
-import type { Db, ReadOnlyDb } from "./index.ts";
+import type { BuddyDb, Db, ReadOnlyDb } from "./index.ts";
 
 const DATABASE = Symbol("database-wiring-handle");
 const STATEMENT = Symbol("statement-wiring-token");
@@ -8,6 +8,7 @@ const AWAITABLE = Symbol("awaitable-statement-wiring-token");
 const RESULT = Symbol("statement-result-type");
 const BATCH = Symbol("batch-wiring-handle");
 const BOOT = Symbol("boot-wiring-handle");
+const BUDDY = Symbol("buddy-database-wiring-handle");
 
 export interface DatabaseHandle {
   readonly [DATABASE]: true;
@@ -16,6 +17,11 @@ export interface DatabaseHandle {
 /** The boot authority to read and write rows of every owner; a plain {@link DatabaseHandle} cannot stand in for it. */
 export interface BootDatabaseHandle extends DatabaseHandle {
   readonly [BOOT]: true;
+}
+
+/** The buddy database's connection (D363), a separate file a main-database handle can never stand in for. */
+export interface BuddyDatabaseHandle {
+  readonly [BUDDY]: true;
 }
 
 export interface StatementToken {
@@ -39,12 +45,29 @@ const statements = new WeakMap<object, BatchStmt>();
 const awaitableStatements = new WeakSet<object>();
 const batches = new WeakMap<BatchHandle, BatchStmt[]>();
 const bootGrants = new WeakSet<BootDatabaseHandle>();
+const buddyDatabases = new WeakMap<BuddyDatabaseHandle, BuddyDb>();
 
 /** Borrow the exact connection without transferring physical lifetime ownership. */
 export function databaseHandle(db: Db): DatabaseHandle {
   const handle: DatabaseHandle = Object.freeze({ [DATABASE]: true as const });
   databases.set(handle, db);
   return handle;
+}
+
+/** Borrow the buddy database's connection without transferring physical lifetime ownership. */
+export function buddyDatabaseHandle(db: BuddyDb): BuddyDatabaseHandle {
+  const handle: BuddyDatabaseHandle = Object.freeze({ [BUDDY]: true as const });
+  buddyDatabases.set(handle, db);
+  return handle;
+}
+
+/** Recover the buddy connection its physical owner admitted, never a structurally similar object. */
+export function buddyDatabaseForOwner(handle: BuddyDatabaseHandle): BuddyDb {
+  const db = buddyDatabases.get(handle);
+  if (db === undefined) {
+    throw new Error("buddy database wiring handle is not registered");
+  }
+  return db;
 }
 
 /** Grant boot's cross-owner authority over an admitted connection; only `@orb/db/wiring-boot` publishes this, and its importer rule confines who may call it. */

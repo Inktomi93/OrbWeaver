@@ -21,11 +21,13 @@ import { isAbsolute, resolve } from "node:path";
 import process from "node:process";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
 import {
+  buddyDatabaseUrl,
   characterRegexScripts,
   chatBooks,
   chatParticipants,
   chatRegexScripts,
   chats,
+  createBuddyDb,
   createDb,
   documentChunks,
   documents,
@@ -44,7 +46,7 @@ import {
   worldEntries,
 } from "@orb/db";
 import { bootDatabaseHandle } from "@orb/db/wiring-boot";
-import { databaseHandle } from "@orb/db/wiring-driver";
+import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import { readSeedAvatar } from "@orb/default-content";
 import type { CharacterHandle, CharacterId, Handle, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
@@ -55,6 +57,7 @@ import {
   createLocalLightUserSeed,
   migrateDataLayout,
   runBootMigrations,
+  runBuddyBootMigrations,
   seedDefaultPreset,
   seedOwner,
   seedThemes,
@@ -309,7 +312,7 @@ export async function seedDemoContent(deps: SeedDemoDeps): Promise<SeedDemoResul
  *  sentinel is already present and `force` is off — augment with the demo content. Assumes `db` is already
  *  migrated. */
 export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedResult> {
-  const { db, now, sessionSecret, log } = deps;
+  const { db, buddyDb, now, sessionSecret, log } = deps;
 
   await Promise.resolve(deps.validateRequiredAssets?.());
 
@@ -353,6 +356,7 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
     audit,
     rolePolicy,
     db: wiringDb,
+    buddyDb: buddyDatabaseHandle(buddyDb),
     now,
     ownerId,
     secretBoxKey: null,
@@ -392,6 +396,15 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
   return { built, ownerId, augmented: true };
 }
 
+// The main and buddy files with their WAL and SHM sidecars.
+function wipeDatabaseFiles(paths: readonly string[]): void {
+  for (const path of paths) {
+    for (const suffix of ["", "-wal", "-shm"]) {
+      rmSync(path + suffix, { force: true });
+    }
+  }
+}
+
 /** `pnpm seed:demo [--fresh] [--force]`. */
 export async function runDemoSeed(argv: readonly string[]): Promise<ExitCode> {
   const args = parseDemoArgs(argv);
@@ -420,9 +433,7 @@ export async function runDemoSeed(argv: readonly string[]): Promise<ExitCode> {
       warn(`[seed:demo] --fresh requires a file: DATABASE_URL (got ${env.DATABASE_URL}).`);
       return EXIT.violations;
     }
-    for (const suffix of ["", "-wal", "-shm"]) {
-      rmSync(filePath + suffix, { force: true });
-    }
+    wipeDatabaseFiles([filePath, dbFilePath(buddyDatabaseUrl(env.DATABASE_URL)) ?? filePath]);
     log(`--fresh: wiped ${filePath} (+ WAL/SHM)`);
   }
 
@@ -434,10 +445,14 @@ export async function runDemoSeed(argv: readonly string[]): Promise<ExitCode> {
     databaseUrl: env.DATABASE_URL,
     backupDir: env.DATA_LAYOUT.backups,
   });
+  const buddyUrl = buddyDatabaseUrl(env.DATABASE_URL);
+  const buddyDb = await createBuddyDb(buddyUrl);
+  await runBuddyBootMigrations({ db: buddyDb, logger: createLogger(env.LOG_LEVEL, null), databaseUrl: buddyUrl, backupDir: env.DATA_LAYOUT.backups });
   log("db migrated from the baseline");
 
   await runFullSeed({
     db,
+    buddyDb,
     now,
     sessionSecret: env.SESSION_SECRET ?? SEED_SESSION_SECRET,
     casDir: env.ASSETS_DIR,
@@ -449,5 +464,6 @@ export async function runDemoSeed(argv: readonly string[]): Promise<ExitCode> {
 
   print(`\n[seed:demo] DONE. Demo db contents:\n${JSON.stringify(await countRows(db), null, 2)}`);
   await preCloseHousekeeping(db);
+  await preCloseHousekeeping(buddyDb);
   return EXIT.clean;
 }

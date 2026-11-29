@@ -1,0 +1,61 @@
+CREATE TABLE `buddy_blobs` (
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`hash` text NOT NULL,
+	`bytes` blob NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`owner_user_id`, `hash`)
+);
+--> statement-breakpoint
+CREATE TABLE `buddy_branches` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`name` text NOT NULL,
+	`head_snapshot_id` text NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`head_snapshot_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `buddy_branches_owner_name_unique` ON `buddy_branches` (`owner_user_id`,`name`);--> statement-breakpoint
+CREATE TABLE `buddy_build_logs` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`command` text NOT NULL,
+	`output` text NOT NULL,
+	`exit_code` integer NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_build_logs_owner_idx` ON `buddy_build_logs` (`owner_user_id`,`created_at`);--> statement-breakpoint
+CREATE TABLE `buddy_snapshot_files` (
+	`snapshot_id` text NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`path` text NOT NULL,
+	`blob_hash` text NOT NULL,
+	PRIMARY KEY(`snapshot_id`, `path`),
+	FOREIGN KEY (`snapshot_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`owner_user_id`,`blob_hash`) REFERENCES `buddy_blobs`(`owner_user_id`,`hash`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_snapshot_files_blob_idx` ON `buddy_snapshot_files` (`owner_user_id`,`blob_hash`);--> statement-breakpoint
+CREATE TABLE `buddy_snapshots` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`parent_id` text,
+	`merge_parent_id` text,
+	`message` text NOT NULL,
+	`author_user_id` text NOT NULL,
+	`source_plugin_id` text,
+	`source_version` text,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`parent_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`merge_parent_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_snapshots_owner_idx` ON `buddy_snapshots` (`owner_user_id`);--> statement-breakpoint
+CREATE INDEX `buddy_snapshots_parent_idx` ON `buddy_snapshots` (`parent_id`);

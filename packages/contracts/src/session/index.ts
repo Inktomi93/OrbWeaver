@@ -83,3 +83,6 @@ export type ProvisionAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId 
 
 /** The agent principal a human owns, minting none (D60). `null` when there is none, or the owner is no enabled human. */
 export type FindAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;
+
+/** Delete the agent principal a human owns, and its grants with it (D60). The deleted id, or `null` when there was none. */
+export type DeleteAgentPrincipalOp = (ownerUserId: UserId) => Promise<UserId | null>;

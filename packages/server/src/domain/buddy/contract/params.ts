@@ -2,6 +2,7 @@
 // user any buddy verb acts for (D60), so no verb carries a target user id.
 
 import type { AgentAction, Principal } from "@orb/contracts/identity";
+import type { BuddyBranchId } from "@orb/kit/ids";
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
@@ -13,7 +14,24 @@ export interface SetBuddyGrantsParams {
   readonly actions: readonly AgentAction[];
 }
 
-export interface RunBuddyWorkbenchParams {
+export interface DeleteBuddyParams {
   readonly principal: Principal;
+}
+
+export interface StartBuddySessionParams {
+  readonly principal: Principal;
+  readonly name: string;
+}
+
+export interface ListBuddySessionsParams {
+  readonly principal: Principal;
+}
+
+export interface BuddySessionParams {
+  readonly principal: Principal;
+  readonly sessionId: BuddyBranchId;
+}
+
+export interface RunBuddyWorkbenchParams extends BuddySessionParams {
   readonly script: string;
 }
