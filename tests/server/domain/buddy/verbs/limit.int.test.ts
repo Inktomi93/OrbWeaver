@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/buddy/verbs/limits.ts
+// @subject packages/server/src/domain/buddy/substrate/limits.ts
 // @subject packages/server/src/domain/buddy/persistence/limits.ts
 // @subject packages/server/src/domain/buddy/verbs/loop.ts
 // A workspace's limit (D364, a D155 runaway guard) through the composed root, with the model scripted at its HTTP
