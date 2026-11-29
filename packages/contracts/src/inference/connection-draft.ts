@@ -17,8 +17,8 @@ import { providerIdSchema } from "./provider-id.ts";
 import type { ProviderAuth, ProviderDef } from "./provider-schema.ts";
 import type { Task } from "./tasks.ts";
 
-/** A label is a short user-facing name (the pane auto-mints `<provider> · <model>`). */
-export const CONNECTION_LABEL_MAX_CHARS = 120;
+// A label is a short user-facing name (the pane auto-mints `<provider> · <model>`).
+const CONNECTION_LABEL_MAX_CHARS = 120;
 
 /** The writable fields of a connection row: the create door takes them whole, the update door a field-wise patch. */
 export const connectionFieldsSchema = z.strictObject({
@@ -81,9 +81,9 @@ export const connectionDraftSchema = strictTwin(
 );
 export type ConnectionDraft = z.infer<typeof connectionDraftSchema>;
 
+const KEY_NEEDS = ["required", "optional", "none"] as const;
 /** Whether the provider takes a key: `required` for a hosted key or token, `optional` for a user's own server, `none`
  *  for an in-process runtime. */
-export const KEY_NEEDS = ["required", "optional", "none"] as const;
 export type KeyNeed = (typeof KEY_NEEDS)[number];
 
 const KEY_NEED: Readonly<Record<ProviderAuth, KeyNeed>> = { apiKey: "required", oauthToken: "required", endpoint: "optional", none: "none" };

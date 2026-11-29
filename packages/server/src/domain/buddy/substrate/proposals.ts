@@ -1,0 +1,57 @@
+// domain/buddy/substrate/proposals — what a session's proposal files and the chat-area drafts share on the way to the
+// user (D364): the host-rendered card of each kind, the kind's grant re-read at approval, and the apply through the
+// kind's op. A file and a draft of one kind therefore show, gate and apply the same way.
+
+import type { BuddyProposalItemOf, BuddyProposalKind } from "@orb/contracts/buddy";
+import { BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
+import type { Principal } from "@orb/contracts/identity";
+import { agentRefusalLabel } from "@orb/contracts/identity";
+import { DomainOperationError } from "@orb/kit/errors";
+import type { UserId } from "@orb/kit/ids";
+import type { IanaTimeZone } from "@orb/kit/time";
+import { BUDDY_OP_CODES } from "../contract/errors.ts";
+import type { BuddyProposalCard } from "../contract/fork.ts";
+import type { BuddyContext } from "../contract/service.ts";
+import { selectAgentGrants } from "../persistence/grants.ts";
+import { readAgentStanding } from "./agent.ts";
+
+/** An approval refused for its own content: the kind's grant is gone, or the item no longer parses. */
+export const approvalRefused = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.approvalRefused, detail);
+
+type ItemOf<K extends BuddyProposalKind> = { readonly [P in BuddyProposalKind]: BuddyProposalItemOf<P> }[K];
+
+/** Builds each kind's card at its own kind. */
+export type BuddyCardBuilders = { readonly [K in BuddyProposalKind]: (item: BuddyProposalItemOf<K>, digest: string) => Promise<BuddyProposalCard> };
+
+// One row per kind; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here until it has one.
+export const cardBuilders = (ctx: BuddyContext, principal: Principal): BuddyCardBuilders => ({
+  rule: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.rule.view(principal, item.value) }),
+  settings: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.settings.view(principal, item.value) }),
+  connection: async (item, digest) => ({ kind: item.kind, path: item.path, digest, view: await ctx.proposalOps.connection.view(principal, item.value) }),
+});
+
+export const cardOf = <K extends BuddyProposalKind>(builders: BuddyCardBuilders, item: ItemOf<K>, digest: string): Promise<BuddyProposalCard> =>
+  builders[item.kind](item, digest);
+
+/** Apply one item through its kind's op, as the user's own act. */
+export const applyItem = <K extends BuddyProposalKind>(ctx: BuddyContext, principal: Principal, timeZone: IanaTimeZone, item: ItemOf<K>): Promise<void> =>
+  ctx.proposalOps[item.kind].apply(principal, item.value, timeZone);
+
+/** Whether the caller still holds an install with `slug`, for {@link holdsProposal}. The plugin domain's owner-scoped
+ *  log read answers `null` exactly when the caller holds no install with that slug. */
+export const holdsInstallOf =
+  (ctx: BuddyContext, caller: Principal) =>
+  async (slug: string): Promise<boolean> =>
+    (await ctx.readPluginLog(caller, slug)) !== null;
+
+/** Re-read the agent's standing now and refuse, by the action's name, a kind whose grant is gone. */
+export async function requireKindGrants(ctx: BuddyContext, agentUserId: UserId, ownerUserId: UserId, kinds: Iterable<BuddyProposalKind>): Promise<void> {
+  const standing = await readAgentStanding(ctx, agentUserId, ownerUserId, selectAgentGrants(ctx.db, agentUserId));
+  for (const kind of new Set(kinds)) {
+    const action = BUDDY_PROPOSAL_DEFS[kind].action;
+    const verdict = ctx.canAgent(standing, action);
+    if (!verdict.allowed) {
+      throw approvalRefused(agentRefusalLabel(verdict.refusal, action));
+    }
+  }
+}

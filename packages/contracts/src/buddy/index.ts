@@ -126,6 +126,28 @@ export function userSettingFieldSchema(section: UserSettingsSection, key: string
   return field instanceof z.ZodType ? field : undefined;
 }
 
+/** One user setting as the buddy's reference lists it: where it lives, its stored schema, and whether the buddy may
+ *  propose it. */
+export interface BuddySettingReference {
+  readonly section: UserSettingsSection;
+  readonly key: string;
+  readonly schema: z.ZodType;
+  readonly proposable: boolean;
+}
+
+const isUserSettingsSection = (section: string): section is UserSettingsSection => Object.hasOwn(userSettingsSchema.shape, section);
+
+/** Every user setting, read from the settings schema itself, so the reference never holds a second list. */
+export function buddySettingsReference(): readonly BuddySettingReference[] {
+  return Object.keys(userSettingsSchema.shape)
+    .filter((section) => isUserSettingsSection(section))
+    .flatMap((section) =>
+      Object.entries(objectOf(userSettingsSchema.shape[section])?.shape ?? {}).flatMap(([key, schema]): BuddySettingReference[] =>
+        schema instanceof z.ZodType ? [{ section, key, schema, proposable: isBuddyProposableSetting(section, key) }] : [],
+      ),
+    );
+}
+
 /** Whether the buddy may propose `section.key`. */
 export const isBuddyProposableSetting = (section: string, key: string): boolean =>
   isAllowedSection(section) && (BUDDY_SETTINGS_ALLOWLIST[section] as readonly string[]).includes(key);

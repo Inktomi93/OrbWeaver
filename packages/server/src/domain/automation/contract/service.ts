@@ -46,6 +46,7 @@ import type {
   SuggestionStore,
 } from "./ops.ts";
 import type {
+  CheckConditionParams,
   ConfirmSuggestionParams,
   CreateRuleParams,
   DeleteGlobalVariableParams,
@@ -197,6 +198,8 @@ export interface AutomationService {
   /** Dry-run a rule (host-only): evaluate the predicate + render every arm's templates, executing NOTHING
    *  (no op, no budget debit); logs an `outcome:"test_run"` fire row. */
   readonly testRule: (params: TestRuleParams) => Promise<TestRunResult>;
+  /** Why a rule with this condition and scope would be refused at mint, or `null` when its condition passes. Reads nothing. */
+  readonly checkCondition: (params: CheckConditionParams) => string | null;
 
   /** R7 — run ONE rule NOW (host-only): a fresh dispatch at cascade depth 0, the same gates a bus-driven
    *  fire runs EXCEPT the engine's fire-RATE cap (see the verb's header — the F4 invitation exists because

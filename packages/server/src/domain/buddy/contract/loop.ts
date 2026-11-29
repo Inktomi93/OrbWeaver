@@ -8,7 +8,7 @@ import type { SpendLedgerKind } from "@orb/contracts/stats";
 import type { ToolCallInput } from "@orb/inference";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 
-/** The tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
+/** The three tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
 export const BUDDY_TOOL_NAMES = ["bash", "write", "edit"] as const;
 export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
 

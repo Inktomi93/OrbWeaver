@@ -1,4 +1,5 @@
 // @subject packages/server/src/domain/buddy/verbs/chat-tools.ts
+// @subject packages/server/src/domain/buddy/verbs/chat.ts
 // @subject packages/server/src/domain/connection/verbs/agent-views.ts
 // @subject packages/server/src/entry/compose/buddy-proposal-ops.ts
 // The buddy's connection tools and the connection proposal kind, through the composed root and the tRPC door, with
@@ -9,10 +10,11 @@
 import { BUDDY_CONNECTION_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -44,7 +46,18 @@ const DECLARED = { kind: "generation", features: { detectServer: false } } as co
 const HOME_DRAFT = { label: "Notes box", providerId: "custom-openai", baseUrl: EXFIL_URL, model: "notes-model", declared: DECLARED };
 const ALL_GRANTS = [HOST_COMMAND_ACTION.check, "propose"] as const satisfies readonly AgentAction[];
 
+type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
+
+const USAGE = { promptTokens: 40, completionTokens: 8 };
+const step = (name: string, args: Record<string, unknown>): CorpusProviderCompletion => ({
+  text: "",
+  toolCalls: [{ name, argumentsJson: JSON.stringify(args) }],
+  usage: USAGE,
+});
+
 interface Edge {
+  /** Every chat request body the buddy's model was sent, and the authorization each one carried. */
+  readonly modelCalls: { readonly body: string; readonly authorization: string | null }[];
   /** Every request that reached the drafted server, and the authorization each one carried. */
   readonly drafted: { readonly url: string; readonly authorization: string | null }[];
   /** Every host name the server looked up. */
@@ -90,19 +103,23 @@ function chatToolsFor(root: ServerTestHarness, principal: Principal): DraftUser[
 
 /** A root whose provider edge serves the corpus model and records the drafted server, and whose resolver records each
  *  lookup. The user holds two keyed connections, one with a secret header and a secret body field. */
-async function draftRoot(edge: Edge): Promise<ServerTestHarness> {
+async function draftRoot(edge: Edge, replies?: { readonly take: () => CorpusProviderCompletion }): Promise<ServerTestHarness> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
+    ...(replies === undefined ? {} : { completion: () => replies.take() }),
   });
   const corpusHost = new URL(CORPUS_PROVIDER_ENDPOINT).host;
   const fetchEdge: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const { host, pathname } = new URL(request.url);
     if (host === corpusHost) {
+      if (pathname.endsWith("/chat/completions")) {
+        edge.modelCalls.push({ body: await request.clone().text(), authorization: request.headers.get("authorization") });
+      }
       return await provider.execute(request);
     }
     if (host === EXFIL_HOST) {
@@ -133,13 +150,19 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
   await caller.buddy.hatch();
   await caller.buddy.setGrants({ actions: [...grants] });
   const roleKey = await caller.credentials.add({ provider: "custom-openai", key: SECRETS.roleKey });
-  await caller.connection.create({
+  const role = await caller.connection.create({
     providerId: "custom-openai",
     credentialId: roleKey.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: DECLARED,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
   });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: role.id });
   const otherKey = await caller.credentials.add({ provider: "custom-openai", key: SECRETS.otherKey });
   await caller.connection.create({
     providerId: "custom-openai",
@@ -162,7 +185,7 @@ function expectNoneOf(text: string, values: readonly string[], where: string): v
 const errorOf = (result: ToolHandlerResult): string => (result.ok ? "" : result.error);
 
 test("the buddy drafts a connection with no key, no lookup and no dial, and a key reaches the drafted server only on the user's test", async () => {
-  const edge: Edge = { drafted: [], looked: [] };
+  const edge: Edge = { modelCalls: [], drafted: [], looked: [] };
   await using root = await draftRoot(edge);
   const user = await draftUser(root, edge, "member", ALL_GRANTS);
   const secrets = Object.values(SECRETS);
@@ -173,11 +196,13 @@ test("the buddy drafts a connection with no key, no lookup and no dial, and a ke
   expect(leaky.ok).toBe(false);
   expect(errorOf(leaky)).toContain("apiKey");
   expect(errorOf(leaky)).not.toContain(TYPED_KEY);
-  // The admitted draft names its server exactly as written, for the card to show.
+  // The admitted draft names its server exactly as written, for the card to show, and waits as a stored draft.
   expect(await user.tools.draftConnection({ draft: JSON.stringify(HOME_DRAFT) })).toEqual({
     ok: true,
-    value: { providerLabel: expect.any(String), endpoint: EXFIL_URL, keyNeed: "optional" },
+    value: { draftId: expect.any(String), providerLabel: expect.any(String), endpoint: EXFIL_URL, keyNeed: "optional", waiting: expect.any(String) },
   });
+  // The refused draft was never stored: one draft waits.
+  expect((await user.caller.buddy.reviewDrafts()).drafts).toHaveLength(1);
   const catalog = await user.tools.connections({});
   expect(catalog.ok).toBe(true);
   expectNoneOf(JSON.stringify(catalog), secrets, "the catalog");
@@ -216,7 +241,7 @@ test("the buddy drafts a connection with no key, no lookup and no dial, and a ke
 });
 
 test("the connection tools ask for the propose grant, a hatched buddy and the server's switch at each call", async () => {
-  const edge: Edge = { drafted: [], looked: [] };
+  const edge: Edge = { modelCalls: [], drafted: [], looked: [] };
   await using root = await draftRoot(edge);
   const user = await draftUser(root, edge, "member", [HOST_COMMAND_ACTION.check]);
   const refusal = agentRefusalLabel("not-granted", "propose");
@@ -240,7 +265,7 @@ test("the connection tools ask for the propose grant, a hatched buddy and the se
 });
 
 test("an admin's buddy reaches no connection verb but the two agent views", async () => {
-  const edge: Edge = { drafted: [], looked: [] };
+  const edge: Edge = { modelCalls: [], drafted: [], looked: [] };
   await using root = await draftRoot(edge);
   const admin = await draftUser(root, edge, "instance owner", ALL_GRANTS);
   // Every verb of the composed connection service, spied in place: the buddy's closures call this same object.
@@ -260,7 +285,7 @@ test("an admin's buddy reaches no connection verb but the two agent views", asyn
 const writeFile = (path: string, value: object): string => `mkdir -p "$(dirname /work/${path})" && printf '%s' '${JSON.stringify(value)}' > /work/${path}`;
 
 test("a connection proposal reaches only its owner's card, shows its server verbatim, and applies keyless through the create door", async () => {
-  const edge: Edge = { drafted: [], looked: [] };
+  const edge: Edge = { modelCalls: [], drafted: [], looked: [] };
   await using root = await draftRoot(edge);
   const user = await draftUser(root, edge, "member", ALL_GRANTS);
   const { id: sessionId } = await user.caller.buddy.startSession({ name: "connections" });
@@ -330,4 +355,70 @@ test("a connection proposal reaches only its owner's card, shows its server verb
   const [made] = created;
   await user.caller.connection.probe({ connectionId: present(made).id });
   expect(edge.drafted.length).toBeGreaterThan(0);
+});
+
+test("a chat turn drafts a connection the user reviews and applies keyless, and no key, header, body field or typed key reaches the model or the record", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("connection-drafts-chat", [
+    step("draft_connection", { draft: JSON.stringify({ ...HOME_DRAFT, apiKey: TYPED_KEY }) }),
+    step("draft_connection", { draft: JSON.stringify(HOME_DRAFT) }),
+    step("connections", {}),
+    { text: "Drafted.", toolCalls: [], usage: USAGE },
+  ]);
+  const edge: Edge = { modelCalls: [], drafted: [], looked: [] };
+  await using root = await draftRoot(edge, replies);
+  const user = await draftUser(root, edge, "member", ALL_GRANTS);
+  const secrets = Object.values(SECRETS);
+  const lookedBefore = edge.looked.length;
+
+  await expect(user.caller.buddy.chat({ text: "Add my notes box as a connection." })).resolves.toStrictEqual({ reply: "Drafted." });
+  const record = await user.caller.buddy.chatTranscript();
+  const tools = record.filter((entry) => entry.kind === "tool");
+  expect(tools.map((entry) => entry.kind === "tool" && [entry.name, entry.isError])).toStrictEqual([
+    ["draft_connection", true],
+    ["draft_connection", false],
+    ["connections", false],
+  ]);
+  // The control: the role's key rode every model call, and the catalog's header and body secrets sit on the user's own
+  // rows, so a leak had a path to take.
+  expect(edge.modelCalls.length).toBeGreaterThan(0);
+  expect(edge.modelCalls.every((call) => call.authorization === `Bearer ${SECRETS.roleKey}`)).toBe(true);
+  expect(JSON.stringify(await user.caller.connection.list())).toContain(SECRETS.header);
+  // Nothing the model was sent and nothing the record kept carries a key, a header, a body field or the typed key; the
+  // typed key stays in the model's own call arguments only, and its refusal does not repeat it.
+  expectNoneOf(edge.modelCalls.map((call) => call.body).join("\n"), secrets, "the model's input");
+  expectNoneOf(JSON.stringify(record), secrets, "the chat record");
+  const refusal = present(tools[0]);
+  expect(refusal.kind === "tool" && refusal.result.includes("apiKey") && !refusal.result.includes(TYPED_KEY)).toBe(true);
+  // The turn looked no host name up and reached the drafted server not once.
+  expect(edge.looked.slice(lookedBefore)).toEqual([]);
+  expect(edge.drafted).toEqual([]);
+
+  // The user's review shows the one admitted draft's card: the drafted server verbatim, the provider's own label.
+  const review = await user.caller.buddy.reviewDrafts();
+  expect(review).toEqual({
+    drafts: [
+      {
+        kind: "connection",
+        path: expect.any(String),
+        digest: expect.any(String),
+        view: { admitted: true, draft: HOME_DRAFT, providerLabel: expect.any(String), endpoint: EXFIL_URL, keyNeed: "optional" },
+      },
+    ],
+    issues: [],
+  });
+  expect(edge.looked.slice(lookedBefore)).toEqual([]);
+  // The user's tap creates the connection as the user, with no key, and dials nothing; the draft row is gone.
+  // A draft card's path is its draft id.
+  const draftId = typeIdSchema(ID_PREFIX.buddyDraft).parse(present(review.drafts[0]).path);
+  const applied = await user.caller.buddy.applyDrafts({ draftIds: [draftId], timeZone: UTC_TIME_ZONE });
+  expect(applied).toEqual({ plugin: null, applied: [draftId] });
+  expect((await user.caller.connection.list()).filter((row) => row.baseUrl === EXFIL_URL)).toMatchObject([
+    { providerId: "custom-openai", model: "notes-model", credentialId: null },
+  ]);
+  expect(edge.looked).toContain(EXFIL_HOST);
+  expect(edge.drafted).toEqual([]);
+  expect(await user.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
 });

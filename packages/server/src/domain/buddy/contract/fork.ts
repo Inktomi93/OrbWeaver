@@ -4,7 +4,7 @@
 import type { BuddyProposalKind, BuddyRuleProposal, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ConnectionDraftCheck } from "@orb/contracts/inference";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
-import type { BuddyBranchId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyDraftId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 
 /** How the user settles a file that changed in the fork and upstream both. `keep-theirs` keeps the fork's copy,
@@ -134,7 +134,16 @@ export interface BuddyApproval {
   readonly buddySays: string;
 }
 
-/** What one approval applied: the installed plugin, if the bundle was an item, and each applied path. */
+/** A chat-area draft's write: stored under its id, or refused with every issue its kind's parse or grant names. */
+export type WrittenBuddyDraft = { readonly kind: "stored"; readonly draftId: BuddyDraftId } | { readonly kind: "refused"; readonly issues: readonly string[] };
+
+/** The user's waiting drafts as cards, each card's path its draft id, and every stored draft that no longer parses. */
+export interface BuddyDraftsReview {
+  readonly drafts: readonly BuddyProposalCard[];
+  readonly issues: readonly string[];
+}
+
+/** What one approval applied: the installed plugin, if the bundle was an item, and each applied path or draft id. */
 export interface BuddyApplied {
   readonly plugin: PluginView | null;
   readonly applied: readonly string[];

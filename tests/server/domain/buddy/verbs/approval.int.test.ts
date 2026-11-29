@@ -207,6 +207,27 @@ test("the approval screen shows the host the bundle reaches beside a reply that 
   expect(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
 });
 
+test("removing an installed project's plugin keeps the session, which offers the same plugin again", SLOW, async () => {
+  using replies = finiteReplies("egress", egressPlugin());
+  await using build = await buildRoot(replies);
+  const { root, member } = build;
+  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Make me a weather note." });
+  const first = await member.caller.buddy.installSession({
+    sessionId: member.sessionId,
+    pin: pluginOf(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).pin,
+  });
+  expect(await member.caller.buddy.listProposals()).toEqual([]);
+
+  await member.caller.plugin.uninstall({ pluginId: first.id });
+  expect((await member.caller.buddy.listProposals()).map((session) => session.id)).toEqual([member.sessionId]);
+  const again = await member.caller.buddy.installSession({
+    sessionId: member.sessionId,
+    pin: pluginOf(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).pin,
+  });
+  expect(again).toMatchObject({ slug: first.slug, grantedCapabilities: ["net.fetch"] });
+  expect(await member.caller.buddy.listProposals()).toEqual([]);
+});
+
 test("an approval names the reviewed head: a head that moved after the review is refused, and nothing installs", SLOW, async () => {
   using replies = finiteReplies("moved", [...egressPlugin(), bash("printf '// later\\n' >> main.js"), done("Tweaked it.")]);
   await using build = await buildRoot(replies);

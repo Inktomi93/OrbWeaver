@@ -5,14 +5,15 @@
 // `canAgent` for `propose` over a standing read at that moment. The tools reach the connection domain only through its
 // two agent views, which dial nothing, resolve no host name and read no credential, and which answer for the human's
 // own Principal, so the buddy sees and drafts only what that human's own doors show. No buddy tool can test a
-// connection, list a server's models, see a key or reach an admin provider verb. A draft names no key: the user applies
-// it from a host card and types any key into the app's own key form.
+// connection, list a server's models, see a key or reach an admin provider verb. A draft names no key: an admitted one
+// is stored through `writeDraft`, which re-reads the grant and parses it again, and the user applies it from a host
+// card and types any key into the app's own key form.
 
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
-import type { BuddyContext, RegisterAgentTool } from "../contract/service.ts";
+import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { readAgentStanding, requireCallerAgent } from "../substrate/agent.ts";
 
@@ -36,8 +37,16 @@ async function readCatalog(ctx: BuddyContext, principal: Principal): Promise<Too
   return refused === undefined ? { ok: true, value: await ctx.readConnectionCatalog(principal) } : { ok: false, error: `connections: ${refused}` };
 }
 
-// The draft is judged by the op the card's review runs too, so what this answers is what the card shows.
-async function checkDraft(ctx: BuddyContext, principal: Principal, args: z.infer<typeof draftConnectionArgs>): Promise<ToolHandlerResult> {
+type WriteDraft = BuddyService["writeDraft"];
+
+// The draft is judged by the op the card's review runs too, so what this answers is what the card shows. Only the
+// admitted draft is stored, as the check parsed it.
+async function draftConnection(
+  ctx: BuddyContext,
+  writeDraft: WriteDraft,
+  principal: Principal,
+  args: z.infer<typeof draftConnectionArgs>,
+): Promise<ToolHandlerResult> {
   const refused = await agentRefusal(ctx, principal, "propose");
   if (refused !== undefined) {
     return { ok: false, error: `draft_connection: ${refused}` };
@@ -52,10 +61,24 @@ async function checkDraft(ctx: BuddyContext, principal: Principal, args: z.infer
   if (!check.admitted) {
     return { ok: false, error: `draft_connection: the draft is refused: ${check.issues.join("; ")}` };
   }
-  return { ok: true, value: { providerLabel: check.providerLabel, endpoint: check.endpoint, keyNeed: check.keyNeed } };
+  const written = await writeDraft({ principal, kind: "connection", value: check.draft });
+  if (written.kind === "refused") {
+    return { ok: false, error: `draft_connection: the draft is refused: ${written.issues.join("; ")}` };
+  }
+  return {
+    ok: true,
+    value: {
+      draftId: written.draftId,
+      providerLabel: check.providerLabel,
+      endpoint: check.endpoint,
+      keyNeed: check.keyNeed,
+      waiting: "on the user's approval screen",
+    },
+  };
 }
 
-export function createRegisterChatTools(ctx: BuddyContext): (register: RegisterAgentTool<"chat">) => void {
+/** The verb that stores a draft is injected by the service, so this verb never imports another verb. */
+export function createRegisterConnectionTools(ctx: BuddyContext, writeDraft: WriteDraft): (register: RegisterAgentTool<"chat">) => void {
   return (register) => {
     register({
       name: "connections",
@@ -71,9 +94,9 @@ export function createRegisterChatTools(ctx: BuddyContext): (register: RegisterA
       source: "agent",
       area: "chat",
       description:
-        "Check a draft of a new connection for your user. Your user applies it from a card and types any key into the app's own key form; never put a key in a draft.",
+        "Draft a new connection for your user. The host checks it; a draft that passes waits on the user's approval screen, where they apply it and type any key into the app's own key form. Never put a key in a draft.",
       argsSchema: draftConnectionArgs,
-      handler: (args, exec) => checkDraft(ctx, exec.principal, args),
+      handler: (args, exec) => draftConnection(ctx, writeDraft, exec.principal, args),
     });
   };
 }
