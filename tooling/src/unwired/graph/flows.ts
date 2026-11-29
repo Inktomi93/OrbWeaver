@@ -50,17 +50,22 @@
 // A call zod declares takes schema input, not a send: a builder's arguments are shapes (the schema itself, whose keys
 // are the members of the type it satisfies, build.ts zodTwins), and a validator hands its input to no receiver but the
 // schema's own keys: a typed value a validator takes (`wire.safeParse(summary)`) fills the schema's `_input` as its slot,
-// member by member, as a literal does (slots.ts validatedSlots). The exceptions are the calls whose argument is data
-// parse returns as its output (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
+// member by member, as a literal does (slots.ts validatedSlots), only where its site reads the parse's output. A site
+// that reads only the verdict (a safe parse's `success` or `error`, a discarded parse's throw) reads the value's members
+// the schema's own refine, superRefine or transform callbacks read, and no other; a site that reads neither takes
+// nothing. A member only zod's own check touches is validation, not a product read. The exceptions are the calls whose
+// argument is data parse returns as its output (ZOD_OUTPUT_VALUES): that value fills the output slot like any hand-off.
 
-import type { CallExpression, Expression, NewExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
+import type { CallExpression, Expression, Identifier, NewExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
+  isAwaitExpression,
   isBinaryExpression,
   isBindingElement,
   isCallExpression,
+  isExpressionStatement,
   isFunctionExpression,
   isFunctionLikeDeclaration,
   isFunctionTypeNode,
@@ -69,6 +74,8 @@ import {
   isMethodDeclaration,
   isModuleDeclaration,
   isNewExpression,
+  isNonNullExpression,
+  isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
   isParenthesizedExpression,
@@ -82,13 +89,26 @@ import {
   isTypeAssertion,
   isTypeReferenceNode,
   isVariableDeclaration,
+  isVoidExpression,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
 import { IndexKind, TypeFlags } from "@typescript/native/sync";
 import { MODEL_READS } from "../boundaries.ts";
 import { rowColumns } from "../drizzle-rows.ts";
-import { constituents, declarationKeys, hasFlag, platformMember, propertyNamed, returnsOf, sameNode, slotProperties } from "../native.ts";
+import {
+  constituents,
+  declarationKeys,
+  eachDescendant,
+  hasFlag,
+  isFunctionLike,
+  platformMember,
+  propertyNamed,
+  returnsOf,
+  sameNode,
+  sameTextIn,
+  slotProperties,
+} from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
 import { isProduction } from "../worlds.ts";
@@ -104,8 +124,11 @@ import {
   REFLECT,
   REFLECT_GET,
   WEAK_COLLECTIONS,
+  ZOD_CALLBACKS,
   ZOD_PACKAGE,
   ZOD_PARSES,
+  ZOD_SAFE_DATA,
+  ZOD_SAFE_PARSES,
 } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText, unwrap } from "./resolve.ts";
@@ -195,6 +218,168 @@ function assignedMember(value: Expression): Node | undefined {
 const OPAQUE_FLAGS = [TypeFlags.Any, TypeFlags.Unknown, TypeFlags.NonPrimitive] as const;
 // zod's methods whose argument is a value parse returns in place of the input: a default, a fallback on failure.
 const ZOD_OUTPUT_VALUES: ReadonlySet<string> = new Set(["default", "prefault", "catch"]);
+
+// What a validator's site takes from it, most telling first: the parsed value, only the verdict (a safe parse's
+// `success` or `error`, or a parse's throw), or nothing at all.
+const PARSE_USES = ["output", "verdict", "none"] as const;
+type ParseUse = (typeof PARSE_USES)[number];
+
+// The expression a call's answer reaches once the wrappers that pass it on unchanged are climbed.
+function answerOf(call: Node): Node {
+  let node = call;
+  while (
+    isParenthesizedExpression(node.parent) ||
+    isAwaitExpression(node.parent) ||
+    isNonNullExpression(node.parent) ||
+    isAsExpression(node.parent) ||
+    isSatisfiesExpression(node.parent)
+  ) {
+    node = node.parent;
+  }
+  return node;
+}
+
+const memberUse = (member: string): ParseUse => (member === ZOD_SAFE_DATA ? "output" : "verdict");
+
+// How a validator's site uses its answer. A parse whose answer is discarded still throws its verdict; a safe parse
+// yields its output only where `data` is read off the result, or where the result is handed on whole. A result bound
+// to a name answers with the binding, whose uses decide.
+function parseUse(call: Node, safe: boolean): ParseUse | Identifier {
+  const outer = answerOf(call);
+  const { parent } = outer;
+  if (isExpressionStatement(parent) || isVoidExpression(parent)) {
+    return safe ? "none" : "verdict";
+  }
+  if (!safe) {
+    return "output";
+  }
+  if (isPropertyAccessExpression(parent) && sameNode(parent.expression, outer)) {
+    return memberUse(parent.name.text);
+  }
+  if (!(isVariableDeclaration(parent) && sameNode(parent.initializer, outer))) {
+    return "output";
+  }
+  if (isObjectBindingPattern(parent.name)) {
+    return parent.name.elements.some((element) => keyText(element.propertyName ?? element.name) === ZOD_SAFE_DATA) ? "output" : "verdict";
+  }
+  return isIdentifier(parent.name) ? parent.name : "output";
+}
+
+// How the uses of the binding that holds a safe parse's result take it: any `data` read or whole hand-off is the
+// output, a `success` or `error` read the verdict.
+function resultUse(uses: readonly Identifier[]): ParseUse {
+  const found = new Set<ParseUse>();
+  for (const node of uses) {
+    const { parent } = node;
+    found.add(isPropertyAccessExpression(parent) && sameNode(parent.expression, node) ? memberUse(parent.name.text) : "output");
+  }
+  return PARSE_USES.find((use) => found.has(use)) ?? "none";
+}
+
+/** How each validator call's site uses its answer ({@link ParseUse}). A safe parse's result binding is used where an
+ *  identifier's symbol is the binding's, so a nested scope that reuses the name uses another value. */
+export function parseUses(state: GraphState, calls: readonly { readonly call: Node; readonly safe: boolean }[]): readonly ParseUse[] {
+  const { checker } = state.world;
+  const first = calls.map(({ call, safe }) => parseUse(call, safe));
+  const keyOf = (symbol: NativeSymbol | undefined): string => (symbol === undefined ? "" : declarationKeys(symbol).join(","));
+  return first.map((use) => {
+    if (typeof use === "string") {
+      return use;
+    }
+    const candidates = sameTextIn(use);
+    const symbols = state.batch(
+      [use, ...candidates].map((node) =>
+        isShorthandPropertyAssignment(node.parent) && sameNode(node.parent.name, node)
+          ? checker.getShorthandAssignmentValueSymbol.gen(node.parent)
+          : checker.getSymbolAtLocation.gen(node),
+      ),
+    );
+    const [own = "", ...others] = symbols.map(keyOf);
+    return resultUse(candidates.filter((_, at) => own !== "" && others[at] === own));
+  });
+}
+
+/** What a validator's site takes from its answer. */
+export type { ParseUse };
+
+// The member names one zod callback reads off the value it runs on: its parameter's member reads, or the keys it
+// destructures.
+function parameterReads(callback: Node, names: Set<string>): void {
+  const [parameter] = isArrowFunction(callback) || isFunctionExpression(callback) ? callback.parameters : [];
+  if (parameter === undefined) {
+    return;
+  }
+  if (isObjectBindingPattern(parameter.name)) {
+    for (const element of parameter.name.elements) {
+      const key = keyText(element.propertyName ?? element.name);
+      if (key !== undefined) {
+        names.add(key);
+      }
+    }
+    return;
+  }
+  const held = isIdentifier(parameter.name) ? parameter.name.text : undefined;
+  eachDescendant([callback], (inner) => {
+    if (isPropertyAccessExpression(inner) && isIdentifier(inner.expression) && inner.expression.text === held) {
+      names.add(inner.name.text);
+    }
+  });
+}
+
+// The member names a zod schema's own callbacks read off the value they run on, through its declarations' initializers,
+// each at the key path of the schema the callback is chained on: `.superRefine((doc) => doc.stage …)` on the root reads
+// `stage`, and the same on the schema under `inner` reads `inner.stage`. A callback inside another callback's body is
+// not the schema's.
+function callbackReadNames(declarations: readonly Node[]): readonly { readonly path: readonly string[]; readonly name: string }[] {
+  const found: { readonly path: readonly string[]; readonly name: string }[] = [];
+  for (const root of declarations) {
+    eachDescendant([root], (node) => {
+      const [callback] =
+        isCallExpression(node) && isPropertyAccessExpression(node.expression) && ZOD_CALLBACKS.has(node.expression.name.text) ? node.arguments : [];
+      const path = callback === undefined ? null : schemaPath(node, root);
+      if (callback !== undefined && path !== null) {
+        const names = new Set<string>();
+        parameterReads(callback, names);
+        found.push(...[...names].map((name) => ({ path, name })));
+      }
+    });
+  }
+  return found;
+}
+
+// The object keys from a schema declaration's root down to a schema inside it, or null where a function body lies
+// between them.
+function schemaPath(schema: Node, root: Node): readonly string[] | null {
+  const path: string[] = [];
+  for (let at = schema; !sameNode(at, root); at = at.parent) {
+    if (isFunctionLike(at.parent)) {
+      return null;
+    }
+    const key = isPropertyAssignment(at.parent) && sameNode(at.parent.initializer, at) ? keyText(at.parent.name) : undefined;
+    if (key !== undefined) {
+      path.unshift(key);
+    }
+  }
+  return path;
+}
+
+// The type a value holds at a key path: each member's type, a list's elements in place of the list.
+function* typeAtPath(state: GraphState, start: Type, path: readonly string[]): APIRequestGenerator<readonly Type[]> {
+  const { checker } = state.world;
+  let level: readonly Type[] = [start];
+  for (const name of path) {
+    const next: Type[] = [];
+    for (const type of level) {
+      const bare = yield* checker.getNonNullableType.gen(type);
+      const held = (yield* checker.isArrayLikeType.gen(bare)) ? ((yield* checker.getIndexTypeOfType.gen(bare, IndexKind.Number)) ?? bare) : bare;
+      for (const member of (yield* state.membersOf(held)).filter((candidate) => candidate.name === name)) {
+        next.push(yield* checker.getTypeOfSymbol.gen(member));
+      }
+    }
+    level = next;
+  }
+  return level;
+}
 
 const opaqueFlag = (type: Type): boolean => OPAQUE_FLAGS.some((flag) => hasFlag(type.flags, flag)) || type.isTypeParameter();
 
@@ -822,7 +1007,7 @@ export class Flows {
   #handedWhole(sites: FileSites, held: (node: Node) => boolean): { readonly pairs: readonly FlowPair[]; readonly taken: readonly Node[] } {
     const { state } = this;
     const zod = this.#zodCallsDropped(sites.handedWhole.filter(({ node }) => !held(node)));
-    const validated = this.#validatedPairs(zod.validated);
+    const validated = this.#validatedPairs(zod.validated, sites.file);
     const handed = [...zod.kept, ...this.#published(sites)];
     if (handed.length === 0) {
       return { pairs: validated, taken: [] };
@@ -878,8 +1063,9 @@ export class Flows {
   }
 
   // A WeakMap or WeakSet holds its key by identity and never hands it back, so a key fills nothing of the key type: each
-  // member of that type takes a key use where the key is handed, as tsc holds the key to it. A Map's keys come back
-  // through iteration, so a Map key still pairs.
+  // member of that type the key value does not itself declare takes a key use where the key is handed, as tsc holds the
+  // key to it. The value's own members keep their own roles. A Map's keys come back through iteration, so a Map key
+  // still pairs.
   #weakKeys(handed: readonly HandedWhole[], slots: ReadonlyMap<number, Type | undefined>, nodes: readonly Node[], file: string): readonly number[] {
     const state = this.#state;
     const asks = handed.flatMap(({ call, spread }, x) => {
@@ -889,11 +1075,25 @@ export class Flows {
     const symbols = state.world.symbolsAt(asks.map(({ name }) => name));
     const members = state.batch(symbols.map((symbol) => platformMember(state.world, symbol)));
     const weak = asks.filter((_, y) => WEAK_COLLECTIONS.has(members[y]?.container ?? "")).map(({ x }) => x);
-    for (const x of weak) {
+    const held = weak.flatMap((x) => {
+      const node = nodes[x];
+      return node === undefined ? [] : [{ x, node }];
+    });
+    const keys = state.world.typesAt(held.map(({ node }) => node));
+    for (const [y, { x, node }] of held.entries()) {
       const slot = slots.get(x);
-      if (slot !== undefined) {
-        state.roleAll(this.deepMembers(slot, false), "key", file, nodes[x]?.pos ?? 0);
+      const key = keys[y];
+      if (slot === undefined || key === undefined) {
+        continue;
       }
+      // only a restated key type is held to the key by tsc alone; the key's own members keep their own roles
+      const own = new Set(this.deepMembers(key, false));
+      state.roleAll(
+        this.deepMembers(slot, false).filter((member) => !own.has(member)),
+        "key",
+        file,
+        node.pos,
+      );
     }
     return weak;
   }
@@ -1360,23 +1560,52 @@ export class Flows {
   }
 
   // A typed value a zod validator takes fills the validated schema's input as its slot (the module header holds the reason).
-  #validatedPairs(validated: readonly HandedWhole[]): readonly FlowPair[] {
+  #validatedPairs(validated: readonly HandedWhole[], file: string): readonly FlowPair[] {
     const { state } = this;
     // a literal is typed by the schema's input where it is written (slots.ts validatedSlots)
-    const asks = validated.flatMap(({ node, call }) => {
+    const candidates = validated.flatMap(({ node, call }) => {
       const callee = call?.node.expression;
-      return callee !== undefined && isPropertyAccessExpression(callee) && !isObjectLiteralExpression(unwrap(node))
-        ? [{ node, schema: callee.expression }]
-        : [];
+      if (callee === undefined || !isPropertyAccessExpression(callee) || isObjectLiteralExpression(unwrap(node))) {
+        return [];
+      }
+      return [{ node, schema: callee.expression, call: callee.parent, safe: ZOD_SAFE_PARSES.has(callee.name.text) }];
+    });
+    const uses = parseUses(state, candidates);
+    const asks = candidates.flatMap((ask, at) => {
+      const use = uses[at];
+      return use === undefined || use === "none" ? [] : [{ ...ask, use }];
     });
     const values = state.world.typesAt(asks.map(({ node }) => node));
-    const schemas = state.world.typesAt(asks.map(({ schema }) => schema));
+    const outputs = asks.flatMap((ask, at) => (ask.use === "output" ? [{ ...ask, value: values[at] }] : []));
+    const verdicts = asks.flatMap((ask, at) => (ask.use === "verdict" ? [{ ...ask, value: values[at] }] : []));
+    const schemas = state.world.typesAt(outputs.map(({ schema }) => schema));
     const inputs = state.batch(schemas.map((schema) => schemaInput(state, schema)));
-    return asks.flatMap(({ node }, at) => {
-      const value = values[at];
+    this.#callbackReads(verdicts, file);
+    return outputs.flatMap(({ node, value }, at) => {
       const slot = inputs[at];
       return value === undefined || slot === undefined || isPrimitive(value) ? [] : [{ slot, value, site: node.pos, holder: [] }];
     });
+  }
+
+  // A site that reads only a validator's verdict reads, of the value it hands in, the members the schema's own callbacks
+  // read: a refine's read decides the verdict the site acts on (the module header holds the ruling).
+  #callbackReads(verdicts: readonly { readonly node: Expression; readonly schema: Expression; readonly value: Type | undefined }[], file: string): void {
+    const { state } = this;
+    const symbols = state.world.symbolsAt(verdicts.map(({ schema }) => schema));
+    const handles = symbols.map((symbol) => (symbol?.declarations ?? []).filter((handle) => state.resolver.ours(handle)));
+    const declared = state.batch(handles.flat().map((handle) => handle.resolve.gen()));
+    let next = 0;
+    const reads = verdicts.flatMap(({ node, value }, at) => {
+      const roots = declared.slice(next, next + (handles[at]?.length ?? 0)).flatMap((root) => (root === undefined ? [] : [root]));
+      next += handles[at]?.length ?? 0;
+      return value === undefined || isPrimitive(value) ? [] : callbackReadNames(roots).map((read) => ({ ...read, value, at: node.pos }));
+    });
+    const held = state.batch(reads.map(({ value, path }) => typeAtPath(state, value, path)));
+    state.roleNamed(
+      reads.flatMap(({ name, at }, y) => (held[y] ?? []).map((type) => ({ type, name, at }))),
+      "read",
+      file,
+    );
   }
 
   // The arguments of a library call: `library` holds each, `generic` those the signature takes as a type parameter it
@@ -2187,10 +2416,13 @@ export class Flows {
     }
     // a pair goes deeper when either member is declared in the tree: the walk follows the value's own members, a library
     // slot names its nested fields as it names its top ones (an SDK block's `source.data`), and a library value filling
-    // our slot runs the library's code behind each of our function members, so their parameters pair with the library's
+    // our slot runs the library's code behind each of our function members, so their parameters pair with the library's.
+    // A member a mapped type makes over literal keys (`Record<State, Entry>`, `Readonly` of it) declares nothing and
+    // stands for the mapped type's template, so it goes deeper too, keyed by its symbol.
     const deeper = matched.filter(({ slot, value, site }, y) => {
-      const key = `${declarationKeys(slot).join(",")}>${declarationKeys(value).join(",")}${this.#siteMark(site)}`;
-      if ((valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) === 0 || this.#doneMembers.has(key)) {
+      const key = `${mappedMemberKey(slot)}>${mappedMemberKey(value)}${this.#siteMark(site)}`;
+      const mapped = slot.declarations.length === 0 || value.declarations.length === 0;
+      if ((!mapped && (valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) === 0) || this.#doneMembers.has(key)) {
         return false;
       }
       this.#doneMembers.add(key);
@@ -2210,6 +2442,11 @@ export class Flows {
     ];
   }
 }
+
+// A member's identity for the deeper walk: its declarations, or its own symbol where a mapped type made it with none, so
+// two such members of one pair (`off` and `on` of a `Record`) each go deeper.
+const mappedMemberKey = (member: NativeSymbol): string =>
+  member.declarations.length === 0 ? `symbol ${String(member.id)}` : declarationKeys(member).join(",");
 
 // The member path of the pair a member of `pair` fills: one more step below a site's own value, or none once a step
 // was no member pair.

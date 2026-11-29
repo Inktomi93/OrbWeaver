@@ -35,7 +35,7 @@ import type { Role, RoleSet } from "./roles.ts";
 import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { Roots } from "./roots.ts";
 import type { DeclInfo, GraphKey, LocalBinding } from "./sites.ts";
-import { MEMBER_KINDS } from "./sites.ts";
+import { isDeclKey, MEMBER_KINDS } from "./sites.ts";
 import { siteLine, WhyTracker } from "./why.ts";
 
 /** What the code does to one member: the product's roles, every other world's, the product's first write and the first
@@ -63,6 +63,12 @@ const TEST_SOURCE = "tests/";
 
 // Where the floor's browser instruments live: the probe code snap drives, so what it reads off the app it reads as snap does (D357).
 const INSTRUMENT_SOURCE = "tooling/src/floor/instrument/";
+
+// The seed tooling builds the composition root itself, as the server does, and joins its background work before it
+// exits. That join is the one member of a seed read this tool credits as the product's; any other seed read only
+// annotates, since the seed is no outside reader D360 names (docs/law/unwired-graph-member-rows.md).
+const SEED_SOURCE = "tooling/src/seed/";
+const SEED_JOIN = { file: "packages/server/src/entry/compose/services.ts", home: "ServicesResult", member: "settleBackground" } as const;
 
 /** Whether a read at a repository-relative file counts as the product's: the product's own, or snap's. */
 export const productReader = (file: string): boolean => isProduction(file) || file.startsWith(SNAP_SOURCE);
@@ -533,14 +539,23 @@ export class GraphState implements GraphFacts {
     if (role === "write" && this.product(file)) {
       this.#noteBuild(key, file, at);
     }
-    this.roles.set(key, this.#tally(this.roles.get(key) ?? { product: NO_ROLES, other: NO_ROLES, write: null, outsideRead: null }, site));
+    this.roles.set(key, this.#tally(this.roles.get(key) ?? { product: NO_ROLES, other: NO_ROLES, write: null, outsideRead: null }, site, this.#seedJoin(key)));
+  }
+
+  // Whether `key` is the composition root's background join, the one member a seed read credits.
+  #seedJoin(key: DeclKey): boolean {
+    const info = this.decls.get(key);
+    const holder = info === undefined || !isDeclKey(info.holder) ? undefined : this.decls.get(info.holder);
+    return info?.name === SEED_JOIN.member && info.file === SEED_JOIN.file && holder?.name === SEED_JOIN.home;
   }
 
   // A role on the product's side or the other world's, keeping the product's first write and the first outside read.
-  #tally(roles: MemberRoles, { role, file, at }: RoleSite): MemberRoles {
+  #tally(roles: MemberRoles, { role, file, at }: RoleSite, seedJoin: boolean): MemberRoles {
     const line = (): string => `${file}:${String(siteLine(this.world, file, at))}`;
-    // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does.
-    if (this.product(file) || (READS.has(role) && (productReader(file) || file.startsWith(INSTRUMENT_SOURCE)))) {
+    // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does. A
+    // seed read credits only the background join.
+    const driven = file.startsWith(INSTRUMENT_SOURCE) || (seedJoin && file.startsWith(SEED_SOURCE));
+    if (this.product(file) || (READS.has(role) && (productReader(file) || driven))) {
       roles.product = withRoles(roles.product, [role]);
       if (role === "write" && roles.write === null) {
         roles.write = line();

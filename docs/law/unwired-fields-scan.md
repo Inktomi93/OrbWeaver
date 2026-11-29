@@ -26,8 +26,9 @@ The fields query links a hand-off through a generic constraint and a spread into
 - A schema whose parsed value production types by another declaration through a parse return type or a refine predicate, with no `satisfies z.ZodType<T>` link. The reads land on the other declaration, so the schema keys report unreferenced.
 - A `Registry[K]` type map keyed by a union, such as an id type per kind. The scan reads no member through the map.
 - A schema that only validates a value production reads through another type, such as a dependency's message type or a payload handed on whole to a provider. Its keys report unreferenced.
+- A member our type adds to a library parameter's own type, such as `ProfiledOrderRequest.profile` in packages/server/src/infra/acme/issuer.ts, which acme-client posts whole at run time. The library's declaration names only its own members and no type shows the whole-value pass, so the member reports write-only.
 - A local type for a value a library reads or the platform hands in, where no assertion of the platform's global or of an outside caller's `this` names it, and no type predicate narrows a value read off a library's declaration to it. Its members report never-read or unreferenced.
-- A key written through a computed name, such as `[key]: value`, or a `z.literal` input key the parse checks and production never reads.
+- A key written through a computed name, such as `[key]: value`, or an output schema's `z.literal` key. An input schema's is read where its parse compares it and the site takes the parse's answer (tooling/src/unwired/graph/build.ts `#literalInputKeys`). A safe parse whose answer the site discards compares it for no one.
 
 The scan links declarations by type, not by value, so one form goes unreported: a member credited by a read of another value of a linked type. An extended or intersected member, a type predicate's type, a generic's constraint and a port's frame each take a read of any value of the type they link to. A dead member whose linked type is read elsewhere reports no row.
 

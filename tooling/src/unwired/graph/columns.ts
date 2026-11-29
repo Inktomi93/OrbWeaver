@@ -13,6 +13,7 @@
 // - A whole-row dump into a log reads nothing; a row serialized into a file, as an export writes it, reads every column
 //   it carries.
 // - A primary-key column production never reads is listed apart: the key is the row's identity.
+// - A drizzle `sql` template writes the columns its INSERT column list and SET lists name (raw-sql.ts).
 // - A product reader is a product file or snap (state.ts `productReader`, D357).
 
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
@@ -89,7 +90,7 @@ export interface ColumnsOptions {
 
 const COLUMN_LIMITS: readonly string[] = [
   "A row whose members are a subset of its table's columns, outside a mapped type over the row, matches no table by its column names; a read of a member of it named as a column is listed as unresolved.",
-  "A column named only inside raw SQL text, not through a table expression, is no site; a column only raw SQL writes is listed as deliberate with its reason.",
+  "Raw SQL text writes a column only where a drizzle `sql` template spells it in an INSERT column list or a SET list under its table's SQL name (raw-sql.ts); a raw read, and a table or column interpolated into the text, is no site.",
   "A value a library reads by reflection outside the tree is followed only as far as the graph's sends follow it.",
 ];
 

@@ -14,7 +14,8 @@
 // - A tRPC mutation's one-member output is the procedure's whole answer: its unread member is acknowledged, never judged.
 // - A member the product never reads and sends only to an observability sink (boundaries.ts OBSERVABILITY_SINKS: a log
 //   line, the observability home's declarations) is observed by the operator, and needs no judging. The
-//   sink is each send's resolved target, never the member's or the value's name. The judged list outranks the observed
+//   sink is each send's resolved target, never the member's or the value's name. A row's sends are its own and those
+//   the carry hands it from each member its value fills, for the sent list, the observed split and the provider alike. The judged list outranks the observed
 //   split as the deliberate list does: an observed row an open item owns reports as judged.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
 //   whatever its bucket, and the sort never calls it dead (field-sort.ts).
@@ -52,8 +53,8 @@ import type { JudgedEntry, JudgedSplit } from "../judged.ts";
 import { sortJudged } from "../judged.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
-import type { NativeWorld } from "../native.ts";
-import { isProduction } from "../worlds.ts";
+import { NativeWorld } from "../native.ts";
+import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
 import { isMember, MEMBER_BUCKETS, memberHome } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -149,42 +150,90 @@ const PROVIDER: SendDestination = "provider";
 // A row before its literal search, with what the search needs: the word it is searched by, null for a private name.
 type Sorted = Omit<MemberRow, "literal"> & { readonly known: readonly string[]; readonly neverWritten: boolean; readonly word: string | null };
 
-// The program's text at each site the judge reads: word offsets, lines and the value a write gives.
-class Sources {
+// The program's text at each site the judge reads: word offsets, lines and the value a write gives. A file the merged
+// program does not hold is read from the separate program (worlds.ts WORLDS_APART) that does, opened on first need and
+// closed when the judge ends.
+class Sources implements Disposable {
+  readonly #root: string;
   readonly #world: NativeWorld;
   readonly #files = new Map<string, SourceFile | undefined>();
+  readonly #apart = new DisposableStack();
+  readonly #opened: NativeWorld[] = [];
+  #unopened: string[] | undefined;
+  // The program each name node it handed out came from, which alone can resolve a computed name.
+  readonly #named = new Map<Node, NativeWorld>();
 
-  constructor(world: NativeWorld) {
+  constructor(root: string, world: NativeWorld) {
+    this.#root = root;
     this.#world = world;
+  }
+
+  [Symbol.dispose](): void {
+    this.#apart.dispose();
+  }
+
+  #holder(file: string): NativeWorld | undefined {
+    if (this.#world.has(file)) {
+      return this.#world;
+    }
+    const open = this.#opened.find((world) => world.has(file));
+    if (open !== undefined) {
+      return open;
+    }
+    this.#unopened ??= [...programsApart(this.#world.worldConfigs)];
+    for (let config = this.#unopened.shift(); config !== undefined; config = this.#unopened.shift()) {
+      const world = this.#apart.use(NativeWorld.open(this.#root, config));
+      this.#opened.push(world);
+      if (world.has(file)) {
+        return world;
+      }
+    }
+    return undefined;
   }
 
   #source(file: string): SourceFile | undefined {
     if (!this.#files.has(file)) {
-      this.#files.set(file, this.#world.source(file));
+      this.#files.set(file, this.#holder(file)?.source(file));
     }
     return this.#files.get(file);
   }
 
-  // A site the build recorded in a file the program holds, keyed as the search keys a hit on the name starting there.
+  // A site the build recorded in a file a program holds, keyed as the search keys a hit on the name starting there.
   offset(file: string, at: number): string {
     const source = this.#source(file);
     if (source === undefined) {
-      throw new Error(`member judge: a role site sits in ${file}, which the program does not hold`);
+      throw new Error(`member judge: a role site sits in ${file}, which no program holds`);
     }
     return ownSiteKey(source, file, at);
   }
 
   // A declaration's own name node; every member finding is a named declaration.
   name(key: DeclKey): Node {
-    const name = declaredNameOf(this.#world, key);
+    const world = this.#holder(declKeyParts(key).file) ?? this.#world;
+    const name = declaredNameOf(world, key);
     if (name === undefined) {
       throw new Error(`member judge: the declaration ${key} has no name`);
     }
+    this.#named.set(name, world);
     return name;
   }
 
+  // The word each name node is searched by, each asked of the program its node came from.
+  words(names: readonly Node[]): readonly (string | null)[] {
+    const worldOf = (name: Node): NativeWorld => this.#named.get(name) ?? this.#world;
+    const words = new Map<Node, string | null>();
+    for (const world of new Set(names.map(worldOf))) {
+      const own = names.filter((name) => worldOf(name) === world);
+      const found = world.batch(own.map((name) => searchedWord(world, name)));
+      for (const [at, name] of own.entries()) {
+        words.set(name, found[at] ?? null);
+      }
+    }
+    return names.map((name) => words.get(name) ?? null);
+  }
+
   located(file: string, at: number): string {
-    return `${file}:${String(siteLine(this.#world, file, at))}`;
+    return `${file}:${String(siteLine(this.#holder(file) ?? this.#world, file, at))}`;
   }
 
   // Whether a write site gives the member a literal: a key's or a field's initializer, or a JSX attribute's, through
@@ -394,10 +443,44 @@ function siteFacts(facts: GraphFacts, decl: DeclKey): { readonly product: readon
   };
 }
 
-// A row's product sends, when it has some and each one reaches an observability sink.
-function onlyObserved(product: readonly RoleSite[]): boolean {
-  const sends = product.flatMap((site) => (site.role === "escape" ? [site.destination] : []));
-  return sends.length > 0 && sends.every((destination) => OBSERVABILITY_SINKS.has(destination));
+// The members whose sends a member's value takes, by the carry's own links (analyse.ts settleRoles): a send of a slot
+// sends the value member that filled it, and a zod twin's halves send each other.
+function sendSources(facts: GraphFacts): ReadonlyMap<DeclKey, readonly DeclKey[]> {
+  const from = new Map<DeclKey, DeclKey[]>();
+  const add = (to: DeclKey, source: DeclKey): void => {
+    from.set(to, [...(from.get(to) ?? []), source]);
+  };
+  for (const [slot, values] of facts.flows) {
+    for (const value of values) {
+      add(value, slot);
+    }
+  }
+  for (const [a, b] of facts.twins) {
+    add(a, b);
+    add(b, a);
+  }
+  return from;
+}
+
+// A row's product sends: its own, and each one the carry hands it from a member its value fills, so a value that
+// fills an observed log field is sent where that field is.
+function productSends(facts: GraphFacts, sources: ReadonlyMap<DeclKey, readonly DeclKey[]>, decl: DeclKey, product: readonly RoleSite[]): readonly RoleSite[] {
+  const sends = product.filter(({ role }) => role === "escape");
+  const seen = new Set<DeclKey>([decl]);
+  for (let queue = [...(sources.get(decl) ?? [])], at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (seen.has(at)) {
+      continue;
+    }
+    seen.add(at);
+    sends.push(...(facts.roleSites.get(at) ?? []).filter(({ role, file }) => role === "escape" && inProduct(facts, file)));
+    queue.push(...(sources.get(at) ?? []));
+  }
+  return sends;
+}
+
+// Whether a row has sends and each one reaches an observability sink.
+function onlyObserved(sends: readonly RoleSite[]): boolean {
+  return sends.length > 0 && sends.every((site) => site.role === "escape" && OBSERVABILITY_SINKS.has(site.destination));
 }
 
 const sampleOf = (sites: readonly RoleSite[], sources: Sources): readonly string[] =>
@@ -419,7 +502,7 @@ export function judgeMembers(
   rulings: MemberRulings,
 ): JudgedMembers {
   const { facts } = graph;
-  const sources = new Sources(world);
+  using sources = new Sources(root, world);
   const members = declaredMembers(facts);
   const keyOf = new Map(members.map(({ decl, key }) => [decl, key]));
   const found = MEMBER_BUCKETS.flatMap((bucket) =>
@@ -442,26 +525,31 @@ export function judgeMembers(
   const sdkReceived: readonly ReceivedRow[] = published.flatMap(({ row, cite }) =>
     cite === null ? [] : [{ key: row.key, file: row.file, line: row.line, home: row.home, member: row.member, receiver: "plugin-sdk", cite }],
   );
-  const facted = found.map((entry) => ({
-    ...entry,
-    promise: promised.get(entry.row.key) ?? { onlyHome: false, siblings: [], setting: null, namedSetting: null },
-    ...siteFacts(facts, entry.decl),
-    name: sources.name(entry.decl),
-  }));
+  const senders = sendSources(facts);
+  const facted = found.map((entry) => {
+    const own = siteFacts(facts, entry.decl);
+    return {
+      ...entry,
+      promise: promised.get(entry.row.key) ?? { onlyHome: false, siblings: [], setting: null, namedSetting: null },
+      ...own,
+      sends: productSends(facts, senders, entry.decl, own.product),
+      name: sources.name(entry.decl),
+    };
+  });
   // A read-only row's question is its writer, which no outside reader answers.
-  const providerReceived = facted.flatMap(({ row, promise, product }): ReceivedRow[] => {
-    const sentThere = row.bucket !== READ_ONLY && product.some((site) => site.role === "escape" && site.destination === PROVIDER);
+  const providerReceived = facted.flatMap(({ row, promise, sends }): ReceivedRow[] => {
+    const sentThere = row.bucket !== READ_ONLY && sends.some((site) => site.role === "escape" && site.destination === PROVIDER);
     const cite = sentThere ? sorter.providerCite({ ...row, ...promise }) : null;
     return cite === null ? [] : [{ key: row.key, file: row.file, line: row.line, home: row.home, member: row.member, receiver: "provider", cite }];
   });
   const providerKeys = new Set(providerReceived.map(({ key }) => key));
   const received = [...sdkReceived, ...providerReceived];
   const judged = facted.filter(({ row }) => !providerKeys.has(row.key));
-  const words = world.batch(judged.map(({ name }) => searchedWord(world, name)));
+  const words = sources.words(judged.map(({ name }) => name));
   const persisted = persistedMembers(world);
-  const sorted = judged.map(({ decl, info, row, name, promise, product, tests }, at): Sorted => {
+  const sorted = judged.map(({ decl, info, row, name, promise, product, sends, tests }, at): Sorted => {
     // two walks can send one value from one site to one destination
-    const sent = [...new Set(product.flatMap((site) => sendLine(site, sources)))];
+    const sent = [...new Set(sends.flatMap((site) => sendLine(site, sources)))];
     const handAuthored = product.some(({ role, file, at: site }) => role === "write" && sources.handWritten(file, site));
     const stored = persisted.get(decl) ?? [];
     const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent, stored });
@@ -484,7 +572,7 @@ export function judgeMembers(
   const acknowledging = new Set([...acknowledgements(world, facts), ...returningAcknowledgements(world, facts)]);
   const acknowledgedKeys = new Set(judged.filter(({ decl, row }) => NEVER_READ.has(row.bucket) && acknowledging.has(decl)).map(({ row }) => row.key));
   const observedKeys = new Set(
-    judged.filter(({ row, product }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(product)).map(({ row }) => row.key),
+    judged.filter(({ row, sends }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(sends)).map(({ row }) => row.key),
   );
   const { unwired, deliberate } = sortDeliberate(rows, rulings.deliberate);
   // The judged list sees the observed rows, so an owner's entry on one still holds; the rest of them stay observed.

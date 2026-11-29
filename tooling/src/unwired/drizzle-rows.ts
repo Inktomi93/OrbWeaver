@@ -90,8 +90,8 @@ function compositeKeys(definition: CallExpression, literal: ObjectLiteralExpress
   return keyed;
 }
 
-// Whether every declaration a name resolves to is drizzle's.
-function* drizzleDeclares(world: NativeWorld, name: Node): APIRequestGenerator<boolean> {
+/** Whether every declaration a name resolves to is drizzle-orm's. */
+export function* drizzleDeclares(world: NativeWorld, name: Node): APIRequestGenerator<boolean> {
   const handles = (yield* resolvedSymbol(world, name))?.declarations ?? [];
   const packages = yield* all(...handles.map((handle) => world.packageOf(handle)));
   return packages.length > 0 && packages.every((pkg) => pkg === DRIZZLE_PACKAGE);

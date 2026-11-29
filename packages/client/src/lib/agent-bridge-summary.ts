@@ -2,17 +2,12 @@
 // this file owns presentation-only aggregation while agent-bridge.ts retains the exhaustive registries and
 // sole global installer required by the bridge lock.
 
+import type { MotionSummary } from "./agent-bridge-contract.ts";
 import { motionFlags } from "./motion-flaggers.ts";
 import { motionSnapshot } from "./motion-stats.ts";
 
 /** Headline motion values for snap(); the full rings remain available through their dedicated readers. */
-export function motionSummary(): {
-  loafs: number;
-  worstBlocking: number;
-  cls: number;
-  observedCls: number;
-  nonVirtualizedCls: number;
-} {
+export function motionSummary(): MotionSummary {
   const motion = motionSnapshot();
   return {
     loafs: motion.loafs.length,
