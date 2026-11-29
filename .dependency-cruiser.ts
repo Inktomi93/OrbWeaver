@@ -1175,6 +1175,10 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/lib/chat-rename-names.ts":
       "renameChatButtonIdentity: the head of the rename button's name, which only this module's own builder uses in production and no door forwards",
   },
+  "tests/client/features/notifications/_ct-stories.tsx": {
+    "packages/client/src/routes/app-root.tsx":
+      "AppRoot: the phone shell-attach case mounts the app root itself, because the room it proves is attached there and no door forwards a route",
+  },
   "tests/client/routes/_route-pending-stories.tsx": {
     "packages/client/src/routes/route-pending.tsx": "RoutePending: the router's pending component, which only the router renders and no door forwards",
   },

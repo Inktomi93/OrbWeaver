@@ -5,15 +5,15 @@
 // Red: the room attached by the bell (no bell exists with the sheet closed, so no toast and no unread mark), a toast action that
 // does nothing on a phone, or one that opens the sheet without landing on the inbox.
 import { ID_PREFIX } from "@orb/kit/ids";
-import type { AppRootStory } from "@orb/testkit/browser";
 import type { TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, noticeToast, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { rowCopy } from "#client/features/notifications/lib/notification-row-copy.ts";
 import { NOTIFICATIONS_BELL_NAME, OPEN_INBOX_LABEL } from "#client/features/notifications/lib/notifications-copy.ts";
+import type { AppRootStory } from "./_ct-stories.tsx";
 
-const STORY = "tests/support/browser/ct-shell-reads-stories/AppRootStory";
+const STORY = "tests/client/features/notifications/_ct-stories/AppRootStory";
 const INBOX_PROCEDURES = ["notifications.list", "notifications.markAllRead", "notifications.dismiss"] as const;
 const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
   "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),

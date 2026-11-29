@@ -5,6 +5,16 @@ import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
 import { CtAppearanceChannels, CtClientProviders, CtConfigGroupBody, CtUserBus, isolationRegistry } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ReactElement, ReactNode } from "react";
+import { AppRoot } from "#client/routes/app-root.tsx";
+
+/** The production app root: the shell with the socket, the user bus and every always-on room it wires beside it. */
+export function AppRootStory(): ReactElement {
+  return (
+    <CtClientProviders>
+      <AppRoot />
+    </CtClientProviders>
+  );
+}
 
 function RegisteredNotifications({ presentation = "bar" }: { readonly presentation?: ChromePresentation }): ReactNode {
   const widget = useChromeRegistry()
