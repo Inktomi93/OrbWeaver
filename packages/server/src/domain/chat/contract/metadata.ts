@@ -54,6 +54,8 @@ const chatMetadataSchema = z.looseObject({
   // Fails closed, the hostDisplayScripts direction: absent means on, so a stored value that does not parse reads as
   // the host's off and never lends a member the host's characters.
   memberCharacterPictures: z.boolean().optional().catch(false),
+  // Heals to ABSENT (= off): a corrupt blob never hands the model the host's image connection.
+  modelPictures: z.boolean().optional().catch(undefined),
   regexTiers: regexTierAllowSchema.optional().catch(undefined),
 }) satisfies z.ZodType<{ [K in keyof ChatMetadata]?: ChatMetadata[K] | undefined }>;
 
@@ -75,6 +77,12 @@ export function parseChatMetadata(raw: unknown): ChatMetadata {
  *  read it here, so the absent ⇒ on default has one spelling. */
 export function membersPictureCharacters(metadata: Pick<ChatMetadata, "memberCharacterPictures">): boolean {
   return metadata.memberCharacterPictures !== false;
+}
+
+/** Does this room's model get the image tool? The room detail and the turn's teaching knobs both read it here, so
+ *  the absent ⇒ off default has one spelling. */
+export function modelMakesPictures(metadata: Pick<ChatMetadata, "modelPictures">): boolean {
+  return metadata.modelPictures === true;
 }
 
 /** The effective recurse-depth cap for a chat's parsed `toolRecurseLimit`: the engine's two prep sites

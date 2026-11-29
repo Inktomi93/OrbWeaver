@@ -606,13 +606,14 @@ async function resolveForkStripReasoning(ctx: ChatContext, chatId: ChatId, forke
 /** A fork is born a PLAIN chat: strip the rpg game pointer. `rpg_games` is a per-chat row keyed to the SOURCE
  *  chat, so a copied `metadata.rpg` would DANGLE on the fork (getGame(fork) → NOT_FOUND, which crashed the
  *  panel header). The rpg game (if any) is CLONED separately by `forkGameOntoFork` (which writes the fork's OWN
- *  valid pointer LAST); this strip keeps the COPIED-metadata pointer off the fork so the two reconcile. Every
- *  other metadata field carries. */
+ *  valid pointer LAST); this strip keeps the COPIED-metadata pointer off the fork so the two reconcile.
+ *  `modelPictures` is the funder's own consent to spend their image connection (D298), and the forker funds the
+ *  fork, so it starts off. Every other metadata field carries. */
 function forkMetadataWithoutGame(meta: ChatMetadata | null): ChatMetadata | null {
-  if (meta === null || meta.rpg === undefined) {
+  if (meta === null || (meta.rpg === undefined && meta.modelPictures === undefined)) {
     return meta;
   }
-  const { rpg: _droppedGamePointer, ...rest } = meta;
+  const { rpg: _droppedGamePointer, modelPictures: _droppedFunderConsent, ...rest } = meta;
   return rest;
 }
 

@@ -668,6 +668,8 @@ async function previewGatherFields(
     chatId: args.chatId,
     runAsUserId: args.hostUserId,
     knobs: args.knobs,
+    // The preview shows the next reply's turn.
+    writesReply: true,
     prose: args.prose,
     identity: args.identity,
     rpgGather: rpg,

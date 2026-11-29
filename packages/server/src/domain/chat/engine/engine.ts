@@ -65,7 +65,7 @@ import type { ChatRunnerEvent, Resolved, ResolvedWarning } from "@orb/inference"
 import { GenerationObservationPersistenceError, generationOf, ProviderError, supportsManagedCompaction } from "@orb/inference";
 import { concealsBrokenHiddenTag } from "@orb/kit/content";
 import type { DomainOperationDetail } from "@orb/kit/errors";
-import type { AssetId, CharacterId, ChatId, ChatTurnId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, ChatTurnId, HostOwnedAssetId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog, withRequestSpan } from "#foundation/observability";
 import type { EngineContext, EngineContextInput, EngineDeps } from "../contract/engine-context.ts";
@@ -1548,9 +1548,14 @@ async function absorbInlineReplyImages(
   ctx: EngineContext,
   deps: EngineDeps,
   prep: TurnPrep,
-  result: Awaited<ReturnType<typeof runTurnPipeline>>,
+  turn: { readonly result: Awaited<ReturnType<typeof runTurnPipeline>>; readonly toolPictures: readonly HostOwnedAssetId[] },
 ): Promise<{ result: Awaited<ReturnType<typeof runTurnPipeline>>; assetIds: readonly AssetId[] }> {
-  if (result.replyImages.length === 0) {
+  const { result, toolPictures } = turn;
+  // The image tool's pictures are already stored under the room host, the brand's one mint says so, and a handoff
+  // settles a turn before the host can change (D332). The reply attaches them after its prose, through the same
+  // splice and `inline-reply` link, each once: two calls can reuse one picture.
+  const ownedToolPictures = [...new Set(toolPictures)];
+  if (result.replyImages.length === 0 && ownedToolPictures.length === 0) {
     return { result, assetIds: [] };
   }
   const placed: PlacedInlineImage[] = [];
@@ -1573,6 +1578,7 @@ async function absorbInlineReplyImages(
   if (refused > 0) {
     await deps.emit({ type: "warning", chatId: prep.chatId, code: "reply_image_failed" });
   }
+  placed.push(...ownedToolPictures.map((assetId) => ({ assetId, atChars: result.content.length })));
   const projection = projectInlineReplyImages(
     result.content,
     placed,
@@ -2042,6 +2048,9 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     // The engine measures the wall-clock window around the role call and stamps it on the variant.
     const genStartedAt = ctx.now();
     generating = { nextSeq: maxSeq + 1, genStartedAt };
+    // This generation's own collection of the image tool's pictures, so a group round's speakers never pool them.
+    // The prose-less recovery pass reuses the pipeline arguments with the tools removed, so pass 1's pictures land.
+    const toolPictures: HostOwnedAssetId[] = [];
     // `runTurnPipeline`'s delta callback is synchronous, but chat emission is a durable-first Promise. Own an
     // ordered tail for this turn: every delta waits for the previous append, and the drain is awaited below
     // before any commit/terminal event. A rejection remains on the tail and fails the turn — a missing durable
@@ -2102,6 +2111,9 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       toolExecFrame: {
         runAsUserId: prep.runAsUserId,
         triggeredBy: prep.triggeredBy,
+        attachReplyPictures: (pictures): void => {
+          toolPictures.push(...pictures);
+        },
         chatId: prep.chatId,
         membership: prep.toolMembership ?? null,
         turnId,
@@ -2135,7 +2147,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     // §6.7 — the model's own pictures become canon HERE: stored under the host, spliced into the body as
     // `![alt](asset:<id>)` spans, and handed to the commit as the ids it must link `inline-reply`. It runs
     // AHEAD of the prose-less refusal below because those spans ARE the body of a picture-only reply.
-    const absorbed = await absorbInlineReplyImages(ctx, deps, prep, result);
+    const absorbed = await absorbInlineReplyImages(ctx, deps, prep, { result, toolPictures });
     finished = { result: absorbed.result, inlineReplyAssetIds: absorbed.assetIds, genFinishedAt };
     // VER-1b — refuse a prose-less generation BEFORE any canon write (see `assertGeneratedContent`). Placed
     // after the drop warnings on purpose: those name WHY the prose is missing (tools dropped, image dropped),
@@ -2377,6 +2389,12 @@ async function runInLockWithHeartbeat(ctx: EngineContext, deps: OwnedEngineDeps,
   }
 }
 
+// A non-persisting generation writes no reply, so the image tool is never offered to it (`writesReply` on the teaching
+// context). A tool that still hands it a picture is a defect, and it fails loudly instead of linking nothing.
+function refuseReplyPictures(): never {
+  throw new Error("a non-persisting generation has no reply to attach a picture to");
+}
+
 /** The delta sink for a non-persisting generation with no streaming consumer — chunks are dropped (the
  *  reduced text is the whole product). Callers that stream (impersonateStream → the composer) pass their own. */
 function dropDelta(): void {
@@ -2438,6 +2456,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
       toolExecFrame: {
         runAsUserId: prep.runAsUserId,
         triggeredBy: prep.triggeredBy,
+        attachReplyPictures: refuseReplyPictures,
         chatId: prep.chatId,
         membership: prep.toolMembership ?? null,
         turnId,

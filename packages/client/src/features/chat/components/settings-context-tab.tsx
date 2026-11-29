@@ -58,6 +58,7 @@ import {
   CHAT_DOCUMENTS_SECTION_LABEL,
   CHAT_FORKS_SECTION_LABEL,
   CHAT_GROUP_BEHAVIOR_NAME,
+  CHAT_HOST_CONTROLS_NAME,
   CHAT_WORLD_BOOKS_SECTION_LABEL,
 } from "../lib/chat-settings-names.ts";
 import type { GroupBehaviorScope } from "../lib/roster.ts";
@@ -70,6 +71,7 @@ import { InjectionsManager, InjectionsSkeleton } from "./injections-manager.tsx"
 import { MacroPicksSection } from "./macro-picks-section.tsx";
 import { MemberCharacterPicturesControl } from "./member-character-pictures-control.tsx";
 import { MemberPersonaLoreControl, MemberPersonaLoreNotice } from "./member-persona-lore-control.tsx";
+import { ModelPicturesControl } from "./model-pictures-control.tsx";
 import { OfferChoicesControl } from "./offer-choices-control.tsx";
 import { CharactersCanReactControl, ReactionsEnabledControl } from "./reaction-toggles.tsx";
 import { RegexHeading, RegexSection } from "./regex-section.tsx";
@@ -360,7 +362,7 @@ function HostControls({
     // whose default posture is CLOSED while its own children stay open: one press opens the host's knobs
     // and every one of them is already there, rather than eight more doors behind the door (#830).
     <Stack gap="section">
-      <DisclosureSection defaultOpen={CLOSED_BY_DEFAULT} kicker="Host controls" sectionId={CHAT_CONTEXT_SECTION_IDS.hostControls}>
+      <DisclosureSection defaultOpen={CLOSED_BY_DEFAULT} kicker={CHAT_HOST_CONTROLS_NAME} sectionId={CHAT_CONTEXT_SECTION_IDS.hostControls}>
         <Stack gap="section">
           <DisclosureSection defaultOpen={OPEN_BY_DEFAULT} kicker="Background" sectionId="background">
             <ChatBackgroundSection chatId={chatId} background={background} />
@@ -387,14 +389,15 @@ function HostControls({
             (`chat-context-section-open-store.ts`), and the reservation gate's arm B forbids reusing the
             literal. Do NOT re-add a display-script control here without re-opening §2 of the design. */}
           {/* Storytelling — the room's offer-choices posture (B1), whether members' persona lore joins the
-            prompt, and whether members may picture the host's characters. Sits in the host band and NOT with Field
-            overrides/Injections above it because none is something a member may set: the first two change what the
-            model is told for everyone in the room, the third lends the host's cards and bill. Reads the getChat this
-            tab already loaded, plus the host's own settings default for offer choices. */}
+            prompt, whether members may picture the host's characters, and whether the model may make pictures. Sits in
+            the host band and NOT with Field overrides/Injections above it because none is something a member may set:
+            the first two change what the model is told for everyone in the room, the last two lend the host's cards
+            and bill. Reads the getChat this tab already loaded, plus the host's own settings default for offer
+            choices. */}
           <DisclosureSection defaultOpen={OPEN_BY_DEFAULT} kicker="Storytelling" sectionId="storytelling">
             <QueryBoundary
               resetKeys={[chatId]}
-              fallback={<SkeletonRows count={3} shape="line" />}
+              fallback={<SkeletonRows count={4} shape="line" />}
               renderError={(_error, retry): ReactElement => <QueryErrorState label="the storytelling settings" onRetry={retry} />}
               reserveKey="chat.context.storytelling"
             >
@@ -402,6 +405,7 @@ function HostControls({
                 <OfferChoicesControl chatId={chatId} />
                 <MemberPersonaLoreControl chatId={chatId} />
                 <MemberCharacterPicturesControl chatId={chatId} />
+                <ModelPicturesControl chatId={chatId} />
               </Stack>
             </QueryBoundary>
           </DisclosureSection>

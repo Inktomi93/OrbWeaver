@@ -1,6 +1,9 @@
 // tool — the D48 `generate_image` tool projection. Registered ONCE at entry/compose
 // (the owning-domain closure idiom — tool-use never imports imagery); the handler closes over the injected
 // `imagery.generatePicture` op and reads the acting principal + chat from the exec context per invocation.
+// The picture is a room picture asked for by the human who started the turn (D298): the handler passes that starter
+// to chat's one seat check, so a member-started portrait refuses while the host's member-pictures switch is off and
+// the member stays the extraction viewer. The turn's own host principal is the starter only when the host started it.
 // The automation `generate_image` action arm is a SEPARATE consumer of the SAME `generateImageActionArgsSchema`
 // + op; this file only wires the tool. The capability ceiling is `null` (member floor — any present member may
 // generate).
@@ -14,9 +17,17 @@
 //     targeting is the human/config-authored automation arm's surface, not the model's;
 //   • `useAvatarReference` — inert without a `subjectCharacterId` (B3 needs a subject), so it rides the arm too.
 
-import { DEFAULT_ACTION_MODE, generateImageActionArgsSchema, IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION, promptTemplateModeSchema } from "@orb/contracts/imagery";
-import type { SignalledToolHandlerDefinition, ToolHandlerResult } from "@orb/contracts/tool-use";
-import type { GeneratePictureParams } from "../contract/params.ts";
+import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
+import type { GenerateImageToolResult, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
+import {
+  DEFAULT_ACTION_MODE,
+  generateImageActionArgsSchema,
+  IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION,
+  IMAGERY_GENERATE_IMAGE_TOOL_NAME,
+  promptTemplateModeSchema,
+} from "@orb/contracts/imagery";
+import type { ChatToolExecutionData, SignalledToolHandlerDefinition, ToolHandlerResult } from "@orb/contracts/tool-use";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { ImageryService } from "../contract/service.ts";
 
 /** The model-facing tool args — the projectable subset of the action-arm vocabulary (see the file header). */
@@ -26,6 +37,8 @@ const generateImageToolArgsSchema = generateImageActionArgsSchema.options[1]
 
 interface ImageryToolDeps {
   readonly generatePicture: ImageryService["generatePicture"];
+  /** The row-derived Principal of a member who started a turn (`createHostPrincipalResolver`); it stamps no role. */
+  readonly resolvePrincipal: ResolveHostPrincipalOp;
 }
 
 type ImageryToolDefinition<A = unknown> = SignalledToolHandlerDefinition<A, AbortSignal>;
@@ -36,10 +49,38 @@ function imageryTool<A>(def: ImageryToolDefinition<A>): ImageryToolDefinition {
   return def as ImageryToolDefinition;
 }
 
+type ToolPictureParams = RoomPictureParams & { readonly signal: AbortSignal };
+
+// A refusal the room ruled, such as the host's member-pictures switch, is a legality result the model narrates; its
+// code tells the model why. Anything else is a fault and propagates. A picture joins the turn's reply only through
+// `attachReplyPictures`, which takes the room picture's host-owned ids and nothing the model wrote.
+async function makePicture(
+  deps: ImageryToolDeps,
+  params: ToolPictureParams,
+  exec: Pick<ChatToolExecutionData, "attachReplyPictures">,
+): Promise<ToolHandlerResult> {
+  let picture: RoomPicture;
+  try {
+    picture = await deps.generatePicture(params);
+  } catch (err) {
+    if (err instanceof DomainOperationError) {
+      return { ok: false, error: `${err.code}: ${err.message}` };
+    }
+    throw err;
+  }
+  exec.attachReplyPictures(picture.images.map((img) => img.assetId));
+  const value: GenerateImageToolResult = {
+    assetIds: picture.images.map((img) => img.assetId),
+    reused: picture.reused,
+    warnings: picture.warnings,
+  };
+  return { ok: true, value };
+}
+
 export function imageryToolDefinitions(deps: ImageryToolDeps): readonly ImageryToolDefinition[] {
   return [
     imageryTool({
-      name: "generate_image",
+      name: IMAGERY_GENERATE_IMAGE_TOOL_NAME,
       // PROSE-1 slot: `imagery.tool.generateImageDescription`, resolved to its shipped default at
       // module load (no user in scope at compose registration — the `RPG_BASELINE_TOOL_DESCRIPTIONS` posture).
       description: IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION,
@@ -48,8 +89,10 @@ export function imageryToolDefinitions(deps: ImageryToolDeps): readonly ImageryT
       source: "builtin",
       handler: async (args, exec): Promise<ToolHandlerResult> => {
         const p = generateImageActionArgsSchema.parse(args);
-        const params: GeneratePictureParams & { readonly signal: AbortSignal } = {
-          caller: exec.principal,
+        const starter = exec.triggeredBy === exec.principal.userId ? exec.principal : await deps.resolvePrincipal(exec.triggeredBy);
+        const params: ToolPictureParams = {
+          caller: starter,
+          room: true,
           signal: exec.signal,
           chatId: exec.chatId,
           automationDepth: exec.automationDepth,
@@ -59,15 +102,7 @@ export function imageryToolDefinitions(deps: ImageryToolDeps): readonly ImageryT
           ...(args.size !== undefined ? { size: args.size } : {}),
           reuse: args.reuse,
         };
-        const picture = await deps.generatePicture(params);
-        return {
-          ok: true,
-          value: {
-            assetIds: picture.images.map((img) => img.assetId),
-            reused: picture.reused,
-            warnings: picture.warnings,
-          },
-        };
+        return makePicture(deps, params, exec);
       },
     }),
   ];

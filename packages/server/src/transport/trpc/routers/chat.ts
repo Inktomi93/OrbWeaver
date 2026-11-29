@@ -807,6 +807,10 @@ export const chatRouter = t.router({
     .output(z.boolean())
     .input(z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat), enabled: z.boolean() }))
     .mutation(({ ctx, input }) => ctx.services.chat.setMemberCharacterPictures({ principal: ctx.auth, ...input })),
+  setModelPictures: authedProcedure
+    .output(z.boolean())
+    .input(z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat), enabled: z.boolean() }))
+    .mutation(({ ctx, input }) => ctx.services.chat.setModelPictures({ principal: ctx.auth, ...input })),
   setToolRecurseLimit: authedProcedure
     .output(toolRecurseLimitSchema)
     .input(setToolRecurseLimitSchema)

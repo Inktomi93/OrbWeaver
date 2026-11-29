@@ -18,6 +18,7 @@ export function buildChatToolOps<TSet>(toolUse: ChatToolAdapter<TSet>, resolveHo
           const exec = {
             principal: await resolveHostPrincipal(frame.runAsUserId),
             triggeredBy: frame.triggeredBy,
+            attachReplyPictures: frame.attachReplyPictures,
             chatId: frame.chatId,
             membership: frame.membership,
             turnId: frame.turnId,

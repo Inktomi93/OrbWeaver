@@ -15,6 +15,9 @@ export function injectionRowLabel(ordinal: number): string {
 /** The Storytelling section's host switch for members' pictures of the host's characters. */
 export const MEMBER_CHARACTER_PICTURES_LABEL = "Let members make pictures of my characters";
 
+/** The Storytelling section's host switch for the model's image tool. */
+export const MODEL_PICTURES_LABEL = "Let the model make pictures";
+
 /** The injections list's add control. */
 export const CHAT_ADD_INJECTION_NAME = "Add injection";
 
@@ -40,6 +43,12 @@ export const PROSE_USE_NEW_WORDING_NAME = "Use the new wording";
 
 /** A stale prose slot's door that keeps the user's wording. */
 export const PROSE_KEEP_MINE_NAME = "Keep mine";
+
+/** The host band's disclosure kicker, rendered only for the host. */
+export const CHAT_HOST_CONTROLS_NAME = "Host controls";
+
+/** The Regex disclosure's kicker, which leads its name before the count chip. */
+export const CHAT_REGEX_SECTION_LABEL = "Regex";
 
 /** The Group behavior disclosure's kicker. */
 export const CHAT_GROUP_BEHAVIOR_NAME = "Group behavior";

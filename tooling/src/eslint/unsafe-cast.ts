@@ -1,6 +1,6 @@
 // A cast that tells the checker a lie it cannot catch: a double cast through `unknown`, a parsed JSON blob named as a
 // type, an untyped value named as a contract, row, brand or object type, a brand stripped to its string, and a plain
-// string made a brand by `castId` or `as` outside the seam that owns the brand.
+// string made a brand by `castId`, `as` or a type predicate outside the seam that owns the brand.
 
 import { relative } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
@@ -55,6 +55,12 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   },
   "packages/server/src/domain/chat/substrate/participants-humans.ts": {
     hostUserId: `${MINT_RULING}: \`hostConsentOf\` is the one source of a \`ConsentingHostId\`, minted only on its \`consents\` arm after the host is proven seated, present and enabled (D17)`,
+  },
+  "packages/server/src/domain/imagery/verbs/generate-picture.ts": {
+    assetId: `${MINT_RULING}: \`roomPicture\` is the one source of a \`HostOwnedAssetId\`, minted only on a room picture, whose images were stored or reused under the room host chat's \`resolveRoomRunAs\` answered (D298)`,
+  },
+  "packages/contracts/src/persona/schemas.ts": {
+    "raw is PersonaImportName": `${MINT_RULING}: the predicate is the brand's whole validation, a name that is not blank once trimmed`,
   },
   "packages/kit/src/json/index.ts": {
     "JSON.parse(text)":
@@ -123,6 +129,8 @@ const STRIPPED_BRAND = "`as string` strips a brand the checker was holding: a br
 const MINTED_BRAND =
   "a plain string named as a brand is a promise nothing checks: parse it with the brand's schema (`typeIdSchema`, `brandedId`), or mint it at a home seam";
 const REDUNDANT_CAST_ID = "`castId` of a value that already carries the brand asserts nothing: drop the call";
+const MINTED_BY_PREDICATE =
+  "a type predicate that adds a brand mints it with no cast for this rule to see: parse the value with the brand's schema, or mint it at a home seam";
 
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
 const isUntyped = (type: ts.Type): boolean => (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
@@ -202,8 +210,8 @@ function typedReason(judge: Judge, node: TSESTree.TSAsExpression, target: ts.Typ
 }
 
 /** Refuses `x as unknown as T`, `JSON.parse(x) as T`, an `unknown` or `any` value cast to a contract, row, branded or object
- *  type, a branded value cast to `string`, and a plain string made a brand by `castId` or `as` outside a mint home.
- *  A cast named in `homes` is exempt; a file in `mintHomes` may mint brands. */
+ *  type, a branded value cast to `string`, and a plain string made a brand by `castId`, `as` or a type predicate outside a
+ *  mint home. A cast or predicate named in `homes` is exempt; a file in `mintHomes` may mint brands. */
 export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<string, string>>>>, mintHomes: Readonly<Record<string, string>>): OrbRule {
   return {
     meta: { type: "problem", schema: [] },
@@ -255,7 +263,29 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
           context.report({ node, message });
         }
       };
-      return { TSAsExpression: judge, CallExpression: castIdCall };
+      // `(x: AssetId): x is HostOwnedAssetId` is the same mint as `x as HostOwnedAssetId`, spelled where no cast exists.
+      const predicate = (node: TSESTree.TSTypePredicate): void => {
+        if (
+          scope.mints ||
+          node.typeAnnotation === null ||
+          node.parameterName.type !== AST_NODE_TYPES.Identifier ||
+          Object.hasOwn(sites, context.sourceCode.getText(node))
+        ) {
+          return;
+        }
+        const { name } = node.parameterName;
+        const signature = toTs.get(node).parent;
+        const parameter = ts.isFunctionLike(signature) ? signature.parameters.find((p) => ts.isIdentifier(p.name) && p.name.text === name) : undefined;
+        if (parameter === undefined) {
+          return;
+        }
+        const target = checker.getTypeFromTypeNode(toTs.get(node.typeAnnotation.typeAnnotation) as ts.TypeNode);
+        const narrowed = checker.getTypeAtLocation(parameter.name);
+        if (scope.isBrand(target) && !checker.isTypeAssignableTo(checker.getNonNullableType(narrowed), target)) {
+          context.report({ node, message: MINTED_BY_PREDICATE });
+        }
+      };
+      return { TSAsExpression: judge, CallExpression: castIdCall, TSTypePredicate: predicate };
     },
   };
 }

@@ -613,6 +613,12 @@ export interface SetMemberCharacterPicturesParams extends ChatScopedParams {
   readonly enabled: boolean;
 }
 
+/** `setModelPictures` — host-only write of `chatMetadata.modelPictures`: whether this room's turns offer the model the
+ *  image tool. The tool spends the host's image connection, so host authority. */
+export interface SetModelPicturesParams extends ChatScopedParams {
+  readonly enabled: boolean;
+}
+
 /** `setToolRecurseLimit` — host-only write of the per-chat tool-call recursion cap
  *  (`chatMetadata.toolRecurseLimit`, 1..20). Bounds how many times a turn may re-enter the engine on a
  *  `finishReason:"tool"` before it stops. */
