@@ -5,11 +5,11 @@
 import type { StyledHoldSegment } from "@orb/kit/content";
 import { scanStyledHold, stripStyleElements, stripTags } from "@orb/kit/content";
 import { expect, test } from "@orb/testkit/node";
+import { readLinearTime } from "@orb/testkit/node/helpers";
 
 const HELD: StyledHoldSegment = { kind: "forming-markup" };
 const prose = (text: string): StyledHoldSegment => ({ kind: "text", text });
 const PANEL = '<div class="panel" style="color:#F4A261"><style>\n.panel{border:1px solid}\n</style><strong>Camelot</strong></div>';
-const BUDGET_MS = 1000;
 
 test.each<readonly [string, string, readonly StyledHoldSegment[]]>([
   ["prose alone streams whole", "She sets down her goblet.\n\nHe shrugs.", [prose("She sets down her goblet.\n\nHe shrugs.")]],
@@ -136,16 +136,20 @@ test.each([
   expect(stripTags(text)).toBe(expected);
 });
 
-test.each([
-  ["a long line of open tag text", `<div ${"a".repeat(400_000)}`],
-  ["many unclosed style opens", "<style ".repeat(60_000)],
-  ["a long run of quotes inside a tag", `<x ${'"'.repeat(400_000)}`],
-  ["many unclosed tags on one line", `${"<a ".repeat(100_000)}\nend`],
-  ["many lone open tag lines that never close", "<b>\n\n".repeat(100_000)],
-  ["many elements each closed far below", `${"<b>\n".repeat(50_000)}${"</b>\n".repeat(50_000)}after`],
-])("%s is read in linear time", (_name, body) => {
-  const started = performance.now();
+// A superlinear scan shows as a slowdown past the input's growth, which a slow machine or V8 coverage does not add.
+test.each<readonly [string, number, (units: number) => string]>([
+  ["a long line of open tag text", 100_000, (n: number): string => `<div ${"a".repeat(n)}`],
+  ["many unclosed style opens", 15_000, (n: number): string => "<style ".repeat(n)],
+  ["a long run of quotes inside a tag", 100_000, (n: number): string => `<x ${'"'.repeat(n)}`],
+  ["many unclosed tags on one line", 25_000, (n: number): string => `${"<a ".repeat(n)}\nend`],
+  ["many lone open tag lines that never close", 25_000, (n: number): string => "<b>\n\n".repeat(n)],
+  ["many elements each closed far below", 12_500, (n: number): string => `${"<b>\n".repeat(n)}${"</b>\n".repeat(n)}after`],
+])("%s is read in linear time", (_name, units, build) => {
+  const read = readLinearTime(build, readBothWays, units);
+  expect(read.largeMs).toBeLessThan(read.allowedMs);
+});
+
+function readBothWays(body: string): void {
   shownText(body);
   stripTags(body);
-  expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-});
+}

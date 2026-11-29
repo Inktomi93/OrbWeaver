@@ -15,7 +15,7 @@ import type { TokenProvenance } from "@orb/contracts/chat";
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "@orb/contracts/embeddings";
 import type { EmbeddingCallRow } from "@orb/contracts/stats";
-import type { CharacterId } from "@orb/kit/ids";
+import type { CharacterId, PersonaId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { NO_VALUE } from "@orb/kit/strings";
 import type { TimeLib } from "@orb/kit/time";
@@ -307,13 +307,17 @@ export function dailyTokenBuckets(
  *  so "your top character" and "the falling one" could not be told apart. The ref is the ID's tail rather
  *  than an ordinal because an ordinal changes under every sort. */
 export function disambiguatedNames(rows: readonly { readonly characterId: CharacterId; readonly name: string }[]): Record<string, string> {
+  return refLabelledNames(rows.map(({ characterId, name }) => ({ id: characterId, name })));
+}
+
+function refLabelledNames(rows: readonly { readonly id: string; readonly name: string }[]): Record<string, string> {
   const seen: Record<string, number> = {};
   for (const row of rows) {
     seen[row.name] = (seen[row.name] ?? 0) + 1;
   }
   const out: Record<string, string> = {};
   for (const row of rows) {
-    out[row.characterId] = (seen[row.name] ?? 0) > 1 ? `${row.name} (#${row.characterId.slice(-SHORT_REF_LEN)})` : row.name;
+    out[row.id] = (seen[row.name] ?? 0) > 1 ? `${row.name} (#${row.id.slice(-SHORT_REF_LEN)})` : row.name;
   }
   return out;
 }
@@ -334,9 +338,11 @@ export function byModelBarItems(rows: readonly { readonly model: string; readonl
   });
 }
 
-/** Persona-usage rows → ranked message-count bars. */
-export function personaBarItems(rows: readonly { readonly name: string; readonly messageCount: number }[]): BarListItem[] {
-  return rows.map((row) => ({ label: row.name, value: row.messageCount }));
+/** Persona-usage rows → ranked message-count bars. Personas have no unique name, so labels go through the persona
+ *  id: two personas that share a name draw distinct bars. */
+export function personaBarItems(rows: readonly { readonly personaId: PersonaId; readonly name: string; readonly messageCount: number }[]): BarListItem[] {
+  const names = refLabelledNames(rows.map(({ personaId, name }) => ({ id: personaId, name })));
+  return rows.map((row) => ({ label: names[row.personaId] ?? row.name, value: row.messageCount }));
 }
 
 /** The heatmap peak cell as a `Tue 21:00` label, or `null` when there's no activity. */
