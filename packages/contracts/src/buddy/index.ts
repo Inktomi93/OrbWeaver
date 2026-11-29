@@ -18,7 +18,7 @@ export const BUDDY_RULE_PROPOSALS_DIR = "proposals/rules/";
 export const BUDDY_SETTINGS_PROPOSAL_PATH = "proposals/settings.json";
 const PROPOSAL_FILE_SUFFIX = ".json";
 /** How many rules one session may propose. */
-export const BUDDY_RULE_PROPOSALS_MAX = 16;
+const BUDDY_RULE_PROPOSALS_MAX = 16;
 
 /** Whether a session path is a proposal file. */
 export const isBuddyProposalPath = (path: string): boolean =>
@@ -30,7 +30,7 @@ type TriggerType = ChatTriggerType | DomainTriggerType;
 /** Triggers whose fact carries no cascade depth, which the buddy is never offered (design.md, trust model 8). Every
  *  member of both trigger tuples resolves one today (`packages/server/src/domain/automation/substrate/fact-resolver.ts`);
  *  a trigger added without one belongs here. */
-export const TRIGGERS_WITHOUT_CASCADE_DEPTH = [] as const satisfies readonly TriggerType[];
+const TRIGGERS_WITHOUT_CASCADE_DEPTH = [] as const satisfies readonly TriggerType[];
 
 /** The triggers a buddy rule may watch. */
 export const BUDDY_OFFERED_TRIGGERS: readonly TriggerType[] = [...CHAT_TRIGGER_TYPES, ...DOMAIN_TRIGGER_TYPES].filter(
@@ -39,10 +39,10 @@ export const BUDDY_OFFERED_TRIGGERS: readonly TriggerType[] = [...CHAT_TRIGGER_T
 
 /** One proposed rule: the editor's authored fields plus its scope. Its zone comes from the approving browser, and its
  *  origin from the approval path, so neither is the buddy's to write. */
-export const buddyRuleProposalSchema = automationRuleEditableSchema
+const buddyRuleProposalSchema = automationRuleEditableSchema
   .extend({ chatId: typeIdSchema(ID_PREFIX.chat).nullable() })
   .refine((rule) => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type), { error: "the buddy is not offered this trigger", path: ["trigger"] });
-export type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
+type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
 
 /**
  * The user settings a buddy may propose, by section. Left out on purpose (the security note names each class): the
@@ -53,7 +53,7 @@ export type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
  * `runCardScripts` (a script consent), `autoContinueRounds` and `autoSwipe` (spend), `tempChatTtlHours` (deletes
  * chats), `attachmentQuality` and `customStoppingStrings`.
  */
-export const BUDDY_SETTINGS_ALLOWLIST = {
+const BUDDY_SETTINGS_ALLOWLIST = {
   chat: [
     "enterSends",
     "emptyEnterReplies",
@@ -75,7 +75,7 @@ const settingChangeSchema = z.strictObject({ section: z.string(), key: z.string(
 const settingsProposalSchema = z.strictObject({ changes: z.array(settingChangeSchema).min(1) });
 
 /** An allowlisted setting change, checked against the setting's own schema. */
-export interface BuddySettingChange {
+interface BuddySettingChange {
   readonly section: AllowedSection;
   readonly key: string;
   readonly value: z.core.util.JSONType;
@@ -100,7 +100,7 @@ function fieldSchema(section: AllowedSection, key: string): z.ZodType | undefine
 }
 
 /** Why a proposed change is refused, or `null` when it is admitted. */
-export function buddySettingRefusal(change: z.output<typeof settingChangeSchema>): string | null {
+function buddySettingRefusal(change: z.output<typeof settingChangeSchema>): string | null {
   const name = `${change.section}.${change.key}`;
   const schema = isAllowedSection(change.section) ? fieldSchema(change.section, change.key) : undefined;
   if (schema === undefined) {
