@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import process from "node:process";
-import type { CallExpression, InterfaceDeclaration, Node } from "@typescript/native/ast";
+import type { CallExpression, InterfaceDeclaration, Node, VariableDeclaration } from "@typescript/native/ast";
 import {
   isAwaitExpression,
   isCallExpression,
@@ -33,6 +33,8 @@ import {
   isSpreadElement,
   isTypeReferenceNode,
   isVariableDeclaration,
+  isVariableDeclarationList,
+  NodeFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, JSDocTagInfo, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
@@ -43,7 +45,19 @@ import { tableCalls } from "../drizzle-rows.ts";
 import { inScope } from "../files-scope.ts";
 import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
-import { aliasTarget, constituents, hasFlag, isPropertyName, NativeWorld, propertyNamed, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
+import {
+  aliasTarget,
+  constituents,
+  declarationKeys,
+  hasFlag,
+  isPropertyName,
+  NativeWorld,
+  propertyNamed,
+  resolvedSymbol,
+  sameNode,
+  sameTextIn,
+  slotProperties,
+} from "../native.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
@@ -51,10 +65,21 @@ import { Constraints } from "./constraints.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf, nodeAt } from "./declared.ts";
-import { Flows, insideGlobalScope } from "./flows.ts";
+import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, TRPC_INPUT, TRPC_SERVER, ZOD_LITERAL, ZOD_PACKAGE } from "./library-names.ts";
+import {
+  DRIZZLE_PACKAGE,
+  GLOBAL_OBJECTS,
+  libraryNames,
+  PLATFORM,
+  REACT_TYPES,
+  TRPC_INPUT,
+  TRPC_SERVER,
+  ZOD_LITERAL,
+  ZOD_PACKAGE,
+  ZOD_SAFE_PARSES,
+} from "./library-names.ts";
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
@@ -943,12 +968,19 @@ class Builder {
     const names = libraryNames(state.world);
     const parses = schemaParses(state.world, sites.parses).filter((call) => call.arguments[0] !== undefined);
     const handed = state.world.typesAt(parses.map((call) => call.arguments[0] ?? call));
+    // a parse whose answer the site never takes compares nothing anyone acts on, as the validator rule holds
+    const uses = parseUses(
+      state,
+      parses.map((call) => ({ call, safe: isPropertyAccessExpression(call.expression) && ZOD_SAFE_PARSES.has(call.expression.name.text) })),
+    );
     const inputs = sites.inferredCalls.filter(
       (call) => isPropertyAccessExpression(call.expression) && call.expression.name.text === TRPC_INPUT && names.declaredBy(call.expression.name, TRPC_SERVER),
     );
     const asks = [
       ...parses.flatMap((call, at) =>
-        opaqueValue(handed[at]) && isPropertyAccessExpression(call.expression) ? [{ schema: call.expression.expression, at: call.expression.end }] : [],
+        opaqueValue(handed[at]) && uses[at] !== "none" && isPropertyAccessExpression(call.expression)
+          ? [{ schema: call.expression.expression, at: call.expression.end }]
+          : [],
       ),
       ...inputs.flatMap((call) => (call.arguments[0] === undefined ? [] : [{ schema: call.arguments[0], at: call.expression.end }])),
     ];
@@ -962,10 +994,12 @@ class Builder {
   }
 
   // An assertion that narrows a value of ours, `node as { items?: Schema }`, holds the operand as the asserted type, as a
-  // type predicate does: a read of the asserted type's member reads the operand's member of the same name, at each
-  // depth of members the tree declares. Only a narrowing pairs: the asserted type must be assignable to the operand's,
-  // so a widening or sideways cast pairs nothing. The operand is the assertion's own, so `x as unknown as T` pairs `T`
-  // with `unknown`, which has no members. A `satisfies` checks a value and pairs through `#checkedPairs` instead.
+  // type predicate does: a read through the assertion's own value, `(x as T).a.b`, or through a `const` bound to it or
+  // destructured from it, reads the operand's members of the same names, at each depth. A read of the asserted type
+  // anywhere else reads another value, so it credits nothing here. Only a narrowing pairs: the asserted type must be
+  // assignable to the operand's, so a widening or sideways cast pairs nothing. The operand is the assertion's own, so
+  // `x as unknown as T` pairs `T` with `unknown`, which has no members. A `satisfies` checks a value and pairs through
+  // `#checkedPairs` instead.
   #narrowingAssertions(sites: FileSites): void {
     const state = this.#state;
     const { checker } = state.world;
@@ -975,39 +1009,77 @@ class Builder {
     }
     const asserted = state.world.typesAt(assertions);
     const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
-    const candidates = assertions.flatMap((_, at) => {
+    const candidates = assertions.flatMap((assertion, at) => {
       const target = asserted[at];
       const operand = operands[at];
-      return target === undefined || operand === undefined ? [] : [{ target, operand }];
+      // `any` is assignable to every type but names no member, so a cast to it reads through to nothing
+      return target === undefined || operand === undefined || hasFlag(target.flags, TypeFlags.Any) || target.id === operand.id
+        ? []
+        : [{ assertion, target, operand }];
     });
     const narrowing = state.batch(candidates.map(({ target, operand }) => checker.isTypeAssignableTo.gen(target, operand)));
-    const seen = new Set<string>();
-    for (let level = candidates.filter((_, at) => narrowing[at] === true); level.length > 0; ) {
-      const fresh = level.filter(({ target, operand }) => target.id !== operand.id && !seen.has(`${String(target.id)}>${String(operand.id)}`));
-      for (const { target, operand } of fresh) {
-        seen.add(`${String(target.id)}>${String(operand.id)}`);
-      }
-      const targetMembers = state.batch(fresh.map(({ target }) => state.membersOf(target)));
-      const operandMembers = state.batch(fresh.map(({ operand }) => state.membersOf(operand)));
-      const pairs = fresh.flatMap((_, at) =>
-        (targetMembers[at] ?? []).flatMap((member) => (operandMembers[at] ?? []).filter(({ name }) => name === member.name).map((held) => ({ member, held }))),
-      );
-      const memberKeys = state.declarations(pairs.map(({ member }) => member));
-      const heldKeys = state.declarations(pairs.map(({ held }) => held));
-      const deeper = pairs.filter((_, at) => (memberKeys[at]?.length ?? 0) > 0 && (heldKeys[at]?.length ?? 0) > 0);
-      for (const at of pairs.keys()) {
-        for (const member of memberKeys[at] ?? []) {
-          state.checks.push(...(heldKeys[at] ?? []).filter((held) => held !== member).map((held) => [member, held] as const));
-        }
-      }
-      const targetTypes = state.batch(deeper.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
-      const operandTypes = state.batch(deeper.map(({ held }) => checker.getTypeOfSymbol.gen(held)));
-      level = deeper.flatMap((_, at) => {
-        const target = targetTypes[at];
-        const operand = operandTypes[at];
-        return target === undefined || operand === undefined ? [] : [{ target, operand }];
-      });
+    const narrowed = candidates.filter((_, at) => narrowing[at] === true);
+    const chains = this.#castChains(narrowed.map(({ assertion }) => assertion));
+    const reads = narrowed.flatMap(({ operand }, at) => (chains[at] ?? []).map((chain) => ({ operand, chain })));
+    const found = state.batch(reads.map(({ operand, chain }) => this.#chainMembers(operand, chain.names)));
+    for (const [at, { chain }] of reads.entries()) {
+      state.roleAll(state.declarations(found[at] ?? []).flat(), "read", sites.file, chain.at);
     }
+  }
+
+  // The member-name chains read off each assertion's own value: off the assertion, off each use of a `const` bound to
+  // it, and the keys a `const` pattern destructures from it.
+  #castChains(assertions: readonly Node[]): readonly (readonly { readonly names: readonly string[]; readonly at: number }[])[] {
+    const state = this.#state;
+    const outers = assertions.map((assertion) => {
+      let outer = assertion;
+      while (isParenthesizedExpression(outer.parent) || isNonNullExpression(outer.parent)) {
+        outer = outer.parent;
+      }
+      return outer;
+    });
+    const bindings = outers.map((outer) => constBindingOf(outer));
+    const named = bindings.flatMap((binding, at) => (binding !== undefined && isIdentifier(binding.name) ? [{ at, name: binding.name }] : []));
+    const keyOf = (symbol: NativeSymbol | undefined): string => (symbol === undefined ? "" : declarationKeys(symbol).join(","));
+    // a use is the binding's only where its symbol is the binding's: a nested scope may reuse the name
+    const usesOf = new Map(
+      named.map(({ at, name }) => {
+        const uses = sameTextIn(name);
+        const [own, ...others] = state.world.symbolsAt([name, ...uses]).map(keyOf);
+        return [at, uses.filter((_, z) => own !== undefined && own !== "" && others[z] === own)] as const;
+      }),
+    );
+    return outers.map((outer, at) => {
+      const binding = bindings[at];
+      const picked =
+        binding !== undefined && isObjectBindingPattern(binding.name)
+          ? binding.name.elements.flatMap((element) => {
+              const name = element.dotDotDotToken === undefined ? keyText(element.propertyName ?? element.name) : undefined;
+              return name === undefined ? [] : [{ names: [name], at: element.pos }];
+            })
+          : [];
+      return [...[outer, ...(usesOf.get(at) ?? [])].flatMap((start) => readChain(start)), ...picked];
+    });
+  }
+
+  // The operand's members along a chain of names, every segment's, through each union option that declares it.
+  *#chainMembers(operand: Type, names: readonly string[]): APIRequestGenerator<readonly NativeSymbol[]> {
+    const state = this.#state;
+    const out: NativeSymbol[] = [];
+    let level: readonly Type[] = [operand];
+    for (const name of names) {
+      const members: NativeSymbol[] = [];
+      for (const type of level) {
+        members.push(...(yield* state.membersOf(yield* state.world.checker.getNonNullableType.gen(type))).filter((member) => member.name === name));
+      }
+      out.push(...members);
+      const types: Type[] = [];
+      for (const member of members) {
+        types.push(yield* state.world.checker.getTypeOfSymbol.gen(member));
+      }
+      level = types;
+    }
+    return out;
   }
 
   // Whether a member is a schema key a `z.literal` builds, by its declaration's syntax.
@@ -1460,4 +1532,32 @@ function* storedMembers(
     }
   }
   return out;
+}
+
+// The `const` declaration a value initializes, through `satisfies` but no other hop.
+function constBindingOf(value: Node): VariableDeclaration | undefined {
+  const { parent } = value;
+  if (!(isVariableDeclaration(parent) && parent.initializer !== undefined && sameNode(parent.initializer, value))) {
+    return undefined;
+  }
+  const list = parent.parent;
+  return isVariableDeclarationList(list) && hasFlag(list.flags, NodeFlags.Const) ? parent : undefined;
+}
+
+// The member names read off a value, `start.a?.b`, as one chain at the start's position; none for a value not read.
+function readChain(start: Node): readonly { readonly names: readonly string[]; readonly at: number }[] {
+  const names: string[] = [];
+  let at = start;
+  for (;;) {
+    const { parent } = at;
+    if (isPropertyAccessExpression(parent) && sameNode(parent.expression, at)) {
+      names.push(parent.name.text);
+      at = parent;
+    } else if (isParenthesizedExpression(parent) || isNonNullExpression(parent)) {
+      at = parent;
+    } else {
+      break;
+    }
+  }
+  return names.length === 0 ? [] : [{ names, at: start.pos }];
 }

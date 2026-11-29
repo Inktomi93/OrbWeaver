@@ -53,3 +53,25 @@ test("a z.literal key of an input validator's schema is read by the parse, and a
   const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, SCHEMAS).map((label) => `${bucket} ${label}`));
   expect(rows).toEqual(["member-write-only restartInput.note", "member-write-only ackSchema.restarting"]);
 });
+
+// A parse whose answer the site discards compares the literal for no one, as the validator rule holds for a typed value.
+test("a z.literal key of a schema whose only parse discards its answer stays a row", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...ZOD_MODULE,
+    [SCHEMAS]: [
+      'import { z } from "zod";',
+      'export const pingSchema = z.strictObject({ kind: z.literal("ping"), note: z.string() });',
+      'export const pongSchema = z.strictObject({ kind: z.literal("pong"), note: z.string() });',
+    ].join("\n"),
+    [CLIENT]: [
+      'import type { z } from "zod";',
+      'import { pingSchema, pongSchema } from "./schemas.ts";',
+      "export const probe = (raw: unknown): void => { pingSchema.safeParse(raw); };",
+      "export const kept = (raw: unknown): boolean => pongSchema.safeParse(raw).success;",
+      'export const made: z.infer<typeof pingSchema> = { kind: "ping", note: "n" };',
+      'export const other: z.infer<typeof pongSchema> = { kind: "pong", note: "n" };',
+    ].join("\n"),
+  });
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, SCHEMAS).map((label) => `${bucket} ${label}`));
+  expect(rows).toEqual(["member-write-only pingSchema.kind", "member-write-only pingSchema.note", "member-write-only pongSchema.note"]);
+});

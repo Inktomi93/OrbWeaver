@@ -1,7 +1,7 @@
-// A library argument our type extends: an intersection that holds the library parameter's own type, handed to that
-// parameter, is taken whole, so the library reads each member the parameter type does not declare. Shaped from
-// `ProfiledOrderRequest` in packages/server/src/infra/acme/issuer.ts, which acme-client's `createOrder` posts whole to
-// the CA. Our own callee, a plain type of ours and an intersection that does not hold the parameter type read nothing.
+// A member our type adds to a library parameter's own type is not read by the library: the library's declaration names
+// only its own members, and no type shows a library taking the value whole. Shaped from `ProfiledOrderRequest` in
+// packages/server/src/infra/acme/issuer.ts, whose `profile` acme-client posts at run time where no type shows it, and
+// from a library that reads only its declared `host`. Every such member stays a row for a person to judge.
 import { expect, test } from "@orb/testkit/tooling";
 import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, labelsIn, libraryModule } from "./_planted.ts";
@@ -12,32 +12,27 @@ const ACME = libraryModule(
   [
     "export interface OrderCreateRequest { readonly identifiers: readonly { readonly value: string }[] }",
     "export declare class Client { createOrder(data: OrderCreateRequest): Promise<unknown> }",
+    "export interface Options { readonly host: string }",
+    "export declare function connect(options: Options): void;",
   ],
   "acme-lib",
 );
 
-test("an intersection holding a library parameter's type is read by the library; other extensions stay rows", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a member an intersection adds to a library parameter's type stays a row", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     ...ACME,
     [ISSUER]: [
-      'import { Client } from "acme-lib";',
+      'import { Client, connect } from "acme-lib";',
       'type Profiled = Parameters<Client["createOrder"]>[0] & { readonly profile: string };',
-      "interface Plain { readonly identifiers: readonly { readonly value: string }[]; readonly note: string }",
-      "type Tagged = { readonly identifiers: readonly { readonly value: string }[] } & { readonly tag: string };",
-      "const submit = (data: { readonly id: string }): string => data.id;",
-      "type Ours = Parameters<typeof submit>[0] & { readonly extra: string };",
-      "export async function order(client: Client, address: string): Promise<string> {",
+      "type Opts = Parameters<typeof connect>[0] & { readonly retries: number };",
+      "export async function order(client: Client, address: string): Promise<void> {",
       '  const profiled: Profiled = { identifiers: [{ value: address }], profile: "shortlived" };',
-      '  const plain: Plain = { identifiers: [{ value: address }], note: "n" };',
-      '  const tagged: Tagged = { identifiers: [{ value: address }], tag: "t" };',
-      '  const ours: Ours = { id: address, extra: "e" };',
+      "  const opts: Opts = { host: address, retries: 3 };",
       "  await client.createOrder(profiled);",
-      "  await client.createOrder(plain);",
-      "  await client.createOrder(tagged);",
-      "  return submit(ours);",
+      "  connect(opts);",
       "}",
     ].join("\n"),
   });
   const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, ISSUER).map((label) => `${bucket} ${label}`));
-  expect(rows).toEqual(["member-write-only Plain.note", "member-write-only Tagged.tag", "member-write-only Ours.extra"]);
+  expect(rows).toEqual(["member-write-only Profiled.profile", "member-write-only Opts.retries"]);
 });

@@ -35,3 +35,39 @@ test("a read through a narrowing assertion reads the operand's member; a widenin
     "member-untouched Node.plane.scene",
   ]);
 });
+
+// A cast pairs only through its own value: a read of the asserted type on another value, `detailOf().note`, is not a
+// read of the operand. A `const` bound to the cast and a pattern destructured from it read through it.
+test("a narrowing cast credits only the reads made through its own value", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [TOOLS]: [
+      "export interface Wide { readonly note: string; readonly gone: string }",
+      "export interface Detail { readonly note: string; readonly gone: string; readonly more: string }",
+      "export interface Bound { readonly kept: string; readonly lost: string }",
+      "export interface Picked { readonly taken: string; readonly left: string }",
+      "interface BoundMore { readonly kept: string; readonly lost: string; readonly extra: string }",
+      "interface PickedMore { readonly taken: string; readonly left: string; readonly extra: string }",
+      'export const wideOf = (): Wide => ({ note: "n", gone: "g" });',
+      'export const detailOf = (): Detail => ({ note: "n", gone: "g", more: "m" });',
+      'export const boundOf = (): Bound => ({ kept: "k", lost: "l" });',
+      'export const pickedOf = (): Picked => ({ taken: "t", left: "l" });',
+      "export function viaCast(wide: Wide, bound: Bound, picked: Picked): string {",
+      "  const held = bound as BoundMore;",
+      "  const { taken } = picked as PickedMore;",
+      "  return (wide as Detail).more + held.kept + taken;",
+      "}",
+      "export const shown = (): string => detailOf().note + detailOf().gone + detailOf().more + viaCast(wideOf(), boundOf(), pickedOf());",
+    ].join("\n"),
+  });
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, TOOLS).map((label) => `${bucket} ${label}`));
+  expect(rows).toEqual([
+    "member-write-only Wide.note",
+    "member-write-only Wide.gone",
+    "member-write-only Bound.lost",
+    "member-write-only Picked.left",
+    "member-untouched BoundMore.lost",
+    "member-untouched BoundMore.extra",
+    "member-untouched PickedMore.left",
+    "member-untouched PickedMore.extra",
+  ]);
+});
