@@ -253,6 +253,13 @@
       "when": 1795941219549,
       "tag": "0035_buddy-connection-task",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1795950741819,
+      "tag": "0036_buddy-settings",
+      "breakpoints": true
     }
   ]
 }
