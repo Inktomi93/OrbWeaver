@@ -5,6 +5,7 @@ import type { WorkspaceFiles } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 import { CHECK_DEADLINE_MS, CHECK_HEAP_MB } from "./limits.ts";
 import type { FileEntry } from "./protocol.ts";
+import type { Sandbox } from "./sandbox.ts";
 import { startSandbox } from "./sandbox.ts";
 import { SandboxGrantError } from "./sandbox-grants.ts";
 
@@ -14,46 +15,44 @@ const CHECK_STOPPED_EXIT = 124;
 const stopped = (reason: string): HostResult => ({ stdout: "", stderr: `check: ${reason}\n`, exitCode: CHECK_STOPPED_EXIT });
 
 /** Compile `work` against `sdk`; `signal` ends the checker when the run that asked for it ends. */
-export function runCheckCommand(work: readonly FileEntry[], sdk: WorkspaceFiles, signal: AbortSignal): Promise<HostResult> {
-  let sandbox: ReturnType<typeof startSandbox>;
+export async function runCheckCommand(work: readonly FileEntry[], sdk: WorkspaceFiles, signal: AbortSignal): Promise<HostResult> {
+  let sandbox: Sandbox;
   try {
     sandbox = startSandbox("check");
   } catch (error) {
     if (error instanceof SandboxGrantError) {
-      return Promise.resolve(stopped(`refused: ${error.message}`));
+      return stopped(`refused: ${error.message}`);
     }
     throw error;
   }
-  const { child, ranOutOfHeap } = sandbox;
-  const { promise, resolve } = Promise.withResolvers<HostResult>();
   let answer: HostResult | undefined;
   const stop = (result: HostResult): void => {
     answer ??= result;
-    child.kill("SIGKILL");
+    sandbox.kill();
   };
   const deadline = setTimeout(() => stop(stopped(`stopped at its ${String(CHECK_DEADLINE_MS)} ms deadline`)), CHECK_DEADLINE_MS);
   const onAbort = (): void => stop(stopped("stopped with its run"));
   signal.addEventListener("abort", onAbort, { once: true });
-  // A send to a child that already died is the one error a child process emits; `close` still answers.
-  child.on("error", () => stop(stopped("the checker failed")));
-  child.once("message", (value: unknown) => {
-    const verdict = checkVerdictSchema.safeParse(value);
-    if (!verdict.success) {
-      stop(stopped("the checker sent a malformed verdict"));
-      return;
-    }
-    const { diagnostics, artifacts } = verdict.data;
-    answer ??=
-      diagnostics.length === 0
-        ? { stdout: `check: passed (${artifacts.join(", ")})\n`, stderr: "", exitCode: 0 }
-        : { stdout: "", stderr: `${diagnostics.join("\n")}\n`, exitCode: CHECK_FAILED_EXIT };
-  });
-  // `close` follows the child's exit once its stderr has drained, so the heap reading below is complete.
-  child.once("close", () => {
-    clearTimeout(deadline);
-    signal.removeEventListener("abort", onAbort);
-    resolve(answer ?? (ranOutOfHeap() ? stopped(`stopped at its ${String(CHECK_HEAP_MB)} MiB heap limit`) : stopped("the checker stopped before it answered")));
-  });
-  child.send({ work, sdk: [...sdk] });
-  return promise;
+  sandbox.listen(
+    (value) => {
+      const verdict = checkVerdictSchema.safeParse(value);
+      if (!verdict.success || answer !== undefined) {
+        stop(stopped("the checker sent a malformed verdict"));
+        return;
+      }
+      const { diagnostics, artifacts } = verdict.data;
+      answer =
+        diagnostics.length === 0
+          ? { stdout: `check: passed (${artifacts.join(", ")})\n`, stderr: "", exitCode: 0 }
+          : { stdout: "", stderr: `${diagnostics.join("\n")}\n`, exitCode: CHECK_FAILED_EXIT };
+    },
+    (reason) => stop(stopped(`the checker broke the message framing: ${reason}`)),
+  );
+  sandbox.send({ work, sdk: [...sdk] });
+  await sandbox.closed;
+  clearTimeout(deadline);
+  signal.removeEventListener("abort", onAbort);
+  return (
+    answer ?? (sandbox.ranOutOfHeap() ? stopped(`stopped at its ${String(CHECK_HEAP_MB)} MiB heap limit`) : stopped("the checker stopped before it answered"))
+  );
 }

@@ -75,7 +75,7 @@ The bash runtime (not yet built):
 - The bash child turns off python and javascript (`python: false`, `javascript: false`) and leaves out `sqlite3` through the `commands` allowlist. It passes no `network` and no `fetch`, so curl does not exist. Egress stays in the host: a command that needs the network asks the host, which re-checks the grant on every request and makes the call itself.
 - `js` is a custom command that also answers to `node`. It runs a script file or stdin once in the plugin guest runtime: the vendored quickjs-ng build, under the plugin guests' memory, CPU and deadline limits.
 - A `js` run has no network and no host bridge. It receives only the workspace files the command hands it, and returns its stdout and stderr. It is a guest script, so it has no `require`, `process` or `fs`.
-- The command crosses to the host over the child's IPC channel, and the host runs the script in a fresh, disposed guest in the broker. The bash child never runs JavaScript of its own.
+- The command crosses to the host over the child's framed stdin and stdout, and the host runs the script in a fresh, disposed guest in the broker. The bash child never runs JavaScript of its own.
 - A `js` result is a convenience for the buddy. Plugin behavior is judged only by `run`.
 - The bash child sets `executionLimits` under the `hardened` profile and a small `maxTotalBytes` on the /work InMemoryFs. just-bash's `maxMemoryBytes` option belongs to OverlayFs, which this design does not use.
 - The bash child never touches the DB or the host disk, the same rule the plugin workers follow.
@@ -104,7 +104,7 @@ Sessions and history:
 - A session is a branch. A new session starts from an empty root snapshot or from a fork's import snapshot. Deleting a session deletes its branch; the snapshots and blobs only it reached become unreferenced.
 - `git` is a just-bash custom command with the subcommands status, diff, add, commit, log, branch, checkout and restore. The subcommand tuple in `@orb/workbench` is the truth.
 - status, diff, add and restore run in the bash child against /work and the head it was seeded with. The staging area lives in the child's memory.
-- commit, log, branch and checkout cross to the host over the child's IPC channel, like check and build. The host re-checks the buddy principal and does every graph read and write. A commit is one transaction.
+- commit, log, branch and checkout cross to the host over the child's framed channel, like check and build. The host re-checks the buddy principal and does every graph read and write. A commit is one transaction.
 - checkout re-seeds /work from the chosen snapshot. Undo is a checkout of an earlier snapshot.
 - The approval diff is the diff from the snapshot the installed plugin came from, or the empty root, to the proposed snapshot.
 

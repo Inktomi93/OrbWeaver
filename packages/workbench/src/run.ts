@@ -74,11 +74,30 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
     script: input.script,
     interpreterTimeMs: deadlineMs + INTERPRETER_TIME_SLACK_MS,
   };
+  let sandbox: Sandbox;
+  try {
+    sandbox = startSandbox("bash");
+  } catch (error) {
+    if (error instanceof SandboxGrantError) {
+      return { kind: "stopped", limit: "unprotected", detail: error.message };
+    }
+    throw error;
+  }
+  return await superviseBashChild(sandbox, seed, input, deadlineMs);
+}
+
+/** The host half of one run: seed `sandbox`, answer its host commands, and take back its changes or stop it. */
+export async function superviseBashChild(
+  sandbox: Sandbox,
+  seed: BashSeed,
+  input: Pick<WorkbenchRunInput, "principal" | "grants" | "runGuestScript" | "git" | "mounts">,
+  deadlineMs: number,
+): Promise<WorkbenchRunResult> {
   const ended = new AbortController();
-  const { promise, resolve } = Promise.withResolvers<WorkbenchRunResult>();
   let settled: WorkbenchRunResult | undefined;
-  const settle = (result: WorkbenchRunResult): void => {
-    settled ??= result;
+  const stop = (limit: WorkbenchStop, detail: string): void => {
+    settled ??= { kind: "stopped", limit, detail };
+    sandbox.kill();
   };
   const hostCommand = async (request: HostCommandRequest): Promise<HostAnswer> => {
     const action = HOST_COMMAND_ACTION[request.command];
@@ -95,7 +114,9 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
     const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
     return files === undefined ? malformed(request.command) : await runCheckCommand([...files], input.mounts.sdk, ended.signal);
   };
-
+  // One host command at a time: an honest child waits for each answer, so a second request while one is open can
+  // only come from a script that escaped the interpreter, and it would otherwise start one checker per request.
+  let open = false;
   // A grant check or a command that throws refuses the command, as a missing grant does.
   const answer = async (request: HostCommandRequest): Promise<void> => {
     let result: HostAnswer;
@@ -104,65 +125,64 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
     } catch {
       result = { stdout: "", stderr: `${request.command}: refused: the command failed on the host\n`, exitCode: HOST_REFUSED_EXIT };
     }
-    if (settled === undefined && child.connected) {
-      child.send({ kind: "host-result", id: request.id, ...result } satisfies HostCommandReply);
+    open = false;
+    if (settled === undefined) {
+      sandbox.send({ kind: "host-result", id: request.id, ...result } satisfies HostCommandReply);
     }
   };
 
-  let sandbox: Sandbox;
-  try {
-    sandbox = startSandbox("bash");
-  } catch (error) {
-    if (error instanceof SandboxGrantError) {
-      return { kind: "stopped", limit: "unprotected", detail: error.message };
-    }
-    throw error;
-  }
-  const { child, ranOutOfHeap } = sandbox;
-  const stop = (limit: WorkbenchStop, detail: string): void => {
-    settle({ kind: "stopped", limit, detail });
-    // A forced kill ends the child on every platform; the close handler below resolves the run.
-    child.kill("SIGKILL");
-  };
   const deadline = setTimeout(() => stop("deadline", `the run passed its ${String(deadlineMs)} ms deadline`), deadlineMs);
-  child.on("message", (value: unknown) => {
-    const message = childMessageSchema.safeParse(value);
-    if (!message.success) {
-      stop("crashed", "the bash child sent a malformed message");
-      return;
-    }
-    if (message.data.kind === "host-command") {
-      const request = message.data;
-      answer(request).catch(() => stop("crashed", "the host could not answer the bash child"));
-      return;
-    }
-    if (message.data.kind === "unprotected") {
-      stop("unprotected", message.data.detail);
-      return;
-    }
-    const { stdout, stderr, exitCode, written, removed } = message.data;
-    const changes = checkedChanges(written, removed);
-    if (changes === undefined) {
-      stop("crashed", "the bash child returned files outside the workspace rules");
-      return;
-    }
-    settle({ kind: "finished", stdout, stderr, exitCode, changes: { written: changes, removed } });
-  });
-  // A send to a child that already died is the one error a child process emits; `close` still resolves the run.
-  child.on("error", () => stop("crashed", "the bash child failed"));
-  // `close` follows the child's exit once its stderr has drained, so the heap reading below is complete.
-  child.once("close", () => {
-    clearTimeout(deadline);
-    ended.abort();
-    resolve(
-      settled ??
-        (ranOutOfHeap()
-          ? { kind: "stopped", limit: "heap", detail: `the run passed its ${String(WORKBENCH_HEAP_MB)} MiB heap limit` }
-          : { kind: "stopped", limit: "crashed", detail: "the bash child exited before it finished" }),
-    );
-  });
-  child.send(seed);
-  return await promise;
+  sandbox.listen(
+    (value) => {
+      // `finished` is the last frame an honest child sends. Anything after it is refused unrun, and the run's changes
+      // are dropped, because only a child a script took over can send it.
+      if (settled?.kind === "finished") {
+        settled = { kind: "stopped", limit: "crashed", detail: "the bash child sent a message after it finished" };
+        sandbox.kill();
+        return;
+      }
+      if (settled !== undefined) {
+        return;
+      }
+      const message = childMessageSchema.safeParse(value);
+      if (!message.success) {
+        stop("crashed", "the bash child sent a malformed message");
+        return;
+      }
+      if (message.data.kind === "host-command") {
+        if (open) {
+          stop("crashed", "the bash child sent a host command while another was open");
+          return;
+        }
+        open = true;
+        const request = message.data;
+        answer(request).catch(() => stop("crashed", "the host could not answer the bash child"));
+        return;
+      }
+      if (message.data.kind === "unprotected") {
+        stop("unprotected", message.data.detail);
+        return;
+      }
+      const { stdout, stderr, exitCode, written, removed } = message.data;
+      const changes = checkedChanges(written, removed);
+      if (changes === undefined) {
+        stop("crashed", "the bash child returned files outside the workspace rules");
+        return;
+      }
+      settled ??= { kind: "finished", stdout, stderr, exitCode, changes: { written: changes, removed } };
+    },
+    (reason) => stop("crashed", `the bash child broke the message framing: ${reason}`),
+  );
+  sandbox.send(seed);
+  await sandbox.closed;
+  clearTimeout(deadline);
+  ended.abort();
+  return (
+    settled ??
+    (sandbox.ranOutOfHeap()
+      ? { kind: "stopped", limit: "heap", detail: `the run passed its ${String(WORKBENCH_HEAP_MB)} MiB heap limit` }
+      : { kind: "stopped", limit: "crashed", detail: "the bash child exited before it finished" })
+  );
 }
 
 // A host command's answer; only a checkout carries files back to the child.

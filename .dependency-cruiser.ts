@@ -799,6 +799,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/compose/home-tiles.ts": "homeTiles: the shipped home tile registry",
   "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
   "packages/workbench/src/host-result.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/just-bash-dropped.ts": "JUST_BASH_DROPPED: the just-bash dependencies the overrides drop and the grant walk skips",
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
   "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
@@ -1396,6 +1397,11 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/lib/appearance-carrier-manifest.test.ts": {
     "packages/client/src/lib/appearance-carrier-manifest.ts":
       "the carrier manifest tables the suite reconciles; the lib door forwards only the owner keys production reads",
+  },
+  "tests/workbench/child-channel.int.test.ts": {
+    "packages/workbench/src/sandbox.ts":
+      "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to speak for a script that escaped",
+    "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
   },
   "tests/workbench/sandbox-grants.test.ts": {
     "packages/workbench/src/sandbox-grants.ts":

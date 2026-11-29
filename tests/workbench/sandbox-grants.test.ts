@@ -43,12 +43,13 @@ const windowsPnpm = layoutOf(
   path.win32,
   {
     [`${WIN}\\packages\\workbench`]: {},
-    [`${WIN}\\packages\\plugin-toolchain`]: { dependencies: ["typescript", "zod"], devDependencies: ["@orb/contracts"] },
+    [`${WIN}\\packages\\plugin-toolchain`]: { dependencies: ["typescript", "zod"], devDependencies: ["@orb/contracts", "@types/node"] },
     [`${WIN}\\packages\\contracts`]: { dependencies: ["zod"] },
-    [`${WIN}\\node_modules\\.pnpm\\just-bash@3.6.1\\node_modules\\just-bash`]: { dependencies: ["diff", "run"] },
+    [`${WIN}\\node_modules\\.pnpm\\just-bash@3.6.1\\node_modules\\just-bash`]: { dependencies: ["diff", "run", "typescript"] },
     [`${WIN}\\node_modules\\.pnpm\\diff@8.0.4\\node_modules\\diff`]: {},
     [`${WIN}\\node_modules\\.pnpm\\zod@4.6.7\\node_modules\\zod`]: {},
     [`${WIN}\\node_modules\\.pnpm\\typescript@6.0.3\\node_modules\\typescript`]: {},
+    [`${WIN}\\node_modules\\.pnpm\\@types+node@26.0.0\\node_modules\\@types\\node`]: {},
   },
   {
     [`${WIN}\\packages\\workbench\\node_modules\\just-bash`]: `${WIN}\\node_modules\\.pnpm\\just-bash@3.6.1\\node_modules\\just-bash`,
@@ -56,6 +57,9 @@ const windowsPnpm = layoutOf(
     [`${WIN}\\node_modules\\.pnpm\\just-bash@3.6.1\\node_modules\\diff`]: `${WIN}\\node_modules\\.pnpm\\diff@8.0.4\\node_modules\\diff`,
     [`${WIN}\\node_modules\\@orb\\plugin-toolchain`]: `${WIN}\\packages\\plugin-toolchain`,
     [`${WIN}\\packages\\plugin-toolchain\\node_modules\\@orb\\contracts`]: `${WIN}\\packages\\contracts`,
+    // The root's hoisted copy, which Node's upward lookup from just-bash would reach.
+    [`${WIN}\\node_modules\\typescript`]: `${WIN}\\node_modules\\.pnpm\\typescript@6.0.3\\node_modules\\typescript`,
+    [`${WIN}\\packages\\plugin-toolchain\\node_modules\\@types\\node`]: `${WIN}\\node_modules\\.pnpm\\@types+node@26.0.0\\node_modules\\@types\\node`,
     [`${WIN}\\packages\\plugin-toolchain\\node_modules\\typescript`]: `${WIN}\\node_modules\\.pnpm\\typescript@6.0.3\\node_modules\\typescript`,
     [`${WIN}\\packages\\plugin-toolchain\\node_modules\\zod`]: `${WIN}\\node_modules\\.pnpm\\zod@4.6.7\\node_modules\\zod`,
     [`${WIN}\\packages\\contracts\\node_modules\\zod`]: `${WIN}\\node_modules\\.pnpm\\zod@4.6.7\\node_modules\\zod`,
@@ -67,7 +71,8 @@ test("a Windows pnpm install grants the bash child each exact link and real dire
   expect(launch.entry).toBe(`${WIN}\\packages\\workbench\\src\\bash-child.ts`);
   expect(launch.execArgv).toEqual(expect.arrayContaining(["--permission", "--no-experimental-sqlite", "--disallow-code-generation-from-strings"]));
   expect(launch.execArgv.filter((flag) => /^--allow-(?!fs-read=)/u.test(flag))).toEqual([]);
-  // `run` is declared but not installed, so it is not granted; the toolchain and TypeScript stay out of the bash child.
+  // `run` is declared but not installed, and `typescript` is declared, dropped by the overrides and still hoisted at
+  // the root; neither is granted, and the toolchain stays out of the bash child.
   expect(grantsOf(launch.execArgv)).toEqual([
     `${WIN}\\packages\\workbench\\src`,
     `${WIN}\\packages\\workbench\\package.json`,
@@ -92,6 +97,8 @@ test("a workspace package is granted its src and manifest, never the directory w
       `${WIN}\\node_modules\\.pnpm\\typescript@6.0.3\\node_modules\\typescript`,
     ]),
   );
+  // A type-declaration package a workspace lists for development holds no code the child loads.
+  expect(grants.filter((grant) => grant.includes("@types"))).toEqual([]);
   for (const refused of [WIN, `${WIN}\\packages`, `${WIN}\\node_modules`, `${WIN}\\node_modules\\@orb`, `${WIN}\\packages\\plugin-toolchain`]) {
     expect(grants).not.toContain(refused);
   }

@@ -26,3 +26,6 @@ export const CHECK_DEADLINE_MS = 30_000;
 
 /** The checker child's V8 old-generation heap, sized for one strict compile against the SDK. */
 export const CHECK_HEAP_MB = 512;
+
+/** Bytes one frame from a child may declare: a run's /work changes, its output and their paths fit well inside. */
+export const CHILD_FRAME_BYTES_MAX = 16_777_216;

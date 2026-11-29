@@ -1,8 +1,15 @@
-// How the host starts a workbench child process: the flags `sandbox-grants.ts` builds, an empty environment, and an
-// IPC channel. A grant set that cannot be built is remembered and refuses every later run in this process too.
-import type { ChildProcess } from "node:child_process";
-import { fork } from "node:child_process";
+// How the host starts a workbench child process: the flags `sandbox-grants.ts` builds, an empty environment, and
+// framed messages on its stdin and stdout (`frames.ts`). A grant set that cannot be built is remembered and refuses
+// every later run in this process too.
+//
+// SECURITY: the child gets no Node IPC channel, whose internal messages reach Node's own handler in this process
+// before any parse. Every stream of the child carries an error listener, because an unhandled stream error, such as a
+// write to a child that has gone, would end the app.
+import { spawn } from "node:child_process";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { encodeFrame, FrameError, FrameReader } from "./frames.ts";
+import { CHILD_FRAME_BYTES_MAX } from "./limits.ts";
 import type { SandboxKind, SandboxLaunch } from "./sandbox-grants.ts";
 import { buildLaunch, HOST_LAYOUT, SandboxGrantError } from "./sandbox-grants.ts";
 
@@ -34,29 +41,80 @@ function sandboxLaunch(kind: SandboxKind): SandboxLaunch {
 const HEAP_EXHAUSTED = "JavaScript heap out of memory";
 const STDERR_TAIL_CHARS = 4096;
 
+/** A running child, seen only through its frames. */
 export interface Sandbox {
-  readonly child: ChildProcess;
+  /** Send one frame to the child; a no-op once it has gone. */
+  readonly send: (value: unknown) => void;
+  /** Hand each frame to `onValue`; the first frame that breaks the framing goes to `onRefused`, and reading stops. */
+  readonly listen: (onValue: (value: unknown) => void, onRefused: (reason: string) => void) => void;
+  /** End the child at once; a forced kill works the same on every platform. */
+  readonly kill: () => void;
+  /** Settles when the child has gone and its stderr has drained. */
+  readonly closed: Promise<void>;
   /** Whether the child's stderr shows V8 stopping it at its heap limit. */
   readonly ranOutOfHeap: () => boolean;
 }
 
+/** Start a child from `launch` with an empty environment and framed stdin and stdout. */
+export function spawnSandbox(launch: SandboxLaunch): Sandbox {
+  const child = spawn(process.execPath, [...launch.execArgv, launch.entry], {
+    env: {},
+    cwd: SOURCE_DIRECTORY,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  const { promise: closed, resolve: markClosed } = Promise.withResolvers<void>();
+  let gone = false;
+  const markGone = (): void => {
+    gone = true;
+    markClosed();
+  };
+  // A failed start emits `error` and may emit no `close`.
+  child.once("error", markGone);
+  child.once("close", markGone);
+  for (const stream of [child.stdin, child.stdout, child.stderr]) {
+    stream.on("error", () => undefined);
+  }
+  let tail = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk: string) => {
+    tail = `${tail}${chunk}`.slice(-STDERR_TAIL_CHARS);
+  });
+  return {
+    send: (value): void => {
+      if (!(gone || child.stdin.destroyed)) {
+        child.stdin.write(encodeFrame(value));
+      }
+    },
+    listen: (onValue, onRefused): void => {
+      const reader = new FrameReader(CHILD_FRAME_BYTES_MAX);
+      const onData = (chunk: Uint8Array): void => {
+        let values: unknown[];
+        try {
+          values = reader.push(chunk);
+        } catch (error) {
+          child.stdout.off("data", onData);
+          onRefused(error instanceof FrameError ? error.message : "a frame could not be read");
+          return;
+        }
+        for (const value of values) {
+          onValue(value);
+        }
+      };
+      child.stdout.on("data", onData);
+    },
+    kill: (): void => {
+      child.kill("SIGKILL");
+    },
+    closed,
+    ranOutOfHeap: () => tail.includes(HEAP_EXHAUSTED),
+  };
+}
+
 /**
- * Start a `kind` child with an empty environment over an IPC channel that carries structured clones.
+ * Start a `kind` child.
  * @throws {@link SandboxGrantError} when its read grants cannot be built
  */
 export function startSandbox(kind: SandboxKind): Sandbox {
-  const { entry, execArgv } = sandboxLaunch(kind);
-  const child = fork(entry, [], {
-    execArgv: [...execArgv],
-    env: {},
-    cwd: SOURCE_DIRECTORY,
-    serialization: "advanced",
-    stdio: ["ignore", "ignore", "pipe", "ipc"],
-  });
-  let tail = "";
-  child.stderr?.setEncoding("utf8");
-  child.stderr?.on("data", (chunk: string) => {
-    tail = `${tail}${chunk}`.slice(-STDERR_TAIL_CHARS);
-  });
-  return { child, ranOutOfHeap: () => tail.includes(HEAP_EXHAUSTED) };
+  return spawnSandbox(sandboxLaunch(kind));
 }
