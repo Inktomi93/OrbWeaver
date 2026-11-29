@@ -33,7 +33,7 @@ import { CompilerWatch } from "./compiler-watch.ts";
 import type { CssReport } from "./css.ts";
 import { cssPass } from "./css.ts";
 import type { DomReport } from "./dom.ts";
-import { domPass } from "./dom.ts";
+import { attributeReads, domPass } from "./dom.ts";
 import type { DumpStamp } from "./dump.ts";
 import { readDump, writeDump } from "./dump.ts";
 import type { FieldsReport } from "./fields.ts";
@@ -336,7 +336,7 @@ class Session implements Disposable {
     const roots = this.#profile === null ? await loadRoots(this.#root) : await this.#profile.timeAsync("open", () => loadRoots(this.#root));
     const world = this.world();
     const { graph, why } = this.#within(BUILD_STEP, () =>
-      buildGraph(this.#root, world, roots, { options, log: this.#log, profile: this.#profile, ...this.#sites }),
+      buildGraph(this.#root, world, roots, { options, log: this.#log, profile: this.#profile, ...this.#sites, attributes: attributeReads }),
     );
     await this.#saveHeap(heap, world);
     const dumped = options.dump === null ? null : writeDump(options.dump, this.#root, graph, new Date());

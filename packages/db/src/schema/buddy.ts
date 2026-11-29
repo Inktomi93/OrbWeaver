@@ -5,18 +5,35 @@
 // One row per granted action; an absent row is a refusal at `canAgent`. The action CHECK derives from the
 // `AGENT_ACTIONS` tuple, never a re-spelled list. Deleting the agent row (and so its owner) deletes its grants.
 //
+// buddies — the buddy row (D362): the companion the hatch made. Keyed on the agent principal and cascading with it, so
+// a user who never hatched has no row. The temperament is the hatch form's; the stats, bond and mood grow only from
+// host events, never from model text. Whether the buddy is on is the agent row's own `users.enabled` (D60's third
+// switch), not a column here.
+//
 // buddy_settings — the buddy settings its user sets (D366). An absent row is every default: the context size is then
 // the assigned model's window. Keyed on the agent principal, so a user who never hatched has no row to find (D362).
+//
+// buddy_project_limits — the limit a user sets on one project's builds (D364): a runaway guard in D155's family, which
+// the user raises at will, never spend policy. Keyed on the human and the plugin's manifest slug, not on a plugin row
+// or a session, so the limit stays with the project through install, uninstall and reinstall. What a project has
+// spent is read from the buddy's loop entries; no counter is stored. An absent row is no limit.
 
+import { BUDDY_MOODS, BUDDY_NAME_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_PACK_IDS, BUDDY_STAT_MAX, BUDDY_STATS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
-import type { UserId } from "@orb/kit/ids";
+import type { AssetId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
-import { check, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
+import { assets } from "./assets.ts";
 import { users } from "./users.ts";
 
 const ACTION_CHECK_LIST = checkList(AGENT_ACTIONS);
+const TEMPERAMENT_CHECK_LIST = checkList(BUDDY_TEMPERAMENTS);
+const MOOD_CHECK_LIST = checkList(BUDDY_MOODS);
+const PET_PACK_CHECK_LIST = checkList(BUDDY_PET_PACK_IDS);
+// Every stat column holds 0 to the stat maximum; the columns are named by the stat tuple.
+const STATS_CHECK = BUDDY_STATS.map((stat) => `${stat} between 0 and ${String(BUDDY_STAT_MAX)}`).join(" and ");
 
 export const agentGrants = sqliteTable(
   "agent_grants",
@@ -31,6 +48,56 @@ export const agentGrants = sqliteTable(
   (t) => [primaryKey({ columns: [t.agentUserId, t.action] }), check("agent_grants_action_check", sql.raw(`action in (${ACTION_CHECK_LIST})`))],
 );
 
+export const buddies = sqliteTable(
+  "buddies",
+  {
+    agentUserId: nulFreeText("agent_user_id")
+      .$type<UserId>()
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The hatch form's name, or `null` when the user gave none. */
+    name: nulFreeText("name"),
+    temperament: text("temperament", { enum: BUDDY_TEMPERAMENTS }).notNull(),
+    /** The hatch's pet: a bundled pack's creature and variant (checked against the pack registry at the hatch), or
+     *  `own` with the caller's own sheet. */
+    petPack: text("pet_pack", { enum: BUDDY_PET_PACK_IDS }).notNull(),
+    petCreature: nulFreeText("pet_creature"),
+    petVariant: nulFreeText("pet_variant"),
+    /** A made-your-own sheet. An asset delete nulls it, and the pet then shows the default. */
+    petSheetAssetId: nulFreeText("pet_sheet_asset_id")
+      .$type<AssetId>()
+      .references(() => assets.id, { onDelete: "set null" }),
+    lore: integer("lore").notNull(),
+    wit: integer("wit").notNull(),
+    warmth: integer("warmth").notNull(),
+    mischief: integer("mischief").notNull(),
+    focus: integer("focus").notNull(),
+    bondXp: integer("bond_xp").notNull().default(0),
+    mood: text("mood", { enum: BUDDY_MOODS }).notNull().default("content"),
+    /** When the last host event set the mood, or `null` before the first. */
+    moodAt: integer("mood_at"),
+    /** The user's last visit (their last greeting), or `null` before the first. */
+    lastSeenAt: integer("last_seen_at"),
+    /** Whether the user lets the buddy remember their work together; off until they turn it on. */
+    memoryOn: integer("memory_on", { mode: "boolean" }).notNull().default(false),
+    hatchedAt: stampColumn("hatched_at"),
+  },
+  (t) => [
+    check("buddies_temperament_check", sql.raw(`temperament in (${TEMPERAMENT_CHECK_LIST})`)),
+    check("buddies_mood_check", sql.raw(`mood in (${MOOD_CHECK_LIST})`)),
+    check("buddies_pet_pack_check", sql.raw(`pet_pack in (${PET_PACK_CHECK_LIST})`)),
+    // A bundled pet names its creature and variant; a made-your-own one names neither.
+    check(
+      "buddies_pet_shape_check",
+      sql`(${t.petPack} = ${sql.raw(`'${BUDDY_OWN_PET_PACK}'`)}) = (${t.petCreature} is null) and (${t.petCreature} is null) = (${t.petVariant} is null)`,
+    ),
+    index("buddies_pet_sheet_asset_idx").on(t.petSheetAssetId),
+    check("buddies_name_check", sql.raw(`length(name) <= ${String(BUDDY_NAME_MAX)}`)),
+    check("buddies_stats_check", sql.raw(STATS_CHECK)),
+    check("buddies_bond_xp_check", sql`${t.bondXp} >= 0`),
+  ],
+);
+
 export const buddySettings = sqliteTable(
   "buddy_settings",
   {
@@ -43,4 +110,28 @@ export const buddySettings = sqliteTable(
     updatedAt: stampColumn("updated_at"),
   },
   (t) => [check("buddy_settings_context_tokens_check", sql`${t.contextTokens} > 0`)],
+);
+
+export const buddyProjectLimits = sqliteTable(
+  "buddy_project_limits",
+  {
+    ownerId: nulFreeText("owner_id")
+      .$type<UserId>()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The project's manifest slug, the plugin's identity (D265). */
+    pluginSlug: nulFreeText("plugin_slug").notNull(),
+    /** Input and output tokens every build of the project may use together, or `null` for no token limit. */
+    tokenLimit: integer("token_limit"),
+    /** US dollars every build of the project may spend together, or `null` for no money limit. A connection with no
+     *  money check never meets it. */
+    usdLimit: real("usd_limit"),
+    updatedAt: stampColumn("updated_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.pluginSlug] }),
+    check("buddy_project_limits_token_limit_check", sql`${t.tokenLimit} is null or ${t.tokenLimit} > 0`),
+    check("buddy_project_limits_usd_limit_check", sql`${t.usdLimit} is null or ${t.usdLimit} > 0`),
+    check("buddy_project_limits_set_check", sql`${t.tokenLimit} is not null or ${t.usdLimit} is not null`),
+  ],
 );

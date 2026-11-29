@@ -1,4 +1,4 @@
-// verbs: the buddy loop's tools (D363, D366), registered at compose on the tool-use registry's agent partition.
+// verbs: the buddy loop's three tools (D363, D366), registered at compose on the tool-use registry's agent partition.
 // Each finds its live loop run by the execution's run key; a call with no live run does nothing.
 //
 // `bash` runs one script in the workbench, and the model reads the workbench's shown copy, never the raw output.
@@ -10,14 +10,8 @@
 // commit would leave passes the same count and byte caps a run meets. An `edit` whose old text the model was never
 // shown verbatim is refused and answers the file's current text (D366); "shown" is read from the stored session record
 // plus this step's calls so far, never from the copy a step sent, so a trimmed result still counts as seen.
-//
-// SECURITY: `connections` and `draft_connection` are chat-area tools and read no workspace. Each asks `canAgent` for
-// `propose` the same way. They reach the connection domain only through its two agent views, which dial nothing,
-// resolve no host name and read no credential, and which answer for the human's own Principal, so the buddy sees and
-// drafts only what that human's own doors show. No buddy tool can test a connection, list a server's models or see a
-// key. A draft names no key: the user applies it from a host card and types any key into the app's own key form.
 
-import type { AgentAction, Principal } from "@orb/contracts/identity";
+import type { Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import type { BuddyBranchId } from "@orb/kit/ids";
@@ -68,13 +62,6 @@ const editArgs = z.strictObject({
   oldText: z.string().min(1).describe("Text the file holds exactly once, as you saw it verbatim."),
   newText: z.string().describe("The text that replaces it."),
 });
-const connectionsArgs = z.strictObject({});
-const draftConnectionArgs = z.strictObject({
-  draft: z
-    .string()
-    .min(1)
-    .describe("The new connection as a JSON object: providerId, baseUrl (null when the provider fixes it), model, and optional label, api and declared."),
-});
 
 interface Head {
   readonly live: LiveRun;
@@ -83,7 +70,7 @@ interface Head {
 }
 
 // The live run and its session's head, read fresh: an earlier write in the same step moved the head.
-async function headOf(ctx: BuddyContext, runs: LiveRuns, exec: AgentToolExecutionData): Promise<Head | undefined> {
+async function headOf(ctx: BuddyContext, runs: LiveRuns, exec: AgentToolExecutionData<"workspace">): Promise<Head | undefined> {
   const live = runs.get(exec.runKey);
   const session = live === undefined ? undefined : await selectSession(ctx.buddyDb, live.owner.ownerUserId, live.sessionId);
   if (live === undefined || session === undefined) {
@@ -92,23 +79,20 @@ async function headOf(ctx: BuddyContext, runs: LiveRuns, exec: AgentToolExecutio
   return { live, session, files: await selectSnapshotFiles(ctx.buddyDb, live.owner.ownerUserId, session.headSnapshotId) };
 }
 
-// Why the agent may not take `action` now, from a standing read at this moment, or `undefined` when it may.
-async function agentRefusal(ctx: BuddyContext, owner: WorkspaceOwner, action: AgentAction): Promise<string | undefined> {
-  const verdict = ctx.canAgent(await readAgentStanding(ctx, owner.agentUserId, owner.ownerUserId, selectAgentGrants(ctx.db, owner.agentUserId)), action);
-  return verdict.allowed ? undefined : `refused: ${agentRefusalLabel(verdict.refusal, action)}`;
-}
-
 // Commit `files` as the session's next snapshot, or say why not. A change that changes nothing commits nothing.
 async function commitFiles(
   ctx: BuddyContext,
   head: Head,
   change: { readonly files: ReadonlyMap<string, Uint8Array>; readonly message: string },
 ): Promise<string | undefined> {
-  const refused = await agentRefusal(ctx, head.live.owner, "workspace-write");
-  if (refused !== undefined) {
-    return refused;
-  }
   const { owner } = head.live;
+  const verdict = ctx.canAgent(
+    await readAgentStanding(ctx, owner.agentUserId, owner.ownerUserId, selectAgentGrants(ctx.db, owner.agentUserId)),
+    "workspace-write",
+  );
+  if (!verdict.allowed) {
+    return `refused: ${agentRefusalLabel(verdict.refusal, "workspace-write")}`;
+  }
   const refusal = workspaceFilesRefusal(change.files);
   if (refusal !== undefined) {
     return `the workspace would hold ${refusal}`;
@@ -195,35 +179,12 @@ async function runEdit(ctx: BuddyContext, head: Head, args: z.infer<typeof editA
   return { ok: true, value: { path } };
 }
 
-async function readCatalog(ctx: BuddyContext, live: LiveRun): Promise<ToolHandlerResult> {
-  const refused = await agentRefusal(ctx, live.owner, "propose");
-  return refused === undefined ? { ok: true, value: await ctx.readConnectionCatalog(live.principal) } : { ok: false, error: `connections: ${refused}` };
-}
-
-// The draft is judged by the op the card's review and the apply both run, so what this answers is what the card shows.
-async function checkDraft(ctx: BuddyContext, live: LiveRun, args: z.infer<typeof draftConnectionArgs>): Promise<ToolHandlerResult> {
-  const refused = await agentRefusal(ctx, live.owner, "propose");
-  if (refused !== undefined) {
-    return { ok: false, error: `draft_connection: ${refused}` };
-  }
-  let draft: unknown;
-  try {
-    draft = JSON.parse(args.draft);
-  } catch {
-    return { ok: false, error: "draft_connection: the draft is not JSON" };
-  }
-  const check = await ctx.checkConnectionDraft(live.principal, draft);
-  if (!check.admitted) {
-    return { ok: false, error: `draft_connection: the draft is refused: ${check.issues.join("; ")}` };
-  }
-  return { ok: true, value: { providerLabel: check.providerLabel, endpoint: check.endpoint, keyNeed: check.keyNeed } };
-}
-
-export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runScript: RunScript): (register: RegisterAgentTool) => void {
+export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runScript: RunScript): (register: RegisterAgentTool<"workspace">) => void {
   return (register) => {
     register({
       name: "bash",
       source: "agent",
+      area: "workspace",
       description:
         "Run a bash script in the session's workspace (/work), with /sdk, /skills and /examples read-only beside it. Returns its exit code and output.",
       argsSchema: bashArgs,
@@ -235,6 +196,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
     register({
       name: "write",
       source: "agent",
+      area: "workspace",
       description: "Create or replace one file in /work with the whole text given.",
       argsSchema: writeArgs,
       handler: async (args, exec) => {
@@ -245,33 +207,12 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
     register({
       name: "edit",
       source: "agent",
+      area: "workspace",
       description: "Replace text in one file in /work. oldText must occur in the file exactly once and must be text you saw verbatim.",
       argsSchema: editArgs,
       handler: async (args, exec) => {
         const head = await headOf(ctx, runs, exec);
         return head === undefined ? NO_RUN : await runEdit(ctx, head, args);
-      },
-    });
-    register({
-      name: "connections",
-      source: "agent",
-      description:
-        "List the model providers your user may add a connection on, and the connections they have: provider, model and server. Keys, test results and model lists are never shown.",
-      argsSchema: connectionsArgs,
-      handler: async (_args, exec) => {
-        const live = runs.get(exec.runKey);
-        return live === undefined ? NO_RUN : await readCatalog(ctx, live);
-      },
-    });
-    register({
-      name: "draft_connection",
-      source: "agent",
-      description:
-        "Check a draft of a new connection for your user. Your user applies it from a card and types any key into the app's own key form; never put a key in a draft.",
-      argsSchema: draftConnectionArgs,
-      handler: async (args, exec) => {
-        const live = runs.get(exec.runKey);
-        return live === undefined ? NO_RUN : await checkDraft(ctx, live, args);
       },
     });
   };

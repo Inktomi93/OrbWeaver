@@ -1,5 +1,5 @@
 // domain/buddy/persistence/builds — a build's row (D364): which session it works in, the entry it started after and
-// its caps. A build begins in one batch with the entries it appends, so a rerun after a restart either finds the row
+// the project it works on. A build begins in one batch with the entries it appends, so a rerun after a restart either finds the row
 // and its user entry together or finds neither.
 
 import type { BuddyDb } from "@orb/db";
@@ -17,15 +17,34 @@ export interface BuddyBuild {
   readonly branchId: BuddyBranchId;
   /** The last entry before the build's own; the build's record and spend are the entries after it. */
   readonly startSeq: number;
-  readonly tokenCap: number;
-  readonly usdCap: number | null;
+  /** The project's slug when the build was queued, or `null` before its session held a manifest. */
+  readonly pluginSlug: string | null;
 }
 
 export async function selectBuild(db: BuddyDb, ownerUserId: UserId, workloadId: WorkloadId): Promise<BuddyBuild | undefined> {
   const rows = await db
-    .select({ branchId: buddyBuilds.branchId, startSeq: buddyBuilds.startSeq, tokenCap: buddyBuilds.tokenCap, usdCap: buddyBuilds.usdCap })
+    .select({ branchId: buddyBuilds.branchId, startSeq: buddyBuilds.startSeq, pluginSlug: buddyBuilds.pluginSlug })
     .from(buddyBuilds)
     .where(and(eq(buddyBuilds.workloadId, workloadId), eq(buddyBuilds.ownerUserId, ownerUserId)))
+    .limit(1);
+  return rows[0];
+}
+
+/** The session's latest build with the workload row it runs as, or `undefined` when the session has run none. */
+export async function selectLatestSessionBuild(
+  db: BuddyDb,
+  scope: { readonly ownerUserId: UserId; readonly branchId: BuddyBranchId },
+): Promise<(BuddyBuild & { readonly workloadId: WorkloadId }) | undefined> {
+  const rows = await db
+    .select({
+      workloadId: buddyBuilds.workloadId,
+      branchId: buddyBuilds.branchId,
+      startSeq: buddyBuilds.startSeq,
+      pluginSlug: buddyBuilds.pluginSlug,
+    })
+    .from(buddyBuilds)
+    .where(and(eq(buddyBuilds.branchId, scope.branchId), eq(buddyBuilds.ownerUserId, scope.ownerUserId)))
+    .orderBy(desc(buddyBuilds.createdAt), desc(buddyBuilds.workloadId))
     .limit(1);
   return rows[0];
 }
@@ -38,6 +57,8 @@ export async function beginBuild(
     readonly owner: WorkspaceOwner;
     readonly workloadId: WorkloadId;
     readonly build: BuddyBuild;
+    /** The companion block every step of the build sends. */
+    readonly preamble: string;
     readonly entries: readonly BuddyLoopEntryWrite[];
     readonly at: number;
   },
@@ -50,8 +71,9 @@ export async function beginBuild(
     .orderBy(desc(buddyLoopEntries.seq))
     .limit(1);
   const startSeq = last.at(0)?.seq ?? 0;
+  const ordinal = await db.$count(buddyBuilds, and(eq(buddyBuilds.ownerUserId, owner.ownerUserId), eq(buddyBuilds.branchId, build.branchId)));
   const begun = { ...build, startSeq };
-  const row = db.insert(buddyBuilds).values({ ...owner, ...begun, workloadId: args.workloadId, createdAt: at });
+  const row = db.insert(buddyBuilds).values({ ...owner, ...begun, ordinal, preamble: args.preamble, workloadId: args.workloadId, createdAt: at });
   const entries = args.entries.map((entry, index) => ({
     ...owner,
     branchId: build.branchId,

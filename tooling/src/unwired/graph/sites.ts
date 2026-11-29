@@ -172,6 +172,7 @@ import {
   WELL_KNOWN_SYMBOLS,
   ZOD_EXTENDERS,
   ZOD_LAZY,
+  ZOD_NEVER,
   ZOD_OBJECT_BUILDERS,
   ZOD_OPTIONAL,
   ZOD_PACKAGE,
@@ -234,7 +235,8 @@ export const moduleFile = (key: ModuleKey): string => key.slice(MODULE_PREFIX.le
 /** Whether a graph node is a declaration, not a module. */
 export const isDeclKey = (key: GraphKey): key is DeclKey => !key.startsWith(MODULE_PREFIX);
 
-// Why a member is judged by nothing: `x?: never` closes a union arm against a sibling's field, a member of a type
+// Why a member is judged by nothing: `x?: never`, a `z.never()` key or a union option's member typed only `undefined` or
+// `null` closes a union arm against a sibling's field, a member of a type
 // literal a conditional holds against `unknown` names a type error, a member of a type
 // literal that only types a `satisfies` clause checks a value's shape, and a member keyed by a `declare const` unique
 // symbol, a flag or type carrier under a symbol no other module can name, or a private member of a `declare class`
@@ -261,6 +263,9 @@ export interface DeclInfo {
   readonly optional: boolean;
   /** A key of a zod object schema's shape literal: it declares a member of the parsed value, and the literal writes none. */
   readonly schemaKey: boolean;
+  /** A required member typed the literal `true` alone, as `{ refused: true }`: its presence is its whole value, so a key
+   *  test (`"refused" in identity`) reads it. */
+  readonly presenceFlag: boolean;
   /** A schema key's path between its holder and its shape literal, through object keys that declare nothing: the
    *  `applyAsCopy` of `router({ applyAsCopy: procedure.input(z.object({ name })) })`, so its home reads as the fields
    *  scan's `router.applyAsCopy`. */
@@ -385,6 +390,23 @@ function typesOnlyASatisfies(member: Node): boolean {
 // A property signature's annotation: the AST types it as always present, but `{ x; }` parses with none.
 const signatureType = (node: PropertySignatureDeclaration): TypeNode | undefined => node.type;
 
+// The type a type predicate narrows its guarded parameter to, where `value` names that parameter inside the predicate's
+// own body: the nearest function that binds the name is the predicate itself.
+function guardedType(value: Node): TypeNode | undefined {
+  if (!isIdentifier(value)) {
+    return undefined;
+  }
+  for (let at: Node = value.parent; at.kind !== SyntaxKind.SourceFile; at = at.parent) {
+    if (isFunctionLikeDeclaration(at) && at.parameters.some(({ name }) => isIdentifier(name) && name.text === value.text)) {
+      const predicate = at.type;
+      return predicate !== undefined && isTypePredicateNode(predicate) && isIdentifier(predicate.parameterName) && predicate.parameterName.text === value.text
+        ? predicate.type
+        : undefined;
+    }
+  }
+  return undefined;
+}
+
 function shapeOnlyOf(node: Node): ShapeOnly | null {
   if (isAmbientPrivateMember(node)) {
     return "brand-marker";
@@ -392,7 +414,7 @@ function shapeOnlyOf(node: Node): ShapeOnly | null {
   if (!isPropertySignatureDeclaration(node)) {
     return null;
   }
-  if (signatureType(node)?.kind === SyntaxKind.NeverKeyword) {
+  if (signatureType(node)?.kind === SyntaxKind.NeverKeyword || isUnitOptionMember(node)) {
     return "exclusion-marker";
   }
   if (isRequirementGate(node.parent)) {
@@ -402,6 +424,28 @@ function shapeOnlyOf(node: Node): ShapeOnly | null {
     return "brand-marker";
   }
   return typesOnlyASatisfies(node) ? "satisfies-check" : null;
+}
+
+// `readonly refused: true`: required, typed the literal `true` alone.
+const isPresenceFlag = (node: PropertySignatureDeclaration): boolean => {
+  const type = signatureType(node);
+  return node.postfixToken === undefined && type !== undefined && isLiteralTypeNode(type) && type.literal.kind === SyntaxKind.TrueKeyword;
+};
+
+// `{ text?: undefined } | { text: string }` or `{ end: null } | { end: Anchor }`: a member of a union option typed only
+// `undefined` or `null` closes that option against the others and carries no value. A ban on an intersected type is
+// judged by its own roles (PluginSurfaceSpec.when in packages/contracts/src/plugin/ui.ts).
+function isUnitOptionMember(node: PropertySignatureDeclaration): boolean {
+  const type = signatureType(node);
+  const unit = type !== undefined && (type.kind === SyntaxKind.UndefinedKeyword || (isLiteralTypeNode(type) && type.literal.kind === SyntaxKind.NullKeyword));
+  if (!(unit && isTypeLiteralNode(node.parent))) {
+    return false;
+  }
+  let option: Node = node.parent;
+  while (isParenthesizedTypeNode(option.parent)) {
+    option = option.parent;
+  }
+  return isUnionTypeNode(option.parent);
 }
 
 // The primitive keywords a fault check tests a type against: `number extends Items["length"]` holds only for a wide list.
@@ -707,6 +751,9 @@ export class FileSites {
   readonly exportedLocals = new Set<string>();
   readonly literalProperties: LiteralProperty[] = [];
   readonly computedKeys: ComputedKeyProperty[] = [];
+  /** Members declared under a computed key, `readonly [KEY]: T`, with the key's expression: build.ts names each by the
+   *  literal its key's type names (state.ts `memberKeyNames`). */
+  readonly computedMembers: { readonly decl: DeclKey; readonly key: Expression }[] = [];
   /** The Drizzle writes by their syntax: each stored value and the table it lands in; build.ts confirms each by its
    *  declaration. */
   readonly stores: StoreWrite[] = [];
@@ -736,6 +783,8 @@ export class FileSites {
   readonly logSpreads: Expression[] = [];
   /** `"k" in x`: a key test touches the member it names without reading its value. */
   readonly keyTests: ElementKey[] = [];
+  /** `x.k` inside a type predicate on `x`, keyed to the type the predicate narrows to: the guard reads the value as it. */
+  readonly guardedReads: KeyedAccess[] = [];
   /** Members a lib arm selector's pattern names: `Extract<T, { k: … }>`. */
   readonly armSelectorMembers: { readonly key: DeclKey; readonly at: number }[] = [];
   readonly tvCalls: CallExpression[] = [];
@@ -1068,6 +1117,15 @@ function isOptionalSchema(node: Node, names: LibraryNames): boolean {
   return false;
 }
 
+// `z.never()` under any builder chain, such as `.exactOptional()`: the key's schema passes no value.
+function isNeverSchema(node: Node, names: LibraryNames): boolean {
+  let at: Node = unwrapExpression(node);
+  while (isCallExpression(at) && isPropertyAccessExpression(at.expression) && !zodCallee(at, ZOD_NEVER, names)) {
+    at = unwrapExpression(at.expression.expression);
+  }
+  return zodCallee(at, ZOD_NEVER, names);
+}
+
 function zodShapeOf(expression: Node, names: LibraryNames): ObjectLiteralExpression | undefined {
   for (let at: Node | undefined = unwrapExpression(expression); at !== undefined && isCallExpression(at); ) {
     const callee: Node = at.expression;
@@ -1325,6 +1383,26 @@ class Walker {
     }
   }
 
+  // `"k" in x` keys the member of x's type, and inside a type predicate on x, the member of the type it narrows to: the
+  // guard admits a value as that type by the key, so it names the type's member (`"type" in value` for `value is Node`).
+  #keyTest(key: Node, receiver: Node): void {
+    const keys = keyLiterals(key);
+    this.#sites.keyTests.push({ receiver, keys, argument: key });
+    const guarded = guardedType(receiver);
+    if (guarded !== undefined) {
+      this.#sites.keyTests.push({ receiver: guarded, keys, argument: key });
+    }
+  }
+
+  // Inside a type predicate on x, `x.k` reads the member `k` of the type it narrows to, as `frame.__subscriptionError`
+  // does off an `in`-narrowed `unknown`: the guard admits the value as that type by what it reads.
+  #guardedRead(access: Node, inType: boolean): void {
+    const guarded = !inType && isPropertyAccessExpression(access) ? guardedType(access.expression) : undefined;
+    if (guarded !== undefined && isPropertyAccessExpression(access) && isIdentifier(access.name)) {
+      this.#sites.guardedReads.push({ receiver: guarded, keys: [access.name.text], argument: access.name, roles: accessRoles(access) });
+    }
+  }
+
   // The value a type predicate narrows is the guarded parameter's own, so a read through the narrowed type, as
   // `filter((p): p is Recorded => …)` hands on, reads the parameter's member. The parameter name binds in its own
   // signature, so its text names it.
@@ -1417,8 +1495,13 @@ class Walker {
       via: [],
       optional: (isPropertySignatureDeclaration(node) || isPropertyDeclaration(node)) && node.postfixToken?.kind === SyntaxKind.QuestionToken,
       schemaKey: false,
+      presenceFlag: isPropertySignatureDeclaration(node) && isPresenceFlag(node),
       docTags: [],
     });
+    const computed = computedKey(name);
+    if (computed !== undefined) {
+      this.#sites.computedMembers.push({ decl: key, key: computed });
+    }
     if (hasJsDoc(node) && (top || isClassDeclaration(node.parent))) {
       this.#sites.tagged.push(node);
     }
@@ -1454,9 +1537,10 @@ class Walker {
       top: false,
       line: editorLineOf(this.#source, node.name.getStart(this.#source)),
       effect: false,
-      shapeOnly: null,
+      shapeOnly: isPropertyAssignment(node) && isNeverSchema(node.initializer, this.#sink.names) ? "exclusion-marker" : null,
       optional: isPropertyAssignment(node) && isOptionalSchema(node.initializer, this.#sink.names),
       schemaKey: true,
+      presenceFlag: false,
       via: schemaKeyPath(node.parent, this.#sink.names),
       docTags: [],
     });
@@ -1672,8 +1756,9 @@ class Walker {
       });
     }
     if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.InKeyword && !inType) {
-      this.#sites.keyTests.push({ receiver: node.right, keys: keyLiterals(node.left), argument: node.left });
+      this.#keyTest(node.left, node.right);
     }
+    this.#guardedRead(node, inType);
     this.#typePatterns(node);
     // `T[K]`: a literal key names one member of T; a generic or union key reads T as a dispatch table
     if (isIndexedAccessTypeNode(node) && !isTypeQueryNode(unparenType(node.objectType))) {
@@ -2150,14 +2235,26 @@ const memberAssigned = (node: Node): Expression | undefined =>
     ? node.right
     : undefined;
 
-// A value written into a slot its position types: a declaration's annotation, a concise arrow body or a return (its
+// The value an annotated binding or parameter holds, `const all: Opts = preset` or `from: Seed = START`: a parameter's
+// default fills the parameter as an argument does. A literal writes its own keys.
+function annotatedValue(node: Node): FlowSite | undefined {
+  return (isVariableDeclaration(node) || isParameterDeclaration(node)) &&
+    node.type !== undefined &&
+    node.initializer !== undefined &&
+    !isLiteralValue(node.initializer)
+    ? { value: node.initializer, slot: "declared", holder: node.name }
+    : undefined;
+}
+
+// A value written into a slot its position types: a declaration's or a parameter's annotation, a concise arrow body or a return (its
 // function's return), a member assignment, a literal property's value, or an array literal's element (`const all: Opts[] = [preset]`). An
 // unannotated binding of a conditional or of `??` or `||` is typed by one branch where the branches are two declared
 // shapes of one structure, which the checker reduces to one: each branch fills the binding, so a read of the other
 // shape reaches it.
 function valueFlowSite(node: Node): FlowSite | undefined {
-  if (isVariableDeclaration(node) && node.type !== undefined && node.initializer !== undefined && !isLiteralValue(node.initializer)) {
-    return { value: node.initializer, slot: "declared", holder: node.name };
+  const annotated = annotatedValue(node);
+  if (annotated !== undefined) {
+    return annotated;
   }
   if (isVariableDeclaration(node) && node.initializer !== undefined && bindsBranches(node.type, node.initializer)) {
     return { value: node.initializer, slot: "declared", holder: node.name };

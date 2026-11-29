@@ -1473,6 +1473,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
     runScript: automationPlugin.runScript,
+    ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
     readShowcaseSource,
     readMounts: () => {
@@ -1497,7 +1498,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     readConnectionCatalog: (principal) => connection.agentCatalog({ principal }),
     proposalOps: createBuddyProposalOps({ automation, settings, connection }),
     agentTools: (names) => {
-      const set = toolUse.resolveAgentTools(names);
+      const set = toolUse.resolveAgentTools("workspace", names);
       return {
         definitions: toolUse.toToolDefinitions(set),
         execute: async (call, exec) => {
@@ -1511,6 +1512,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
   });
   buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
+  buddy.registerChatTools((def) => toolUse.registerAgentTool(def));
 
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({
