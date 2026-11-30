@@ -30,6 +30,7 @@ import {
   creaturePose,
 } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
+import type { BuddyProposalAnswer, BuddyProposalAnswerRow } from "../contract/workspace.ts";
 
 // The canned soul: the personality a buddy holds when no model wrote one. It is stored like a model's, so the voice reads
 // both the same way.
@@ -247,9 +248,22 @@ export function voiceText(voice: CompanionVoice): string {
   ].join("\n");
 }
 
-/** The companion block every step of a build sends after the stable system prompt: the buddy's voice, and the kept
- *  facts about its user as recall shows them. Written once when the build begins, so a resume sends the same bytes. */
-export function preambleText(voice: CompanionVoice | undefined, facts: readonly { readonly text: string }[]): string {
+/** The label of the turn context's answers: what the user did with the buddy's proposal files since its last build. */
+export const PROPOSAL_ANSWERS_LABEL = "What your user did with your proposals since your last turn; do not propose a turned-down change again unless they ask:";
+
+const ANSWER_WORD: Readonly<Record<BuddyProposalAnswer, string>> = { applied: "applied", "turned-down": "turned down" };
+
+/** One answered proposal file as the turn context names it. */
+export const proposalAnswerLine = (answer: BuddyProposalAnswer, path: string): string => `- ${ANSWER_WORD[answer]}: ${path}`;
+
+/** The companion block every step of a build sends after the stable system prompt: the buddy's voice, the kept facts
+ *  about its user as recall shows them, and how the user answered its proposals since its last build, read from the
+ *  answers' own snapshots. Written once when the build begins, so a resume sends the same bytes. */
+export function preambleText(
+  voice: CompanionVoice | undefined,
+  facts: readonly { readonly text: string }[],
+  answers: readonly BuddyProposalAnswerRow[],
+): string {
   if (voice === undefined) {
     return "";
   }
@@ -257,6 +271,10 @@ export function preambleText(voice: CompanionVoice | undefined, facts: readonly 
   if (facts.length > 0) {
     // Recall serves only the facts the user kept, so the label's consent holds.
     lines.push("Recalled facts about your user, kept with their consent; use them, never recite them.", ...facts.map((fact) => `- ${fact.text}`));
+  }
+  const answered = answers.flatMap(({ answer, paths }) => paths.map((path) => proposalAnswerLine(answer, path)));
+  if (answered.length > 0) {
+    lines.push(PROPOSAL_ANSWERS_LABEL, ...answered);
   }
   return lines.join("\n");
 }

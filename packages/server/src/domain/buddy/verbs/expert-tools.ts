@@ -15,6 +15,7 @@
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
 import {
   BUDDY_INSTANCE_SETTINGS_TOOL,
+  BUDDY_LINK_SETTING_TOOL,
   BUDDY_OFFERED_TRIGGERS,
   buddyRuleProposalSchema,
   buddySettingsReference,
@@ -241,7 +242,7 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       },
     });
     register({
-      name: "link_setting",
+      name: BUDDY_LINK_SETTING_TOOL,
       source: "agent",
       area: "chat",
       description:

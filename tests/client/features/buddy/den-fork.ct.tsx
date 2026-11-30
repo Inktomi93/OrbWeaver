@@ -11,7 +11,8 @@
 import { spawn } from "node:child_process";
 import { MODEL_ROLES_DOOR } from "@orb/client/lib";
 import { blobUrl } from "@orb/contracts/assets";
-import { BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import type { AgentAction } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { AssetId, UserConnectionId } from "@orb/kit/ids";
@@ -169,12 +170,15 @@ interface Buddy {
   readonly principal: Awaited<ReturnType<Harness["principalFor"]>>;
 }
 
+// The grant a run needs to keep the /work changes the cases make in a session.
+const RUN_WRITE = "workspace-write" as const satisfies AgentAction;
+
 /** One user of the root, hatched or not. */
 async function user(root: Harness, hatched: boolean): Promise<Buddy> {
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   if (hatched) {
-    await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+    await caller.buddy.hatch({ grants: [RUN_WRITE], connectionId: await buddyModel(caller) });
   }
   return { caller, principal: await root.principalFor(account.id) };
 }
@@ -521,6 +525,31 @@ test("Change your familiar lists the user's own drawings and wears an earlier on
 
   await expect(dialog).toHaveCount(0);
   expect((await buddy.caller.buddy.companion()).pet).toStrictEqual(earlier);
+});
+
+test("a drawing keeps its number when older drawings have fallen off the list", async ({ mount, page }) => {
+  const images: Uint8Array[] = [];
+  await using root = await forkHarness(images);
+  const buddy = await user(root, true);
+  await buddy.caller.buddy.startSession({ name: SESSION_NAME });
+  await bindImageRole(buddy.caller);
+  const drawings = BUDDY_DRAWN_PETS_MAX + 1;
+  for (let draws = 0; draws < drawings; draws += 1) {
+    images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  }
+  for (let draws = 0; draws < drawings; draws += 1) {
+    await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
+    root.clock.advance(DRAW_GAP_MS);
+  }
+  await serveDen(page, buddy.caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  const list = (await openDrawTab(page)).getByRole("radiogroup", { name: DRAW_PET_LIST_LABEL, exact: true });
+  // The first drawing has fallen off, so the oldest tile is the second, and the newest is the last one drawn.
+  await expect(list.getByRole("radio")).toHaveCount(BUDDY_DRAWN_PETS_MAX);
+  await expect(list.getByRole("radio", { name: drawnPetLabel(drawings), exact: true })).toBeChecked();
+  await expect(list.getByRole("radio", { name: drawnPetLabel(2), exact: true })).toBeVisible();
+  await expect(list.getByRole("radio", { name: drawnPetLabel(1), exact: true })).toHaveCount(0);
 });
 
 test("with no Image generation model the draw waits, says why, and opens Model roles", async ({ mount, page }) => {

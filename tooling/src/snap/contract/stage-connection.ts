@@ -15,7 +15,7 @@ export const STAGE_CONNECTION_LABEL_PREFIX = "snap stage";
 export const STAGE_CONNECTION_CHOICES = [STAGE_LOCAL_ENGINE, ...PROVIDER_KEY_NAMES] as const;
 export type StageConnectionChoice = (typeof STAGE_CONNECTION_CHOICES)[number];
 
-/** The routable task a seeded connection is bound to: the owner's chat role, or the image role for an image model. */
+// The routable task a seeded connection is bound to: the owner's chat role, or the image role for an image model.
 type StageBindingTask = "chat" | "generateImage";
 
 /** The provider a hosted key is sealed for, the model its connection picks and the task it serves. */

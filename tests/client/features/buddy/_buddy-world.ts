@@ -158,7 +158,6 @@ export const DEN_PROCEDURES = [
   "buddy.reviewDrafts",
   "buddy.applyDrafts",
   "buddy.discardDrafts",
-  "buddy.setGrants",
   "workloads.list",
   "workloads.cancel",
   "plugin.list",

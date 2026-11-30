@@ -499,6 +499,18 @@ export const BUDDY_PERSONALITY_MAX = 300;
 export const BUDDY_ASK_TOOL = "ask_user";
 /** The chat tool that drafts an instance settings change. Only an admin's buddy is offered it. */
 export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
+/** The chat tool that points the user at a place in Settings. Its answer is a link the Den draws as a card that opens it. */
+export const BUDDY_LINK_SETTING_TOOL = "link_setting";
+
+/** What `link_setting` answers: the address the card opens and the name it shows. The call's result is this as JSON. */
+export const buddyLinkedSettingSchema = z.object({
+  link: z.object({ group: z.string(), sub: z.string(), setting: z.string().optional() }),
+  label: z.string(),
+});
+
+/** What the `bash` tool answers: the exit code and what the run printed. The call's result is this as JSON. */
+export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdout: z.string(), stderr: z.string() });
+
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 /** The longest label one answer choice carries: a tap sends it as the user's reply. */
@@ -830,6 +842,11 @@ export type BuddyOwnPet = z.infer<typeof buddyOwnPetSchema>;
 
 /** The most drawings the picker lists: the newest ones. */
 export const BUDDY_DRAWN_PETS_MAX = 24;
+
+/** One drawing in the picker's list: the sheet, and the place it was drawn in among all of the user's drawings, counted
+ *  from 1 for the first. The number is the same however many newer drawings push older ones off the list. */
+export const buddyDrawnPetSchema = buddyOwnPetSchema.extend({ number: z.int().positive() });
+export type BuddyDrawnPet = z.infer<typeof buddyDrawnPetSchema>;
 
 /** The pet a hatch picks: a bundled pack's creature (and its variant, where the creature has them), or a made-your-own
  *  sheet the caller owns. */

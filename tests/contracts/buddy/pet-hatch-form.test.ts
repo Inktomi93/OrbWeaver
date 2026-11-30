@@ -11,7 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 const COZY = "cozy-pixel-animals";
 const PULSAR = "pulsarcp-fantasy-creatures";
 
-// Every hatch names its model and its grants; the pet is the only field these cases vary.
+// Every hatch names its model and the grants it takes; the pet is the only field these cases vary.
 const connectionId = createSeededIds().typeId(ID_PREFIX.userConnection);
 const hatches = (pet: unknown): boolean => buddyHatchFormSchema.safeParse({ connectionId, grants: [], pet }).success;
 

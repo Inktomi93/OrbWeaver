@@ -4,9 +4,11 @@
 import type { BuddyPose } from "@orb/contracts/buddy";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { Stack } from "@orb/ui/layout";
+import { scrollBehavior } from "@orb/ui/lib";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
 import type { ReactElement } from "react";
+import { useEffect, useRef } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import type { DrawnPet, OwnPetPick } from "../hooks/use-own-pet-pick.ts";
@@ -33,44 +35,44 @@ interface PreviewCreature {
   readonly sprite: SpritePack<BuddyPose>;
 }
 
-/** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. */
+/** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. When the hatch starts,
+ *  the habitat comes into view, since Hatch sits at the foot of a form taller than the screen. */
 export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; readonly creature: PreviewCreature | undefined }): ReactElement | null {
   const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
   const reveal = useHatchReveal();
+  const habitat = useRef<HTMLDivElement>(null);
+  const hatching = reveal.phase === "hatching";
+  useEffect(() => {
+    if (hatching) {
+      habitat.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+    }
+  }, [hatching]);
   const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[reveal.phase]} onPlayed={reveal.played} />;
+  let familiar: ReactElement;
   if (own.pick !== null) {
-    return (
-      <DenRoom
-        room={HATCH_PREVIEW_ROOM}
-        asleep={false}
-        view="room"
-        fixed={{
-          cocoon: cocoonPiece,
-          familiar: <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />,
-        }}
-      />
-    );
+    familiar = <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;
+  } else if (creature !== undefined) {
+    familiar = <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />;
+  } else {
+    return null;
   }
-  return creature === undefined ? null : (
-    <DenRoom
-      room={HATCH_PREVIEW_ROOM}
-      asleep={false}
-      view="room"
-      fixed={{
-        cocoon: cocoonPiece,
-        familiar: <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />,
-      }}
-    />
+  return (
+    <Stack ref={habitat} data-slot="hatch-habitat">
+      <DenRoom room={HATCH_PREVIEW_ROOM} asleep={false} view="room" fixed={{ cocoon: cocoonPiece, familiar }} />
+    </Stack>
   );
 }
 
-// Every sheet the user has drawn, newest first, as pets to pick again. The one the form already holds is listed even when
-// the list does not carry it, so what is worn always shows.
+// Every sheet the user has drawn, newest first, as pets to pick again, each numbered in the order it was drawn so a number
+// never moves when older drawings fall off the list. The one the form already holds is listed even when the list does not
+// carry it, so what is worn always shows.
 function DrawnPets({ own, idPrefix }: { readonly own: OwnPetPick; readonly idPrefix: string }): ReactElement | null {
   const trpc = useTRPC();
   const { data: listed } = useSuspenseQuery(trpc.buddy.drawnPets.queryOptions());
   const held = own.drawn;
-  const pets = held === null || listed.some((pet) => pet.sheetAssetId === held.sheetAssetId) ? listed : [held, ...listed];
+  const entries = listed.map((pet) => ({ pet, label: drawnPetLabel(pet.number) }));
+  const pets =
+    held === null || listed.some((pet) => pet.sheetAssetId === held.sheetAssetId) ? entries : [{ pet: held, label: DRAW_PET_RESULT_LABEL }, ...entries];
   if (pets.length === 0) {
     return null;
   }
@@ -80,15 +82,15 @@ function DrawnPets({ own, idPrefix }: { readonly own: OwnPetPick; readonly idPre
       aria-label={DRAW_PET_LIST_LABEL}
       value={own.wears ? (held?.sheetAssetId ?? null) : null}
       onValueChange={(value): void => {
-        const picked = pets.find((pet) => pet.sheetAssetId === value);
+        const picked = pets.find(({ pet }) => pet.sheetAssetId === value);
         if (picked !== undefined) {
-          own.draw(picked);
+          own.draw({ pack: picked.pet.pack, sheetAssetId: picked.pet.sheetAssetId });
           own.wear(true);
         }
       }}
     >
-      {pets.map((pet, index) => (
-        <DrawnPetItem key={pet.sheetAssetId} pet={pet} label={drawnPetLabel(pets.length - index)} idPrefix={idPrefix} />
+      {pets.map(({ pet, label }) => (
+        <DrawnPetItem key={pet.sheetAssetId} pet={pet} label={label} idPrefix={idPrefix} />
       ))}
     </RadioGroupPicker>
   );

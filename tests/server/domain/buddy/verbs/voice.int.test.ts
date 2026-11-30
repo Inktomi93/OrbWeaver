@@ -10,6 +10,7 @@
 import { spawn } from "node:child_process";
 import type { BuddyHatchForm } from "@orb/contracts/buddy";
 import { BUDDY_FOODS, BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_TEMPERAMENT_STATS, buddyFavouriteFood } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -53,6 +54,7 @@ const bodySchema = z.object({
   messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
   tools: z.unknown().optional(),
   ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional(),
+  temperature: z.number().optional(),
 });
 const parsedBody = (body: string | undefined): z.infer<typeof bodySchema> => bodySchema.parse(JSON.parse(body ?? "{}"));
 // The system text a request carried: the stable prompt and the companion block.
@@ -240,6 +242,8 @@ test(
     // The model is told the temperament and every stat, and nothing of the pet.
     expect(userOf(sent[0])).toContain(soulRequest({ temperament: "studious", stats: BUDDY_TEMPERAMENT_STATS.studious }));
     expect(userOf(sent[0])).not.toContain(BUDDY_PET_DEFAULT.creature);
+    // It samples at the soul's own temperature.
+    expect(parsedBody(sent[0]).temperature).toBe(SIDE_GEN_POSTURES.buddy_soul.temperature);
 
     expect((await unnamed.caller.buddy.companion()).name).toBe("Moss");
     // The user's own name wins over the model's, and a model's name is cut to the hatch form's own bound.

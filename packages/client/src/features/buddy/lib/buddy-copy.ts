@@ -81,6 +81,12 @@ export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a ch
 export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
 export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
 export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
+/** The cards for the places in Settings your familiar pointed you at. */
+export const DEN_CHAT_LINKS_HEADING = "Where to find it";
+export const DEN_CHAT_LINK_OPEN = "Open";
+export function denOpenSettingName(label: string): string {
+  return `Open ${label}`;
+}
 export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
 /** What the drafts read names when they cannot load. */
 export const DEN_DRAFTS_NAME = "the changes your familiar drafted";
@@ -116,11 +122,19 @@ export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
 /** The source a check run's console line names. */
 export const DEN_CHECK_SOURCE = "check";
+/** The build log's lines for what a bash call printed, named by the stream. */
+export const DEN_STDOUT_SOURCE = "stdout";
+export const DEN_STDERR_SOURCE = "stderr";
+export function denBashExitLine(exitCode: number): string {
+  return `Exit ${String(exitCode)}.`;
+}
 export const DEN_CHECK_PASSED_LINE = "Checks passed.";
 export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
 export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
+/** What a build that broke says before the reason the server gave it. */
+export const DEN_BUILD_FAILED_LINE = "This build failed.";
 /** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
 export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 
@@ -135,6 +149,10 @@ export const DEN_INBOX_EMPTY = "Nothing is waiting. When your buddy builds a plu
 export const DEN_INBOX_KIND_PLUGIN = "Plugin";
 export const DEN_INBOX_KIND_ITEMS = "Rules and settings";
 export const DEN_INBOX_ROUTE = "Review opens the approval screen. Only you can approve it, and it installs switched off.";
+/** The inbox card's title: the plugin and version the bundle names, and what approving does to the user's plugins. */
+export function denProposalTitle(name: string, version: string, installedVersion: string | null): string {
+  return installedVersion === null ? `${name} ${version}, a new plugin` : `${name} ${version}, an update from ${installedVersion}`;
+}
 export const DEN_INBOX_REVIEW = "Review";
 
 /** The inbox summary: how many proposals wait. */
@@ -276,6 +294,8 @@ export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
 export const BUDDY_ON_LABEL = "Your familiar is on";
 export const BUDDY_ON_DESCRIPTION =
   "Turned off, your familiar does nothing: no builds, no chat and no memory. Its sessions, memories and permissions are kept, and it picks up again when you turn it back on.";
+/** The switch's name in the off state, where it is the one thing to do: named for its action, not the state it is in. */
+export const BUDDY_TURN_ON_LABEL = "Turn your familiar on";
 export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
 export const BUDDY_OFF_TITLE = "Your familiar is turned off";
 export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";

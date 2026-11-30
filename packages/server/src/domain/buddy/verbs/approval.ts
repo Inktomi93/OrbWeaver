@@ -57,6 +57,7 @@ import type {
 } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
+import { BUDDY_PROPOSAL_ANSWER_MESSAGES } from "../contract/workspace.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
@@ -79,10 +80,6 @@ type Files = ReadonlyMap<string, Uint8Array>;
 
 const notBundle = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.notBundle, `this session ${detail}`);
 const stale = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.approvalStale, detail);
-
-// The message of the snapshot an answer writes when it takes the answered proposal files out of the session.
-const APPLIED_COMMIT_MESSAGE = "approved proposals";
-const DISCARDED_COMMIT_MESSAGE = "turned down proposals";
 
 /** The head's bundle entries: its own `main.js` as it stands, or else its build output while that output is current. */
 async function installable(ctx: BuddyContext, head: Files): Promise<Files> {
@@ -420,7 +417,7 @@ export function createApprovalVerbs(
           applied.push(item.path);
         }
       } finally {
-        await consumeProposals(ctx, params, agentUserId, { paths: applied, message: APPLIED_COMMIT_MESSAGE });
+        await consumeProposals(ctx, params, agentUserId, { paths: applied, message: BUDDY_PROPOSAL_ANSWER_MESSAGES.applied });
       }
       return { plugin, applied: [...(plugin === null ? [] : [BUDDY_PLUGIN_ITEM]), ...applied] };
     },
@@ -436,7 +433,7 @@ export function createApprovalVerbs(
       const head = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
       const pinned = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, params.pin.snapshotId);
       const checked = await checkedItems(ctx, params, head, pinned);
-      await consumeProposals(ctx, params, agentUserId, { paths: checked.map((item) => item.path), message: DISCARDED_COMMIT_MESSAGE });
+      await consumeProposals(ctx, params, agentUserId, { paths: checked.map((item) => item.path), message: BUDDY_PROPOSAL_ANSWER_MESSAGES["turned-down"] });
     },
   };
 }

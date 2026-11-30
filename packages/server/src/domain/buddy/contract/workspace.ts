@@ -28,6 +28,23 @@ export interface BuddySnapshotWrite {
   readonly at: number;
 }
 
+/** How the user answered the buddy's proposal files: applied them, or turned them down. */
+export const BUDDY_PROPOSAL_ANSWERS = ["applied", "turned-down"] as const;
+export type BuddyProposalAnswer = (typeof BUDDY_PROPOSAL_ANSWERS)[number];
+
+/** The message of the snapshot each answer writes when it takes the answered files out of the session. The buddy's next
+ *  build reads its answers back from these snapshots, so the message is the answer's one record. */
+export const BUDDY_PROPOSAL_ANSWER_MESSAGES = {
+  applied: "approved proposals",
+  "turned-down": "turned down proposals",
+} as const satisfies Record<BuddyProposalAnswer, string>;
+
+/** One answer the user gave on a session's chain: the outcome and the proposal files it took out. */
+export interface BuddyProposalAnswerRow {
+  readonly answer: BuddyProposalAnswer;
+  readonly paths: readonly string[];
+}
+
 export interface BuddySnapshotSummary {
   readonly id: BuddySnapshotId;
   readonly parentId: BuddySnapshotId | null;

@@ -39,8 +39,7 @@ function RoomSlot({ slot }: { readonly slot: DenRoomSlot }): ReactElement {
 
 export function DenRoom({ room, asleep, view, fixed, familiarLeft = 0 }: DenRoomProps): ReactElement {
   const now = asleep ? "asleep" : "awake";
-  const filled = DEN_FIXED_SLOT_NAMES.filter((name) => name !== "familiar" && fixed[name] !== undefined).map((name) => DEN_FIXED_SLOTS[name].box);
-  const slots = denRoomSlots(room, filled).filter((slot) => slot.kind === "surface" || slot.shows === undefined || slot.shows === now);
+  const slots = denRoomSlots(room).filter((slot) => slot.kind === "surface" || slot.shows === undefined || slot.shows === now);
   return (
     <PixelScene
       width={DEN_STAGE.w}

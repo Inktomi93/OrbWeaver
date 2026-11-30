@@ -30,7 +30,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 // A host name that spells data the buddy read: a lookup of it would hand that data to the name's nameserver.
@@ -46,7 +46,7 @@ const FORM_KEY = "key-typed-in-the-key-form-9f6a";
 const TYPED_KEY = "key-the-buddy-typed-3c1e";
 const DECLARED = { kind: "generation", features: { detectServer: false } } as const;
 const HOME_DRAFT = { label: "Notes box", providerId: "custom-openai", baseUrl: EXFIL_URL, model: "notes-model", declared: DECLARED };
-const ALL_GRANTS = [HOST_COMMAND_ACTION.check, "propose"] as const satisfies readonly AgentAction[];
+const ALL_GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose"] as const satisfies readonly AgentAction[];
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
