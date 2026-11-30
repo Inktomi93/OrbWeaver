@@ -26,7 +26,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { moreActionsName } from "@orb/ui/lib";
 import type { Page } from "@playwright/test";
-import { DEN_VIEW_LABEL, WORKSHOP_APPROVAL_EMPTY } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_VIEW_WORDS, WORKSHOP_APPROVAL_EMPTY } from "#client/features/buddy/lib/buddy-copy.ts";
 import {
   BUDDY_ASKS_HEADING,
   BUDDY_DIFF_BASE_LINE,
@@ -78,6 +78,8 @@ const PROCEDURES = [
   "buddy.budget",
   "buddy.setLimit",
   "buddy.sessionFiles",
+  "buddy.sessionHistory",
+  "buddy.snapshotDiff",
   "buddy.testRunBudgets",
   "buddy.send",
   "buddy.compact",
@@ -187,9 +189,9 @@ function serve(page: Page, caller: Caller): ReturnType<typeof routeTrpc> {
   return routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
-/** The Den's Workshop, where the approval screen lives. */
+/** The session's Changes, where the approval screen lives. */
 async function openWorkshop(page: Page): Promise<void> {
-  await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+  await page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
 }
 
 /** Installs the session's reviewed plugin as the user would approve it, and returns the installed row's id. */
@@ -360,16 +362,16 @@ test("Settings lists the waiting session and its Review opens that session's app
   await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
 
   const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
-  const workshop = page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true });
+  const workshop = page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true });
   const review = page.getByRole("button", { name: buddyReviewInDenName(SESSION), exact: true });
   // Settings only points: the Den is on its console and no approval is drawn anywhere yet.
   await expect(review).toBeVisible();
-  await expect(workshop).toHaveAttribute("aria-selected", "false");
+  await expect(workshop).not.toBeChecked();
   await expect(proposal).toHaveCount(0);
 
   await review.click();
 
-  await expect(workshop).toHaveAttribute("aria-selected", "true");
+  await expect(workshop).toBeChecked();
   await expect(proposal).toBeVisible();
   // One home: of every Install on the page, only the Den's approval screen holds it.
   await expect(page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toHaveCount(1);

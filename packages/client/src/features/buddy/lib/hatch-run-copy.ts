@@ -11,6 +11,10 @@ export const HATCH_LOCK_HEADING = "What your familiar looks like";
 export const HATCH_LOCK_DESCRIPTION =
   "Every picture repeats these four lines. Write what a stranger could check in the picture: colours, counts, what the eyes and mouth do. A mood word gets drawn as a face.";
 export const HATCH_BRIEF_FIELD = "Describe your familiar";
+// Why the pictures wait: the run draws on the user's own Image generation model.
+export const HATCH_IMAGE_NO_ROLE = "Drawing a familiar needs an Image generation model, and none is set. Set one in Model roles, then come back.";
+export const HATCH_IMAGE_BLOCKED = "Your Image generation model is set but cannot run right now. Fix it in Model roles, then come back.";
+export const HATCH_OPEN_ROLES = "Open Model roles";
 export const HATCH_DRAFT_ACTION = "Write the four lines for me";
 export const HATCH_DRAFT_FAILED = "Couldn't write the lines.";
 export const HATCH_LOCK_FIELDS = {

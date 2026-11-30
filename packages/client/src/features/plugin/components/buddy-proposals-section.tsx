@@ -242,7 +242,7 @@ function ProposalList(): ReactElement {
               <Text voice="label" truncate={true}>
                 {session.name}
               </Text>
-              <Button size="sm" aria-label={buddyReviewInDenName(session.name)} onClick={(): void => openBuddySession(session.id, "workshop")}>
+              <Button size="sm" aria-label={buddyReviewInDenName(session.name)} onClick={(): void => openBuddySession(session.id, "changes")}>
                 {BUDDY_REVIEW_IN_DEN}
               </Button>
             </Row>

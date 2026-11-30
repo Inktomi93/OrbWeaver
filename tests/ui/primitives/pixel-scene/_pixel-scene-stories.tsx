@@ -8,7 +8,6 @@ import type { PixelSceneBox } from "@orb/ui/pixel-scene";
 import { PIXEL_SCENE_ROLES, PIXEL_SCENE_SHAPES, PixelScene, PixelSceneSlot } from "@orb/ui/pixel-scene";
 import { WebSpinner } from "@orb/ui/spinner";
 import { Sprite } from "@orb/ui/sprite";
-import { Tabs, TabsList, TabsTab } from "@orb/ui/tabs";
 import { Heading, Text } from "@orb/ui/text";
 import type { ThemeScopeProps } from "@orb/ui/theme-scope";
 import { ThemeScope } from "@orb/ui/theme-scope";
@@ -16,7 +15,7 @@ import type { ReactElement } from "react";
 import { SPRITE_STORY_PACK } from "../sprite/sprite-story-pack.ts";
 import { ACTOR_BOX, STAGE, SURFACE_CELL, SURFACE_ROWS } from "./pixel-scene-stage.ts";
 
-/** A pixel kit composition: a layered scene with a wall, a sky window, decor, a rug and an actor (cropped to `view`), a name plate in the display face, pixel tabs, a round
+/** A pixel kit composition: a layered scene with a wall, a sky window, decor, a rug and an actor (cropped to `view`), a name plate in the display face, a round
  *  portrait, a pixel meter and a pixel loader. Inside a custom theme when `tokens` is given. */
 export function PixelSceneStory({
   tokens,
@@ -29,16 +28,6 @@ export function PixelSceneStory({
 }): ReactElement {
   const body = (
     <Stack gap="block" padding="block">
-      <Tabs defaultValue="first">
-        <TabsList aria-label="Views">
-          <TabsTab value="first" skin="pixel">
-            First view
-          </TabsTab>
-          <TabsTab value="second" skin="pixel">
-            Second view
-          </TabsTab>
-        </TabsList>
-      </Tabs>
       <PixelScene
         width={STAGE.w}
         height={STAGE.h}

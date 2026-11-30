@@ -52,6 +52,10 @@ export interface DrillSelectionStore<P, S extends string> extends PrimaryDrillSt
   readonly useSecondaryId: () => S | null;
   /** Sub-drill into `id` (a facet/section/entry-row click) — reveals the CONTEXT inspector. */
   readonly selectSecondary: (id: S) => void;
+  /** Drill into `id` already sub-drilled into `secondary`, in one content swap, and release any LIST slide-over: a
+   *  deep link that lands inside an entity. `select` then `selectSecondary` cannot do it, since the swap writes the
+   *  primary (and clears the secondary) after the sub-drill. */
+  readonly selectWithSecondary: (id: P, secondary: S) => void;
   /** Clear the sub-drill (CONTEXT collapses to its EmptyState). */
   readonly clearSecondary: () => void;
 }
@@ -71,9 +75,9 @@ export function createDrillSelectionStore<P, S extends string>(name: string): Dr
     setOpenOverlayPanel(null);
   };
   const clearSelection = (): void => withContentSwap(clearNow);
-  const selectPrimary = (id: P, releaseOverlay: boolean): void =>
+  const selectPrimary = (id: P, releaseOverlay: boolean, secondaryId: S | null = null): void =>
     withContentSwap(() => {
-      useSelectionStore.setState({ primaryId: id, secondaryId: null }, false, `${name}/select`);
+      useSelectionStore.setState({ primaryId: id, secondaryId }, false, `${name}/select`);
       if (releaseOverlay) {
         setOpenOverlayPanel(null);
       }
@@ -89,6 +93,7 @@ export function createDrillSelectionStore<P, S extends string>(name: string): Dr
     useSecondaryId: (): S | null => useSelectionStore((s) => s.secondaryId),
     selectSecondary: (id: S): void => useSelectionStore.setState({ secondaryId: id }, false, `${name}/select-secondary`),
     clearSecondary: (): void => useSelectionStore.setState({ secondaryId: null }, false, `${name}/clear-secondary`),
+    selectWithSecondary: (id: P, secondary: S): void => selectPrimary(id, true, secondary),
     selection: {
       subscribe: (onStoreChange: () => void): (() => void) => useSelectionStore.subscribe(onStoreChange),
       hasSelection: (): boolean => useSelectionStore.getState().primaryId !== null,

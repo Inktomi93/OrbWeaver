@@ -7,7 +7,6 @@
 import type { UserSettings } from "@orb/contracts/settings";
 import { BUDDY_IDLE_MINUTES_DEFAULT, BUDDY_IDLE_MINUTES_MAX, BUDDY_IDLE_MINUTES_MIN, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
-import { Card } from "@orb/ui/card";
 import { Section, Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
@@ -18,7 +17,7 @@ import { useUpdateBuddySettings } from "../hooks/use-buddy-mutations.ts";
 import { DEN_SLEEPS_ON_ITS_OWN } from "../lib/buddy-copy.ts";
 
 const SLEEP = configSubcategory(CONFIG_CATALOG.buddy, "sleep");
-const IDLE_MINUTES_KEY = "buddy.idleMinutes";
+const IDLE_MINUTES_KEY = "idleMinutes";
 const SLEEP_ENTITY_ID = "buddy-sleep";
 
 type BuddySettings = UserSettings["buddy"];
@@ -65,14 +64,12 @@ export function DenSleep(): ReactElement {
   const update = useUpdateBuddySettings({ trpc, invalidation: useInvalidation() });
   const { data } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   return (
-    <Card frame="panel">
-      <SleepAutosaveForm
-        entityId={SLEEP_ENTITY_ID}
-        serverValues={projectSleepForm(data.config.buddy)}
-        save={(values): Promise<unknown> => update.mutateAsync({ section: "buddy", patch: toSleepPatch(values) })}
-      >
-        {(session): ReactElement => <SleepBody session={session} />}
-      </SleepAutosaveForm>
-    </Card>
+    <SleepAutosaveForm
+      entityId={SLEEP_ENTITY_ID}
+      serverValues={projectSleepForm(data.config.buddy)}
+      save={(values): Promise<unknown> => update.mutateAsync({ section: "buddy", patch: toSleepPatch(values) })}
+    >
+      {(session): ReactElement => <SleepBody session={session} />}
+    </SleepAutosaveForm>
   );
 }

@@ -1,9 +1,6 @@
 // The settings catalog's one tree: `CONFIG_CATALOG` is keyed group, then section id, then a section's `settings` by
 // leaf id, each in pane order. A group with no sections is a library the registry renders itself and has an empty
 // record. It lives apart from `index.ts` so a sibling such as `roles.ts` reads it without an import cycle.
-//
-// The `buddy` group is catalogued ahead of its client group: the client's group registry is total over `ConfigGroupId`
-// only, so a catalogued group outside it renders nowhere until the client declares it.
 
 import { ABOUT_CATALOG } from "./about.ts";
 import { ADMIN_CATALOG } from "./admin.ts";
@@ -36,4 +33,4 @@ export const CONFIG_CATALOG = {
   rosterPreset: {},
   plugins: PLUGINS_CATALOG,
   buddy: BUDDY_CATALOG,
-} as const satisfies Record<ConfigGroupId | "buddy", CatalogGroup>;
+} as const satisfies Record<ConfigGroupId, CatalogGroup>;

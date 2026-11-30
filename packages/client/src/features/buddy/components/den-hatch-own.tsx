@@ -1,5 +1,5 @@
 // The hatch's own-drawing step (D362): the user's drawn sheet is one more pet beside the pack's creatures, held in the
-// form until the hatch sends it.
+// form until the hatch sends it. The tab holds the hatch run, which draws a sheet step by step, over the drawings.
 
 import type { BuddyPose } from "@orb/contracts/buddy";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
@@ -11,17 +11,17 @@ import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
+import type { HatchRevealPhase } from "#state";
+import { hatchPlayed, useHatchRevealPhase } from "#state";
 import type { DrawnPet, OwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import { useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import { HATCH_PREVIEW_LABEL } from "../lib/buddy-copy.ts";
 import type { DenCocoonStage } from "../lib/den-cocoon.ts";
-import type { HatchRevealPhase } from "../lib/den-hatch-reveal.ts";
-import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import { denPetLook } from "../lib/den-pet.ts";
 import { DEN_HATCH_ROOM } from "../lib/den-rooms.ts";
 import { DRAW_PET_LIST_LABEL, DRAW_PET_RESULT_LABEL, drawnPetLabel } from "../lib/fork-copy.ts";
 import { DenCocoon } from "./den-cocoon.tsx";
-import { DenDrawPet } from "./den-draw-pet.tsx";
+import { DenHatchRun } from "./den-hatch-run.tsx";
 import { DenRoom } from "./den-room.tsx";
 
 const REVEAL_STAGE = { sealed: "sealed", hatching: "hatching", hatched: "husk" } as const satisfies Record<HatchRevealPhase, DenCocoonStage>;
@@ -38,15 +38,15 @@ interface PreviewCreature {
  *  the habitat comes into view, since Hatch sits at the foot of a form taller than the screen. */
 export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; readonly creature: PreviewCreature | undefined }): ReactElement | null {
   const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
-  const reveal = useHatchReveal();
+  const phase = useHatchRevealPhase();
   const habitat = useRef<HTMLDivElement>(null);
-  const hatching = reveal.phase === "hatching";
+  const hatching = phase === "hatching";
   useEffect(() => {
     if (hatching) {
       habitat.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
     }
   }, [hatching]);
-  const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[reveal.phase]} onPlayed={reveal.played} />;
+  const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[phase]} onPlayed={hatchPlayed} />;
   let familiar: ReactElement;
   if (own.pick !== null) {
     familiar = <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;
@@ -108,28 +108,11 @@ function DrawnPetItem({ pet, label, idPrefix }: { readonly pet: DrawnPet; readon
   );
 }
 
-/** The own-drawing tab's body: draw, then pick any drawing like any pet. A hatched buddy already wears what is drawn, so
- *  the drawing is the pick at once. */
-export function HatchOwnPanel({
-  own,
-  idPrefix,
-  wornAtOnce,
-}: {
-  readonly own: OwnPetPick;
-  readonly idPrefix: string;
-  readonly wornAtOnce: boolean;
-}): ReactElement {
+/** The own-drawing tab's body: draw through the hatch run, then pick any drawing like any pet. */
+export function HatchOwnPanel({ own, idPrefix }: { readonly own: OwnPetPick; readonly idPrefix: string }): ReactElement {
   return (
     <Stack gap="block">
-      <DenDrawPet
-        wornAtOnce={wornAtOnce}
-        onDrawn={(pet): void => {
-          own.draw(pet);
-          if (wornAtOnce) {
-            own.wear(true);
-          }
-        }}
-      />
+      <DenHatchRun />
       <QueryBoundary
         resetKeys={[]}
         fallback={<SkeletonRows count={2} shape="line" />}

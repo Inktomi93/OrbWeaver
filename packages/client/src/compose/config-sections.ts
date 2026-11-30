@@ -18,6 +18,7 @@ import {
   appearanceSizingSection,
 } from "#features/app-shell";
 import { automationBudgetSection, automationLibraryRulesSection } from "#features/automation";
+import { familiarSections } from "#features/buddy";
 import {
   appearanceAvatarsSection,
   appearanceMessageDetailsSection,
@@ -86,6 +87,7 @@ export const configSections = createContributorRegistry<ConfigSectionContributio
   proseSettingsSection,
   // notifications ← the per-kind delivery choice (pop up · inbox only · off), one section per kind group.
   ...notificationDeliverySections,
+  ...familiarSections,
   // admin ← the former SYSTEM pane's five sections lead (SET-SEAMS stage 4 / §10 Q2 merged `system` INTO
   // `admin`, "system's sections becoming the first group"), in their pre-merge pane order …
   mediaTrustSection,

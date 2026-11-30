@@ -15,6 +15,54 @@ export const BUDDY_CATALOG = {
       ],
     },
   },
+  power: {
+    label: "On or off",
+    keywords: ["buddy", "familiar", "off", "on", "disable", "pause"],
+    teach: {
+      summary: "Turn your familiar off to stop everything it does. Its sessions, memories and permissions are kept for when you turn it back on.",
+      affects: ["every build, chat and line your familiar would run"],
+    },
+  },
+  personality: {
+    label: "Personality",
+    keywords: ["buddy", "familiar", "personality", "soul", "temperament"],
+    teach: {
+      summary: "The line your familiar speaks by, written at the hatch. Only you see it.",
+      affects: ["how your familiar sounds in its lines and its chat"],
+    },
+  },
+  context: {
+    label: "Context size",
+    keywords: ["buddy", "familiar", "context", "tokens", "window", "compact"],
+    teach: {
+      summary: "How much of a session your familiar sends its model. Past it, the session compacts.",
+      affects: ["what each build and message costs", "how much your familiar recalls within a session"],
+    },
+  },
+  grants: {
+    label: "What your familiar may do",
+    keywords: ["buddy", "familiar", "grants", "permissions", "allow", "actions"],
+    teach: {
+      summary: "The actions your familiar may take. A plugin, a rule or a settings change it makes still waits for your approval.",
+      affects: ["which tools your familiar can use in a build or a chat"],
+    },
+  },
+  memory: {
+    label: "Memory",
+    keywords: ["buddy", "familiar", "memory", "remember", "facts"],
+    teach: {
+      summary: "Whether your familiar draws facts about you from finished sessions. A new fact waits for you to keep it; the facts live in the Den.",
+      affects: ["what your familiar recalls about you across sessions"],
+    },
+  },
+  remove: {
+    label: "Delete your familiar",
+    keywords: ["buddy", "familiar", "delete", "remove", "reset"],
+    teach: {
+      summary: "Deleting your familiar removes it, its sessions and its memories. Plugins you installed from it stay installed.",
+      affects: ["everything of your familiar, for good"],
+    },
+  },
   den: {
     label: "Den",
     keywords: ["buddy", "familiar", "den", "room", "decor"],
@@ -25,7 +73,7 @@ export const BUDDY_CATALOG = {
     settings: {
       room: {
         label: "Room",
-        key: "buddy.denRoom",
+        key: "denRoom",
         keywords: ["familiar", "den", "room", "library", "stage", "garden", "playroom", "studio", "hearth"],
         teach: {
           summary: "The room your familiar lives in. Left on its own, the Den follows your familiar's strongest stat and moves when that stat changes.",
@@ -44,7 +92,7 @@ export const BUDDY_CATALOG = {
     settings: {
       "reactions-on": {
         label: "Say something when things happen",
-        key: "buddy.reactions",
+        key: "reactions",
         keywords: ["familiar", "reactions", "lines", "bubble", "quiet", "mute"],
         teach: {
           summary: "Whether your familiar says a short line when something happens. Off keeps it quiet; its mood and growth still follow what you do together.",
@@ -63,7 +111,7 @@ export const BUDDY_CATALOG = {
     settings: {
       "idle-minutes": {
         label: "Sleep after being idle",
-        key: "buddy.idleMinutes",
+        key: "idleMinutes",
         keywords: ["buddy", "sleep", "idle", "minutes", "never", "timer"],
         teach: {
           summary:

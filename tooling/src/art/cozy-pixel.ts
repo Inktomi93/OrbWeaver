@@ -37,7 +37,6 @@ const FRAMES = {
   soft: "Panel_Soft_Cream",
   plate: "NamePlate_Cream",
   bubble: "SpeechBubble_BL_Cream",
-  tab: "Tab_Top_Cream_Active",
   barFrame: "Bar_Frame_Cream",
   barFill: "Bar_Fill_Leaf",
 } as const;

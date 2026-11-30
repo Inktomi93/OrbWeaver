@@ -1,26 +1,26 @@
 // The Den's console: the session's spoken record, the command chips, and the prompt. A typed line that is exactly a
-// command runs that command; anything else is a message to the buddy. A command the Den does not know prints its
-// refusal under the prompt and sends nothing. The log keeps its newest line in view; an open question's choices sit
-// under it, or on a phone pinned with the prompt.
+// command runs that command; anything else is a message to the familiar. A command the Den does not know prints its
+// refusal under the prompt and sends nothing. The log fills the pane and keeps its newest line in view; an open
+// question's choices sit pinned with the prompt under it. /build opens the Workshop tab, /inbox the Den's list, where
+// what waits sits on top, and /talk the chat with the familiar.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
-import { Card } from "@orb/ui/card";
 import { Send } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
-import { Row, Stack } from "@orb/ui/layout";
+import { Row } from "@orb/ui/layout";
 import { LogViewer } from "@orb/ui/log-viewer";
-import { useScrollFadeX } from "@orb/ui/scroll-area";
+import { ScrollArea } from "@orb/ui/scroll-area";
 import { Text } from "@orb/ui/text";
-import type { ReactElement, SubmitEvent } from "react";
-import { useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import type { ReactElement, ReactNode, SubmitEvent } from "react";
+import { useId, useState } from "react";
 import { MutedLine } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
-import { useMobileViewport } from "#state";
+import { openDenChat, revealDenList, showDenSessionView } from "#state";
 import { useCompactBuddySession, useSendToBuddy } from "../hooks/use-buddy-mutations.ts";
+import { useDenSessionBuild } from "../hooks/use-den-session.ts";
 import type { DenCommand } from "../lib/buddy-copy.ts";
 import {
   DEN_BUSY_NOTE,
@@ -41,6 +41,8 @@ import {
 } from "../lib/buddy-copy.ts";
 import type { DenEnding } from "../lib/den-model.ts";
 import { denLines, openChoices } from "../lib/den-model.ts";
+import { DenProse, DenTerminal } from "./den-terminal.tsx";
+import { DenWorkingLoader } from "./den-working-loader.tsx";
 
 const COMMANDS = Object.keys(DEN_COMMANDS) as DenCommand[];
 
@@ -50,33 +52,21 @@ function commandOf(text: string): DenCommand | undefined {
 
 export interface DenConsoleProps {
   readonly sessionId: BuddyBranchId;
-  /** A build holds the session: sending waits, and the reason shows beside the prompt. */
-  readonly busy: boolean;
+  /** What waits for the user across every session: the /inbox chip's count. */
   readonly waiting: number;
-  /** How the newest build ended: the console closes on a stop at the limit or on failing checks. */
-  readonly ending: DenEnding;
-  readonly onOpenWorkshop: () => void;
-  readonly onOpenChat: () => void;
-  readonly onShowInbox: () => void;
   readonly onNewSession: () => void;
-  /** Where a phone pins the prompt: the Den's own footer, so it stays on screen while the Den scrolls. `null` keeps it here. */
-  readonly promptDock: HTMLElement | null;
+  /** What heads the log: a fork's merge banner. */
+  readonly lead?: ReactNode;
 }
 
-export function DenConsole({
-  sessionId,
-  busy,
-  waiting,
-  ending,
-  onOpenWorkshop,
-  onOpenChat,
-  onShowInbox,
-  onNewSession,
-  promptDock,
-}: DenConsoleProps): ReactElement {
-  const phone = useMobileViewport();
-  const chipsRef = useRef<HTMLDivElement>(null);
-  useScrollFadeX(chipsRef);
+export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsoleProps): ReactElement {
+  const { build, state, busy } = useDenSessionBuild(sessionId);
+  const ending: DenEnding = {
+    state,
+    failedCheck: build?.result?.failedCheck ?? null,
+    limitEstimate: build?.result?.limitEstimate ?? null,
+    error: build?.error ?? null,
+  };
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.transcript.queryOptions({ sessionId }));
@@ -93,13 +83,13 @@ export function DenConsole({
     setNote(null);
     switch (command) {
       case "build":
-        onOpenWorkshop();
+        showDenSessionView("changes");
         return;
       case "inbox":
-        onShowInbox();
+        revealDenList();
         return;
       case "talk":
-        onOpenChat();
+        openDenChat();
         return;
       case "compact":
         // useCompactBuddySession carries its errorToast.
@@ -145,6 +135,31 @@ export function DenConsole({
     send.mutateAsync({ sessionId, text: label }).catch(rethrowUnlessTrpcFailure);
   };
 
+  // The chips keep one line that scrolls sideways, its edges fading while they hide a chip, so the prompt stays put.
+  const chips = (
+    <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={false} paddingBlock="tight">
+      {COMMANDS.map((command) => (
+        <Button
+          key={command}
+          size="chip"
+          shape="pill"
+          variant="outline"
+          tone="neutral"
+          aria-label={command === "inbox" ? `${denCommandName(command)}, ${denInboxCountName(waiting)}` : denCommandName(command)}
+          disabled={command === "compact" && busy}
+          onClick={(): void => run(command)}
+        >
+          <Text voice="code">{DEN_COMMANDS[command].command}</Text>
+          {command === "inbox" && waiting > 0 ? (
+            <Badge size="sm" tone="primary" variant="solid">
+              {waiting}
+            </Badge>
+          ) : null}
+        </Button>
+      ))}
+    </Row>
+  );
+  const chipRail = <ScrollArea scrollFade="x">{chips}</ScrollArea>;
   const prompt = (
     <form aria-label={DEN_PROMPT_NAME} onSubmit={submit}>
       <Row gap="field" align="center">
@@ -182,73 +197,44 @@ export function DenConsole({
     );
 
   return (
-    <Card frame="panel" data-slot="den-console">
-      <Stack gap="row">
-        {/* The log holds to a scroll height and keeps its newest line in view, so the question it ends on, and its
-            choices right under it, sit near the top of the Den rather than under the whole session. */}
-        {lines.length === 0 ? (
+    <DenTerminal
+      label={DEN_LOG_NAME}
+      slot="den-console"
+      lead={lead}
+      log={
+        lines.length === 0 ? (
           <MutedLine>{DEN_LOG_EMPTY}</MutedLine>
         ) : (
-          <LogViewer lines={lines} what={DEN_LOG_NAME} maxHeight={phone ? "scrollSm" : "scrollMd"} />
-        )}
-        {promptDock === null ? answers : null}
-        {ending.state === "capped" ? (
-          <Row>
-            <Button size="sm" variant="outline" onClick={onOpenWorkshop}>
-              {DEN_RAISE_LIMIT_ACTION}
-            </Button>
-          </Row>
-        ) : null}
-        {/* A phone keeps the chips on one line that scrolls sideways, its edges fading while they hide a chip. */}
-        <Row
-          role="group"
-          aria-label={DEN_COMMANDS_NAME}
-          gap="field"
-          {...(phone
-            ? ({ className: "overflow-x-auto", minWidth: "shrinks", paddingBlock: "tight", ref: chipsRef, scrollFade: "x" } as const)
-            : { wrap: true })}
-        >
-          {COMMANDS.map((command) => (
-            <Button
-              key={command}
-              size="chip"
-              shape="pill"
-              variant="outline"
-              tone="neutral"
-              aria-label={command === "inbox" ? `${denCommandName(command)}, ${denInboxCountName(waiting)}` : denCommandName(command)}
-              disabled={command === "compact" && busy}
-              onClick={(): void => run(command)}
-            >
-              <Text voice="code">{DEN_COMMANDS[command].command}</Text>
-              {command === "inbox" && waiting > 0 ? (
-                <Badge size="sm" tone="primary" variant="solid">
-                  {waiting}
-                </Badge>
-              ) : null}
-            </Button>
-          ))}
-        </Row>
-        {/* Docked on a phone, an open question's choices ride with the prompt, on screen however far the Den scrolls. */}
-        {promptDock === null
-          ? prompt
-          : createPortal(
-              <Stack gap="row">
-                {answers}
-                {prompt}
-              </Stack>,
-              promptDock,
-            )}
-        {busy ? (
-          <Text id={busyId} voice="gloss" ink="muted">
-            {DEN_BUSY_NOTE}
-          </Text>
-        ) : null}
-        {note === null ? null : (
-          <Text role="status" voice="gloss">
-            {note}
-          </Text>
-        )}
-      </Stack>
-    </Card>
+          <LogViewer lines={lines} what={DEN_LOG_NAME} frame="none" fill={true} prose={(text): ReactElement => <DenProse text={text} />} />
+        )
+      }
+      writing={
+        <>
+          {answers}
+          {ending.state === "capped" ? (
+            <Row>
+              <Button size="sm" variant="outline" onClick={(): void => showDenSessionView("changes")}>
+                {DEN_RAISE_LIMIT_ACTION}
+              </Button>
+            </Row>
+          ) : null}
+          {chipRail}
+          {prompt}
+          {busy ? (
+            <Row gap="row" align="center">
+              <DenWorkingLoader state={state} />
+              <Text id={busyId} voice="gloss" ink="muted">
+                {DEN_BUSY_NOTE}
+              </Text>
+            </Row>
+          ) : null}
+          {note === null ? null : (
+            <Text role="status" voice="gloss">
+              {note}
+            </Text>
+          )}
+        </>
+      }
+    />
   );
 }

@@ -1,32 +1,33 @@
-// The Den's settings view (D60, D362, D366) through the composed section door over a real root, with the familiar's model scripted
+// The familiar's settings (D60, D362, D366), a group in Settings the Den's pane opens, through the production app root over a real root, with the familiar's model scripted
 // at the HTTP edge. Each control is proven against the server fact it moves, read back through the user's own caller: the
 // memory list (a waiting fact reads apart from a kept one; Keep keeps it, Forget deletes it), the memory switch, the familiar's
 // own switch and the off state it leaves, the context size and its clamp, the grants editor, the hatch form's grants, and the
 // deletes of a session and of the familiar, each behind a confirm that Cancel leaves undone.
-// @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
+// @subject packages/client/src/features/buddy/lib/familiar-settings.tsx
 
 import { spawn } from "node:child_process";
-import { connectionSummary, DIALOG_VERBS } from "@orb/client/lib";
+import { connectionSummary, DIALOG_VERBS, deleteConfirmTitle, ROW_DELETE_NAME, rowActionsName } from "@orb/client/lib";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_DAY } from "@orb/kit/time";
 import type { TrpcRecorder } from "@orb/testkit/ct";
-import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import type { createServerHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
   CORPUS_PROVIDER_ENDPOINT,
   CORPUS_STRUCTURED_REPLIES,
   CORPUS_TEXT_MODEL,
+  createCorpusHarness,
   createCorpusProviderExecution,
-  createServerHarness,
   SECRET_BOX_TEST_KEY,
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 import {
   BUDDY_DELETE_ACTION,
@@ -44,10 +45,13 @@ import {
   CONTEXT_SIZE_SAVE,
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
+  DEN_LIST_HATCH_ACTION,
+  DEN_MEMORIES_TAB,
   DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
-  DEN_SESSION_FIELD_NAME,
-  DEN_VIEW_LABEL,
+  DEN_OPEN_SETTINGS,
+  DEN_SECTION_LABEL,
+  FAMILIAR_SETTINGS_GROUP_LABEL,
   GRANTS_NOTE,
   GRANTS_SAVE,
   HATCH_MODEL_LABEL,
@@ -59,20 +63,19 @@ import {
   memoryForgetName,
   memoryKeepName,
   memoryStanding,
-  SESSION_DELETE_ACTION,
-  SESSION_DELETE_CONFIRM_LABEL,
-  sessionDeleteTitle,
 } from "#client/features/buddy/lib/buddy-copy.ts";
-import { DEN_FORK_ACTION } from "#client/features/buddy/lib/fork-copy.ts";
-import { DEN_PROCEDURES, USAGE } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
+import { configGroupRegionName } from "#client/features/config/lib/config-copy.ts";
+import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
+import type { CorpusPlayback } from "./_buddy-world.ts";
+import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow, showFamiliarPane, USAGE } from "./_buddy-world.ts";
+import type { DenStory } from "./_shell-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Harness = Awaited<ReturnType<typeof createServerHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
-const STORY = "tests/client/features/buddy/_den-stories/DenStory";
-const WIDTH = 960;
+const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
+const WIDTH = 1280;
 const MODEL_WINDOW = 32_000;
 const SMALLER_SIZE = 4000;
 const SESSION = "dice";
@@ -120,7 +123,7 @@ const reply = (text: string): CorpusProviderCompletion => ({ text, toolCalls: []
 const facts = (list: readonly { readonly kind: BuddyMemoryKind; readonly text: string }[]): Payload => ({ payload: JSON.stringify({ facts: list }) });
 
 /** A root with the familiar switched on, its model scripted at the HTTP edge by `take`. */
-async function buddyHarness(take: () => Scripted): Promise<Harness> {
+async function buddyCorpusHarness(take: () => Scripted): Promise<Harness> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -137,8 +140,9 @@ async function buddyHarness(take: () => Scripted): Promise<Harness> {
     },
   });
   await using construction = new AsyncDisposableStack();
+  // The corpus root, so the app shell the Den mounts in reads the corpus owner's own world.
   const root = construction.use(
-    await createServerHarness({
+    await createCorpusHarness(undefined, {
       pluginSpawn: spawn,
       providerFetch: provider.execute,
       startJobs: false,
@@ -171,8 +175,7 @@ async function toolModel(caller: Caller): Promise<{ readonly id: UserConnectionI
 
 /** One user of the root; `hatched` also hatches the familiar and grants its build actions. */
 async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
-  const user = await root.actor();
-  const caller = await root.internalCallerFor(user.id);
+  const caller = await root.internalCallerFor(root.ownerId);
   if (hatched) {
     await caller.buddy.hatch({ grants: [...BUILD_GRANTS], connectionId: (await toolModel(caller)).id });
   }
@@ -197,15 +200,31 @@ async function drawFacts(root: Harness, caller: Caller): Promise<void> {
   await root.settleBackground();
 }
 
-async function serveDen(page: Page, caller: Caller): Promise<TrpcRecorder> {
-  return await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+async function serveDen(shell: { readonly page: Page; readonly corpus: CorpusPlayback }, caller: Caller): Promise<TrpcRecorder> {
+  return await serveDenDoors(shell, caller, PROCEDURES);
 }
 
-const settingsTab = (page: Page): ReturnType<Page["getByRole"]> => page.getByRole("tab", { name: DEN_VIEW_LABEL.settings, exact: true });
+// The familiar's settings are a group in Settings, which the familiar's pane opens.
+const openFamiliarSettings = async (page: Page): Promise<void> => {
+  await page.getByRole("button", { name: DEN_OPEN_SETTINGS, exact: true }).first().click();
+};
 
-test("the memory list shows a waiting fact apart from a kept one, Keep keeps it and Forget deletes it", async ({ mount, page }) => {
+// The familiar's group in Settings, apart from the Settings list that names its sections.
+const familiarSettings = (page: Page): Locator => page.getByRole("region", { name: configGroupRegionName(FAMILIAR_SETTINGS_GROUP_LABEL), exact: true });
+
+// What the familiar remembers is its pane's Memories tab; only the memory switch is a setting.
+const openMemories = async (page: Page): Promise<void> => {
+  await page.locator('[data-slot="context-bracket"]').getByRole("tab", { name: DEN_MEMORIES_TAB, exact: true }).click();
+};
+
+// Back to the Den from Settings, by its rail entry.
+const backToDen = async (page: Page): Promise<void> => {
+  await page.getByRole("navigation", { name: PRIMARY_NAV_NAME, exact: true }).getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
+};
+
+test("the memory list shows a waiting fact apart from a kept one, Keep keeps it and Forget deletes it", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-memories", [reply("Made the weather note."), reply("Made it dark."), facts([PREFERENCE, PROJECT])]);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await drawFacts(root, caller);
   const written = await caller.buddy.listMemories();
@@ -217,9 +236,10 @@ test("the memory list shows a waiting fact apart from a kept one, Keep keeps it 
     return found;
   };
   expect(written.map((memory) => memory.kept)).toStrictEqual([false, false]);
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openMemories(page);
 
   const list = page.getByRole("list", { name: MEMORY_LIST_NAME, exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(2);
@@ -247,30 +267,30 @@ test("the memory list shows a waiting fact apart from a kept one, Keep keeps it 
   expect((await caller.buddy.listMemories()).map((memory) => memory.id)).toStrictEqual([idOf("preference").id]);
 });
 
-test("with nothing remembered the list is a taught empty state, not a blank", async ({ mount, page }) => {
+test("with nothing remembered the Memories tab is a taught empty state, not a blank", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-memories-empty", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openMemories(page);
 
   await expect(page.getByText(MEMORY_EMPTY_TITLE, { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: MEMORY_LIST_NAME, exact: true })).toHaveCount(0);
-  // The switch beside the list is there either way.
-  await expect(page.getByRole("switch", { name: MEMORY_ON_LABEL, exact: true })).toBeVisible();
 });
 
-test("the memory switch turns the familiar's memory on and off", async ({ mount, page }) => {
+test("the memory switch turns the familiar's memory on and off", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-memory-switch", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
   const before = (await caller.buddy.companion()).memoryOn;
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
 
   const memory = page.getByRole("switch", { name: MEMORY_ON_LABEL, exact: true });
   await expect(memory).toBeChecked({ checked: before });
@@ -282,48 +302,56 @@ test("the memory switch turns the familiar's memory on and off", async ({ mount,
   expect((await caller.buddy.companion()).memoryOn).toBe(before);
 });
 
-test("the familiar's switch turns it off, leaves the off state, and turns it back on", async ({ mount, page }) => {
+test("the familiar's switch turns it off, leaves the off state, and turns it back on", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-on-off", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  const calls = await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  const calls = await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
 
   const power = page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true });
   await expect(power).toBeChecked();
   const sessionReads = calls.count("buddy.listSessions");
   const statusReads = calls.count("buddy.status");
   await power.click();
-  // Turned off, every familiar door but its switch refuses, so the Den offers that switch and the delete, and no session.
-  await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toHaveCount(0);
+  // Turned off, every familiar door but its switch refuses: the Settings group keeps that switch and the delete, and the
+  // Den says it is off and lists no session.
+  await expect.poll(async () => (await caller.buddy.status()).on).toBe(false);
   expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: false });
   // Turning it off asks the one door that still answers and no other: the sessions read is refused while it is off, so
   // nothing asked it. The status read did run, so the switch's own refresh happened.
-  expect(calls.count("buddy.status")).toBeGreaterThan(statusReads);
+  await expect.poll(() => calls.count("buddy.status")).toBeGreaterThan(statusReads);
   expect(calls.count("buddy.listSessions")).toBe(sessionReads);
   // The off state's switch is named for what it does, so no switch there says the familiar is on beside a title that says off.
   await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toHaveCount(0);
   const turnOn = page.getByRole("switch", { name: BUDDY_TURN_ON_LABEL, exact: true });
   await expect(turnOn).not.toBeChecked();
-  await expect(page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
+  await expect(familiarSettings(page).getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
+  await backToDen(page);
+  await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toBeVisible();
+  await expect(sessionRow(page, SESSION)).toHaveCount(0);
+  expect(calls.count("buddy.listSessions")).toBe(sessionReads);
 
+  await page.getByRole("main").getByRole("button", { name: DEN_OPEN_SETTINGS, exact: true }).click();
   await turnOn.click();
-  await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toBeVisible();
+  await expect.poll(async () => (await caller.buddy.status()).on).toBe(true);
+  await backToDen(page);
+  await expect(sessionRow(page, SESSION)).toBeVisible();
   await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toHaveCount(0);
-  expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: true });
 });
 
-test("the context size saves what the user asked, shows the clamp past the model's window, and goes back to the window", async ({ mount, page }) => {
+test("the context size saves what the user asked, shows the clamp past the model's window, and goes back to the window", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-context", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
   const size = page.getByRole("textbox", { name: CONTEXT_SIZE_NAME, exact: true });
   const save = page.getByRole("button", { name: CONTEXT_SIZE_SAVE, exact: true });
 
@@ -350,14 +378,15 @@ test("the context size saves what the user asked, shows the clamp past the model
   expect(await caller.buddy.context({})).toMatchObject({ requested: null, size: MODEL_WINDOW, clampReason: null });
 });
 
-test("the grants editor shows what is stored, and Save replaces the whole set", async ({ mount, page }) => {
+test("the grants editor shows what is stored, and Save replaces the whole set", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-grants", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
   const save = page.getByRole("button", { name: GRANTS_SAVE, exact: true });
 
@@ -379,68 +408,76 @@ test("the grants editor shows what is stored, and Save replaces the whole set", 
   expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "test-run", "propose"]);
 });
 
-test("a session's delete asks first, Cancel leaves it, and Delete removes that session and shows the other", async ({ mount, page }) => {
+test("a session's delete from its row asks first, Cancel leaves it, and Delete removes that session and shows the other", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-delete-session", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   const doomed = await caller.buddy.startSession({ name: SESSION });
   await caller.buddy.startSession({ name: OTHER_SESSION });
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
-  // The Den opens on the newest session; pick the one to delete.
-  const picker = page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true });
-  await picker.click();
-  await page.getByRole("option", { name: SESSION, exact: true }).click();
-  await page.getByRole("button", { name: SESSION_DELETE_ACTION, exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: sessionDeleteTitle(SESSION), exact: true });
+  // The Den opens on the newest session; the one to delete is picked and deleted from its own row.
+  await sessionRow(page, SESSION).click();
+  await expect(sessionRow(page, SESSION)).toHaveAttribute("aria-current", "true");
+  const askDelete = async (): Promise<void> => {
+    await sessionRow(page, SESSION).hover();
+    await page.getByRole("button", { name: rowActionsName(SESSION), exact: true }).click();
+    await page.getByRole("menu").getByRole("menuitem", { name: ROW_DELETE_NAME, exact: true }).click();
+  };
+  await askDelete();
+  const confirm = page.getByRole("alertdialog", { name: deleteConfirmTitle(SESSION), exact: true });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
   await expect(confirm).toHaveCount(0);
   expect((await caller.buddy.listSessions()).map((session) => session.id)).toContain(doomed.id);
 
-  await page.getByRole("button", { name: SESSION_DELETE_ACTION, exact: true }).click();
-  await page
-    .getByRole("alertdialog", { name: sessionDeleteTitle(SESSION), exact: true })
-    .getByRole("button", { name: SESSION_DELETE_CONFIRM_LABEL, exact: true })
-    .click();
-  await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toContainText(OTHER_SESSION);
+  await askDelete();
+  await confirm.getByRole("button", { name: ROW_DELETE_NAME, exact: true }).click();
+  await expect(sessionRow(page, SESSION)).toHaveCount(0);
+  await expect(sessionRow(page, OTHER_SESSION)).toHaveAttribute("aria-current", "true");
   expect((await caller.buddy.listSessions()).map((session) => session.name)).toStrictEqual([OTHER_SESSION]);
 });
 
-test("deleting the familiar asks first and says what goes, and the Den becomes the hatch offer", async ({ mount, page }) => {
+test("deleting the familiar asks first and says what goes, and the Den becomes the hatch offer", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-delete-buddy", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
 
-  await page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true }).click();
+  await familiarSettings(page).getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: BUDDY_DELETE_CONFIRM_TITLE, exact: true });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
   await expect(confirm).toHaveCount(0);
   expect(await caller.buddy.status()).toMatchObject({ hatched: true });
 
-  await page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true }).click();
+  await familiarSettings(page).getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true }).click();
   await page
     .getByRole("alertdialog", { name: BUDDY_DELETE_CONFIRM_TITLE, exact: true })
     .getByRole("button", { name: BUDDY_DELETE_CONFIRM_LABEL, exact: true })
     .click();
+  await expect.poll(async () => (await caller.buddy.status()).hatched).toBe(false);
+  await backToDen(page);
+  await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
-test("the settings notes are no larger than the descriptions they sit under", async ({ mount, page }) => {
+test("the settings notes are no larger than the descriptions they sit under", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-notes", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await settingsTab(page).click();
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
 
   const sizeOf = (text: string): Promise<number> =>
     page
@@ -455,73 +492,56 @@ test("the settings notes are no larger than the descriptions they sit under", as
   }
 });
 
-test("Delete session is the last of the session actions, not the first", async ({ mount, page }) => {
-  using replies = finiteReplies<Scripted>("settings-session-actions", []);
-  await using root = await buddyHarness(() => replies.take());
-  const caller = await buddyUser(root, true);
-  await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-
-  await expect(page.getByRole("button", { name: SESSION_DELETE_ACTION, exact: true })).toBeVisible();
-  // Each action's place among the page's buttons, in document order.
-  const names = [DEN_NEW_SESSION_ACTION, DEN_FORK_ACTION, SESSION_DELETE_ACTION];
-  const places = await page
-    .locator("button")
-    .evaluateAll((buttons, wanted) => wanted.map((name) => buttons.findIndex((node) => node.textContent.trim() === name)), names);
-  // Positive control: every action is on the page, so a missing one cannot read as "after".
-  expect(nonEmpty(places).every((place) => place >= 0)).toBe(true);
-  const [start, fork, remove] = places;
-  expect(remove).toBeGreaterThan(Math.max(start ?? 0, fork ?? 0));
-});
-
 const PLATE = '[data-slot="den-personality"]';
-const SETTINGS_PERSONALITY = '[data-slot="den-settings-personality"]';
 
-test("a canned soul's personality shows on the name plate and in settings", async ({ mount, page }) => {
+test("a canned soul's personality shows on the name plate and in settings", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-personality-canned", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
   const { personality } = await caller.buddy.companion();
   expect(personality).not.toBe("");
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await expect(page.locator(PLATE)).toHaveText(personality);
-  await settingsTab(page).click();
-  await expect(page.locator(SETTINGS_PERSONALITY)).toContainText(personality);
+  await openFamiliarSettings(page);
+  await expect(familiarSettings(page).getByText(personality, { exact: true })).toBeVisible();
 });
 
-test("a soul the familiar's model wrote at the hatch shows on the name plate and in settings", async ({ mount, page }) => {
+test("a soul the familiar's model wrote at the hatch shows on the name plate and in settings", async ({ corpus, mount, page }) => {
   const written = "Quiet and kind. It hums when it works.";
   using replies = finiteReplies<Scripted>("settings-personality-soul", [{ payload: JSON.stringify({ name: "Moss", personality: written }) }]);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const { caller, model } = await unhatchedUser(root);
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model }).click();
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
-  await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).first().click();
+  await page.getByRole("main").getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
 
   await expect(page.locator(PLATE)).toHaveText(written);
-  await settingsTab(page).click();
-  await expect(page.locator(SETTINGS_PERSONALITY)).toContainText(written);
+  await openFamiliarSettings(page);
+  await expect(familiarSettings(page).getByText(written, { exact: true })).toBeVisible();
   expect((await caller.buddy.companion()).personality).toBe(written);
 });
 
-test("a Den with no session still reaches the familiar's settings", async ({ mount, page }) => {
+test("a Den with no session still reaches the familiar's settings", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-no-session", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await buddyUser(root, true);
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true })).toBeVisible();
+  await openFamiliarSettings(page);
   await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toBeChecked();
-  await expect(page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
+  await expect(familiarSettings(page).getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
 });
 
 /** A user with a tool-calling model and no familiar yet, the Den served for them: the hatch form's starting point. */
@@ -530,12 +550,13 @@ async function unhatchedUser(root: Harness): Promise<{ readonly caller: Caller; 
   return { caller, model: (await toolModel(caller)).summary };
 }
 
-test("the hatch form's grants start on the build set, and what the user ticks is what the familiar hatches with", async ({ mount, page }) => {
+test("the hatch form's grants start on the build set, and what the user ticks is what the familiar hatches with", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-hatch-grants", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const { caller, model } = await unhatchedUser(root);
-  await serveDen(page, caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
 
   // The starting ticks are the actions a familiar needs to build; consent-bearing ones start unticked.
@@ -555,18 +576,22 @@ test("the hatch form's grants start on the build set, and what the user ticks is
   expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "test-run"]);
 });
 
-test("the grants go with the hatch: a refused hatch keeps the form and the user's ticks, and the next one hatches with them", async ({ mount, page }) => {
+test("the grants go with the hatch: a refused hatch keeps the form and the user's ticks, and the next one hatches with them", async ({
+  corpus,
+  mount,
+  page,
+}) => {
   using replies = finiteReplies<Scripted>("settings-hatch-grants-failed", []);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const { caller, model } = await unhatchedUser(root);
   let failing = true;
   // A separate grants save would always fail here, so the grants can land only through the hatch itself.
-  await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, PROCEDURES),
+  await serveDenDoors({ page, corpus }, caller, PROCEDURES, {
     ...serveCorpusProcedures(caller, ["buddy.hatch"], () => (failing ? trpcError() : undefined)),
     ...serveCorpusProcedures(caller, ["buddy.setGrants"], () => trpcError()),
   });
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
 
   await box("settings").click();
@@ -592,16 +617,19 @@ test("the grants go with the hatch: a refused hatch keeps the form and the user'
 for (const regime of REGIMES) {
   test.describe(regime.name, () => {
     test.use({ viewport: regime.viewport });
-    test("the settings view and the hatch form's grants at this width", async ({ mount, page }, testInfo) => {
+    test("the settings view and the hatch form's grants at this width", async ({ corpus, mount, page }, testInfo) => {
       using replies = finiteReplies<Scripted>(`settings-shots-${regime.name}`, [
         reply("Made the weather note."),
         reply("Made it dark."),
         facts([PREFERENCE, PROJECT]),
       ]);
-      await using root = await buddyHarness(() => replies.take());
+      await using root = await buddyCorpusHarness(() => replies.take());
       const { caller: fresh } = await unhatchedUser(root);
-      await serveDen(page, fresh);
-      const hatch = await mount<typeof DenStory>(STORY, { width: regime.width });
+      await serveDen({ page, corpus }, fresh);
+      await denViewport(page, regime.width);
+      const hatch = await mount<typeof DenStory>(STORY, {});
+      // The list leads on a phone, so the hatch is reached through its door there as on a desktop.
+      await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-hatch-${regime.name}.png`), fullPage: true });
       await hatch.unmount();
@@ -613,10 +641,15 @@ for (const regime of REGIMES) {
         await caller.buddy.keepMemory({ memoryId: kept.id });
       }
       await page.unrouteAll();
-      await serveDen(page, caller);
-      await mount<typeof DenStory>(STORY, { width: regime.width });
-      await settingsTab(page).click();
+      await serveDen({ page, corpus }, caller);
+      await denViewport(page, regime.width);
+      await mount<typeof DenStory>(STORY, {});
+      await showFamiliarPane(page);
+      await openMemories(page);
       await expect(page.getByRole("list", { name: MEMORY_LIST_NAME, exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-memories-${regime.name}.png`), fullPage: true });
+      await openFamiliarSettings(page);
+      await expect(familiarSettings(page)).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-settings-${regime.name}.png`), fullPage: true });
     });
   });

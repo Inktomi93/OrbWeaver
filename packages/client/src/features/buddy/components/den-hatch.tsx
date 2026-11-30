@@ -21,6 +21,7 @@ import { useId, useState } from "react";
 import { SettingSwitchRow } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
+import { beginHatch, hatchRefused, useHatchRevealPhase } from "#state";
 import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
 import { useOwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import {
@@ -38,7 +39,6 @@ import {
   HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_LABEL,
 } from "../lib/buddy-copy.ts";
-import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import { HATCH_GRANTS_DEFAULT, HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } from "../lib/den-model.ts";
 import type { GrantSet } from "./den-grants.tsx";
 import { GrantsChecklist } from "./den-grants.tsx";
@@ -56,7 +56,7 @@ function isTemperament(value: unknown): value is BuddyTemperament {
 export function DenHatch({ connectionId, model }: { readonly connectionId: UserConnectionId | null; readonly model: ReactNode }): ReactElement {
   const trpc = useTRPC();
   const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
-  const reveal = useHatchReveal();
+  const phase = useHatchRevealPhase();
   const [name, setName] = useState("");
   const [temperament, setTemperament] = useState<BuddyTemperament | null>(null);
   const [creature, setCreature] = useState<string>(BUDDY_PET_DEFAULT.creature);
@@ -81,16 +81,22 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   return (
     <Stack gap="section" minWidth="shrinks" data-slot="den-hatch">
       <Stack gap="tight">
-        <Heading level={2} face="display">
-          {DEN_HATCH_TITLE}
-        </Heading>
+        <Heading level={2}>{DEN_HATCH_TITLE}</Heading>
         <Text voice="quiet">{DEN_HATCH_DESCRIPTION}</Text>
       </Stack>
 
-      <HatchPreview own={own} creature={picked} />
-
-      {/* The model is the one required step, so it comes before the optional ones. */}
+      {/* The model is the one required step and the grants are what the familiar may do, so both come before the preview
+          and the optional choices; the preview scrolls itself into view when the hatch starts. */}
       {model}
+      <Stack gap="tight">
+        <Heading level={3} voice="kicker">
+          {GRANTS_HEADING}
+        </Heading>
+        <GrantsChecklist value={grants} onChange={setGrants} />
+        <Text voice="quiet">{GRANTS_NOTE}</Text>
+      </Stack>
+
+      <HatchPreview own={own} creature={picked} />
 
       <Field label={HATCH_NAME_LABEL}>
         <Input value={name} maxLength={BUDDY_NAME_MAX} placeholder={HATCH_NAME_PLACEHOLDER} onValueChange={setName} />
@@ -127,17 +133,10 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
         <Heading level={3} voice="kicker" id={petHeading}>
           {HATCH_PET_LABEL}
         </Heading>
-        <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} wornAtOnce={false} />
+        <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} />
       </Stack>
 
       <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
-      <Stack gap="tight">
-        <Heading level={3} voice="kicker">
-          {GRANTS_HEADING}
-        </Heading>
-        <GrantsChecklist value={grants} onChange={setGrants} />
-        <Text voice="quiet">{GRANTS_NOTE}</Text>
-      </Stack>
       {connectionId === null ? (
         <Text voice="quiet" id={needsModel}>
           {DEN_HATCH_NEEDS_MODEL}
@@ -149,7 +148,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
         </Text>
       )}
       <Button
-        loading={hatch.isPending || reveal.phase === "hatching"}
+        loading={hatch.isPending || phase === "hatching"}
         disabled={connectionId === null}
         {...(connectionId === null ? { "aria-describedby": needsModel } : {})}
         onClick={(): void => {
@@ -158,9 +157,9 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
           }
           // The cocoon hatches while the hatch is sent; a refusal seals it again. A refused pick is said beside Hatch;
           // useHatchBuddy toasts any other refusal, such as the switch turned off.
-          reveal.begin();
+          beginHatch();
           hatch.mutateAsync({ ...form, connectionId }).catch((error: unknown) => {
-            reveal.refused();
+            hatchRefused();
             rethrowUnlessTrpcFailure(error);
           });
         }}

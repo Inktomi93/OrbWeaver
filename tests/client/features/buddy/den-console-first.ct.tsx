@@ -1,30 +1,30 @@
 // The Den leads with its work (UX review P1a-d) through the production section content over a real server root, on a
-// desktop and on phones through the app root: Review lands on the approval screen in view and focused, above a build log
-// held to its scroll height; a phone draws the view tabs before the perch; a hatch plays in view, holds the husk on screen
-// while the Den loads and ends on the Den; and an open question, with the newest line, stays in view.
+// desktop and on phones through the app root: Review lands on the session's Changes with the approval in view and
+// focused, above a build log held to its scroll height; a phone opens on the list; a hatch plays in view, holds the husk
+// on screen while the Den loads and ends on the Den; and an open question, with the newest line, stays in view.
 // Layer: CT, because the subject is where the composed layout puts things in a real browser's viewport. Red: Review that
-// only switches the tab, an uncapped log, the perch above the tabs, a hatch that plays off screen or swaps to a
-// skeleton, and choices below the fold.
-// @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
+// lands on the console, an uncapped log, a hatch that plays off screen or swaps to a skeleton, and choices below the fold.
+// @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 // @subject packages/client/src/features/buddy/components/workshop-panel.tsx
 // @subject packages/client/src/features/buddy/components/den-console.tsx
 
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import type { TrpcRoutes } from "@orb/testkit/ct";
-import { createShellAmbientReads, holdCorpusProcedure, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { holdCorpusProcedure, SECTION_PROCEDURES } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
   DEN_CHOICES_NAME,
+  DEN_COMMANDS_NAME,
   DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
+  DEN_LIST_HATCH_ACTION,
+  DEN_LIST_NAME,
   DEN_LOG_NAME,
   DEN_NO_SESSION_TITLE,
   DEN_SECTION_LABEL,
-  DEN_VIEW_LABEL,
-  DEN_VIEW_TABS_NAME,
+  DEN_VIEW_WORDS,
   denChoiceName,
   denReviewProposalName,
   HATCH_MODEL_LABEL,
@@ -33,14 +33,11 @@ import {
   WORKSHOP_LOG_NAME,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
-import type { Caller, CorpusProviderCompletion } from "./_buddy-world.ts";
-import { buddyCorpusHarness, buddyHarness, DEN_PROCEDURES, hatchedUser, runBuild, serveDenDoors, step, toolModelFor } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
-import type { BuddyShellStory } from "./_shell-stories.tsx";
+import type { Caller, CorpusPlayback, CorpusProviderCompletion } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step, toolModelFor } from "./_buddy-world.ts";
+import type { BuddyShellStory, DenStory } from "./_shell-stories.tsx";
 
-type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
-
-const DEN_STORY = "tests/client/features/buddy/_den-stories/DenStory";
+const DEN_STORY = "tests/client/features/buddy/_shell-stories/DenStory";
 const SHELL_STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
 const PHONES = [360, 390, 430] as const;
 const PHONE_HEIGHT = 740;
@@ -89,21 +86,15 @@ const SHELL_PROCEDURES = [
   "buddy.hatch",
   "buddy.hatchModels",
 ] as const;
-const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
-  "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
-  "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
-};
-
 async function serveShell(page: Page, corpus: CorpusPlayback, caller: Caller): Promise<void> {
-  const viewer = await caller.sessions.me();
-  await routeTrpc(page, { ...createShellAmbientReads(corpus, viewer.userId), ...serveCorpusProcedures(caller, SHELL_PROCEDURES), ...STREAM_ROUTES });
-  await routeOrbSocket(page);
+  await serveDenDoors({ page, corpus }, caller, SHELL_PROCEDURES);
 }
 
+// A phone reaches the Den through the You sheet, and lands on its list.
 async function openDenOnPhone(page: Page): Promise<void> {
   await page.getByRole("button", { name: YOU_TAB_LABEL, exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
-  await expect(page.locator('[data-slot="den"]')).toBeVisible();
+  await expect(page.getByRole("region", { name: DEN_LIST_NAME, exact: true })).toBeVisible();
 }
 
 const approvalOf = (page: Page): Locator => page.locator('[data-slot="workshop-approval"]');
@@ -124,15 +115,16 @@ async function scrollsItsLines(log: Locator): Promise<boolean> {
 test.describe("on a desktop", () => {
   test.use({ viewport: DESKTOP });
 
-  test("Review lands on the approval screen in view and focused, above a build log held to its scroll height", async ({ mount, page }) => {
+  test("Review lands on the approval screen in view and focused, above a build log held to its scroll height", async ({ corpus, mount, page }) => {
     await page.emulateMedia(MEDIA);
     using replies = finiteReplies("den-review-desktop", PROPOSAL_STEPS);
-    await using root = await buddyHarness(() => replies.take());
-    const caller = await hatchedUser(root, "member");
+    await using root = await buddyCorpusHarness(() => replies.take());
+    const caller = await hatchedUser(root, "instanceOwner");
     const session = await caller.buddy.startSession({ name: SESSION });
     await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
-    await serveDenDoors(page, caller, DEN_PROCEDURES);
-    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP.width });
+    await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
+    await denViewport(page, DESKTOP.width);
+    await mount<typeof DenStory>(DEN_STORY, {});
     await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
     await expect(approvalOf(page)).toBeFocused();
     await expect.poll(() => topInViewport(approvalOf(page))).toBe(true);
@@ -140,29 +132,31 @@ test.describe("on a desktop", () => {
     await page.screenshot({ path: test.info().outputPath("cb-den-review-desktop.png") });
   });
 
-  test("with no build yet, the Workshop says so under the build log's own heading", async ({ mount, page }) => {
+  test("with no build yet, the Workshop says so under the build log's own heading", async ({ corpus, mount, page }) => {
     await page.emulateMedia(MEDIA);
-    await using root = await buddyHarness(() => {
+    await using root = await buddyCorpusHarness(() => {
       throw new Error("no build runs here");
     });
-    const caller = await hatchedUser(root, "member");
+    const caller = await hatchedUser(root, "instanceOwner");
     await caller.buddy.startSession({ name: SESSION });
-    await serveDenDoors(page, caller, DEN_PROCEDURES);
-    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP.width });
-    await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+    await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
+    await denViewport(page, DESKTOP.width);
+    await mount<typeof DenStory>(DEN_STORY, {});
+    await page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
     const buildSection = page.locator("section").filter({ has: page.getByRole("heading", { name: WORKSHOP_LOG_NAME, exact: true }) });
     await expect(buildSection).toContainText(WORKSHOP_LOG_EMPTY);
   });
 
-  test("an open question's choices and the newest line sit in the first screen of the Den", async ({ mount, page }) => {
+  test("an open question's choices and the newest line sit in the first screen of the Den", async ({ corpus, mount, page }) => {
     await page.emulateMedia(MEDIA);
     using replies = finiteReplies("den-question-desktop", QUESTION_STEPS);
-    await using root = await buddyHarness(() => replies.take());
-    const caller = await hatchedUser(root, "member");
+    await using root = await buddyCorpusHarness(() => replies.take());
+    const caller = await hatchedUser(root, "instanceOwner");
     const session = await caller.buddy.startSession({ name: SESSION });
     await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
-    await serveDenDoors(page, caller, DEN_PROCEDURES);
-    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP.width });
+    await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
+    await denViewport(page, DESKTOP.width);
+    await mount<typeof DenStory>(DEN_STORY, {});
     const choices = page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true });
     await expect(choices.getByRole("button", { name: denChoiceName(SEVERAL, true), exact: true })).toBeVisible();
     await expect(choices).toBeInViewport({ ratio: 1 });
@@ -179,7 +173,11 @@ for (const width of PHONES) {
   test.describe(`on a ${String(width)}px phone`, () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width, height: PHONE_HEIGHT } });
 
-    test("the view tabs come before the perch, and Review lands on the approval screen in view and focused", async ({ corpus, mount, page }) => {
+    test("the list is the first screen, and its Review lands on the session's Changes with the approval in view and focused", async ({
+      corpus,
+      mount,
+      page,
+    }) => {
       await page.emulateMedia(MEDIA);
       using replies = finiteReplies(`den-review-phone-${String(width)}`, PROPOSAL_STEPS);
       await using root = await buddyCorpusHarness(() => replies.take());
@@ -190,22 +188,16 @@ for (const width of PHONES) {
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
 
-      const tabs = await page.getByRole("tablist", { name: DEN_VIEW_TABS_NAME, exact: true }).boundingBox();
-      const perch = await page.locator('[data-slot="den-perch"]').boundingBox();
-      const view = await page.getByRole("log", { name: DEN_LOG_NAME, exact: true }).boundingBox();
-      expect(tabs?.y).toBeLessThan(perch?.y ?? Number.NEGATIVE_INFINITY);
-      // The open view comes before the perch too, so a tab's switch changes what the first screen shows.
-      expect(view?.y).toBeLessThan(perch?.y ?? Number.NEGATIVE_INFINITY);
       await page.screenshot({ path: test.info().outputPath(`cb-den-console-first-${String(width)}.png`) });
 
       await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
+      await expect(page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true })).toBeChecked();
       await expect(approvalOf(page)).toBeFocused();
       await expect.poll(() => topInViewport(approvalOf(page))).toBe(true);
-      await expect.poll(() => scrollsItsLines(page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true }))).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`cb-den-review-phone-${String(width)}.png`) });
     });
 
-    test("an open question's choices ride the pinned prompt, in view however far the Den scrolls", async ({ corpus, mount, page }) => {
+    test("an open question's choices ride the pinned prompt with the question in view", async ({ corpus, mount, page }) => {
       await page.emulateMedia(MEDIA);
       using replies = finiteReplies(`den-question-phone-${String(width)}`, QUESTION_STEPS);
       await using root = await buddyCorpusHarness(() => replies.take());
@@ -215,6 +207,7 @@ for (const width of PHONES) {
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
+      await page.getByRole("button", { name: SESSION, exact: true }).click();
       const choices = page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true });
       await expect(choices.getByRole("button", { name: denChoiceName(SEVERAL, true), exact: true })).toBeVisible();
       await expect(choices).toBeInViewport({ ratio: 1 });
@@ -224,15 +217,13 @@ for (const width of PHONES) {
       await expect(newest).toBeInViewport();
       expect(await scrollsItsLines(page.getByRole("log", { name: DEN_LOG_NAME, exact: true }))).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`cb-den-question-phone-${String(width)}.png`) });
-      // Scrolled to the Den's foot, the choices are still on screen with the prompt.
-      await page.locator('[data-slot="den"]').evaluate((node) => node.scrollIntoView({ block: "end" }));
-      await expect(page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true })).toBeInViewport({ ratio: 1 });
     });
   });
 }
 
-// Marks on the document root what a hatch looked like frame by frame: whether the hatching cocoon was ever on screen,
-// and whether the Den ever went without a cocoon at all, which is a swap to a loading skeleton.
+// Marks on the document root what a hatch looked like frame by frame, until the hatched Den's content is on screen:
+// whether the hatching cocoon was ever on screen, and whether a frame showed no cocoon at all before the Den landed,
+// which is a swap to a loading skeleton.
 const HATCH_SEEN = "data-hatch-seen";
 const DEN_EMPTIED = "data-den-emptied";
 async function watchHatch(page: Page): Promise<void> {
@@ -240,6 +231,9 @@ async function watchHatch(page: Page): Promise<void> {
     ([seen, emptied]) => {
       const root = document.documentElement;
       const frame = (): void => {
+        if (document.querySelector('[data-slot="den-no-session"]')?.checkVisibility() === true) {
+          return;
+        }
         const hatching = document.querySelector('[data-slot="hatch-habitat"] [data-scene-slot="cocoon"] [data-slot="sprite"][data-pose="hatch"]');
         // A suspended boundary hides what it showed rather than removing it, so a cocoon counts only while it is visible.
         if (![...document.querySelectorAll('[data-scene-slot="cocoon"]')].some((cocoon) => cocoon.checkVisibility())) {
@@ -270,18 +264,19 @@ async function hatchFromForm(page: Page, model: string): Promise<void> {
 test.describe("hatching on a desktop", () => {
   test.use({ viewport: { width: 1100, height: 700 } });
 
-  test("the hatch plays in view, the husk holds while the Den loads, and it ends on the Den", async ({ mount, page }) => {
+  test("the hatch plays in view, the husk holds while the Den loads, and it ends on the Den", async ({ corpus, mount, page }) => {
     await page.emulateMedia(MEDIA);
-    await using root = await buddyHarness(() => {
+    await using root = await buddyCorpusHarness(() => {
       throw new Error("a hatch with no soul never calls the model");
     });
-    const caller = await root.internalCallerFor((await root.actor()).id);
+    const caller = await root.internalCallerFor(root.ownerId);
     const model = await toolModelFor(caller);
     // The Den's first read waits, as a real network makes it, so a gate that swaps at once would show its skeleton.
     const sessions = holdCorpusProcedure(caller, "buddy.listSessions");
     const served = [...DEN_PROCEDURES.filter((path) => path !== "buddy.listSessions"), "buddy.feed", "buddy.hatch", "buddy.hatchModels"] as const;
-    await routeTrpc(page, { ...serveCorpusProcedures(caller, served), ...sessions.routes });
-    await mount<typeof DenStory>(DEN_STORY, { width: 1100 });
+    await serveDenDoors({ page, corpus }, caller, served, sessions.routes);
+    await denViewport(page, 1100);
+    await mount<typeof DenStory>(DEN_STORY, {});
     await hatchFromForm(page, model);
     await sessions.requested;
     // Two painted frames with the read still held: the husk is on screen, never a frame without the cocoon.
@@ -310,12 +305,42 @@ for (const width of PHONES) {
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
+      await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
       await hatchFromForm(page, model);
+      // The phone's content is the session's place; the familiar itself lives in the detail sheet.
       await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeInViewport();
-      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeInViewport();
       await expect(page.locator("html")).toHaveAttribute(HATCH_SEEN, "");
       await expect(page.locator("html")).not.toHaveAttribute(DEN_EMPTIED, "");
       await page.screenshot({ path: test.info().outputPath(`cb-den-hatched-phone-${String(width)}.png`) });
     });
   });
 }
+
+test.describe("on the narrowest phone", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: PHONES[0], height: PHONE_HEIGHT } });
+
+  test("the console's command chips keep one line that scrolls sideways, its far edge faded while chips hide past it", async ({ corpus, mount, page }) => {
+    await page.emulateMedia(MEDIA);
+    await using root = await buddyCorpusHarness(() => {
+      throw new Error("no build runs here");
+    });
+    const caller = await hatchedUser(root, "instanceOwner");
+    await caller.buddy.startSession({ name: SESSION });
+    await serveShell(page, corpus, caller);
+    await mount<typeof BuddyShellStory>(SHELL_STORY, {});
+    await openDenOnPhone(page);
+    await page.getByRole("button", { name: SESSION, exact: true }).click();
+    const chips = page.getByRole("group", { name: DEN_COMMANDS_NAME, exact: true }).getByRole("button");
+    await expect(chips.first()).toBeVisible();
+    // The positive control: more than one chip, so one shared line is a claim about several.
+    expect(await chips.count()).toBeGreaterThan(1);
+    const tops = await chips.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+    const last = chips.last();
+    await expect(last).not.toBeInViewport({ ratio: 1 });
+    // The fade is the scroller's own mark that a chip hides past its far edge.
+    expect(await last.evaluate((node) => node.closest("[data-fade-end]") !== null)).toBe(true);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+  });
+});

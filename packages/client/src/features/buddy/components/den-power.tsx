@@ -21,14 +21,15 @@ import {
   BUDDY_TURN_ON_LABEL,
 } from "../lib/buddy-copy.ts";
 
-export function BuddyPower({ turnOn = false }: { readonly turnOn?: boolean }): ReactElement {
+/** The switch is named for what it does: off, it offers to turn the familiar on rather than saying it is on. */
+export function BuddyPower(): ReactElement {
   const trpc = useTRPC();
   const setOn = useSetBuddyOn({ trpc, invalidation: useInvalidation() });
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
   return (
     <SettingSwitchRow
-      label={turnOn ? BUDDY_TURN_ON_LABEL : BUDDY_ON_LABEL}
-      {...(turnOn ? {} : { description: BUDDY_ON_DESCRIPTION })}
+      label={status.on ? BUDDY_ON_LABEL : BUDDY_TURN_ON_LABEL}
+      {...(status.on ? { description: BUDDY_ON_DESCRIPTION } : {})}
       checked={status.on}
       disabled={setOn.isPending}
       onChange={(on): void => {

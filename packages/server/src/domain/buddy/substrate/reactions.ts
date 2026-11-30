@@ -135,7 +135,8 @@ export async function askReactionLine(
         return result.reply;
       },
     });
-    const line = soulLine(payload.line, BUDDY_REACTION_LINE_MAX);
+    // A model marks an action in asterisks, as a roleplay reply does; the bubble shows plain text, so the marks go.
+    const line = soulLine(payload.line.replaceAll("*", ""), BUDDY_REACTION_LINE_MAX);
     return { usage, line: line === "" ? undefined : line };
   } catch (error) {
     if (error instanceof StructuredOutputError || error instanceof ProviderError) {

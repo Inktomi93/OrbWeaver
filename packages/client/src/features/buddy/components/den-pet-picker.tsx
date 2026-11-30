@@ -27,23 +27,19 @@ export interface DenPetPickerProps {
   /** Names the pickers: the heading that labels them. */
   readonly labelledBy: string;
   readonly idPrefix: string;
-  /** Whether a drawing lands on a hatched buddy the moment it is made, so the drawing form says so. */
-  readonly wornAtOnce: boolean;
 }
 
-export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix, wornAtOnce }: DenPetPickerProps): ReactElement {
+export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix }: DenPetPickerProps): ReactElement {
   const [category, setCategory] = useState(PACK.creatures[creature]?.category ?? PACK.categories[0]);
   return (
     <Tabs value={category} onValueChange={(value): void => setCategory(typeof value === "string" ? value : category)}>
       <TabsList aria-label={HATCH_PET_TABS_NAME} track="strip">
         {PACK.categories.map((id) => (
-          <TabsTab key={id} value={id} skin="pixel">
+          <TabsTab key={id} value={id}>
             {id}
           </TabsTab>
         ))}
-        <TabsTab value={HATCH_OWN_TAB} skin="pixel">
-          {DRAW_PET_OWN_TAB}
-        </TabsTab>
+        <TabsTab value={HATCH_OWN_TAB}>{DRAW_PET_OWN_TAB}</TabsTab>
       </TabsList>
       {PACK.categories.map((id) => (
         <TabsPanel key={id} value={id}>
@@ -72,7 +68,7 @@ export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix, 
         </TabsPanel>
       ))}
       <TabsPanel value={HATCH_OWN_TAB}>
-        <HatchOwnPanel own={own} idPrefix={idPrefix} wornAtOnce={wornAtOnce} />
+        <HatchOwnPanel own={own} idPrefix={idPrefix} />
       </TabsPanel>
     </Tabs>
   );

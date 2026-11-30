@@ -673,6 +673,8 @@ interface CozyCreature {
   readonly icon: string;
   /** The side of one square frame in the sheet, in pixels. */
   readonly frame: number;
+  /** The empty rows above the animal's idle art facing down, in the frame's pixels: where its head starts. */
+  readonly headroom: number;
   readonly sprite: SpritePack<BuddyPose>;
 }
 
@@ -718,6 +720,7 @@ function cozyCreature(animal: (typeof cozyPackData.animals)[number]): CozyCreatu
     category: animal.category,
     icon: `${COZY_ASSET_URL}/${animal.icon}`,
     frame: animal.frame,
+    headroom: animal.headroom,
     sprite: defineSpritePack({ url: `${COZY_ASSET_URL}/${animal.sheet}`, atlas, poses: COZY_POSES }),
   };
 }
@@ -746,8 +749,6 @@ const BUNDLED_PACK_IDS = Object.keys(BUDDY_PET_PACKS) as [BundledPackId, ...Bund
 
 /** The pack of a made-your-own sheet. */
 export const BUDDY_OWN_PET_PACK = "own";
-/** The longest description a user may give for a pet they draw themselves. */
-export const BUDDY_PET_DESCRIPTION_MAX = 500;
 
 /** Every pet pack a buddy row may name: the bundled packs and a made-your-own sheet. */
 export const BUDDY_PET_PACK_IDS = [...BUNDLED_PACK_IDS, BUDDY_OWN_PET_PACK] as const;

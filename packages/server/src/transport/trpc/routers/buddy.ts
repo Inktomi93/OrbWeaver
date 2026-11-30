@@ -8,7 +8,6 @@ import {
   BUDDY_HATCH_BRIEF_MAX,
   BUDDY_MERGE_CHOICES,
   BUDDY_OWN_SHEET_ROWS,
-  BUDDY_PET_DESCRIPTION_MAX,
   BUDDY_SESSION_NAME_MAX,
   BUDDY_SNAPSHOT_KINDS,
   buddyCompanionViewSchema,
@@ -80,6 +79,7 @@ const sessionSchema = z.strictObject({
 
 const listedSessionSchema = sessionSchema.extend({
   fork: z.strictObject({ sourceKind: z.enum(BUDDY_FORK_SOURCE_KINDS), sourceName: z.string(), version: z.string() }).nullable(),
+  asking: z.boolean(),
 }) satisfies z.ZodType<BuddyListedSession>;
 
 const upstreamMergeSchema = z.discriminatedUnion("kind", [
@@ -302,10 +302,6 @@ export const buddyRouter = t.router({
     .input(memoryInputSchema)
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.forgetMemory({ principal: ctx.auth, ...input })),
-  drawPet: authedProcedure
-    .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
-    .output(buddyPetSchema)
-    .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
   drawnPets: authedProcedure.output(z.array(buddyDrawnPetSchema).readonly()).query(({ ctx }) => ctx.services.buddy.drawnPets({ principal: ctx.auth })),
   hatchRun: authedProcedure.output(buddyHatchRunViewSchema.nullable()).query(({ ctx }) => ctx.services.buddy.hatchRun({ principal: ctx.auth })),
   draftHatchLock: authedProcedure

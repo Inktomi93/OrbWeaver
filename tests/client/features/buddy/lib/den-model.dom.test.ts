@@ -15,6 +15,7 @@ const EVERY_STATE: Readonly<Record<BuildState, BuildState>> = {
   queued: "queued",
   building: "building",
   proposal: "proposal",
+  asking: "asking",
   finished: "finished",
   capped: "capped",
   "failed-checks": "failed-checks",

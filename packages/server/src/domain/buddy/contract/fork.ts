@@ -34,9 +34,11 @@ export interface BuddyForkOrigin {
   readonly version: string;
 }
 
-/** A session as the caller lists it. */
+/** A session as the caller lists it. `asking`: its last entry other than a compaction is the buddy's structured ask,
+ *  with no reply after it, so the session waits on the user's answer. */
 export interface BuddyListedSession extends BuddySession {
   readonly fork: BuddyForkOrigin | null;
+  readonly asking: boolean;
 }
 
 /** The upstream a resolution was chosen against. A choice applies only while upstream still holds these bytes. */

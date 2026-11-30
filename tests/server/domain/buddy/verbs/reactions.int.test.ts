@@ -214,7 +214,8 @@ test("the history keeps the newest lines up to its cap, and the bubble's line go
 
 test("a landed build's line is the familiar's own model's, cleaned, never metered by the workspace and never sent back", SLOW, async () => {
   const key = ["sk", "-", "or", "-", "v1", "-", "a1b2c3d4".repeat(6)].join("");
-  using replies = finiteReplies("reaction-model", [slow(done("Done.")), said({ line: `We  did\nit! ${key}` }), done("Hello.")]);
+  // The model marks an action in asterisks, as a roleplay reply does; the bubble shows plain text, so the marks go.
+  using replies = finiteReplies("reaction-model", [slow(done("Done.")), said({ line: `*wags* We  did\nit! ${key}` }), done("Hello.")]);
   const edge = edgeOver(replies);
   await using root = await createServerHarness(edge.options);
   const familiar = await hatched(root, edge);
@@ -224,7 +225,7 @@ test("a landed build's line is the familiar's own model's, cleaned, never metere
   expect(edge.sent).toHaveLength(2);
   // The familiar's model is told what happened from the host's own records: the session its user named.
   expect(edge.sent[1]).toContain(SESSION);
-  const line = `We did it! ${SECRET_SHAPE_MARKER}`;
+  const line = `wags We did it! ${SECRET_SHAPE_MARKER}`;
   const companion = await familiar.caller.buddy.companion();
   expect(companion.reaction).toMatchObject({ event: "landed", source: "model", line });
   expect(companion.reactions.map((reaction) => reaction.event)).toStrictEqual(["landed", "build-started"]);

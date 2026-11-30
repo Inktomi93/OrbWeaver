@@ -1,5 +1,5 @@
 // Strip mode: these schemas also read plugin guest data, model output and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId, UserId } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
@@ -8,11 +8,11 @@ import type { BindingActor, ImageSizeTier } from "#inference";
 import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
 import type { GenerationUsageDetails } from "../inference/usage.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
-import type { ImageryPurpose, PromptTemplateMode } from "./modes.ts";
+import type { PromptTemplateMode } from "./modes.ts";
 import { promptTemplateModeSchema } from "./modes.ts";
 
-export type { ImageryPurpose, PromptTemplateMode } from "./modes.ts";
-export { BUDDY_PET_SHEET_PURPOSE, IMAGERY_PURPOSES, PROMPT_TEMPLATE_MODES, promptTemplateModeSchema } from "./modes.ts";
+export type { PromptTemplateMode } from "./modes.ts";
+export { PROMPT_TEMPLATE_MODES, promptTemplateModeSchema } from "./modes.ts";
 
 // @orb/contracts/imagery — the image-generation wire vocabulary (D49 item 1). The ONE home for the prompt
 // template MODES (the db `imagery_generations` CHECK and the imagery leaf's templates both DERIVE this tuple —
@@ -458,8 +458,6 @@ interface GeneratePictureFields {
    *  generation on the subject's avatar for identity consistency. Drops-with-warning (never throws) when the
    *  resolved model lacks `input.imageEdit` — the asymmetric posture vs `editImage`. */
   readonly useAvatarReference?: boolean | undefined;
-  /** What the picture is for, kept on every stored image's provenance row so the caller finds its own pictures again. */
-  readonly purpose?: ImageryPurpose | undefined;
 
   /** Join every returned picture to the run-as principal's gallery under this character. Absent = no auto-add. Kept
    *  apart from `subjectCharacterId`, which also drives the portrait reuse gate and the extraction subject. */
@@ -494,10 +492,3 @@ export interface GeneratePicture<Signal> {
   (params: RoomPictureParams & { readonly signal: Signal }): Promise<RoomPicture>;
   (params: GeneratePictureParams & { readonly signal: Signal }): Promise<GeneratedPicture>;
 }
-
-/** The owner's own generated images made for `purpose`, newest first, each with when it was made. Another user's images
- *  never list. */
-export type ListGeneratedByPurpose = (params: {
-  readonly ownerId: UserId;
-  readonly purpose: ImageryPurpose;
-}) => Promise<readonly { readonly assetId: AssetId; readonly createdAt: number }[]>;

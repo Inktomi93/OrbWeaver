@@ -285,7 +285,6 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
         prompt,
         negativePrompt,
         edited: reference.edit !== undefined,
-        purpose: p.purpose ?? null,
         automationDepth: p.automationDepth,
       },
     );

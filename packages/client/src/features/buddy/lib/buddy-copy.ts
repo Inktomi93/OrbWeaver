@@ -3,6 +3,7 @@
 import type { BuddyFood, BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
+import type { DenSessionView } from "#state";
 
 export const DEN_SECTION_LABEL = "Den";
 /** What every rail name that says a state starts with: the label, then the state. The bare label is the idle name. */
@@ -46,14 +47,11 @@ export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your familiar settings.
 
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
-export const DEN_VIEW_TABS_NAME = "Den views";
-export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", settings: "Settings", chat: "Chat" } as const;
 
 export const BUDDY_NAME = "familiar";
 export const BUDDY_YOU = "you";
 export const BUDDY_HOST = "orbweaver";
 
-export const DEN_SESSION_FIELD_NAME = "Session";
 export const DEN_NO_SESSION_TITLE = "No session yet";
 export const DEN_NO_SESSION_DESCRIPTION = "A session is one workspace your familiar builds in. Start one, then tell your familiar what you want.";
 export const DEN_NEW_SESSION_ACTION = "Start a session";
@@ -137,6 +135,9 @@ export function denCheckFailedLine(exitCode: number): string {
 export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
 /** What a build that broke says before the reason the server gave it. */
 export const DEN_BUILD_FAILED_LINE = "This build failed.";
+/** The disclosure that holds a failed build's own reason, as the server gave it. */
+export const WORKSHOP_FAILURE_DETAILS = "Details";
+export const DEN_BUILD_FAILED_DETAIL_HINT = "Its reason is under Details in Changes.";
 /** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
 export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 
@@ -146,47 +147,52 @@ export function denContextReadout(fill: number | null, size: number): string {
   return fill === null ? `${size.toLocaleString()} tokens` : `${fill.toLocaleString()} of ${size.toLocaleString()} tokens`;
 }
 
-export const DEN_INBOX_HEADING = "Inbox";
-export const DEN_INBOX_EMPTY = "Nothing is waiting. When your familiar builds a plugin change, it shows up here with its evidence.";
-export const DEN_INBOX_KIND_PLUGIN = "Plugin";
-export const DEN_INBOX_KIND_ITEMS = "Rules and settings";
-export const DEN_INBOX_ROUTE = "Review opens the approval screen. Only you can approve it, and it installs switched off.";
-/** The inbox card's title: the plugin and version the bundle names, and what approving does to the user's plugins. */
-export function denProposalTitle(name: string, version: string, installedVersion: string | null): string {
-  return installedVersion === null ? `${name} ${version}, a new plugin` : `${name} ${version}, an update from ${installedVersion}`;
+const REVIEW_WORD = "Review";
+/** The Den list's row for a session whose change waits: picking it opens its Changes on the approval. */
+export const DEN_REVIEW_ROW_LINE = "A change waits for your approval";
+/** The Den list's name and band title, the section's own as Chats and Characters name theirs. */
+export const DEN_LIST_NAME = DEN_SECTION_LABEL;
+export const DEN_LIST_UNHATCHED_TITLE = "No familiar yet";
+/** The list's way to the hatch form; the form's own submit is the hatch itself, so the two never share a name. */
+export const DEN_LIST_HATCH_ACTION = "Go to the hatch";
+export const DEN_LIST_UNHATCHED_DESCRIPTION = "Hatch one and its sessions show here.";
+export const DEN_FAMILIAR_TAB = "Familiar";
+export const DEN_MEMORIES_TAB = "Memories";
+export const DEN_AWAY_HEADING = "While you were away";
+export const DEN_VIEWS_NAME = "Session view";
+export const DEN_VIEW_WORDS = { console: "Console", changes: "Changes" } as const satisfies Record<DenSessionView, string>;
+export const DEN_CONTEXT_EMPTY_DESCRIPTION = "Once your familiar hatches, it lives here: its room, its care, its stats and what it builds.";
+export const DEN_LIST_LOADING_NAME = "Loading your familiar's sessions";
+export const DEN_LIST_SKIP = "Skip to sessions";
+export const DEN_SEARCH_NAME = "Search sessions";
+export const DEN_NO_SESSION_MATCH = "No session matches";
+/** The way from the Den to the familiar's own switches in Settings. */
+export const DEN_OPEN_SETTINGS = "Familiar settings";
+/** The familiar's group in Settings, as its nav and its region name it. */
+export const FAMILIAR_SETTINGS_GROUP_LABEL = "Familiar";
+/** The chat row's line while drafts from chat wait. */
+export function denDraftsWaiting(drafts: number): string {
+  return drafts === 1 ? "1 draft waits for you" : `${String(drafts)} drafts wait for you`;
 }
-export const DEN_INBOX_REVIEW = "Review";
 
-/** The inbox summary: how many proposals wait. */
-export function denInboxSummary(waiting: number): string {
+// How many proposals wait.
+function waitingCount(waiting: number): string {
   return waiting === 1 ? "1 waiting" : `${String(waiting)} waiting`;
 }
 
-/** The inbox chip's accessible description: the count it carries. */
+/** How many changes wait for the user, as the rail entry's name says it. */
 export function denInboxCountName(waiting: number): string {
-  return `${denInboxSummary(waiting)} for your approval`;
+  return `${waitingCount(waiting)} for your approval`;
 }
 
-/** The Den rail entry's name while changes wait for the user: the label, then the inbox chip's count. */
+/** The Den rail entry's name while changes wait for the user: the label, then how many wait. */
 export function denRailWaitingName(waiting: number): string {
   return `${DEN_RAIL_STATE_PREFIX}${denInboxCountName(waiting)}`;
 }
 
-/** A session's rule and settings proposals, counted from the files the build left. */
-export function denItemsEvidence(items: number): string {
-  return items === 1 ? "Evidence: 1 rule or settings change." : `Evidence: ${String(items)} rule and settings changes.`;
-}
-
-/** A proposal's evidence, read from the bundle and the diff, never from the buddy's words. */
-export function denProposalEvidence(capabilities: number, files: number): string {
-  const permissions = capabilities === 1 ? "1 permission" : `${String(capabilities)} permissions`;
-  const changed = files === 1 ? "1 file changed" : `${String(files)} files changed`;
-  return `Evidence: it asks for ${capabilities === 0 ? "no permissions" : permissions}, and ${changed}.`;
-}
-
-/** The inbox row's Review button, named for its proposal. */
+/** The list's Review row, named for the session whose change waits. */
 export function denReviewProposalName(title: string): string {
-  return `${DEN_INBOX_REVIEW} ${title}`;
+  return `${REVIEW_WORD} ${title}`;
 }
 
 export const WORKSHOP_FILES_HEADING = "Workspace";
@@ -285,6 +291,7 @@ export const BUILD_STATE_WORDS = {
   queued: "Queued",
   building: "Building",
   proposal: "Waiting for your approval",
+  asking: "Waiting for your answer",
   finished: "Finished",
   capped: "Stopped at its limit",
   "failed-checks": "Checks failed",
@@ -311,7 +318,6 @@ export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
 export const BUDDY_OFF_TITLE = "Your familiar is turned off";
 export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";
 export const BUDDY_SETTINGS_ERROR_LABEL = "your familiar's settings";
-export const PERSONALITY_HEADING = "Personality";
 
 export const CONTEXT_SIZE_HEADING = "Context size";
 export const CONTEXT_SIZE_NAME = "Context size in tokens";
@@ -355,6 +361,7 @@ export const BUDDY_GRANT_WORDS = {
 } as const satisfies Record<AgentAction, { readonly label: string; readonly description: string }>;
 
 export const MEMORY_HEADING = "Memory";
+export const MEMORY_OFF_LINE = "Memory is off, so your familiar draws nothing new from your sessions.";
 export const MEMORY_ON_LABEL = "Remember facts about our work";
 export const MEMORY_ON_DESCRIPTION =
   "After a finished session your familiar may note a fact about you. A new fact waits until you keep it, and your familiar uses kept facts only. Turned off, it remembers nothing of that time.";
@@ -393,15 +400,9 @@ export function memoryStanding(kept: boolean, useCount: number, lastUsed: string
   return `Remembered. Used ${useCount === 1 ? "once" : `${String(useCount)} times`}, last used ${lastUsed}.`;
 }
 
-export const SESSION_DELETE_ACTION = "Delete session";
-export const SESSION_DELETE_CONFIRM_LABEL = "Delete session";
 export const SESSION_DELETE_FAILED = "Couldn't delete the session.";
 export const SESSION_DELETE_DESCRIPTION =
   "This deletes the session's workspace, its files and its history. It cannot be undone. Plugins you already installed from it stay installed.";
-
-export function sessionDeleteTitle(name: string): string {
-  return `Delete "${name}"?`;
-}
 
 export const BUDDY_DELETE_HEADING = "Delete your familiar";
 export const BUDDY_DELETE_ACTION = "Delete your familiar";
@@ -451,7 +452,7 @@ export const REACTIONS_EMPTY_DESCRIPTION = "Your familiar says a line when somet
 
 /** The history's toggle, with the count of kept lines. */
 export function reactionsHistoryLabel(count: number): string {
-  return `Earlier lines (${String(count)})`;
+  return `Lines said (${String(count)})`;
 }
 export const DEN_BOND_LABEL = "Bond";
 export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquaintance", friend: "Friend", bestie: "Bestie" } as const;
@@ -472,11 +473,23 @@ export function denBondReadout(tier: string, xp: number, nextTierXp: number | nu
   return nextTierXp === null ? `${tier} · ${String(xp)} XP` : `${tier} · ${String(xp)} of ${String(nextTierXp)} XP`;
 }
 
+/** What the visit's greeting tells: builds that ended on a reply, builds that stopped short (a limit, a failure, the
+ *  model out of reach; never one the user stopped), sessions waiting on an answer, and changes waiting in the inbox. */
+export interface DenAwayNews {
+  readonly finished: number;
+  readonly stopped: number;
+  readonly asking: number;
+  readonly waiting: number;
+}
+
 /** What the familiar says on a visit: after a return past the idle timer the welcome and its `story`, then what happened
  *  while the user was away; empty when there is neither. */
-export function denGreetingLine(ended: number, waiting: number, story: string | null): string {
+export function denGreetingLine(away: DenAwayNews, story: string | null): string {
+  const { finished, stopped, asking, waiting } = away;
   const parts = [
-    ...(ended === 0 ? [] : [`${String(ended)} ${ended === 1 ? "build" : "builds"} finished while you were away`]),
+    ...(finished === 0 ? [] : [`${String(finished)} ${finished === 1 ? "build" : "builds"} finished while you were away`]),
+    ...(stopped === 0 ? [] : [`${String(stopped)} ${stopped === 1 ? "build" : "builds"} stopped before finishing`]),
+    ...(asking === 0 ? [] : [`${String(asking)} ${asking === 1 ? "question waits" : "questions wait"} for your answer`]),
     ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} in your inbox`]),
   ];
   const news = parts.length === 0 ? [] : [`${parts.join(", and ")}.`];

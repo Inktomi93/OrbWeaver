@@ -16,7 +16,7 @@ import { useUpdateBuddySettings } from "../hooks/use-buddy-mutations.ts";
 import { DEN_ROOM_LABEL, denRoomAutoLabel } from "../lib/buddy-copy.ts";
 
 const DEN = configSubcategory(CONFIG_CATALOG.buddy, "den");
-const ROOM_KEY = "buddy.denRoom";
+const ROOM_KEY = "denRoom";
 
 type RoomChoice = UserSettings["buddy"]["denRoom"];
 

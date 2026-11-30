@@ -1503,7 +1503,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     scheduleTimeout: timers.timeout,
     superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
     generatePicture: imagery.generatePicture,
-    listGeneratedByPurpose: imagery.listGeneratedByPurpose,
     editImage: (params) => imagery.editImage(params),
     readOwnedAssetBytes: (principal, assetId) => assets.readOwnedAssetBytes(principal, assetId),
     storeAsset: (params) => assets.store(params),

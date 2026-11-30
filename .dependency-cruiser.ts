@@ -640,6 +640,8 @@ const TEST_CONSTANT_HOMES = {
     "DEN_SECTION_LABEL and its siblings: the Den's rail name, hatch offer, console, Workshop and inbox names",
   "packages/client/src/features/buddy/lib/history-copy.ts":
     "HISTORY_KIND_WORDS and its siblings: the Changes view's list name, kind words, restore confirm and binary line",
+  "packages/client/src/features/buddy/lib/hatch-run-copy.ts":
+    "HATCH_DRAFT_ACTION and its siblings: the draw-your-own hatch run's steps, row names, problems and picture counts",
   "packages/client/src/features/buddy/lib/fork-copy.ts":
     "DEN_FORK_ACTION and its siblings: the Den's fork, merge, change-familiar and draw-your-familiar names",
   "packages/client/src/features/plugin/lib/plugin-command-copy.ts":
@@ -1291,7 +1293,8 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
   },
   "tests/client/features/buddy/_shell-stories.tsx": {
-    "packages/client/src/routes/app-root.tsx": "AppRoot: the hatch prompt and the Den's rail state mount at the app root, and no door forwards a route",
+    "packages/client/src/routes/app-root.tsx":
+      "AppRoot: the hatch prompt, the Den's rail state and the Den on the shell's panes mount at the app root, and no door forwards a route",
   },
   "tests/client/features/buddy/lib/den-model.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-model.ts":

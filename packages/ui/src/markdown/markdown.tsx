@@ -55,6 +55,8 @@ export interface MarkdownProps {
   readonly colorQuotes?: boolean;
   /** Chat-only inline dice stamps; ordinary Markdown keeps its original grammar and components. */
   readonly inlineDice?: boolean;
+  /** A console's output rather than prose: a fenced block past the log's fold folds behind a control that shows the rest. */
+  readonly foldCode?: boolean;
   /**
    * Whether this content may load off-origin media. Read under `trusted` only; `untrusted` drops every
    * image. Off by default: a trusted caller passes its row's resolved external-media verdict, and off keeps
@@ -131,6 +133,7 @@ export function Markdown({
   className,
   colorQuotes = false,
   inlineDice = false,
+  foldCode = false,
   allowExternalMedia = false,
 }: MarkdownProps): ReactElement {
   const reducedMotion = usePrefersReducedMotion();
@@ -238,7 +241,7 @@ export function Markdown({
         // rather than replacing it. Both arms are module-level constants: Streamdown's Block memo compares
         // `components` key by key, so a stable identity is what keeps a settled block from re-rendering on
         // every commit.
-        components={sealComponents(inlineDice, colorQuotes)}
+        components={sealComponents(inlineDice, colorQuotes, foldCode)}
         className={markdownRootClass(className)}
         // The word-reveal fade + the caret are OURS (#42): `animated`/`isAnimating` are deliberately NOT
         // passed (dead knob, see above — and their absence routes streaming block updates through
