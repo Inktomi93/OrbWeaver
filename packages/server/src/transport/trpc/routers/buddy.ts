@@ -286,7 +286,7 @@ export const buddyRouter = t.router({
       }),
     ),
   status: authedProcedure
-    .output(z.strictObject({ hatched: z.boolean(), on: z.boolean() }))
+    .output(z.strictObject({ enabled: z.boolean(), hatched: z.boolean(), on: z.boolean() }))
     .query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
   setOn: authedProcedure
     .input(z.strictObject({ on: z.boolean() }))

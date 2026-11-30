@@ -22,6 +22,7 @@ import {
   useUserBus,
 } from "#data";
 import { AppShell } from "#features/app-shell";
+import { BuddyHatchPrompt } from "#features/buddy";
 import { CharacterGalleryAnchor, JoinInviteDialog } from "#features/chat";
 import { NotificationsRoom } from "#features/notifications";
 import { FirstRunPersonaDialog, useViewerCanSpeak } from "#features/persona";
@@ -137,6 +138,8 @@ function HydratedAppRoot({ multiHumanCapable, joinToken, setJoinToken }: Hydrate
       {/* The inbox room, attached here and never inside the bell: on a phone the bell exists only while the You sheet is open. */}
       {/* Renders nothing once the viewer owns a persona; forces the create flow on a fresh account. */}
       <FirstRunPersonaDialog />
+      {/* The buddy's one unasked offer waits for the persona gate and the join landing, so it never stacks on either. */}
+      {canSpeak && joinToken === null ? <BuddyHatchPrompt /> : null}
       {/* The /join link landing — mounts only when a token arrived, the deployment is capable, and the viewer has a
           persona to be seated as. */}
       {multiHumanCapable && joinToken !== null && canSpeak ? <JoinInviteDialog token={joinToken} onDone={(): void => setJoinToken(null)} /> : null}
