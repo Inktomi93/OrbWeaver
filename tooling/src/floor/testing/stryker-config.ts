@@ -63,6 +63,10 @@ export function createStrykerConfig(): PartialStrykerOptions {
     ignorePatterns: [...IGNORE_PATTERNS],
     // Initial-test supervision follows the native test-process ceiling, not the whole mutant run.
     dryRunTimeoutMinutes: readStageBudgets().vitestHardCeilingMs / MS_PER_MINUTE,
+    // Stryker's default prepends `// @ts-nocheck` to every `.ts` and `.d.ts` in the sandbox. A case that compiles a
+    // checked-in plugin or the SDK declarations (the workbench `check`, `build` and `run`) then sees no type errors.
+    // Nothing in the sandbox type-checks: Vitest strips types, and the checker reads the checkout, not the sandbox.
+    disableTypeChecks: false,
     // Module-level tables and schemas hold real logic here, and a run names few files, so the reloads are affordable.
     ignoreStatic: false,
     // Stryker gives half of this to checkers, each holding a whole world's program in its own TypeScript process.
