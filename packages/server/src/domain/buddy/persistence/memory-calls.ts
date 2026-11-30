@@ -1,10 +1,11 @@
 // domain/buddy/persistence/memory-calls — the memory model calls of a session (D364): one row per fact extraction,
 // holding the usage of every attempt that answered, so the workspace limit counts them beside the loop entries. A row
-// also marks how far the session has been read, so no entry is extracted twice. A row outlives a forget of its facts,
+// also marks how far the session has been read, so no entry is extracted twice; turning memory on writes a spendless
+// row per session, so the time memory was off is never read. A row outlives a forget of its facts,
 // so forgetting never gives spend back.
 
 import type { BuddyDb } from "@orb/db";
-import { buddyMemoryCalls } from "@orb/db/buddy-schema";
+import { buddyLoopEntries, buddyMemoryCalls } from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { and, eq, max } from "drizzle-orm";
 import type { BuddyStepUsage } from "../contract/loop.ts";
@@ -29,6 +30,22 @@ export async function recordMemoryCall(
     costUsd: usage.costUsd ?? 0,
     createdAt: at,
   });
+}
+
+/** Mark every session of the owner read through its newest entry, with no spend: a row that moves the watermark only.
+ *  A session already read that far keeps its row. */
+export async function markSessionsRead(db: BuddyDb, owner: WorkspaceOwner, at: number): Promise<void> {
+  const newest = await db
+    .select({ branchId: buddyLoopEntries.branchId, through: max(buddyLoopEntries.seq) })
+    .from(buddyLoopEntries)
+    .where(eq(buddyLoopEntries.ownerUserId, owner.ownerUserId))
+    .groupBy(buddyLoopEntries.branchId);
+  const rows = newest.flatMap(({ branchId, through }) =>
+    through === null ? [] : [{ ...owner, branchId, throughSeq: through, tokens: 0, costUsd: 0, createdAt: at }],
+  );
+  if (rows.length > 0) {
+    await db.insert(buddyMemoryCalls).values(rows).onConflictDoNothing();
+  }
 }
 
 /** The last loop entry an extraction of the session read, or `null` before its first. */
