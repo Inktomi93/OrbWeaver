@@ -11,8 +11,8 @@ import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResol
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
-  /** The model the buddy is born with, and the choices that apply at the first hatch only: a later hatch keeps the
-   *  companion it finds. */
+  /** The model the buddy is born with, the actions it may take, and the choices that apply at the first hatch only: a
+   *  later hatch replaces the grants and keeps the companion it finds. */
   readonly form: BuddyHatchForm;
 }
 

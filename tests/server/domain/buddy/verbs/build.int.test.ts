@@ -102,8 +102,7 @@ async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, e
     const user = await root.actor();
     const caller = await root.internalCallerFor(user.id);
     const principal = await root.principalFor(user.id);
-    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-    await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+    await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
     await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: (await bind(root, principal)).id });
     return { principal, caller, sessionId: (await caller.buddy.startSession({ name: "build" })).id };
   };

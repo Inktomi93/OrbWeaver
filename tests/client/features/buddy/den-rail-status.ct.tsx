@@ -108,8 +108,7 @@ async function hatchedOwner(take: () => CorpusProviderCompletion, edge: ModelEdg
     },
   });
   // The hatch judges the model and binds it to the buddy role.
-  await caller.buddy.hatch({ connectionId: connection.id });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id });
   construction.move();
   return root;
 }

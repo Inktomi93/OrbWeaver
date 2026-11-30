@@ -49,9 +49,9 @@ test("the hatch offers the caller's own models that make tool calls, one that re
   expect((await caller.connection.listBindings()).map((view) => view.task)).not.toContain(BUDDY_TASK);
 
   // The hatch agrees with the offer: the unlisted model is refused for the role, the offered one hatches.
-  await expect(caller.buddy.hatch({ connectionId: talker })).rejects.toMatchObject({ cause: { code: CONNECTION_OP_CODES.taskUnservable } });
-  await expect(caller.buddy.hatch({ connectionId: foreground })).rejects.toMatchObject({ cause: { code: CONNECTION_OP_CODES.backgroundRefused } });
-  await caller.buddy.hatch({ connectionId: tooled });
+  await expect(caller.buddy.hatch({ grants: [], connectionId: talker })).rejects.toMatchObject({ cause: { code: CONNECTION_OP_CODES.taskUnservable } });
+  await expect(caller.buddy.hatch({ grants: [], connectionId: foreground })).rejects.toMatchObject({ cause: { code: CONNECTION_OP_CODES.backgroundRefused } });
+  await caller.buddy.hatch({ grants: [], connectionId: tooled });
   expect(await caller.buddy.status()).toMatchObject({ hatched: true });
   // Positive control for the binding read above: the hatch's bind shows there.
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: { connectionId: tooled } });

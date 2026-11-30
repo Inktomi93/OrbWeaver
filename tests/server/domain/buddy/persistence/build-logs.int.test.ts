@@ -16,7 +16,7 @@ test("deleting a session removes its run logs and keeps the other session's", { 
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const gone = await caller.buddy.startSession({ name: "gone" });
   const kept = await caller.buddy.startSession({ name: "kept" });

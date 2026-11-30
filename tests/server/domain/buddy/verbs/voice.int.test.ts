@@ -128,13 +128,12 @@ interface Buddy {
 // A member whose buddy hatched from `form` on a tool-calling model, with `actions` granted and one session.
 async function hatchedBuddy(
   root: ServerTestHarness,
-  form: Omit<BuddyHatchForm, "connectionId">,
+  form: Omit<BuddyHatchForm, "connectionId" | "grants">,
   actions: readonly ("workspace-write" | "build" | "test-run")[],
 ): Promise<Buddy> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ ...form, connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions });
+  await caller.buddy.hatch({ grants: actions, ...form, connectionId: await buddyModel(caller) });
   const sessionId = (await caller.buddy.startSession({ name: "voice" })).id;
   return { caller, principal: await root.principalFor(member.id), sessionId };
 }

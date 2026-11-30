@@ -83,8 +83,7 @@ test.for(Object.entries(REMOVALS))(
       const member = await harness.actor();
       const principal = await harness.principalFor(member.id);
       const caller = await harness.internalCallerFor(member.id);
-      await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-      await caller.buddy.setGrants({ actions: [...GRANTS] });
+      await caller.buddy.hatch({ grants: [...GRANTS], connectionId: await buddyModel(caller) });
       const connection = await harness.services.connection.create({
         principal,
         providerId: "custom-openai",

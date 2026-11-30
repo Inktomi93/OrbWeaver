@@ -2,7 +2,8 @@
 // live preview of the pick in a small habitat. Its soul switch is on by default, so a hatch asks the picked model for the
 // buddy's name and personality (one model call) unless the user turns it off, which keeps the canned soul and calls
 // nothing. The pets are the Cozy Pixel Animals pack's (`BUDDY_PET_PACKS`), one tab
-// per category in the pack's own order; a pick is one pet across every tab. Nothing is sent until Hatch.
+// per category in the pack's own order; a pick is one pet across every tab. What the buddy may do is chosen here too and
+// goes with the hatch, so the buddy is born with it. Nothing is sent until Hatch.
 
 import type { BuddyHatchForm, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
@@ -12,7 +13,7 @@ import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
-import { Row, Stack } from "@orb/ui/layout";
+import { Stack } from "@orb/ui/layout";
 import { PixelScene, PixelSceneSlot } from "@orb/ui/pixel-scene";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
@@ -23,7 +24,7 @@ import { useId, useState } from "react";
 import { SettingSwitchRow } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
-import { useHatchBuddy, useSetBuddyGrants } from "../hooks/use-buddy-mutations.ts";
+import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
 import {
   DEN_HATCH_ACTION,
   DEN_HATCH_DESCRIPTION,
@@ -31,11 +32,6 @@ import {
   DEN_HATCH_TITLE,
   GRANTS_HEADING,
   GRANTS_NOTE,
-  HATCH_GRANTS_FAILED,
-  HATCH_GRANTS_HATCHED_TITLE,
-  HATCH_GRANTS_LINE_NAME,
-  HATCH_GRANTS_RETRY,
-  HATCH_GRANTS_SKIP,
   HATCH_MODEL_SUBJECT,
   HATCH_NAME_LABEL,
   HATCH_NAME_PLACEHOLDER,
@@ -46,7 +42,6 @@ import {
   HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_LABEL,
 } from "../lib/buddy-copy.ts";
-import { useHatchHold } from "../lib/den-hatch-hold.ts";
 import { HATCH_GRANTS_DEFAULT, HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } from "../lib/den-model.ts";
 import type { GrantSet } from "./den-grants.tsx";
 import { GrantsChecklist } from "./den-grants.tsx";
@@ -71,12 +66,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   const [temperament, setTemperament] = useState<BuddyTemperament | null>(null);
   const [creature, setCreature] = useState<string>(BUDDY_PET_DEFAULT.creature);
   const [soul, setSoul] = useState(true);
-  // What the buddy may do is chosen here and saved right after the hatch (`buddy.hatch` takes no grants). The hold keeps
-  // this form on screen until the save lands, so a failed save can be said here with the choice still in hand.
   const [grants, setGrants] = useState<GrantSet>(new Set(HATCH_GRANTS_DEFAULT));
-  const [grantsUnsaved, setGrantsUnsaved] = useState(false);
-  const hold = useHatchHold();
-  const grantsWrite = useSetBuddyGrants({ trpc, invalidation: useInvalidation(), failureShownInline: HATCH_GRANTS_LINE_NAME });
   const picked = PACK.creatures[creature];
   const [category, setCategory] = useState(picked?.category ?? PACK.categories[0]);
   const ids = useId();
@@ -86,60 +76,12 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   // A refused pick (the connection is gone, cannot make tool calls, or refuses background work) is said beside Hatch.
   const refusal = hatch.error === null ? null : connectionBindingRefusalOf(hatch.error, HATCH_MODEL_SUBJECT);
   const form: Omit<BuddyHatchForm, "connectionId"> = {
+    grants: [...grants],
     ...(name.trim() === "" ? {} : { name: name.trim() }),
     ...(temperament === null ? {} : { temperament }),
     pet: { pack: BUDDY_PET_DEFAULT.pack, creature },
     ...(soul ? { soul: true } : {}),
   };
-  const writeGrants = async (): Promise<void> => {
-    try {
-      await grantsWrite.mutateAsync({ actions: [...grants] });
-    } catch (error) {
-      setGrantsUnsaved(true);
-      throw error;
-    }
-    hold.give();
-  };
-  const hatchBuddy = async (id: UserConnectionId): Promise<void> => {
-    hold.take();
-    try {
-      await hatch.mutateAsync({ ...form, connectionId: id });
-    } catch (error) {
-      hold.give();
-      throw error;
-    }
-    await writeGrants();
-  };
-  if (grantsUnsaved) {
-    // The buddy exists, so the form's choices are done; only the grants wait, with the user's ticks still in hand.
-    return (
-      <Card frame="panel" data-slot="den-hatch">
-        <Stack gap="section" minWidth="shrinks">
-          <Heading level={2} face="display">
-            {HATCH_GRANTS_HATCHED_TITLE}
-          </Heading>
-          <Text voice="gloss" role="alert" cap="prose" tone="warning">
-            {HATCH_GRANTS_FAILED}
-          </Text>
-          <GrantsChecklist value={grants} onChange={setGrants} disabled={grantsWrite.isPending} />
-          <Row gap="field" wrap={true}>
-            <Button
-              loading={grantsWrite.isPending}
-              onClick={(): void => {
-                // useSetBuddyGrants states its failure in this form's line above.
-                writeGrants().catch(rethrowUnlessTrpcFailure);
-              }}
-            >
-              {HATCH_GRANTS_RETRY}
-            </Button>
-            <Button variant="outline" disabled={grantsWrite.isPending} onClick={hold.give}>
-              {HATCH_GRANTS_SKIP}
-            </Button>
-          </Row>
-        </Stack>
-      </Card>
-    );
-  }
   return (
     <Card frame="panel" data-slot="den-hatch">
       <Stack gap="section" minWidth="shrinks">
@@ -257,7 +199,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
               return;
             }
             // A refused pick is said beside Hatch; useHatchBuddy toasts any other refusal, such as the switch turned off.
-            hatchBuddy(connectionId).catch(rethrowUnlessTrpcFailure);
+            hatch.mutateAsync({ ...form, connectionId }).catch(rethrowUnlessTrpcFailure);
           }}
         >
           {DEN_HATCH_ACTION}

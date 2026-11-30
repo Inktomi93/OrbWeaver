@@ -19,8 +19,7 @@ async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[]):
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "proposals" });
   const principal = await root.principalFor(member.id);
   return async (script) => {
