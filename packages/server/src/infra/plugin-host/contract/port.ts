@@ -109,6 +109,15 @@ export interface CreateLogicalInstanceInputIn extends CreateInstanceInputIn {
   readonly readsOnly?: true;
 }
 
+/** What a Worker's local host runs one transient guest from: a snippet, or a script with no grants and no chat. */
+export interface LocalSnippetInput {
+  readonly code: string;
+  readonly grants: readonly PluginCapability[];
+  readonly bridge: PluginBridge;
+  /** `null` for a script, which runs in no chat. */
+  readonly chat: InvocationChat | null;
+}
+
 /** The process host owns physical runtimes while consumers retain only the invocation operations. */
 export interface ProcessPluginHost extends AsyncDisposable {
   readonly createInstance: (input: CreateLogicalInstanceInputIn) => Promise<CreateInstanceOutcomeOut>;
