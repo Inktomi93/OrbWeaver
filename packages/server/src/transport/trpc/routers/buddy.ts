@@ -9,12 +9,12 @@ import {
   BUDDY_PET_DESCRIPTION_MAX,
   BUDDY_SESSION_NAME_MAX,
   buddyCompanionViewSchema,
+  buddyDrawnPetSchema,
   buddyExampleSchema,
   buddyGreetingSchema,
   buddyHatchFormSchema,
   buddyLimitSchema,
   buddyMemoryViewSchema,
-  buddyOwnPetSchema,
   buddyPetSchema,
   buddyRuleProposalSchema,
   buddySettingsSectionSchema,
@@ -255,7 +255,7 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
     .output(buddyPetSchema)
     .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
-  drawnPets: authedProcedure.output(z.array(buddyOwnPetSchema).readonly()).query(({ ctx }) => ctx.services.buddy.drawnPets({ principal: ctx.auth })),
+  drawnPets: authedProcedure.output(z.array(buddyDrawnPetSchema).readonly()).query(({ ctx }) => ctx.services.buddy.drawnPets({ principal: ctx.auth })),
   setPet: authedProcedure
     .input(z.strictObject({ pet: buddyPetSchema }))
     .output(z.void())

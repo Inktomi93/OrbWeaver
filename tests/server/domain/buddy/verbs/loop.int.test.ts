@@ -299,7 +299,10 @@ test("the context size clamps to the window with a reason, a small size turns sm
   await buddy.caller.buddy.setContextSize({ tokens: SMALL_WINDOW_TOKENS });
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: SMALL_WINDOW_TOKENS, smallWindow: false });
   await buddy.caller.buddy.setContextSize({ tokens: 10_000 });
-  expect(await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).toMatchObject({ size: 10_000, clampReason: null, smallWindow: true, fill: 0 });
+  const fresh = await buddy.caller.buddy.context({ sessionId: buddy.sessionId });
+  expect(fresh).toMatchObject({ size: 10_000, clampReason: null, smallWindow: true });
+  // An empty session is already as full as the prompt and tools its first step sends.
+  expect(fresh.fill).toBeGreaterThan(0);
   await buddy.bind(8000);
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, requested: 10_000, clampReason: expect.stringMatching(/8000/u) });
   await buddy.caller.buddy.setContextSize({ tokens: null });
@@ -477,6 +480,52 @@ test("a step whose tool definitions would take it past the context size is refus
     error: expect.stringContaining("even after compaction"),
   });
   expect(buddy.sent).toStrictEqual([]);
+});
+
+test("before any step reports, compaction and the meter count the prompt and tools a step sends, and a lone first message never compacts", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const measured = await (async (): Promise<{ readonly prefix: number; readonly tools: number }> => {
+    using replies = finiteReplies("measure", [done("Hi.")]);
+    await using probe = await loopBuddy(replies, 8000);
+    builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
+    const first = probe.sent[0] ?? { messages: [] };
+    const tools = estimateTokens(JSON.stringify(first.tools));
+    return { prefix: estimateTokens(systemOf(first)) + tools, tools };
+  })();
+  // The prompt and tools take about a quarter of a small size and the opening message 57 percent: together past the compaction
+  // point from the first step, though under the size check, while the message alone never reaches that point.
+  const size = Math.ceil(measured.prefix / 0.22);
+  expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  const opening = "word ".repeat(Math.floor((size * 0.57 * 4) / "word ".length));
+  // A server that reports no usage, so every fill is the record's own estimate.
+  using replies = finiteReplies("unreported", [
+    { text: "", toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo hi" }) }] },
+    { text: "Summary: the user asked for a greeting; the buddy echoed hi.", toolCalls: [] },
+    { text: "Goal: greet. Next step: none.", toolCalls: [] },
+    { text: "Done.", toolCalls: [] },
+  ]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: opening }));
+
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  // The first step runs on the message alone; the step after it compacts first.
+  expect(transcript.slice(0, 4).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool", "compaction"]);
+  expect(transcript.filter((entry) => entry.kind === "compaction")).toHaveLength(1);
+  // The meter counts the tool definitions the next step sends beside the compacted history.
+  expect((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill).toBeGreaterThan(measured.tools);
+
+  // A reported prompt already holds the prompt and tools: 60 percent reported stays under the compaction point,
+  // where adding the prefix on top would pass it.
+  const controlKinds = await (async (): Promise<readonly string[]> => {
+    using reported = finiteReplies("reported", [bash("echo hi", { promptTokens: Math.floor(size * 0.6), completionTokens: 10 }), done("Done.")]);
+    await using control = await loopBuddy(reported, size);
+    builtResult(await runBuild(control.root, control.principal, { sessionId: control.sessionId, text: opening }));
+    return (await control.caller.buddy.transcript({ sessionId: control.sessionId })).map((entry) => entry.kind);
+  })();
+  expect(controlKinds).toStrictEqual(["user", "assistant", "tool", "assistant"]);
 });
 
 test("a reported prompt already counts the prompt and tools, so a step that fits by it is sent, not refused", async () => {

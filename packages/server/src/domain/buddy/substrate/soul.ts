@@ -7,8 +7,9 @@
 
 import type { BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_STATS } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { ProviderError, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { ProviderError, resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { redactSecretShapes } from "@orb/kit/secret-redaction";
 import { z } from "zod";
@@ -100,7 +101,7 @@ export async function askSoul(
       run: async (correction) => {
         const result = await ctx.runChatTurn({
           connection: input.resolved,
-          params: {},
+          params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_soul),
           systemPrompt: { static: SOUL_PROMPT, dynamic: "" },
           signal: input.signal,
           history: [{ role: "user", content: [{ type: "text", text: correction === undefined ? request : `${request}\n\n${correction}` }] }],

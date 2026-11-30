@@ -39,6 +39,7 @@ function projectedCall(row: typeof imageryGenerations.$inferSelect, subjectHandl
     edited: row.edited,
     createdAt: row.createdAt,
     genTimeMs: row.genTimeMs,
+    purpose: row.purpose,
   };
   const image = { sourceGenerationId: source?.sourceGenerationId ?? row.id, assetId: row.assetId, assetHash };
   return { execution, images: [image] };

@@ -1,19 +1,21 @@
 // The Den section's content (D362, D364). Before the hatch it is only the hatch offer: no sessions, no console, no sprite,
 // nothing of the buddy, until the hatch plays its cocoon open (`HatchRevealContext`). Once hatched it is one session at a
 // time in its views, with the buddy's perch beside them, with or without a session. On a phone (the shell's mobile regime)
-// it is one column: the perch on top, the view tabs on their own scrolling line, and the console's prompt pinned at the
-// Den's foot. Every read here is the caller's own: the buddy doors take no target user.
+// it is one column that leads with the work: the session and the view tabs, the open view, then the perch and the
+// session's actions, with the console's prompt pinned at the Den's foot. Review lands on the approval screen, in view and
+// focused; a hatch plays in view and ends on the Den's top, with the husk held on screen while the Den loads. Every read here is the caller's own: the buddy doors take no target user.
 
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
 import { Grid, Row, Stack } from "@orb/ui/layout";
+import { scrollBehavior } from "@orb/ui/lib";
 import { Select } from "@orb/ui/select";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@orb/ui/tabs";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import type { ContentPaneMeasure } from "#components";
 import { ContentPane, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
@@ -68,13 +70,14 @@ function LiveBuild({
   return children(useBuddyBuildStream(build.id, build.params.sessionId));
 }
 
-// The Den's body beside the familiar's perch: side by side on a wide pane, and on a phone one column with the perch on top.
+// The Den's body beside the familiar's perch: side by side on a wide pane, and on a phone one column with the body first,
+// since the console is the Den's work and the perch only its company.
 function DenColumns({ perch, children }: { readonly perch: ReactElement; readonly children: ReactElement }): ReactElement {
   if (useMobileViewport()) {
     return (
       <Stack gap="section">
-        {perch}
         {children}
+        {perch}
       </Stack>
     );
   }
@@ -95,9 +98,25 @@ interface SessionViewProps {
   readonly onNewSession: () => void;
   readonly starting: boolean;
   readonly greeting: string;
+  /** Review asked for this session's approval screen, which the Workshop brings into view and focuses once. */
+  readonly reviewing: boolean;
+  readonly onReview: (sessionId: BuddyBranchId) => void;
+  readonly onReviewed: () => void;
 }
 
-function SessionView({ session, sessions, proposalWaiting, waiting, approval, onNewSession, starting, greeting }: SessionViewProps): ReactElement {
+function SessionView({
+  session,
+  sessions,
+  proposalWaiting,
+  waiting,
+  approval,
+  onNewSession,
+  starting,
+  greeting,
+  reviewing,
+  onReview,
+  onReviewed,
+}: SessionViewProps): ReactElement {
   const trpc = useTRPC();
   const { data: builds } = useSuspenseQuery(trpc.workloads.list.queryOptions({ kind: BUDDY_BUILD_WORKLOAD_KIND }));
   const view = useDenView() ?? "den";
@@ -152,12 +171,10 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
     >
       <Stack gap="block">
         {phone ? (
-          // A phone gives the view tabs their own line, where the list scrolls rather than widening the pane.
+          // A phone leads with the session and the view tabs, the tabs on their own line where the list scrolls rather
+          // than widening the pane; the session's actions wait below the perch.
           <Stack gap="block" minWidth="shrinks">
-            <Row align="center" gap="row" wrap={true}>
-              {sessionPicker}
-              {sessionActions}
-            </Row>
+            {sessionPicker}
             {viewTabs}
           </Stack>
         ) : (
@@ -188,20 +205,29 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
                   onNewSession={onNewSession}
                   promptDock={phone ? promptDock : null}
                 />
-                <DenInbox ref={inboxRef} />
+                <DenInbox ref={inboxRef} onReview={onReview} />
               </Stack>
             </TabsPanel>
             <TabsPanel value="chat">
               <DenChat />
             </TabsPanel>
             <TabsPanel value="workshop">
-              <WorkshopPanel sessionId={session.id} build={build} state={state} progress={progress} approval={proposalWaiting ? approval(session) : null} />
+              <WorkshopPanel
+                sessionId={session.id}
+                build={build}
+                state={state}
+                progress={progress}
+                approval={proposalWaiting ? approval(session) : null}
+                reviewing={reviewing}
+                onReviewed={onReviewed}
+              />
             </TabsPanel>
             <TabsPanel value="settings">
               <DenSettings />
             </TabsPanel>
           </Stack>
         </DenColumns>
+        {phone ? sessionActions : null}
         {/* A phone pins the console's prompt here, at the foot of the whole Den, so it stays on screen while the Den scrolls. */}
         {phone ? <Stack placed="pinnedEnd" ground="background" paddingBlock="tight" ref={setPromptDock} data-slot="den-prompt-dock" /> : null}
       </Stack>
@@ -244,6 +270,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   const selectedId: BuddyBranchId | null = useBuddySessionId();
   const start = useStartBuddySession({ trpc, invalidation });
   const sessions = newestFirst(listed);
+  const phone = useMobileViewport();
   const startSession = (): void => {
     // useStartBuddySession carries its errorToast.
     start
@@ -251,25 +278,44 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
       .then((created) => selectBuddySession(created.id, "den"))
       .catch(rethrowUnlessTrpcFailure);
   };
+  // Held here, above the per-session view, since reviewing another session's change remounts that view.
+  const [reviewing, setReviewing] = useState<BuddyBranchId | null>(null);
+  const review = (sessionId: BuddyBranchId): void => {
+    setReviewing(sessionId);
+    selectBuddySession(sessionId, "workshop");
+  };
   const session = sessions.find((entry) => entry.id === selectedId) ?? sessions[0];
   if (session === undefined) {
     // The chat area and the buddy's own settings, memories and removal do not wait for a session.
-    return (
-      <DenColumns perch={<DenPerch session={null} greeting={greeting} />}>
+    const perch = <DenPerch session={null} greeting={greeting} />;
+    const offer = (
+      <EmptyState
+        title={DEN_NO_SESSION_TITLE}
+        titleAs="h2"
+        description={DEN_NO_SESSION_DESCRIPTION}
+        action={
+          <Row align="center" gap="row" justify="center" wrap={true}>
+            <Button loading={start.isPending} onClick={startSession}>
+              {DEN_NEW_SESSION_ACTION}
+            </Button>
+            <DenFork />
+          </Row>
+        }
+      />
+    );
+    // A phone keeps the familiar right under the offer to start, where a fresh hatch lands, with the chat and the
+    // settings after it.
+    return phone ? (
+      <Stack gap="section" minWidth="shrinks">
+        {offer}
+        {perch}
+        <DenChat />
+        <DenSettings />
+      </Stack>
+    ) : (
+      <DenColumns perch={perch}>
         <Stack gap="section" minWidth="shrinks">
-          <EmptyState
-            title={DEN_NO_SESSION_TITLE}
-            titleAs="h2"
-            description={DEN_NO_SESSION_DESCRIPTION}
-            action={
-              <Row align="center" gap="row" justify="center" wrap={true}>
-                <Button loading={start.isPending} onClick={startSession}>
-                  {DEN_NEW_SESSION_ACTION}
-                </Button>
-                <DenFork />
-              </Row>
-            }
-          />
+          {offer}
           <DenChat />
           <DenSettings />
         </Stack>
@@ -287,6 +333,9 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
       onNewSession={startSession}
       starting={start.isPending}
       greeting={greeting}
+      reviewing={reviewing === session.id}
+      onReview={review}
+      onReviewed={(): void => setReviewing(null)}
     />
   );
 }
@@ -295,21 +344,41 @@ function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactEle
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
   const [phase, setPhase] = useState<HatchRevealPhase>("sealed");
+  const [arrival, setArrival] = useState(false);
   const reveal: HatchReveal = {
     phase,
+    arrival,
+    arrived: (): void => setArrival(false),
     begin: (): void => setPhase("hatching"),
-    played: (): void => setPhase("hatched"),
+    played: (): void => {
+      setPhase("hatched");
+      setArrival(true);
+    },
     refused: (): void => setPhase("sealed"),
   };
+  // The hatch preview stays while the cocoon plays its hatch, then until the server says hatched, then until the Den's
+  // own reads are in: the deferred switch keeps the husk on screen while the Den suspends, rather than a skeleton.
+  const opened = useDeferredValue(status.hatched && phase !== "hatching");
+  const top = useRef<HTMLDivElement>(null);
+  // A fresh hatch ends on the Den: its top comes into view, wherever the Hatch button left the pane scrolled.
+  const landed = opened && phase === "hatched";
+  useEffect(() => {
+    if (landed) {
+      top.current?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+    }
+  }, [landed]);
   let content: ReactElement;
-  // The hatch preview stays while the cocoon plays its hatch, then until the server says hatched.
-  if (!status.hatched || phase === "hatching") {
+  if (!opened) {
     content = <DenHatchWithModel />;
   } else {
     // A buddy turned off refuses every door but its switch, so the Den offers only that and its removal.
     content = status.on ? <HatchedDen approval={approval} /> : <DenOff />;
   }
-  return <HatchRevealContext value={reveal}>{content}</HatchRevealContext>;
+  return (
+    <HatchRevealContext value={reveal}>
+      <Stack ref={top}>{content}</Stack>
+    </HatchRevealContext>
+  );
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.

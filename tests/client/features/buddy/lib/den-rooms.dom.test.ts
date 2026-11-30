@@ -6,7 +6,15 @@ import type { BuddyDenRoom } from "@orb/contracts/settings";
 import { BUDDY_DEN_ROOM_AUTO, BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
 import { expect, test } from "@orb/testkit/node";
 import { pixelBoxesOverlap } from "@orb/ui/pixel-scene";
-import { DEN_FIXED_SLOT_NAMES, DEN_FIXED_SLOTS, DEN_PERCH_VIEW, DEN_STAGE, denRoomFor, denRoomSlots } from "#client/features/buddy/lib/den-rooms.ts";
+import {
+  DEN_COCOON_HUSK,
+  DEN_FIXED_SLOT_NAMES,
+  DEN_FIXED_SLOTS,
+  DEN_PERCH_VIEW,
+  DEN_STAGE,
+  denRoomFor,
+  denRoomSlots,
+} from "#client/features/buddy/lib/den-rooms.ts";
 
 const LEVEL = { lore: 3, wit: 3, warmth: 3, mischief: 3, focus: 3 };
 
@@ -20,6 +28,17 @@ test.each(BUDDY_DEN_ROOMS)("no prop or fixed slot in the %s shares an art pixel 
   expect([...props.map((slot) => slot.box), ...others].filter((box) => pixelBoxesOverlap(box, familiar))).toEqual([]);
   const outside = denRoomSlots(room).filter(({ box }) => box.x < 0 || box.y < 0 || box.x + box.w > DEN_STAGE.w || box.y + box.h > DEN_STAGE.h);
   expect(outside).toEqual([]);
+});
+
+test.each(BUDDY_DEN_ROOMS)("every furnishing of the %s keeps clear of the husk and of every fixed slot, so none is dropped", (room) => {
+  // The room's own furnishings: its props, and the windows and shelf planks drawn as surfaces. The wall, the floor and the
+  // rug run across the stage and stand under everything.
+  const furnishings = denRoomSlots(room).filter((slot) => slot.kind === "prop" || (slot.depth !== "floor" && slot.box.w < DEN_STAGE.w));
+  const fixed = [DEN_COCOON_HUSK, DEN_FIXED_SLOTS.familiar.box, DEN_FIXED_SLOTS.toy.box, DEN_FIXED_SLOTS.food.box];
+  // The positive control: the room has furnishings to judge, and one laid over the husk is caught.
+  expect(furnishings.length).toBeGreaterThan(0);
+  expect(pixelBoxesOverlap(DEN_COCOON_HUSK, { x: DEN_COCOON_HUSK.w - 1, y: 0, w: 4, h: 4 })).toBe(true);
+  expect(furnishings.filter((slot) => fixed.some((box) => pixelBoxesOverlap(slot.box, box))).map((slot) => slot.box)).toEqual([]);
 });
 
 test("the perch's view holds the familiar and the cocoon whole", () => {

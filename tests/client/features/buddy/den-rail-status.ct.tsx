@@ -11,7 +11,7 @@ import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import type { TrpcRoutes } from "@orb/testkit/ct";
-import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { absenceWindow, createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
@@ -38,6 +38,10 @@ type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
 const STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
+// How long the rail may take to show the count a finished build left: the status poll plus the reads it triggers.
+const BUILD_END_WAIT_MS = 20_000;
+// How long the page is watched for a request it should not make.
+const SETTLE_MS = 1500;
 const QUESTION = "Which city should the weather plugin show?";
 const ASK_STEP: CorpusProviderCompletion = {
   text: "",
@@ -114,11 +118,16 @@ async function hatchedOwner(take: () => CorpusProviderCompletion, edge: ModelEdg
   return root;
 }
 
-async function serveShell(page: Page, corpus: CorpusPlayback, caller: Caller): Promise<void> {
+async function serveShell(
+  page: Page,
+  corpus: CorpusPlayback,
+  caller: Caller,
+  procedures: readonly (typeof SHELL_PROCEDURES)[number][] = SHELL_PROCEDURES,
+): Promise<void> {
   const viewer = await caller.sessions.me();
   await routeTrpc(page, {
     ...createShellAmbientReads(corpus, viewer.userId),
-    ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...SHELL_PROCEDURES]),
+    ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...procedures]),
     ...STREAM_ROUTES,
   });
   await routeOrbSocket(page);
@@ -236,6 +245,58 @@ test("a draft waiting for the user wears the attention mark on the rail with its
   await expect(entry).toBeVisible();
   // The attention mark is still: only work in progress breathes.
   expect(await markOf(entry)).toEqual({ iterations: "1", name: "none" });
+});
+
+test("a switched-off buddy's rail entry never asks for its waiting items", async ({ corpus, mount, page }) => {
+  await using root = await hatchedOwner(noModelCall);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.buddy.setOn({ on: false });
+  // The two reads are not served: a request for either fails the case, because the server refuses both while it is off.
+  await serveShell(
+    page,
+    corpus,
+    caller,
+    SHELL_PROCEDURES.filter((name) => name !== "buddy.listProposals" && name !== "buddy.reviewDrafts"),
+  );
+  await mount<typeof BuddyShellStory>(STORY, {});
+  await expect(denEntry(page, DEN_RAIL_NAMES.idle)).toBeVisible();
+  await absenceWindow(page, SETTLE_MS);
+});
+
+test("a draft the buddy leaves while a build runs reaches the rail when the build ends, with no Den open", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies("den-rail-draft-at-end", [{ text: "Done.", toolCalls: [], usage: USAGE }]);
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holdCompletions: ModelEdge = (execute) => async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
+      reached.resolve();
+      await release.promise;
+    }
+    return await execute(request);
+  };
+  await using root = await hatchedOwner(() => replies.take(), holdCompletions);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.buddy.setGrants({ actions: [...AGENT_ACTIONS] });
+  const { workloadId } = await startBuild(caller);
+  const running = runBuild(root, workloadId);
+  await using _released = {
+    [Symbol.asyncDispose]: async (): Promise<void> => {
+      release.resolve();
+      await running;
+    },
+  };
+  await reached.promise;
+  await serveShell(page, corpus, caller);
+  await mount<typeof BuddyShellStory>(STORY, {});
+  await expect(denEntry(page, DEN_RAIL_NAMES.working)).toBeVisible();
+  // The build writes a draft and ends: the page learns of both only through the rail's own reads.
+  const changes = [{ section: "chat", key: "enterSends", value: false }];
+  const stored = await root.services.buddy.writeDraft({ principal: await root.principalFor(root.ownerId), kind: "settings", value: { changes } });
+  expect(stored.kind).toBe("stored");
+  release.resolve();
+  await running;
+  await expect(denEntry(page, denRailWaitingName(1))).toBeVisible({ timeout: BUILD_END_WAIT_MS });
 });
 
 test("a sleeping buddy is named asleep on the rail and wears nothing", async ({ corpus, mount, page }) => {

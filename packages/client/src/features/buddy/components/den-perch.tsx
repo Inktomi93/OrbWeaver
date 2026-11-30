@@ -20,7 +20,7 @@ import { Sprite } from "@orb/ui/sprite";
 import { Heading, Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { StatusChip } from "#components";
 import type { Trpc } from "#data";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
@@ -101,17 +101,24 @@ function useCompanion(): Companion {
   return useSuspenseQuery(trpc.buddy.companion.queryOptions()).data;
 }
 
-// A familiar fresh out of its cocoon this visit fades in; any later mount stands there at once. Reduced motion never
-// arms the fade.
+// A familiar fresh out of its cocoon fades in once per hatch: the first perch to mount after it plays the fade and ends
+// it for the hatch, so a remount (a new session, a Den remounted around a build) stands there at once. Reduced motion
+// never arms the fade.
 function useHatchArrival(): "from" | "settle" | undefined {
   const reduced = usePrefersReducedMotion();
-  const [arrives] = useState(useHatchReveal().phase === "hatched" && !reduced);
+  const reveal = useHatchReveal();
+  const [arrives] = useState(reveal.arrival && !reduced);
   const [settled, setSettled] = useState(false);
+  const arrived = useEffectEvent(reveal.arrived);
   useEffect(() => {
     if (!arrives) {
+      arrived();
       return;
     }
-    const frame = requestAnimationFrame(() => setSettled(true));
+    const frame = requestAnimationFrame(() => {
+      setSettled(true);
+      arrived();
+    });
     return (): void => cancelAnimationFrame(frame);
   }, [arrives]);
   if (!arrives) {
@@ -244,9 +251,6 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
         <Text>{line}</Text>
         {care}
         {session === null ? null : <SessionContext sessionId={session.sessionId} />}
-        <DenReactions />
-        <DenChangePet pet={companion.pet} />
-        <DenSleep />
       </Stack>
     );
   }

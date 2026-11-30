@@ -758,6 +758,11 @@ export type BuddyOwnPet = z.infer<typeof buddyOwnPetSchema>;
 /** The most drawings the picker lists: the newest ones. */
 export const BUDDY_DRAWN_PETS_MAX = 24;
 
+/** One drawing in the picker's list: the sheet, and the place it was drawn in among all of the user's drawings, counted
+ *  from 1 for the first. The number is the same however many newer drawings push older ones off the list. */
+export const buddyDrawnPetSchema = buddyOwnPetSchema.extend({ number: z.int().positive() });
+export type BuddyDrawnPet = z.infer<typeof buddyDrawnPetSchema>;
+
 /** The pet a hatch picks: a bundled pack's creature (and its variant, where the creature has them), or a made-your-own
  *  sheet the caller owns. */
 export const buddyPetSchema = z.union([bundledPetSchema, buddyOwnPetSchema]);
