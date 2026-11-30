@@ -1,5 +1,5 @@
 import type { SizePresetName } from "@orb/contracts/imagery";
-import { MAX_IMAGE_COUNT, MAX_NEGATIVE_CHARS, MIN_IMAGE_COUNT, SIZE_PRESET_NAMES } from "@orb/contracts/imagery";
+import { MAX_IMAGE_COUNT, MAX_NEGATIVE_CHARS, MIN_IMAGE_COUNT } from "@orb/contracts/imagery";
 import { sentenceCase } from "@orb/kit/strings";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { Stack } from "@orb/ui/layout";
@@ -16,8 +16,7 @@ import { IMAGINE_COUNT_NAME, IMAGINE_MORE_OPTIONS_NAME, imagineCountSpendText } 
 const IMAGE_COUNTS = Array.from({ length: MAX_IMAGE_COUNT - MIN_IMAGE_COUNT + 1 }, (_, index) => String(MIN_IMAGE_COUNT + index));
 // The default sends no size, so the server keeps choosing the shape each mode's composition assumes.
 const DEFAULT_SIZE = "default";
-const SIZE_CHOICES = [DEFAULT_SIZE, ...SIZE_PRESET_NAMES] as const;
-type SizeChoice = (typeof SIZE_CHOICES)[number];
+type SizeChoice = typeof DEFAULT_SIZE | SizePresetName;
 const SIZE_LABELS: Record<SizeChoice, string> = { default: sentenceCase(IMAGE_SIZE_MODE_DEFAULT), ...IMAGE_SIZE_LABELS };
 const NEGATIVE_ROWS = 2;
 const NEGATIVE_MAX_ROWS = 6;
@@ -29,6 +28,8 @@ export interface ImagineOptionsProps {
   readonly hostPays: boolean | undefined;
   readonly count: number;
   readonly onCount: (count: number) => void;
+  /** The presets the bound model offers; the default is always offered besides. */
+  readonly sizes: readonly SizePresetName[];
   readonly size: SizePresetName | undefined;
   readonly onSize: (size: SizePresetName | undefined) => void;
   readonly negative: string;
@@ -37,7 +38,8 @@ export interface ImagineOptionsProps {
 
 /** The imagine modal's advanced image controls, collapsed by default. Disabled mid-spend like the mode strip:
  *  the in-flight request already carries the old values. */
-export function ImagineOptions({ busy, hostPays, count, onCount, size, onSize, negative, onNegative }: ImagineOptionsProps): ReactElement {
+export function ImagineOptions({ busy, hostPays, count, onCount, sizes, size, onSize, negative, onNegative }: ImagineOptionsProps): ReactElement {
+  const sizeChoices: readonly SizeChoice[] = [DEFAULT_SIZE, ...sizes];
   const countLabelId = useId();
   const sizeLabelId = useId();
   return (
@@ -76,14 +78,14 @@ export function ImagineOptions({ busy, hostPays, count, onCount, size, onSize, n
               aria-labelledby={sizeLabelId}
               disabled={busy}
               onValueChange={(next): void => {
-                const picked = SIZE_CHOICES.find((id) => id === next[0]);
+                const picked = sizeChoices.find((id) => id === next[0]);
                 if (picked !== undefined) {
                   onSize(picked === DEFAULT_SIZE ? undefined : picked);
                 }
               }}
               value={[size ?? DEFAULT_SIZE]}
             >
-              {SIZE_CHOICES.map((id) => (
+              {sizeChoices.map((id) => (
                 <Toggle variant="outline" key={id} size="sm" value={id}>
                   {SIZE_LABELS[id]}
                 </Toggle>

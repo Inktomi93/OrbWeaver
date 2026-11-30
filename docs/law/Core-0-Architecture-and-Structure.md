@@ -55,12 +55,13 @@ packages/
   kit/               @orb/kit               pure primitives + engines; isomorphic (browser-safe); no node:*/domain/I/O — isomorphic npm deps (zod, luxon…) OK
   contracts/         @orb/contracts         cross-boundary types + zod schemas (the wire)  → deps: kit
   db/                @orb/db                drizzle schema + node:sqlite + migrations      → deps: kit, contracts
-  server/            @orb/server            business logic                                 → deps: kit, contracts, db, inference, default-content, showcase-plugins
+  server/            @orb/server            business logic                                 → deps: kit, contracts, db, inference, default-content, showcase-plugins, workbench
   inference/         @orb/inference         wires, providers, tasks and resolution         → deps: kit, contracts
   default-content/   @orb/default-content   shipped default content                        → deps: kit
   showcase-plugins/  @orb/showcase-plugins  the shipped example plugins                    → deps: contracts (kit allowed, D160); plugin-sdk(devDep — author types)
   plugin-sdk/        @orb/plugin-sdk        plugin author declaration files                → deps: none
   plugin-toolchain/  @orb/plugin-toolchain  author-time plugin build                       → deps: none; TypeScript is its runtime dependency
+  workbench/         @orb/workbench         the buddy's sandboxed build runtime (server-only) → deps: kit, contracts, plugin-toolchain
   ui/                @orb/ui                sealed domain-agnostic primitives (D54)        → deps: kit; react/react-dom are PEERS; the primitive libs (Base UI, cmdk, ECharts…) sealed inside
   client/            @orb/client            UI                                             → deps: kit, contracts, ui, server(devDep — type-only)
 ```

@@ -10,11 +10,12 @@
 import { Button } from "@orb/ui/button";
 import type { LucideIcon } from "@orb/ui/icons";
 import { Icon } from "@orb/ui/icons";
+import { IndicatorDot } from "@orb/ui/indicator-dot";
 import { GRADIENT_RING_PIGMENT } from "@orb/ui/lib";
 import { Text } from "@orb/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@orb/ui/tooltip";
 import type { ReactElement, ReactNode } from "react";
-import type { MobileCuration, ModalSlotId } from "#state";
+import type { MobileCuration, ModalSlotId, RailMark, RailStatus } from "#state";
 import { useModalTrigger } from "../hooks/use-modal-trigger.ts";
 import { SHELL_ACCENT_TONE } from "../lib/shell-accent.ts";
 
@@ -37,6 +38,8 @@ export type RailButtonProps = {
    *  into what the control says about itself WITHOUT the count leaving the per-entry hook that owns it. A
    *  space-separated list; ids with no node are ignored, so a gated or zero-count entry contributes nothing. */
   readonly describedById?: string;
+  /** A section's live state: its mark rides the badge slot and its name replaces `label` as the accessible name. */
+  readonly status?: RailStatus;
 } & (
   | {
       /** The registry-owned modal this affordance opens, when it is a modal trigger. Its open state follows the
@@ -51,6 +54,12 @@ export type RailButtonProps = {
     }
 );
 
+/** A section's mark: the attention dot the notification signal wears, or the same dot breathing while work runs. The
+ *  state is in the button's name, so the mark is hidden from the accessibility tree. */
+export function RailStatusMark({ mark }: { readonly mark: RailMark }): ReactElement {
+  return <IndicatorDot aria-hidden={true} pulse={mark === "busy"} tone={mark === "busy" ? "neutral" : "primary"} variant="solid" />;
+}
+
 export function RailButton({
   label,
   icon,
@@ -60,6 +69,7 @@ export function RailButton({
   mobileOnly = false,
   badge,
   describedById,
+  status,
   modalId,
 }: RailButtonProps): ReactElement {
   const modal = useModalTrigger(modalId);
@@ -74,7 +84,7 @@ export function RailButton({
             // the one place its sheet leaves it in view; a desktop modal's trigger keeps its rest paint.
             tone={active || (modal.open && mobileOnly) ? SHELL_ACCENT_TONE : undefined}
             square={true}
-            aria-label={label}
+            aria-label={status?.name ?? label}
             aria-describedby={describedById === undefined || describedById === "" ? undefined : describedById}
             aria-current={active ? "page" : undefined}
             data-active={active ? "" : undefined}
@@ -88,6 +98,7 @@ export function RailButton({
             onClick={onClick}
           >
             <Icon icon={icon} size="sm" />
+            {status === undefined || status.mark === null ? null : <RailStatusMark mark={status.mark} />}
             {badge}
             {/* `label` (13px), not `micro` (10.5px): this string is the PRIMARY name of a primary-nav
                 control on the phone bar, and `micro` is the ramp's kicker/gloss step — a caps section

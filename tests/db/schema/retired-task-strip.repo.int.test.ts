@@ -9,7 +9,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedUser } from "@orb/testkit/node/rows";
+import { seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 
 const MIGRATION = "0007_retire-agent-task";
@@ -61,9 +61,9 @@ test("the forward migration strips retired tasks at rest and keeps every definit
   const db = opened.db;
   await runMigrations(db, previous.path);
   const ids = createIdSource(createSeededIds().next);
-  const owner = await seedUser(db, {}, ids);
+  const owner = await seedPriorUser(db, ids);
   // A second owner's own definition of the same id names no retired task; its claim is not the migration's to touch.
-  const other = await seedUser(db, {}, ids);
+  const other = await seedPriorUser(db, ids);
   const bundle = ids.typeId(ID_PREFIX.asset);
   const [acme, beta] = [ids.typeId(ID_PREFIX.plugin), ids.typeId(ID_PREFIX.plugin)];
   const acmeManifest = manifest("acme", [sdkProvider(STORED_SERVES), TEXT_DEF]);

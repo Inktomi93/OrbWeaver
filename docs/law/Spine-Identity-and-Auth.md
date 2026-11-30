@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-11-14
+updated: 2026-11-29
 ---
 
 # Orbweaver — Spine: Identity, Auth, and Permission
@@ -168,9 +168,10 @@ Code comments cite the numbered invariants below as "invariant N":
   `chats.ownerId`. Membership derives "my chats"; host-handoff (`nominateHostHandoff`/
   `acceptHostHandoff`, `packages/server/src/domain/chat/verbs/participants.ts`) moves authority. A non-member gets
   `ChatNotFoundError`, not `FORBIDDEN`, so membership leaks nothing.
-- **Capability:** the kind-keyed third factor, the agent ceiling. Not built (see §4): the axis exists in
-  the type system (`ToolCapability` is `can()`-shaped: `{scope:"chat", action: ChatAction} |
-  {scope:"global", action: GlobalAction}`), but the runtime agent ceiling does not.
+- **Capability:** the kind-keyed third factor. The agent gate is built: `canAgent` in
+  `packages/server/src/domain/admin/guard.ts` decides every agent action over `AGENT_ACTIONS` (§4). The
+  capability factor for a seated agent is not yet built (§4): the axis exists in the type system
+  (`ToolCapability` is `can()`-shaped: `{scope:"chat", action: ChatAction} | {scope:"global", action: GlobalAction}`).
 
 The two built factors route through the one `can()` seam (invariant 6); `ResourceRef` is a discriminated
 union, so a new resource kind breaks the `can()` switch until handled.
@@ -370,13 +371,17 @@ D60 is the ruling. This section states what is on the tree.
   `tests/server/entry/auth/agent-principal-bridge.int.test.ts` and
   `tests/server/domain/admin/persistence/agent-principal-unreachable.int.test.ts` hold these. Every live
   `Principal` is human.
-- **Not yet built:** the agent's grant set and the seat wave.
+- **The agent gate is built.** `canAgent` in `packages/server/src/domain/admin/guard.ts` decides every agent action over the closed
+  `AGENT_ACTIONS` tuple with one decision row per action. The instance switch, the owner's `users.enabled` and the agent's
+  `users.enabled` each refuse first, with their own reason. The grant set is the agent's `agent_grants` rows, which
+  `buddy.setGrants` replaces for its caller. The buddy's workbench re-reads that standing for every host command
+  (`packages/server/src/domain/buddy/substrate/agent.ts`). `tests/server/domain/admin/guard-agent.test.ts` and
+  `tests/server/domain/buddy/verbs/run-workbench.int.test.ts` hold these.
+- **Not yet built:** the seat wave.
   `chat_participants_kind_shape` carries the dormant `agent` (userId-backed) and `observer` (both-null)
   branches (`packages/db/src/schema/chat.ts`), and the deny seam is pre-named in
   `packages/server/src/domain/admin/guard.ts` and `packages/server/src/domain/chat/guard.ts`.
-- **Committed, not yet built — the capability factor:** the agent ceiling (`canAgent` over the closed
-  `AGENT_ACTIONS` tuple, decided at the kernel, landing with its first buddy consumer), its containment suite, and
-  `ChatMembership` widening to carry `kind` (the construction sites are the compile-forced update set:
+- **Committed, not yet built — the capability factor for a seated agent:** `ChatMembership` widening to carry `kind` (the construction sites are the compile-forced update set:
   `decide.ts`, `packages/server/src/domain/chat/guard.ts`, `resolve-stream-authority.ts`, the tool-use ceiling check).
 - **The constraint the seat wave inherits** (D121 clause A, the agents rider): chat tools execute under
   the host principal, so an agent initiator would otherwise inherit the host's full tool ceiling. It
@@ -441,8 +446,12 @@ client does when a resolved session goes stale.
 
 ## Esoterica
 
-- `externalId` keys SSO (stable authentik sub/uid, unique-when-set); `handle` keys everything else
-  (rename stability).
+- `externalId` keys SSO (stable authentik sub/uid, unique-when-set) together with `users.external_issuer`, the
+  provider that verified it, recorded at the bind; `handle` keys everything else (rename stability). Every subject
+  comparison compares both, so a box that changes identity providers never reads an old subject as the new one's, and
+  a proxy-asserted uid never equals a verified subject (D339, D362). A pending join stores the issuer its callback
+  verified and binds it at the confirm; a join held under a provider the box no longer verifies is refused, and the
+  user signs in again.
 - `users.handle_key` is the comparison key every handle writer checks, so a case variant or look-alike
   of a held handle is that handle, and a writer refuses a mixed-script handle or one with an invisible or
   bidi control character; the displayed handle is

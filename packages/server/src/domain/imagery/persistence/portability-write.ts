@@ -192,6 +192,7 @@ function outputStatement(
         importHash: sql`${importHash}`.as("import_hash"),
         importSource: sql`${JSON.stringify(source)}`.as("import_source"),
         genTimeMs: sql`${execution.genTimeMs}`.as("gen_time_ms"),
+        purpose: sql`${execution.purpose}`.as("purpose"),
       })
       .from(assets)
       .where(

@@ -28,6 +28,7 @@
 export * from "./assets.ts";
 export * from "./audit.ts";
 export * from "./automation.ts";
+export * from "./buddy.ts";
 export * from "./character.ts";
 export * from "./chat.ts";
 export * from "./connection.ts";

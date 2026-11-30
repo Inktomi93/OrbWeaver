@@ -9,6 +9,7 @@ function onRoot<Key extends string>(map: Readonly<Record<Key, string>>): Record<
 export const spinnerVariants = tv({
   slots: {
     root: "inline-flex items-center justify-center",
+    pixelRoot: "inline-flex items-center justify-center",
     label: "sr-only",
     glyph: "block-full inline-full",
   },

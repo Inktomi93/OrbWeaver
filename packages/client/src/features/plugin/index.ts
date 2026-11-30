@@ -9,6 +9,9 @@
 // Every component below them is internal — a consumer that wants a plugin surface takes it through the
 // registry the door builds, never by importing a component (client-architecture-lockdown.md §8/G8).
 
+// The buddy approval of one session, which the door hands the Den so its Workshop renders this one screen.
+export { BuddyProposalReview } from "./components/buddy-proposals-section.tsx";
+export { pluginsBuddySection } from "./lib/buddy-proposals-section.tsx";
 // The two U2 CHAT-anchor contributions (seam 7) — assembled into chat's surface + section
 // registries at the door, never imported by chat itself.
 // U6 (§5.4) added the `message-footer` per-row anchor to the same two-contribution family.

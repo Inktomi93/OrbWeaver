@@ -12,7 +12,7 @@ import { CONFIG_SEARCH_NAME } from "#client/features/config/lib/config-control-n
 import { DELIVERY_GROUPS, deliveryKindLabel } from "#client/features/notifications/lib/notification-delivery-model.ts";
 import type { ConfigListStory } from "./_list-stories.tsx";
 
-const SHARED_KINDS = DELIVERY_GROUPS.filter((group) => group.multiHuman).flatMap((group) => group.kinds);
+const SHARED_KINDS = DELIVERY_GROUPS.filter((group) => group.gate === "multi-human").flatMap((group) => group.kinds);
 const OTHER_KIND = "plugin-disabled";
 
 let root: Awaited<ReturnType<typeof createCorpusHarness>>;
@@ -32,6 +32,7 @@ function describeSearch(multiHumanCapable: boolean, verdict: string, expectHits:
       await routeAuthConfig(page, { ...corpus.auth.signedInConfig, multiHumanCapable });
       await routeTrpc(page, {
         "sessions.me": createCorpusReadResponder("sessions.me", corpusViewer.userId, corpus.reads["sessions.me"]),
+        ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
         "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
         "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
         "settings.getAppSettingsWithOverrides": () => overridesHold,

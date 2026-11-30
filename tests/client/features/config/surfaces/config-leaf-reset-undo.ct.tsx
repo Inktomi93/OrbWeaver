@@ -1,7 +1,7 @@
 import { configSettingLabel } from "@orb/client/state";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
-import { holdServed, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { holdServed, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { SETTING_RESET_FAILED_TOAST, settingResetName } from "#client/components/shared-control-names.ts";
@@ -23,7 +23,7 @@ test("a leaf holding a list or object resets with an Undo that restores what was
   await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
   await caller.settings.updateUserSettingsSection({ section: "theme", patch: { selectedThemeId: null } });
   await caller.settings.updateUserSettingsSection({ section: "chat", patch: { customStoppingStrings: STOPS, autoSwipe: SWIPE } });
-  const calls = await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", WRITE]));
+  const calls = await routeTrpc(page, serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", WRITE]));
   await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "chat-message-handling", width: 900 });
 
   const reset = page.getByRole("button", { name: STOPS_RESET, exact: true });
@@ -57,7 +57,7 @@ test("the Undo toast still appears when the section unmounts while the reset wri
   const hold = holdServed();
   await routeTrpc(
     page,
-    serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", WRITE], (input) =>
+    serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", WRITE], (input) =>
       typeof input === "object" && "patch" in input ? hold : undefined,
     ),
   );
@@ -79,7 +79,7 @@ test("a rejected reset write says so once, leaves the value, and offers no Undo"
   await caller.settings.updateUserSettingsSection({ section: "chat", patch: { customStoppingStrings: STOPS } });
   await routeTrpc(
     page,
-    serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", WRITE], (input) =>
+    serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", WRITE], (input) =>
       typeof input === "object" && "patch" in input ? trpcError({ code: "INTERNAL_SERVER_ERROR" }) : undefined,
     ),
   );

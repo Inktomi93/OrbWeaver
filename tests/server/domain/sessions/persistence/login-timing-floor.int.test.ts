@@ -142,7 +142,7 @@ test("an SSO-only row runs the verifier against the live-format dummy hash", asy
   await using box = await observedLocalRoot();
   const liveFormat = await liveFormatOf(box);
   const provisioned = await box.root.app.sessions.provisionIdentity(
-    { externalId: castId<ExternalId>("floor-sso-subject"), handle: SSO_HANDLE, groups: [], email: null },
+    { externalId: castId<ExternalId>("floor-sso-subject"), externalIssuer: null, handle: SSO_HANDLE, groups: [], email: null },
     { ownerClaimProven: false },
   );
   expect(provisioned).toMatchObject({ outcome: "provisioned", enabled: true });

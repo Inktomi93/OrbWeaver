@@ -41,6 +41,26 @@ export function authConfigFromEnv(record: Env): AuthConfig {
   };
 }
 
+type SubjectIssuerEnv = Pick<Env, "OIDC_ISSUER" | "FORWARD_AUTH_VERIFY_JWT" | "FORWARD_AUTH_JWKS" | "FORWARD_AUTH_JWT_ISSUER">;
+
+// SECURITY: the one provider whose tokens this box's sign-in verifies. A login records its own token's issuer beside its
+// subject, and a pending-join confirm the issuer its callback's token carried, only while it equals this answer. This
+// answer is recorded only by a bind that carries no token (the admin link) and by the boot backfill of subjects bound
+// before issuers were stored. Only a verified token names an issuer: the
+// unsigned forward-header path is the proxy's word and names none, and a box with the signed path closed (no key
+// source) verifies nothing. The forward-header arm reads the same two facts the resolver's token-only switch reads.
+const SUBJECT_ISSUER: Record<AuthConfig["mode"], (record: SubjectIssuerEnv) => string | null> = {
+  "single-user": () => null,
+  local: () => null,
+  oidc: (record) => record.OIDC_ISSUER ?? null,
+  "forward-header": (record) => (record.FORWARD_AUTH_VERIFY_JWT && record.FORWARD_AUTH_JWKS !== undefined ? (record.FORWARD_AUTH_JWT_ISSUER ?? null) : null),
+};
+
+/** The one identity provider whose subjects this box's sign-in mode stores, or `null` when it verifies none. */
+export function subjectIssuerOf(mode: AuthConfig["mode"], record: SubjectIssuerEnv): string | null {
+  return SUBJECT_ISSUER[mode](record);
+}
+
 /** The configured callback URLs, shared by owner-claim publication and OIDC route construction. */
 export function oidcRedirectAllowlist(raw: string | undefined): readonly string[] {
   return parseCsv(raw);

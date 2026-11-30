@@ -1,7 +1,7 @@
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { resolvedLength } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
@@ -82,7 +82,7 @@ for (const { name, width, viewport, hasTouch, isMobile } of REGIMES) {
         await routeTrpc(
           page,
           serveCorpusProcedures(caller, [
-            "sessions.me",
+            ...SETTINGS_VIEWER_PROCEDURES,
             "settings.getUserSettings",
             "settings.getAppSettingsWithOverrides",
             "connection.list",
@@ -104,7 +104,7 @@ for (const { name, width, viewport, hasTouch, isMobile } of REGIMES) {
       const caller = await root.internalCallerFor(root.ownerId);
       await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
       await caller.settings.updateUserSettingsSection({ section: "theme", patch: { selectedThemeId: null } });
-      await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]));
+      await routeTrpc(page, serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]));
       await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "appearance-effects", width });
       const fields = page.locator('[data-setting="frosted-glass"] [data-slot="field-root"]');
       await expect(fields).toHaveCount(4);
@@ -120,7 +120,7 @@ for (const { name, width, viewport, hasTouch, isMobile } of REGIMES) {
       const caller = await root.internalCallerFor(root.ownerId);
       await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
       await caller.settings.updateUserSettingsSection({ section: "theme", patch: { selectedThemeId: null } });
-      await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]));
+      await routeTrpc(page, serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]));
       await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "backup-export", width });
       const download = page.getByRole("button", { name: EXPORT_DOWNLOAD_NAME, exact: true });
       await expect(download).toBeEnabled();
@@ -144,7 +144,7 @@ for (const { name, width, viewport, hasTouch, isMobile } of REGIMES) {
       const caller = await root.internalCallerFor(root.ownerId);
       await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
       await caller.settings.updateUserSettingsSection({ section: "theme", patch: { selectedThemeId: null } });
-      await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "automation.getOwnerBudgets"]));
+      await routeTrpc(page, serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", "automation.getOwnerBudgets"]));
       await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "automation-budget", width });
       const input = page.getByRole("textbox", { name: OWNER_RULE_RATE_FIELD_NAME, exact: true });
       await expect(input).toBeVisible();

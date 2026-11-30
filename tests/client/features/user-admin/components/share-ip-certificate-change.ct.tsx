@@ -6,7 +6,7 @@
 import type { IpCertificateStatus, ShareStatus } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { claimShareOwner, createServerHarness } from "@orb/testkit/node/composed";
@@ -16,7 +16,7 @@ const STORY = "tests/client/features/user-admin/components/_admin-action-groups-
 const SETTING = { address: "81.2.69.160", httpsPort: 8443, challengePort: 8080 } as const;
 const RENEWS_IN_MS = 3_600_000;
 const CARD_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "settings.getAppSettingsWithOverrides",
   "settings.listGlobalSettings",

@@ -1,13 +1,14 @@
 // Front door for the boot protocol's step functions, run in order by entry/lifecycle.ts.
 
 export { backfillPluginProvenanceOnBoot } from "./backfill-plugin-provenance.ts";
+export { backfillSubjectIssuersOnBoot } from "./backfill-subject-issuers.ts";
 export type { BootOwner, BootOwnerSeed } from "./boot-owner.ts";
 export { handOffBootOwnerSweeps, prepareBootOwner } from "./boot-owner.ts";
 export { settleBootSecrets } from "./boot-secrets.ts";
 export { composeBootDisclaimer } from "./disclaimer.ts";
 export { healLegacyBackgroundPinsOnBoot } from "./heal-legacy-background-pins.ts";
 export { planLocalLightPrefetch } from "./local-light-prefetch.ts";
-export { runBootMigrations } from "./migrate.ts";
+export { runBootMigrations, runBuddyBootMigrations } from "./migrate.ts";
 export { migrateDataLayout } from "./migrate-data-layout.ts";
 export { migrateHandoffOfferVocabOnBoot } from "./migrate-handoff-offer-vocab.ts";
 export { migratePluginToolWireNamesOnBoot } from "./migrate-plugin-tool-wire-names.ts";

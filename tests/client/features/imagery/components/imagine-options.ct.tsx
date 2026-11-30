@@ -7,7 +7,7 @@ import type { TrpcRecorder } from "@orb/testkit/ct";
 import { holdServed, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
-import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, createCorpusHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Page } from "@playwright/test";
 import {
@@ -37,7 +37,7 @@ test.afterAll(async () => {
 async function routeImagine(page: Page, viewer?: Caller): Promise<TrpcRecorder> {
   const caller = viewer ?? (await root.internalCallerFor(root.ownerId));
   return await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "chat.getChat"]),
+    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "chat.getChat", "connection.listBindings"]),
     ...serveCorpusProcedures(caller, ["chat.generateImage"], () => trpcError({ message: "no image provider in this case" })),
   });
 }
@@ -68,6 +68,49 @@ test("count, size and negative chosen in the options travel on the mutation inpu
   await page.getByRole("button", { name: imagineGenerateCountLabel(3), exact: true }).click();
   await expect.poll(() => calls.count("chat.generateImage")).toBe(1);
   expect(calls.lastInput("chat.generateImage")).toMatchObject({ chatId, n: 3, size: "portrait", negative: "extra fingers" });
+});
+
+test("a model that lists the 2K tier offers the 2K presets and no 4K one, and the one picked travels on the mutation input", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  await using tiered = await createCorpusHarness();
+  const caller = await tiered.internalCallerFor(tiered.ownerId);
+  const connection = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: "tier-turbo",
+    declared: {
+      kind: "generation",
+      generation: { imageSizes: ["1K", "2K"], context: { window: 32_000 }, output: { modalities: ["image"] } },
+      features: { images: "images-api", detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: "generateImage", connectionId: connection.id });
+  const chatId = typeIdSchema(ID_PREFIX.chat).parse(corpus.reads["chat.listChats"][0]?.output.items[0]?.id);
+  const calls = await routeImagine(page, caller);
+  await mount<typeof ImagineOptionsStory>(STORY, { seed: { chatId, mode: "free", prompt: SEED_PROMPT } });
+  await page.getByRole("button", { name: IMAGINE_MORE_OPTIONS_NAME, exact: true }).click();
+  const sizes = page.getByRole("group", { name: IMAGE_SIZE_FIELD_NAME, exact: true });
+  await expect(sizes.getByRole("button", { name: IMAGE_SIZE_LABELS.portrait2k, exact: true })).toBeVisible();
+  await expect(sizes.getByRole("button", { name: IMAGE_SIZE_LABELS.portrait4k, exact: true })).toHaveCount(0);
+  await sizes.getByRole("button", { name: IMAGE_SIZE_LABELS.portrait2k, exact: true }).click();
+  await page.getByRole("button", { name: IMAGINE_GENERATE_NAME, exact: true }).click();
+  await expect.poll(() => calls.count("chat.generateImage")).toBe(1);
+  expect(calls.lastInput("chat.generateImage")).toMatchObject({ chatId, size: "portrait2k" });
+});
+
+test("a model that lists no size tier offers the plain presets and no larger one", async ({ corpus, mount, page }) => {
+  const chatId = typeIdSchema(ID_PREFIX.chat).parse(corpus.reads["chat.listChats"][0]?.output.items[0]?.id);
+  await routeImagine(page);
+  await mount<typeof ImagineOptionsStory>(STORY, { seed: { chatId, mode: "free", prompt: SEED_PROMPT } });
+  await page.getByRole("button", { name: IMAGINE_MORE_OPTIONS_NAME, exact: true }).click();
+  const sizes = page.getByRole("group", { name: IMAGE_SIZE_FIELD_NAME, exact: true });
+  await expect(sizes.getByRole("button", { name: IMAGE_SIZE_LABELS.portrait, exact: true })).toBeVisible();
+  await expect(sizes.getByRole("button", { name: IMAGE_SIZE_LABELS.portrait2k, exact: true })).toHaveCount(0);
+  await expect(sizes.getByRole("button", { name: IMAGE_SIZE_LABELS.portrait4k, exact: true })).toHaveCount(0);
 });
 
 test.describe("on a phone at the browser's enlarged text", () => {
@@ -136,7 +179,7 @@ test("no payer is named until the room read says who the viewer is", async ({ co
   await using held = new AsyncDisposableStack();
   held.defer(roomRead.release);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]),
+    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "connection.listBindings"]),
     ...serveCorpusProcedures(caller, ["chat.getChat"], () => roomRead),
   });
   await mount<typeof ImagineOptionsStory>(STORY, { seed: { chatId, mode: "free", prompt: SEED_PROMPT } });

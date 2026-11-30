@@ -166,3 +166,29 @@ test("one owner's waiting calls, even a sole owner's, leave a place in the reque
   // Closing the pool refuses every call still waiting; none was refused before it.
   expect(new Set(await Promise.all(waits))).toEqual(new Set(["refused"]));
 });
+
+test("an owner's share reads its Workers in use and requests waiting against its limits, and an idle owner reads the limits its first request meets", async () => {
+  await using pool = new WarmRuntimePool<Target, string>(WORKERS, retired, QUEUE_LIMIT, alone);
+  // The member is the only resident owner, so it may use all four Workers. An owner who has run nothing yet is counted,
+  // so it reads the all-but-one share its first request would meet. Every owner's queue share is all but one place.
+  expect(pool.ownerShare("member")).toStrictEqual({ workers: { used: 0, limit: 4 }, queue: { used: 0, limit: 7 } });
+  expect(pool.ownerShare("agent")).toStrictEqual({ workers: { used: 0, limit: 3 }, queue: { used: 0, limit: 7 } });
+
+  const [first, second, third, ...past] = targetsOf("agent", 5);
+  if (first === undefined || second === undefined || third === undefined) {
+    throw new Error("the agent has three plugins to hold its share");
+  }
+  const leases = await Promise.all([first, second, third].map((target) => pool.acquire(target, { signal: new AbortController().signal })));
+  for (const lease of leases) {
+    lease.ready();
+  }
+  const waits = past.map((target) => pool.acquire(target, { signal: new AbortController().signal }).catch(() => undefined));
+  expect(await granted(waits[0] ?? Promise.resolve())).toBe(false);
+  expect(pool.ownerShare("agent")).toStrictEqual({ workers: { used: 3, limit: 3 }, queue: { used: 2, limit: 7 } });
+  // Another owner's read names none of the agent's holdings, and its own limit is unchanged by them.
+  expect(pool.ownerShare("member")).toStrictEqual({ workers: { used: 0, limit: 3 }, queue: { used: 0, limit: 7 } });
+  for (const lease of leases) {
+    lease.release();
+  }
+  await Promise.all(waits);
+});

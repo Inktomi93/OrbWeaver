@@ -37,8 +37,10 @@ function usePluginPaletteRows(context: SlashCommandContext): readonly PaletteCom
     label: pluginCommandActionLabel(command.name),
     describe: command.describe,
     badge: pluginCommandAttribution(command.pluginName, command.slug),
-    // The `/plugin` spelling is a real search term — a person who knows the dispatch grammar finds the row by it.
-    keywords: [command.pluginName, command.slug, `/plugin ${command.slug} ${command.name}`],
+    // The command's own name is a declared term, so typing it exactly ranks the row first: the label ("Run <name>") only
+    // starts with "run", and a settings row whose description starts with the same word would outrank the command.
+    // The `/plugin` spelling is a real search term too — a person who knows the dispatch grammar finds the row by it.
+    keywords: [command.name, command.pluginName, command.slug, `/plugin ${command.slug} ${command.name}`],
     // #791 — the shared collect-or-run: a command that DECLARES typed args opens the args-collection modal, else
     // it dispatches directly (the U8 shape, unchanged). One home so the palette and the placed commands cannot drift.
     run: (): void => runCommand(command),

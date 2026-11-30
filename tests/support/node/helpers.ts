@@ -88,6 +88,14 @@ export {
   sdkPrivateDiagnosticResultSchema,
 } from "./sdk-process.ts";
 export { SECRET_BOX_TEST_KEY } from "./secret-box-key.ts";
+export {
+  PROCESS_ROUTES,
+  SIGNAL_ROUTE_REMOVED,
+  signalReportSchema,
+  signalRoutesSource,
+  startVictim,
+  withoutPreload,
+} from "./signal-routes.ts";
 export { STORY_SHOT_DIR } from "./story-shot.ts";
 export { SURFACE_CHECKS } from "./surface-audit.ts";
 export type { PreparedSurfaceData } from "./surface-data.ts";

@@ -1,4 +1,5 @@
-// The `can()` guard seam — the one place a privilege is decided: the global role ladder and the chat host. The
+// The `can()` guard seam — the one place a privilege is decided: the global role ladder, the chat host, and the agent
+// gate `canAgent` (D60). The
 // comparisons themselves are `userRoleSatisfies` and `isHostRole` in `@orb/contracts/identity`, which every other
 // reader of a role shares (invariant 6).
 //
@@ -7,7 +8,20 @@
 // Authorization is re-evaluated per call; the decision is never cached back onto the Principal.
 
 import type { IsAdmin, IsOwner, RequireAdmin, RequireOwner } from "@orb/contracts/admin";
-import type { Can, ChatAction, ChatMembership, GlobalAction, Principal, ResourceRef, UserRole, UserRoleState } from "@orb/contracts/identity";
+import type {
+  AgentAction,
+  AgentStanding,
+  AgentVerdict,
+  Can,
+  CanAgent,
+  ChatAction,
+  ChatMembership,
+  GlobalAction,
+  Principal,
+  ResourceRef,
+  UserRole,
+  UserRoleState,
+} from "@orb/contracts/identity";
 import { isHostRole, userRoleSatisfies } from "@orb/contracts/identity";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import { participantRoleValue, userRoleValue } from "#primitives/role-data/decode";
@@ -109,3 +123,38 @@ export const isAdmin: IsAdmin = (principal) => allowsGlobal(principal, "admin");
  * owner credential inherited by another principal. Box diagnostics are the owner's, not a delegate's.
  */
 export const isOwner: IsOwner = (principal) => allowsGlobal(principal, "owner");
+
+const ALLOWED: AgentVerdict = { allowed: true };
+
+type AgentDecision = (standing: AgentStanding, action: AgentAction) => AgentVerdict;
+
+const needsGrant: AgentDecision = (standing, action) => (standing.grants.has(action) ? ALLOWED : { allowed: false, refusal: "not-granted" });
+
+// One row per action, so an action added to the tuple fails tsc here until someone decides it (D60).
+const AGENT_DECISIONS = {
+  speak: needsGrant,
+  "tool-propose": needsGrant,
+  "workspace-write": needsGrant,
+  build: needsGrant,
+  "test-run": needsGrant,
+  propose: needsGrant,
+  settings: needsGrant,
+} as const satisfies Record<AgentAction, AgentDecision>;
+
+/**
+ * The agent gate (D60, wall two). Each of the three switches refuses every action before its decision row runs.
+ * @remarks An agent is never a {@link Principal}, so the decision runs over the standing the caller read for the agent
+ * row, never over a session.
+ */
+export const canAgent: CanAgent = (standing, action) => {
+  if (!standing.instanceEnabled) {
+    return { allowed: false, refusal: "instance-off" };
+  }
+  if (!standing.ownerEnabled) {
+    return { allowed: false, refusal: "owner-disabled" };
+  }
+  if (!standing.agentEnabled) {
+    return { allowed: false, refusal: "agent-disabled" };
+  }
+  return AGENT_DECISIONS[action](standing, action);
+};

@@ -9,6 +9,7 @@
 // time jump) must never be able to disable the DoS kill — so the interrupt reads real monotonic time, the
 // guest reads the seam.
 
+import type { PluginRunLimits } from "@orb/contracts/plugin";
 import { PLUGIN_CONTINUATION_WINDOW_MS } from "@orb/contracts/plugin";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import type { PluginCommandOperation } from "./contract/process-protocol.ts";
@@ -368,6 +369,15 @@ export const PLUGIN_SNIPPET_LIMITS = { ...PLUGIN_RESIDENT_LIMITS, cpuDeadlineMs:
 export function settlementWallMs(limits: PluginBudgets): number {
   return limits.cpuDeadlineMs + limits.settleGraceMs;
 }
+
+/** The limits a guest run ends at, as the buddy's `js` and `run` commands meet them: a script runs under the snippet's
+ *  limits, and a dev run's plugin under a resident invocation's. */
+export const PLUGIN_RUN_LIMITS = {
+  scriptCpuMs: PLUGIN_SNIPPET_LIMITS.cpuDeadlineMs,
+  scriptWallMs: settlementWallMs(PLUGIN_SNIPPET_LIMITS),
+  devRunCpuMs: PLUGIN_RESIDENT_LIMITS.cpuDeadlineMs,
+  devRunWallMs: settlementWallMs(PLUGIN_RESIDENT_LIMITS),
+} as const satisfies PluginRunLimits;
 
 // The largest frames one queue holds at once.
 const PLUGIN_IPC_QUEUE_FRAMES = 4;
