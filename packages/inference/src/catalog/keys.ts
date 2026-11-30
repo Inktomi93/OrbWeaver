@@ -6,7 +6,9 @@ import { trimEndWhile } from "@orb/kit/strings";
 
 export const ENDPOINT_CATALOG_PREFIX = "catalog:endpoint:";
 const TOKENS_SEGMENT = "tokens:";
-const DETECT_SEGMENT = "detect";
+// A new segment whenever identification changes what it names, so an answer the earlier probes wrote is never read again
+// (as the `#` family below): it can name a proxy as the server it imitates.
+const DETECT_SEGMENT = "detect2";
 
 export function endpointCatalogPrefix(baseUrl: string): string {
   return `${ENDPOINT_CATALOG_PREFIX}${baseUrl}#`;

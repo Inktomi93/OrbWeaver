@@ -21,7 +21,7 @@ import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
 import { passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
-import { detectServer } from "./catalog/detect.ts";
+import { detectServer, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel, sameModelId } from "./catalog/endpoint.ts";
 import { fetchGoogleModels } from "./catalog/google.ts";
 import { ENDPOINT_CATALOG_PREFIX, endpointCatalogKey, endpointCatalogPrefix, endpointDetectKey } from "./catalog/keys.ts";
@@ -39,7 +39,7 @@ import { resolveEmbed } from "./funnel/resolve-embed.ts";
 import { buildBackends } from "./registry/backends.ts";
 import { createProviderRegistry } from "./registry/providers.ts";
 import { checkAvailability, loadVerdict } from "./resolve/availability.ts";
-import { behaveAs, detectionUrl } from "./resolve/behave-as.ts";
+import { behaveAs, catalogUrl, detectionUrl, hydrateDetect, serverDetectUrl } from "./resolve/behave-as.ts";
 import { embeddingExecution } from "./resolve/operation-capabilities.ts";
 import {
   connectionNotFoundMessage,
@@ -119,6 +119,18 @@ function requireOwned(ownerId: UserId, connectionId: UserConnection["id"], reque
   }
 }
 
+/** Why an editor read behind a proxy tokenized nothing: dialling the model's own server would start it. */
+const TOKENIZER_NOT_LOADED = "the model is not loaded, so its tokenizer is unavailable";
+
+// A proxy's per-model answers (its models' servers and their lists) live under its root, so forgetting the proxy's URL
+// forgets them too.
+function urlDropped(baseUrl: string | undefined, url: string): boolean {
+  return baseUrl === undefined || url === baseUrl || url.startsWith(proxyUpstreamUrl(baseUrl, ""));
+}
+function detectStorePrefixes(baseUrl: string | undefined): readonly string[] {
+  return baseUrl === undefined ? [ENDPOINT_CATALOG_PREFIX] : [endpointCatalogPrefix(baseUrl), `${ENDPOINT_CATALOG_PREFIX}${proxyUpstreamUrl(baseUrl, "")}`];
+}
+
 export async function createInferenceRuntime(deps: InferenceDeps): Promise<InferenceRuntime> {
   const registry = await createProviderRegistry(deps.providerStore);
   const built = buildBackends(deps);
@@ -165,16 +177,20 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
    *  store: a mirror that only forgot its cache would read the persisted row back on the next restart. */
   const invalidateEndpointMirrors = async (baseUrl: string | undefined): Promise<void> => {
     for (const entry of endpointMirrors.values()) {
-      if (baseUrl === undefined || entry.baseUrl === baseUrl) {
+      if (urlDropped(baseUrl, entry.baseUrl)) {
         entry.mirror.invalidate();
       }
     }
     for (const [url, mirror] of detectMirrors) {
-      if (baseUrl === undefined || url === baseUrl) {
+      if (urlDropped(baseUrl, url)) {
         mirror.invalidate();
+        // A proxy's models tokenize at their own servers, under its root.
+        await built.openAiCompat.tokens.forget(proxyUpstreamBase(url));
       }
     }
-    await deps.snapshotStore.deletePrefix(baseUrl === undefined ? ENDPOINT_CATALOG_PREFIX : endpointCatalogPrefix(baseUrl));
+    for (const prefix of detectStorePrefixes(baseUrl)) {
+      await deps.snapshotStore.deletePrefix(prefix);
+    }
     await built.openAiCompat.tokens.forget(baseUrl);
   };
   /** ONE connection's (URL × reader) mirror and its URL's detect answer, in memory and in the store; a sibling
@@ -186,14 +202,25 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     if (provider === undefined || baseUrl === null) {
       return;
     }
+    // After a restart nothing has read this row's detect answers yet; every key below is named from them.
+    await hydrateDetect({ detectedServer }, provider, connection);
     const modelInfoApi = modelInfoApiOf({ detectedServer }, provider, connection);
     const tenant = endpointMirrorTenant(connection);
-    endpointModels(baseUrl, modelInfoApi, tenant).invalidate();
-    await deps.snapshotStore.deletePrefix(endpointCatalogKey(baseUrl, modelInfoApi, tenant));
+    const listUrl = catalogUrl({ detectedServer }, behaveAs({ detectedServer }, provider, connection), connection) ?? baseUrl;
+    endpointModels(listUrl, modelInfoApi, tenant).invalidate();
+    await deps.snapshotStore.deletePrefix(endpointCatalogKey(listUrl, modelInfoApi, tenant));
     const detectUrl = detectionUrl(provider, connection);
     if (detectUrl !== null) {
-      detectedServer(detectUrl).invalidate();
-      await deps.snapshotStore.deletePrefix(endpointDetectKey(detectUrl));
+      // The model's own answer behind a proxy is read before the proxy's is forgotten.
+      const serverUrl = serverDetectUrl({ detectedServer }, provider, connection);
+      for (const url of new Set([serverUrl ?? detectUrl, detectUrl])) {
+        detectedServer(url).invalidate();
+        await deps.snapshotStore.deletePrefix(endpointDetectKey(url));
+        // The model's own server holds its tokenize answers.
+        if (url !== detectUrl) {
+          await built.openAiCompat.tokens.forget(proxyUpstreamBase(url));
+        }
+      }
     }
     // The server may now run another tokenizer (a reloaded model, a new server on the URL).
     await built.openAiCompat.tokens.forget(baseUrl);
@@ -236,6 +263,29 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     modelProbes.set(row, run);
     return run;
   };
+  /** Whether the proxy at `baseUrl` reports this connection's model loaded. A proxy that does not answer is reported and
+   *  read as not loaded, so the connection keeps working on what it already holds. */
+  const upstreamReady = async (
+    { model, headers }: { readonly model: string; readonly headers: Readonly<Record<string, string>> | undefined },
+    baseUrl: string,
+    secret: string | null,
+    warn: (message: string) => void,
+  ): Promise<boolean> => {
+    const args = {
+      fetch: fetchImpl,
+      baseUrl,
+      secret,
+      headers,
+      scheduleTimeout: deps.scheduleTimeout,
+      signal: sharedWarmSignal(),
+    };
+    try {
+      return await proxyModelReady(args, model);
+    } catch (error) {
+      warn(`the proxy did not say whether ${model} is loaded: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  };
   const warmEndpoint: ResolverContext["warmEndpoint"] = async (connection, provider, secret, { modelProbes: probing }) => {
     const baseUrl = provider.baseUrl ?? connection.baseUrl;
     if (baseUrl === null) {
@@ -244,19 +294,21 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     const secrets = resolvedScrubSet({ credential: { secret }, transport: connection.transport });
     const modelInfoApi = modelInfoApiOf({ detectedServer }, provider, connection);
     const tenant = endpointMirrorTenant(connection);
+    const listUrl = catalogUrl({ detectedServer }, provider, connection) ?? baseUrl;
+    const warn = (message: string): void => {
+      deps.log.warn({ providerId: provider.id }, message);
+    };
     const endpointArgs: EndpointFetchArgs = {
       scheduleTimeout: deps.scheduleTimeout,
       fetch: fetchImpl,
-      baseUrl,
+      baseUrl: listUrl,
       secret,
       headers: connection.transport?.headers,
       secrets,
       signal: sharedWarmSignal(),
       modelInfoApi,
       ...(probing ? { probeModel: connection.model } : {}),
-      warn: (message) => {
-        deps.log.warn({ providerId: provider.id }, message);
-      },
+      warn,
     };
     // The Anthropic list needs its `anthropic-version` header, which only the provider's own lister sends.
     const fetchRows = (): Promise<EndpointModel[]> => {
@@ -268,7 +320,18 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       }
       return fetchEndpointModels(endpointArgs);
     };
-    const mirror = endpointModels(baseUrl, modelInfoApi, tenant);
+    const mirror = endpointModels(listUrl, modelInfoApi, tenant);
+    // Behind a proxy every dial that can reach the model's server (the list, its probe) waits on the proxy saying
+    // the model is loaded, because its pass-through starts a stopped one; until then only the stored list is read, so a
+    // restarted process keeps the window a loaded model stated.
+    const held = (await mirror.hydrate())?.find((row) => sameModelId(modelInfoApi, row.id, connection.model));
+    if (
+      listUrl !== baseUrl &&
+      held?.probed !== true &&
+      !(await upstreamReady({ model: connection.model, headers: connection.transport?.headers }, baseUrl, secret, warn))
+    ) {
+      return;
+    }
     const warm = await mirror.warm(async () => ({ complete: await fetchRows() }), secrets);
     // A list warmed for another model on this server, or without probes, carries none of this model's own.
     if (warm.ok && probing && provider.wire === "openai-compat") {
@@ -295,21 +358,29 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       return true;
     }
     const secrets = resolvedScrubSet({ credential: { secret }, transport: connection.transport });
-    return (
-      await detectedServer(baseUrl).warm(
-        async () => ({
-          complete: await detectServer({
-            fetch: fetchImpl,
-            baseUrl,
-            secret,
-            headers: connection.transport?.headers,
-            scheduleTimeout: deps.scheduleTimeout,
-            signal: sharedWarmSignal(),
-          }),
-        }),
-        secrets,
-      )
-    ).ok;
+    const args = { fetch: fetchImpl, secret, headers: connection.transport?.headers, scheduleTimeout: deps.scheduleTimeout };
+    const warmed = await detectedServer(baseUrl).warm(
+      async () => ({ complete: await detectServer({ ...args, baseUrl, signal: sharedWarmSignal() }) }),
+      secrets,
+    );
+    const upstream = serverDetectUrl({ detectedServer }, provider, connection);
+    // Behind a proxy the model's server is asked only while the proxy reports that model loaded, before every probe:
+    // its pass-through would start a stopped model. Otherwise the answer is partial, so nothing is cached, the
+    // connection reads its own row, and a later warm asks again.
+    if (warmed.ok && upstream !== null && upstream !== baseUrl) {
+      const proxied = { ...args, fetch: whileLoaded({ ...args, baseUrl, signal: sharedWarmSignal() }, connection.model) };
+      await detectedServer(upstream).warm(async () => {
+        try {
+          return { complete: await detectServer({ ...proxied, baseUrl: proxyUpstreamBase(upstream), signal: sharedWarmSignal() }) };
+        } catch (error) {
+          if (!(error instanceof ProxyModelNotLoaded)) {
+            throw error;
+          }
+          return { partial: { server: null }, reason: error.message };
+        }
+      }, secrets);
+    }
+    return warmed.ok;
   };
 
   const ctx: ResolverContext = {
@@ -430,12 +501,38 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         return { models: null };
       },
       invalidateEndpoint,
-      passageCounter: (resolved) => passageCounterFor(fetchImpl, resolved),
+      // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
+      // one fails the count and the fit falls back to its estimate.
+      passageCounter: (resolved, use) =>
+        passageCounterFor(
+          use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
+            ? fetchImpl
+            : whileLoaded(
+                {
+                  fetch: fetchImpl,
+                  baseUrl: resolved.baseUrl,
+                  secret: resolved.credential.secret,
+                  headers: resolved.transport?.headers,
+                  scheduleTimeout: deps.scheduleTimeout,
+                  signal: sharedWarmSignal(),
+                },
+                resolved.model,
+              ),
+          resolved,
+        ),
       tokenize: async (resolved, words, signal): Promise<TokenizeResult> => {
         const target = tokenTargetOf(resolved);
-        return target === null
-          ? { available: false, words: [] }
-          : { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal))] };
+        if (target === null) {
+          return { available: false, words: [] };
+        }
+        // No turn stands behind an editor read, so it never starts a stopped model behind a proxy; held words still show.
+        const loaded =
+          resolved.modelServerUrl === undefined ||
+          resolved.baseUrl === null ||
+          (await upstreamReady({ model: resolved.model, headers: resolved.transport?.headers }, resolved.baseUrl, resolved.credential.secret, (message) => {
+            deps.log.warn({ providerId: resolved.providerId }, message);
+          }));
+        return { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal, loaded ? undefined : TOKENIZER_NOT_LOADED))] };
       },
     },
     diagnostics,

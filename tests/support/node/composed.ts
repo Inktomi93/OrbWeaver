@@ -82,7 +82,13 @@ export { makeResolvedSecret } from "./factories/credentials.ts";
 export type { OwnerRowDamage } from "./factories/damaged-owner.ts";
 export { damageOwnerRow } from "./factories/damaged-owner.ts";
 export { seedCharacterDistillations } from "./factories/discovery.ts";
-export { plantForeignCardBackground, plantForeignRoomBackground, plantForeignSettingsBytes, plantForeignSettingsValue } from "./factories/foreign-build.ts";
+export {
+  plantForeignCardBackground,
+  plantForeignCatalogSnapshot,
+  plantForeignRoomBackground,
+  plantForeignSettingsBytes,
+  plantForeignSettingsValue,
+} from "./factories/foreign-build.ts";
 export { plantLegacyZeroCanon } from "./factories/legacy-canon.ts";
 export { plantLegacyCheckpoint } from "./factories/legacy-checkpoint.ts";
 export { plantMemberOperatorRun, plantMemberOperatorSchedule } from "./factories/legacy-operator-runs.ts";

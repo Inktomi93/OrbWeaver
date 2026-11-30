@@ -1,9 +1,10 @@
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { endpointDetectKey } from "#inference/catalog/keys.ts";
 
 const BASE_URL = "http://8.8.8.8:9999/v1";
-const DETECT_SNAPSHOT_KEY = `catalog:endpoint:${BASE_URL}#detect`;
+const DETECT_SNAPSHOT_KEY = endpointDetectKey(BASE_URL);
 const MODELS_PATH = "/v1/models";
 
 /** A 200 whose body dies mid-read, the way a socket reset or the shared read deadline ends a slow server. */

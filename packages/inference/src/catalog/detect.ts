@@ -1,36 +1,57 @@
-// Which known local server answers at a Custom connection's URL, by the one native field each states about
-// itself. Most specific first: KoboldCpp also answers Ollama's `/api/version` (a fixed `0.7.0`) and serves a
-// `/props`, so it is asked before llama.cpp and Ollama. vLLM serves no native identity route, so it is known last by
-// its model list's owner. The answer names the built-in row that reads that server.
+// Which known local server answers at a Custom connection's URL, by a field only that server sends about itself; a
+// shape another server or a proxy could also answer is never identification. A model proxy is asked first and named
+// as itself, never as the server it fronts: the server behind it is a per-model fact, read at the proxy's path for
+// one model, and only from a model the proxy reports already loaded, because its pass-through loads the model.
+// KoboldCpp serves a `/props`, so it is asked before llama.cpp. vLLM serves no native identity route, so it is known
+// last by its model list's cards. The answer names the built-in row that reads that server.
 
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
-import { authHeaders, isRedirect, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
+import { authHeaders, isRedirect, readCapped, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import type { DetectArgs } from "../contract/catalog.ts";
 import type { DetectedServer, DetectionProbe } from "../contract/runtime.ts";
 
 const KOBOLDCPP_RESULT = "KoboldCpp";
+/** Ollama's root route answers this text (`server/routes.go`); its `/api/version` is a bare `{version}` any server
+ *  can answer. */
+const OLLAMA_ROOT_TEXT = "Ollama is running";
+/** Past this a root page is not Ollama's one line, and nothing more of it is read. */
+const TEXT_PROBE_LIMIT = 64;
+/** llama-swap stamps every model it lists with its own name. */
+const LLAMA_SWAP_OWNER = "llama-swap";
+/** The only state in which llama-swap's pass-through answers without loading the model. */
+const LLAMA_SWAP_READY = "ready";
+const MODEL_LIST_PATH = "/v1/models";
+const UPSTREAM_API_PATH = "/v1";
 
 const koboldVersionSchema = z.looseObject({ result: z.literal(KOBOLDCPP_RESULT) });
 /** `build_info` is llama.cpp's own; KoboldCpp's `/props` carries neither field. */
 const llamaCppPropsSchema = z.union([z.looseObject({ build_info: z.string() }), z.looseObject({ chat_template_caps: z.record(z.string(), z.unknown()) })]);
-const ollamaVersionSchema = z.looseObject({ version: z.string() });
-/** vLLM's OpenAI server stamps every listed model `owned_by: "vllm"`; other servers name themselves or the org. */
-const vllmModelsSchema = z.looseObject({ data: z.array(z.looseObject({ ["owned_by"]: z.literal("vllm") })).min(1) });
+const ollamaRootSchema = z.literal(OLLAMA_ROOT_TEXT);
+/** vLLM's model card (`ModelCard` in its OpenAI server) stamps `owned_by: "vllm"` and always serializes `root` and
+ *  `permission`; a gateway that relabels or rebuilds the list carries neither. */
+const vllmModelsSchema = z.looseObject({
+  data: z.array(z.looseObject({ ["owned_by"]: z.literal("vllm"), root: z.string().nullable(), permission: z.array(z.unknown()) })).min(1),
+});
+const llamaSwapModelsSchema = z.looseObject({ data: z.array(z.looseObject({ ["owned_by"]: z.literal(LLAMA_SWAP_OWNER) })).min(1) });
+/** llama-swap's `/running`: each upstream it has started, by model id, with its state. */
+const llamaSwapRunningSchema = z.looseObject({ running: z.array(z.looseObject({ model: z.string(), state: z.string() })) });
 
 const PROBES = [
   { server: "koboldcpp", path: "/api/extra/version", schema: koboldVersionSchema },
   { server: "llama-cpp", path: "/props", schema: llamaCppPropsSchema },
-  { server: "ollama", path: "/api/version", schema: ollamaVersionSchema },
-  { server: VLLM_PROVIDER_ID, path: "/v1/models", schema: vllmModelsSchema },
+  { server: "ollama", path: "/", body: "text", schema: ollamaRootSchema },
+  { server: VLLM_PROVIDER_ID, path: MODEL_LIST_PATH, schema: vllmModelsSchema },
 ] as const satisfies readonly DetectionProbe[];
 
-/** One GET: the JSON body of a 2xx, `null` for any other answer, and a throw only when nothing answered. A
- *  redirect is never followed (host pin #25): it would carry the transport headers to another origin, and that
- *  origin's answer would decide the shared detect cache. */
-async function answer(args: DetectArgs & { readonly signal: AbortSignal }, path: string): Promise<unknown> {
+type AnswerArgs = DetectArgs & { readonly signal: AbortSignal };
+
+/** One GET: the body of a 2xx (JSON parsed, or a capped text), `null` for any other answer, and a throw only when
+ *  nothing answered. A redirect is never followed (host pin #25): it would carry the transport headers to another
+ *  origin, and that origin's answer would decide the shared detect cache. */
+async function answer(args: AnswerArgs, path: string, body: DetectionProbe["body"]): Promise<unknown> {
   const res = await args.fetch(`${serverRootOf(args.baseUrl)}${path}`, {
     headers: authHeaders(args.secret, args.headers),
     redirect: "manual",
@@ -41,9 +62,11 @@ async function answer(args: DetectArgs & { readonly signal: AbortSignal }, path:
   }
   // The body is read outside the try: a transport reset or the shared deadline mid-body is "nothing answered" and
   // must throw, so the caller's cache stays cold.
-  const text = await res.text();
+  if (body === "text") {
+    return (await readCapped(res, TEXT_PROBE_LIMIT)).trim();
+  }
   // A 2xx that is not JSON is a server that is not this one.
-  return parseJsonText(text) ?? null;
+  return parseJsonText(await res.text()) ?? null;
 }
 
 /**
@@ -56,12 +79,62 @@ async function answer(args: DetectArgs & { readonly signal: AbortSignal }, path:
 export async function detectServer(args: DetectArgs): Promise<DetectedServer> {
   const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
+    const signalled = { ...args, signal: deadline.signal };
+    // The proxy's stamp and vLLM's cards are both read from the model list; it is asked once.
+    const models = await answer(signalled, MODEL_LIST_PATH, undefined);
+    if (llamaSwapModelsSchema.safeParse(models).success) {
+      return { server: null, proxy: LLAMA_SWAP_OWNER };
+    }
     for (const probe of PROBES) {
-      if (probe.schema.safeParse(await answer({ ...args, signal: deadline.signal }, probe.path)).success) {
+      const body = probe.path === MODEL_LIST_PATH ? models : await answer(signalled, probe.path, "body" in probe ? probe.body : undefined);
+      if (probe.schema.safeParse(body).success) {
         return { server: probe.server };
       }
     }
     return { server: null };
+  } finally {
+    deadline.dispose();
+  }
+}
+
+/** The root llama-swap serves one model's own server at: every path under it reaches that model's upstream. A model id
+ *  may hold `/`, which llama-swap finds by walking the raw path's segments, so each segment is encoded on its own. */
+export function proxyUpstreamUrl(baseUrl: string, model: string): string {
+  return `${serverRootOf(baseUrl)}/upstream/${model.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** An upstream root ({@link proxyUpstreamUrl}) as the base URL every dialer takes: each strips one trailing `/v1` to
+ *  find a server's root, and a model id may itself end in `v1`, so the base always carries its own. */
+export function proxyUpstreamBase(upstreamRoot: string): string {
+  return `${upstreamRoot}${UPSTREAM_API_PATH}`;
+}
+
+/** A probe stopped because the proxy no longer reports the model loaded. */
+export class ProxyModelNotLoaded extends Error {
+  constructor(model: string) {
+    super(`the proxy has not loaded ${model}`);
+  }
+}
+
+/** `fetch` through the proxy's pass-through that asks `/running` before every request and throws
+ *  {@link ProxyModelNotLoaded} unless `model` is ready: each request would start a stopped model, and the model can stop
+ *  between two probes. `proxy` is the proxy's own URL and transport. */
+export function whileLoaded(proxy: DetectArgs, model: string): typeof fetch {
+  return async (input, init) => {
+    if (!(await proxyModelReady(proxy, model))) {
+      throw new ProxyModelNotLoaded(model);
+    }
+    return await proxy.fetch(input, init);
+  };
+}
+
+/** Whether llama-swap reports `model` loaded and ready, so its pass-through answers without starting it. Any other
+ *  answer is not ready; a throw means `/running` did not answer. */
+export async function proxyModelReady(args: DetectArgs, model: string): Promise<boolean> {
+  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  try {
+    const running = llamaSwapRunningSchema.safeParse(await answer({ ...args, signal: deadline.signal }, "/running", undefined));
+    return running.success && running.data.running.some((entry) => entry.model === model && entry.state === LLAMA_SWAP_READY);
   } finally {
     deadline.dispose();
   }

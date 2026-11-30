@@ -56,7 +56,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
-import { behaveAs, behavedFeatures, detectionUrl, ownServerFeaturesRefused } from "./behave-as.ts";
+import { behaveAs, behavedFeatures, catalogUrl, detectionUrl, hydrateDetect, modelServerUrl, ownServerFeaturesRefused } from "./behave-as.ts";
 import { resolveApi } from "./coherence.ts";
 import { normalizeModelId } from "./heal.ts";
 import { foldBindings } from "./precedence.ts";
@@ -155,7 +155,7 @@ function endpointEntryFor(
   ctx: ResolverContext,
   { provider, connection, model }: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly model: ModelId },
 ): EndpointModel | undefined {
-  const baseUrl = provider.wire === "openai-compat" || provider.wire === "google-generative-ai" ? (provider.baseUrl ?? connection.baseUrl) : null;
+  const baseUrl = provider.wire === "openai-compat" || provider.wire === "google-generative-ai" ? catalogUrl(ctx, provider, connection) : null;
   if (baseUrl === null) {
     return;
   }
@@ -370,17 +370,14 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
   if (provider.dialect === "openrouter") {
     return ctx.openRouterCatalog;
   }
-  const baseUrl = provider.baseUrl ?? connection.baseUrl;
+  const baseUrl = catalogUrl(ctx, provider, connection);
   return baseUrl === null ? undefined : ctx.endpointModels(baseUrl, modelInfoApiOf(ctx, provider, connection), endpointMirrorTenant(connection));
 }
 
 /** The row whose facts a `cachedFacts` read reads, with every mirror it reads loaded from its persisted snapshot: what a
  *  warm would read first, so a restarted process agrees with the write that warms. Nothing is dialed. */
 async function heldFacts(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Promise<ProviderDef> {
-  const detectUrl = detectionUrl(provider, connection);
-  if (detectUrl !== null) {
-    await ctx.detectedServer(detectUrl).hydrate();
-  }
+  await hydrateDetect(ctx, provider, connection);
   const behaved = behaveAs(ctx, provider, connection);
   await catalogMirrorOf(ctx, behaved, connection)?.hydrate();
   return behaved;
@@ -399,7 +396,7 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
   if (behaved.dialect === "openrouter") {
     return ctx.openRouterCatalog.get() !== null;
   }
-  const baseUrl = behaved.baseUrl ?? connection.baseUrl;
+  const baseUrl = catalogUrl(ctx, behaved, connection);
   if ((behaved.wire !== "openai-compat" && behaved.wire !== "google-generative-ai") || baseUrl === null) {
     return true;
   }
@@ -613,6 +610,7 @@ async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeB
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
   const requirement = withWireRequirement(requirementMet(capability, taskDef(args.task).requires), args.task, provider, features);
   const refused = ownServerFeaturesRefused(provider, connection);
+  const modelServer = modelServerUrl(ctx, behaved, connection);
   const resolved: Resolved = {
     task: args.task,
     ownerId: connection.ownerId,
@@ -637,6 +635,7 @@ async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeB
     ),
     factsModel,
     ...(refused.length > 0 ? { refusedOwnServerFeatures: refused } : {}),
+    ...(modelServer === undefined ? {} : { modelServerUrl: modelServer }),
   };
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {

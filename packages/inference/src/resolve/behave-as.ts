@@ -4,6 +4,7 @@
 
 import type { EndpointFeatures, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
+import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
 
@@ -22,11 +23,56 @@ export function detectionUrl(provider: ProviderDef, connection: UserConnection):
   return provider.baseUrl ?? connection.baseUrl;
 }
 
-/** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
- *  row; the resolver warms the cache before its first provider-dependent step. */
-export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): ProviderDef {
+/** The URL whose detect answer names this connection's server: its own, or behind a proxy the proxy's root for the
+ *  connection's model. `null` when the row does not detect. */
+export function serverDetectUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | null {
   const baseUrl = detectionUrl(provider, connection);
-  const detected = baseUrl === null ? null : ctx.detectedServer(baseUrl).get()?.server;
+  if (baseUrl === null) {
+    return null;
+  }
+  return ctx.detectedServer(baseUrl).get()?.proxy === undefined ? baseUrl : proxyUpstreamUrl(baseUrl, connection.model);
+}
+
+/** Load this row's detect answers from their snapshots, the proxy's and then its model's, without dialling: a read
+ *  that must agree with what a warm would read, or a row whose cached answers are about to be dropped after a restart,
+ *  sees them before anything has warmed. */
+export async function hydrateDetect(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): Promise<void> {
+  const detectUrl = detectionUrl(provider, connection);
+  if (detectUrl === null) {
+    return;
+  }
+  await ctx.detectedServer(detectUrl).hydrate();
+  const serverUrl = serverDetectUrl(ctx, provider, connection);
+  if (serverUrl !== null && serverUrl !== detectUrl) {
+    await ctx.detectedServer(serverUrl).hydrate();
+  }
+}
+
+/** Behind a proxy whose model's server is identified, that server's base URL at the proxy's pass-through, where its list
+ *  and the routes only it serves are reached; `undefined` when the connection's URL is the server. `provider` is the
+ *  registered row or the row it behaves as. */
+export function modelServerUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | undefined {
+  const baseUrl = provider.baseUrl ?? connection.baseUrl;
+  if (baseUrl === null || provider.wire !== "openai-compat" || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
+    return;
+  }
+  const upstream = proxyUpstreamUrl(baseUrl, connection.model);
+  const server = ctx.detectedServer(upstream).get()?.server;
+  return server === null || server === undefined ? undefined : proxyUpstreamBase(upstream);
+}
+
+/** The URL a connection's model list is read from: its own, or {@link modelServerUrl}, so the list states what the
+ *  server runs (its window) rather than what the proxy relabels. */
+export function catalogUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | null {
+  return modelServerUrl(ctx, provider, connection) ?? provider.baseUrl ?? connection.baseUrl;
+}
+
+/** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
+ *  row, and so does a model behind a proxy whose server is not known yet; the resolver warms the cache before its
+ *  first provider-dependent step. */
+export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): ProviderDef {
+  const url = serverDetectUrl(ctx, provider, connection);
+  const detected = url === null ? null : ctx.detectedServer(url).get()?.server;
   return (detected === null || detected === undefined ? undefined : detectedRow(detected)) ?? provider;
 }
 

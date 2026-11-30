@@ -74,14 +74,15 @@ const heldTokensSchema = z.object({ ids: z.array(TOKEN_ID), pieces: z.array(z.st
 const persistedSchema = z.array(z.tuple([z.string(), heldTokensSchema]));
 type Cached = ReadonlyMap<string, z.infer<typeof heldTokensSchema>>;
 
-/** A connection's tokenize target, or `null` when its row names no tokenize endpoint or it has no URL. */
+/** A connection's tokenize target, or `null` when its row names no tokenize endpoint or it has no URL. Behind a model
+ *  proxy the target is the model's own server, since the proxy serves no tokenize route. */
 export function tokenTargetOf(connection: Resolved): TokenTarget | null {
   const api = connection.features.tokenizeApi;
   if (api === undefined || connection.baseUrl === null) {
     return null;
   }
   return {
-    baseUrl: connection.baseUrl,
+    baseUrl: connection.modelServerUrl ?? connection.baseUrl,
     model: connection.model,
     api,
     secret: connection.credential.secret,
@@ -143,11 +144,15 @@ export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonl
   };
 
   return {
-    lookup: async (target, words, signal): Promise<readonly WordTokens[]> => {
+    lookup: async (target, words, signal, unreachable): Promise<readonly WordTokens[]> => {
       const key = endpointTokensKey(target.baseUrl, target.model);
       const cached = await load(key);
       const missing = [...new Set(words)].filter((word) => !cached.has(word));
-      const asked = await Promise.all(missing.map((word) => ask(target, word, signal)));
+      const asked = await Promise.all(
+        missing.map(
+          (word): Promise<WordTokens> => (unreachable === undefined ? ask(target, word, signal) : Promise.resolve({ ok: false, word, reason: unreachable })),
+        ),
+      );
       const learned = asked.filter((answer) => answer.ok);
       if (learned.length > 0) {
         // Onto what is held now, so a lookup that finished meanwhile keeps its words.
