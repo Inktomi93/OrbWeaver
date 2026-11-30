@@ -1,0 +1,263 @@
+// E2E (@live): the buddy against a real model, end to end through the Den. Each case sets its own buddy up through the
+// API (the instance switch on as the admin, a tool-calling connection to the live engine, a hatch with the grants the
+// case needs), drives the product, and asserts what the browser shows against what the host owns: the status, the
+// notice rows, the workload rows and the stored transcript.
+//
+// NOTHING IS SCRIPTED, AND NO MODEL PROSE IS READ. A case prompts the live model to do a thing and then waits on a host
+// fact that proves it did (`asking`, a stopped build, a waiting proposal). The browser is compared with that fact, never
+// with what the model said. A model that will not do the thing leaves the case waiting on that fact until its budget ends,
+// which is the red it should be.
+//
+// The live engine (ENGINE_PORTS.generate) must serve a model that makes tool calls. Run:
+//   E2E_LIVE=1 pnpm e2e tests/e2e/live-buddy.spec.ts
+// Skipped without E2E_LIVE=1 (`playwright.config.ts` drops `@live`).
+
+import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
+import type { AgentAction } from "@orb/contracts/identity";
+import type { BuddyBranchId } from "@orb/kit/ids";
+import { parseJsonText } from "@orb/kit/json";
+import { noticeToast, SECTION_LABELS } from "@orb/testkit/ct";
+import type { Locator, Page } from "@playwright/test";
+import {
+  BUILD_STATE_WORDS,
+  DEN_HATCH_ACTION,
+  DEN_HATCH_TITLE,
+  DEN_LOG_NAME,
+  DEN_PROMPT_NAME,
+  DEN_RAIL_NAMES,
+  DEN_SEND_NAME,
+  DEN_VIEW_LABEL,
+  denReviewProposalName,
+  HATCH_MODEL_LABEL,
+  HATCH_SOUL_LABEL,
+  WORKSHOP_BUDGET_HEADING,
+  WORKSHOP_CAPPED_LINE,
+  WORKSHOP_LIMIT_SAVE,
+  WORKSHOP_LIMIT_TOKENS_NAME,
+} from "#client/features/buddy/lib/buddy-copy.ts";
+import { rowCopy } from "#client/features/notifications/lib/notification-row-copy.ts";
+import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
+import { BUDDY_DIFF_BASE_LINE, BUDDY_FILES_HEADING, buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
+import { BUDDY_FILE_CHANGE_LABEL } from "#client/lib/buddy-names.ts";
+import { contentRegionName } from "#client/lib/context-pane-names.ts";
+import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
+import type { BuddyNoticeType } from "./support/buddy.ts";
+import { activeBuddyBuilds, BUDDY_SCRATCH_PREFIX, buddyActivity, buddyBuilds, buddyRig, sendToBuddy, startBuddySession } from "./support/buddy.ts";
+import { waitForAppReady } from "./support/chat-room.ts";
+import { expect, test } from "./support/corpus-test.ts";
+import { CASE_BUDDY_BUILD_MS, CASE_BUDDY_TWO_BUILDS_MS, WAIT_BUDDY_BUILD_MS, WAIT_LIVE_TURN_MS, WAIT_SURFACE_MS, WAIT_UI_MS } from "./support/timeouts.ts";
+import { trpc } from "./support/trpc.ts";
+
+// What a buddy that writes needs approved: its files, its checks and its test runs. A buddy that only reads and asks needs none.
+const BUILD_GRANTS: readonly AgentAction[] = ["workspace-write", "build", "test-run"];
+
+// A token limit far below one model step's own input, so the first step spends past it and the build stops before its next.
+const SMALL_LIMIT_TOKENS = 100;
+const RAISED_LIMIT_TOKENS = 10_000_000;
+
+// A fresh schedule per poll: Playwright drains the array it is given.
+const slowPoll = (): number[] => [500, 1000, 2000];
+
+const ASK_PROMPT =
+  "I want a plugin, but I am not going to tell you what it should do yet. Do not guess and do not start building. Ask me what the plugin should do before you do anything else.";
+const ASK_REPLY = "Make it a plugin that shows a random compliment. Keep it tiny.";
+const LOOKUP_PROMPT = "Run `ls /skills` in bash, then run `ls /examples` in bash as a second call, and then tell me what you found.";
+const FAILING_CHECK_PROMPT =
+  'Write /work/main.ts containing exactly this one line: const count: number = "three"; Then run the check command. The type error is deliberate: do not fix it. Run the check command two more times, unchanged, and then stop.';
+const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin. Read /skills/README.md first, copy the smallest plugin in /examples into /work as your starting point, change its id and name, run the check command until it passes, and then tell me it is ready.`;
+
+const DEN_RAIL_NAME = new RegExp(
+  `^(?:${Object.values(DEN_RAIL_NAMES)
+    .map((name) => RegExp.escape(name))
+    .join("|")})$`,
+  "u",
+);
+const BELL_NAME = new RegExp(`^${RegExp.escape(NOTIFICATIONS_BELL_NAME)}`, "u");
+
+/** The words the inbox row and the toast of a buddy notice about `sessionId` print, from the production mapper. */
+async function noticeCopy(type: BuddyNoticeType, sessionId: BuddyBranchId): Promise<string> {
+  const { userId } = await trpc.sessions.me.query();
+  return rowCopy({ type, recipientUserId: userId, sessionId });
+}
+
+async function openApp(page: Page): Promise<void> {
+  await page.goto("/");
+  await waitForAppReady(page);
+}
+
+function denOf(page: Page): Locator {
+  return page.getByRole("main", { name: contentRegionName(SECTION_LABELS.den), exact: true });
+}
+
+/** Open the Den through its rail entry, whatever the buddy is doing, and wait for its surface. */
+async function openDen(page: Page): Promise<Locator> {
+  await openApp(page);
+  await page.getByRole("navigation", { name: PRIMARY_NAV_NAME }).getByRole("button", { name: DEN_RAIL_NAME }).click();
+  const den = denOf(page);
+  await expect(den).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  return den;
+}
+
+/** The question the buddy's last ask carries, read from the stored call's structured arguments. */
+async function askedQuestion(sessionId: BuddyBranchId): Promise<string> {
+  const transcript = await trpc.buddy.transcript.query({ sessionId });
+  const ask = transcript.findLast((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
+  if (ask?.kind !== "tool") {
+    throw new Error("e2e: the session holds no ask_user call");
+  }
+  return buddyAskArgumentsSchema.parse(parseJsonText(ask.arguments)).question;
+}
+
+/** The newest build's workload row, once one exists. */
+async function latestBuild(): Promise<Awaited<ReturnType<typeof buddyBuilds>>[number] | undefined> {
+  return (await buddyBuilds()).at(-1);
+}
+
+test("a build that ends on a question raises the notice, the notice opens the Den on the question, and a reply from the Den continues the session", {
+  tag: "@live",
+}, async ({ page }) => {
+  test.setTimeout(CASE_BUDDY_TWO_BUILDS_MS);
+  await using _rig = await buddyRig({ hatch: true });
+  const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}ask`);
+  const copy = await noticeCopy("buddy-needs-input", session.id);
+
+  await openApp(page);
+  await sendToBuddy(session.id, ASK_PROMPT);
+
+  // The toast lives a few seconds, so this waits on it first; the host facts below are durable.
+  await expect(noticeToast(page, { title: copy })).toBeVisible({ timeout: WAIT_BUDDY_BUILD_MS });
+  await expect.poll(buddyActivity, { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBe("asking");
+  const question = await askedQuestion(session.id);
+
+  await page.getByRole("button", { name: BELL_NAME }).click();
+  const row = page.getByRole("dialog", { name: NOTIFICATIONS_BELL_NAME, exact: true }).getByRole("group", { name: copy, exact: true });
+  await expect(row).toBeVisible({ timeout: WAIT_UI_MS });
+  await row.getByRole("button", { name: ANSWER_BUDDY_QUESTION_NAME, exact: true }).click();
+
+  const den = denOf(page);
+  await expect(den.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(question, { timeout: WAIT_SURFACE_MS });
+
+  await den.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true }).fill(ASK_REPLY);
+  await den.getByRole("button", { name: DEN_SEND_NAME, exact: true }).click();
+  await expect.poll(buddyActivity, { timeout: WAIT_UI_MS, intervals: slowPoll() }).not.toBe("asking");
+
+  // The reply started the next build; its end is the proof the session went on rather than stopped on the question.
+  await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe(0);
+  const transcript = await trpc.buddy.transcript.query({ sessionId: session.id });
+  const askAt = transcript.findIndex((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
+  const replyAt = transcript.findLastIndex((entry) => entry.kind === "user" && entry.text === ASK_REPLY);
+  expect(askAt).toBeGreaterThanOrEqual(0);
+  expect(replyAt).toBeGreaterThan(askAt);
+  expect(transcript.slice(replyAt + 1).some((entry) => entry.kind === "assistant")).toBe(true);
+});
+
+test("a build that spends its limit stops, the Den says so, and raising the limit in the Den resumes the same build", { tag: "@live" }, async ({ page }) => {
+  test.setTimeout(CASE_BUDDY_TWO_BUILDS_MS);
+  await using _rig = await buddyRig({ hatch: true });
+  const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}limit`);
+  await trpc.buddy.setLimit.mutate({ sessionId: session.id, limit: { tokens: SMALL_LIMIT_TOKENS, usd: null } });
+  await sendToBuddy(session.id, LOOKUP_PROMPT);
+
+  await expect.poll(async () => (await trpc.buddy.companion.query()).stopped, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).not.toBeNull();
+  expect((await trpc.buddy.companion.query()).stopped).toEqual({ sessionId: session.id, kind: "reached" });
+  const stoppedBuild = (await trpc.buddy.budget.query({ sessionId: session.id })).build;
+  expect(stoppedBuild).not.toBeNull();
+  const transcriptBefore = (await trpc.buddy.transcript.query({ sessionId: session.id })).length;
+
+  const den = await openDen(page);
+  await den.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+  await expect(den.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  const cappedLine = den.getByText(WORKSHOP_CAPPED_LINE, { exact: true });
+  await expect(cappedLine).toBeVisible();
+
+  const limit = den.getByRole("form", { name: WORKSHOP_BUDGET_HEADING, exact: true });
+  const tokens = limit.getByRole("spinbutton", { name: WORKSHOP_LIMIT_TOKENS_NAME, exact: true });
+  await tokens.fill(String(RAISED_LIMIT_TOKENS));
+  await tokens.blur();
+  await limit.getByRole("button", { name: WORKSHOP_LIMIT_SAVE, exact: true }).click();
+
+  // The raise queued a second workload that continues the first build, so the build is the same one and its record grows.
+  await expect.poll(async () => (await buddyBuilds()).length, { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBe(2);
+  expect((await latestBuild())?.params.resumes).toBe(stoppedBuild?.workloadId);
+  await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe(0);
+  expect((await trpc.buddy.budget.query({ sessionId: session.id })).build?.workloadId).toBe(stoppedBuild?.workloadId);
+  expect((await trpc.buddy.transcript.query({ sessionId: session.id })).length).toBeGreaterThan(transcriptBefore);
+
+  expect((await trpc.buddy.companion.query()).stopped).toBeNull();
+  await expect(cappedLine).toHaveCount(0);
+});
+
+// EXPECTED RED until the Den prints the checks a build ran (work item 4339): a build that ends `failed-checks` has an
+// empty reply, so the console shows nothing of the checker's output. `test.fail` is called after the host proves the
+// build ended on a failed check, so a model that never fails one still fails this case for the right reason, and the case
+// turns into a failure to remove the marker when the Den starts printing the output.
+test("a build that ends on failed checks shows the checker's output in the Den", { tag: "@live" }, async ({ page }) => {
+  test.setTimeout(CASE_BUDDY_BUILD_MS);
+  await using _rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS });
+  const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}checks`);
+  await sendToBuddy(session.id, FAILING_CHECK_PROMPT);
+
+  await expect.poll(async () => (await latestBuild())?.result?.end, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe("failed-checks");
+  const output = (await latestBuild())?.result?.failedCheck?.output;
+  expect(output).toBeTruthy();
+  test.fail(true, "The Den prints no check output yet (work item 4339)");
+
+  const den = await openDen(page);
+  await expect(den.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(output ?? "", { timeout: WAIT_SURFACE_MS });
+});
+
+test("a build that writes a plugin raises the waiting notice, lands in the Den inbox, and its review shows the diff", { tag: "@live" }, async ({ page }) => {
+  test.setTimeout(CASE_BUDDY_BUILD_MS);
+  await using _rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS });
+  const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}plugin`);
+  const copy = await noticeCopy("buddy-proposal-waiting", session.id);
+
+  await openApp(page);
+  await sendToBuddy(session.id, PLUGIN_PROMPT);
+  await expect(noticeToast(page, { title: copy })).toBeVisible({ timeout: WAIT_BUDDY_BUILD_MS });
+  expect((await trpc.buddy.listProposals.query()).map((waiting) => waiting.id)).toContain(session.id);
+  const { plugin } = await trpc.buddy.reviewSession.query({ sessionId: session.id });
+  expect(plugin).not.toBeNull();
+
+  const den = await openDen(page);
+  await den.getByRole("button", { name: denReviewProposalName(session.name), exact: true }).click();
+
+  const title = buddyProposalTitle(plugin?.review.manifest.name ?? "", plugin?.review.manifest.version ?? "", plugin?.review.installed?.version ?? null);
+  const review = den.getByRole("group", { name: title, exact: true });
+  await expect(review).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  await expect(review.getByText(BUDDY_FILES_HEADING, { exact: true })).toBeVisible();
+  await expect(review.getByText(BUDDY_DIFF_BASE_LINE[plugin?.diffBase ?? "empty"], { exact: true })).toBeVisible();
+  const files = plugin?.files ?? [];
+  expect(files.length).toBeGreaterThan(0);
+  for (const file of files) {
+    await expect(review.getByText(`${file.path} · ${BUDDY_FILE_CHANGE_LABEL[file.change]}`, { exact: true })).toBeVisible();
+  }
+  // The diff itself: the first line of a file the plugin added appears as a line of the review, read from the stored file.
+  const added = files.find((file) => file.change === "added" && file.after !== null && file.after.trim() !== "");
+  expect(added).toBeDefined();
+  const firstLine = added?.after?.split("\n").find((line) => line.trim() !== "") ?? "";
+  await expect(review).toContainText(firstLine.trim());
+});
+
+test("hatching through the Den form with the soul switch on gives the buddy a name the Den shows", { tag: "@live" }, async ({ page }) => {
+  test.setTimeout(CASE_BUDDY_BUILD_MS);
+  await using rig = await buddyRig({ hatch: false });
+  const den = await openDen(page);
+  await expect(den.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
+
+  await den.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  const listbox = page.getByRole("listbox");
+  await expect(listbox).toBeVisible();
+  await listbox.getByRole("option", { name: new RegExp(RegExp.escape(rig.connectionLabel), "u") }).click();
+  await expect(listbox).toBeHidden();
+  await expect(den.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
+  await den.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+
+  // The hatch left the name empty, so the only way the buddy holds one is that its model wrote it at the hatch.
+  await expect
+    .poll(async () => (await trpc.buddy.companion.query().catch(() => null))?.name ?? null, { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() })
+    .not.toBeNull();
+  const { name } = await trpc.buddy.companion.query();
+  expect(name).toBeTruthy();
+  await expect(den.getByRole("heading", { level: 2, name: name ?? "", exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
+});

@@ -29,6 +29,8 @@ export const WAIT_STREAM_MS = 60_000;
 export const WAIT_RPG_ROUND_MS = 75_000;
 /** A live model turn. */
 export const WAIT_LIVE_TURN_MS = 120_000;
+/** A live buddy build running to its end: a loop of model steps over tool calls, up to its step limit. */
+export const WAIT_BUDDY_BUILD_MS = 300_000;
 
 // Whole-case allowances for `test.setTimeout`: a live spec spends its budget on model turns, so each rung names how many.
 /** A case holding one short streamed reply and its setup. */
@@ -41,3 +43,7 @@ export const CASE_LIVE_FOLLOW_UP_MS = 180_000;
 export const CASE_TWO_LIVE_TURNS_MS = 240_000;
 /** A case looping live turns through several rounds. */
 export const CASE_LIVE_LOOP_MS = 300_000;
+/** A case holding one live buddy build and its setup. */
+export const CASE_BUDDY_BUILD_MS = 420_000;
+/** A case chaining two live buddy builds, such as a question and the build its answer starts. */
+export const CASE_BUDDY_TWO_BUILDS_MS = 720_000;

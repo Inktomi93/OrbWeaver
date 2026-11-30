@@ -26,14 +26,12 @@ import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { authMeSchema, viewerViewSchema } from "@orb/contracts/identity";
 import type { CharacterId } from "@orb/kit/ids";
-import { LOCAL_ENGINE_BASE_URL, LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel } from "@orb/tooling/floor/http/local-engine";
 import { loginLocal } from "./actors.ts";
 import { startFixtureProvider } from "./fixture-provider.ts";
 import type { ModeProject } from "./modes.ts";
 import {
   CORPUS_LOCAL_PASSWORDS,
   DEV_TARGET_ALLOWED,
-  E2E_LOCAL_ENGINE_FALLBACK_MODEL,
   E2E_LOCAL_ENGINE_LABEL,
   LOCAL_MEMBER,
   LOCAL_OWNER,
@@ -42,11 +40,9 @@ import {
   selectedModeProjects,
 } from "./modes.ts";
 import { probeTarget, targetRefusal } from "./target-guard.ts";
-// TYPE-ONLY: `trpc.ts` is bound to the single-user origin at runtime, while this module seeds each mode by
-// its OWN origin — importing the create-input SHAPE keeps the literal below under that file's mirror pin
-// without borrowing its client.
-import type { NewConnection } from "./trpc.ts";
-import { createTrpcClient } from "./trpc.ts";
+// `trpc.ts` is bound to the single-user origin at runtime, while this module seeds each mode by its OWN origin, so it
+// borrows only the client constructor and the engine row's input, which resolves its model through the client it is given.
+import { createTrpcClient, engineConnectionInput } from "./trpc.ts";
 
 // A deterministic anchor card authored only when the library is empty (a wiped-and-latched DB).
 const ANCHOR_HANDLE = "e2e-anchor";
@@ -84,30 +80,6 @@ async function ensureChat(baseUrl: string, characterId: CharacterId): Promise<vo
   }
   const started = await createTrpcClient(baseUrl).chat.startChat.mutate({ characterIds: [characterId] });
   await createTrpcClient(baseUrl).chat.updateTitle.mutate({ chatId: started.chat.id, title: SEED_CHAT_TITLE });
-}
-
-/** The row to author, with its model resolved the way the PANE resolves one (§7.4): ask the endpoint's own
- *  `/v1/models` server-side, take the first id it lists, else write the declared fallback with
- *  no model check — the product's typed-id arm, not a fabrication. The non-live suite is model-free and
- *  only needs the row + binding to exist, so a fleet that is down must not abort the whole run; a `@live` spec
- *  against a down fleet fails on its own turn, where it belongs. Called ONLY when the row is missing, so a
- *  re-run against a surviving DB costs no dial. */
-async function engineConnectionInput(baseUrl: string): Promise<NewConnection> {
-  const { model, listed } = await resolveLocalEngineModel(createTrpcClient(baseUrl), {
-    baseUrl: LOCAL_ENGINE_BASE_URL,
-    fallbackModel: E2E_LOCAL_ENGINE_FALLBACK_MODEL,
-    admit: false,
-  });
-  return {
-    label: E2E_LOCAL_ENGINE_LABEL,
-    providerId: LOCAL_ENGINE_PROVIDER,
-    credentialId: null,
-    baseUrl: LOCAL_ENGINE_BASE_URL,
-    model,
-    ...(listed ? { modelCheck: "listed" } : {}),
-    // `summarize` is `spend: "background"`; without this the binding below is refused inline (`canFund`, F5).
-    allowBackground: true,
-  };
 }
 
 /**
@@ -152,7 +124,7 @@ async function pinChatConnection(baseUrl: string, fixtureBaseUrl?: string): Prom
     return;
   }
   const existing = (await createTrpcClient(baseUrl).connection.list.query()).find((connection) => connection.label === E2E_LOCAL_ENGINE_LABEL);
-  const row = existing ?? (await createTrpcClient(baseUrl).connection.create.mutate(await engineConnectionInput(baseUrl)));
+  const row = existing ?? (await createTrpcClient(baseUrl).connection.create.mutate(await engineConnectionInput(createTrpcClient(baseUrl))));
   for (const task of ["chat", "summarize"] as const) {
     await createTrpcClient(baseUrl).connection.setBinding.mutate({ task, connectionId: row.id });
   }
