@@ -11,7 +11,7 @@ import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
 import type { NotificationId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
@@ -280,19 +280,41 @@ export async function selectInboxSince(
   return rows.map(decodeNotificationRow);
 }
 
+/** The recipient's active rows of `types`, newest first. Unpaged: the caller names only the kinds that stay listed while open. */
+export async function selectActiveOfTypes(
+  db: Db,
+  recipientUserId: NotificationEvent["recipientUserId"],
+  types: readonly NotificationType[],
+): Promise<NotificationRow[]> {
+  if (types.length === 0) {
+    return [];
+  }
+  const rows = await db
+    .select(TEXT_ROW_COLS)
+    .from(notifications)
+    .where(and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.dismissedAt), inArray(notifications.type, [...types])))
+    .orderBy(desc(notifications.seq));
+  return rows.map(decodeNotificationRow);
+}
+
 /** Bulk recipient-scoped read-flip: set `readAt` on every one of the caller's unread rows in one UPDATE.
  *  Dismissed rows are included (dismissing doesn't imply read). A withheld kind's rows are left unread: the reader never
- *  saw them, so they return unread if the kind is shown again. Returns the count of rows touched. */
+ *  saw them, so they return unread if the kind is shown again. `shown` names withheld-kind rows the reader did see, which
+ *  are read like any other. Returns the count of rows touched. */
 export async function markAllReadScoped(
   db: Db,
   recipientUserId: NotificationEvent["recipientUserId"],
   now: number,
-  withheld: readonly NotificationType[],
+  { withheld, shown }: { readonly withheld: readonly NotificationType[]; readonly shown: readonly NotificationId[] },
 ): Promise<number> {
+  const seen =
+    withheld.length === 0
+      ? undefined
+      : or(notInArray(notifications.type, [...withheld]), shown.length === 0 ? undefined : inArray(notifications.id, [...shown]));
   const updated = await db
     .update(notifications)
     .set({ readAt: now })
-    .where(and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.readAt), withholding(withheld)))
+    .where(and(eq(notifications.recipientUserId, recipientUserId), isNull(notifications.readAt), seen))
     .returning({ id: notifications.id });
   return updated.length;
 }
