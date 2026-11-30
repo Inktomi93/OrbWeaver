@@ -1028,6 +1028,9 @@ const SERVER_TEST_REACHES = {
   "tests/server/infra/plugin-host/persistence/broker-liveness.int.test.ts": {
     "infra/timers": "systemTimers: the production timers that run beside the stepped clock the broker-loss holds are judged on",
   },
+  "tests/server/infra/plugin-host/persistence/cancel-strikes.int.test.ts": {
+    "domain/plugin": "PLUGIN_CRASH_DISABLE_THRESHOLD: the strikes that repeated parked cancels must reach to disable the plugin",
+  },
   // A stuck Worker must end before the parent's command timeout fires on production timers, and a lost broker must
   // never add up to a disable.
   "tests/server/infra/plugin-host/stuck-worker.int.test.ts": {

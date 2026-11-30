@@ -1,13 +1,15 @@
 // @subject packages/server/src/domain/plugin/activation/activate.ts
 // @subject packages/server/src/infra/plugin-host/port.ts
-// A call its caller gave up on is no strike, whether the host ended it mid-run at the caller's deadline or refused it
-// while it still waited behind another call: the cancel already capped its cost. A hang no caller cancels still meets
-// its settlement wall and strikes, and so does a cancelled call the host ended first at its CPU window, because a
-// Worker inside guest bytecode reads no cancel (D347). The strike count is read from the plugin's row, which no door shows; a guest
+// A call its caller gave up on is no strike while the guest is parked on a host call, or while the call still waited
+// behind another one: the cancel already capped its cost, and a slow host read is not the plugin's fault. A call parked
+// on no host call is stuck in its own code and strikes, so repeated ones disable the plugin. A hang no caller cancels
+// still meets its settlement wall and strikes, and so does a cancelled call the host ended first at its CPU window,
+// because a Worker inside guest bytecode reads no cancel (D347). The strike count is read from the plugin's row, which no door shows; a guest
 // throw after each case is the one strike it must hold, and the writes land in call order, so it proves the case done.
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { PluginId } from "@orb/kit/ids";
+import { PLUGIN_CRASH_DISABLE_THRESHOLD } from "@orb/server/domain/plugin";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -70,6 +72,21 @@ const SPIN: GuestPlugin = {
   }),
   source: `const h = orb.host(1);
 h.transforms.register({ name: "spin", point: "assembled_dynamic", apply: () => { for (;;) {} } });
+${BOOM_COMMAND}`,
+};
+// The transform parks on a promise nothing will ever settle, with no host call open, so only its caller's cancel ends it.
+const PARK: GuestPlugin = {
+  manifest: pluginManifestSchema.parse({
+    id: "park-transform",
+    name: "Park transform",
+    version: "1.0.0",
+    description: "A prompt transform that parks on its own promise.",
+    hostVersion: PLUGIN_HOST_VERSIONS[0],
+    entry: PLUGIN_MAIN_ENTRY,
+    capabilities: ["chat.transform", "ui.surface"],
+  }),
+  source: `const h = orb.host(1);
+h.transforms.register({ name: "park", point: "assembled_dynamic", apply: () => new Promise(() => {}) });
 ${BOOM_COMMAND}`,
 };
 // One small step of the harness scheduler per poll, so the transform's deadline passes while the read is still held.
@@ -137,12 +154,17 @@ function command(room: Room, name: string): Promise<unknown> {
   });
 }
 
+async function statusOf(room: Room): Promise<string> {
+  return (await capturePluginRows(room.h.root.db, room.h.root.ownerId, room.pluginId)).plugin.status;
+}
+
 async function crashesOf(room: Room): Promise<number> {
   return (await capturePluginRows(room.h.root.db, room.h.root.ownerId, room.pluginId)).plugin.consecutiveCrashes;
 }
 
 // Run one turn, ticking the harness scheduler until the turn has passed the transform's deadline and generated.
-async function turnPastTheDeadline(room: Room): Promise<void> {
+// `generated` is how many generations the room has made once this turn has.
+async function turnPastTheDeadline(room: Room, generated = 1): Promise<void> {
   const character = room.h.characters[0];
   if (character === undefined) {
     throw new Error("the composed room seated no character");
@@ -153,7 +175,7 @@ async function turnPastTheDeadline(room: Room): Promise<void> {
       room.h.root.timers.advance(TICK_MS);
       return room.generations.length;
     }, POLL)
-    .toBe(1);
+    .toBe(generated);
   expect(await turn).toMatchObject({ aborted: false });
 }
 
@@ -203,5 +225,19 @@ test("a transform its deadline gave up on that spins until its CPU window ends i
     await turnPastTheDeadline(room);
     // The throw queues behind the spin in the plugin's one runtime, so the spin's end is counted first.
     expect(await strikesThroughOwnThrow(room)).toBe(2);
+  });
+});
+
+test("a transform parked on no host call that its deadline gave up on strikes, and repeated ones disable the plugin", {
+  tags: ["slow"],
+  timeout: NATIVE_TIMEOUT_MS,
+}, async () => {
+  await withRoom(PARK, async (room) => {
+    for (let turn = 1; turn <= PLUGIN_CRASH_DISABLE_THRESHOLD; turn += 1) {
+      await turnPastTheDeadline(room, turn);
+      // The strike lands when the Worker answers the cancel, after the turn has moved on.
+      await expect.poll(() => crashesOf(room), POLL).toBe(turn);
+      expect(await statusOf(room)).toBe(turn < PLUGIN_CRASH_DISABLE_THRESHOLD ? "enabled" : "errored");
+    }
   });
 });
