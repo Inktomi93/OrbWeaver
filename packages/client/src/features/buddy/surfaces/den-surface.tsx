@@ -95,9 +95,25 @@ interface SessionViewProps {
   readonly onNewSession: () => void;
   readonly starting: boolean;
   readonly greeting: string;
+  /** Review asked for this session's approval screen, which the Workshop brings into view and focuses once. */
+  readonly reviewing: boolean;
+  readonly onReview: (sessionId: BuddyBranchId) => void;
+  readonly onReviewed: () => void;
 }
 
-function SessionView({ session, sessions, proposalWaiting, waiting, approval, onNewSession, starting, greeting }: SessionViewProps): ReactElement {
+function SessionView({
+  session,
+  sessions,
+  proposalWaiting,
+  waiting,
+  approval,
+  onNewSession,
+  starting,
+  greeting,
+  reviewing,
+  onReview,
+  onReviewed,
+}: SessionViewProps): ReactElement {
   const trpc = useTRPC();
   const { data: builds } = useSuspenseQuery(trpc.workloads.list.queryOptions({ kind: BUDDY_BUILD_WORKLOAD_KIND }));
   const view = useDenView() ?? "den";
@@ -188,14 +204,22 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
                   onNewSession={onNewSession}
                   promptDock={phone ? promptDock : null}
                 />
-                <DenInbox ref={inboxRef} />
+                <DenInbox ref={inboxRef} onReview={onReview} />
               </Stack>
             </TabsPanel>
             <TabsPanel value="chat">
               <DenChat />
             </TabsPanel>
             <TabsPanel value="workshop">
-              <WorkshopPanel sessionId={session.id} build={build} state={state} progress={progress} approval={proposalWaiting ? approval(session) : null} />
+              <WorkshopPanel
+                sessionId={session.id}
+                build={build}
+                state={state}
+                progress={progress}
+                approval={proposalWaiting ? approval(session) : null}
+                reviewing={reviewing}
+                onReviewed={onReviewed}
+              />
             </TabsPanel>
             <TabsPanel value="settings">
               <DenSettings />
@@ -251,6 +275,12 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
       .then((created) => selectBuddySession(created.id, "den"))
       .catch(rethrowUnlessTrpcFailure);
   };
+  // Held here, above the per-session view, since reviewing another session's change remounts that view.
+  const [reviewing, setReviewing] = useState<BuddyBranchId | null>(null);
+  const review = (sessionId: BuddyBranchId): void => {
+    setReviewing(sessionId);
+    selectBuddySession(sessionId, "workshop");
+  };
   const session = sessions.find((entry) => entry.id === selectedId) ?? sessions[0];
   if (session === undefined) {
     // The chat area and the buddy's own settings, memories and removal do not wait for a session.
@@ -287,6 +317,9 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
       onNewSession={startSession}
       starting={start.isPending}
       greeting={greeting}
+      reviewing={reviewing === session.id}
+      onReview={review}
+      onReviewed={(): void => setReviewing(null)}
     />
   );
 }
