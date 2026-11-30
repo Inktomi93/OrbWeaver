@@ -3,7 +3,7 @@
 // fold a log line of output takes. It replaces Streamdown's own `pre`, which only marks its code child as a block, so
 // it marks the child the same way and leaves the highlighter and its controls to the code element.
 
-import type { ElementType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { isValidElement, useState } from "react";
 import type { StreamdownProps } from "streamdown";
 import { Button } from "#primitives/button";
@@ -27,7 +27,7 @@ function FoldPre({ children }: FoldPreProps): ReactNode {
     return children;
   }
   // The code element is re-rendered with the block mark rather than cloned, so the highlighter sees what it would have.
-  const Code: ElementType<CodeChildProps> = children.type;
+  const Code = children.type;
   const code = children.props.children;
   const lines = typeof code === "string" ? code.replace(/\n$/u, "").split("\n") : [];
   if (typeof code !== "string" || lines.length <= LOG_FOLD_LINES) {
