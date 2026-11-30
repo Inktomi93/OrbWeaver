@@ -110,7 +110,7 @@ export async function runSessionScript(
     principal: agentUserId,
     grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
     reach: async () => humanReach(ctx, await ctx.resolvePrincipal(ownerUserId)),
-    runGuestScript: (code) => ctx.runScript({ code, owner: agentUserId }),
+    runGuestScript: (code, cancel) => ctx.runScript({ code, owner: agentUserId, cancel }),
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     plugin: sessionPlugin(ctx, run.principal, agentUserId),

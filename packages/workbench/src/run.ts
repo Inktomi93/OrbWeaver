@@ -4,7 +4,8 @@
 // workspace path check, and the returned bytes stay under the /work cap. Each host command re-checks the agent
 // principal's grant for its action before it does anything, and a refusal runs nothing. A finished run keeps its /work
 // changes only under the `workspace-write` grant. The deadline kills the child, which ends anything still running in
-// it; a run stopped that way returns no files, so nothing it half-wrote can be committed.
+// it; a run stopped that way returns no files, so nothing it half-wrote can be committed. Every end of a run aborts
+// its open host command before the run returns, a `js` guest and a `git commit` included.
 //
 // The model's copy of a finished run's output is compressed here, once, on the run's final stdout and stderr; a host
 // command's answer reaches the script raw, so a pipe such as `check | grep` sees the checker's own text (D366). The
@@ -36,7 +37,7 @@ import { runJsCommand } from "./js-command.ts";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORKBENCH_DEADLINE_MS, WORKBENCH_HEAP_MB } from "./limits.ts";
 import { workspaceFilesRefusal, workspacePath } from "./paths.ts";
 import { builtBundle } from "./plugin-build.ts";
-import type { BashSeed, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
+import type { BashSeed, ChildMessage, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
 import { childMessageSchema } from "./protocol.ts";
 import type { MalformedPart } from "./refusal-line.ts";
 import { HOST_REFUSED_EXIT } from "./refusal-line.ts";
@@ -151,21 +152,52 @@ export async function superviseBashChild(
   };
   const hostCommand = (request: HostCommandRequest): Promise<HostAnswer> => runHostCommand(input, request, ended.signal, seen);
   // One host command at a time: an honest child waits for each answer, so a second request while one is open can
-  // only come from a script that escaped the interpreter, and it would otherwise start one checker per request.
-  let open = false;
+  // only come from a script that escaped the interpreter, and it would otherwise start one checker per request. A
+  // command stays open until its reply has drained into the child's stdin, so a child that stops reading cannot make
+  // the host buffer one reply after another. A run that finished had no command open at its `finished` frame and takes
+  // none after it, so the caller's closing commit never races a `git commit`; any other end aborts the open command
+  // before the run returns.
+  let open: Promise<void> | undefined;
   // A grant check or a command that throws refuses the command, as a missing grant does; the fault goes to the host log.
+  // A command the run's end aborted is no fault.
   const answer = async (request: HostCommandRequest): Promise<void> => {
     let result: HostAnswer;
     try {
       result = await hostCommand(request);
     } catch (error) {
-      input.logFault(error);
+      if (!ended.signal.aborted) {
+        input.logFault(error);
+      }
       result = refusedAnswer(request.command, { cause: "host-fault" });
     }
-    open = false;
     if (settled === undefined) {
-      sandbox.send({ kind: "host-result", id: request.id, ...result } satisfies HostCommandReply);
+      await sandbox.send({ kind: "host-result", id: request.id, ...result } satisfies HostCommandReply);
     }
+  };
+  const onHostCommand = (request: HostCommandRequest): void => {
+    if (open !== undefined) {
+      stop(crashed("overlapping-command", "the bash child sent a host command while another was open"));
+      return;
+    }
+    open = answer(request)
+      .catch(() => stop(crashed("host-fault", "the host could not answer the bash child")))
+      .finally(() => {
+        open = undefined;
+      });
+  };
+  const onFinished = (frame: Extract<ChildMessage, { readonly kind: "finished" }>): void => {
+    // An honest child finishes only after its last answer arrived, so `finished` over an open command is forged.
+    if (open !== undefined) {
+      stop(crashed("finished-while-open", "the bash child finished while a host command was open"));
+      return;
+    }
+    const { written, removed, ...output } = frame;
+    const changes = finishedChanges(seed.work, written, removed);
+    if (changes === undefined) {
+      stop(crashed("workspace-rules", "the bash child returned files outside the workspace rules"));
+      return;
+    }
+    settled ??= { ...output, changes: { written: changes, removed } };
   };
 
   const deadline = setTimeout(() => stop({ kind: "stopped", limit: "deadline", detail: `the run passed its ${String(deadlineMs)} ms deadline` }), deadlineMs);
@@ -191,31 +223,22 @@ export async function superviseBashChild(
         stop(crashed("malformed-message", "the bash child sent a malformed message"));
         return;
       }
-      if (message.data.kind === "host-command") {
-        if (open) {
-          stop(crashed("overlapping-command", "the bash child sent a host command while another was open"));
+      switch (message.data.kind) {
+        case "host-command":
+          onHostCommand(message.data);
           return;
-        }
-        open = true;
-        const request = message.data;
-        answer(request).catch(() => stop(crashed("host-fault", "the host could not answer the bash child")));
-        return;
+        case "unprotected":
+          stop({ kind: "stopped", limit: "unprotected", detail: message.data.detail });
+          return;
+        case "finished":
+          onFinished(message.data);
+          return;
       }
-      if (message.data.kind === "unprotected") {
-        stop({ kind: "stopped", limit: "unprotected", detail: message.data.detail });
-        return;
-      }
-      const { stdout, stderr, exitCode, readWork, written, removed } = message.data;
-      const changes = finishedChanges(seed.work, written, removed);
-      if (changes === undefined) {
-        stop(crashed("workspace-rules", "the bash child returned files outside the workspace rules"));
-        return;
-      }
-      settled ??= { kind: "finished", stdout, stderr, exitCode, readWork, changes: { written: changes, removed } };
     },
     (reason) => stop(crashed("broken-framing", `the bash child broke the message framing: ${reason}`)),
   );
-  sandbox.send(seed);
+  // The deadline is armed, so a child that never reads its seed ends there.
+  await sandbox.send(seed);
   await sandbox.closed;
   clearTimeout(deadline);
   input.signal.removeEventListener("abort", onCancel);
@@ -280,9 +303,9 @@ async function runHostCommand(input: HostCommandInput, request: HostCommandReque
   }
   switch (request.command) {
     case "js":
-      return request.source === undefined ? malformed(request.command, "request") : await runJsCommand(input.runGuestScript, request.source);
+      return request.source === undefined ? malformed(request.command, "request") : await runJsCommand(input.runGuestScript, request.source, signal);
     case "git":
-      return await runGitHostCommand(input.git, request);
+      return await runGitHostCommand(input.git, request, signal);
     case "logs":
       seen.ranLogs = true;
       return await runLogsCommand(input, request);
@@ -434,7 +457,7 @@ type HostAnswer = HostResult & { readonly files?: readonly FileEntry[] };
  * One host-side `git` subcommand. A commit's staged files meet the same path, count and byte rules as the run's
  * returned files, so a forged commit can store nothing the end of the run would refuse.
  */
-async function runGitHostCommand(git: WorkbenchGit, request: HostCommandRequest): Promise<HostAnswer> {
+async function runGitHostCommand(git: WorkbenchGit, request: HostCommandRequest, signal: AbortSignal): Promise<HostAnswer> {
   const [subcommand, ...rest] = request.args;
   const toAnswer = async (pending: Promise<GitAnswer>): Promise<HostAnswer> => {
     const { files, ...printed } = await pending;
@@ -442,7 +465,7 @@ async function runGitHostCommand(git: WorkbenchGit, request: HostCommandRequest)
   };
   switch (subcommand ?? "") {
     case "commit":
-      return await gitCommit(git, request, rest, toAnswer);
+      return await gitCommit(git, { request, rest, signal }, toAnswer);
     case "log":
       return rest.length === 0 ? await toAnswer(git.log()) : malformed(request.command, "args");
     case "branch":
@@ -456,11 +479,11 @@ async function runGitHostCommand(git: WorkbenchGit, request: HostCommandRequest)
   }
 }
 
-// `git commit <message>`: the staged files are the child's to send, and the message is the script's.
+// `git commit <message>`: the staged files are the child's to send, and the message is the script's. The run's signal
+// goes to the port, which writes nothing once the run has ended.
 async function gitCommit(
   git: WorkbenchGit,
-  request: HostCommandRequest,
-  rest: readonly string[],
+  { request, rest, signal }: { readonly request: HostCommandRequest; readonly rest: readonly string[]; readonly signal: AbortSignal },
   toAnswer: (pending: Promise<GitAnswer>) => Promise<HostAnswer>,
 ): Promise<HostAnswer> {
   const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
@@ -468,7 +491,7 @@ async function gitCommit(
     return malformed(request.command, "request");
   }
   const message = rest[0];
-  return message === undefined || rest.length !== 1 ? malformed(request.command, "args") : await toAnswer(git.commit(files, message));
+  return message === undefined || rest.length !== 1 ? malformed(request.command, "args") : await toAnswer(git.commit(files, message, signal));
 }
 
 function malformed(command: string, part: MalformedPart): HostResult {

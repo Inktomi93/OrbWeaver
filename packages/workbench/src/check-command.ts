@@ -90,7 +90,8 @@ export async function compileWork(work: readonly FileEntry[], sdk: WorkspaceFile
   if (signal.aborted) {
     onAbort();
   }
-  sandbox.send({ work, sdk: [...sdk] });
+  // The deadline and the abort are armed, so a checker that never reads this frame ends there.
+  await sandbox.send({ work, sdk: [...sdk] });
   await sandbox.closed;
   clearTimeout(deadline);
   signal.removeEventListener("abort", onAbort);

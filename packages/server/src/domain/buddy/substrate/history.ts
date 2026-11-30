@@ -116,7 +116,12 @@ export function createSessionHistory(
   return {
     commitIfChanged,
     git: {
-      commit: async (files, message): Promise<GitAnswer> => {
+      commit: async (files, message, signal): Promise<GitAnswer> => {
+        // A commit the run's end overtook writes nothing: a stopped run commits nothing, and a finished run never has a
+        // commit open when its closing commit starts.
+        if (signal.aborted) {
+          return refused("the run ended before this commit");
+        }
         // A script's own `git commit` is a run's work.
         let id: BuddySnapshotId | undefined;
         try {

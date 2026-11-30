@@ -778,10 +778,11 @@ export class Sandbox implements Disposable {
 
   /** Run guest source under the per-invocation budget (activation `main.js` / a snippet). Deadline / OOM / throw
    *  all return `ok:false` with `error` — the host PROCESS is never fatal on guest behavior. */
-  async evalGuest(code: string): Promise<EvalOutcome> {
-    // Activation and a snippet have no caller that can give up mid-run: the lifecycle lane stops an activation by
-    // disposing it, and a snippet's own wall bounds it. Only the settlement wall and the CPU window end either.
-    return await this.runToSettlement(() => this.ctx.evalCode(code, "plugin-guest.js"), new AbortController().signal);
+  async evalGuest(code: string, cancel: AbortSignal): Promise<EvalOutcome> {
+    // Activation and a chat snippet pass a cancel that never fires: the lifecycle lane stops an activation by disposing
+    // it, and a snippet's own wall bounds it. A workbench script passes its run's cancel, so it ends with the run as a
+    // cancelled invocation, which is no strike.
+    return await this.runToSettlement(() => this.ctx.evalCode(code, "plugin-guest.js"), cancel);
   }
 
   /** Invoke a resident guest handler (a collected tool/transform/event callback) with JSON-encoded args, under

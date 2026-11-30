@@ -117,9 +117,9 @@ interface AuthorityLease {
   automationDepth: number;
 }
 const authorityLeases = new Map<string, AuthorityLease>();
-// Each running or queued invoke command's cancel, keyed by command id: its caller's `cancel-command` ends that
+// Each running or queued invoke or snippet command's cancel, keyed by command id: its caller's `cancel-command` ends that
 // invocation in the sandbox, or refuses it before the guest is touched when it is still queued behind another.
-const invokeCancels = new Map<string, AbortController>();
+const commandCancels = new Map<string, AbortController>();
 
 function post(message: WorkerBrokerMessage): void {
   port.postMessage(message);
@@ -306,7 +306,7 @@ async function run(message: Extract<BrokerWorkerMessage, { readonly kind: "comma
   }
   if (message.operation === "snippet") {
     const input = message.value as PluginCommandValues["snippet"];
-    return await host.runSnippet({ ...input, bridge });
+    return await host.runSnippet({ ...input, bridge, cancel });
   }
   if (instance !== undefined) {
     host.dispose(instance);
@@ -337,7 +337,7 @@ port.on("message", (message: BrokerWorkerMessage) => {
     return;
   }
   if (message.kind === "cancel-command") {
-    invokeCancels.get(message.id)?.abort();
+    commandCancels.get(message.id)?.abort();
     return;
   }
   const lease = openLease(message.authorityId);
@@ -345,13 +345,13 @@ port.on("message", (message: BrokerWorkerMessage) => {
   lease.cascadeDepth = invoked?.cascadeDepth ?? 0;
   lease.automationDepth = invoked?.automationDepth ?? 0;
   const cancel = new AbortController();
-  if (invoked !== undefined) {
-    invokeCancels.set(message.id, cancel);
+  if (message.operation === "invoke" || message.operation === "snippet") {
+    commandCancels.set(message.id, cancel);
   }
   // a command rejection is posted to the broker as a response with the same command id and rpcError(error), which the parent rejects through handleResponse. Ends if the error response stops carrying the rejection.
   void commandAuthority
     .run(message.authorityId, () => run(message, cancel.signal))
-    .finally(() => invokeCancels.delete(message.id))
+    .finally(() => commandCancels.delete(message.id))
     .then(
       (value) => completeCommand(message.authorityId, { kind: "response", id: message.id, ok: true, value }),
       (error) => completeCommand(message.authorityId, { kind: "response", id: message.id, ok: false, error: rpcError(error) }),

@@ -118,6 +118,8 @@ export interface LocalSnippetInput {
   readonly grants: readonly PluginCapability[];
   readonly bridge: PluginBridge;
   readonly chat: SnippetChat;
+  /** The caller giving up, which ends the guest as a cancelled invocation. A chat snippet's never fires: its wall ends it. */
+  readonly cancel: AbortSignal;
 }
 
 /** The process host owns physical runtimes while consumers retain only the invocation operations. */
@@ -147,8 +149,9 @@ export interface ProcessPluginHost extends AsyncDisposable {
     readonly owner: UserId;
   }) => Promise<SnippetResult>;
   /** Run one guest script under the snippet's admission and limits with no grants, no chat and no host bridge, so it
-   *  reaches no host operation and no network. `owner` is the human whose share of the broker's Workers it draws on. */
-  readonly runScript: (input: { readonly code: string; readonly owner: UserId }) => Promise<SnippetResult>;
+   *  reaches no host operation and no network. `owner` is the human whose share of the broker's Workers it draws on.
+   *  `cancel` withdraws a script still waiting for a Worker and ends one that runs, so it ends with the run it serves. */
+  readonly runScript: (input: { readonly code: string; readonly owner: UserId; readonly cancel: AbortSignal }) => Promise<SnippetResult>;
   readonly readLog: (instance: PluginInstance) => readonly PluginLogView[];
   /** Write a line the instance's own failure caused to the server log, on the window its guest log lines draw on. */
   readonly logFailure: (instance: PluginInstance, line: PluginFailureLine) => void;
