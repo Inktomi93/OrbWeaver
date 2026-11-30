@@ -58,7 +58,7 @@ test("an aliased z.enum and a platform membership test narrow a tuple, and same-
       ].join("\n"),
     }),
   );
-  const report = await unionsGraph(root, { deliberate: [], judged: [] }, () => undefined);
+  const report = await unionsGraph(root, { ledger: [] }, () => undefined);
   expect(report.parsed.map(({ home, member, sources }) => `${home}.${member} ${sources.join(",")}`)).toEqual([
     `TONES.warm z.enum ${FILE}:3`,
     `TONES.cold z.enum ${FILE}:3`,

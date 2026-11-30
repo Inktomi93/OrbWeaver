@@ -1,8 +1,10 @@
-// The member findings judged the way the fields scan judges its rows. A member the deliberate list names reports apart
-// with its reason, a row an open board item owns reports apart with that item, and a judged entry whose row is gone or
-// whose item is closed is stale. A schema key that only validates outside input reports apart and is never judged. Each
-// other row carries its proposed sort (field-sort.ts), every place its value is sent, and the literal search of a row
-// the sort calls dead (literal-hits.ts). A row's key is the fields scan's `file:Home.member`, so one judged list serves both.
+// The member findings judged the way the fields scan judges its rows. Each row is split by the review ledger
+// (../ledger.ts, the `members` family): a row a deliberate cover or its own deliberate entry excuses reports apart with
+// its cite, a row with any other verdict reports apart with that verdict, and a verdict whose item closed while its row
+// still reports is stale. A schema key that only validates outside input reports apart. Each other row carries its
+// proposed sort (field-sort.ts), every place its value is sent, and the literal search of a row the sort calls dead
+// (literal-hits.ts). A row's key is `file:Home.member` (analyse.ts memberKey), so the graph, fields and member scans
+// share one ledger family.
 //
 // - A row's own sites are its declaration's name and every production site the build recorded for it (state.ts
 //   roleSites), keyed by literal-hits.ts ownSiteKey as the search keys a hit there: those hits are no new evidence.
@@ -14,8 +16,9 @@
 // - A tRPC mutation's one-member output is the procedure's whole answer: its unread member is acknowledged, never judged.
 // - A member the product never reads and sends only to an observability sink (boundaries.ts OBSERVABILITY_SINKS: a log
 //   line, the observability home's declarations) is observed by the operator, and needs no judging. The
-//   sink is each send's resolved target, never the member's or the value's name. The judged list outranks the observed
-//   split as the deliberate list does: an observed row an open item owns reports as judged.
+//   sink is each send's resolved target, never the member's or the value's name. A row's sends are its own and those
+//   the carry hands it from each member its value fills, for the sent list, the observed split and the provider alike.
+//   A ledger verdict outranks the observed split: an observed row with a verdict reports under it.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
 //   whatever its bucket, and the sort never calls it dead (field-sort.ts).
 
@@ -43,19 +46,17 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import type { SendDestination } from "../boundaries.ts";
 import { OBSERVABILITY_SINKS } from "../boundaries.ts";
-import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
-import { sortDeliberate } from "../deliberate.ts";
 import type { FieldPromise, PromiseField, SortEvidence, Verdict } from "../field-sort.ts";
 import { FieldSort, homeAliases, promiseFacts } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
-import { sortJudged } from "../judged.ts";
+import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
+import { isCoverEntry, splitRows } from "../ledger.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
-import type { NativeWorld } from "../native.ts";
-import { isProduction } from "../worlds.ts";
+import { NativeWorld } from "../native.ts";
+import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
-import { isMember, MEMBER_BUCKETS, memberHome } from "./analyse.ts";
+import { isMember, MEMBER_BUCKETS, memberHome, memberKey } from "./analyse.ts";
 import type { Graph } from "./build.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
@@ -71,14 +72,13 @@ import type { GraphFacts, RoleSite } from "./state.ts";
 import { inProduct, productReader } from "./state.ts";
 import { siteLine } from "./why.ts";
 
-/** The lists a member row is judged by. */
+/** The review ledger a member row is split by. */
 export interface MemberRulings {
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged: readonly JudgedEntry[];
+  readonly ledger: Ledger;
 }
 
 /** No ruling: every member row reports as unwired. */
-export const NO_RULINGS: MemberRulings = { deliberate: [], judged: [] };
+export const NO_RULINGS: MemberRulings = { ledger: [] };
 
 const MEMBER_ORIGINS = ["type", "schema"] as const;
 /** `type`: a member of an interface, an object type or a class. `schema`: a key of a zod object schema with no type twin. */
@@ -124,9 +124,9 @@ interface ReceivedRow {
   readonly cite: string;
 }
 
-/** The member rows split by the deliberate and judged lists, the validate-only schema keys, the acknowledgements and the
- *  received members apart. */
-export type JudgedMembers = JudgedSplit<MemberRow> & {
+/** The member rows split by the review ledger, the validate-only schema keys, the acknowledgements and the received
+ *  members apart. */
+export type JudgedMembers = LedgerSplit<MemberRow> & {
   readonly deliberate: readonly (MemberRow & DeliberateMark)[];
   readonly validated: readonly MemberRow[];
   readonly acknowledged: readonly MemberRow[];
@@ -149,42 +149,90 @@ const PROVIDER: SendDestination = "provider";
 // A row before its literal search, with what the search needs: the word it is searched by, null for a private name.
 type Sorted = Omit<MemberRow, "literal"> & { readonly known: readonly string[]; readonly neverWritten: boolean; readonly word: string | null };
 
-// The program's text at each site the judge reads: word offsets, lines and the value a write gives.
-class Sources {
+// The program's text at each site the judge reads: word offsets, lines and the value a write gives. A file the merged
+// program does not hold is read from the separate program (worlds.ts WORLDS_APART) that does, opened on first need and
+// closed when the judge ends.
+class Sources implements Disposable {
+  readonly #root: string;
   readonly #world: NativeWorld;
   readonly #files = new Map<string, SourceFile | undefined>();
+  readonly #apart = new DisposableStack();
+  readonly #opened: NativeWorld[] = [];
+  #unopened: string[] | undefined;
+  // The program each name node it handed out came from, which alone can resolve a computed name.
+  readonly #named = new Map<Node, NativeWorld>();
 
-  constructor(world: NativeWorld) {
+  constructor(root: string, world: NativeWorld) {
+    this.#root = root;
     this.#world = world;
+  }
+
+  [Symbol.dispose](): void {
+    this.#apart.dispose();
+  }
+
+  #holder(file: string): NativeWorld | undefined {
+    if (this.#world.has(file)) {
+      return this.#world;
+    }
+    const open = this.#opened.find((world) => world.has(file));
+    if (open !== undefined) {
+      return open;
+    }
+    this.#unopened ??= [...programsApart(this.#world.worldConfigs)];
+    for (let config = this.#unopened.shift(); config !== undefined; config = this.#unopened.shift()) {
+      const world = this.#apart.use(NativeWorld.open(this.#root, config));
+      this.#opened.push(world);
+      if (world.has(file)) {
+        return world;
+      }
+    }
+    return undefined;
   }
 
   #source(file: string): SourceFile | undefined {
     if (!this.#files.has(file)) {
-      this.#files.set(file, this.#world.source(file));
+      this.#files.set(file, this.#holder(file)?.source(file));
     }
     return this.#files.get(file);
   }
 
-  // A site the build recorded in a file the program holds, keyed as the search keys a hit on the name starting there.
+  // A site the build recorded in a file a program holds, keyed as the search keys a hit on the name starting there.
   offset(file: string, at: number): string {
     const source = this.#source(file);
     if (source === undefined) {
-      throw new Error(`member judge: a role site sits in ${file}, which the program does not hold`);
+      throw new Error(`member judge: a role site sits in ${file}, which no program holds`);
     }
     return ownSiteKey(source, file, at);
   }
 
   // A declaration's own name node; every member finding is a named declaration.
   name(key: DeclKey): Node {
-    const name = declaredNameOf(this.#world, key);
+    const world = this.#holder(declKeyParts(key).file) ?? this.#world;
+    const name = declaredNameOf(world, key);
     if (name === undefined) {
       throw new Error(`member judge: the declaration ${key} has no name`);
     }
+    this.#named.set(name, world);
     return name;
   }
 
+  // The word each name node is searched by, each asked of the program its node came from.
+  words(names: readonly Node[]): readonly (string | null)[] {
+    const worldOf = (name: Node): NativeWorld => this.#named.get(name) ?? this.#world;
+    const words = new Map<Node, string | null>();
+    for (const world of new Set(names.map(worldOf))) {
+      const own = names.filter((name) => worldOf(name) === world);
+      const found = world.batch(own.map((name) => searchedWord(world, name)));
+      for (const [at, name] of own.entries()) {
+        words.set(name, found[at] ?? null);
+      }
+    }
+    return names.map((name) => words.get(name) ?? null);
+  }
+
   located(file: string, at: number): string {
-    return `${file}:${String(siteLine(this.#world, file, at))}`;
+    return `${file}:${String(siteLine(this.#holder(file) ?? this.#world, file, at))}`;
   }
 
   // Whether a write site gives the member a literal: a key's or a field's initializer, or a JSX attribute's, through
@@ -238,20 +286,21 @@ function carriesInto(facts: GraphFacts): ReadonlyMap<string, ReadonlySet<string>
 }
 
 /** Every member the graph declares with its row key, as the promise test, the sibling test and the member scan read it.
- *  Union options name one member under one home, each its own row: they are numbered in source order, the first keeping
- *  the bare key. */
+ *  Union arms that name one member under one home are each their own row, keyed apart by the arm's tag
+ *  ({@link memberKey}). */
 export function declaredMembers(facts: GraphFacts): readonly (PromiseField & { readonly decl: DeclKey })[] {
-  const members = [...facts.decls]
+  return [...facts.decls]
     .flatMap(([decl, info]) => (isMember(info) ? [{ decl, info, pos: declKeyParts(decl).pos }] : []))
-    .sort((a, b) => a.info.file.localeCompare(b.info.file) || a.pos - b.pos);
-  const seen = new Map<string, number>();
-  return members.map(({ decl, info }) => {
-    const home = memberHome(facts.decls, info);
-    const bare = `${info.file}:${home}.${info.name}`;
-    const nth = (seen.get(bare) ?? 0) + 1;
-    seen.set(bare, nth);
-    return { decl, key: nth === 1 ? bare : `${bare}#${String(nth)}`, file: info.file, line: info.line, home, member: info.name, keys: [decl] };
-  });
+    .sort((a, b) => a.info.file.localeCompare(b.info.file) || a.pos - b.pos)
+    .map(({ decl, info }) => ({
+      decl,
+      key: memberKey(facts.decls, info),
+      file: info.file,
+      line: info.line,
+      home: memberHome(facts.decls, info),
+      member: info.name,
+      keys: [decl],
+    }));
 }
 
 interface Found {
@@ -394,10 +443,44 @@ function siteFacts(facts: GraphFacts, decl: DeclKey): { readonly product: readon
   };
 }
 
-// A row's product sends, when it has some and each one reaches an observability sink.
-function onlyObserved(product: readonly RoleSite[]): boolean {
-  const sends = product.flatMap((site) => (site.role === "escape" ? [site.destination] : []));
-  return sends.length > 0 && sends.every((destination) => OBSERVABILITY_SINKS.has(destination));
+// The members whose sends a member's value takes, by the carry's own links (analyse.ts settleRoles): a send of a slot
+// sends the value member that filled it, and a zod twin's halves send each other.
+function sendSources(facts: GraphFacts): ReadonlyMap<DeclKey, readonly DeclKey[]> {
+  const from = new Map<DeclKey, DeclKey[]>();
+  const add = (to: DeclKey, source: DeclKey): void => {
+    from.set(to, [...(from.get(to) ?? []), source]);
+  };
+  for (const [slot, values] of facts.flows) {
+    for (const value of values) {
+      add(value, slot);
+    }
+  }
+  for (const [a, b] of facts.twins) {
+    add(a, b);
+    add(b, a);
+  }
+  return from;
+}
+
+// A row's product sends: its own, and each one the carry hands it from a member its value fills, so a value that
+// fills an observed log field is sent where that field is.
+function productSends(facts: GraphFacts, sources: ReadonlyMap<DeclKey, readonly DeclKey[]>, decl: DeclKey, product: readonly RoleSite[]): readonly RoleSite[] {
+  const sends = product.filter(({ role }) => role === "escape");
+  const seen = new Set<DeclKey>([decl]);
+  for (let queue = [...(sources.get(decl) ?? [])], at = queue.pop(); at !== undefined; at = queue.pop()) {
+    if (seen.has(at)) {
+      continue;
+    }
+    seen.add(at);
+    sends.push(...(facts.roleSites.get(at) ?? []).filter(({ role, file }) => role === "escape" && inProduct(facts, file)));
+    queue.push(...(sources.get(at) ?? []));
+  }
+  return sends;
+}
+
+// Whether a row has sends and each one reaches an observability sink.
+function onlyObserved(sends: readonly RoleSite[]): boolean {
+  return sends.length > 0 && sends.every((site) => site.role === "escape" && OBSERVABILITY_SINKS.has(site.destination));
 }
 
 const sampleOf = (sites: readonly RoleSite[], sources: Sources): readonly string[] =>
@@ -419,7 +502,7 @@ export function judgeMembers(
   rulings: MemberRulings,
 ): JudgedMembers {
   const { facts } = graph;
-  const sources = new Sources(world);
+  using sources = new Sources(root, world);
   const members = declaredMembers(facts);
   const keyOf = new Map(members.map(({ decl, key }) => [decl, key]));
   const found = MEMBER_BUCKETS.flatMap((bucket) =>
@@ -442,26 +525,31 @@ export function judgeMembers(
   const sdkReceived: readonly ReceivedRow[] = published.flatMap(({ row, cite }) =>
     cite === null ? [] : [{ key: row.key, file: row.file, line: row.line, home: row.home, member: row.member, receiver: "plugin-sdk", cite }],
   );
-  const facted = found.map((entry) => ({
-    ...entry,
-    promise: promised.get(entry.row.key) ?? { onlyHome: false, siblings: [], setting: null, namedSetting: null },
-    ...siteFacts(facts, entry.decl),
-    name: sources.name(entry.decl),
-  }));
+  const senders = sendSources(facts);
+  const facted = found.map((entry) => {
+    const own = siteFacts(facts, entry.decl);
+    return {
+      ...entry,
+      promise: promised.get(entry.row.key) ?? { onlyHome: false, siblings: [], setting: null, namedSetting: null },
+      ...own,
+      sends: productSends(facts, senders, entry.decl, own.product),
+      name: sources.name(entry.decl),
+    };
+  });
   // A read-only row's question is its writer, which no outside reader answers.
-  const providerReceived = facted.flatMap(({ row, promise, product }): ReceivedRow[] => {
-    const sentThere = row.bucket !== READ_ONLY && product.some((site) => site.role === "escape" && site.destination === PROVIDER);
+  const providerReceived = facted.flatMap(({ row, promise, sends }): ReceivedRow[] => {
+    const sentThere = row.bucket !== READ_ONLY && sends.some((site) => site.role === "escape" && site.destination === PROVIDER);
     const cite = sentThere ? sorter.providerCite({ ...row, ...promise }) : null;
     return cite === null ? [] : [{ key: row.key, file: row.file, line: row.line, home: row.home, member: row.member, receiver: "provider", cite }];
   });
   const providerKeys = new Set(providerReceived.map(({ key }) => key));
   const received = [...sdkReceived, ...providerReceived];
   const judged = facted.filter(({ row }) => !providerKeys.has(row.key));
-  const words = world.batch(judged.map(({ name }) => searchedWord(world, name)));
+  const words = sources.words(judged.map(({ name }) => name));
   const persisted = persistedMembers(world);
-  const sorted = judged.map(({ decl, info, row, name, promise, product, tests }, at): Sorted => {
+  const sorted = judged.map(({ decl, info, row, name, promise, product, sends, tests }, at): Sorted => {
     // two walks can send one value from one site to one destination
-    const sent = [...new Set(product.flatMap((site) => sendLine(site, sources)))];
+    const sent = [...new Set(sends.flatMap((site) => sendLine(site, sources)))];
     const handAuthored = product.some(({ role, file, at: site }) => role === "write" && sources.handWritten(file, site));
     const stored = persisted.get(decl) ?? [];
     const { verdict, evidence } = sorter.sort({ ...row, ...promise, handAuthored, siblingsUsed: wiredHomes.has(`${row.file}:${row.home}`), sent, stored });
@@ -484,21 +572,23 @@ export function judgeMembers(
   const acknowledging = new Set([...acknowledgements(world, facts), ...returningAcknowledgements(world, facts)]);
   const acknowledgedKeys = new Set(judged.filter(({ decl, row }) => NEVER_READ.has(row.bucket) && acknowledging.has(decl)).map(({ row }) => row.key));
   const observedKeys = new Set(
-    judged.filter(({ row, product }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(product)).map(({ row }) => row.key),
+    judged.filter(({ row, sends }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(sends)).map(({ row }) => row.key),
   );
-  const { unwired, deliberate } = sortDeliberate(rows, rulings.deliberate);
-  // The judged list sees the observed rows, so an owner's entry on one still holds; the rest of them stay observed.
-  const split = sortJudged(
-    unwired.filter(({ bucket, key }) => bucket !== VALIDATED && !acknowledgedKeys.has(key)),
-    { root, judged: rulings.judged, scope },
+  // A validated, acknowledged or observed row is read by its outside input, its acknowledgement or its observer, so it
+  // takes no verdict and never asks for one again; a cover still excuses it.
+  const apart = ({ bucket, key }: MemberRow): boolean => bucket === VALIDATED || acknowledgedKeys.has(key) || observedKeys.has(key);
+  const sides = (row: MemberRow): readonly MemberRow[] => [row];
+  const split = splitRows(
+    rows.filter((row) => !apart(row)),
+    { ledger: rulings.ledger, scan: "members", root, scope, sides },
   );
+  const kept = splitRows(rows.filter(apart), { ledger: rulings.ledger.filter(isCoverEntry), scan: "members", root, scope, sides });
   return {
     ...split,
-    unwired: split.unwired.filter(({ key }) => !observedKeys.has(key)),
-    deliberate,
-    validated: unwired.filter(({ bucket }) => bucket === VALIDATED),
-    acknowledged: unwired.filter(({ key }) => acknowledgedKeys.has(key)),
-    observed: split.unwired.filter(({ key }) => observedKeys.has(key)),
+    deliberate: [...split.deliberate, ...kept.deliberate],
+    validated: kept.unwired.filter(({ bucket }) => bucket === VALIDATED),
+    acknowledged: kept.unwired.filter(({ key }) => acknowledgedKeys.has(key)),
+    observed: kept.unwired.filter(({ key }) => observedKeys.has(key)),
     received,
     literalStage: staged.stage,
   };

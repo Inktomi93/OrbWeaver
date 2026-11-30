@@ -132,6 +132,9 @@ export interface Unresolved {
 /** Each bucket's entries, the unresolved mentions, and what the pass read on the way. */
 export interface DomReport {
   readonly buckets: { readonly [B in DomBucket]: readonly string[] };
+  /** Each bucket entry's row key: the entry less the site it sits at and the readers it names, so the review ledger
+   *  (tooling/src/unwired/ledger.ts) keeps its verdict across moved lines. */
+  readonly rows: Readonly<Record<string, string>>;
   readonly unresolved: readonly Unresolved[];
   readonly counts: {
     readonly files: number;
@@ -1106,34 +1109,45 @@ interface Verdicts {
   readonly unresolvedTestIds: ReadonlySet<string>;
   readonly spelled: ReadonlySet<string>;
   readonly out: { readonly [B in DomBucket]: string[] };
+  readonly rows: Map<string, string>;
 }
 
-function judgeClasses({ selectors, owner, spelled, out }: Verdicts, unwritten: readonly string[]): void {
+// One entry into its bucket, with the row key the ledger names it by.
+function place({ out, rows }: Pick<Verdicts, "out" | "rows">, bucket: DomBucket, entry: string, row: string = entry): void {
+  out[bucket].push(entry);
+  rows.set(entry, row);
+}
+
+function judgeClasses(verdicts: Verdicts, unwritten: readonly string[]): void {
+  const { selectors, owner, spelled } = verdicts;
   for (const name of unwritten.filter((candidate) => !spelled.has(candidate))) {
-    out[owner.has(name) ? "css-class-owner-css-only" : "css-class-unwritten"].push(`${selectors.classes.get(name) ?? ""}:.${name}`);
+    place(verdicts, owner.has(name) ? "css-class-owner-css-only" : "css-class-unwritten", `${selectors.classes.get(name) ?? ""}:.${name}`);
   }
 }
 
-function judgeAttributes({ selectors, hooks, unresolved, spelled, out }: Verdicts, unwritten: readonly string[]): void {
+function judgeAttributes(verdicts: Verdicts, unwritten: readonly string[]): void {
+  const { selectors, hooks, unresolved, spelled } = verdicts;
   for (const name of unwritten.filter((candidate) => !(spelled.has(candidate) || unresolved.has(candidate)))) {
     const { sheet, values } = selectors.attributes.get(name) ?? { sheet: "", values: new Set<string>() };
     const written = hooks.writes.get(name);
     if (written === undefined) {
-      out["css-attr-unwritten"].push(`${sheet}:[${name}]`);
+      place(verdicts, "css-attr-unwritten", `${sheet}:[${name}]`);
       continue;
     }
     const missing = [...values].filter((value) => !written.values.has(value));
     if (missing.length > 0) {
-      out["css-attr-value-unwritten"].push(`${sheet}:[${name}=${missing.join("|")}]`);
+      // the missing values are the finding, not its identity: a value written later leaves the row as it was
+      place(verdicts, "css-attr-value-unwritten", `${sheet}:[${name}=${missing.join("|")}]`, `${sheet}:[${name}=]`);
     }
   }
 }
 
-function judgeWrites({ hooks, owner, unresolved, out }: Verdicts): void {
+function judgeWrites(verdicts: Verdicts): void {
+  const { hooks, owner, unresolved } = verdicts;
   for (const [name, { at }] of hooks.writes) {
     const readers = readersOf(hooks, name);
     if (!(SEALED_NAME.test(name) || [...readers].some((world) => USES.has(world)) || unresolved.has(name))) {
-      out[owner.has(name) ? "dom-attr-owner-css-only" : "dom-attr-unread"].push(annotated(`${name} ${at}`, readers));
+      place(verdicts, owner.has(name) ? "dom-attr-owner-css-only" : "dom-attr-unread", annotated(`${name} ${at}`, readers), name);
     }
   }
   // A template no read can match is one row: its spelling and how many names it can be.
@@ -1142,13 +1156,14 @@ function judgeWrites({ hooks, owner, unresolved, out }: Verdicts): void {
     if (!(SEALED_NAME.test(pattern.text) || [...readers].some((world) => USES.has(world)))) {
       const published = [...owner].some((name) => holds(pattern, name));
       const row = `${pattern.text} (${String(nameCount(pattern))} names) ${at}`;
-      out[published ? "dom-attr-owner-css-only" : "dom-attr-unread"].push(annotated(row, readers));
+      place(verdicts, published ? "dom-attr-owner-css-only" : "dom-attr-unread", annotated(row, readers), pattern.text);
     }
   }
 }
 
 // A test id is read by the product, snap or its tests; another tool's lookup only annotates it.
-function judgeTestIds({ hooks, unresolvedTestIds, out }: Verdicts): void {
+function judgeTestIds(verdicts: Verdicts): void {
+  const { hooks, unresolvedTestIds } = verdicts;
   for (const [value, at] of hooks.testIds) {
     const readers = new Set(hooks.valueReads.get(TEST_ID)?.get(value));
     for (const { pattern, world } of hooks.testIdPatterns) {
@@ -1157,7 +1172,7 @@ function judgeTestIds({ hooks, unresolvedTestIds, out }: Verdicts): void {
       }
     }
     if (!([...readers].some((world) => TEST_ID_USES.has(world)) || unresolvedTestIds.has(value))) {
-      out["dom-value-unread"].push(annotated(`${TEST_ID}=${value} ${at}`, readers));
+      place(verdicts, "dom-value-unread", annotated(`${TEST_ID}=${value} ${at}`, readers), `${TEST_ID}=${value}`);
     }
   }
 }
@@ -1192,6 +1207,7 @@ function judge(root: string, selectors: Selectors, hooks: Hooks, read: { readonl
     unresolvedTestIds: new Set(hooks.unresolved.filter(({ world }) => TEST_ID_USES.has(world)).map(({ text }) => text)),
     spelled: dependency.spelled,
     out,
+    rows: new Map(),
   };
   judgeClasses(verdicts, unwrittenClasses);
   judgeAttributes(verdicts, unwrittenAttributes);
@@ -1202,6 +1218,7 @@ function judge(root: string, selectors: Selectors, hooks: Hooks, read: { readonl
   }
   return {
     buckets: out,
+    rows: Object.fromEntries(verdicts.rows),
     unresolved: hooks.unresolved.toSorted((a, b) => a.at.localeCompare(b.at) || a.text.localeCompare(b.text)),
     counts: {
       files: read.files,

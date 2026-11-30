@@ -26,7 +26,7 @@
 // - A shape-only member (an exclusion marker, a `satisfies` check's type literal) and a member the plugin SDK publishes
 //   are judged by nothing.
 // - A sent field needs a receiver read: a zod schema key nothing in the product reads or writes only validates input
-//   from outside the tree, so it reports as member-validated, apart from the dead, and no judged list takes it.
+//   from outside the tree, so it reports as member-validated, apart from the dead, and needs no verdict.
 
 import type { StampedVariantAxis } from "@orb/ui/lib";
 import { STAMPED_VARIANT_AXES } from "@orb/ui/lib";
@@ -45,7 +45,7 @@ import type { RootKind } from "./roots.ts";
 import type { DeclInfo, GraphKey } from "./sites.ts";
 import { isDeclKey, MEMBER_KINDS, moduleFile, moduleKey, UNNAMED } from "./sites.ts";
 import { SERVER_SOURCE } from "./spellings.ts";
-import type { GraphFacts, MemberRoles, ReadonlyEdges, RegistrySite } from "./state.ts";
+import type { BindingFact, GraphFacts, MemberRoles, ReadonlyEdges, RegistrySite } from "./state.ts";
 import { inProduct, productReader, testSource } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
 
@@ -111,9 +111,12 @@ function outsideSelf(binding: DeclKey, readers: readonly GraphKey[]): readonly G
   });
 }
 
-/** One reported entry: its label, the graph node it names (null for a file or a doc site) and a reason. */
+/** One reported entry: its label, its row key, the graph node it names (null for a file or a doc site) and a reason. The
+ *  label shows where the entry sits, line included; the row key names it with no line, offset or ordinal, so the review
+ *  ledger (tooling/src/unwired/ledger.ts) keeps its verdict across moves. */
 export interface Finding {
   readonly label: string;
+  readonly row: string;
   readonly key: GraphKey | null;
   readonly note: string | null;
 }
@@ -269,13 +272,28 @@ class Analyser {
     this.#members(roles, reached.liveTyped);
     this.#bindings(reached);
     for (const { file, line, door } of this.#state.unpairedReceivers) {
-      this.#push("message-receiver-unpaired", { label: `${file}:${String(line)} ${door}`, key: null, note: "no send reaches it through its door" });
+      this.#push("message-receiver-unpaired", {
+        label: `${file}:${String(line)} ${door}`,
+        row: `${file} ${door}`,
+        key: null,
+        note: "no send reaches it through its door",
+      });
     }
     for (const { file, line, argument } of this.#state.computedLoads.filter(({ file: at }) => isProduction(at))) {
-      this.#push("module-load-computed", { label: `${file}:${String(line)} ${argument}`, key: null, note: "the graph follows no edge from a computed path" });
+      this.#push("module-load-computed", {
+        label: `${file}:${String(line)} ${argument}`,
+        row: `${file} ${argument}`,
+        key: null,
+        note: "the graph follows no edge from a computed path",
+      });
     }
     for (const { file, line, path, param } of this.#state.unreadRouteParams.filter(({ file: at }) => isProduction(at))) {
-      this.#push("route-param-unread", { label: `${file}:${String(line)} :${param}`, key: null, note: `no handler of ${path} reads it` });
+      this.#push("route-param-unread", {
+        label: `${file}:${String(line)} :${param}`,
+        row: `${file} ${path} :${param}`,
+        key: null,
+        note: `no handler of ${path} reads it`,
+      });
     }
     this.#stateTuples(roles);
     this.#ambient();
@@ -332,7 +350,7 @@ class Analyser {
       const { file, line, target, name } = site;
       const note = staleNote(site, { declared, serverNames, domains });
       if (note !== null) {
-        this.#push("registry-stale", { label: `${file}:${String(line)} ${target} ${name}`, key: null, note });
+        this.#push("registry-stale", { label: `${file}:${String(line)} ${target} ${name}`, row: `${file} ${target} ${name}`, key: null, note });
       }
     }
   }
@@ -363,7 +381,8 @@ class Analyser {
       for (const site of sites) {
         const others = sites.filter((other) => other !== site).map((other) => `${other.file}:${String(other.line)}`);
         const note = placed.bucket === "union-repeated-no-home" ? `also at ${others.join("; ")}` : placed.note;
-        this.#push(placed.bucket, { label: `${site.file}:${String(site.line)} ${site.context} [${members.join(", ")}]`, key: null, note });
+        const spelled = `${site.context} [${members.join(", ")}]`;
+        this.#push(placed.bucket, { label: `${site.file}:${String(site.line)} ${spelled}`, row: `${site.file} ${spelled}`, key: null, note });
       }
     }
   }
@@ -454,7 +473,7 @@ class Analyser {
       }
       const bucket = livenessBucket(key, { isType, effect: info.effect }, reached, this.#why.has(key));
       const label = `${info.file}:${info.name}${isType ? " (type)" : ""}`;
-      this.#push(bucket, { label, key, note: this.#livenessNote(key, bucket, reached) });
+      this.#push(bucket, { label, row: label, key, note: this.#livenessNote(key, bucket, reached) });
     }
   }
 
@@ -487,7 +506,12 @@ class Analyser {
     const state = this.#state;
     const declared = new Set([...state.decls.values()].map(({ name }) => name));
     for (const { file, line, text } of state.danglingDocs.filter(({ file: at }) => isProduction(at))) {
-      this.#push(declared.has(text) ? "doc-link-cross-scope" : "doc-link-stale", { label: `${file}:${String(line)} ${text}`, key: null, note: null });
+      this.#push(declared.has(text) ? "doc-link-cross-scope" : "doc-link-stale", {
+        label: `${file}:${String(line)} ${text}`,
+        row: `${file} ${text}`,
+        key: null,
+        note: null,
+      });
     }
   }
 
@@ -499,14 +523,25 @@ class Analyser {
     const dead = (reader: GraphKey): boolean => ![liveTyped, reached.operator, reached.consumer, reached.any].some((set) => set.has(reader));
     for (const binding of this.#state.bindings) {
       const label = `${binding.file}:${String(binding.line)} ${binding.name}`;
+      const row = this.#bindingRow(binding);
       const readers = outsideSelf(binding.key, binding.readers);
       if (readers.length === 0) {
-        this.#push("binding-unread", { label, key: binding.key, note: binding.written ? `${binding.kind}, only written` : binding.kind });
+        this.#push("binding-unread", { label, row, key: binding.key, note: binding.written ? `${binding.kind}, only written` : binding.kind });
       } else if (isProduction(binding.file) && liveTyped.has(binding.holder) && readers.every(dead)) {
         const note = `${binding.kind} read only by ${readers.map((reader) => this.#readerLabel(reader)).join(", ")}`;
-        this.#push("binding-read-only-by-dead", { label, key: binding.key, note });
+        this.#push("binding-read-only-by-dead", { label, row, key: binding.key, note });
       }
     }
+  }
+
+  // A binding's row: its file, the names of the declarations that hold it, outermost first, and its own name.
+  #bindingRow(binding: Pick<BindingFact, "file" | "holder" | "name">): string {
+    const holders: string[] = [];
+    for (let at = isDeclKey(binding.holder) ? this.#state.decls.get(binding.holder) : undefined; at !== undefined; ) {
+      holders.unshift(at.name);
+      at = isDeclKey(at.holder) ? this.#state.decls.get(at.holder) : undefined;
+    }
+    return `${binding.file}:${[...holders, binding.name].join(".")}`;
   }
 
   #readerLabel(reader: GraphKey): string {
@@ -543,9 +578,9 @@ class Analyser {
       };
       const bucket = usedOutside(state, key, role) ? null : memberBucket(shape, role);
       if (bucket !== null && cite !== null) {
-        this.#publishedRows.push({ label: this.#memberLabel(info), key, note: cite });
+        this.#publishedRows.push({ label: this.#memberLabel(info), row: memberKey(state.decls, info), key, note: cite });
       } else if (bucket !== null) {
-        this.#push(bucket, { label: this.#memberLabel(info), key, note: memberNote(role) });
+        this.#push(bucket, { label: this.#memberLabel(info), row: memberKey(state.decls, info), key, note: memberNote(role) });
       }
     }
   }
@@ -570,14 +605,17 @@ class Analyser {
   // React state: a value nothing reads, or a setter nothing calls or hands on, never changes the screen.
   #stateTuples(roles: ReadonlyMap<DeclKey, MemberRoles>): void {
     const state = this.#state;
+    const bindings = new Map(state.bindings.map((binding) => [binding.key, binding] as const));
     for (const { decl, part, file, line } of state.stateParts.filter(({ file: at }) => isProduction(at))) {
       const product = roles.get(decl)?.product ?? NO_ROLES;
       const label = `${file}:${String(line)} ${part}`;
+      const binding = bindings.get(decl);
+      const row = `${binding === undefined ? file : this.#bindingRow(binding)} ${part}`;
       if (part === "value" && !product.has("read")) {
-        this.#push("state-never-read", { label, key: decl, note: null });
+        this.#push("state-never-read", { label, row, key: decl, note: null });
       }
       if (part === "setter" && !(product.has("read") || product.has("call"))) {
-        this.#push("state-never-set", { label, key: decl, note: null });
+        this.#push("state-never-set", { label, row, key: decl, note: null });
       }
     }
   }
@@ -592,11 +630,11 @@ class Analyser {
     const used = reach(outside, [state.run, state.typ]);
     for (const [key, info] of state.decls) {
       if (isAmbient(info.file) && AMBIENT_KINDS.has(info.kind) && !used.has(key)) {
-        this.#push("ambient-unused", { label: this.#memberLabel(info), key, note: null });
+        this.#push("ambient-unused", { label: this.#memberLabel(info), row: this.#memberLabel(info), key, note: null });
       }
     }
     for (const file of new Set([...state.decls.values()].filter((info) => isAmbient(info.file)).map((info) => info.file))) {
-      this.#push("ambient-files-walked", { label: file, key: null, note: null });
+      this.#push("ambient-files-walked", { label: file, row: file, key: null, note: null });
     }
   }
 
@@ -614,6 +652,7 @@ class Analyser {
         const selecting = selectors.filter(({ attribute, value }) => attribute === `${DATA_PREFIX}${axis.name}` && unused.includes(value));
         this.#push("variant-value-unused", {
           label: `${axis.file}:${axis.table}.${axis.name}${whole ? ` (whole axis: ${unused.join(", ")})` : ` = ${unused.join(", ")}`}`,
+          row: `${axis.file}:${axis.table}.${axis.name}`,
           key: axis.key,
           note: selecting.length === 0 ? null : `selected by ${selecting.map(({ value, at }) => `${at} (${value})`).join(", ")}`,
         });
@@ -622,7 +661,12 @@ class Analyser {
     const declared = stampedValues(axes);
     for (const { attribute, value, at } of selectors) {
       if (declared.get(attribute)?.has(value) !== true) {
-        this.#push("variant-selector-stale", { label: `${at} [${attribute}="${value}"]`, key: null, note: "no recipe declares the value" });
+        this.#push("variant-selector-stale", {
+          label: `${at} [${attribute}="${value}"]`,
+          row: `${fileOfSite(at)} [${attribute}="${value}"]`,
+          key: null,
+          note: "no recipe declares the value",
+        });
       }
     }
   }
@@ -637,6 +681,31 @@ export function memberHome(decls: ReadonlyMap<DeclKey, DeclInfo>, member: DeclIn
     names.unshift(...at.via, at.name);
   }
   return names.join(".");
+}
+
+// The file of a `file:line` site.
+const fileOfSite = (site: string): string => site.replace(/:\d+$/u, "");
+
+/** A member's row key: `file:Home.member`, its home spelled as {@link memberHome} spells it, with each union arm on the
+ *  path tagged after the name that holds it, `file:Outcome[kind=a].at`. It names no line, offset or ordinal, so a moved
+ *  line, a reordered union or a new sibling leaves it as it was. */
+export function memberKey(decls: ReadonlyMap<DeclKey, DeclInfo>, member: DeclInfo): string {
+  const chain = [member];
+  for (let at = isDeclKey(member.holder) ? decls.get(member.holder) : undefined; at !== undefined; ) {
+    chain.unshift(at);
+    at = at.top || !isDeclKey(at.holder) ? undefined : decls.get(at.holder);
+  }
+  const names: string[] = [];
+  for (const [at, info] of chain.entries()) {
+    names.push(...info.via);
+    if (info.option !== null) {
+      names.push(`${names.pop() ?? ""}[${info.option}]`);
+    }
+    if (at < chain.length - 1) {
+      names.push(info.name);
+    }
+  }
+  return `${member.file}:${names.join(".")}.${member.name}`;
 }
 
 const DATA_PREFIX = "data-";

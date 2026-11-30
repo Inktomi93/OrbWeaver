@@ -626,7 +626,8 @@ const VIEW = `${GRAPH_SOURCE}/view.tsx`;
 // whole string is the member's name. A quoted key off the owner that merely contains the word, a whole key off a
 // `Record`, and a string in a value position (a returned value, a literal call argument, a JSX attribute value) only
 // annotate, even where the checker types the slot as a literal union that holds the name. A whole quoted key off the
-// owner, through a cast and in parentheses or not, is the control that still holds.
+// owner in parentheses, through an `any` cast, is the control that still holds. Through a cast to a string-indexed
+// type the graph traces the value back to the owner and reads the member, so that row is never reported.
 test("a string holds a row only as a whole key, never as a value or a key that contains the word", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree(
@@ -675,7 +676,6 @@ test("a string holds a row only as a whole key, never as a value or a key that c
   execFixtureGit(root, ["add", "-A"]);
   const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED], limit: null }, () => undefined);
   expect(report.trials.filter(({ label }) => label.includes(":Shape.zq")).map(({ label, verdict }) => [label, verdict])).toEqual([
-    [`${LIB}:Shape.zqWhole`, CONFIRMED_LITERAL],
     [`${LIB}:Shape.zqRecord`, CONFIRMED],
     [`${LIB}:Shape.zqSub`, CONFIRMED],
     [`${LIB}:Shape.zqReturned`, CONFIRMED],

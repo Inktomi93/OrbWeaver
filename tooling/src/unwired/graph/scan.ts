@@ -78,7 +78,7 @@ import { carriedEntries } from "./why.ts";
 export interface GraphScan {
   readonly files: number;
   readonly analysis: Analysis;
-  /** The member buckets split by the deliberate and judged lists. */
+  /** The member buckets split by the review ledger. */
   readonly members: JudgedMembers;
   readonly counts: readonly { readonly name: string; readonly count: number }[];
   /** Property reads no origin walk, declaration or by-design reason placed, as `file:pos .name`. */
@@ -508,7 +508,7 @@ export function queryGraph(
 /** Report the string-union members nothing builds over the session's merged program (./unions.ts); no graph is built. */
 export function unionsGraph(
   root: string,
-  lists: Pick<UnionsOptions, "deliberate" | "judged">,
+  lists: Pick<UnionsOptions, "ledger">,
   log: GraphLog,
   options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
 ): Promise<WithSession<UnionsReport>> {

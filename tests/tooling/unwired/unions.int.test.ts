@@ -3,8 +3,9 @@
 // parse or a membership guard builds. A same-text literal
 // in a plain string slot and an enumerated tuple are controls.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { JudgedEntry, UnionsReport } from "../../../tooling/src/unwired/index.ts";
+import type { UnionsReport } from "../../../tooling/src/unwired/index.ts";
 import { unionsGraph } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
 import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantJudged, ZOD_MODULE } from "./_planted.ts";
 
 type Report = UnionsReport;
@@ -13,9 +14,9 @@ type Report = UnionsReport;
 async function scanUnions(
   plantedTree: (tree: Record<string, string>) => Promise<string>,
   files: Readonly<Record<string, string>>,
-  judged: readonly JudgedEntry[] = [],
+  ledger: Ledger = [],
 ): Promise<Report> {
-  return await unionsGraph(await plantedTree(graphTree(files)), { deliberate: [], judged }, () => undefined);
+  return await unionsGraph(await plantedTree(graphTree(files)), { ledger }, () => undefined);
 }
 
 const TREE = {
@@ -1089,11 +1090,14 @@ test("the unions scan still reports the members the judge confirmed unbuilt: a R
   ]);
 });
 
-// A row whose fix an open item owns reports apart, with its item; an entry whose item is done or whose row no longer
-// reports is stale, and the done item's row reports as unwired again.
-test("a judged row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
+// back as review work; a verdict whose item is done while its row still reports is to judge again, and one whose row no longer
+// reports is not, since only a whole-tree run marks a row gone.
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is to judge again", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const files = { ...ORIGIN_TREE, ...JUDGED_WORK };
-  const judged = plantJudged(await scanUnions(plantedTree, files), "KINDS_D.dopen", "KINDS_G.gshared");
+  const judged = plantJudged(await scanUnions(plantedTree, files), "KINDS_D.dopen", "KINDS_G.gshared", "unions");
   expect(judgedOutcome(await scanUnions(plantedTree, files, judged), "KINDS_D.dopen", "KINDS_G.gshared")).toEqual(
     judgedExpected("KINDS_D.dopen", "KINDS_G.gshared"),
   );
