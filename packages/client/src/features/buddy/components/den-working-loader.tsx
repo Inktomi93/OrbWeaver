@@ -14,6 +14,7 @@ const BUILD_LOADER: Readonly<Record<BuildState, BuildLoader>> = {
   queued: { skin: "pixel-hourglass", label: WORKSHOP_QUEUED_LINE },
   building: { skin: "pixel-leaf", label: WORKSHOP_BUILDING_LINE },
   proposal: null,
+  asking: null,
   finished: null,
   capped: null,
   "failed-checks": null,

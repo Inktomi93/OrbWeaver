@@ -66,7 +66,8 @@ function useDenContextState(): DenContextState | null {
 function useDenSelectionTitle(): ScreenTitle | null {
   const subject = useDenSubject();
   const trpc = useTRPC();
-  const sessions = useQuery(trpc.buddy.listSessions.queryOptions());
+  // Only a picked session names the title; an unhatched familiar refuses the list, so nothing else asks for it.
+  const sessions = useQuery({ ...trpc.buddy.listSessions.queryOptions(), enabled: subject?.kind === "session" });
   if (subject?.kind === "chat") {
     return { name: DEN_CHAT_LOG_NAME };
   }

@@ -8,6 +8,7 @@
 
 import type {
   BuddyBondTier,
+  BuddyBuildOutcome,
   BuddyCompanionView,
   BuddyEvent,
   BuddyFood,
@@ -31,13 +32,14 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
-import type { BuddyDraftId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
 import type { LogLine } from "@orb/ui/log-viewer";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
+import type { DenAwayNews } from "./buddy-copy.ts";
 import {
   BUDDY_HOST,
   BUDDY_NAME,
@@ -202,6 +204,7 @@ function endingLines({ state, failedCheck, limitEstimate, error }: DenEnding): L
     case "finished":
     case "step-limit":
     case "stopped":
+    case "asking":
       return [];
   }
 }
@@ -287,10 +290,25 @@ export function isBuildActive(build: BuddyBuildRow): boolean {
   return ACTIVE[build.status];
 }
 
-/** The state the Den shows for the session's newest build and whether a proposal waits on it. */
-export function buildState(build: BuddyBuildRow | null, proposalWaiting: boolean): BuildState {
+/** What waits on the user in a session: a proposal to review, a question to answer. */
+export interface SessionWaits {
+  readonly proposal: boolean;
+  readonly asking: boolean;
+}
+
+/** The state the Den shows for the session's newest build and what waits on the user. A build that ended on a question
+ *  waits for the answer, not finished; a proposal to review outranks it, as the inbox does. */
+export function buildState(build: BuddyBuildRow | null, waits: SessionWaits): BuildState {
+  if (build === null || build.status === "succeeded") {
+    if (waits.proposal) {
+      return "proposal";
+    }
+    if (waits.asking) {
+      return "asking";
+    }
+  }
   if (build === null) {
-    return proposalWaiting ? "proposal" : "idle";
+    return "idle";
   }
   switch (build.status) {
     case "queued":
@@ -304,9 +322,6 @@ export function buildState(build: BuddyBuildRow | null, proposalWaiting: boolean
     case "worker_died":
       return "failed";
     case "succeeded":
-      if (proposalWaiting) {
-        return "proposal";
-      }
       switch (build.result?.end) {
         case "capped":
           return "capped";
@@ -329,6 +344,7 @@ export const BUILD_STATE_POSE: Readonly<Record<BuildState, BuddyPose>> = {
   queued: "thinking",
   building: "working",
   proposal: "proud",
+  asking: "thinking",
   finished: "cheering",
   capped: "sulking",
   "failed-checks": "hurt",
@@ -345,6 +361,7 @@ export const BUILD_STATE_VOCABULARY = {
   queued: { label: BUILD_STATE_WORDS.queued, tone: "neutral" },
   building: { label: BUILD_STATE_WORDS.building, tone: "info" },
   proposal: { label: BUILD_STATE_WORDS.proposal, tone: "warning" },
+  asking: { label: BUILD_STATE_WORDS.asking, tone: "warning" },
   finished: { label: BUILD_STATE_WORDS.finished, tone: "success" },
   capped: { label: BUILD_STATE_WORDS.capped, tone: "warning" },
   "failed-checks": { label: BUILD_STATE_WORDS["failed-checks"], tone: "destructive" },
@@ -410,6 +427,7 @@ const SESSION_AT_REST: Readonly<Record<BuildState, boolean>> = {
   queued: false,
   building: false,
   proposal: false,
+  asking: false,
   finished: false,
   capped: false,
   "failed-checks": false,
@@ -525,3 +543,19 @@ export function sessionBuild(rows: readonly WorkloadRow[], sessionId: string): B
 
 /** The id a draft card's path names its stored draft by. */
 export const draftIdOf = (path: string): BuddyDraftId => typeIdSchema(ID_PREFIX.buddyDraft).parse(path);
+
+/** The greeting's news: a build that ended on a reply counts as finished unless its session now waits on an answer,
+ *  which counts once as a question; a build the user stopped is no news. */
+export function denAwayNews(
+  greeting: { readonly endedSince: readonly { readonly sessionId: BuddyBranchId; readonly outcome: BuddyBuildOutcome }[]; readonly proposalsWaiting: number },
+  askingIds: ReadonlySet<BuddyBranchId>,
+): DenAwayNews {
+  const ended = greeting.endedSince.filter((build) => build.outcome !== "cancelled");
+  const replied = ended.filter((build) => build.outcome === "replied");
+  return {
+    finished: replied.filter((build) => !askingIds.has(build.sessionId)).length,
+    stopped: ended.length - replied.length,
+    asking: new Set(replied.flatMap((build) => (askingIds.has(build.sessionId) ? [build.sessionId] : []))).size,
+    waiting: greeting.proposalsWaiting,
+  };
+}

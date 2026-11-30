@@ -85,10 +85,18 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
         <Text voice="quiet">{DEN_HATCH_DESCRIPTION}</Text>
       </Stack>
 
-      <HatchPreview own={own} creature={picked} />
-
-      {/* The model is the one required step, so it comes before the optional ones. */}
+      {/* The model is the one required step and the grants are what the familiar may do, so both come before the preview
+          and the optional choices; the preview scrolls itself into view when the hatch starts. */}
       {model}
+      <Stack gap="tight">
+        <Heading level={3} voice="kicker">
+          {GRANTS_HEADING}
+        </Heading>
+        <GrantsChecklist value={grants} onChange={setGrants} />
+        <Text voice="quiet">{GRANTS_NOTE}</Text>
+      </Stack>
+
+      <HatchPreview own={own} creature={picked} />
 
       <Field label={HATCH_NAME_LABEL}>
         <Input value={name} maxLength={BUDDY_NAME_MAX} placeholder={HATCH_NAME_PLACEHOLDER} onValueChange={setName} />
@@ -129,13 +137,6 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
       </Stack>
 
       <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
-      <Stack gap="tight">
-        <Heading level={3} voice="kicker">
-          {GRANTS_HEADING}
-        </Heading>
-        <GrantsChecklist value={grants} onChange={setGrants} />
-        <Text voice="quiet">{GRANTS_NOTE}</Text>
-      </Stack>
       {connectionId === null ? (
         <Text voice="quiet" id={needsModel}>
           {DEN_HATCH_NEEDS_MODEL}

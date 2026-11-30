@@ -193,6 +193,7 @@ export function DenContentSurface({ approval }: { readonly approval: DenApproval
       fallback={<SkeletonRows count={6} shape="line" />}
       renderError={(_error, retry): ReactElement => <QueryErrorState label="your familiar" onRetry={retry} />}
       reserveKey="den.surface"
+      fill={true}
     >
       <DenGate approval={approval} />
     </QueryBoundary>

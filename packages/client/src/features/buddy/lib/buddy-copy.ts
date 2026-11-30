@@ -160,6 +160,8 @@ export const DEN_INBOX_REVIEW = "Review";
 /** The Den list's row for a session whose change waits: picking it opens the Workshop on the approval. */
 export const DEN_REVIEW_ROW_LINE = "A change waits for your approval";
 export const DEN_LIST_NAME = "Your familiar";
+export const DEN_LIST_UNHATCHED_TITLE = "No familiar yet";
+export const DEN_LIST_UNHATCHED_DESCRIPTION = "Hatch one and its sessions show here.";
 export const DEN_FAMILIAR_TAB = "Familiar";
 export const DEN_MEMORIES_TAB = "Memories";
 export const DEN_AWAY_HEADING = "While you were away";
@@ -306,6 +308,7 @@ export const BUILD_STATE_WORDS = {
   queued: "Queued",
   building: "Building",
   proposal: "Waiting for your approval",
+  asking: "Waiting for your answer",
   finished: "Finished",
   capped: "Stopped at its limit",
   "failed-checks": "Checks failed",
@@ -494,11 +497,23 @@ export function denBondReadout(tier: string, xp: number, nextTierXp: number | nu
   return nextTierXp === null ? `${tier} · ${String(xp)} XP` : `${tier} · ${String(xp)} of ${String(nextTierXp)} XP`;
 }
 
+/** What the visit's greeting tells: builds that ended on a reply, builds that stopped short (a limit, a failure, the
+ *  model out of reach; never one the user stopped), sessions waiting on an answer, and changes waiting in the inbox. */
+export interface DenAwayNews {
+  readonly finished: number;
+  readonly stopped: number;
+  readonly asking: number;
+  readonly waiting: number;
+}
+
 /** What the familiar says on a visit: after a return past the idle timer the welcome and its `story`, then what happened
  *  while the user was away; empty when there is neither. */
-export function denGreetingLine(ended: number, waiting: number, story: string | null): string {
+export function denGreetingLine(away: DenAwayNews, story: string | null): string {
+  const { finished, stopped, asking, waiting } = away;
   const parts = [
-    ...(ended === 0 ? [] : [`${String(ended)} ${ended === 1 ? "build" : "builds"} finished while you were away`]),
+    ...(finished === 0 ? [] : [`${String(finished)} ${finished === 1 ? "build" : "builds"} finished while you were away`]),
+    ...(stopped === 0 ? [] : [`${String(stopped)} ${stopped === 1 ? "build" : "builds"} stopped before finishing`]),
+    ...(asking === 0 ? [] : [`${String(asking)} ${asking === 1 ? "question waits" : "questions wait"} for your answer`]),
     ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} in your inbox`]),
   ];
   const news = parts.length === 0 ? [] : [`${parts.join(", and ")}.`];

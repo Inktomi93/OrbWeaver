@@ -15,6 +15,7 @@ import { usePrefersReducedMotion } from "@orb/ui/lib";
 import { Meter } from "@orb/ui/meter";
 import { Sprite } from "@orb/ui/sprite";
 import { Heading, Text } from "@orb/ui/text";
+import { useQueryClient } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -43,6 +44,7 @@ import {
   DEN_MOOD_LINES,
   DEN_STAT_LABELS,
   DEN_STREAMING_STATES,
+  denAwayNews,
   denBondProgress,
   denMood,
   denStatScale,
@@ -146,12 +148,18 @@ export function DenSessionContext({ sessionId }: { readonly sessionId: BuddyBran
 function useVisitGreeting(): void {
   const trpc = useTRPC();
   const greet = useGreetBuddy({ trpc, invalidation: useInvalidation() });
+  const queryClient = useQueryClient();
   const fire = greet.mutate;
   useEffect(() => {
     fire(undefined, {
-      onSuccess: (greeting): void => setDenGreeting(denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting, greeting.story)),
+      onSuccess: (greeting): void => {
+        // The band's own read has filled the list by now; the sessions waiting on an answer are the ones it marks.
+        const sessions = queryClient.getQueryData(trpc.buddy.listSessions.queryKey()) ?? [];
+        const askingIds = new Set(sessions.flatMap((session) => (session.asking ? [session.id] : [])));
+        setDenGreeting(denGreetingLine(denAwayNews(greeting, askingIds), greeting.story));
+      },
     });
-  }, [fire]);
+  }, [fire, queryClient, trpc]);
 }
 
 interface DenBandProps {

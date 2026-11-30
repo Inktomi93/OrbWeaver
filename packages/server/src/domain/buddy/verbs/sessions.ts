@@ -13,6 +13,7 @@ import type { BuddySessionFile } from "../contract/pane.ts";
 import type { BuddySessionParams, ListBuddySessionsParams, StartBuddySessionParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession, BuddySnapshotNode, StartNamedSession } from "../contract/workspace.ts";
+import { sessionAsks } from "../persistence/loop.ts";
 import {
   deleteSessionBranch,
   insertSession,
@@ -95,7 +96,11 @@ export function createSessionVerbs(
       const sessions = await selectSessions(ctx.buddyDb, principal.userId);
       const graph = await selectSnapshotGraph(ctx.buddyDb, principal.userId);
       return await Promise.all(
-        sessions.map(async (session) => ({ ...session, fork: await forkOriginOf(ctx, principal.userId, graph, session.headSnapshotId) })),
+        sessions.map(async (session) => ({
+          ...session,
+          fork: await forkOriginOf(ctx, principal.userId, graph, session.headSnapshotId),
+          asking: await sessionAsks(ctx.buddyDb, { ownerUserId: principal.userId, branchId: session.id }),
+        })),
       );
     },
     examples: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyExample[]> => {

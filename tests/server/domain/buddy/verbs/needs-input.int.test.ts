@@ -144,6 +144,8 @@ test("a build that ends on the buddy's ask raises buddy-needs-input with ids onl
   const { items } = await caller.notifications.list();
   expect(items.map((item) => item.payload)).toStrictEqual([{ type: "buddy-needs-input", recipientUserId: principal.userId, sessionId }]);
   expect(await activity(caller)).toBe("asking");
+  // The session itself is listed as the one waiting on the answer, which the Den's status chip reads.
+  expect((await caller.buddy.listSessions()).map((listed) => [listed.id, listed.asking])).toStrictEqual([[sessionId, true]]);
   // The question stays in the session, where the transcript shows it as the call the buddy made.
   const last = (await caller.buddy.transcript({ sessionId })).at(-1);
   expect(last).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false, arguments: JSON.stringify({ question: QUESTION }) });
@@ -151,6 +153,7 @@ test("a build that ends on the buddy's ask raises buddy-needs-input with ids onl
   // The user's reply starts the next build, which ends without an ask: the wait is over.
   builtResult(await runBuild(root, principal, { sessionId, text: "Lisbon." }));
   expect(await activity(caller)).toBe("idle");
+  expect((await caller.buddy.listSessions()).map((listed) => listed.asking)).toStrictEqual([false]);
   expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-landed", "buddy-needs-input"]);
 });
 

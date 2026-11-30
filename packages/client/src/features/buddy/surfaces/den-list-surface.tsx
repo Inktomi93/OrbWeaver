@@ -35,17 +35,17 @@ import {
   DEN_CHAT_DRAFTS_HEADING,
   DEN_CHAT_LOG_NAME,
   DEN_HATCH_ACTION,
-  DEN_HATCH_DESCRIPTION,
-  DEN_HATCH_TITLE,
-  DEN_INBOX_REVIEW,
   DEN_LIST_LOADING_NAME,
   DEN_LIST_NAME,
   DEN_LIST_SKIP,
+  DEN_LIST_UNHATCHED_DESCRIPTION,
+  DEN_LIST_UNHATCHED_TITLE,
   DEN_NO_SESSION_MATCH,
   DEN_OPEN_SETTINGS,
   DEN_REVIEW_ROW_LINE,
   DEN_SEARCH_NAME,
   denDraftsWaiting,
+  denReviewProposalName,
   SESSION_DELETE_DESCRIPTION,
 } from "../lib/buddy-copy.ts";
 import { BUILD_STATE_VOCABULARY, buildState, sessionBuild } from "../lib/den-model.ts";
@@ -80,13 +80,8 @@ function SessionRows({ search, listRootRef }: { readonly search: string; readonl
       {proposals.map((session) => (
         <LibraryRow
           key={`review-${session.id}`}
-          title={session.name}
+          title={denReviewProposalName(session.name)}
           subtitle={DEN_REVIEW_ROW_LINE}
-          subtitleLead={
-            <Badge size="sm" tone="primary" variant="solid">
-              {DEN_INBOX_REVIEW}
-            </Badge>
-          }
           onSelect={(): void => reviewBuddySession(session.id)}
           selected={false}
         />
@@ -118,7 +113,7 @@ function SessionRows({ search, listRootRef }: { readonly search: string; readonl
         />
       ) : null}
       {shown.map((session) => {
-        const state = buildState(sessionBuild(builds, session.id), waitingIds.has(session.id));
+        const state = buildState(sessionBuild(builds, session.id), { proposal: waitingIds.has(session.id), asking: session.asking });
         return (
           <LibraryRow
             key={session.id}
@@ -140,7 +135,8 @@ function SessionRows({ search, listRootRef }: { readonly search: string; readonl
   );
 }
 
-// Before the hatch the list is the way in; with the familiar off it says so and points at its switch in Settings.
+// Before the hatch the list is the way in, in a line, since the content beside it tells the whole story; with the
+// familiar off it says so and points at its switch in Settings.
 function DenListTeaching(): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
@@ -156,8 +152,8 @@ function DenListTeaching(): ReactElement {
     />
   ) : (
     <EmptyState
-      title={DEN_HATCH_TITLE}
-      description={DEN_HATCH_DESCRIPTION}
+      title={DEN_LIST_UNHATCHED_TITLE}
+      description={DEN_LIST_UNHATCHED_DESCRIPTION}
       action={
         <Button size="sm" onClick={openDenHatch}>
           {DEN_HATCH_ACTION}

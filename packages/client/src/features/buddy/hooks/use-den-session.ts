@@ -42,5 +42,6 @@ export function useDenSessionBuild(sessionId: BuddyBranchId): DenSessionBuild {
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
   const build = sessionBuild(builds, sessionId);
   const proposalWaiting = proposals.some((entry) => entry.id === sessionId);
-  return { build, state: buildState(build, proposalWaiting), busy: build !== null && isBuildActive(build), proposalWaiting };
+  const asking = useDenSessions().find((entry) => entry.id === sessionId)?.asking ?? false;
+  return { build, state: buildState(build, { proposal: proposalWaiting, asking }), busy: build !== null && isBuildActive(build), proposalWaiting };
 }

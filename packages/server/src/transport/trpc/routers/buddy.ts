@@ -61,6 +61,7 @@ const sessionSchema = z.strictObject({
 
 const listedSessionSchema = sessionSchema.extend({
   fork: z.strictObject({ sourceKind: z.enum(BUDDY_FORK_SOURCE_KINDS), sourceName: z.string(), version: z.string() }).nullable(),
+  asking: z.boolean(),
 }) satisfies z.ZodType<BuddyListedSession>;
 
 const upstreamMergeSchema = z.discriminatedUnion("kind", [
