@@ -1454,3 +1454,30 @@ test("a restored personality line is cleaned again: one line, no credential; a p
   const { personality: _gone, ...older } = part.companion;
   expect(await restore(older)).toBeNull();
 });
+
+// The last file version whose agent part carried no reaction lines: a file users may still hold.
+const BEFORE_REACTIONS = 3;
+
+test("an agent part of the version before reaction lines restores with none; one that carries them at that version is refused", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.feed();
+  const original = present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE));
+  const { reactions, ...older } = z.looseObject({ reactions: z.array(z.json()) }).parse(JSON.parse(new TextDecoder().decode(original)));
+  expect(reactions).toHaveLength(1);
+  const restore = async (part: unknown): Promise<unknown> => {
+    await caller.buddy.delete();
+    return await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire(part) });
+  };
+  const keptEvents = async (): Promise<readonly string[]> => (await caller.buddy.companion()).reactions.map((reaction) => reaction.event);
+
+  expect(await restore({ ...older, schemaVersion: BEFORE_REACTIONS })).toMatchObject({ ok: true });
+  expect(await keptEvents()).toStrictEqual([]);
+  // The kept lines belong to the version that brought them: the version before it carrying them is refused.
+  expect(await restore({ ...older, schemaVersion: BEFORE_REACTIONS, reactions })).toMatchObject({ ok: false, error: expect.stringContaining("do not match") });
+  // Positive control: the part as exported brings its line back.
+  expect(await restore({ ...older, reactions })).toMatchObject({ ok: true });
+  expect(await keptEvents()).toStrictEqual(["fed"]);
+});

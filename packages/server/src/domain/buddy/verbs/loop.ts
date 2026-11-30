@@ -538,15 +538,22 @@ function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSig
   };
 }
 
-// A reaction never fails the build it is about: whatever one throws is logged, and the build's end, its memory and
-// its notice go on. Without this a fault after the build landed would end it as failed and skip its notice.
+// A build's side effects (its reactions, and its end's line and notice) never fail it: whatever one throws is logged and
+// the build goes on. Without this a fault after the build's end is stored would rewrite that end as failed and skip
+// what follows it.
+async function spared(ctx: BuddyContext, fields: Readonly<Record<string, string>>, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (err) {
+    getLog(ctx.logger).error({ err, ...fields }, "buddy: a build's side effect failed; the build goes on");
+  }
+}
+
 function sparedReactions(ctx: BuddyContext, react: RecordHostEvent): RecordHostEvent {
   return async (owner, hostEvent, model) => {
-    try {
+    await spared(ctx, { event: hostEvent.event, record: hostEvent.record }, async () => {
       await react(owner, hostEvent, model);
-    } catch (err) {
-      getLog(ctx.logger).error({ err, event: hostEvent.event, record: hostEvent.record }, "buddy: a reaction failed; the build goes on");
-    }
+    });
   };
 }
 
@@ -597,9 +604,14 @@ export function createRunBuild(
       });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
-      await recordEnd(ctx, react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
+      const ending = { end: result.end, record: built.workloadId };
+      await spared(ctx, ending, async () => {
+        await recordEnd(ctx, react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
+      });
       memory.scheduleExtraction(owned.owner, owned.session.id);
-      await notifyEnd(ctx, principal, owned.session.id, result.end);
+      await spared(ctx, ending, async () => {
+        await notifyEnd(ctx, principal, owned.session.id, result.end);
+      });
       return result;
     } catch (err) {
       await endBuild(ctx.buddyDb, built, run.signal.aborted ? "cancelled" : "failed", ctx.now());
