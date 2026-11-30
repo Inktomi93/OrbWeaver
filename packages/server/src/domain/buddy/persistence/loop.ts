@@ -85,21 +85,29 @@ export async function selectLoopEntries(db: BuddyDb, scope: LoopScope): Promise<
   return rows.map((row): BuddyLoopEntry => ({ ...parseLoopEntryBody(row.body), seq: row.seq }));
 }
 
-/** Whether the session's last entry is the buddy's structured ask that ran: the session waits on its user's reply. A
- *  reply, a new build or any later entry ends the wait. */
+// The rows a backward walk for the last entry reads at a time. Only compaction entries are walked past, and a session
+// rarely holds more than one in a row.
+const ASK_WALK_PAGE = 4;
+
+/** Whether the session's last entry other than a compaction is the buddy's structured ask that ran: the session waits on
+ *  its user's reply. A compaction only shortens what a step sends, so it keeps the wait; a reply or a new build ends it. */
 export async function sessionAsks(db: BuddyDb, scope: LoopScope): Promise<boolean> {
-  const rows = await db
-    .select({ body: buddyLoopEntries.body })
-    .from(buddyLoopEntries)
-    .where(and(eq(buddyLoopEntries.ownerUserId, scope.ownerUserId), eq(buddyLoopEntries.branchId, scope.branchId)))
-    .orderBy(desc(buddyLoopEntries.seq))
-    .limit(1);
-  const last = rows.at(0);
-  if (last === undefined) {
-    return false;
+  for (let offset = 0; ; offset += ASK_WALK_PAGE) {
+    const rows = await db
+      .select({ body: buddyLoopEntries.body })
+      .from(buddyLoopEntries)
+      .where(and(eq(buddyLoopEntries.ownerUserId, scope.ownerUserId), eq(buddyLoopEntries.branchId, scope.branchId)))
+      .orderBy(desc(buddyLoopEntries.seq))
+      .limit(ASK_WALK_PAGE)
+      .offset(offset);
+    const entry = rows.map((row) => parseLoopEntryBody(row.body)).find((parsed) => parsed.kind !== "compaction");
+    if (entry !== undefined) {
+      return entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL && !entry.isError;
+    }
+    if (rows.length < ASK_WALK_PAGE) {
+      return false;
+    }
   }
-  const entry = parseLoopEntryBody(last.body);
-  return entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL && !entry.isError;
 }
 
 /** Append `entries` after the session's last one, in one batch. One loop runs per session at a time, so the next
