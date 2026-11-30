@@ -31,8 +31,8 @@ import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import type { ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import { generationOf, resolveCarryReasoning } from "@orb/inference";
+import type { ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
+import { generationOf, ProviderError, resolveCarryReasoning } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -411,6 +411,8 @@ const END_EVENT = {
   capped: null,
   "failed-checks": "failed",
   "step-limit": "failed",
+  // The provider failing is not the buddy's failure, so it sets no mood of its own.
+  "provider-failed": null,
 } as const satisfies Record<BuddyBuildResult["end"], BuddyEvent | null>;
 
 async function recordEnd(ctx: BuddyContext, agentUserId: UserId, end: BuddyBuildResult["end"]): Promise<void> {
@@ -510,13 +512,15 @@ export function createRunBuild(ctx: BuddyContext, runs: LiveRuns, memory: BuddyB
 }
 
 // The kind each end of a build raises (D364). A reply that ends on the buddy's ask raises `buddy-needs-input`, and
-// one that leaves a plugin change to install raises the proposal, instead of `landed`; a thrown build is `failed`.
+// one that leaves a plugin change to install raises the proposal, instead of `landed`; a thrown build is `failed`, and a
+// build the provider failed says its model could not be reached, never that it broke.
 // The ask is read from the stored call, never from the reply's prose.
 const END_KIND = {
   replied: "buddy-build-landed",
   capped: "buddy-cap-reached",
   "failed-checks": "buddy-build-failed",
   "step-limit": "buddy-build-failed",
+  "provider-failed": "buddy-model-unreachable",
   failed: "buddy-build-failed",
 } as const satisfies Record<BuddyBuildResult["end"] | "failed", NotificationType>;
 
@@ -569,6 +573,42 @@ interface BuildStop {
   readonly limit?: BuddyLimitStop["kind"];
 }
 
+// Whether a provider error ends a build as `provider-failed`, read from the error's typed kind and never its message:
+// the provider down, overloaded or stalled, or refusing the connection's credentials, account or model, which the user
+// fixes on the connection. A request the provider refused as malformed (a context past the window included) is the
+// host's own fault, and a refusal of the content is the model's answer; both stay a failed build.
+function providerFailed(kind: ProviderErrorKind): boolean {
+  switch (kind) {
+    case "server":
+    case "rate_limit":
+    case "auth_failed":
+    case "billing":
+    case "model_unavailable":
+      return true;
+    case "invalid":
+    case "moderation":
+    case "refused":
+    case "forbidden":
+    case "max_output":
+    case "aborted":
+    case "unknown":
+      return false;
+  }
+}
+
+// One step of the loop: `undefined` to run the next one, or the end it reached. A provider failure the user did not
+// cause by cancelling ends the build in its own outcome; any other throw fails it.
+async function stepEnd(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer: BuddyToolOffer): Promise<"replied" | "provider-failed" | undefined> {
+  try {
+    return (await runStep(turn, owned, live, offer)).continues ? undefined : "replied";
+  } catch (err) {
+    if (!turn.signal.aborted && err instanceof ProviderError && providerFailed(err.kind)) {
+      return "provider-failed";
+    }
+    throw err;
+  }
+}
+
 async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Promise<BuddyBuildResult> {
   const { owned, run, live, resolved, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
@@ -587,8 +627,9 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
       }
       return buildResult(before, metered, stop.end);
     }
-    if (!(await runStep(turn, owned, live, offer)).continues) {
-      return buildResult(await record(), metered, "replied");
+    const end = await stepEnd(turn, owned, live, offer);
+    if (end !== undefined) {
+      return buildResult(await record(), metered, end);
     }
   }
 }
