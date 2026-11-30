@@ -9,12 +9,13 @@ import type { ImagineInShellStory } from "./_imagine-shell-stories.tsx";
 import { routeShell } from "./app-shell-ct.ts";
 
 const STORY = "tests/client/features/app-shell/surfaces/_imagine-shell-stories/ImagineInShellStory";
-// Past Home: the Chats section, the room read the modal makes, and the shell's theme reads.
+// Past Home: the Chats section, the room and binding reads the modal makes, and the shell's theme reads.
 const SERVED = [
   "sessions.me",
   "chat.listChats",
   "chat.countChats",
   "chat.getChat",
+  "connection.listBindings",
   "character.list",
   "rosterPreset.list",
   "databank.listGlobal",

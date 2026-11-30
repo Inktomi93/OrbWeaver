@@ -8,6 +8,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import type { WireConnectionInput } from "../../roles/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const NANO_BANANA = "gemini-nano-banana-2.1";
@@ -48,8 +49,12 @@ function service(posts: Posted[], answer: () => Uint8Array): typeof fetch {
   };
 }
 
-function connectionFor(root: ServerTestHarness, model: string): ReturnType<typeof wireConnection<"generateImage">> {
-  return wireConnection(root, { task: "generateImage", providerId: "google", model });
+function connectionFor(
+  root: ServerTestHarness,
+  model: string,
+  extras?: WireConnectionInput<"generateImage">["extras"],
+): ReturnType<typeof wireConnection<"generateImage">> {
+  return wireConnection(root, { task: "generateImage", providerId: "google", model, ...(extras === undefined ? {} : { extras }) });
 }
 
 const base64Of = (bytes: Uint8Array): string => Buffer.from(bytes).toString(BASE64);
@@ -117,6 +122,37 @@ test.for([
   const connection = await connectionFor(root, model);
 
   await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon", size: { width, height } });
+
+  expect(posts.map((post) => post.imageConfig)).toEqual([imageConfig]);
+});
+
+test("a size whose aspect ratio the model does not take refuses by name before a request leaves, and a ratio it takes goes through", async () => {
+  const posts: Posted[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: service(posts, () => makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))) });
+  const connection = await connectionFor(root, NANO_BANANA);
+  const generate = (width: number, height: number): ReturnType<typeof root.app.runtime.executor.generateImage> =>
+    root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon", size: { width, height } });
+
+  await expect(generate(1000, 777)).rejects.toMatchObject({
+    kind: "invalid",
+    message: expect.stringContaining(`${NANO_BANANA} takes no 1000:777 aspect ratio`),
+  });
+  expect(posts).toEqual([]);
+  await generate(1920, 1080);
+  expect(posts.map((post) => post.imageConfig)).toEqual([{ aspectRatio: "16:9", imageSize: "1K" }]);
+});
+
+test.for([
+  // The connection's own image config survives next to the size's keys.
+  { model: LEGACY_FLASH_IMAGE, extra: { imageSize: "2K" }, imageConfig: { aspectRatio: "1:1", imageSize: "2K" } },
+  // The size names the tier itself, so it wins that key over the connection's.
+  { model: NANO_BANANA, extra: { imageSize: "4K" }, imageConfig: { aspectRatio: "1:1", imageSize: "1K" } },
+])("a size merges into a connection's image config extra on $model", async ({ model, extra, imageConfig }) => {
+  const posts: Posted[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: service(posts, () => makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))) });
+  const connection = await connectionFor(root, model, { imageConfig: extra });
+
+  await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon", size: { width: 1024, height: 1024 } });
 
   expect(posts.map((post) => post.imageConfig)).toEqual([imageConfig]);
 });

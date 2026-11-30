@@ -25,6 +25,7 @@ export const IMAGE_SIZE_TIERS = ["512", "1K", "2K", "4K"] as const;
 export type ImageSizeTier = (typeof IMAGE_SIZE_TIERS)[number];
 export const IMAGE_SIZE_TIER_EDGE = { "512": 512, "1K": 1024, "2K": 2048, "4K": 4096 } as const satisfies Record<ImageSizeTier, number>;
 const imageSizeTierSchema = z.enum(IMAGE_SIZE_TIERS) satisfies z.ZodType<ImageSizeTier>;
+const IMAGE_ASPECT_RATIO_PATTERN = /^[1-9]\d*:[1-9]\d*$/u;
 
 /** The verbosity axis (OpenAI) — a real, model-gated control, present only when the model honors it. */
 export const VERBOSITY_LEVELS = ["low", "medium", "high"] as const;
@@ -415,6 +416,9 @@ export const generationCapabilitySchema = z
     imageReferences: z.boolean().optional(),
     /** The size tiers the image call may name. Absent ⇒ the model takes no size tier and keeps its fixed output size. */
     imageSizes: z.array(imageSizeTierSchema).optional(),
+    /** The `width:height` aspect ratios the image call may ask for, each in lowest terms. Absent ⇒ the model states none and the
+     *  wire sends the ratio unchecked. */
+    imageAspectRatios: z.array(z.string().regex(IMAGE_ASPECT_RATIO_PATTERN)).optional(),
     /** `window` = usable context in tokens. `windowEstimated` marks a FALLBACK GUESS (cold catalog, no
      *  declared window) — the history FIT still runs against it, but a "used / window" surface must say so. */
     context: z

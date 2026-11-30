@@ -88,6 +88,7 @@ export { useDecisionQuery, useGatedQuery } from "./use-gated-query.ts";
 export { useHuskReaper } from "./use-husk-reaper.ts";
 export { IdsContext, useIds } from "./use-ids.ts";
 export { useInvalidation } from "./use-invalidation.ts";
+export { useOfferedSizePresets } from "./use-offered-size-presets.ts";
 export {} from "./use-online-status.ts";
 export { useOpenRefinery } from "./use-open-refinery.ts";
 export type { PluginDisplayRow } from "./use-plugin-display-text.ts";

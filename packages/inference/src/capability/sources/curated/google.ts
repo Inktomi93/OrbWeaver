@@ -83,6 +83,24 @@ export const googleRows = [
     },
   },
   {
+    match: { model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image)(-preview)?$" },
+    generation: { imageAspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/image-generation, the 3 Pro Image and Gemini 2.5 Flash Image resolution tables: ten aspect ratios",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3[-.]1-flash-lite-image)(-preview)?$" },
+    generation: { imageAspectRatios: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/image-generation, the Nano Banana 2.1 and 3.1 Flash Image resolution tables: fourteen aspect ratios; https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite-image states a discrete set of 14",
+    },
+  },
+  {
     match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3-pro-image)(-preview)?$" },
     generation: { imageSizes: ["1K", "2K", "4K"] },
     evidence: {
