@@ -81,6 +81,12 @@ export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a ch
 export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
 export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
 export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
+/** The cards for the places in Settings your familiar pointed you at. */
+export const DEN_CHAT_LINKS_HEADING = "Where to find it";
+export const DEN_CHAT_LINK_OPEN = "Open";
+export function denOpenSettingName(label: string): string {
+  return `Open ${label}`;
+}
 export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
 /** What the drafts read names when they cannot load. */
 export const DEN_DRAFTS_NAME = "the changes your familiar drafted";

@@ -7,8 +7,17 @@
 // workspace limit or on failing checks, so a stopped build never ends on an empty line.
 
 import type { BuddyBondTier, BuddyCompanionView, BuddyMood, BuddyPose, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
-import { BUDDY_ASK_TOOL, BUDDY_BOND_TIER_XP, BUDDY_STATS, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
+import {
+  BUDDY_ASK_TOOL,
+  BUDDY_BOND_TIER_XP,
+  BUDDY_LINK_SETTING_TOOL,
+  BUDDY_STATS,
+  buddyAskArgumentsSchema,
+  buddyLinkedSettingSchema,
+} from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
 import type { BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -72,6 +81,35 @@ export function openChoices(entries: readonly BuddyTranscriptEntry[]): readonly 
   const last = entries.at(-1);
   const ask = last?.kind === "tool" ? askOf(last) : undefined;
   return (ask?.choices ?? []).map((choice) => ({ label: choice.label, recommended: choice.recommended === true }));
+}
+
+/** A place in Settings the familiar pointed the user at in chat, as its `link_setting` call answered. */
+export interface DenSettingLink {
+  readonly group: ConfigGroupId;
+  readonly sub: string;
+  readonly setting: string | undefined;
+  readonly label: string;
+}
+
+/** The places the chat's `link_setting` calls pointed at, each once. A refused call, and a result that is not the tool's
+ *  answer, point at nothing. */
+export function settingLinksOf(entries: readonly BuddyTranscriptEntry[]): readonly DenSettingLink[] {
+  const links = new Map<string, DenSettingLink>();
+  for (const entry of entries) {
+    if (entry.kind !== "tool" || entry.name !== BUDDY_LINK_SETTING_TOOL || entry.isError) {
+      continue;
+    }
+    const answer = buddyLinkedSettingSchema.safeParse(parseJsonText(entry.result));
+    if (!answer.success) {
+      continue;
+    }
+    const { group, sub, setting } = answer.data.link;
+    if (!isConfigGroupId(group)) {
+      continue;
+    }
+    links.set([group, sub, setting ?? ""].join("."), { group, sub, setting, label: answer.data.label });
+  }
+  return [...links.values()];
 }
 
 // One host line per check a tool call ran: passed, or failed with the checker's exit code. The output stays in the
