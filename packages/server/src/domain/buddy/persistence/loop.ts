@@ -13,6 +13,7 @@ import { HOST_COMMANDS } from "@orb/workbench";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite } from "../contract/loop.ts";
+import { BUDDY_ASK_TOOL } from "../contract/loop.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 const usageSchema = z.strictObject({ tokensIn: z.number().nullable(), tokensOut: z.number().nullable(), costUsd: z.number().nullable() });
@@ -82,6 +83,31 @@ export async function selectLoopEntries(db: BuddyDb, scope: LoopScope): Promise<
     .where(and(eq(buddyLoopEntries.ownerUserId, scope.ownerUserId), eq(buddyLoopEntries.branchId, scope.branchId)))
     .orderBy(asc(buddyLoopEntries.seq));
   return rows.map((row): BuddyLoopEntry => ({ ...parseLoopEntryBody(row.body), seq: row.seq }));
+}
+
+// The rows a backward walk for the last entry reads at a time. Only compaction entries are walked past, and a session
+// rarely holds more than one in a row.
+const ASK_WALK_PAGE = 4;
+
+/** Whether the session's last entry other than a compaction is the buddy's structured ask that ran: the session waits on
+ *  its user's reply. A compaction only shortens what a step sends, so it keeps the wait; a reply or a new build ends it. */
+export async function sessionAsks(db: BuddyDb, scope: LoopScope): Promise<boolean> {
+  for (let offset = 0; ; offset += ASK_WALK_PAGE) {
+    const rows = await db
+      .select({ body: buddyLoopEntries.body })
+      .from(buddyLoopEntries)
+      .where(and(eq(buddyLoopEntries.ownerUserId, scope.ownerUserId), eq(buddyLoopEntries.branchId, scope.branchId)))
+      .orderBy(desc(buddyLoopEntries.seq))
+      .limit(ASK_WALK_PAGE)
+      .offset(offset);
+    const entry = rows.map((row) => parseLoopEntryBody(row.body)).find((parsed) => parsed.kind !== "compaction");
+    if (entry !== undefined) {
+      return entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL && !entry.isError;
+    }
+    if (rows.length < ASK_WALK_PAGE) {
+      return false;
+    }
+  }
 }
 
 /** Append `entries` after the session's last one, in one batch. One loop runs per session at a time, so the next

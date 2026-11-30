@@ -1,4 +1,6 @@
 // The bash child process: one just-bash interpreter over the seeded workspace, then the files that changed, then exit.
+// ASSUMES(single-replica): the reply table and counters belong to this one run's child process, which no other run or
+// replica shares; a replica coordinates runs at the buddy domain's session rows, never inside a child.
 //
 // SECURITY: just-bash runs without VM isolation, so the host treats this process as hostile once a script runs. Node's
 // permission model is the boundary: the host started it with no file write, network, child process or worker right,

@@ -1,6 +1,8 @@
 // How the host starts a workbench child process: the flags `sandbox-grants.ts` builds, an empty environment, and
 // framed messages on its stdin and stdout (`frames.ts`). A grant set that cannot be built is remembered and refuses
 // every later run in this process too.
+// ASSUMES(single-replica): the launch table is derived from this process's own install layout; another replica builds
+// its own from its install and shares nothing, so no DB-backed seam applies.
 //
 // SECURITY: the child gets no Node IPC channel, whose internal messages reach Node's own handler in this process
 // before any parse. Every stream of the child carries an error listener, because an unhandled stream error, such as a

@@ -75,7 +75,7 @@ test("a buddy turned off refuses its doors by name and its role takes no model; 
   turnOff = (): Promise<unknown> => caller.buddy.setOn({ on: false });
   expect(await runQueued(root, principal, running.id)).toMatchObject({ status: "failed", error: "your buddy is turned off; turn it on to use it" });
 
-  await expect(caller.buddy.status()).resolves.toStrictEqual({ hatched: true, on: false });
+  await expect(caller.buddy.status()).resolves.toStrictEqual({ hatched: true, on: false, activity: "idle" });
   await expect(caller.buddy.listSessions()).rejects.toMatchObject(OFF);
   await expect(caller.buddy.send({ sessionId: session.id, text: "Again." })).rejects.toMatchObject(OFF);
   await expect(caller.buddy.chat({ text: "Hello?" })).rejects.toMatchObject(OFF);
@@ -87,7 +87,7 @@ test("a buddy turned off refuses its doors by name and its role takes no model; 
 
   // The control: on again, the same doors answer.
   await caller.buddy.setOn({ on: true });
-  await expect(caller.buddy.status()).resolves.toStrictEqual({ hatched: true, on: true });
+  await expect(caller.buddy.status()).resolves.toStrictEqual({ hatched: true, on: true, activity: "idle" });
   expect((await caller.buddy.listSessions()).map((listedSession) => listedSession.id)).toStrictEqual([session.id]);
   await expect(caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id })).resolves.not.toThrow();
 });

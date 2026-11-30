@@ -2,11 +2,12 @@
 // end of the run. A script then meets a named error instead of losing the whole run to a crash, and a returned file
 // that breaks the rules can only be a forged message.
 import type { CpOptions, IFileSystem, InMemoryFs } from "just-bash";
+import { WorkbenchFsError } from "./fs-error.ts";
 import { WORK_FILES_MAX } from "./limits.ts";
 import { workspacePath } from "./paths.ts";
 
 function refused(path: string, reason: string): Error {
-  return Object.assign(new Error(`EINVAL: ${reason}, '${path}'`), { code: "EINVAL" });
+  return new WorkbenchFsError("EINVAL", `${reason}, '${path}'`);
 }
 
 function under(paths: readonly string[], root: string): string[] {

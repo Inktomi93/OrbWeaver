@@ -1508,6 +1508,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     canAgent,
     allowsGlobal,
     runScript: automationPlugin.runScript,
+    logger: deps.logger,
     ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
     readInstalledBundle: (caller, slug) => automationPlugin.plugin.getBundleBySlug({ caller, slug }),

@@ -71,18 +71,18 @@ test("the status read before a hatch answers not hatched and writes no agent row
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
 
-  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false, activity: "idle" });
   await turnBuddyOn(root);
-  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false });
-  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false, activity: "idle" });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: false, activity: "idle" });
   expect(await agentRowsOf(root, member.id)).toEqual([]);
 
   await hatch(root, member.id);
   expect(await agentRowsOf(root, member.id)).toHaveLength(1);
-  expect(await caller.buddy.status()).toStrictEqual({ hatched: true, on: true });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: true, on: true, activity: "idle" });
   // The switch turns the buddy off for a hatched user too, and leaves the user's own toggle as it was.
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: false } });
-  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: true });
+  expect(await caller.buddy.status()).toStrictEqual({ hatched: false, on: true, activity: "idle" });
 });
 
 test("the toggle turns only the agent row's own enabled flag, and an admin meets that row as not found and never lists it", async () => {

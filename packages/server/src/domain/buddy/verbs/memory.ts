@@ -59,9 +59,6 @@ import {
 } from "../substrate/memory.ts";
 import type { LiveRuns } from "./agent-tools.ts";
 
-// Why a session is not drawn now: `wait` re-arms for the time left, `skip` waits for the next build end.
-type Readiness = { readonly kind: "ready" } | { readonly kind: "wait"; readonly ms: number } | { readonly kind: "skip" };
-
 // The owner's buddy as it stands now, or `null` when none acts for them: nobody is there to tell, so the run stops
 // quietly. A different agent than the timer's is a buddy deleted and hatched again, whose new self owes the old nothing.
 async function standingAgent(ctx: BuddyContext, owner: WorkspaceOwner): Promise<UserId | null> {
@@ -76,17 +73,15 @@ async function standingAgent(ctx: BuddyContext, owner: WorkspaceOwner): Promise<
   }
 }
 
-async function readinessOf(ctx: BuddyContext, runs: LiveRuns, owner: WorkspaceOwner, sessionId: BuddyBranchId): Promise<Readiness> {
+// Whether the session may be drawn now. The timer fires `BUDDY_MEMORY_IDLE_MS` after the session's last build ended,
+// because every build end re-arms it, so a session with no build running is idle by the time this runs.
+async function drawable(ctx: BuddyContext, runs: LiveRuns, owner: WorkspaceOwner, sessionId: BuddyBranchId): Promise<boolean> {
   if (runs.has(sessionId) || (await standingAgent(ctx, owner)) === null || (await selectCompanion(ctx.db, owner.agentUserId))?.memoryOn !== true) {
-    return { kind: "skip" };
+    return false;
   }
   const latest = await selectLatestSessionBuild(ctx.buddyDb, { ownerUserId: owner.ownerUserId, branchId: sessionId });
   // A build stopped at its limit has not ended for good: the end its resume reaches arms the timer again.
-  if (latest === undefined || latest.endedAt === null || latest.outcome === "capped") {
-    return { kind: "skip" };
-  }
-  const left = latest.endedAt + BUDDY_MEMORY_IDLE_MS - ctx.now();
-  return left > 0 ? { kind: "wait", ms: left } : { kind: "ready" };
+  return latest !== undefined && latest.endedAt !== null && latest.outcome !== "capped";
 }
 
 // One extraction over the session's entries since its last one, inside the workspace limit.
@@ -125,25 +120,19 @@ async function extractSession(ctx: BuddyContext, owner: WorkspaceOwner, sessionI
 /** The extraction timer each build end arms, one per session. */
 export function createScheduleExtraction(ctx: BuddyContext, runs: LiveRuns): BuddyBuildMemory["scheduleExtraction"] {
   const armed = new Map<BuddyBranchId, () => void>();
-  const schedule = (owner: WorkspaceOwner, sessionId: BuddyBranchId, ms: number): void => {
+  return (owner, sessionId) => {
     armed.get(sessionId)?.();
     armed.set(
       sessionId,
       ctx.scheduleTimeout(() => {
         armed.delete(sessionId);
         ctx.superviseDetached("buddy.memory.extract", { sessionId }, async () => {
-          const readiness = await readinessOf(ctx, runs, owner, sessionId);
-          if (readiness.kind === "wait") {
-            schedule(owner, sessionId, readiness.ms);
-          } else if (readiness.kind === "ready") {
+          if (await drawable(ctx, runs, owner, sessionId)) {
             await extractSession(ctx, owner, sessionId);
           }
         });
-      }, ms),
+      }, BUDDY_MEMORY_IDLE_MS),
     );
-  };
-  return (owner, sessionId) => {
-    schedule(owner, sessionId, BUDDY_MEMORY_IDLE_MS);
   };
 }
 

@@ -395,13 +395,13 @@ test(
 
     // The buddy is gone, and the plugin the user installed stays theirs.
     await caller.buddy.delete();
-    expect(await caller.buddy.status()).toEqual({ hatched: false, on: false });
+    expect(await caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
     expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
     expect(await agentIdOf(root, root.ownerId)).toBeUndefined();
 
     expect(await restoreBundle(root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
 
-    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true });
+    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true, activity: "idle" });
     expect(await seen(caller, build.id)).toEqual(before);
     expect(await countsOf(held.db, root.ownerId)).toEqual(countsBefore);
     // Rows are keyed to the principal the account holds now, so the orphan sweep keeps every one.
@@ -472,11 +472,11 @@ test("the same person's backup restores into their account on a rebuilt box, whe
   const bundle = await exportLibrary(source.root);
   // The rebuilt box minted its owner a new id; the owner signs in with the same handle on both.
   expect(target.root.ownerId).not.toBe(source.root.ownerId);
-  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false });
+  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
 
   expect(await restoreBundle(target.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
 
-  expect(await target.caller.buddy.status()).toEqual({ hatched: true, on: true });
+  expect(await target.caller.buddy.status()).toEqual({ hatched: true, on: true, activity: "idle" });
   expect(await target.caller.buddy.companion()).toMatchObject({ pet: BUDDY_PET_DEFAULT, temperament: BUDDY_TEMPERAMENT_DEFAULT });
   expect((await target.caller.buddy.listSessions()).map((restored) => [restored.id, restored.name])).toEqual([[session.id, "mine"]]);
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toMatchObject({ branches: 1, snapshots: 1 });
@@ -512,7 +512,7 @@ test("a restore into an account that signs in as someone else is refused by name
       error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
     });
   }
-  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false });
+  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
   expect(await agentIdOf(target.root, target.root.ownerId)).toBeUndefined();
   expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toEqual(NOTHING);
@@ -578,7 +578,7 @@ async function actorBackup(root: ServerTestHarness, spec: ActorSpec, name: strin
 interface RestoreView {
   readonly sameId: boolean;
   readonly outcomes: readonly unknown[];
-  readonly status: { readonly hatched: boolean; readonly on: boolean };
+  readonly status: Awaited<ReturnType<ServerTestHarness["services"]["buddy"]["status"]>>;
   readonly sessions: readonly BuddyBranchId[];
   readonly grants: readonly string[];
   readonly counts: Counts;
@@ -622,7 +622,7 @@ function restoredView(backup: ActorBackup): RestoreView {
   return {
     sameId: false,
     outcomes: [{ created: true }, { created: true }],
-    status: { hatched: true, on: true },
+    status: { hatched: true, on: true, activity: "idle" },
     sessions: [backup.sessionId],
     grants: [],
     counts: { ...NOTHING, branches: 1, snapshots: 1 },
@@ -632,7 +632,7 @@ function restoredView(backup: ActorBackup): RestoreView {
 const REFUSED: RestoreView = {
   sameId: false,
   outcomes: [BUDDY_OP_CODES.backupForeignOwner, BUDDY_OP_CODES.backupForeignOwner],
-  status: { hatched: false, on: false },
+  status: { hatched: false, on: false, activity: "idle" },
   sessions: [],
   grants: [],
   counts: NOTHING,
@@ -847,7 +847,7 @@ test("a backup from an account that never hatched carries no buddy, and restores
   using freshHeld = await freshBuddyDb();
   await using fresh = await box(freshHeld.db);
   expect(await restoreBundle(fresh.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
-  expect(await fresh.caller.buddy.status()).toEqual({ hatched: false, on: false });
+  expect(await fresh.caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
   expect(await agentIdOf(fresh.root, fresh.root.ownerId)).toBeUndefined();
 });
 
@@ -860,7 +860,7 @@ test("a part that is damaged, newer than this build or names another account's r
   const original = sessionFile(await exportedFiles(root, root.ownerId), session.id);
   await caller.buddy.delete();
   const unhatched = await buddyHeld(root, root.ownerId);
-  expect(unhatched).toMatchObject({ status: { hatched: false, on: false }, agent: undefined });
+  expect(unhatched).toMatchObject({ status: { hatched: false, on: false, activity: "idle" }, agent: undefined });
   const part = wireOf(original);
   const rootSnapshot = firstOf(part.snapshots, "snapshot");
   const orphan = root.idSource.typeId(ID_PREFIX.buddySnapshot);
@@ -912,7 +912,7 @@ test("a part that is damaged, newer than this build or names another account's r
     created: true,
   });
   expect(await countsOf(held.db, root.ownerId)).toMatchObject({ branches: 1, snapshots: 1, files: 1, blobs: 1 });
-  expect(await buddyHeld(root, root.ownerId)).toMatchObject({ status: { hatched: true, on: true } });
+  expect(await buddyHeld(root, root.ownerId)).toMatchObject({ status: { hatched: true, on: true, activity: "idle" } });
   expect(
     (await held.db.select({ bytes: buddyBlobs.bytes }).from(buddyBlobs).where(eq(buddyBlobs.hash, HASH_OF_A))).map((row) =>
       new TextDecoder().decode(row.bytes),
@@ -931,7 +931,7 @@ test("a part naming a snapshot, branch, log or build another account holds is re
   const member = await root.actor();
   const ownerRows = await countsOf(held.db, root.ownerId);
   const memberBefore = await buddyHeld(root, member.id);
-  expect(memberBefore).toMatchObject({ status: { hatched: false, on: false }, agent: undefined });
+  expect(memberBefore).toMatchObject({ status: { hatched: false, on: false, activity: "idle" }, agent: undefined });
   const part = wireOf(sessionFile(await exportedFiles(root, root.ownerId), session.id));
   const rootSnapshot = firstOf(part.snapshots, "snapshot");
   const build = firstOf(part.builds, "build");
@@ -991,7 +991,7 @@ test("the parts restore in either order and each alone leaves a hatched buddy wh
     const first = await port.importFile(root.ownerId, { filename: firstName, bytes: firstName === "agent.json" ? agentFile : part });
     expect(first).toMatchObject({ ok: true, created: true });
     // One part alone is already a hatched buddy, and the sweep removes nothing of it.
-    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true });
+    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true, activity: "idle" });
     expect(await root.services.buddy.sweepOrphans()).toBe(0);
     const second = await port.importFile(root.ownerId, { filename: order[1], bytes: order[1] === "agent.json" ? agentFile : part });
     expect(second).toMatchObject({ ok: true, created: true });

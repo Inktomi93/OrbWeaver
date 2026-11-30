@@ -95,16 +95,9 @@ import type {
   PluginHostSeamDeps,
   PluginInvokePhase,
   ProcessPluginHost,
+  SnippetChat,
 } from "./contract/port.ts";
-import type {
-  BrokerParentMessage,
-  ParentBrokerMessage,
-  PluginBridgeOperation,
-  PluginCommandValues,
-  RpcError,
-  RpcResult,
-  SnippetCommandValue,
-} from "./contract/process-protocol.ts";
+import type { BrokerParentMessage, ParentBrokerMessage, PluginBridgeOperation, PluginCommandValues, RpcError, RpcResult } from "./contract/process-protocol.ts";
 import { createPluginNetEgress } from "./net-egress.ts";
 import { PluginIpcSender, PluginIpcShares, parsePluginIpcMessage } from "./process-channel.ts";
 import { pluginWatchdogExecArgv } from "./process-permission.ts";
@@ -250,7 +243,7 @@ type SnippetRun = Parameters<ProcessPluginHost["runSnippet"]>[0];
 /** One transient guest run: a snippet's grants, bridge and chat, or a script's none. */
 type TransientRun = Pick<SnippetRun, "code" | "owner" | "grants"> & {
   readonly bridge: SnippetRun["bridge"] | null;
-  readonly chat: SnippetCommandValue["chat"];
+  readonly chat: SnippetChat;
 };
 
 type NewBindingInput = BindingLifetime & {
