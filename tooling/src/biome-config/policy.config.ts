@@ -634,8 +634,8 @@ export const BIOME_POLICY = {
       },
     },
     {
-      // The entry reads the launch NODE_OPTIONS for its flag guard before the env module loads `.env` over it.
-      includes: ["packages/server/src/foundation/env/index.ts", "packages/server/src/entry/index.ts"],
+      // The launch reader hands the entry's flag guard NODE_OPTIONS before the env module loads `.env` over it.
+      includes: ["packages/server/src/foundation/env/index.ts", "packages/server/src/foundation/env/launch/index.ts"],
       linter: {
         rules: {
           style: {

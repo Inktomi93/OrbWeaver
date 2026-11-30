@@ -3,6 +3,7 @@
 // so the orchestrator restarts the box — never leave a half-booted process pretending to be alive.
 
 import process from "node:process";
+import { launchNodeOptions } from "#foundation/env/launch";
 import { EnvRefusedError } from "#foundation/env/refusal";
 import { missingServerNodeFlags, nodeFlagsRefusal } from "./node-flags.ts";
 
@@ -12,8 +13,8 @@ const EXIT_BOOT_FAILURE = 1;
 // (node-flags.ts says how), so the entry refuses before the lifecycle graph loads, and so before boot starts the plugin
 // broker or any other child. Every launcher passes them; this catches a hand-written start, an operator's own container
 // `command:` and a launcher that drifted. The flags count from either place Node reads them: the command line or the
-// NODE_OPTIONS it started with. Nothing has loaded `.env` yet, so `process.env` still holds that launch value.
-const missingFlags = missingServerNodeFlags(process.execArgv, process.env["NODE_OPTIONS"]);
+// NODE_OPTIONS it started with, which nothing has loaded `.env` over yet.
+const missingFlags = missingServerNodeFlags(process.execArgv, launchNodeOptions());
 if (missingFlags.length > 0) {
   process.stderr.write(`${nodeFlagsRefusal(missingFlags)}\n`);
   process.exit(EXIT_BOOT_FAILURE);

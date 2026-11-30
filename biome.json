@@ -762,7 +762,7 @@
       }
     },
     {
-      "includes": ["packages/server/src/foundation/env/index.ts", "packages/server/src/entry/index.ts"],
+      "includes": ["packages/server/src/foundation/env/index.ts", "packages/server/src/foundation/env/launch/index.ts"],
       "linter": {
         "rules": {
           "style": {
