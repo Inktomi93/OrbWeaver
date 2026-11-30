@@ -3,7 +3,7 @@
 // each family by verdict with its unreviewed rows grouped by the scanner's reason.
 import { expect, test } from "@orb/testkit/tooling";
 import type { Ledger, LedgerEntry, RowEntry, RunRecord, Seen } from "../../../tooling/src/unwired/ledger.ts";
-import { coverKey, EVERY_SCAN, recordRun, review, splitRows } from "../../../tooling/src/unwired/ledger.ts";
+import { coverKey, EVERY_SCAN, isRowEntry, recordRun, review, splitRows } from "../../../tooling/src/unwired/ledger.ts";
 
 const FILE = "packages/a/src/payload.ts";
 const REASON = "D266: a planted reason";
@@ -87,13 +87,31 @@ test("a run marks every reported row seen without touching its verdict, adds a n
   const recorded = recordRun(ledger, run([kept, fresh]));
   const after = keyed(recorded.entries);
   expect(after.get(kept)).toEqual({ ...ledger[0], lastSeen: LATER });
-  expect(after.get(lost)).toEqual({ ...ledger[1], gone: { ...LATER, movedTo: null } });
+  expect(after.get(lost)).toEqual({ ...ledger[1], gone: { ...LATER, movedTo: null, runs: 1 } });
   expect(after.get(fresh)).toEqual({ ...base(fresh, LATER), verdict: "unreviewed" });
   expect([recorded.added, recorded.gone, recorded.back, recorded.moved]).toEqual([[fresh], [lost], [], []]);
   // the row reports again: it comes back with its verdict, and the gone mark clears
   const again = recordRun(recorded.entries, run([kept, fresh, lost], true, { date: "2026-01-03", commit: "c".repeat(40) }));
   expect(again.back).toEqual([lost]);
   expect(keyed(again.entries).get(lost)).toMatchObject({ verdict: "wire", reasoning: "show it", gone: null });
+});
+
+// A row gone for two complete runs in a row falls off the ledger, so it never rots; git history keeps its entry. A run
+// that sees it again resets the count, and a partial run counts nothing.
+test("an entry gone for two complete runs falls off, a sighting between resets the count, and a partial run counts nothing", () => {
+  const lost = row("Lost", "here").key;
+  const third: Seen = { date: "2026-01-03", commit: "c".repeat(40) };
+  const once = recordRun([{ ...base(lost), verdict: "wire", item: null }], run([]));
+  expect([once.gone, once.dropped]).toEqual([[lost], []]);
+  const partial = recordRun(once.entries, run([], false, third));
+  expect(keyed(partial.entries).get(lost)).toMatchObject({ gone: { runs: 1 } });
+  const twice = recordRun(partial.entries, run([], true, third));
+  expect([twice.dropped, twice.entries]).toEqual([[lost], []]);
+  // the control: a sighting between the two misses starts the count again
+  const seen = recordRun(once.entries, run([lost], true, third));
+  const missed = recordRun(seen.entries, run([], true, { date: "2026-01-04", commit: "d".repeat(40) }));
+  expect(missed.dropped).toEqual([]);
+  expect(keyed(missed.entries).get(lost)).toMatchObject({ gone: { runs: 1 } });
 });
 
 test("a run of a verb that reports part of its family marks nothing gone", () => {
@@ -112,21 +130,50 @@ test("a row whose file moved takes its verdict to the new key, and the old entry
   expect([recorded.added, recorded.gone]).toEqual([[], []]);
   const after = keyed(recorded.entries);
   expect(after.get(moved)).toEqual({ ...judged, key: moved, lastSeen: LATER });
-  expect(after.get(old)).toMatchObject({ verdict: "item", gone: { ...LATER, movedTo: moved } });
-  // the control: two new rows share the identity, so neither can claim the verdict and the old row is plainly gone
+  expect(after.get(old)).toMatchObject({ verdict: "item", gone: { ...LATER, movedTo: moved, runs: 1 } });
+  // the control: two new files hold the same rows, so neither can claim the verdict; the old row is gone and ambiguous
   const twin = row("Kept", "here", "packages/a/src/twin.ts").key;
   const ambiguous = recordRun([judged], run([moved, twin]));
-  expect([ambiguous.moved, ambiguous.gone, ambiguous.added]).toEqual([[], [old], [moved, twin]]);
+  expect([ambiguous.moved, ambiguous.gone, ambiguous.added, ambiguous.ambiguous]).toEqual([[], [old], [moved, twin], [old]]);
 });
 
-test("the review counts each family's live entries by verdict, gone ones apart, and groups unreviewed rows by reason", () => {
+// A verdict moves only with its whole file: the old file's every row reappears under one new file and nothing else
+// does. Two files that only share a `Home.member` are unrelated, so the new row starts unreviewed.
+test("a row moves only when its whole file moved; a lone shared Home.member in an unrelated file takes no verdict", () => {
+  const oldFile = "packages/ui/src/old-card.tsx";
+  const newFile = "packages/client/src/new-panel.tsx";
+  const className = row("Props", "className", oldFile).key;
+  const title = row("Props", "title", oldFile).key;
+  const ledger: Ledger = [
+    { ...base(className), verdict: "delete", item: null, reasoning: "the card is gone" },
+    { ...base(title), verdict: "delete", item: null, reasoning: "the card is gone" },
+  ];
+  const unrelated = recordRun(ledger, run([row("Props", "className", newFile).key, row("Panel", "open", newFile).key]));
+  expect(unrelated.moved).toEqual([]);
+  expect(keyed(unrelated.entries).get(row("Props", "className", newFile).key)).toMatchObject({ verdict: "unreviewed" });
+  // the control: the same two rows under the new file are the old file moved, and both verdicts follow
+  const whole = recordRun(ledger, run([row("Props", "className", newFile).key, row("Props", "title", newFile).key]));
+  expect(whole.moved.map(([from]) => from).toSorted()).toEqual([className, title]);
+});
+
+// An entry no run has ever seen, such as a recovered verdict whose key no scanner emits, is unmatched: a run neither
+// marks it gone nor drops it, so it waits for a person to point it at a live key.
+test("an entry no run has seen is never marked gone or dropped", () => {
+  const unmatched = row("Lost", "here").key;
+  const entry: RowEntry = { ...base(unmatched), verdict: "item", item: 4101, firstSeen: null, lastSeen: null };
+  const once = recordRun([entry], run([]));
+  const twice = recordRun(once.entries, run([], true, { date: "2026-01-03", commit: "c".repeat(40) }));
+  expect([once.gone, twice.dropped, twice.entries]).toEqual([[], [], [entry]]);
+});
+
+test("the review counts each family's entries by state, rejudge and unmatched apart, and groups unreviewed rows by reason", () => {
   const ledger: Ledger = [
     ...COVERS,
     { ...base(row("A", "a").key), verdict: "unreviewed", kind: "member-untouched" },
     { ...base(row("A", "b").key), verdict: "unreviewed", kind: "member-read-only" },
     { ...base(row("A", "c").key), verdict: "unreviewed", kind: "member-untouched" },
     { ...base(row("A", "d").key), verdict: "item", item: 4101 },
-    { ...base(row("A", "e").key), verdict: "unreviewed", gone: { ...LATER, movedTo: null } },
+    { ...base(row("A", "e").key), verdict: "unreviewed", gone: { ...LATER, movedTo: null, runs: 1 } },
     {
       scan: "params",
       key: "packages/a/src/f.ts:greet.prefix",
@@ -134,18 +181,21 @@ test("the review counts each family's live entries by verdict, gone ones apart, 
       item: null,
       kind: "optional-never-passed",
       reasoning: "",
-      firstSeen: null,
-      lastSeen: null,
+      firstSeen: FIRST,
+      lastSeen: FIRST,
       gone: null,
     },
+    { ...base(row("A", "f").key), verdict: "item", item: 4102 },
+    { ...base(row("A", "g").key), verdict: "wire", item: null, firstSeen: null, lastSeen: null },
   ];
-  const [members, params, ...rest] = review(ledger, null);
+  const rows = ledger.filter(isRowEntry);
+  const [members, params, ...rest] = review(rows, new Set([4101]));
   expect(rest).toEqual([]);
-  expect(members).toMatchObject({ scan: "members", gone: 1, verdicts: { unreviewed: 3, item: 1, deliberate: 0 } });
+  // the closed item's verdict is to judge again, and the entry no run has seen is unmatched
+  expect(members).toMatchObject({ scan: "members", states: { gone: 1, unmatched: 1, rejudge: 1, unreviewed: 3, item: 1, deliberate: 0 } });
   expect(members?.unreviewed).toEqual([
     { kind: "member-untouched", keys: [row("A", "a").key, row("A", "c").key] },
     { kind: "member-read-only", keys: [row("A", "b").key] },
   ]);
-  expect(params).toMatchObject({ scan: "params", gone: 0, verdicts: { "false-positive": 1, unreviewed: 0 }, unreviewed: [] });
-  expect(review(ledger, "params")).toEqual([params]);
+  expect(params).toMatchObject({ scan: "params", states: { gone: 0, "false-positive": 1, unreviewed: 0 }, unreviewed: [] });
 });

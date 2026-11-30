@@ -6,7 +6,7 @@
 // network stay findings.
 import { expect, test } from "@orb/testkit/tooling";
 import type { FieldsReport } from "../../../tooling/src/unwired/index.ts";
-import { fieldsScan, JUDGED_WORK, judgedExpected, judgedOutcome, libraryModule, NODE_TYPES, plantJudged } from "./_planted.ts";
+import { fieldsScan, JUDGED_WORK, libraryModule, NODE_TYPES, plantJudged } from "./_planted.ts";
 
 const HOME = "packages/server/src/foundation/observability";
 
@@ -140,14 +140,15 @@ test("a value that fills an observed log field is observed through the carry, an
   expect(spilt[0]).toContain("log pino");
 });
 
-// A ledger verdict outranks the observed split as a cover does: an observed row an open item owns reports
-// as judged with its item, never as a row gone, and the row of a done item's entry is observed again.
-test("a judged entry on an observed row reports as judged, and a done item's observed row is observed again", { timeout: 120_000 }, async ({ plantedTree }) => {
+// An observed row is read by its observer, so it takes no verdict: an entry naming one judges nothing, and the row stays
+// observed and never asks to be judged again, even when the entry's item closed.
+test("an entry on an observed row judges nothing, and the row stays observed", { timeout: 120_000 }, async ({ plantedTree }) => {
   const files = { ...LIBRARIES, ...JUDGED_WORK, "packages/inference/src/ports.ts": PORTS };
   const first = await fieldsScan(plantedTree, files);
+  const observed = first.observed.map(line).toSorted();
+  expect(observed).toEqual(expect.arrayContaining([expect.stringContaining("TurnLog.zqTurnId"), expect.stringContaining("TurnLog.zqTokens")]));
   const judged = plantJudged({ unwired: first.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens", "members");
   const report = await fieldsScan(plantedTree, files, {}, { ledger: judged });
-  expect(judgedOutcome({ ...report, unwired: report.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens")).toEqual(
-    judgedExpected("TurnLog.zqTurnId", "TurnLog.zqTokens"),
-  );
+  expect([report.judged, report.rejudge]).toEqual([[], []]);
+  expect(report.observed.map(line).toSorted()).toEqual(observed);
 });

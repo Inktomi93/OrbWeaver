@@ -71,7 +71,7 @@ export interface ColumnsReport {
   /** Rows the review ledger gives a verdict, with it. */
   readonly judged: LedgerSplit<UnwiredColumn>["judged"];
   /** Verdicts whose item closed while their row still reports. */
-  readonly staleJudged: LedgerSplit<UnwiredColumn>["staleJudged"];
+  readonly rejudge: LedgerSplit<UnwiredColumn>["rejudge"];
   /** Every column with its counts, reported or not. */
   readonly columns: readonly ColumnCount[];
   /** Production reads the graph placed on no declaration whose name is a column's, `file:line name`. The name only picks

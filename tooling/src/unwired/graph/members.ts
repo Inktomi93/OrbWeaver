@@ -59,7 +59,7 @@ export interface MemberScanReport {
   /** Rows a board item owns, with the item. */
   readonly judged: readonly (ScanRow & Pick<JudgedMembers["judged"][number], "ruling" | "item" | "reasoning">)[];
   /** Verdicts whose item closed while their row still reports. */
-  readonly staleJudged: JudgedMembers["staleJudged"];
+  readonly rejudge: JudgedMembers["rejudge"];
   /** Schema keys production neither writes nor reads: only a parse of input from outside the tree fills them. */
   readonly validated: readonly ScanRow[];
   /** Never-called members of a tRPC mutation's one-member output: the acknowledgement is the procedure's whole answer. */
@@ -123,7 +123,7 @@ export function memberScanOf(world: NativeWorld, facts: GraphFacts, members: Jud
     unwired: scanned(members.unwired),
     deliberate: scanned(members.deliberate),
     judged: scanned(members.judged),
-    staleJudged: members.staleJudged,
+    rejudge: members.rejudge,
     validated: scanned(members.validated),
     acknowledged: scanned(members.acknowledged),
     observed: scanned(members.observed),

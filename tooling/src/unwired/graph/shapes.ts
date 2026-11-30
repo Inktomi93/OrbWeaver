@@ -67,7 +67,7 @@ export interface ShapesReport {
   /** Rows the review ledger gives a verdict, with it. */
   readonly judged: LedgerSplit<UnwiredShape>["judged"];
   /** Verdicts whose item closed while their row still reports. */
-  readonly staleJudged: LedgerSplit<UnwiredShape>["staleJudged"];
+  readonly rejudge: LedgerSplit<UnwiredShape>["rejudge"];
   /** Restated pairs the ledger's `ports` family judges two concepts (a `distinct` entry under the pair's key): no review
    *  work. */
   readonly distinct: readonly UnwiredShape[];
@@ -550,7 +550,7 @@ function bucket(
   findings: readonly UnwiredShape[],
   options: ShapesOptions,
   sides: ReadonlyMap<string, readonly [RowSide, RowSide]>,
-): Pick<ShapesReport, "unwired" | "judged" | "staleJudged" | "deliberate" | "distinct"> {
+): Pick<ShapesReport, "unwired" | "judged" | "rejudge" | "deliberate" | "distinct"> {
   const split = splitRows(findings, { ledger: options.ledger, scan: "shapes", root: options.root, sides: (finding) => sides.get(finding.key) ?? [finding] });
   const pairs = distinctPairs(options.ledger);
   const deliberate = [...split.deliberate];

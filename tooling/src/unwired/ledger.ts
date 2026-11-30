@@ -37,15 +37,20 @@ export const EVERY_SCAN = "every";
  *  ADR or law line. `gap`: a scanner limit, with the item that fixes the scanner. `distinct`: two look-alike shapes are
  *  two concepts. `wire`: the row needs its reader or writer wired. `delete`: the row's declaration goes. `false-positive`:
  *  the scan is wrong about the row. */
-const VERDICTS = ["unreviewed", "item", "deliberate", "gap", "distinct", "wire", "delete", "false-positive"] as const;
+export const ROW_VERDICTS = ["unreviewed", "item", "deliberate", "gap", "wire", "delete", "false-positive"] as const;
+const VERDICTS = [...ROW_VERDICTS, "distinct"] as const;
 type Verdict = (typeof VERDICTS)[number];
 
 /** The verdicts a reviewer gives that still owe work, optionally owned by an item. */
 const WORK_VERDICTS = ["wire", "delete", "false-positive"] as const;
 
 const seenSchema = z.strictObject({ date: z.string(), commit: z.string() });
-// Where a row stopped reporting: the commit, and the key a moved row reports under now.
-const goneSchema = seenSchema.extend({ movedTo: z.string().nullable() });
+// Where a row stopped reporting: the commit, the key a moved row reports under now, and how many complete whole-tree
+// runs in a row have missed it.
+const goneSchema = seenSchema.extend({ movedTo: z.string().nullable(), runs: z.int().positive() });
+/** How many complete whole-tree runs in a row must miss a row before its entry falls off the ledger. Git history keeps
+ *  the entry. */
+const GONE_RUNS_TO_DROP = 2;
 /** A commit a run read, with its commit date. */
 export type Seen = z.infer<typeof seenSchema>;
 const rowScanSchema = z.enum(LEDGER_SCANS).exclude(["ports"]);
@@ -88,12 +93,22 @@ export type LedgerEntry = z.infer<typeof entrySchema>;
 export type Ledger = readonly LedgerEntry[];
 export type RowScan = RowEntry["scan"];
 
-const isRowEntry = (entry: LedgerEntry): entry is RowEntry => entry.scan !== EVERY_SCAN && entry.scan !== "ports";
+export const isRowEntry = (entry: LedgerEntry): entry is RowEntry => entry.scan !== EVERY_SCAN && entry.scan !== "ports";
 export const isCoverEntry = (entry: LedgerEntry): entry is CoverEntry => entry.scan === EVERY_SCAN;
 const isDistinctEntry = (entry: LedgerEntry): entry is DistinctEntry => entry.scan === "ports";
 
+/** A row entry as the ledger's schema reads it.
+ *  @throws Error When the value is no row entry; the message names each refused field. */
+export function parseRowEntry(value: unknown): RowEntry {
+  const parsed = rowEntrySchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(z.prettifyError(parsed.error));
+  }
+  return parsed.data;
+}
+
 /** The board item a row entry names, or null. */
-const itemOf = (entry: RowEntry): number | null => ("item" in entry ? entry.item : null);
+export const itemOf = (entry: RowEntry): number | null => ("item" in entry ? entry.item : null);
 
 /** Whether `root` holds a ledger: only a run over such a tree writes one. */
 export const holdsLedger = (root: string): boolean => existsSync(join(root, LEDGER_FILE));
@@ -191,20 +206,21 @@ interface Judged {
   readonly reasoning: string;
 }
 
-/** A verdict naming an item whose row still reports after the item closed. */
-export interface StaleJudged {
+/** A verdict to judge again: its row still reports, but the item it names has closed. The row keeps its verdict and
+ *  reports apart until a person judges it again. */
+export interface Rejudge {
   readonly key: string;
   readonly item: number;
   readonly ruling: JudgedVerdict;
-  readonly stale: "item-closed";
 }
 
-/** A scan's rows split by the ledger: the unreviewed ones, the deliberate ones, the judged ones and the stale verdicts. */
+/** A scan's rows split by the ledger: the unreviewed ones, the deliberate ones, the judged ones and the verdicts to judge
+ *  again. */
 export interface LedgerSplit<Row> {
   readonly unwired: readonly Row[];
   readonly deliberate: readonly (Row & DeliberateMark)[];
   readonly judged: readonly (Row & Judged)[];
-  readonly staleJudged: readonly StaleJudged[];
+  readonly rejudge: readonly Rejudge[];
 }
 
 /** How a scan reads the ledger: the family its rows belong to, the root whose board says which items are open, and the
@@ -265,7 +281,7 @@ const WORK_DIR = "docs/work";
 const DONE: ItemState = "done";
 
 /** The ids of the items in `root`'s docs/work that are still open. */
-function openItems(root: string): ReadonlySet<number> {
+export function openItems(root: string): ReadonlySet<number> {
   const dir = join(root, WORK_DIR);
   if (!existsSync(dir)) {
     return new Set();
@@ -323,10 +339,10 @@ export function splitRows<Row extends KeyedRow>(rows: readonly Row[], options: S
       judged.push(placed.row);
     }
   }
-  const staleJudged = judged.flatMap(({ key, item, ruling }): StaleJudged[] =>
-    item !== null && !open.has(item) && inScope(options.scope ?? null, key) ? [{ key, item, ruling, stale: "item-closed" }] : [],
+  const rejudge = judged.flatMap(({ key, item, ruling }): Rejudge[] =>
+    item !== null && !open.has(item) && inScope(options.scope ?? null, key) ? [{ key, item, ruling }] : [],
   );
-  return { unwired, deliberate, judged, staleJudged };
+  return { unwired, deliberate, judged, rejudge };
 }
 
 /** What a scan pass splits its rows with: the root whose board says which items are open, and the ledger. */
@@ -378,8 +394,12 @@ export interface Recorded {
   readonly added: readonly string[];
   readonly gone: readonly string[];
   readonly back: readonly string[];
+  /** The keys whose entries fell off: missed by {@link GONE_RUNS_TO_DROP} complete runs in a row. */
+  readonly dropped: readonly string[];
   /** Each moved row, `[old key, new key]`: the new row took the old one's verdict and reasoning. */
   readonly moved: readonly (readonly [string, string])[];
+  /** The gone keys whose rows reappear under more than one new file: no verdict moves, and a person points it. */
+  readonly ambiguous: readonly string[];
 }
 
 const PATH_KEY = /^[^\s:=]+\/[^\s:=]*:/u;
@@ -388,6 +408,42 @@ const PATH_KEY = /^[^\s:=]+\/[^\s:=]*:/u;
 export function identityOf(key: string): string {
   const file = PATH_KEY.exec(key)?.[0];
   return file === undefined ? key : key.slice(file.length - FILE_END.length);
+}
+
+// The file a key leads with, or null for a key that names none.
+const fileOfKey = (key: string): string | null => PATH_KEY.exec(key)?.[0].slice(0, -FILE_END.length) ?? null;
+
+// The identities of keys, as one sorted text, so two files' row sets compare as one value.
+const identitySet = (keys: readonly string[]): string => [...new Set(keys.map(identityOf))].toSorted().join("\n");
+
+// Where each gone file moved: an old file all of whose seen rows went gone moves to the one new file whose fresh rows
+// are exactly those identities. A file whose rows match more than one new file is ambiguous and moves nowhere.
+function fileMoves(
+  vanished: readonly RowEntry[],
+  stayed: ReadonlySet<string>,
+  fresh: readonly RecordedRow[],
+): { readonly to: ReadonlyMap<string, string>; readonly ambiguous: ReadonlySet<string> } {
+  const freshFiles = Map.groupBy(
+    fresh.filter((row) => fileOfKey(row.key) !== null),
+    (row) => fileOfKey(row.key) ?? "",
+  );
+  const bySet = Map.groupBy([...freshFiles], ([, rows]) => identitySet(rows.map(({ key }) => key)));
+  const oldFiles = Map.groupBy(
+    vanished.filter((entry) => fileOfKey(entry.key) !== null),
+    (entry) => fileOfKey(entry.key) ?? "",
+  );
+  const to = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const [file, entries] of oldFiles) {
+    const targets = stayed.has(file) ? [] : (bySet.get(identitySet(entries.map(({ key }) => key))) ?? []);
+    const [target, ...more] = targets;
+    if (target !== undefined && more.length === 0) {
+      to.set(file, target[0]);
+    } else if (more.length > 0) {
+      ambiguous.add(file);
+    }
+  }
+  return { to, ambiguous };
 }
 
 // A fresh entry for a row the ledger has never held.
@@ -402,43 +458,77 @@ const unreviewed = (scan: RowScan, row: RecordedRow, seen: Seen): RowEntry => ({
   gone: null,
 });
 
+// What one entry becomes after a run: seen again, newly gone (moved or not), one more missed run, or dropped (null).
+function sighted(
+  entry: RowEntry,
+  {
+    run,
+    reported,
+    movedTo,
+    vanished,
+  }: {
+    readonly run: RunRecord;
+    readonly reported: ReadonlyMap<string, RecordedRow>;
+    readonly movedTo: ReadonlyMap<string, RecordedRow>;
+    readonly vanished: readonly RowEntry[];
+  },
+): RowEntry | null {
+  const { seen } = run;
+  const row = reported.get(entry.key);
+  if (row !== undefined) {
+    return { ...entry, kind: row.kind, firstSeen: entry.firstSeen ?? seen, lastSeen: seen, gone: null };
+  }
+  const moved = movedTo.get(entry.key);
+  if (moved !== undefined || vanished.includes(entry)) {
+    return { ...entry, gone: { ...seen, movedTo: moved?.key ?? null, runs: 1 } };
+  }
+  if (!run.complete || entry.gone === null) {
+    return entry;
+  }
+  const runs = entry.gone.runs + 1;
+  return runs >= GONE_RUNS_TO_DROP ? null : { ...entry, gone: { ...entry.gone, runs } };
+}
+
 /** Record one run into the ledger: every reported row is seen at `seen`, a new row is added unreviewed, and with a
- *  complete run every entry of the family that did not report is gone at `seen`. A gone entry whose key less its file
- *  is the same as exactly one new row's moves there: the new row takes its verdict, reasoning and first sighting, and the
- *  gone mark names the new key. No verdict or reasoning is ever rewritten. */
+ *  complete run every entry of the family that did not report is gone at `seen`, and one already gone counts one more
+ *  missed run and falls off at {@link GONE_RUNS_TO_DROP}. An entry no run has seen is never marked gone. When every
+ *  seen row of a file goes gone and exactly one new file reports the same rows, each moves there: the new row takes its
+ *  verdict, reasoning and first sighting, and the gone mark names the new key. No verdict or reasoning is ever
+ *  rewritten. */
 export function recordRun(ledger: Ledger, run: RunRecord): Recorded {
   const { scan, seen } = run;
   const own = rowEntries(ledger, scan);
   const reported = new Map(run.rows.map((row) => [row.key, row] as const));
   const fresh = [...reported.values()].filter((row) => !own.has(row.key));
-  const vanished = run.complete ? [...own.values()].filter((entry) => entry.gone === null && !reported.has(entry.key)) : [];
-  const freshBy = Map.groupBy(fresh, (row) => identityOf(row.key));
-  const vanishedBy = Map.groupBy(vanished, (entry) => identityOf(entry.key));
+  // Only an entry a run has seen can go gone; one never seen waits, unmatched, for a person to point it at a live key.
+  const vanished = run.complete ? [...own.values()].filter((entry) => entry.gone === null && entry.lastSeen !== null && !reported.has(entry.key)) : [];
+  const stayed = new Set([...reported.keys()].flatMap((key) => fileOfKey(key) ?? []));
+  const files = fileMoves(vanished, stayed, fresh);
+  const freshByFileAndIdentity = new Map(fresh.map((row) => [`${fileOfKey(row.key) ?? ""}\n${identityOf(row.key)}`, row] as const));
   const movedTo = new Map<string, RecordedRow>();
-  for (const [identity, [entry, ...more]] of vanishedBy) {
-    const [row, ...others] = freshBy.get(identity) ?? [];
-    if (entry !== undefined && row !== undefined && more.length === 0 && others.length === 0 && identity !== entry.key) {
+  for (const entry of vanished) {
+    const target = files.to.get(fileOfKey(entry.key) ?? "");
+    const row = target === undefined ? undefined : freshByFileAndIdentity.get(`${target}\n${identityOf(entry.key)}`);
+    if (row !== undefined) {
       movedTo.set(entry.key, row);
     }
   }
   const takenBy = new Map([...movedTo].map(([from, row]) => [row.key, own.get(from)] as const));
   const back: string[] = [];
-  const kept = ledger.map((entry): LedgerEntry => {
+  const dropped: string[] = [];
+  const kept = ledger.flatMap((entry): LedgerEntry[] => {
     if (!isRowEntry(entry) || entry.scan !== scan) {
-      return entry;
+      return [entry];
     }
-    const row = reported.get(entry.key);
-    if (row !== undefined) {
-      if (entry.gone !== null) {
-        back.push(entry.key);
-      }
-      return { ...entry, kind: row.kind, firstSeen: entry.firstSeen ?? seen, lastSeen: seen, gone: null };
+    const next = sighted(entry, { run, reported, movedTo, vanished });
+    if (next === null) {
+      dropped.push(entry.key);
+      return [];
     }
-    const moved = movedTo.get(entry.key);
-    if (moved !== undefined || vanished.includes(entry)) {
-      return { ...entry, gone: { ...seen, movedTo: moved?.key ?? null } };
+    if (entry.gone !== null && next.gone === null) {
+      back.push(entry.key);
     }
-    return entry;
+    return [next];
   });
   const added = fresh.map((row): RowEntry => {
     const from = takenBy.get(row.key);
@@ -449,52 +539,70 @@ export function recordRun(ledger: Ledger, run: RunRecord): Recorded {
     added: fresh.filter((row) => !takenBy.has(row.key)).map(({ key }) => key),
     gone: vanished.filter((entry) => !movedTo.has(entry.key)).map(({ key }) => key),
     back,
+    dropped,
     moved: [...movedTo].map(([from, row]) => [from, row.key] as const),
+    ambiguous: vanished.filter((entry) => files.ambiguous.has(fileOfKey(entry.key) ?? "")).map(({ key }) => key),
   };
 }
 
 // --- Reviewing the ledger -------------------------------------------------------------------------------------------
 
-/** One family's review: its entries counted by verdict, and its unreviewed rows still reporting grouped by the
- *  scanner's reason, the largest group first, so a reason big enough for a rule of its own stands out. */
+/** Where an entry stands for a reviewer, one state each. `gone`: a seen row stopped reporting. `unmatched`: no run has
+ *  seen its key, so it waits to be pointed at a live key. `rejudge`: its row still reports but the item its verdict names
+ *  has closed. Otherwise the entry's own verdict. */
+export const REVIEW_STATES = ["gone", "unmatched", "rejudge", ...ROW_VERDICTS] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+
+/** An entry's review state, with `open` the items still open. */
+export function reviewState(entry: RowEntry, open: ReadonlySet<number>): ReviewState {
+  if (entry.gone !== null) {
+    return "gone";
+  }
+  if (entry.lastSeen === null) {
+    return "unmatched";
+  }
+  const item = itemOf(entry);
+  return item !== null && !open.has(item) ? "rejudge" : entry.verdict;
+}
+
+/** One family's review: its entries counted by state, and its unreviewed rows grouped by the scanner's reason, the
+ *  largest group first, so a reason big enough for a rule of its own stands out. */
 export interface FamilyReview {
   readonly scan: RowScan;
-  readonly verdicts: Readonly<Record<Verdict, number>>;
-  readonly gone: number;
+  readonly states: Readonly<Record<ReviewState, number>>;
   readonly unreviewed: readonly { readonly kind: string; readonly keys: readonly string[] }[];
 }
 
-const NO_COUNTS = (): Record<Verdict, number> => ({
+const NO_COUNTS = (): Record<ReviewState, number> => ({
+  gone: 0,
+  unmatched: 0,
+  rejudge: 0,
   unreviewed: 0,
   item: 0,
   deliberate: 0,
   gap: 0,
-  distinct: 0,
   wire: 0,
   delete: 0,
   "false-positive": 0,
 });
 
-/** The review of each family present in the ledger, or of `scan` alone. A gone entry counts apart from the verdicts. */
-export function review(ledger: Ledger, scan: RowScan | null): readonly FamilyReview[] {
-  const rows = ledger.filter(isRowEntry).filter((entry) => scan === null || entry.scan === scan);
-  return [...Map.groupBy(rows, (entry) => entry.scan)].map(([family, entries]) => {
-    const verdicts = NO_COUNTS();
-    const live = entries.filter((entry) => entry.gone === null);
-    for (const entry of live) {
-      verdicts[entry.verdict] += 1;
+/** The review of each family present in `entries`, with `open` the items still open. */
+export function review(entries: readonly RowEntry[], open: ReadonlySet<number>): readonly FamilyReview[] {
+  return [...Map.groupBy(entries, (entry) => entry.scan)].map(([family, held]) => {
+    const states = NO_COUNTS();
+    for (const entry of held) {
+      states[reviewState(entry, open)] += 1;
     }
-    const open = Map.groupBy(
-      live.filter((entry) => entry.verdict === "unreviewed"),
+    const waiting = Map.groupBy(
+      held.filter((entry) => reviewState(entry, open) === "unreviewed"),
       (entry) => entry.kind,
     );
     return {
       scan: family,
-      verdicts,
-      gone: entries.length - live.length,
-      unreviewed: [...open]
-        .map(([kind, held]) => ({ kind, keys: held.map(({ key }) => key) }))
-        .toSorted((a, b) => b.keys.length - a.keys.length || byKey(a.kind, b.kind)),
+      states,
+      unreviewed: [...waiting]
+        .map(([kind, rows]) => ({ kind, keys: rows.map(({ key }) => key) }))
+        .toSorted((x, y) => y.keys.length - x.keys.length || byKey(x.kind, y.kind)),
     };
   });
 }

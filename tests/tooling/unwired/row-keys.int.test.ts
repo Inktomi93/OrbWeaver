@@ -75,3 +75,29 @@ test("inserted lines, reordered declarations, members and options, and an added 
   expect(kept).toEqual(before);
   expect(after["members"]).toEqual(expect.arrayContaining([`${MODEL}:Outcome[kind=c].at`]));
 });
+
+// A union option's tag reads only the option itself, so an added sibling, one sharing a literal or one without the
+// discriminant, leaves every existing option's keys. Each case is a union before and after one sibling is added.
+const SIBLINGS: Readonly<Record<string, readonly [string, string]>> = {
+  "a sibling that shares a literal": [
+    'export type U = { a: string; x: "1" } | { b: string };\nexport const u: U = { a: "s", x: "1" };',
+    'export type U = { a: string; x: "1" } | { b: string } | { c: string; x: "1" };\nexport const u: U = { a: "s", x: "1" };',
+  ],
+  "a sibling without the discriminant": [
+    'export type V = { kind: "a"; s: "p"; v: string } | { kind: "b"; s: "q"; w: string };\nexport const v: V = { kind: "a", s: "p", v: "x" };',
+    'export type V = { kind: "a"; s: "p"; v: string } | { kind: "b"; s: "q"; w: string } | { s: "r"; z: string };\nexport const v: V = { kind: "a", s: "p", v: "x" };',
+  ],
+};
+
+test.for(Object.entries(SIBLINGS))("%s leaves the existing options' keys", { timeout: 300_000 }, async ([, [before, after]], { plantedTree }) => {
+  const keysOf = async (source: string): Promise<readonly string[]> => {
+    const { unwired, judged, deliberate, validated, acknowledged, observed } = (await scanGraph(await plantedTree(graphTree({ [MODEL]: source })), quiet))
+      .members;
+    return [...new Set([...unwired, ...judged, ...deliberate, ...validated, ...acknowledged, ...observed].map(({ key }) => key))].toSorted();
+  };
+  const first = await keysOf(before);
+  expect(first.length).toBeGreaterThan(0);
+  const second = await keysOf(after);
+  expect(first.filter((key) => !second.includes(key))).toEqual([]);
+  expect(second.length).toBeGreaterThan(first.length);
+});

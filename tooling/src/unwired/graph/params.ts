@@ -124,7 +124,7 @@ export interface ParamsReport {
   /** Rows the review ledger gives a verdict, with it. */
   readonly judged: LedgerSplit<UnwiredParam>["judged"];
   /** Verdicts whose item closed while their row still reports. */
-  readonly staleJudged: LedgerSplit<UnwiredParam>["staleJudged"];
+  readonly rejudge: LedgerSplit<UnwiredParam>["rejudge"];
   readonly limits: readonly string[];
 }
 

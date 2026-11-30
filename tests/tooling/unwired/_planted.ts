@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { plantedTsconfig } from "@orb/testkit/tooling";
 import type { Bucket, FieldsReport, GraphScan } from "../../../tooling/src/unwired/index.ts";
 import { fieldsGraph, scanGraph } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger, LedgerEntry, RowScan } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger, LedgerEntry, RowEntry, RowScan } from "../../../tooling/src/unwired/ledger.ts";
 import { EVERY_SCAN } from "../../../tooling/src/unwired/ledger.ts";
 
 /**
@@ -63,7 +63,7 @@ const GONE_KEY = "planted:Gone.row";
 export const cover = (key: string, cite: string): LedgerEntry => ({ scan: EVERY_SCAN, key, verdict: "deliberate", cite, reasoning: "" });
 
 /** A row entry of `scan` that a board item owns, never seen by a run. */
-export const itemRow = (scan: RowScan, key: string, item: number): LedgerEntry => ({
+export const itemRow = (scan: RowScan, key: string, item: number): RowEntry => ({
   scan,
   key,
   verdict: "item",
@@ -83,14 +83,14 @@ interface ReportedRow {
 interface JudgedReport {
   readonly unwired: readonly ReportedRow[];
   readonly judged: readonly (ReportedRow & { readonly item: number | null })[];
-  readonly staleJudged: readonly { readonly key: string; readonly stale: string }[];
+  readonly rejudge: readonly { readonly key: string }[];
 }
 
 /** A judged case's rows by `home.member`. */
 interface JudgedOutcome {
   readonly judged: readonly string[];
   readonly unwired: readonly string[];
-  readonly stale: readonly string[];
+  readonly rejudge: readonly string[];
 }
 
 const named = (row: ReportedRow): string => `${row.home}.${row.member}`;
@@ -103,7 +103,7 @@ export function plantJudged(report: { readonly unwired: readonly ReportedRow[] }
 }
 
 /** Where a judged case's rows landed, by `home.member`: the judged rows with their items, which of `open` and `closed`
- *  still report as unwired, and the stale entries. */
+ *  still report as unwired, and the verdicts to judge again. */
 export function judgedOutcome(report: JudgedReport, open: string, closed: string): JudgedOutcome {
   const names = new Map(report.judged.map((row) => [row.key, named(row)]));
   for (const row of report.unwired) {
@@ -112,16 +112,16 @@ export function judgedOutcome(report: JudgedReport, open: string, closed: string
   return {
     judged: report.judged.map((row) => `${named(row)} ${String(row.item)}`).toSorted(),
     unwired: [open, closed].filter((name) => report.unwired.some((row) => named(row) === name)),
-    stale: report.staleJudged.map(({ key, stale }) => `${stale} ${names.get(key) ?? key}`),
+    rejudge: report.rejudge.map(({ key }) => names.get(key) ?? key),
   };
 }
 
 /** What every judged case expects of {@link judgedOutcome}: both rows keep their verdict, so neither comes back as review
- *  work, and the one whose item closed while it still reports is stale. */
+ *  work, and the one whose item closed while it still reports is to judge again. */
 export const judgedExpected = (open: string, closed: string): JudgedOutcome => ({
   judged: [`${open} ${String(OPEN_ITEM)}`, `${closed} ${String(DONE_ITEM)}`].toSorted(),
   unwired: [],
-  stale: [`item-closed ${closed}`],
+  rejudge: [closed],
 });
 
 /** The package a graph tree's sources sit in, unless a case names another. */

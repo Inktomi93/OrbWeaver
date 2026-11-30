@@ -68,23 +68,11 @@ import { FileLedger } from "./graph/trial-ledger.ts";
 import { VERDICTS } from "./graph/verify.ts";
 import type { WorldsCheck } from "./graph/worlds-check.ts";
 import { checkWorldsWatched } from "./graph/worlds-check.ts";
-import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, RowScan, StaleJudged } from "./ledger.ts";
-import {
-  coverOf,
-  holdsLedger,
-  identityOf,
-  isCoverEntry,
-  LEDGER_FILE,
-  LEDGER_SCANS,
-  readLedger,
-  recordRun,
-  review,
-  seenAt,
-  splitRows,
-  writeLedger,
-} from "./ledger.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan } from "./ledger.ts";
+import { coverOf, holdsLedger, identityOf, isCoverEntry, LEDGER_FILE, LEDGER_SCANS, readLedger, recordRun, seenAt, splitRows, writeLedger } from "./ledger.ts";
 import type { ConsumerReport, CoverRun } from "./ledger-covers.ts";
 import { excusedNothing, staleCovers } from "./ledger-covers.ts";
+import { JUDGE_USAGE, JUDGE_VERB, REVIEW_USAGE, REVIEW_VERB, runJudge, runReview } from "./ledger-verbs.ts";
 import type { LiteralStage } from "./literal-hits.ts";
 import { HITS_USAGE, runHits } from "./literal-hits.ts";
 import type { ClusterGroup, PortTarget, TargetKind } from "./port-targets.ts";
@@ -93,7 +81,6 @@ import type { ClusterGroup, PortTarget, TargetKind } from "./port-targets.ts";
 const SCAN_VERBS = ["scan", "fields", "params", "unions", "shapes", "procedures", "columns"] as const;
 type ScanVerb = (typeof SCAN_VERBS)[number];
 const STALE_VERB = "deliberate-stale";
-const REVIEW_VERB = "review";
 const DIFF_VERB = "diff";
 const VERBS = [...SCAN_VERBS, "ports", "removed-keys", STALE_VERB] as const;
 type Verb = (typeof VERBS)[number];
@@ -138,9 +125,8 @@ const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "wh
 // What a session that builds its graph takes; one that may read a dump takes `--from` too.
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
-const REVIEW_USAGE = `pnpm unwired ${REVIEW_VERB} [${LEDGER_SCANS.join("|")}] [--root=<dir>]`;
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -335,16 +321,16 @@ function writeStaleDeliberate(root: string, ledger: Ledger, scope: WalkScope = n
   return stale.length;
 }
 
-// Each verdict whose item closed while its row still reports, one line each.
-function writeStaleJudged(stale: readonly StaleJudged[]): void {
-  for (const { stale: kind, key, item } of stale) {
-    process.stdout.write(`stale-judged\t${kind}\t${key}\t${String(item)}\n`);
+// Each verdict to judge again, its row still reporting after its item closed, one line each.
+function writeRejudge(rows: readonly Rejudge[]): void {
+  for (const { key, item } of rows) {
+    process.stdout.write(`rejudge\t${key}\t${String(item)}\n`);
   }
 }
 
-// A scan fails while the ledger holds a stale verdict or a stale cover, in a tree that holds a ledger.
-const ruledExit = (root: string, judged: readonly StaleJudged[], deliberate: number): number =>
-  (judged.length > 0 || deliberate > 0) && holdsLedger(root) ? EXIT.violations : EXIT.clean;
+// A scan fails while the ledger holds a stale cover, in a tree that holds a ledger. A verdict to judge again is review
+// work the run names, never a failure: its row keeps the verdict until a person judges it again.
+const ruledExit = (root: string, deliberate: number): number => (deliberate > 0 && holdsLedger(root) ? EXIT.violations : EXIT.clean);
 
 const deliberateRunSchema = z.object({ deliberateRun: z.object({ root: z.string(), head: z.string(), applied: z.array(z.string()) }).optional() });
 
@@ -538,8 +524,14 @@ function keepRun({ root, verb, body, families, whole }: KeptRun): void {
     for (const [from, to] of recorded.moved) {
       process.stdout.write(`moved\t${family.scan}\t${from}\t${to}\n`);
     }
+    for (const key of recorded.dropped) {
+      process.stdout.write(`dropped\t${family.scan}\t${key}\n`);
+    }
+    for (const key of recorded.ambiguous) {
+      process.stdout.write(`ambiguous\t${family.scan}\t${key}\n`);
+    }
     log(
-      `ledger ${family.scan}: rows=${String(family.rows.length)} added=${String(recorded.added.length)} gone=${String(recorded.gone.length)} back=${String(recorded.back.length)} moved=${String(recorded.moved.length)}`,
+      `ledger ${family.scan}: rows=${String(family.rows.length)} added=${String(recorded.added.length)} gone=${String(recorded.gone.length)} back=${String(recorded.back.length)} moved=${String(recorded.moved.length)} dropped=${String(recorded.dropped.length)} ambiguous=${String(recorded.ambiguous.length)}`,
     );
   }
   writeLedger(root, entries);
@@ -551,38 +543,6 @@ const UNREVIEWED_BUCKETS: ReadonlySet<Bucket> = new Set<Bucket>(["kept-by-ruling
 
 /** A graph finding as a ledger row: its row key, and its bucket as the reason it reports. */
 type GraphRow = Omit<GraphFinding, "key"> & { readonly key: string; readonly kind: Bucket };
-
-function runReview(argv: readonly string[]): number {
-  const { flags, positional } = splitFlags(argv, REVIEW_USAGE);
-  const [asked] = positional;
-  const family =
-    asked === undefined
-      ? null
-      : oneOf(
-          "scan",
-          asked,
-          LEDGER_SCANS.filter((name): name is RowScan => name !== "ports"),
-        );
-  if (positional.length > 1) {
-    throw new UsageError(`usage: ${REVIEW_USAGE}`);
-  }
-  const ledger = readLedger(resolve(flags.get("root") ?? process.cwd()));
-  for (const { scan: name, verdicts, gone, unreviewed } of review(ledger, family)) {
-    for (const { kind, keys } of unreviewed) {
-      for (const key of keys) {
-        process.stdout.write(`unreviewed\t${name}\t${kind}\t${key}\n`);
-      }
-    }
-    const counts = Object.entries(verdicts).map(([verdict, count]) => `${verdict}=${String(count)}`);
-    log(`${name}: ${counts.join(" ")} gone=${String(gone)}`);
-    for (const { kind, keys } of unreviewed) {
-      log(`  unreviewed ${kind}=${String(keys.length)}`);
-    }
-  }
-  const rules = ledger.filter(isCoverEntry).length;
-  log(`covers=${String(rules)} distinct=${String(ledger.filter((entry) => entry.scan === "ports").length)} from ${LEDGER_FILE}`);
-  return EXIT.clean;
-}
 
 // The commit a revision names in `root`.
 function commitOf(root: string, revision: string): string {
@@ -919,7 +879,7 @@ function writeReviewed(split: LedgerSplit<{ readonly key: string; readonly kind:
   for (const row of split.judged) {
     process.stdout.write(`judged\t${row.kind}\t${row.key}\t${row.ruling}${row.item === null ? "" : `\t${String(row.item)}`}\n`);
   }
-  writeStaleJudged(split.staleJudged);
+  writeRejudge(split.rejudge);
 }
 
 // Whether a graph run reports the whole tree's rows: a narrowed, ablated or dumped run does not.
@@ -940,7 +900,7 @@ async function runGraphCss(args: GraphArgs): Promise<number> {
     `${[...CSS_BUCKETS.map((bucket) => `${bucket}=${String(split.unwired.filter(({ kind }) => kind === bucket).length)}`), `deliberate=${String(split.deliberate.length)}`, `judged=${String(split.judged.length)}`, ...counts].join(" ")} written to ${path}`,
   );
   keepRun({ root: args.root, verb: args.verb, body, families: [{ scan: "css", complete: true, rows: reviewRows(split) }], whole: wholeGraph(args.options) });
-  return ruledExit(args.root, split.staleJudged, 0);
+  return ruledExit(args.root, 0);
 }
 
 async function runGraphDom(args: GraphArgs): Promise<number> {
@@ -961,7 +921,7 @@ async function runGraphDom(args: GraphArgs): Promise<number> {
     `${[...DOM_BUCKETS.map((bucket) => `${bucket}=${String(split.unwired.filter(({ kind }) => kind === bucket).length)}`), `deliberate=${String(split.deliberate.length)}`, `judged=${String(split.judged.length)}`, `unresolved=${String(report.unresolved.length)}`, ...counts].join(" ")} written to ${path}`,
   );
   keepRun({ root: args.root, verb: args.verb, body, families: [{ scan: "dom", complete: true, rows: reviewRows(split) }], whole: wholeGraph(args.options) });
-  return ruledExit(args.root, split.staleJudged, 0);
+  return ruledExit(args.root, 0);
 }
 
 async function runGraphVerify(args: GraphArgs, bucket: MemberBucket): Promise<number> {
@@ -1032,8 +992,8 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
     process.stdout.write(`judged\t${row.bucket}\t${row.key}\t${row.ruling}${row.item === null ? "" : `\t${String(row.item)}`}\n`);
   }
   writeReviewed(reviewed);
-  const staleJudged = [...members.staleJudged, ...reviewed.staleJudged];
-  writeStaleJudged(members.staleJudged);
+  const rejudge = [...members.rejudge, ...reviewed.rejudge];
+  writeRejudge(rejudge);
   for (const row of members.acknowledged) {
     process.stdout.write(`acknowledged\t${row.bucket}\t${row.key}\n`);
   }
@@ -1049,7 +1009,7 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
   logSession(graph.session);
   log(literalLine(members.literalStage));
   const staleDeliberateRows = writeStaleDeliberate(args.root, ledger, args.options.files);
-  const ruled = `deliberate=${String(members.deliberate.length + reviewed.deliberate.length)} judged=${String(members.judged.length + reviewed.judged.length)} stale-judged=${String(staleJudged.length)} stale-deliberate=${String(staleDeliberateRows)}`;
+  const ruled = `deliberate=${String(members.deliberate.length + reviewed.deliberate.length)} judged=${String(members.judged.length + reviewed.judged.length)} rejudge=${String(rejudge.length)} stale-deliberate=${String(staleDeliberateRows)}`;
   const apart = `acknowledged=${String(members.acknowledged.length)} observed=${String(members.observed.length)} received=${String(members.received.length)}`;
   log(
     `files=${String(graph.files)} ${BUCKETS.map((bucket) => `${bucket}=${String(shown(bucket).length)}`).join(" ")} ${ruled} ${apart} lost-reads=${String(graph.lostReads.length)} row-refused=${String(graph.rowRefusals.length)} written to ${path}`,
@@ -1068,7 +1028,7 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
     { scan: "graph", complete: true, rows: reviewRows(reviewed) },
   ];
   keepRun({ root: args.root, verb: args.verb, body, families, whole: wholeGraph(args.options) });
-  return ruledExit(args.root, staleJudged, staleDeliberateRows);
+  return ruledExit(args.root, staleDeliberateRows);
 }
 
 async function runGraphCodes(args: GraphArgs): Promise<number> {
@@ -1079,13 +1039,13 @@ async function runGraphCodes(args: GraphArgs): Promise<number> {
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
-  writeStaleJudged(report.staleJudged);
+  writeRejudge(report.rejudge);
   const stale = writeStaleDeliberate(args.root, ledger, args.options.files);
   logSession(report.session);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)} written to ${path}`);
   logLimits(report.limits);
   keepRun({ root: args.root, verb: args.verb, body, families: [{ scan: "codes", complete: true, rows: reviewRows(report) }], whole: wholeGraph(args.options) });
-  return ruledExit(args.root, report.staleJudged, stale);
+  return ruledExit(args.root, stale);
 }
 
 // A world's differences, one row each; the libraries only the merged program loads are one row per package, and the
@@ -1308,7 +1268,10 @@ function asyncVerb(argv: readonly string[]): number | Promise<number> | undefine
     return runGraphTrial(parseTrialArgs(argv.slice(1)));
   }
   if (argv[0] === REVIEW_VERB) {
-    return runReview(argv.slice(1));
+    return runReview(argv.slice(1), log);
+  }
+  if (argv[0] === JUDGE_VERB) {
+    return runJudge(argv.slice(1), log);
   }
   if (argv[0] === DIFF_VERB) {
     return runDiff(argv.slice(1));
@@ -1373,7 +1336,7 @@ async function runScan(args: Args, verb: ScanVerb): Promise<number> {
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
-  writeStaleJudged(report.staleJudged);
+  writeRejudge(report.rejudge);
   const stale = writeStaleDeliberate(args.root, ledger);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)}${counts} written to ${path}`);
   if (report.limits !== undefined) {
@@ -1381,5 +1344,5 @@ async function runScan(args: Args, verb: ScanVerb): Promise<number> {
   }
   // these verbs always build the whole tree
   keepRun({ root: args.root, verb, body, families: [{ scan: chosen.family, complete: chosen.complete, rows }], whole: true });
-  return ruledExit(args.root, report.staleJudged, stale);
+  return ruledExit(args.root, stale);
 }

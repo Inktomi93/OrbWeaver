@@ -163,7 +163,7 @@ export interface ProceduresReport {
   /** Rows the review ledger gives a verdict, with it. */
   readonly judged: LedgerSplit<SurfaceFinding>["judged"];
   /** Verdicts whose item closed while their row still reports. */
-  readonly staleJudged: LedgerSplit<SurfaceFinding>["staleJudged"];
+  readonly rejudge: LedgerSplit<SurfaceFinding>["rejudge"];
   readonly outside: readonly OutsideRow[];
   /** Outside-caller rows that match no registration. */
   readonly stale: readonly OutsideCaller[];
@@ -637,7 +637,7 @@ export function proceduresOf(graph: Graph, world: NativeWorld, options: Procedur
   const { credits, unplaced } = routeCredits(routes, requests);
   const findings = [...judgeProcedures(tallyProcedures(world, graph.facts.roleSites, procedures), outside), ...judgeRoutes(routes, credits, outside)];
   const sorted = findings.toSorted((x, y) => x.file.localeCompare(y.file) || x.line - y.line || x.member.localeCompare(y.member));
-  const { unwired, deliberate, judged, staleJudged } = splitScan(sorted, "procedures", options);
+  const { unwired, deliberate, judged, rejudge } = splitScan(sorted, "procedures", options);
   const rows = [...outside.values()];
   const lineAt = (request: Request): number => {
     const source = world.source(request.site.file);
@@ -651,7 +651,7 @@ export function proceduresOf(graph: Graph, world: NativeWorld, options: Procedur
     unwired,
     deliberate,
     judged,
-    staleJudged,
+    rejudge,
     outside: rows.filter((row) => row.at.length > 0),
     stale: rows.filter((row) => row.at.length === 0).map((row) => row.row),
     unplaced: unplaced

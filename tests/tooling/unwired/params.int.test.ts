@@ -354,9 +354,9 @@ test("the params scan credits spread, shared-type and callee-body supplies and k
 });
 
 // A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
-// back as review work; a verdict whose item is done while its row still reports is stale, and one whose row no longer
+// back as review work; a verdict whose item is done while its row still reports is to judge again, and one whose row no longer
 // reports is not, since only a whole-tree run marks a row gone.
-test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is stale", { timeout: 120_000 }, async ({
+test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is to judge again", { timeout: 120_000 }, async ({
   plantedTree,
 }) => {
   const root = await plantedTree({ ...graphTree(TREE, { jsx: true }), ...JUDGED_WORK });

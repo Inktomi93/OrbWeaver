@@ -15,10 +15,12 @@ import {
   labelsIn,
   libraryModule,
   NODE_TYPES,
-  OPEN_ITEM,
   plantJudged,
   ZOD_MODULE,
 } from "./_planted.ts";
+
+// An item no planted docs/work holds, so it reads as closed.
+const CLOSED_ITEM = 4199;
 
 const FILE = `${GRAPH_SOURCE}/row.ts`;
 const quiet = (): undefined => undefined;
@@ -49,7 +51,7 @@ test("a member a ledger cover names reports apart with its reason, keyed as the 
 
 // A row an open item owns reports apart with its item; an entry whose item is done or whose row no longer reports is
 // stale, and the done item's row reports as unwired again.
-test("a judged member row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({
+test("a judged member row reports apart with its open item, and a verdict whose item is done is to judge again", { timeout: 120_000 }, async ({
   plantedTree,
 }) => {
   const root = await plantedTree(graphTree(TREE));
@@ -152,10 +154,11 @@ test("an untwinned schema key nothing reads reports as validated, apart from the
   expect(labelsIn(first, "member-validated", RULES)).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
   expect(labelsIn(first, "member-untouched", RULES)).toEqual(["User.age"]);
   expect(first.members.validated.map(({ key }) => key.slice(RULES.length + 1))).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
-  // A verdict on a validated row holds it out of review work, like one on any reported row.
-  const again = await scanGraph(root, quiet, undefined, { ledger: [itemRow("members", `${RULES}:cardSchema.spare`, OPEN_ITEM)] });
-  expect(again.members.judged.map(({ key, item }) => [key, item])).toEqual([[`${RULES}:cardSchema.spare`, OPEN_ITEM]]);
-  expect(again.members.validated.map(({ key }) => key.slice(RULES.length + 1))).toEqual(["cardSchema.inner", "cardSchema.inner.deep"]);
+  // A validated row takes no verdict: an entry naming it judges nothing, and the row stays validated and never asks for
+  // a new judgement.
+  const again = await scanGraph(root, quiet, undefined, { ledger: [itemRow("members", `${RULES}:cardSchema.spare`, CLOSED_ITEM)] });
+  expect([again.members.judged, again.members.rejudge]).toEqual([[], []]);
+  expect(again.members.validated.map(({ key }) => key.slice(RULES.length + 1))).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
 });
 
 // A value serialized into a file sends every member it holds, nested ones too, to a file: an outside receiver, so the

@@ -54,9 +54,9 @@ A row key names no line, offset or ordinal. An inserted line, a reordered member
 | `codes` | `file:VOCABULARY.code` |
 | `css`, `dom` | the selector, attribute or `data-testid=value` the finding names |
 
-A union option's tag is the first of these that no other option of the union shares: the discriminant and its value (`Outcome[kind=a].at`), every literal member's value, the member names less the `never` bans (`ArmPreview[{error}].error`), then the names with the values. A literal value may be a constant as written, such as `HEALTH_STATUSES[0]`.
+A union option's tag reads only the option, so no sibling can change it. The tag is the first of these the option has: the value of the discriminant a `z.discriminatedUnion` names (`event[kind=a].at`), every literal member's value (`Outcome[kind=a,s=p].at`), then the member names less the `never` bans (`ArmPreview[{error}].error`). A literal value may be a constant as written, such as `HEALTH_STATUSES[0]`.
 
-Two declarations the key cannot tell apart share one key, so one verdict covers both: options alike in every member name, ban and literal, two call signatures' parameter literals, and two unnamed object literals in one function. Judge such a row for both declarations.
+Two declarations the key cannot tell apart share one key, so one verdict covers both: options alike in every literal, or with no literal and the same member names, two call signatures' parameter literals, and two unnamed object literals in one function. Judge such a row for both declarations.
 
 Each entry holds its scan, key, the scanner's reason (`kind`), the reviewer's reasoning, one verdict, and its first and last sighting as a commit and its date. The verdicts are `VERDICTS` in tooling/src/unwired/ledger.ts:
 
@@ -71,17 +71,20 @@ Each entry holds its scan, key, the scanner's reason (`kind`), the reviewer's re
 
 Three entry forms hold rules rather than rows. A cover (`scan: "every"`) excuses every row under `dir/`, `file:Home.*` or `file:Home.member`, with its cite. A `procedures` deliberate entry names a caller outside the repository. A `ports` distinct entry keys a look-alike pair as the shapes scan keys a restated pair.
 
-A scan splits its rows by the ledger. The row's own entry decides first. With no reviewed entry, the first cover that excuses one of the row's sides makes it deliberate. Every other row is review work. A verdict whose item closed while its row still reports is stale, and the scan fails on it.
+A scan splits its rows by the ledger. The row's own entry decides first. With no reviewed entry, the first cover that excuses one of the row's sides makes it deliberate. Every other row is review work. A verdict whose item closed while its row still reports is `rejudge`: the row keeps its verdict, and the scan names it as review work without failing. A validated, acknowledged or observed member row takes no verdict: an entry naming one judges nothing, and only a cover excuses it.
 
 A whole-tree run records the ledger: no `--files`, `--from` or `--ablate`, in a root that holds the ledger and resolves `HEAD`. It never rewrites a verdict or its reasoning.
 
 - A reported row gets its last sighting. A new row is added as `unreviewed`.
-- A row that stops reporting is marked gone with the commit. The member scan reports only callable members, so its run marks nothing gone.
-- A gone row whose key less its file matches exactly one new row has moved. The new row takes its verdict, and the gone mark names the new key.
+- A row seen before that stops reporting is marked gone with the commit. The member scan reports only callable members, so its run marks nothing gone.
+- An entry no run has seen is never marked gone. It stays `unmatched` until a run reports its key; a person judges the live row from it.
+- When every seen row of a file goes gone and exactly one new file reports the same rows, the file has moved. Each new row takes its verdict, and the gone mark names the new key. When two new files match, nothing moves, and the run prints the old keys as `ambiguous`.
+- A gone entry missed by `GONE_RUNS_TO_DROP` complete runs in a row falls off the ledger; git history keeps it. A sighting between misses starts the count again. The run prints each dropped key and the count.
 
 Every run keeps its report at `$XDG_STATE_HOME/orbweaver/unwired/<commit>/<verb>.json`, a scoped run as `<verb>.scoped.json`. Read the ledger and the kept runs with these commands:
 
-- `pnpm unwired review [family]` prints each unreviewed row, and per family the counts by verdict and the unreviewed counts by reason.
+- `pnpm unwired review` prints the rows still owed a judgement: `unreviewed`, `rejudge` and `unmatched`. `--scan`, `--verdict` (a verdict or a state), `--reason`, `--file=<prefix>` and `--gone` filter them, `--limit` pages the text, and `--json` prints the entries. Per family it logs the counts by state and the unreviewed counts by reason.
+- `pnpm unwired judge` is the one way to write a verdict; never edit the ledger by hand. It names rows by key or key prefix, or by `--scan` with `--reason`, and takes `--verdict`, `--why` and the `--item` or `--cite` the verdict needs. More than one row needs `--all`. `--from=<file>` applies a batch of JSONL objects or TSV lines (`key`, `verdict`, item or cite, `why`) all or nothing. It prints one `judged` line per changed entry, keeps the earlier verdict and reasoning in the new reasoning, and refuses an unknown key or a bad batch line by name before it writes.
 - `pnpm unwired diff <commit-a> <commit-b> [verb]` prints the rows added, cleared and moved between two kept whole-tree runs, with counts.
 
 ## Delete trial verdicts

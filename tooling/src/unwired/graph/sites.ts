@@ -1202,32 +1202,17 @@ const held = (members: OptionMembers): string =>
     .toSorted()
     .join(",");
 
-// The ways to tag an option, most readable first: the union's discriminant and its value; every literal member's value;
-// the members it holds, bans left out; and those members with the literal values. Each returns null where it names
-// nothing. The discriminant is the named one, or the first member every option types a literal.
-type OptionTagger = (own: OptionMembers, options: readonly OptionMembers[], named: string | null) => string | null;
-const literalOf = (members: OptionMembers, name: string): string | null => members.get(name)?.literal ?? null;
-const OPTION_TAGGERS: readonly OptionTagger[] = [
-  (own, options, named): string | null => {
-    const discriminant =
-      named ?? [...own.keys()].toSorted().find((name) => literalOf(own, name) !== null && options.every((option) => literalOf(option, name) !== null));
-    const value = discriminant === undefined ? null : literalOf(own, discriminant);
-    return discriminant === undefined || value === null ? null : `${discriminant}=${value}`;
-  },
-  (own): string | null => (valued(own).length === 0 ? null : valued(own).join(",")),
-  (own): string => `{${held(own)}}`,
-  (own): string => `{${[held(own), ...valued(own)].join(",")}}`,
-];
-
-// An option's tag: the first tagger's whose tag no other option of the union shares, so two options never share a row
-// key. A reordered union, a new option that leaves the tag unique or a moved line leaves it as it was, so the option's
-// members keep their row keys. Two options alike in every member name, ban and literal take the last tagger's tag.
-function optionTag(own: OptionMembers, options: readonly OptionMembers[], named: string | null): string {
-  const tags = OPTION_TAGGERS.map((tagger) => tagger(own, options, named));
-  const unique = OPTION_TAGGERS.findIndex(
-    (tagger, at) => tags[at] !== null && options.filter((option) => tagger(option, options, named) === tags[at]).length === 1,
-  );
-  return tags[unique] ?? tags.at(-1) ?? "";
+// An option's tag, read from the option alone so no sibling can shift it: the value of the discriminant a
+// `z.discriminatedUnion` names (`kind=a`); else every literal member's value (`kind=a`, `phase=recalled,type=memoryRecall`);
+// else the members it holds, bans left out (`{error}`). A reordered union, an added option or a moved line leaves every
+// option's tag. Two options alike in every literal, or with no literal and the same members, share a tag.
+function optionTag(own: OptionMembers, named: string | null): string {
+  const value = named === null ? null : (own.get(named)?.literal ?? null);
+  if (named !== null && value !== null) {
+    return `${named}=${value}`;
+  }
+  const literals = valued(own);
+  return literals.length > 0 ? literals.join(",") : `{${held(own)}}`;
 }
 
 // Past a builder chain hung on a schema, `z.object({ … }).strip()`, to the expression the chain ends in.
@@ -1248,11 +1233,7 @@ function unionOption(literal: Node, names: LibraryNames): string | null {
   }
   if (isTypeLiteralNode(literal) && isUnionTypeNode(arm.parent)) {
     const own = typeOptionMembers(arm);
-    const options = arm.parent.types.flatMap((type) => {
-      const members = typeOptionMembers(type);
-      return members === null ? [] : [members];
-    });
-    return own === null ? null : optionTag(own, options, null);
+    return own === null ? null : optionTag(own, null);
   }
   const call = isObjectLiteralExpression(literal) ? literal.parent : undefined;
   const end = call === undefined ? undefined : chainEnd(call);
@@ -1263,11 +1244,7 @@ function unionOption(literal: Node, names: LibraryNames): string | null {
   const [first] = list.parent.arguments;
   const named = list.parent.expression.name.text === ZOD_DISCRIMINATED_UNION && first !== undefined && isStringLiteral(first) ? first.text : null;
   const own = schemaOptionMembers(end, names);
-  const options = list.elements.flatMap((element) => {
-    const members = schemaOptionMembers(element, names);
-    return members === null ? [] : [members];
-  });
-  return own === null ? null : optionTag(own, options, named);
+  return own === null ? null : optionTag(own, named);
 }
 
 function isZodShape(literal: ObjectLiteralExpression, names: LibraryNames): boolean {

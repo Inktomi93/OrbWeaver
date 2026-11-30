@@ -45,7 +45,7 @@ export interface FieldsReport {
   /** Rows a board item owns, with the item. */
   readonly judged: readonly (FieldRow & Pick<JudgedMembers["judged"][number], "ruling" | "item" | "reasoning">)[];
   /** Verdicts whose item closed while their row still reports. */
-  readonly staleJudged: JudgedMembers["staleJudged"];
+  readonly rejudge: JudgedMembers["rejudge"];
   /** Schema keys production neither writes nor reads: only a parse of input from outside the tree fills them. */
   readonly validated: readonly FieldRow[];
   /** Never-read members of a tRPC mutation's one-member output: the acknowledgement is the procedure's whole answer. */
@@ -118,7 +118,7 @@ export function fieldsOf(facts: GraphFacts, members: JudgedMembers): FieldsRepor
     unwired,
     deliberate,
     judged,
-    staleJudged: members.staleJudged,
+    rejudge: members.rejudge,
     validated,
     acknowledged,
     observed,

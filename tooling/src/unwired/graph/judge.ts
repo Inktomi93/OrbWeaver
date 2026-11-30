@@ -50,7 +50,7 @@ import type { FieldPromise, PromiseField, SortEvidence, Verdict } from "../field
 import { FieldSort, homeAliases, promiseFacts } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
 import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
-import { splitRows } from "../ledger.ts";
+import { isCoverEntry, splitRows } from "../ledger.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
 import { NativeWorld } from "../native.ts";
@@ -574,16 +574,21 @@ export function judgeMembers(
   const observedKeys = new Set(
     judged.filter(({ row, sends }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(sends)).map(({ row }) => row.key),
   );
-  // The ledger sees the observed, validated and acknowledged rows too, so a reviewer's verdict on one still holds; the
-  // rest of them stay apart.
-  const split = splitRows(rows, { ledger: rulings.ledger, scan: "members", root, scope, sides: (row) => [row] });
-  const open = split.unwired.filter(({ bucket, key }) => bucket !== VALIDATED && !acknowledgedKeys.has(key));
+  // A validated, acknowledged or observed row is read by its outside input, its acknowledgement or its observer, so it
+  // takes no verdict and never asks for one again; a cover still excuses it.
+  const apart = ({ bucket, key }: MemberRow): boolean => bucket === VALIDATED || acknowledgedKeys.has(key) || observedKeys.has(key);
+  const sides = (row: MemberRow): readonly MemberRow[] => [row];
+  const split = splitRows(
+    rows.filter((row) => !apart(row)),
+    { ledger: rulings.ledger, scan: "members", root, scope, sides },
+  );
+  const kept = splitRows(rows.filter(apart), { ledger: rulings.ledger.filter(isCoverEntry), scan: "members", root, scope, sides });
   return {
     ...split,
-    unwired: open.filter(({ key }) => !observedKeys.has(key)),
-    validated: split.unwired.filter(({ bucket }) => bucket === VALIDATED),
-    acknowledged: split.unwired.filter(({ key }) => acknowledgedKeys.has(key)),
-    observed: open.filter(({ key }) => observedKeys.has(key)),
+    deliberate: [...split.deliberate, ...kept.deliberate],
+    validated: kept.unwired.filter(({ bucket }) => bucket === VALIDATED),
+    acknowledged: kept.unwired.filter(({ key }) => acknowledgedKeys.has(key)),
+    observed: kept.unwired.filter(({ key }) => observedKeys.has(key)),
     received,
     literalStage: staged.stage,
   };

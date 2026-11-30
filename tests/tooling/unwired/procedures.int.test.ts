@@ -501,7 +501,7 @@ test("a route is called by a platform request, a URL attribute or a URL builder'
 });
 
 // A judged row reports apart with its item whatever the item's state; a verdict whose item landed (its file deleted) or
-// is done while its row still reports is stale, and one whose row no longer reports is not.
+// is done while its row still reports is to judge again, and one whose row no longer reports is not.
 const OPEN_ITEM = 4101;
 const DONE_ITEM = 4102;
 const LANDED_ITEM = 4103;
@@ -516,7 +516,7 @@ const UPLOAD = "route GET /api/upload";
 const ASSET = "route GET /api/widget/:id/asset";
 const GONE = "route GET /api/removed";
 
-test("a judged row reports apart with its item, and a verdict whose item closed while its row reports is stale", { timeout: 300_000 }, async ({
+test("a judged row reports apart with its item, and a verdict whose item closed while its row reports is to judge again", { timeout: 300_000 }, async ({
   plantedTree,
 }) => {
   const ledger = [
@@ -539,7 +539,7 @@ test("a judged row reports apart with its item, and a verdict whose item closed 
   expect(report.judged.map(({ key, item }) => `${key} ${String(item)}`).toSorted()).toEqual(
     [`${ORPHAN} ${String(OPEN_ITEM)}`, `${UPLOAD} ${String(DONE_ITEM)}`, `${ASSET} ${String(LANDED_ITEM)}`].toSorted(),
   );
-  expect(report.staleJudged.map(({ key, item, stale }) => `${stale} ${key} ${String(item)}`).toSorted()).toEqual(
-    [`item-closed ${UPLOAD} ${String(DONE_ITEM)}`, `item-closed ${ASSET} ${String(LANDED_ITEM)}`].toSorted(),
+  expect(report.rejudge.map(({ key, item }) => `${key} ${String(item)}`).toSorted()).toEqual(
+    [`${UPLOAD} ${String(DONE_ITEM)}`, `${ASSET} ${String(LANDED_ITEM)}`].toSorted(),
   );
 });

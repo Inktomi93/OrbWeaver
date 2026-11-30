@@ -173,7 +173,7 @@ export interface CodesReport {
   /** Rows the review ledger gives a verdict, with it. */
   readonly judged: LedgerSplit<CodeFinding>["judged"];
   /** Verdicts whose item closed while their row still reports. */
-  readonly staleJudged: LedgerSplit<CodeFinding>["staleJudged"];
+  readonly rejudge: LedgerSplit<CodeFinding>["rejudge"];
   readonly limits: readonly string[];
 }
 
