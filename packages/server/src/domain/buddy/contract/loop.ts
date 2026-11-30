@@ -76,7 +76,8 @@ export type BuddyLoopEntry =
   | {
       readonly kind: "compaction";
       readonly seq: number;
-      /** The model's summary. Context for the next steps only: the host never reads state out of it. */
+      /** The model's summary, validated against its schema and rendered by the host as the row is written. Context
+       *  for the next steps only: the host never reads state out of it. */
       readonly summary: string;
       /** The open state the host wrote from its own rows when it compacted. */
       readonly openState: string;

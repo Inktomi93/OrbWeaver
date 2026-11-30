@@ -29,8 +29,9 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -158,7 +159,7 @@ test("a manual compaction after the ask keeps it asking; the user's reply is wha
   // The build after a compaction opens with its restatement step, which is offered no tools.
   using replies = finiteReplies("ask then compact", [
     ask(QUESTION),
-    done("Summary: the buddy asked which city."),
+    step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("wait for the city.") }]),
     done("I asked which city."),
     done("Showing Lisbon."),
   ]);

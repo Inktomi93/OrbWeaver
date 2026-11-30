@@ -19,8 +19,8 @@
 // ledger after its entry is stored.
 //
 // NEVER READS MODEL PROSE. The loop acts only on tool calls, the finish of a turn and the workbench's structured check
-// runs. A compaction's summary is context the next steps send; the open state beside it is written from the host's own
-// rows, and nothing reads state back out of the summary.
+// runs. A compaction's summary is a schema-checked object the host renders once into the row the next steps send; the
+// open state beside it is written from the host's own rows, and nothing reads state back out of the summary.
 //
 // SECURITY: every verb acts for its caller's own buddy (`requireCallerAgent`) on one of the caller's own sessions,
 // so another user's session id reads as not found, whatever the caller's role. A build re-reads the caller's buddy
@@ -32,14 +32,16 @@ import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
-import { generationOf, ProviderError, resolveCarryReasoning } from "@orb/inference";
+import { generationOf, ProviderError, resolveCarryReasoning, resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
+import { traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
@@ -75,10 +77,10 @@ import { selectProposalAnswers, selectSession } from "../persistence/workspace.t
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { loopConnection, usageOf } from "../substrate/connection.ts";
+import { addUsage, loopConnection, NO_USAGE, usageOf } from "../substrate/connection.ts";
 import { compactionCopy, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
-import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
+import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
 
@@ -157,8 +159,8 @@ interface LoopTurn {
 // A step asks the house carry policy for the tool-chain rung; the wire reads the same intent, so a prefix-bound model
 // gets `drop_block` exactly when the copy carries reasoning.
 const STEP_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
-// A compaction turn carries no reasoning and no tool blocks (`compactionCopy`).
-const COMPACTION_INTENT: UserIntent = {};
+// A compaction turn carries no reasoning and no tool blocks (`compactionCopy`), at the familiar's structured-read posture.
+const COMPACTION_PARAMS = resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_compaction);
 
 function stepCarry(turn: LoopTurn): CarryReasoning {
   return resolveCarryReasoning(STEP_INTENT, generationOf(turn.resolved), []);
@@ -186,19 +188,42 @@ async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number,
     return;
   }
   const history = compactionCopy(entries, size);
-  const result = await ctx.runChatTurn(
-    turnInput(turn, COMPACTION_INTENT, [...history, { role: "user", content: [{ type: "text", text: COMPACTION_INSTRUCTION }] }], undefined),
-  );
-  const usage = usageOf(result);
-  const { metered } = turn.resolved.provider;
-  const openState = await openStateOf(ctx, turn, owned, entries);
-  await appendLoopEntries(
-    ctx.buddyDb,
-    { owner: owned.owner, branchId: owned.session.id },
-    [{ kind: "compaction", summary: result.reply, openState, throughSeq: last.seq, manual, usage }],
-    ctx.now(),
-  );
-  await chargeSpend(ctx, owned.owner.ownerUserId, usage, metered);
+  let usage = NO_USAGE;
+  try {
+    const summary = await runStructuredTurn({
+      payloadSchema: compactionSummarySchema,
+      onRetry: traceStructuredRetry("buddy-compaction"),
+      run: async (correction) => {
+        const instruction = correction === undefined ? COMPACTION_INSTRUCTION : `${COMPACTION_INSTRUCTION}\n\n${correction}`;
+        const result = await ctx.runChatTurn({
+          ...turnInput(turn, COMPACTION_PARAMS, [...history, { role: "user", content: [{ type: "text", text: instruction }] }], undefined),
+          responseFormat: COMPACTION_FORMAT,
+        });
+        usage = addUsage(usage, usageOf(result));
+        return result.reply;
+      },
+    });
+    const openState = await openStateOf(ctx, turn, owned, entries);
+    await appendLoopEntries(
+      ctx.buddyDb,
+      { owner: owned.owner, branchId: owned.session.id },
+      [{ kind: "compaction", summary: compactionSummaryText(summary), openState, throughSeq: last.seq, manual, usage }],
+      ctx.now(),
+    );
+  } catch (err) {
+    if (err instanceof StructuredOutputError) {
+      const refused = new DomainOperationError(
+        BUDDY_OP_CODES.compactionRefused,
+        "the familiar's compaction summary was incomplete twice, so the session was left uncompacted",
+      );
+      refused.cause = err;
+      throw refused;
+    }
+    throw err;
+  } finally {
+    // Every attempt the provider answered is spent, whether or not its summary validated.
+    await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
+  }
 }
 
 async function executeCall(

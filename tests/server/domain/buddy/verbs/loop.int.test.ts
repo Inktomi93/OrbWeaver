@@ -41,10 +41,10 @@ import {
   TRIM_START_SHARE,
 } from "#server/domain/buddy/contract/loop.ts";
 import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
-import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
+import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
@@ -61,6 +61,8 @@ function step(calls: readonly { readonly name: string; readonly args: Record<str
 }
 const bash = (script: string, usage = USAGE): CorpusProviderCompletion => step([{ name: "bash", args: { script } }], "", usage);
 const done = (text: string): CorpusProviderCompletion => step([], text);
+// The corpus connection declares no native structured output, so a compaction answers as its forced tool call.
+const summarize = (nextStep: string): CorpusProviderCompletion => step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf(nextStep) }]);
 
 function textOf(content: unknown): string {
   if (typeof content === "string") {
@@ -314,10 +316,10 @@ test("compaction keeps the record, records the host's open state over the model'
   const fake = `${ID_PREFIX.buddySnapshot}_01jzzzzzzzzzzzzzzzzzzzzzzz`;
   using replies = finiteReplies("compact", [
     bash("echo hi", { promptTokens: 17_000, completionTokens: 10 }),
-    done(`Goal: say hi. Head snapshot: ${fake}. Next step: stop.`),
+    summarize(`stop at head snapshot ${fake}.`),
     done("Goal: say hi. Open state: hi ran. Next step: finish."),
     done("Finished."),
-    done("A by-hand summary."),
+    summarize("finish."),
   ]);
   await using buddy = await loopBuddy(replies, 20_000);
   const before = (await buddy.caller.buddy.listSessions())[0];
@@ -325,9 +327,10 @@ test("compaction keeps the record, records the host's open state over the model'
   builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
 
   const [, compaction, restatement, after] = buddy.sent;
-  expect(compaction?.tools).toBeUndefined();
+  // The compaction is offered only its own summary tool, the structured vehicle of a wire with no native format, and
+  // carries no tool rows: the call and its result arrive as text.
+  expect(compaction?.tools?.map((tool) => tool.function.name)).toStrictEqual([COMPACTION_FORMAT.name]);
   expect(lastOf(compaction ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
-  // Offered no tools, the compaction turn carries no tool rows either: the call and its result arrive as text.
   expect(compaction?.messages.filter((message) => message.role === "tool" || "tool_calls" in message)).toStrictEqual([]);
   expect(JSON.stringify(compaction?.messages)).toContain("[called bash");
   expect(restatement?.tools).toBeUndefined();
@@ -348,6 +351,58 @@ test("compaction keeps the record, records the host's open state over the model'
     (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "compaction").map((entry) => entry.manual),
   ).toStrictEqual([false, true]);
   await expect(buddy.caller.buddy.compact({ sessionId: buddy.sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.nothingToCompact } });
+});
+
+test("a summary missing its next step is retried with the issue, then refused uncompacted; a whole one renders once and resumes byte-stable", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const { nextStep: _dropped, ...withoutNextStep } = compactionSummaryOf("unused");
+  const partial = step([{ name: COMPACTION_FORMAT.name, args: withoutNextStep }]);
+  const whole = { ...compactionSummaryOf("finish the greeting."), ruledOut: [{ approach: "printf", why: "echo is enough" }] };
+  using replies = finiteReplies("structured summary", [
+    bash("echo hi"),
+    done("Done."),
+    partial,
+    partial,
+    partial,
+    step([{ name: COMPACTION_FORMAT.name, args: whole }]),
+    done("Goal: greet. Next step: finish the greeting."),
+    done("Greeted."),
+    done("Greeted again."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  await expect(buddy.caller.buddy.compact({ sessionId: buddy.sessionId })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.compactionRefused },
+  });
+  const [first, retry] = buddy.sent.slice(2);
+  expect(lastOf(first ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
+  // The retry names the missing field to the model.
+  expect(lastOf(retry ?? { messages: [] })).toContain("nextStep");
+  const kinds = async (): Promise<readonly string[]> => (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind);
+  expect(await kinds()).toStrictEqual(["user", "assistant", "tool", "assistant"]);
+
+  // The positive control: a retry that completes the summary compacts, and the row is the rendered object.
+  await buddy.caller.buddy.compact({ sessionId: buddy.sessionId });
+  expect(await kinds()).toStrictEqual(["user", "assistant", "tool", "assistant", "compaction"]);
+  const stored = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).at(-1);
+  const summary = stored?.kind === "compaction" ? stored.summary : "";
+  expect(summary).toContain("Next step: finish the greeting.");
+  expect(summary).toContain("printf Why: echo is enough");
+  expect(summary).not.toContain("{");
+
+  // Two later builds send the compacted row with the same bytes.
+  const sentBefore = buddy.sent.length;
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Greet." }));
+  const sentBetween = buddy.sent.length;
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Greet again." }));
+  const rowOf = (request: SentRequest | undefined): string | undefined =>
+    request?.messages.map((message) => textOf(message.content)).find((text) => text.includes(summary));
+  const firstRow = rowOf(buddy.sent[sentBefore]);
+  expect(firstRow).toBeDefined();
+  expect(rowOf(buddy.sent[sentBetween])).toBe(firstRow);
 });
 
 test("a compaction's open state names the waiting approval, the failing checks and the limit, from the host's rows", {
@@ -374,7 +429,7 @@ test("a compaction's open state names the waiting approval, the failing checks a
     step([{ name: "write", args: { path: PLUGIN_MAIN_ENTRY, content: "// greets\n" } }]),
     step([{ name: "write", args: { path: "main.ts", content: "const count: number = 'many';\n" } }]),
     bash("check", full),
-    done("Summary: a rule proposal and a main.ts that does not compile yet."),
+    summarize("fix main.ts."),
     done("Goal: a greeting. Next step: fix main.ts."),
     done("Stopping here."),
   ]);
@@ -447,7 +502,7 @@ test("the build after the user applies one proposal and turns another down names
 });
 
 test("a step that would start past the context size even after compaction is refused with its reason", { tags: ["slow"], timeout: 120_000 }, async () => {
-  using replies = finiteReplies("over", [bash("echo hi", { promptTokens: 19_000, completionTokens: 10 }), done("x ".repeat(60_000))]);
+  using replies = finiteReplies("over", [bash("echo hi", { promptTokens: 19_000, completionTokens: 10 }), summarize("x ".repeat(60_000))]);
   await using buddy = await loopBuddy(replies, 20_000);
 
   // The build fails with the loop's reason as its named failure.
@@ -500,7 +555,7 @@ test("before any step reports, compaction and the meter count the prompt and too
   // A server that reports no usage, so every fill is the record's own estimate.
   using replies = finiteReplies("unreported", [
     { text: "", toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo hi" }) }] },
-    { text: "Summary: the user asked for a greeting; the buddy echoed hi.", toolCalls: [] },
+    summarize("finish the greeting."),
     { text: "Goal: greet. Next step: none.", toolCalls: [] },
     { text: "Done.", toolCalls: [] },
   ]);

@@ -13,8 +13,9 @@
 // use; an `off` rung sends none at all. The wire asks `drop_block` on any rung above `off`, so a trimmed prefix
 // costs a carried block, never the turn.
 //
-// A COMPACTION TURN SENDS NO TOOL BLOCKS. It is offered no tools, and Anthropic refuses tool blocks without tool
-// definitions, so its copy writes each call and result as text. The Agent SDK runs every offered tool itself and has
+// A COMPACTION TURN SENDS NO TOOL BLOCKS. It is offered none of the loop's tools (at most its own summary tool, on a
+// wire with no native schema carrier), and Anthropic refuses tool blocks the definitions do not cover, so its copy
+// writes each call and result as text. The Agent SDK runs every offered tool itself and has
 // no tool choice that forbids a call, so offering the tools under such a choice is no route on every wire.
 
 import type { ChatContentPart } from "@orb/contracts/chat";
