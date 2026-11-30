@@ -6,6 +6,7 @@
 // everything while trimming, the batch reminder, compaction and the restatement shape only what a step sends.
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
@@ -292,6 +293,44 @@ test("compaction keeps the record, records the host's open state over the model'
     (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "compaction").map((entry) => entry.manual),
   ).toStrictEqual([false, true]);
   await expect(buddy.caller.buddy.compact({ sessionId: buddy.sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.nothingToCompact } });
+});
+
+test("a compaction's open state names the waiting approval, the failing checks and the limit, from the host's rows", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A live model was told "Pending approvals: none" while its plugin change waited for the user, with no word of the
+  // failing check or the limit; this build leaves all three for the compaction to find.
+  const proposal = `${BUDDY_RULE_PROPOSALS_DIR}greet.json`;
+  const full = { promptTokens: 17_000, completionTokens: 10 };
+  using replies = finiteReplies("open state", [
+    step([{ name: "write", args: { path: proposal, content: "{}" } }]),
+    step([{ name: "write", args: { path: "main.ts", content: "const count: number = 'many';\n" } }]),
+    bash("check", full),
+    done("Summary: a rule proposal and a main.ts that does not compile yet."),
+    done("Goal: a greeting. Next step: fix main.ts."),
+    done("Stopping here."),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  const limitTokens = 1_000_000;
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: limitTokens, usd: null } });
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Greet new players." }));
+
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  const failing = transcript.flatMap((entry) => (entry.kind === "tool" ? entry.checks : []));
+  expect(failing.map((check) => check.exitCode)).not.toContain(0);
+  const firstDiagnostic = failing[0]?.output.split("\n")[0] ?? "";
+  expect(firstDiagnostic).not.toBe("");
+  const compaction = transcript.find((entry) => entry.kind === "compaction");
+  const openState = compaction?.kind === "compaction" ? compaction.openState : "";
+  expect(openState).toContain(proposal);
+  expect(openState).toContain(firstDiagnostic);
+  expect(openState).toContain(String(limitTokens));
+  // The three steps before the compaction: two at the scripted usage and the check step at the full one.
+  expect(openState).toContain(String(2 * (USAGE.promptTokens + USAGE.completionTokens) + full.promptTokens + full.completionTokens));
+  // The restatement step reads the same open state the record holds.
+  expect(textOf(buddy.sent[4]?.messages.find((message) => message.role === "user")?.content)).toContain(proposal);
 });
 
 test("a step that would start past the context size even after compaction is refused with its reason", { tags: ["slow"], timeout: 120_000 }, async () => {
