@@ -2,8 +2,9 @@
 // door for the approving user (D364). A new kind adds its row here; `BuddyProposalOps` fails `tsc` until it does.
 //
 // Approving enables: a rule is created through `createRule` with origin `buddy`, which mints it disabled like every
-// rule, then turned on through `setRuleEnabled`, the user's own toggle. A settings change goes through
-// `updateUserSettingsSection`, the write every settings pane uses, one call per section.
+// rule, then turned on through `setRuleEnabled`, the user's own toggle. Its card's view runs `checkRule`, the create
+// door's own checks for the approving human, so a rule that door would refuse is an issue and never a card. A settings
+// change goes through `updateUserSettingsSection`, the write every settings pane uses, one call per section.
 //
 // SECURITY: an instance settings change goes through `updateAppSettings` as the approving human, the admin pane's own
 // write, so its admin gate and its owner gate on the governance fields run as for the human's own edit. The change was
@@ -24,7 +25,7 @@ import type { ConnectionService } from "#domain/connection";
 import type { SettingsService } from "#domain/settings";
 
 interface BuddyProposalOpsDeps {
-  readonly automation: Pick<AutomationService, "createRule" | "setRuleEnabled">;
+  readonly automation: Pick<AutomationService, "checkRule" | "createRule" | "setRuleEnabled">;
   readonly settings: Pick<SettingsService, "getUserSettings" | "updateUserSettingsSection" | "getAppSettingsWithOverrides" | "updateAppSettings">;
   readonly connection: Pick<ConnectionService, "checkDraft" | "create">;
 }
@@ -48,7 +49,10 @@ const instancePatch = (changes: readonly BuddyInstanceSettingChange[]): AppSetti
 export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposalOps {
   return {
     rule: {
-      view: (_caller, rule) => Promise.resolve(rule),
+      view: async (caller, rule): Promise<BuddyProposalViews["rule"] | BuddyViewRefusal> => {
+        const refusal = await deps.automation.checkRule({ principal: caller, ...rule });
+        return refusal === null ? rule : { refusedBecause: [refusal] };
+      },
       apply: async (caller, rule, timeZone): Promise<void> => {
         const created = await deps.automation.createRule({ principal: caller, ...rule, timeZone, origin: "buddy" });
         await deps.automation.setRuleEnabled({ principal: caller, ruleId: created.id, enabled: true });

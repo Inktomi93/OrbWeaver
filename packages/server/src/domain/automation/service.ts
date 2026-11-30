@@ -10,6 +10,7 @@ import { createArmExecutors } from "./engine/arm-executors.ts";
 import { buildCelEnv } from "./engine/cel-env.ts";
 import { createHandleEvent } from "./engine/handle-event.ts";
 import { createCheckCondition } from "./verbs/check-condition.ts";
+import { createCheckRule } from "./verbs/check-rule.ts";
 import { createConfirmSuggestion } from "./verbs/confirm-suggestion.ts";
 import { createCreateRule, createPlanRule } from "./verbs/create-rule.ts";
 import { createCreateRuleFromPreset } from "./verbs/create-rule-from-preset.ts";
@@ -82,6 +83,7 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
     setOwnerBudgets: createSetOwnerBudgets(ctx),
     testRule: createTestRule(ctx),
     checkCondition: createCheckCondition(),
+    checkRule: createCheckRule(ctx),
     runRuleNow: createRunRuleNow(ctx),
     confirmSuggestion: createConfirmSuggestion(ctx),
     dismissSuggestion: createDismissSuggestion(ctx),

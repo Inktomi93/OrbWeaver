@@ -3,7 +3,6 @@
 // Global authority is the authenticated author; chat authority remains the room host.
 
 import type { RuleView } from "@orb/contracts/automation";
-import { AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR } from "@orb/contracts/automation";
 import type { AutomationRuleCreationId } from "@orb/kit/ids";
 import { RuleCreationScopeConflictError } from "../contract/errors.ts";
 import type { PlannedRuleInsert, PlanRule, RuleRow } from "../contract/ops.ts";
@@ -18,9 +17,8 @@ import {
   selectRuleRow,
   toRuleView,
 } from "../persistence/rules.ts";
-import { validateRuleInput } from "../persistence/validate.ts";
+import { validateRuleCreate } from "../persistence/validate.ts";
 import { notifyRulesChanged } from "../substrate/rule-feed.ts";
-import { assertRuleName } from "../substrate/validate.ts";
 
 /**
  * The verb's WRITE-NOTHING half: validate the payload and mint the row it would insert. Split out so
@@ -31,24 +29,9 @@ import { assertRuleName } from "../substrate/validate.ts";
  */
 export function createPlanRule(ctx: AutomationContext): PlanRule {
   return async (params: CreateRuleParams): Promise<PlannedRuleInsert> => {
-    assertRuleName(params.name);
     const chatId = params.chatId;
-    const cooldownSeconds = params.cooldownSeconds ?? 0;
-    const maxFiresPerHour = params.maxFiresPerHour ?? AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR;
-    const { actions } = await validateRuleInput(
-      ctx,
-      { chatId, authorUserId: params.principal.userId },
-      {
-        trigger: params.trigger,
-        predicateCel: params.predicateCel,
-        actions: params.actions,
-        cooldownSeconds,
-        maxFiresPerHour,
-        // The creating host IS the rule's author, so they are also the identity a `run_tool` arm's tool must be
-        // drivable by — the same user stamped as `ownerId` on the row below.
-        authorUserId: params.principal.userId,
-      },
-    );
+    // The creating host IS the rule's author: the identity a `run_tool` arm must be drivable by and the `ownerId` below.
+    const { actions, cooldownSeconds, maxFiresPerHour } = await validateRuleCreate(ctx, { chatId, authorUserId: params.principal.userId }, params);
     const now = ctx.now();
     // Mint provenance (§3-S3 flip shape) — present ONLY when `createRuleFromPreset` is the caller (the
     // field is verb-only, never on the tRPC wire; a hand-authored rule stores the null pair).

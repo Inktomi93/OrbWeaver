@@ -47,6 +47,7 @@ import type {
   SuggestionStore,
 } from "./ops.ts";
 import type {
+  CheckRuleParams,
   ConfirmSuggestionParams,
   CreateRuleParams,
   DeleteGlobalVariableParams,
@@ -200,6 +201,9 @@ export interface AutomationService {
   readonly testRule: (params: TestRuleParams) => Promise<TestRunResult>;
   /** Why a rule with this condition and scope would be refused at mint, or `null` when its condition passes. Reads nothing. */
   readonly checkCondition: CheckRuleCondition;
+  /** Why `createRule` would refuse this rule for the caller, its scope's host gate included, or `null` when it would
+   *  mint it. Writes nothing. */
+  readonly checkRule: (params: CheckRuleParams) => Promise<string | null>;
 
   /** R7 — run ONE rule NOW (host-only): a fresh dispatch at cascade depth 0, the same gates a bus-driven
    *  fire runs EXCEPT the engine's fire-RATE cap (see the verb's header — the F4 invitation exists because
