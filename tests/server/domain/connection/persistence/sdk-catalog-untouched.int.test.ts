@@ -8,7 +8,7 @@ import { settings } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { rootFor, savedConnection } from "../verbs/sdk-wire.fixtures.ts";
 
-test("native SDK malformed model identity refuses instead of entering the catalog", async () => {
+test("native SDK malformed model identity refuses instead of entering the catalog", { tags: ["slow"] }, async () => {
   await using root = await rootFor("bad-models");
   const connection = await savedConnection(root);
   const principal = await root.principalFor(root.ownerId);
