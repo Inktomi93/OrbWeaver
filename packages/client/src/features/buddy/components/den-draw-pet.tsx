@@ -67,9 +67,7 @@ export function DenDrawPet({ onDrawn, wornAtOnce }: DenDrawPetProps): ReactEleme
         </Heading>
         <Text voice="quiet">{DRAW_PET_DESCRIPTION}</Text>
       </Stack>
-      <Field label={DRAW_PET_FIELD}>
-        <Textarea rows={3} maxLength={BUDDY_PET_DESCRIPTION_MAX} value={description} onValueChange={setDescription} />
-      </Field>
+      {/* Why the draw waits comes before the field, so a description is not typed for a draw that cannot run. */}
       {reason === null ? null : (
         <Stack gap="tight" align="start">
           <Text voice="gloss" tone="warning" id={reasonId}>
@@ -80,6 +78,9 @@ export function DenDrawPet({ onDrawn, wornAtOnce }: DenDrawPetProps): ReactEleme
           </Button>
         </Stack>
       )}
+      <Field label={DRAW_PET_FIELD}>
+        <Textarea rows={3} maxLength={BUDDY_PET_DESCRIPTION_MAX} value={description} onValueChange={setDescription} />
+      </Field>
       <Button
         type="button"
         variant="outline"
