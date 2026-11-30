@@ -17,8 +17,8 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
-  BUDDY_AVATAR_LABEL,
   DEN_CHOICES_NAME,
+  DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
   DEN_LOG_NAME,
   DEN_NO_SESSION_TITLE,
@@ -289,7 +289,7 @@ test.describe("hatching on a desktop", () => {
     await expect(page.locator("html")).not.toHaveAttribute(DEN_EMPTIED, "");
     sessions.release();
     await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeInViewport();
-    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeInViewport();
+    await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeInViewport();
     await expect(page.locator("html")).toHaveAttribute(HATCH_SEEN, "");
     await expect(page.locator("html")).not.toHaveAttribute(DEN_EMPTIED, "");
     await page.screenshot({ path: test.info().outputPath("cb-den-hatched-desktop.png") });
@@ -312,7 +312,7 @@ for (const width of PHONES) {
       await openDenOnPhone(page);
       await hatchFromForm(page, model);
       await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeInViewport();
-      await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeInViewport();
+      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeInViewport();
       await expect(page.locator("html")).toHaveAttribute(HATCH_SEEN, "");
       await expect(page.locator("html")).not.toHaveAttribute(DEN_EMPTIED, "");
       await page.screenshot({ path: test.info().outputPath(`cb-den-hatched-phone-${String(width)}.png`) });
