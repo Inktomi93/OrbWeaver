@@ -1,4 +1,7 @@
-// The words of the Den and the Workshop (D362, D364), in a zero-import module so a spec reads the same names it renders.
+// The words of the Den and the Workshop (D362, D364), in a module with only type imports so a spec reads the same names it renders.
+
+import type { BuddyMemoryKind } from "@orb/contracts/buddy";
+import type { AgentAction } from "@orb/contracts/identity";
 
 export const DEN_SECTION_LABEL = "Den";
 /** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
@@ -40,7 +43,7 @@ export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
 export const DEN_VIEW_TABS_NAME = "Den views";
-export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop" } as const;
+export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", settings: "Settings" } as const;
 
 export const BUDDY_NAME = "buddy";
 export const BUDDY_YOU = "you";
@@ -230,6 +233,119 @@ export const WORKSHOP_QUEUED_LINE = "This build waits for a free worker";
 
 /** The sleep row's switch; off is "never", where only the server's inactivity ceiling puts the buddy to sleep. */
 export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
+
+// The Den's settings view: the buddy's own switch, its context size, what it may do, what it remembers, and its removal.
+export const BUDDY_ON_LABEL = "Your buddy is on";
+export const BUDDY_ON_DESCRIPTION =
+  "Turned off, your buddy does nothing: no builds, no chat and no memory. Its sessions, memories and permissions are kept, and it picks up again when you turn it back on.";
+export const BUDDY_ON_FAILED = "Couldn't change your buddy's switch.";
+export const BUDDY_OFF_TITLE = "Your buddy is turned off";
+export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";
+export const BUDDY_SETTINGS_ERROR_LABEL = "your buddy's settings";
+
+export const CONTEXT_SIZE_HEADING = "Context size";
+export const CONTEXT_SIZE_NAME = "Context size in tokens";
+export const CONTEXT_SIZE_SAVE = "Save size";
+export const CONTEXT_SIZE_DEFAULT = "Use the model's window";
+export const CONTEXT_SIZE_NOTE =
+  "How much of a session your buddy keeps in view. It starts at the model's window and cannot go past it. A smaller size makes your buddy compact sooner.";
+export const CONTEXT_SIZE_FAILED = "Couldn't change the context size.";
+
+/** The size in use against the model's window, beside the field that sets it. */
+export function contextSizeReadout(size: number, window: number): string {
+  return `Using ${size.toLocaleString()} of the model's ${window.toLocaleString()} tokens.`;
+}
+
+export const GRANTS_HEADING = "What your buddy may do";
+export const GRANTS_NAME = "Allowed actions";
+export const GRANTS_NOTE = "Your buddy uses only what you allow here. A plugin, a rule or a settings change it makes still waits for your approval.";
+export const GRANTS_SAVE = "Save what it may do";
+export const GRANTS_SAVE_FAILED = "Couldn't save what your buddy may do.";
+/** Each action a buddy can be granted, in the words the user approves it by. A test run carries the consent the user gives for their own data. */
+export const BUDDY_GRANT_WORDS = {
+  speak: { label: "Talk with you", description: "Your buddy may talk with you." },
+  "tool-propose": { label: "Propose tool calls", description: "Your buddy may propose a tool call. It runs only after you confirm it." },
+  "workspace-write": {
+    label: "Write in its workspace",
+    description: "Your buddy may write and change files in a session's workspace and keep that session's history.",
+  },
+  build: { label: "Check and build", description: "Your buddy may check and build the plugin it writes." },
+  "test-run": {
+    label: "Run tests on what it builds",
+    description: "A test run may read your own data and send it to your own buddy provider.",
+  },
+  propose: {
+    label: "Propose changes",
+    description: "Your buddy may put a plugin, a rule or a settings change in your inbox. Nothing is installed or applied until you approve it.",
+  },
+  settings: {
+    label: "Propose settings changes",
+    description: "Your buddy may draft changes to your settings, and to the server's when you are an admin. Each applies only when you confirm it.",
+  },
+} as const satisfies Record<AgentAction, { readonly label: string; readonly description: string }>;
+/** The hatch form's own line for a grants save that failed after the buddy had hatched. */
+export const HATCH_GRANTS_LINE_NAME = "the hatch form's permissions line";
+export const HATCH_GRANTS_HATCHED_TITLE = "Your buddy hatched";
+export const HATCH_GRANTS_FAILED = "Your buddy hatched, but what it may do was not saved. Save it again, or skip and set it from the Den's Settings.";
+export const HATCH_GRANTS_RETRY = "Save what it may do";
+export const HATCH_GRANTS_SKIP = "Skip for now";
+
+export const MEMORY_HEADING = "Memory";
+export const MEMORY_ON_LABEL = "Remember facts about our work";
+export const MEMORY_ON_DESCRIPTION =
+  "After a finished session your buddy may note a fact about you. A new fact waits until you keep it, and your buddy uses kept facts only. Turned off, it remembers nothing of that time.";
+export const MEMORY_ON_FAILED = "Couldn't change what your buddy remembers.";
+export const MEMORY_LIST_NAME = "Remembered facts";
+export const MEMORY_EMPTY_TITLE = "Nothing remembered yet";
+export const MEMORY_EMPTY_DESCRIPTION = "Facts appear here after a finished session. You decide which ones your buddy keeps.";
+export const MEMORY_KEEP = "Keep";
+export const MEMORY_FORGET = "Forget";
+export const MEMORY_KEEP_FAILED = "Couldn't keep that fact.";
+export const MEMORY_FORGET_FAILED = "Couldn't forget that fact.";
+export const MEMORY_ERROR_LABEL = "your buddy's memories";
+export const MEMORY_KIND_WORDS = {
+  user: "About you",
+  preference: "Preference",
+  decision: "Decision",
+  project: "Project",
+} as const satisfies Record<BuddyMemoryKind, string>;
+
+export function memoryKeepName(text: string): string {
+  return `${MEMORY_KEEP}: ${text}`;
+}
+
+export function memoryForgetName(text: string): string {
+  return `${MEMORY_FORGET}: ${text}`;
+}
+
+/** What a fact says about its own standing: waiting for the user, or kept and how it has been used. `lastUsed` reads like "2 hours ago". */
+export function memoryStanding(kept: boolean, useCount: number, lastUsed: string): string {
+  if (!kept) {
+    return "Waiting for you. Your buddy does not use it until you keep it.";
+  }
+  if (useCount === 0) {
+    return "Remembered. Not used yet.";
+  }
+  return `Remembered. Used ${useCount === 1 ? "once" : `${String(useCount)} times`}, last used ${lastUsed}.`;
+}
+
+export const SESSION_DELETE_ACTION = "Delete session";
+export const SESSION_DELETE_CONFIRM_LABEL = "Delete session";
+export const SESSION_DELETE_FAILED = "Couldn't delete the session.";
+export const SESSION_DELETE_DESCRIPTION =
+  "This deletes the session's workspace, its files and its history. It cannot be undone. Plugins you already installed from it stay installed.";
+
+export function sessionDeleteTitle(name: string): string {
+  return `Delete "${name}"?`;
+}
+
+export const BUDDY_DELETE_HEADING = "Delete your buddy";
+export const BUDDY_DELETE_ACTION = "Delete your buddy";
+export const BUDDY_DELETE_CONFIRM_LABEL = "Delete buddy";
+export const BUDDY_DELETE_CONFIRM_TITLE = "Delete your buddy?";
+export const BUDDY_DELETE_DESCRIPTION =
+  "This deletes your buddy, every session with its files and history, every memory, and what you allowed it to do. It cannot be undone. Plugins you already installed stay installed, and you can hatch a new buddy afterwards.";
+export const BUDDY_DELETE_FAILED = "Couldn't delete your buddy.";
 
 // The hatch: what the user picks before the buddy exists. Every choice is optional; the defaults hatch a fox.
 export const HATCH_NAME_LABEL = "Name";
