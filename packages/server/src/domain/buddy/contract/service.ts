@@ -17,14 +17,13 @@ import type {
   BuddyHatchRunView,
   BuddyIdleMinutes,
   BuddyMemoryView,
-  BuddyPet,
   BuddyProposalKind,
   BuddyProposalValues,
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GeneratedPicture, GeneratePicture, ListGeneratedByPurpose, SizePresetName } from "@orb/contracts/imagery";
+import type { GeneratedPicture, GeneratePicture, SizePresetName } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
   BindBuddyRoleOp,
@@ -91,7 +90,6 @@ import type {
   DraftBuddyHatchLockParams,
   DrawBuddyHatchParams,
   DrawBuddyHatchRowParams,
-  DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
   InstallBuddySessionParams,
@@ -129,8 +127,6 @@ export interface BuddyContext {
   readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
   /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
   readonly generatePicture: GeneratePicture<AbortSignal>;
-  /** Imagery's read of the owner's own generated images by the prompt they opened with, newest first. */
-  readonly listGeneratedByPurpose: ListGeneratedByPurpose;
   /** Imagery's edit of a picture the caller hands over as bytes, run as the caller on their image connection. */
   readonly editImage: (params: {
     readonly caller: Principal;
@@ -371,9 +367,6 @@ export interface BuddyService {
   /** Forget a fact, kept or waiting: its row is deleted.
    *  @throws a `DomainNotFoundError` when the caller has no fact under that id. */
   readonly forgetMemory: (params: BuddyMemoryParams) => Promise<void>;
-  /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
-   *  hatch, the hatch form names it. */
-  readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
   /** Dress the hatched buddy in another pet: a bundled creature, or a sheet the caller owns.
    *  @throws a `DomainNotFoundError` for a sheet that is not the caller's asset, and a `DomainOperationError` with
    *  `BUDDY_OP_CODES.notHatched` before the hatch. */

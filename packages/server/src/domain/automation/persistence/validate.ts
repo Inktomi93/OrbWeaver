@@ -18,7 +18,13 @@
 // opposite things by a `false`: here it means "you never had this", there it means "it went away".
 
 import type { AutomationAction, AutomationActionInput, AutomationTrigger } from "@orb/contracts/automation";
-import { AUTOMATION_ARM_SCOPE, AUTOMATION_RULE_MAX_FIRES_PER_HOUR, automationActionsSchema, noticeCooldownTooShort } from "@orb/contracts/automation";
+import {
+  AUTOMATION_ARM_SCOPE,
+  AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
+  automationActionsSchema,
+  noticeCooldownTooShort,
+} from "@orb/contracts/automation";
 import { MULTIMODAL_MODES } from "@orb/contracts/imagery";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS } from "@orb/contracts/notifications";
 import type { Db } from "@orb/db";
@@ -27,6 +33,7 @@ import type { ChatId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { RuleValidationError } from "../contract/errors.ts";
 import type { AutomationOps } from "../contract/ops.ts";
+import { assertRuleName } from "../substrate/validate.ts";
 import { hasActiveGame, isBookAttachedToChat, isBookOwnedBy } from "./canon-reads.ts";
 
 /** The per-rule cooldown floor (seconds) enforced when a `post_notification` arm is present — inbox spam
@@ -325,6 +332,37 @@ function assertToolsDrivable(deps: ValidateDeps, authorUserId: UserId, actions: 
       `tool '${unreachable}' is not available to this rule's author — a rule may only run tools from a plugin that author installed and enabled`,
     );
   }
+}
+
+/** A new rule's authored fields, before the create door fills its budget defaults. */
+interface RuleCreateInput extends Omit<ValidateInput, "cooldownSeconds" | "maxFiresPerHour" | "authorUserId"> {
+  readonly name: string;
+  readonly cooldownSeconds?: number | undefined;
+  readonly maxFiresPerHour?: number | undefined;
+}
+
+/** What the create door decides about a rule before it writes: the parsed arms and the budgets with their defaults. */
+interface ValidatedRuleCreate extends ValidatedRule {
+  readonly cooldownSeconds: number;
+  readonly maxFiresPerHour: number;
+}
+
+/** The create door's per-rule checks, in its order: the name, then {@link validateRuleInput} for the creating author,
+ *  who is also the identity a `run_tool` arm must be drivable by. The scope's authority gate is the caller's.
+ *  @throws a {@link RuleValidationError} for a rule the create door refuses. */
+export async function validateRuleCreate(deps: ValidateDeps, scope: RuleScope, input: RuleCreateInput): Promise<ValidatedRuleCreate> {
+  assertRuleName(input.name);
+  const cooldownSeconds = input.cooldownSeconds ?? 0;
+  const maxFiresPerHour = input.maxFiresPerHour ?? AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR;
+  const { actions } = await validateRuleInput(deps, scope, {
+    trigger: input.trigger,
+    predicateCel: input.predicateCel,
+    actions: input.actions,
+    cooldownSeconds,
+    maxFiresPerHour,
+    authorUserId: scope.authorUserId,
+  });
+  return { actions, cooldownSeconds, maxFiresPerHour };
 }
 
 /** Validate a create/update payload against its SCOPE. Returns the parsed action list on success; throws a

@@ -63,3 +63,29 @@ test("no files, or a bare --tests, is misuse and never Stryker's default of ever
   expect(() => planMutationRun(["--tests", DICE_TESTS], scratch)).toThrow(UsageError);
   expect(() => planMutationRun([DICE, "--tests"], scratch)).toThrow(UsageError);
 });
+
+test("a line range limits the mutants to those lines, and one number is one line", ({ scratch }) => {
+  plantSource(scratch);
+  expect(planMutationRun([`${DICE}:12-20`, `${DICE}:30`], scratch)).toEqual({
+    files: [DICE, DICE],
+    tests: [DICE_TESTS],
+    mutate: [`${DICE}:12-20`, `${DICE}:30-30`],
+  });
+  // The control: the same file with no range carries no `mutate`, so Stryker mutates the whole file.
+  expect(planMutationRun([DICE], scratch)).not.toHaveProperty("mutate");
+});
+
+test("--with adds suites to the mirror, --tests replaces it, and a file with no mirror runs on --with alone", ({ scratch }) => {
+  plantSource(scratch);
+  const lonely = "packages/kit/src/lonely/index.ts";
+  expect(planMutationRun([DICE, "--with", "tests/kit/other/a.test.ts"], scratch).tests).toEqual([DICE_TESTS, "tests/kit/other/a.test.ts"]);
+  expect(planMutationRun([DICE, "--tests", "tests/kit/other/a.test.ts"], scratch).tests).toEqual(["tests/kit/other/a.test.ts"]);
+  expect(planMutationRun([lonely, "--with", "tests/kit/other/a.test.ts"], scratch).tests).toEqual(["tests/kit/other/a.test.ts"]);
+  expect(() => planMutationRun([lonely], scratch)).toThrow(/no test directory mirrors/u);
+});
+
+test("both test flags at once, or a bare --with, is misuse", ({ scratch }) => {
+  plantSource(scratch);
+  expect(() => planMutationRun([DICE, "--with", "a.test.ts", "--tests", "b.test.ts"], scratch)).toThrow(UsageError);
+  expect(() => planMutationRun([DICE, "--with"], scratch)).toThrow(UsageError);
+});

@@ -29,6 +29,8 @@
 // OWNER-ONLY: each verb acts for its caller's own buddy on one of the caller's sessions, so another user's session
 // reads as not found, whatever the caller's role. The buddy has no door to any of them.
 
+import { isUtf8 } from "node:buffer";
+
 import { BUDDY_PLUGIN_ITEM, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
@@ -102,21 +104,11 @@ async function installable(ctx: BuddyContext, head: Files): Promise<Files> {
 
 const bundleDigest = (entries: Files): string => filesDigest(new Map([...entries].map(([path, bytes]) => [path, blobHash(bytes)])));
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+const utf8 = new TextDecoder();
 
+// Bytes that are not UTF-8 have no text to show.
 function textOf(bytes: Uint8Array | undefined): string | null {
-  if (bytes === undefined) {
-    return null;
-  }
-  try {
-    return utf8.decode(bytes);
-  } catch (err) {
-    // Bytes that are not UTF-8 have no text to show; anything else is a fault.
-    if (err instanceof TypeError) {
-      return null;
-    }
-    throw err;
-  }
+  return bytes !== undefined && isUtf8(bytes) ? utf8.decode(bytes) : null;
 }
 
 function changeOf(before: Uint8Array | undefined, after: Uint8Array | undefined): BuddyFileChange["change"] {
@@ -397,7 +389,7 @@ export function createApprovalVerbs(
         ).texts,
         humanReach(ctx, principal),
       );
-      if (issues.length > 0 || items.length !== proposalPaths.length) {
+      if (items.length !== proposalPaths.length) {
         throw approvalRefused(`your familiar's proposal no longer passes its check:\n${issues.join("\n")}`);
       }
       await requireKindGrants(

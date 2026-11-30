@@ -224,6 +224,19 @@ test("a fork of an install whose row changed before the fork ever installed diff
   });
 });
 
+test("a fork's import is the base only for the install it came from, not for the same plugin installed again after an uninstall", async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const forked = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: forked } });
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "import", files: [] } });
+
+  await user.caller.plugin.uninstall({ pluginId: forked });
+  const again = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  expect(again).not.toBe(forked);
+  expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "outside" } });
+});
+
 // Each choice settles the one file both sides changed; the user's other outside edit merges by itself either way.
 const INSTALL_MERGE_CASES: readonly (readonly [BuddyMergeChoice, string])[] = [
   ["keep-theirs", "// v1\n// mine\n// more\n"],

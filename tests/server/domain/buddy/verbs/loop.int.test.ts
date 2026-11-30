@@ -484,6 +484,8 @@ test("a compaction's open state names the waiting approval, the failing checks a
   const compaction = transcript.find((entry) => entry.kind === "compaction");
   const openState = compaction?.kind === "compaction" ? compaction.openState : "";
   expect(openState).toContain(proposal);
+  // The plugin's own files are one waiting change named by its id, never listed as files waiting beside it.
+  expect(openState).not.toContain(PLUGIN_MANIFEST_ENTRY);
   expect(openState).toContain(pluginId);
   expect(openState).toContain(firstDiagnostic);
   expect(openState).toContain(String(limitTokens));

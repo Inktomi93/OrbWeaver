@@ -74,6 +74,11 @@ export interface CreateRuleParams extends AutomationActorParams, RuleEditablePar
   readonly origin?: RuleOrigin;
 }
 
+/** A rule `createRule` would mint for `principal`, judged without a write: the scope and the authored fields. */
+export interface CheckRuleParams extends AutomationActorParams, Omit<RuleEditableParams, "timeZone"> {
+  readonly chatId: ChatId | null;
+}
+
 export interface UpdateRuleParams extends AutomationActorParams, RuleEditableParams {
   readonly ruleId: AutomationRuleId;
 }

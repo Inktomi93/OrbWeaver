@@ -198,7 +198,11 @@ test("a role lost between the proposal and the tap refuses the tap, on the scree
   await expect(demoted.buddy.applyDrafts({ draftIds: [drafted.draftId], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalRefused },
   });
-  expect((await demoted.buddy.reviewDrafts()).drafts).toEqual([]);
+  // The demoted user's review shows the draft as an issue that names it, never as a card.
+  const review = await demoted.buddy.reviewDrafts();
+  expect(review.drafts).toEqual([]);
+  expect(review.issues).toHaveLength(1);
+  expect(review.issues[0]).toContain(drafted.draftId);
   expect((await overrides(root)).promptCacheMinDepth).toBeUndefined();
 
   // Promoted again, the same screen applies, so the refusal above was the role's.

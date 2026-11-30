@@ -749,8 +749,6 @@ const BUNDLED_PACK_IDS = Object.keys(BUDDY_PET_PACKS) as [BundledPackId, ...Bund
 
 /** The pack of a made-your-own sheet. */
 export const BUDDY_OWN_PET_PACK = "own";
-/** The longest description a user may give for a pet they draw themselves. */
-export const BUDDY_PET_DESCRIPTION_MAX = 500;
 
 /** Every pet pack a buddy row may name: the bundled packs and a made-your-own sheet. */
 export const BUDDY_PET_PACK_IDS = [...BUNDLED_PACK_IDS, BUDDY_OWN_PET_PACK] as const;

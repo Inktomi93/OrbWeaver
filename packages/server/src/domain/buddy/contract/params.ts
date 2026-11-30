@@ -71,13 +71,6 @@ export interface MirrorBuddyHatchRowParams {
   readonly row: BuddyHatchMirrorRow;
 }
 
-/** "Make your own": what the user wants their pet to look like, drawn as an own-sheet on their image connection. */
-export interface DrawBuddyPetParams {
-  readonly principal: Principal;
-  readonly description: string;
-  readonly signal: AbortSignal;
-}
-
 /** Dress the hatched buddy in another pet: a bundled creature, or a sheet the caller owns. */
 export interface SetBuddyPetParams {
   readonly principal: Principal;

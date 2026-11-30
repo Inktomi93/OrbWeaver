@@ -268,6 +268,8 @@ test("a user's buddy sees no admin pane, answers it as a pane that does not exis
   });
   expect(await member.turn()).toEqual(ADMIN_DRAFT_REFUSAL);
   expect((await member.caller.buddy.reviewDrafts()).drafts).toEqual([]);
+  // The human's own admin door refuses them too: the buddy sees what its human's doors show, by the same kernel.
+  await expect(member.caller.settings.getAppSettingsWithOverrides()).toThrowTRPCError("FORBIDDEN");
 });
 
 test("an admin's buddy sees, explains and links the admin pane, and still cannot draft an admin setting", SLOW, async () => {
@@ -290,6 +292,34 @@ test("an admin's buddy sees, explains and links the admin pane, and still cannot
   });
   expect(await admin.turn()).toEqual(ADMIN_DRAFT_REFUSAL);
   expect((await admin.caller.buddy.reviewDrafts()).drafts).toEqual([]);
+  // The human's own admin door answers them, so the pane the buddy sees is the one their doors show.
+  expect(await admin.caller.settings.getAppSettingsWithOverrides()).toMatchObject({
+    resolved: expect.objectContaining({ promptCacheMinDepth: expect.any(Number) }),
+  });
+});
+
+const RULE = {
+  name: "Count edits",
+  chatId: null,
+  trigger: { bus: "domain", type: "character.updated" },
+  actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+};
+
+test("draft_proposal refuses a rule whose condition the rule door refuses, naming why, and drafts the same rule with a condition it admits", SLOW, async () => {
+  using replies = finiteReplies("expert-draft-rule", [
+    ...toolPlan("draft_proposal", { kind: "rule", json: JSON.stringify({ ...RULE, predicateCel: 'vars.mood == "calm"' }) }),
+    ...toolPlan("draft_proposal", { kind: "rule", json: JSON.stringify({ ...RULE, predicateCel: 'global.edits != "3"' }) }),
+  ]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
+
+  const refused = await member.turn();
+  expect(refused.isError).toBe(true);
+  expect(JSON.stringify(refused.answer)).toContain("draft: a global rule's condition cannot read 'vars'");
+  expect(await member.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
+
+  expect(await member.turn()).toMatchObject({ isError: false, answer: { draftId: expect.any(String) } });
+  expect((await member.caller.buddy.reviewDrafts()).drafts).toMatchObject([{ kind: "rule", view: { predicateCel: 'global.edits != "3"' } }]);
 });
 
 test("a role change applies at the buddy's next step: an admin demoted mid-turn has the admin pane at one call and not the next", SLOW, async () => {
