@@ -35,7 +35,7 @@ test("neither the owner nor an admin lists or changes another user's agent princ
   const member = await root.actor();
   const delegate = await root.actor({ role: "admin" });
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  await (await root.internalCallerFor(member.id)).buddy.hatch({ connectionId: await buddyModel(await root.internalCallerFor(member.id)) });
+  await (await root.internalCallerFor(member.id)).buddy.hatch({ grants: [], connectionId: await buddyModel(await root.internalCallerFor(member.id)) });
   const agent = await root.db.select().from(users).where(eq(users.ownerUserId, member.id)).get();
   if (agent === undefined) {
     throw new Error("the hatch minted no agent row");

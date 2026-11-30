@@ -155,10 +155,7 @@ export async function buddyRig(options: { readonly hatch: boolean; readonly gran
     await dismissBuddyNotices();
   });
   if (options.hatch) {
-    await trpc.buddy.hatch.mutate({ connectionId: connection.id });
-    if (options.grants !== undefined) {
-      await trpc.buddy.setGrants.mutate({ actions: [...options.grants] });
-    }
+    await trpc.buddy.hatch.mutate({ grants: [...(options.grants ?? [])], connectionId: connection.id });
   } else {
     // An unhatched user is met by the hatch prompt, the product's first door to the Den form, until they have answered it
     // enough times. Ask from the first time, so a spec that hatches through the UI always finds it, and put the count back.

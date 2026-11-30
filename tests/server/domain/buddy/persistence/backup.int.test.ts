@@ -202,8 +202,7 @@ async function boxModel(root: ServerTestHarness, userId: UserId): Promise<UserCo
 
 /** Hatch the owner's buddy with `GRANTS` on a model the hatch binds to the buddy role. */
 async function hatched(root: ServerTestHarness, caller: Caller): Promise<void> {
-  await caller.buddy.hatch({ connectionId: await boxModel(root, root.ownerId) });
-  await caller.buddy.setGrants({ actions: GRANTS });
+  await caller.buddy.hatch({ grants: GRANTS, connectionId: await boxModel(root, root.ownerId) });
 }
 
 function buddyPort(root: ServerTestHarness): (typeof root.app.portability)[number] {
@@ -578,8 +577,7 @@ interface ActorBackup {
 async function actorBackup(root: ServerTestHarness, spec: ActorSpec, name: string): Promise<ActorBackup> {
   const account = await root.actor(spec);
   const caller = await root.internalCallerFor(account.id);
-  await caller.buddy.hatch({ connectionId: await boxModel(root, account.id) });
-  await caller.buddy.setGrants({ actions: GRANTS });
+  await caller.buddy.hatch({ grants: GRANTS, connectionId: await boxModel(root, account.id) });
   const session = await caller.buddy.startSession({ name });
   return { userId: account.id, sessionId: session.id, files: await exportedFiles(root, account.id) };
 }
@@ -776,7 +774,7 @@ test("a part whose id names another account on this box is that account's, even 
   const { root } = source;
   const maker = await root.actor({ handle: handle("kestrel") });
   const makerCaller = await root.internalCallerFor(maker.id);
-  await makerCaller.buddy.hatch({ connectionId: await boxModel(root, maker.id) });
+  await makerCaller.buddy.hatch({ grants: [], connectionId: await boxModel(root, maker.id) });
   const session = await makerCaller.buddy.startSession({ name: "theirs" });
   const made = sessionFile(await exportedFiles(root, maker.id), session.id);
   // The maker's buddy is gone, so no row the part names is held; the maker's account stays.
@@ -1081,9 +1079,9 @@ async function livedIn(
   root: ServerTestHarness,
   caller: Caller,
   db: BuddyDb,
-  form: Omit<Parameters<Caller["buddy"]["hatch"]>[0], "connectionId"> = HATCH_FORM,
+  form: Omit<Parameters<Caller["buddy"]["hatch"]>[0], "connectionId" | "grants"> = HATCH_FORM,
 ): Promise<BuddyBranchId> {
-  await caller.buddy.hatch({ ...form, connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.hatch({ grants: [], ...form, connectionId: await boxModel(root, root.ownerId) });
   await hatched(root, caller);
   await caller.buddy.setGrants({ actions: DRAFT_GRANTS });
   await caller.buddy.setMemoryOn({ on: true });
@@ -1267,7 +1265,7 @@ test("a restored pet sheet another account owns is never worn: the companion tak
     ).stored.assetId;
   const theirs = await image(member.id);
   const mine = await image(root.ownerId);
-  await caller.buddy.hatch({ ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
   const wearing = (assetId: AssetId): Uint8Array =>
     bytesOfWire({ ...part, companion: { ...part.companion, pet: { pack: BUDDY_OWN_PET_PACK, sheetAssetId: assetId } } });
@@ -1297,8 +1295,7 @@ test("an agent part whose companion, draft, chat record or version is malformed 
   // A member's draft under the id the part carries: the part then names a row another account holds.
   const member = await root.actor();
   const memberCaller = await root.internalCallerFor(member.id);
-  await memberCaller.buddy.hatch({ connectionId: await boxModel(root, member.id) });
-  await memberCaller.buddy.setGrants({ actions: DRAFT_GRANTS });
+  await memberCaller.buddy.hatch({ grants: DRAFT_GRANTS, connectionId: await boxModel(root, member.id) });
   await caller.buddy.delete();
   const unhatched = await buddyHeld(root, root.ownerId);
   const memberWritten = await root.services.buddy.writeDraft({ principal: await root.principalFor(member.id), kind: "settings", value: ENTER_SENDS_OFF });
@@ -1387,7 +1384,7 @@ test("a restored fact passes the extraction's redaction again: a credential neve
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
-  await caller.buddy.hatch({ ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
   await caller.buddy.delete();
   const fact = (kind: string, text: string, keptAt: number | null): Record<string, unknown> => ({
@@ -1440,7 +1437,7 @@ test("a restored personality line is cleaned again: one line, no credential; a p
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
-  await caller.buddy.hatch({ ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
   const restore = async (companion: Record<string, unknown>): Promise<string | null | undefined> => {
     await caller.buddy.delete();

@@ -64,8 +64,7 @@ async function buddyOf(root: ServerTestHarness, who: Who): Promise<Buddy> {
   await (await ownerCaller(root)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const userId = await accountOf(root, who);
   const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: GRANTS });
+  await caller.buddy.hatch({ grants: GRANTS, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "instance" });
   const principal = await root.principalFor(userId);
   const run: Buddy["run"] = async (script) => {
@@ -219,7 +218,7 @@ test("only the buddy's own user reaches its instance settings proposal, and the 
   const owner = await ownerCaller(root);
 
   // The instance owner outranks the admin and still has no door to the admin's buddy.
-  await owner.buddy.hatch({ connectionId: await buddyModel(owner) });
+  await owner.buddy.hatch({ grants: [], connectionId: await buddyModel(owner) });
   await expect(owner.buddy.reviewSession({ sessionId: admin.sessionId })).toThrowTRPCError("NOT_FOUND");
   await expect(applyAll(owner, admin, screen)).toThrowTRPCError("NOT_FOUND");
   expect((await overrides(root)).promptCacheMinDepth).toBeUndefined();

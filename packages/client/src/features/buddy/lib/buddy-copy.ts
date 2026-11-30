@@ -315,12 +315,6 @@ export const BUDDY_GRANT_WORDS = {
     description: "Your familiar may draft changes to your settings, and to the server's when you are an admin. Each applies only when you confirm it.",
   },
 } as const satisfies Record<AgentAction, { readonly label: string; readonly description: string }>;
-/** The hatch form's own line for a grants save that failed after the buddy had hatched. */
-export const HATCH_GRANTS_LINE_NAME = "the hatch form's permissions line";
-export const HATCH_GRANTS_HATCHED_TITLE = "Your familiar hatched";
-export const HATCH_GRANTS_FAILED = "Your familiar hatched, but what it may do was not saved. Save it again, or skip and set it from the Den's Settings.";
-export const HATCH_GRANTS_RETRY = "Save what it may do";
-export const HATCH_GRANTS_SKIP = "Skip for now";
 
 export const MEMORY_HEADING = "Memory";
 export const MEMORY_ON_LABEL = "Remember facts about our work";

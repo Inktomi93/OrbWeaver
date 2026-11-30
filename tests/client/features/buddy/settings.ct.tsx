@@ -44,8 +44,6 @@ import {
   DEN_SESSION_FIELD_NAME,
   DEN_VIEW_LABEL,
   GRANTS_SAVE,
-  HATCH_GRANTS_FAILED,
-  HATCH_GRANTS_RETRY,
   HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
   MEMORY_EMPTY_TITLE,
@@ -170,8 +168,7 @@ async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
   const user = await root.actor();
   const caller = await root.internalCallerFor(user.id);
   if (hatched) {
-    await caller.buddy.hatch({ connectionId: (await toolModel(caller)).id });
-    await caller.buddy.setGrants({ actions: [...BUILD_GRANTS] });
+    await caller.buddy.hatch({ grants: [...BUILD_GRANTS], connectionId: (await toolModel(caller)).id });
   }
   return caller;
 }
@@ -501,14 +498,16 @@ test("the hatch form's grants start on the build set, and what the user ticks is
   expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "test-run"]);
 });
 
-test("a grants save that fails after the hatch is said in the form, which keeps the user's ticks until it saves or is skipped", async ({ mount, page }) => {
+test("the grants go with the hatch: a refused hatch keeps the form and the user's ticks, and the next one hatches with them", async ({ mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-hatch-grants-failed", []);
   await using root = await buddyHarness(() => replies.take());
   const { caller, model } = await unhatchedUser(root);
   let failing = true;
+  // A separate grants save would always fail here, so the grants can land only through the hatch itself.
   await routeTrpc(page, {
     ...serveCorpusProcedures(caller, PROCEDURES),
-    ...serveCorpusProcedures(caller, ["buddy.setGrants"], () => (failing ? trpcError() : undefined)),
+    ...serveCorpusProcedures(caller, ["buddy.hatch"], () => (failing ? trpcError() : undefined)),
+    ...serveCorpusProcedures(caller, ["buddy.setGrants"], () => trpcError()),
   });
   await mount<typeof DenStory>(STORY, { width: WIDTH });
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
@@ -519,17 +518,16 @@ test("a grants save that fails after the hatch is said in the form, which keeps 
   await page.getByRole("option", { name: model }).click();
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
 
-  // The familiar exists, its grants do not: the form says so and still holds the ticks, instead of dropping to the Den.
-  await expect(page.getByRole("alert").filter({ hasText: HATCH_GRANTS_FAILED })).toBeVisible();
-  expect(await caller.buddy.status()).toMatchObject({ hatched: true });
-  expect(await caller.buddy.grants()).toStrictEqual([]);
+  // Nothing hatched, so the form stays with the ticks still in hand.
+  await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeEnabled();
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toHaveCount(0);
   await expect(box("settings")).toBeChecked();
   await expect(box("build")).toBeChecked();
 
-  // Save again once the server answers: the same ticks land and the Den opens.
+  // Hatch again once the server answers: the familiar is born with the same ticks and the Den opens.
   failing = false;
-  await page.getByRole("button", { name: HATCH_GRANTS_RETRY, exact: true }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "propose", "settings"]);
 });

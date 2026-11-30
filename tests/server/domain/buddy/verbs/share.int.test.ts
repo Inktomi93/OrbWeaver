@@ -126,8 +126,7 @@ async function shareRoot(replies: { readonly take: () => CorpusProviderCompletio
     await signedIn(await root.principalFor((await root.actor({ ...spec, password: PASSWORD })).id));
   const builder = async (who?: Person): Promise<Builder> => {
     const someone = who ?? (await person());
-    await someone.caller.buddy.hatch({ connectionId: await buddyModel(someone.caller) });
-    await someone.caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+    await someone.caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(someone.caller) });
     const connection = await root.services.connection.create({
       principal: someone.principal,
       providerId: "custom-openai",

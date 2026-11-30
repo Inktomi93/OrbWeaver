@@ -41,8 +41,6 @@ import {
   denGreetingLine,
   newSessionName,
 } from "../lib/buddy-copy.ts";
-import type { HatchHold } from "../lib/den-hatch-hold.ts";
-import { HatchHoldContext } from "../lib/den-hatch-hold.ts";
 import type { BuddyBuildRow } from "../lib/den-model.ts";
 import { buildState, isBuildActive, sessionBuild } from "../lib/den-model.ts";
 
@@ -209,7 +207,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   };
   const session = sessions.find((entry) => entry.id === selectedId) ?? sessions[0];
   if (session === undefined) {
-    // The buddy's own settings, memories and removal do not wait for a session.
+    // The chat area and the buddy's own settings, memories and removal do not wait for a session.
     return (
       <Stack gap="section">
         <EmptyState
@@ -248,19 +246,11 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
 function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
-  // The hatch form holds the gate while it saves what the user chose the buddy may do: the hatch alone already reads as hatched.
-  const [hatchHeld, setHatchHeld] = useState(false);
-  const hold: HatchHold = { take: (): void => setHatchHeld(true), give: (): void => setHatchHeld(false) };
-  let content: ReactElement;
-  if (!status.hatched || hatchHeld) {
-    content = <DenHatchWithModel />;
-  } else if (status.on) {
-    content = <HatchedDen approval={approval} />;
-  } else {
-    // A buddy turned off refuses every door but its switch, so the Den offers only that and its removal.
-    content = <DenOff />;
+  if (!status.hatched) {
+    return <DenHatchWithModel />;
   }
-  return <HatchHoldContext value={hold}>{content}</HatchHoldContext>;
+  // A buddy turned off refuses every door but its switch, so the Den offers only that and its removal.
+  return status.on ? <HatchedDen approval={approval} /> : <DenOff />;
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.

@@ -169,7 +169,7 @@ async function user(root: Harness, hatched: boolean): Promise<Buddy> {
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   if (hatched) {
-    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+    await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   }
   return { caller, principal: await root.principalFor(account.id) };
 }

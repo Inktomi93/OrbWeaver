@@ -54,8 +54,7 @@ test("a buddy turned off refuses its doors by name and its role takes no model; 
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
   await expect(caller.buddy.setOn({ on: false })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -99,7 +98,7 @@ test("a buddy whose user an admin disabled refuses with that reason, never as un
   const admin = await root.internalCallerFor(root.ownerId);
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
-  await (await root.internalCallerFor(member.id)).buddy.hatch({ connectionId: await buddyModel(await root.internalCallerFor(member.id)) });
+  await (await root.internalCallerFor(member.id)).buddy.hatch({ grants: [], connectionId: await buddyModel(await root.internalCallerFor(member.id)) });
   // The principal a running build holds from before the disable.
   const principal = await root.principalFor(member.id);
   await expect(root.services.buddy.listMemories({ principal })).resolves.toStrictEqual([]);

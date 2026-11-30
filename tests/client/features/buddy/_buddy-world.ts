@@ -75,8 +75,7 @@ export async function hatchedUser(root: Harness, who: "member" | "instanceOwner"
       features: { detectServer: false },
     },
   });
-  await caller.buddy.hatch({ connectionId: connection.id });
-  await caller.buddy.setGrants({ actions: [...AGENT_ACTIONS] });
+  await caller.buddy.hatch({ grants: [...AGENT_ACTIONS], connectionId: connection.id });
   return caller;
 }
 

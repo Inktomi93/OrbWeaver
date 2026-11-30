@@ -10,7 +10,8 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -19,8 +20,7 @@ async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[]):
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "proposals" });
   const principal = await root.principalFor(member.id);
   return async (script) => {

@@ -14,8 +14,8 @@ test("grants reads back what the caller approved, and each user reads only their
   const theirs = await root.internalCallerFor((await root.actor()).id);
   await expect(mine.buddy.grants()).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
 
-  await mine.buddy.hatch({ connectionId: await buddyModel(mine) });
-  await theirs.buddy.hatch({ connectionId: await buddyModel(theirs) });
+  await mine.buddy.hatch({ grants: [], connectionId: await buddyModel(mine) });
+  await theirs.buddy.hatch({ grants: [], connectionId: await buddyModel(theirs) });
   expect(await mine.buddy.grants()).toStrictEqual([]);
 
   // Asked out of order, answered in the tuple's order.
@@ -34,7 +34,7 @@ test("grants refuses while the instance switch is off", async () => {
   await using root = await createServerHarness();
   const admin = await root.internalCallerFor(root.ownerId);
   const caller = await root.internalCallerFor((await root.actor()).id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   expect(await caller.buddy.grants()).toStrictEqual([]);
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: false } });
   await expect(caller.buddy.grants()).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });

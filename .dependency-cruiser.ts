@@ -70,6 +70,8 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/entry/boot/migrate\\.ts$":
     "physical boot resolves the migrations folder; import.meta.resolve is unsupported under the vitest module runner",
   "^packages/inference/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
+  "^packages/workbench/src/sandbox-preload\\.ts$":
+    "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the workbench child's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
@@ -446,9 +448,9 @@ const TEST_CONSTANT_HOMES = {
     "BUDDY_MEMORY_IDLE_MS and BUDDY_MEMORY_UNUSED_WINDOW_MS: the idle wait and the unused window the buddy memory suite drives the clock across",
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
-  "packages/server/src/domain/buddy/substrate/soul.ts": "soulLine: the soul line's cut, which its unit suite drives at each edge of the cap",
+  "packages/server/src/domain/buddy/substrate/soul.ts": "soulLine and soulRequest: the soul line's cut and the request the soul suite reads back from the wire",
   "packages/server/src/domain/buddy/substrate/companion.ts":
-    "voiceText and VOICE_SHOW_NOT_TELL: the buddy's voice block, which its unit suite drives one companion field at a time across every member",
+    "voiceText, VOICE_SHOW_NOT_TELL, VOICE_FORM_OPENING, voiceNameLine and voicePersonalityLine: the buddy's voice block and its lines, which the voice suites drive one companion field at a time",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
@@ -825,7 +827,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/compose/contributors.ts": "chromeWidgets: the shipped chrome widget registry",
   "packages/client/src/compose/home-tiles.ts": "homeTiles: the shipped home tile registry",
   "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
-  "packages/workbench/src/host-result.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/host-result.ts": "hostRefusalText: the line a refused host command prints, for each refusal",
+  "packages/workbench/src/protocol.ts": "ARG_CHARS_MAX, ARGS_MAX and SOURCE_CHARS_MAX: the request bounds an honest script is refused past",
+  "packages/workbench/src/refusal-line.ts":
+    "HOST_REFUSED_EXIT and the refusal line's mark and separators: the exit code of a refused host command and the shape of the line the model reads",
   "packages/workbench/src/just-bash-dropped.ts": "JUST_BASH_DROPPED: the just-bash dependencies the overrides drop and the grant walk skips",
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
@@ -1449,6 +1454,15 @@ const PACKAGE_TEST_REACHES = {
     "packages/workbench/src/sandbox.ts":
       "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to speak for a script that escaped",
     "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
+  "tests/workbench/escape-corpus-frames.int.test.ts": {
+    "packages/workbench/src/sandbox.ts":
+      "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to send the frames a script that escaped would send",
+    "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
+  "tests/workbench/escape-corpus-node.int.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch and HOST_LAYOUT: the production flags the escaped-script observer preloaded into the real bash child runs under, which no door hands out",
   },
   "tests/workbench/sandbox-grants.test.ts": {
     "packages/workbench/src/sandbox-grants.ts":

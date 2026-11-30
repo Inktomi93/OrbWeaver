@@ -2503,6 +2503,8 @@ const MODULE_STATE_OWN_PROCESS = homes(
   "packages/server/src/infra/plugin-host/module.ts",
   // A workbench bash child is its own process root, one per run.
   "packages/workbench/src/bash-child.ts",
+  // The preload each workbench child runs in its own process before its entry, which removes process-wide calls.
+  "packages/workbench/src/sandbox-preload.ts",
   // The read grants and flags each workbench child kind starts with, built from the install layout once per process.
   "packages/workbench/src/sandbox.ts",
 );

@@ -69,7 +69,7 @@ interface User {
 async function hatchedUser(root: ServerTestHarness, role?: "admin"): Promise<User> {
   const account = await root.actor(role === undefined ? {} : { role });
   const caller = await root.internalCallerFor(account.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   return { principal: await root.principalFor(account.id), caller };
 }
 
@@ -423,7 +423,7 @@ test("a showcase fork follows a newer shipped source, and refuses one that break
       "const account = await root.actor();",
       "const caller = await root.internalCallerFor(account.id);",
       'const model = await caller.connection.create({ providerId: "custom-openai", credentialId: null, baseUrl: CORPUS_PROVIDER_ENDPOINT, model: CORPUS_TEXT_MODEL, allowBackground: true, declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } } });',
-      "await caller.buddy.hatch({ connectionId: model.id });",
+      "await caller.buddy.hatch({ grants: [], connectionId: model.id });",
       "const principal = await root.principalFor(account.id);",
       'const session = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "showcase", slug } });',
       "const shell = async (script) => (await root.services.buddy.runWorkbench({ principal, sessionId: session.id, script })).stdout;",
@@ -478,7 +478,7 @@ test("forking another user's install is NOT_FOUND for the owner, an admin, a roo
     await seedInvitedChatParticipant(root, { principal: member.principal, inviteId: invite.inviteId });
   };
   const ownerCaller = await root.internalCallerFor(root.ownerId);
-  await ownerCaller.buddy.hatch({ connectionId: await buddyModel(ownerCaller) });
+  await ownerCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(ownerCaller) });
   const owner: User = { principal: await root.principalFor(root.ownerId), caller: ownerCaller };
   const admin = await hatchedUser(root, "admin");
   const host = await hatchedUser(root);

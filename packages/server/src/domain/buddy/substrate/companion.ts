@@ -218,19 +218,26 @@ export function personalityLine(companion: Pick<CompanionVoice, "personality" | 
   return companion.personality ?? CANNED_PERSONALITY[companion.temperament];
 }
 
-/** The voice block: one line per field, so a change to one field changes only its line. A stat also moves the form
- *  line when it changes which stat is strongest. */
 /** The voice block's line that keeps the traits in how the buddy talks: a model asked what it is like otherwise
  *  recites the block back. */
 export const VOICE_SHOW_NOT_TELL = "Show these traits in how you talk; never list them.";
 
+/** The voice block's name line. */
+export const voiceNameLine = (name: string | null): string => (name === null ? "You have no name yet." : `Your name is ${name}.`);
+/** The voice block's personality line, for the soul's text or a temperament's canned one. */
+export const voicePersonalityLine = (personality: string): string => `Your personality: ${personality}`;
+/** How the voice block's form line opens; the form's title and blurb follow. */
+export const VOICE_FORM_OPENING = "Your form is the ";
+
+/** The voice block: one line per field, so a change to one field changes only its line. A stat also moves the form
+ *  line when it changes which stat is strongest. */
 export function voiceText(voice: CompanionVoice): string {
   const form = ARCHETYPE[dominantStat(voice.stats)];
   return [
-    voice.name === null ? "You have no name yet." : `Your name is ${voice.name}.`,
-    `Your personality: ${personalityLine(voice)}`,
+    voiceNameLine(voice.name),
+    voicePersonalityLine(personalityLine(voice)),
     TEMPERAMENT_VOICE[voice.temperament],
-    `Your form is the ${form.title}: ${form.blurb}.`,
+    `${VOICE_FORM_OPENING}${form.title}: ${form.blurb}.`,
     BOND_VOICE[voice.bond],
     MOOD_VOICE[voice.mood],
     ...BUDDY_STATS.map((stat) => STAT_VOICE[stat][bandOf(voice.stats[stat])]),

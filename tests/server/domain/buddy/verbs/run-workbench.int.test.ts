@@ -16,7 +16,8 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { HostCommand, WorkbenchRunResult } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -30,8 +31,7 @@ async function turnBuddyOn(root: ServerTestHarness, on: boolean): Promise<void> 
 async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[]): Promise<RunScript> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "scratch" });
   const principal = await root.principalFor(member.id);
   return async (script: string): Promise<Finished> => {
@@ -147,8 +147,7 @@ test("a run and a grant change are refused before hatch and while the instance s
 
   await expect(caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.js] })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
   await expect(root.services.buddy.runWorkbench({ principal, sessionId, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.js] });
+  await caller.buddy.hatch({ grants: [HOST_COMMAND_ACTION.js], connectionId: await buddyModel(caller) });
 
   await turnBuddyOn(root, false);
   await expect(caller.buddy.setGrants({ actions: [] })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
