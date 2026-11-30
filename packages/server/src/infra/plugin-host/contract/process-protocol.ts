@@ -45,10 +45,13 @@ export interface InvokeCommandValue {
   readonly automationDepth: number;
 }
 
+/** The chat a snippet runs in: `null` for a script, which runs in no chat. */
+export type SnippetChat = InvocationChat | null;
+
 export interface SnippetCommandValue {
   readonly code: string;
   readonly grants: CreateInstanceInputIn["grants"];
-  readonly chat: InvocationChat;
+  readonly chat: SnippetChat;
 }
 
 /** The value each command operation carries from the parent to its runtime's Worker; a dispose carries none. The

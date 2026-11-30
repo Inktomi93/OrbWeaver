@@ -43,6 +43,7 @@ import { createDetachedSupervision } from "#src/foundation/observability/tracing
 import { createAdmission } from "./admission.ts";
 import { EVENT_QUEUE_DEPTH, PLUGIN_LOCAL_RESIDENT_RUNTIME_MAX, PLUGIN_SNIPPET_LIMITS, PLUGIN_SNIPPET_RUNTIME_MAX } from "./budgets.ts";
 import type { CreateInstanceInputIn, CreateInstanceOutcomeOut, LocalPluginHostSeams, PluginHostSeamDeps } from "./contract/port.ts";
+import type { SnippetChat } from "./contract/process-protocol.ts";
 import { getPluginQuickJS } from "./module.ts";
 import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
@@ -227,8 +228,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
     readonly code: string;
     readonly grants: readonly PluginCapability[];
     readonly bridge: PluginBridge;
-    /** `null` for a script, which runs in no chat. */
-    readonly chat: InvocationChat | null;
+    readonly chat: SnippetChat;
   }) => Promise<SnippetResult>;
   readonly dispose: (instance: PluginInstance) => void;
 } {
