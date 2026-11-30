@@ -62,8 +62,11 @@ estimate from `host.tokens.count(text)`.
 - `logs plugin` prints the log of the user's installed plugin with the manifest's `id`.
 - `js <file>` (or `node`, or a script on stdin) runs a script once in the plugin guest runtime, with no grants and no
   host bridge. `console.log` prints to stdout. Use it to try a pure function; judge the plugin only by `check`.
-- `git status`, `git diff`, `git add`, `git commit -m "<message>"`, `git log` and `git checkout <snapshot-id>` keep
-  history. Undo is a checkout of an earlier snapshot.
+- Your work is saved as you go: every file write or edit, and every shell run that changes `/work`, is saved as a
+  snapshot. You never need to commit, and `git commit` after a save answers "nothing to commit", which means the work
+  is already kept.
+- `git status`, `git diff`, `git log` and `git checkout <snapshot-id>` read and restore history. Undo is a checkout of
+  an earlier snapshot. `git add` and `git commit -m "<message>"` only label changes a script makes before it ends.
 - A long or repeated output reaches you shortened, and ends with `[full output: logs <id>]`. `logs <id>` prints that
   run's full output. Output that shows a `/work` file's text is never shortened, so edit only against text you read.
 - The shell has the usual text tools (`ls`, `cat`, `rg`, `sed`, `jq` and more) and no network.
@@ -75,5 +78,4 @@ estimate from `host.tokens.count(text)`.
 3. Write `main.ts` with a grant guard around each registration.
 4. Run `check` and fix every diagnostic it prints.
 5. Run `run`, then `run tool` or `run command` for each handler, and fix what fails.
-6. Run `build`.
-7. Commit with a message that says what the plugin now does.
+6. Run `build`. When `check` passes and `build` succeeds, the plugin is done and already saved.
