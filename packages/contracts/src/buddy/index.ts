@@ -843,7 +843,7 @@ const bundledPetSchema = z.strictObject({ pack: z.enum(BUNDLED_PACK_IDS), creatu
 );
 
 /** A pet drawn on the user's own image model: the sheet is an asset the user owns. */
-export const buddyOwnPetSchema = z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) });
+const buddyOwnPetSchema = z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) });
 export type BuddyOwnPet = z.infer<typeof buddyOwnPetSchema>;
 
 /** The most drawings the picker lists: the newest ones. */

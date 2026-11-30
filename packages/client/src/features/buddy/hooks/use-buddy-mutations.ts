@@ -16,6 +16,7 @@ import {
   DEN_DISCARD_FAILED,
   DEN_FEED_FAILED,
   DEN_HATCH_FAILED,
+  DEN_MUTE_FAILED,
   DEN_NEW_SESSION_FAILED,
   DEN_PLAY_FAILED,
   DEN_SEND_FAILED,
@@ -48,6 +49,13 @@ export const useUpdateBuddySettings = createEntityMutation<SectionPatchVars<"bud
   options: (trpc) => trpc.settings.updateUserSettingsSection.mutationOptions(),
   busDriven: true, // updateUserSettingsSection emits settingsChanged; USER_BUS covers getUserSettings.
   errorToast: BUDDY_SETTINGS_SAVE_FAILED,
+});
+
+/** The care row's mute: the same `buddy.reactions` write as the Reactions switch, with its own words when it is refused. */
+export const useMuteBuddy = createEntityMutation<SectionPatchVars<"buddy">, unknown>({
+  options: (trpc) => trpc.settings.updateUserSettingsSection.mutationOptions(),
+  busDriven: true, // updateUserSettingsSection emits settingsChanged; USER_BUS covers getUserSettings.
+  errorToast: DEN_MUTE_FAILED,
 });
 
 export const useGreetBuddy = createEntityMutation<inferInput<Trpc["buddy"]["greet"]>, inferOutput<Trpc["buddy"]["greet"]>>({

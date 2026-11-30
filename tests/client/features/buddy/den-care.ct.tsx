@@ -8,11 +8,12 @@
 
 import type { BuddyFood } from "@orb/contracts/buddy";
 import { BUDDY_EVENT_DEFS, BUDDY_FOODS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
+import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { present } from "@orb/testkit/iso";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import type { Locator, Page } from "@playwright/test";
-import { DEN_DEFAULT_PET_NAME, DEN_MOOD_LINE, DEN_MUTE_ACTION, DEN_PLAY_ACTION } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_DEFAULT_PET_NAME, DEN_MOOD_LINE, DEN_MUTE_ACTION, DEN_MUTE_FAILED, DEN_PLAY_ACTION } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_CARE_POSES, DEN_FOOD_ART } from "#client/features/buddy/lib/den-model.ts";
 import type { Caller } from "./_buddy-world.ts";
 import { buddyHarness, DEN_PROCEDURES, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
@@ -22,13 +23,40 @@ const STORY = "tests/client/features/buddy/_den-stories/DenStory";
 const WIDTH = 960;
 const FAVOURITE: BuddyFood = buddyFavouriteFood(BUDDY_PET_DEFAULT);
 
-async function careDen(page: Page): Promise<{ readonly caller: Caller } & AsyncDisposable> {
+// The mute is the buddy section's `reactions` patch (the same write as the Reactions switch).
+function isMuteWrite(write: unknown): boolean {
+  return (
+    typeof write === "object" &&
+    write !== null &&
+    "section" in write &&
+    write.section === "buddy" &&
+    "patch" in write &&
+    typeof write.patch === "object" &&
+    write.patch !== null &&
+    "reactions" in write.patch
+  );
+}
+
+async function careDen(page: Page, refuseMute = false): Promise<{ readonly caller: Caller } & AsyncDisposable> {
   const root = await buddyHarness(() => {
     throw new Error("care never calls the model");
   });
   const caller = await hatchedUser(root, "member");
   await caller.buddy.startSession({ name: "Care" });
-  await serveDenDoors(page, caller, [...DEN_PROCEDURES, "buddy.feed", "buddy.play"]);
+  const doors = [...DEN_PROCEDURES, "buddy.feed", "buddy.play"] as const;
+  if (refuseMute) {
+    // Only the mute's own write is refused before the server sees it; every other settings write reaches the real server.
+    const settingsWrite = "settings.updateUserSettingsSection";
+    await routeTrpc(page, {
+      ...serveCorpusProcedures(
+        caller,
+        doors.filter((door) => door !== settingsWrite),
+      ),
+      ...serveCorpusProcedures(caller, [settingsWrite], (write) => (isMuteWrite(write) ? trpcError({ code: "INTERNAL_SERVER_ERROR" }) : undefined)),
+    });
+  } else {
+    await serveDenDoors(page, caller, doors);
+  }
   return {
     caller,
     [Symbol.asyncDispose]: async (): Promise<void> => {
@@ -92,6 +120,16 @@ test("the mute holds across a remount, and muted a treat says no line", async ({
   await giveTreat(page);
   await expect(page.getByText(DEN_MOOD_LINE.playful, { exact: true })).toBeVisible();
   expect((await den.caller.buddy.companion()).reactions).toStrictEqual([]);
+});
+
+test("a refused mute says so in its own words and leaves the familiar unmuted", async ({ mount, page }) => {
+  await using den = await careDen(page, true);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  const mute = page.getByRole("button", { name: DEN_MUTE_ACTION, exact: true });
+  await mute.click();
+  await expect(page.getByText(DEN_MUTE_FAILED, { exact: true })).toBeVisible();
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  expect((await den.caller.settings.getUserSettings()).config.buddy.reactions).toBe(true);
 });
 
 test("while the session's model is at work the bubble keeps to the mood's line, not the newest reaction", async ({ mount, page }) => {

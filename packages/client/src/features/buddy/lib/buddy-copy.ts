@@ -5,12 +5,15 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
 
 export const DEN_SECTION_LABEL = "Den";
-/** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
+/** What every rail name that says a state starts with: the label, then the state. The bare label is the idle name. */
+export const DEN_RAIL_STATE_PREFIX = `${DEN_SECTION_LABEL}: `;
+/** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone.
+ *  While changes wait for approval the name is `denRailWaitingName`, which carries their count. */
 export const DEN_RAIL_NAMES = {
   idle: DEN_SECTION_LABEL,
-  working: `${DEN_SECTION_LABEL}: familiar working`,
-  asking: `${DEN_SECTION_LABEL}: familiar has a question`,
-  asleep: `${DEN_SECTION_LABEL}: familiar asleep`,
+  working: `${DEN_RAIL_STATE_PREFIX}familiar working`,
+  asking: `${DEN_RAIL_STATE_PREFIX}familiar has a question`,
+  asleep: `${DEN_RAIL_STATE_PREFIX}familiar asleep`,
 } as const;
 
 export const DEN_PLACEHOLDER_TITLE = "Den";
@@ -166,7 +169,7 @@ export function denInboxCountName(waiting: number): string {
 
 /** The Den rail entry's name while changes wait for the user: the label, then the inbox chip's count. */
 export function denRailWaitingName(waiting: number): string {
-  return `${DEN_SECTION_LABEL}: ${denInboxCountName(waiting)}`;
+  return `${DEN_RAIL_STATE_PREFIX}${denInboxCountName(waiting)}`;
 }
 
 /** A session's rule and settings proposals, counted from the files the build left. */
@@ -212,6 +215,10 @@ export const WORKSHOP_CAPPED_LINE = "This build stopped at the workspace limit. 
  *  step ends; the spend shown beside it is the reported usage, which may still sit under the limit. */
 export function workshopLimitEstimateLine(tokens: number): string {
   return `It stopped on an estimate: this step would have sent about ${tokens.toLocaleString()} tokens.`;
+}
+/** The Workshop's status while a build is capped: the stop, then the estimate it weighed when there was one. */
+export function workshopCappedStatus(limitEstimate: number | null): string {
+  return limitEstimate === null ? WORKSHOP_CAPPED_LINE : `${WORKSHOP_CAPPED_LINE} ${workshopLimitEstimateLine(limitEstimate)}`;
 }
 export const WORKSHOP_UNREACHABLE_LINE = "Your familiar couldn't reach its model. Check the connection, then continue.";
 export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
