@@ -32,7 +32,14 @@ import {
 import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_HOST_COMMANDS, BUDDY_TOOL_NAMES, REPLY_RESERVE_SHARE, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
+import {
+  BUDDY_HOST_COMMANDS,
+  BUDDY_TOOL_NAMES,
+  COMPACT_AT_SHARE,
+  REPLY_RESERVE_SHARE,
+  SMALL_WINDOW_TOKENS,
+  TRIM_START_SHARE,
+} from "#server/domain/buddy/contract/loop.ts";
 import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
 import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
@@ -468,6 +475,28 @@ test("a step whose tool definitions would take it past the context size is refus
     error: expect.stringContaining("even after compaction"),
   });
   expect(buddy.sent).toStrictEqual([]);
+});
+
+test("a reported prompt already counts the prompt and tools, so a step that fits by it is sent, not refused", async () => {
+  const measured = await (async (): Promise<number> => {
+    using replies = finiteReplies("measure", [done("Hi.")]);
+    await using probe = await loopBuddy(replies, 8000);
+    builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
+    const first = probe.sent[0] ?? { messages: [] };
+    return estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools));
+  })();
+  // The prompt and tools take 15 percent of a small size, and the first step reports a prompt just under the compaction point:
+  // counted once it fits under the reply reserve, counted twice it would not.
+  const size = Math.ceil(measured / 0.15);
+  expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  const reported = Math.floor(size * 0.78);
+  expect(reported).toBeLessThan(size * COMPACT_AT_SHARE);
+  expect(reported + measured).toBeGreaterThan(size * (1 - REPLY_RESERVE_SHARE));
+  using replies = finiteReplies("reported", [bash("echo hi", { promptTokens: reported, completionTokens: 10 }), done("Done.")]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+  expect(buddy.sent).toHaveLength(2);
 });
 
 test("every loop door refuses before hatch and with the switch off, and another user's session reads as not found", async () => {

@@ -73,7 +73,7 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
-import { compactionCopy, contextFill, recordUsages, sendCopy, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
+import { compactionCopy, contextFill, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
@@ -273,11 +273,12 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
   const copy = sendCopy(entries, view.size, stepCarry(turn));
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
-  const sending =
-    contextFill(entries) +
+  const sending = sendingTokens(
+    entries,
     estimateTokens(buddySystemPrompt(turn.smallWindow)) +
-    estimateTokens(turn.preamble) +
-    (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)));
+      estimateTokens(turn.preamble) +
+      (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions))),
+  );
   if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
     throw new DomainOperationError(
       BUDDY_OP_CODES.contextOver,
