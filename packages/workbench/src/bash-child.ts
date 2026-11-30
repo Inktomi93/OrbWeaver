@@ -17,10 +17,11 @@ import type { HostCommand } from "./contract/index.ts";
 import { HOST_COMMANDS, READ_ONLY_MOUNTS } from "./contract/index.ts";
 import { gitCommand } from "./git-command.ts";
 import { finishWithHost, readHostFrames, sendToHost } from "./host-channel.ts";
-import { OUTPUT_CHARS_MAX, SCRATCH_BYTES_MAX, WORK_BYTES_MAX } from "./limits.ts";
+import { OUTPUT_CHARS_MAX, SCRATCH_BYTES_MAX, WORK_BYTES_MAX, WORK_FILES_MAX } from "./limits.ts";
 import type { BashSeed, ChildMessage, FileEntry, HostCommandReply } from "./protocol.ts";
-import { hostMessageSchema } from "./protocol.ts";
+import { childMessageSchema, hostMessageSchema } from "./protocol.ts";
 import { readOnlyFs } from "./read-only-fs.ts";
+import { HOST_REFUSED_EXIT, malformedLine } from "./refusal-line.ts";
 import { workspaceFs } from "./workspace-fs.ts";
 
 const WORK_ROOT = "/work";
@@ -67,12 +68,21 @@ const fs = new MountableFs({
 let nextRequest = 0;
 type HostAnswer = ExecResult & { readonly files?: readonly FileEntry[] };
 
+// The host stops the run on a request its message schema refuses, because a forged frame is the only source it
+// expects. An honest script can still pass the schema's bounds with a long argument, many arguments, a long `js` script
+// or a large file set, so each request meets the host's own schema here first, and one past it is refused as an
+// ordinary command: the script goes on and the run keeps its changes.
 function askHost(request: Omit<Extract<ChildMessage, { readonly kind: "host-command" }>, "kind" | "id">): Promise<HostAnswer> {
-  const id = nextRequest;
+  const message = { kind: "host-command", id: nextRequest, ...request } satisfies ChildMessage;
+  if (!childMessageSchema.safeParse(message).success) {
+    return Promise.resolve({ stdout: "", stderr: malformedLine(request.command, "size"), exitCode: HOST_REFUSED_EXIT });
+  }
   nextRequest += 1;
   const { promise, resolve } = Promise.withResolvers<HostAnswer>();
-  replies.set(id, ({ stdout, stderr, exitCode, files }) => resolve(files === undefined ? { stdout, stderr, exitCode } : { stdout, stderr, exitCode, files }));
-  sendToHost({ kind: "host-command", id, ...request } satisfies ChildMessage);
+  replies.set(message.id, ({ stdout, stderr, exitCode, files }) =>
+    resolve(files === undefined ? { stdout, stderr, exitCode } : { stdout, stderr, exitCode, files }),
+  );
+  sendToHost(message);
   return promise;
 }
 
@@ -85,6 +95,24 @@ async function workFiles(): Promise<FileEntry[]> {
     }
   }
   return entries;
+}
+
+// The build output lands in /work past its write admission, so it is counted first, all or nothing: entries count
+// directories as the admission does (`workspace-fs.ts`), and bytes count file contents as the /work cap does. An
+// output that does not fit would otherwise end the run as a hostile child, at the host's check of what it returns.
+function buildOutputFits(current: readonly FileEntry[], output: readonly FileEntry[]): boolean {
+  const root = `/${BUILD_OUTPUT_DIRECTORY}`;
+  const outsideBuild = (path: string): boolean => path !== root && !path.startsWith(`${root}/`);
+  const entries = new Set(work.getAllPaths().filter(outsideBuild));
+  for (const [path] of output) {
+    const segments = path.split("/");
+    for (let end = 1; end <= segments.length; end += 1) {
+      entries.add(`/${segments.slice(0, end).join("/")}`);
+    }
+  }
+  const kept = current.filter(([path]) => outsideBuild(`/${path}`));
+  const bytes = [...kept, ...output].reduce((sum, [, content]) => sum + content.byteLength, 0);
+  return entries.size <= WORK_FILES_MAX && bytes <= WORK_BYTES_MAX;
 }
 
 // `run tool <name> <json-args>` is the longest form.
@@ -119,8 +147,12 @@ const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
       if (args.length > 0) {
         return usage(name, `usage: build (compiles /work into /work/${BUILD_OUTPUT_DIRECTORY})`);
       }
-      const { files, ...result } = await askHost({ command: "build", args, files: await workFiles() });
+      const current = await workFiles();
+      const { files, ...result } = await askHost({ command: "build", args, files: current });
       if (result.exitCode === 0 && files !== undefined) {
+        if (!buildOutputFits(current, files)) {
+          return { stdout: "", stderr: malformedLine(name, "size"), exitCode: HOST_REFUSED_EXIT };
+        }
         await work.rm(`/${BUILD_OUTPUT_DIRECTORY}`, { recursive: true, force: true });
         for (const [path, bytes] of files) {
           await work.mkdir(`/${path.slice(0, path.lastIndexOf("/"))}`, { recursive: true });

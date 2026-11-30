@@ -12,6 +12,7 @@ import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import type { WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
 import { CHILD_FRAME_BYTES_MAX } from "#workbench/limits.ts";
 import { superviseBashChild } from "#workbench/run.ts";
@@ -80,21 +81,29 @@ async function honestRunStillFinishes(): Promise<void> {
   expect(result).toMatchObject({ kind: "finished", stdout: "served\n", exitCode: 0 });
 }
 
+// The finer code a crashed stop carries.
+type Crash = Extract<WorkbenchRunResult, { readonly limit: "crashed" }>["cause"];
+
 // Each row names the grant checks the host may reach: the open-request case reaches the first command's check and no
 // other, and every other case reaches none.
 test.for([
-  ["a Node-internal IPC message", "the bash child sent a malformed message", 0],
-  ["bytes that do not deserialize", "the bash child broke the message framing: a frame does not deserialize", 0],
-  ["a frame past the cap", `the bash child broke the message framing: a frame of 4294967295 bytes passes the ${String(CHILD_FRAME_BYTES_MAX)} byte limit`, 0],
-  ["a second host command while one is open", "the bash child sent a host command while another was open", 1],
-  ["a host command after the finished frame", "the bash child sent a message after it finished", 0],
-] as const satisfies readonly (readonly [keyof typeof HOSTILE, string, number])[])(
+  ["a Node-internal IPC message", "malformed-message", "the bash child sent a malformed message", 0],
+  ["bytes that do not deserialize", "broken-framing", "the bash child broke the message framing: a frame does not deserialize", 0],
+  [
+    "a frame past the cap",
+    "broken-framing",
+    `the bash child broke the message framing: a frame of 4294967295 bytes passes the ${String(CHILD_FRAME_BYTES_MAX)} byte limit`,
+    0,
+  ],
+  ["a second host command while one is open", "overlapping-command", "the bash child sent a host command while another was open", 1],
+  ["a host command after the finished frame", "message-after-finish", "the bash child sent a message after it finished", 0],
+] as const satisfies readonly (readonly [keyof typeof HOSTILE, Crash, string, number])[])(
   "%s ends only its own run",
   { tags: ["slow"] },
-  async ([mode, detail, reached]) => {
+  async ([mode, cause, detail, reached]) => {
     const granted: string[] = [];
     const result = await superviseBashChild(preloaded(HOSTILE[mode]), seed, hostileHost(granted), DEADLINE_MS);
-    expect(result).toEqual({ kind: "stopped", limit: "crashed", detail });
+    expect(result).toEqual({ kind: "stopped", limit: "crashed", cause, detail });
     expect(granted).toHaveLength(reached);
     await honestRunStillFinishes();
   },

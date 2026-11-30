@@ -32,7 +32,7 @@ import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_HOST_COMMANDS, BUDDY_TOOL_NAMES, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
 import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 

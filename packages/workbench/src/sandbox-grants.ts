@@ -2,9 +2,10 @@
 // code, and its heap.
 //
 // SECURITY: a child runs code a model steers, so it holds no file write, network, child process, worker, addon, WASI
-// or inspector right, and it reads only the code it loads. The grants come from module resolution: each package's
-// install link, exactly, and the directory the link resolves to. Node checks a read against the lexical path while the
-// kernel follows a link before it applies `..`, so a granted directory that holds a link pointing to a shallower one
+// or inspector right, and it reads only the code it loads. Its first module is `sandbox-preload.ts`, which removes the
+// calls the permission model leaves open to another process of the same OS user. The grants come from module
+// resolution: each package's install link, exactly, and the directory the link resolves to. Node checks a read
+// against the lexical path while the kernel follows a link before it applies `..`, so a granted directory that holds a link pointing to a shallower one
 // grants more than it names (`node_modules/@orb/kit/../../data` passes as `node_modules/data`). An exact link grant
 // keeps every `..` past the link outside the grant, and a workspace package is granted only its `src` and
 // `package.json`, because its own `node_modules` holds those links. A set that cannot be built refuses the run; it never
@@ -12,6 +13,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { JUST_BASH_DROPPED } from "./just-bash-dropped.ts";
 import { CHECK_HEAP_MB, WORKBENCH_HEAP_MB } from "./limits.ts";
@@ -144,6 +146,8 @@ function isWithin(target: string, grant: string, sep: string): boolean {
   return target === grant || target.startsWith(grant.endsWith(sep) ? grant : `${grant}${sep}`);
 }
 
+// The first module each child loads, before its entry.
+const PRELOAD = "sandbox-preload.ts";
 // The permission model does not gate `node:sqlite`, which opens a database file outside every read grant, so the
 // builtin is removed. Neither child builds code from a string, so `eval` and `new Function` throw.
 const LOCKED_FLAGS = ["--permission", "--no-experimental-sqlite", "--disallow-code-generation-from-strings"];
@@ -170,11 +174,25 @@ export function buildLaunch(kind: SandboxKind, sourceDirectory: string, layout: 
   const spec = SANDBOXES[kind];
   const { join, sep } = layout.path;
   const entry = layout.realpath(join(sourceDirectory, spec.entry));
+  const preload = layout.realpath(join(sourceDirectory, PRELOAD));
   const grants = moduleReadGrants(layout.realpath(join(sourceDirectory, "..")), spec, layout);
-  if (!grants.some((grant) => isWithin(entry, grant, sep))) {
-    throw new SandboxGrantError(`the ${kind} child's read grants do not hold its own entry ${entry}`);
+  for (const [role, loaded] of [
+    ["entry", entry],
+    ["preload", preload],
+  ] as const) {
+    if (!grants.some((grant) => isWithin(loaded, grant, sep))) {
+      throw new SandboxGrantError(`the ${kind} child's read grants do not hold its own ${role} ${loaded}`);
+    }
   }
-  const execArgv = [...LOCKED_FLAGS, `--max-old-space-size=${String(spec.heapMb)}`, ...QUIET_FLAGS, ...grants.map((grant) => `--allow-fs-read=${grant}`)];
+  // `--import` takes a URL: a bare Windows path reads as a URL whose scheme is its drive letter.
+  const preloadUrl = pathToFileURL(preload, { windows: sep === "\\" }).href;
+  const execArgv = [
+    ...LOCKED_FLAGS,
+    `--import=${preloadUrl}`,
+    `--max-old-space-size=${String(spec.heapMb)}`,
+    ...QUIET_FLAGS,
+    ...grants.map((grant) => `--allow-fs-read=${grant}`),
+  ];
   const commandLineChars = [layout.nodePath, ...execArgv, entry].reduce((total, argument) => total + argument.length + ARGUMENT_OVERHEAD_CHARS, 0);
   if (commandLineChars > COMMAND_LINE_CHARS_MAX) {
     throw new SandboxGrantError(

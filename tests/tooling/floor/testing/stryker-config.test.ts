@@ -22,6 +22,8 @@ test("the config mutates nothing itself and removes its sandbox on every exit", 
     dryRunMaxWorkers: readConcurrencyProfile().vitestMaxWorkers,
   });
   expect(config.ignoreStatic).toBe(false);
+  // A sandbox file keeps its bytes: a `// @ts-nocheck` header hides the type error a workbench `check` case plants.
+  expect(config.disableTypeChecks).toBe(false);
 });
 
 test("the checker's world comes from the run, so the root solution file is never its program", () => {

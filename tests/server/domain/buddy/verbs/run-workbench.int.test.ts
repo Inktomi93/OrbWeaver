@@ -9,14 +9,16 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import type { AgentAction } from "@orb/contracts/identity";
-import { ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { HostCommand, WorkbenchRunResult } from "@orb/workbench";
+import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -153,4 +155,29 @@ test("a run and a grant change are refused before hatch and while the instance s
   await turnBuddyOn(root, false);
   await expect(caller.buddy.setGrants({ actions: [] })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
   await expect(root.services.buddy.runWorkbench({ principal, sessionId, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.disabled });
+});
+
+const LOG_SCAN_LIMIT = 500;
+const stopRecordSchema = z.looseObject({ level: z.string(), sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional(), limit: z.string().optional() });
+// Each flat 8 MiB copy stays under just-bash's string limit; sixty of them pass the bash child's heap.
+const HEAP_FILL = `x=a; for i in $(seq 23); do x=$x$x; done; for i in $(seq 60); do declare "v$i=\${x/a/$i}"; done; echo filled`;
+
+test("the host logs each stopped run with its stop code and session, and no finished one", { tags: ["slow"], timeout: 60_000 }, async () => {
+  await using root = await createServerHarness({ logLevel: "warn" });
+  await turnBuddyOn(root, true);
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  const session = await caller.buddy.startSession({ name: "scratch" });
+  const principal = await root.principalFor(member.id);
+  const stops = (): readonly z.infer<typeof stopRecordSchema>[] =>
+    root.observability
+      .logLines(LOG_SCAN_LIMIT)
+      .map((line) => stopRecordSchema.parse(JSON.parse(line)))
+      .filter((record) => record.sessionId === session.id && record.limit !== undefined);
+
+  expect(await root.services.buddy.runWorkbench({ principal, sessionId: session.id, script: "echo honest" })).toMatchObject({ kind: "finished" });
+  expect(stops()).toStrictEqual([]);
+  expect(await root.services.buddy.runWorkbench({ principal, sessionId: session.id, script: HEAP_FILL })).toMatchObject({ kind: "stopped", limit: "heap" });
+  expect(stops()).toStrictEqual([expect.objectContaining({ level: "warn", limit: "heap" })]);
 });
