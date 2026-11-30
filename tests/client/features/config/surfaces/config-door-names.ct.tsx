@@ -1,6 +1,6 @@
 // A settings control never carries the name of another door on the plane it sits on: no row in the Settings list repeats a
 // rail section's name, and the theme builder's colour field repeats no row of the Appearance list beside it.
-import { routeTrpc, SECTION_LABELS, serveCorpusProcedures, trpcHold } from "@orb/testkit/ct";
+import { routeTrpc, SECTION_LABELS, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcHold } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusReadResponder } from "@orb/testkit/iso";
 import { createCorpusHarness, createFirstBootHarness } from "@orb/testkit/node/composed";
@@ -27,6 +27,7 @@ test("no row in the Settings list carries the name of a rail section's door", as
   await page.emulateMedia({ reducedMotion: "reduce" });
   await routeTrpc(page, {
     "sessions.me": createCorpusReadResponder("sessions.me", corpusViewer.userId, corpus.reads["sessions.me"]),
+    ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
     "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
     "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
     "settings.getAppSettingsWithOverrides": () => overridesHold,
@@ -58,7 +59,7 @@ test("the theme builder's Background colour field shares no name with a row of t
   await routeTrpc(
     page,
     serveCorpusProcedures(await root.internalCallerFor(root.ownerId), [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "settings.getUserSettings",
       "settings.listThemes",
       "settings.getAppSettingsWithOverrides",

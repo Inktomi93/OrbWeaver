@@ -115,5 +115,8 @@ export function connectionBindingRefusalOf(error: unknown, subject: string, pick
   if (reason === CONNECTION_OP_CODES.taskUnservable) {
     return `${picked ?? "That connection"} can't do ${subject}. Pick another one.`;
   }
+  if (reason === CONNECTION_OP_CODES.backgroundRefused) {
+    return `${picked ?? "That connection"} doesn't allow background work, which ${subject} needs. Turn it on, or pick another one.`;
+  }
   return reason === CONNECTION_OP_CODES.actorTaskUnrouted ? `This no longer uses ${subject}. Reload the page to see what it uses.` : null;
 }

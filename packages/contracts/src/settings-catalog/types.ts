@@ -1,3 +1,4 @@
+import type { AppSettings } from "#settings";
 import type { ConfigGroupId } from "./group-ids.ts";
 
 /** A reference to another setting: the teaching "Related" link vocabulary. `setting` is required, so a ref always names a knob and never a section. */
@@ -23,7 +24,10 @@ export interface CatalogLeaf {
   readonly keywords?: readonly string[];
   /** The setting's wire key (dotted below a namespace). Absent when the row writes no single settings key. */
   readonly key?: string;
-  /** Teaching, or the reason a row teaches nothing. A leaf with a `key` must teach: `catalogTeachingGaps` refuses a `none`. */
+  /** The app setting an admin row's control writes. Kept apart from `key`, which binds the row's per-user chrome. */
+  readonly appKey?: keyof AppSettings;
+  /** Teaching, or the reason a row teaches nothing. A leaf with a `key` or an `appKey` must teach: `catalogTeachingGaps`
+   *  refuses a `none`. */
   readonly teach: CatalogTeach | { readonly none: string };
 }
 

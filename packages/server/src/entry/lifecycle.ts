@@ -12,10 +12,10 @@ import type { ServerType } from "@hono/node-server";
 import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { AuthMode, Principal } from "@orb/contracts/identity";
 import { isCookieAuthMode } from "@orb/contracts/identity";
-import type { Db } from "@orb/db";
-import { createDb, optimizeDb, preCloseHousekeeping } from "@orb/db";
+import type { BuddyDb, Db } from "@orb/db";
+import { buddyDatabaseUrl, createBuddyDb, createDb, optimizeDb, preCloseHousekeeping } from "@orb/db";
 import { bootDatabaseHandle } from "@orb/db/wiring-boot";
-import { databaseHandle } from "@orb/db/wiring-driver";
+import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import { RESTART_EXIT_CODE } from "@orb/kit/supervisor";
 import { formatVersionIdentity } from "@orb/kit/version-identity";
 
@@ -36,7 +36,7 @@ import { bindPostureWarnings, loopbackCompanion, ownerFallbackPeerWarnings, reso
 import type { Logger } from "#foundation/observability";
 import { createAuditWiring, createDetachedSupervision, initTracing, wrapDbClient } from "#foundation/observability";
 import { versionIdentity } from "#foundation/version";
-import { createOwnerClaimCode, createPasswordHasher, oidcRedirectAllowlist } from "#infra/auth";
+import { createOwnerClaimCode, createPasswordHasher, oidcRedirectAllowlist, subjectIssuerOf } from "#infra/auth";
 import { bootSecretProvenance, keyfileReport, resolveCredentialsKey, resolveSessionSecret } from "#infra/crypto";
 import { drainHttpServer, egressAllowlistWarnings, installEgressFirewall, SHUTDOWN_DRAIN_MS, SHUTDOWN_MESSAGES, serveHttpServer } from "#infra/network";
 import type { CloudflaredPin, RelayAssetFetch, SpawnRelay } from "#infra/relay";
@@ -46,6 +46,7 @@ import type { BootOwnerSeed } from "./boot/index.ts";
 import {
   announceOwnerClaim,
   backfillPluginProvenanceOnBoot,
+  backfillSubjectIssuersOnBoot,
   composeBootDisclaimer,
   handOffBootOwnerSweeps,
   healLegacyBackgroundPinsOnBoot,
@@ -62,6 +63,7 @@ import {
   removeOwnerClaimFileOnSpend,
   repairStaleJoinSeqOnBoot,
   runBootMigrations,
+  runBuddyBootMigrations,
   seedCasSchedules,
   seedCredentialFromEnv,
   seedDefaultBackgrounds,
@@ -203,6 +205,7 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
   let shutdownCompletion: Promise<void> | undefined;
   let credentialsKeyOk = false;
   let db: Db | null = null;
+  let buddyDb: BuddyDb | null = null;
   let server: ServerType | null = null;
   // The loopback listener a bind to one named interface adds (`loopbackCompanion`); null on every other bind.
   let loopbackServer: ServerType | null = null;
@@ -281,6 +284,15 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
     const audit = createAuditWiring(wiringDb, seams.idSource, log);
 
     await runBootMigrations({ logger: seams.logger, db, databaseUrl: env.DATABASE_URL, backupDir: env.DATA_LAYOUT.backups });
+    // The buddy database (D363) sits beside the main file and migrates the same way, under its own chain.
+    const buddyUrl = buddyDatabaseUrl(env.DATABASE_URL);
+    buddyDb = await createBuddyDb(buddyUrl, wrapDbClient);
+    await runBuddyBootMigrations({ logger: seams.logger, db: buddyDb, databaseUrl: buddyUrl, backupDir: env.DATA_LAYOUT.backups });
+
+    // The subject-issuer DATA backfill, before anything signs in: a subject bound before `users.external_issuer` existed
+    // matches no login until it records its issuer, the provider this boot's sign-in verifies. A no-op after the first.
+    const subjectIssuer = subjectIssuerOf(env.AUTH_MODE, env);
+    await backfillSubjectIssuersOnBoot({ logger: seams.logger, db: bootDb, issuer: subjectIssuer });
 
     // The handoff-offer DATA migration, immediately after the schema migrations and before anything reads a chat: the
     // host-handoff offer's `$.copyCast` key became `$.copyCharacters`, and the offer's read seam degrades an
@@ -348,6 +360,7 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
       now,
       idSource: seams.idSource,
       rolePolicy,
+      subjectIssuer,
       sessionSecret,
       sessionsCrypto,
       ownerSeed: bootOwnerSeed(sessionSecret),
@@ -436,6 +449,7 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
       rolePolicy,
       authConfig,
       db: wiringDb,
+      buddyDb: buddyDatabaseHandle(buddyDb),
       now,
       ownerId,
       secretBoxKey,
@@ -472,6 +486,12 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
     // whose rebuild died before promotion, has no user action to raise the re-index trigger, so boot raises it.
     // Idempotent: a rebuilt, promoted owner matches.
     built.detachStaleSpaceReindex();
+    // No foreign key reaches the buddy database, so a user or buddy removed while a purge never ran leaves workspace
+    // rows behind; boot removes them before any buddy verb can read one.
+    const buddyOrphans = await built.services.buddy.sweepOrphans();
+    if (buddyOrphans > 0) {
+      log.info({ buddyOrphans }, "boot: purged buddy workspace rows whose user or agent principal is gone");
+    }
 
     // Owner-DEPENDENT boot seeds: guarded behind ownerId so a fresh OIDC box (no owner yet) can still boot.
     // In OIDC mode without an owner, these are deferred: per-user seeds (the user seed's characters, persona and rosters,
@@ -735,6 +755,10 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
       log.info(SHUTDOWN_MESSAGES.dbHousekeeping);
       await preCloseHousekeeping(db);
       db = null;
+    }
+    if (buddyDb !== null) {
+      await preCloseHousekeeping(buddyDb);
+      buddyDb = null;
     }
     log.info(SHUTDOWN_MESSAGES.complete);
     if (shareFailure !== undefined) {

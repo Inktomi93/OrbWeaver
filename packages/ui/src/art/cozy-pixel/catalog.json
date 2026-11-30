@@ -1,0 +1,195 @@
+{
+  "panel": {
+    "w": 48,
+    "h": 48,
+    "frames": 1,
+    "fps": 8,
+    "slice": [12, 12, 12, 12]
+  },
+  "soft": {
+    "w": 48,
+    "h": 48,
+    "frames": 1,
+    "fps": 8,
+    "slice": [8, 8, 8, 8]
+  },
+  "plate": {
+    "w": 48,
+    "h": 14,
+    "frames": 1,
+    "fps": 8,
+    "slice": [5, 3, 5, 3]
+  },
+  "bubble": {
+    "w": 48,
+    "h": 42,
+    "frames": 1,
+    "fps": 8,
+    "slice": [20, 8, 8, 14]
+  },
+  "tab": {
+    "w": 32,
+    "h": 18,
+    "frames": 1,
+    "fps": 8,
+    "slice": [6, 6, 6, 0]
+  },
+  "barFrame": {
+    "w": 52,
+    "h": 12,
+    "frames": 1,
+    "fps": 8,
+    "slice": [4, 0, 4, 0]
+  },
+  "barFill": {
+    "w": 46,
+    "h": 6,
+    "frames": 1,
+    "fps": 8,
+    "slice": [1, 0, 1, 0]
+  },
+  "portraitRound": {
+    "w": 44,
+    "h": 44,
+    "frames": 1,
+    "fps": 8
+  },
+  "dividerStitch": {
+    "w": 48,
+    "h": 9,
+    "frames": 1,
+    "fps": 8
+  },
+  "patternClouds": {
+    "w": 32,
+    "h": 32,
+    "frames": 1,
+    "fps": 8
+  },
+  "patternStars": {
+    "w": 32,
+    "h": 32,
+    "frames": 1,
+    "fps": 8
+  },
+  "emoteHappy": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteDots": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteQuestion": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteStar": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteMusic": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteLove": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteSweat": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteAngry": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteExclaim": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "emoteSleepy": {
+    "w": 22,
+    "h": 24,
+    "frames": 4,
+    "fps": 5
+  },
+  "loaderLeaf": {
+    "w": 26,
+    "h": 26,
+    "frames": 8,
+    "fps": 10
+  },
+  "loaderHourglass": {
+    "w": 16,
+    "h": 22,
+    "frames": 12,
+    "fps": 6
+  },
+  "catSleeping": {
+    "w": 28,
+    "h": 20,
+    "frames": 8,
+    "fps": 4
+  },
+  "plantSwaying": {
+    "w": 18,
+    "h": 22,
+    "frames": 8,
+    "fps": 4
+  },
+  "mugSteaming": {
+    "w": 20,
+    "h": 24,
+    "frames": 8,
+    "fps": 8
+  },
+  "bird": {
+    "w": 16,
+    "h": 14,
+    "frames": 8,
+    "fps": 8
+  },
+  "stringLights": {
+    "w": 48,
+    "h": 14,
+    "frames": 4,
+    "fps": 3
+  },
+  "bunting": {
+    "w": 48,
+    "h": 14,
+    "frames": 1,
+    "fps": 8
+  },
+  "meterTeaMug": {
+    "w": 24,
+    "h": 24,
+    "frames": 9,
+    "fps": 6
+  },
+  "meterCandle": {
+    "w": 14,
+    "h": 28,
+    "frames": 9,
+    "fps": 6
+  }
+}

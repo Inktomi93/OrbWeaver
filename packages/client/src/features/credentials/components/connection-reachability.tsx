@@ -18,7 +18,7 @@
 // "is this exact authority written down?", offers to write it down when it is not, and never claims the reverse.
 // The add dialog mounts the same block under a refused Server URL (`AdmitPrivateHost`), so one control, one
 // gate. It mounts only for the box owner, because `AppSettings.privateEndpointAllowlist` is owner-gated at the
-// verb (`domain/settings/verbs/app-settings.ts::OWNER_GATED_FIELDS`) and its read is `adminProcedure` — a
+// verb (`APP_SETTINGS_OWNER_GATED_FIELDS` in `@orb/contracts/settings`) and its read is `adminProcedure` — a
 // member who needs their LAN box admitted needs the admin, which is the honest multi-tenant posture.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";

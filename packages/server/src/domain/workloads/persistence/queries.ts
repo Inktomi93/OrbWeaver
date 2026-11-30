@@ -35,7 +35,7 @@ import type { Db } from "@orb/db";
 import { workloads } from "@orb/db";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import type { Logger } from "#foundation/observability";
@@ -137,7 +137,10 @@ interface QueueScanInput {
 type QueueCursor = Pick<WorkloadSelectRow, "scheduledAt" | "createdAt" | "id">;
 
 /** `ownerId: null` filters to system/scheduler rows; `undefined` = no owner filter. */
-type WorkloadListFilter = Pick<ListWorkloadsParams, "kind" | "status" | "ownerId" | "since" | "limit">;
+type WorkloadListFilter = Pick<ListWorkloadsParams, "kind" | "status" | "ownerId" | "since" | "limit"> & {
+  /** Owner-private kinds and the one viewer who sees their rows: another owner's row of those kinds is left out. */
+  readonly privateTo?: { readonly kinds: readonly WorkloadKind[]; readonly viewer: UserId };
+};
 
 const isKnownKind = (kind: string): kind is WorkloadKind => (WORKLOAD_KINDS as readonly string[]).includes(kind);
 
@@ -423,10 +426,14 @@ async function failQueuedRow(db: Db, id: WorkloadId, error: string, now: number)
 export async function loadWorkload(db: Db, reads: WorkloadReads, id: WorkloadId, authorize?: AuthorizeWorkloadRead): Promise<WorkloadRowAnyKind | null> {
   const rows = await db.select(WORKLOAD_READ_COLUMNS).from(workloads).where(eq(workloads.id, id)).limit(1);
   const row = rows[0];
-  if (row === undefined || (authorize !== undefined && !authorize({ ownerId: row.ownerId, mode: row.mode, admissionSystem: row.admissionSystem }))) {
+  if (
+    row === undefined ||
+    !isKnownKind(row.kind) ||
+    (authorize !== undefined && !authorize({ kind: row.kind, ownerId: row.ownerId, mode: row.mode, admissionSystem: row.admissionSystem }))
+  ) {
     return null;
   }
-  return isKnownKind(row.kind) ? viewOf(reads, decodeWorkloadRow(row)) : null;
+  return viewOf(reads, decodeWorkloadRow(row));
 }
 
 /** The RAW (unparsed) params blob of one row — what `retry` clones for a POISON row, whose typed view carries
@@ -462,6 +469,14 @@ export async function listWorkloads(db: Db, reads: WorkloadReads, params: Worklo
 
   if (params.since !== undefined) {
     filters.push(gte(workloads.createdAt, params.since));
+  }
+  const hidden = params.privateTo;
+  if (hidden !== undefined && hidden.kinds.length > 0) {
+    // In SQL, so the LIMIT counts only rows the viewer may see. A null owner compares unknown and is left out.
+    const visible = or(notInArray(workloads.kind, [...hidden.kinds]), eq(workloads.ownerId, hidden.viewer));
+    if (visible !== undefined) {
+      filters.push(visible);
+    }
   }
   // The internal-caller backstop: the router takes no limit, so this ceiling bounds only a service caller's own `limit`.
   const limit = Math.min(params.limit ?? WORKLOAD_LIST_MAX_LIMIT, WORKLOAD_LIST_MAX_LIMIT);

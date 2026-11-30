@@ -41,6 +41,8 @@ test("the real header seam hands sessions a pre-row identity and never trusts fo
       [
         {
           externalId: headers["x-authentik-uid"],
+          // The trusted proxy asserted the uid and no provider verified it, so it carries no issuer.
+          externalIssuer: null,
           handle: headers["x-authentik-username"],
           groups: ["native-test-members"],
           email: headers["x-authentik-email"],

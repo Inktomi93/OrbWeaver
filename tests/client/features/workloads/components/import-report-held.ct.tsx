@@ -7,7 +7,7 @@ import { CHARA_CARD_V2_SPEC, createCharacterSchema } from "@orb/contracts/charac
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { exportCharacterPath, PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeAuthConfig, routeOrbSocket, routeToServer, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeAuthConfig, routeOrbSocket, routeToServer, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { IMPORT_CONFIRM_NAMES } from "#client/features/workloads/lib/portability-model.ts";
@@ -48,7 +48,7 @@ for (const held of [true, false]) {
     const file = held ? { name: HELD_FILE, mimeType: "image/png", buffer: Buffer.from(await exported.arrayBuffer()) } : NEW_CARD;
     await routeAuthConfig(page, corpus.auth.signedInConfig);
     await routeTrpc(page, {
-      ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["settings.getUserSettings", "sessions.me", "workloads.list"]),
+      ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.list"]),
       "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
       "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     });

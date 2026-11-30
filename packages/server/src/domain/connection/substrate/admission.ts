@@ -29,16 +29,23 @@ export function requireProvider(ctx: ConnectionContext, ownerId: UserId, provide
 /** The base-URL rule: an `auth: endpoint` row NEEDS one (parsed, admitted); every other provider fixes its
  *  own and the row must not carry one. A refusal names the exact authority the owner's Admit writes down. */
 export async function requireBaseUrl(ctx: ConnectionContext, provider: ProviderDef, baseUrl: string | null): Promise<void> {
+  if (requireBaseUrlShape(provider, baseUrl)) {
+    await requireAdmittedUrl(ctx, baseUrl);
+  }
+}
+
+/** The base-URL rule's shape half, which reads no network: whether the row must name a URL of its own. */
+export function requireBaseUrlShape(provider: ProviderDef, baseUrl: string | null): baseUrl is string {
   if (provider.auth !== "endpoint") {
     if (baseUrl !== null) {
       throw new DomainOperationError(CONNECTION_OP_CODES.baseUrlShape, `${provider.label} has a fixed endpoint; a connection may not name one.`);
     }
-    return;
+    return false;
   }
   if (baseUrl === null) {
     throw new DomainOperationError(CONNECTION_OP_CODES.baseUrlShape, `${provider.label} is your own server — a base URL is required.`);
   }
-  await requireAdmittedUrl(ctx, baseUrl);
+  return true;
 }
 
 /** The F12 egress admission of a URL the server will dial, refused with the exact authority the owner's Admit

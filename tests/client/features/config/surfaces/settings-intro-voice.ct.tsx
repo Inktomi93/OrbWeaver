@@ -2,7 +2,7 @@
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { expectCacheProse, resolvedLength } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
@@ -24,7 +24,7 @@ for (const sectionId of SECTION_IDS) {
     await routeTrpc(
       page,
       serveCorpusProcedures(caller, [
-        "sessions.me",
+        ...SETTINGS_VIEWER_PROCEDURES,
         "settings.getUserSettings",
         "connection.list",
         "connection.providersAvailable",
@@ -47,7 +47,10 @@ test("an empty library-rules section seats its doors one section step under its 
     await caller.automation.deleteRule({ ruleId: rule.id });
   }
   expect(await caller.automation.listOwnerRules()).toHaveLength(0);
-  await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "automation.getOwnerBudgets", "automation.listOwnerRules"]));
+  await routeTrpc(
+    page,
+    serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", "automation.getOwnerBudgets", "automation.listOwnerRules"]),
+  );
   await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "automation-library-rules", width: WIDTH });
   const door = page.getByRole("button", { name: RULE_WRITE_OWN_NAME, exact: true });
   const sentence = page.getByText(OWNER_RULES_EMPTY_LINE, { exact: true });

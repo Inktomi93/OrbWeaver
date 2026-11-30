@@ -129,6 +129,11 @@ export function automationTriggerFor(type: ChatTriggerType | DomainTriggerType):
 export const AUTOMATION_TRIGGER_BUSES = ["chat", "domain"] as const satisfies readonly AutomationTrigger["bus"][];
 export type AutomationTriggerBus = (typeof AUTOMATION_TRIGGER_BUSES)[number];
 
+/** Who made a rule: its user through the rule editor or a preset, or their buddy through an approved proposal (D364).
+ *  Only the buddy's approval path stamps `buddy`; no rule input carries the field. */
+export const RULE_ORIGINS = ["user", "buddy"] as const;
+export type RuleOrigin = (typeof RULE_ORIGINS)[number];
+
 /** Every terminal a dispatch can record for a rule×event: the fire log is the per-hour RATE-cap source
  *  + the host's "why didn't my rule fire" answer + testRun provenance. `budget_refused` = the fire-rate
  *  cap (cooldown / per-rule-hour / per-chat-hour) turned the rule away this event — the rule stays healthy. */
@@ -1181,6 +1186,8 @@ export interface RuleView {
   readonly name: string;
   readonly description: string | null;
   readonly enabled: boolean;
+  /** Who made the rule; a surface labels a buddy-made rule, and the buddy kill switch disables exactly those. */
+  readonly origin: RuleOrigin;
   readonly position: number;
   readonly trigger: AutomationTrigger;
   readonly predicateCel: string | null;
@@ -1297,6 +1304,7 @@ export const ruleViewSchema = z.strictObject({
   name: z.string(),
   description: z.string().nullable(),
   enabled: z.boolean(),
+  origin: z.enum(RULE_ORIGINS),
   position: z.number(),
   trigger: automationTriggerViewSchema,
   predicateCel: z.string().nullable(),
@@ -1347,3 +1355,6 @@ export const automationChatInputSchema = z.strictObject({ chatId: typeIdSchema(I
 /** The automation feedback-bus sink: fans one bus event to its chat's `automation.stream` subscribers. The
  *  `surface_quick_reply` arm's `quickReplySurfaced` is the one MEMBER-visible event; the rest are host-only. */
 export type EmitAutomationEvent = (event: AutomationBusEvent) => void;
+
+/** Why the rule mint would refuse `predicateCel` on a rule of this scope (`global`: no chat), or `null` when it passes. */
+export type CheckRuleCondition = (params: { readonly global: boolean; readonly predicateCel: string }) => string | null;

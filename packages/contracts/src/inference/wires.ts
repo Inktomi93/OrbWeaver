@@ -21,7 +21,7 @@ export interface WireDef {
 export const WIRE_DEFS: Record<Wire, WireDef> = {
   "google-generative-ai": {
     apis: ["google-generative-ai"],
-    serves: ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed"],
+    serves: ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "buddy"],
   },
   // Two transports (`openai-compatible`, `openrouter`), one backend over the Vercel AI SDK (§8.1), and two
   // chat protocols: `/chat/completions` and `/responses` (the latter over `@ai-sdk/openai`'s `.responses()`;
@@ -31,17 +31,17 @@ export const WIRE_DEFS: Record<Wire, WireDef> = {
   // `connectionTasks` + `requirementMet` decide per row.
   "openai-compat": {
     apis: ["chat-completions", "responses"],
-    serves: ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "rerank"],
+    serves: ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "rerank", "buddy"],
   },
   // First-party API key over `@ai-sdk/anthropic` (§8.5).
   "anthropic-messages": {
     apis: ["anthropic-messages"],
-    serves: ["chat", "summarize", "structured"],
+    serves: ["chat", "summarize", "structured", "buddy"],
   },
   // The subscription's wire and nothing else's.
   "agent-sdk": {
     apis: ["agent-sdk"],
-    serves: ["chat", "summarize", "structured"],
+    serves: ["chat", "summarize", "structured", "buddy"],
   },
   // In-process ONNX runtime; a generation entry in `curated/local-light.json` + a `chat` method widens it.
   "local-light": {

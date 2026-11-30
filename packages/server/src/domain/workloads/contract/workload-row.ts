@@ -74,7 +74,7 @@ export type WorkloadDecodedRow = {
 };
 
 /** The immutable admission origin keeps a deleted owner's audit row distinct from an originally ownerless run. */
-export type WorkloadReadAccess = Pick<StoredWorkloadRow, "ownerId" | "mode" | "admissionSystem">;
+export type WorkloadReadAccess = Pick<StoredWorkloadRow, "kind" | "ownerId" | "mode" | "admissionSystem">;
 
 /** The user-facing authority check runs on scalar row metadata before any private JSON is decoded. */
 export type AuthorizeWorkloadRead = (row: WorkloadReadAccess) => boolean;

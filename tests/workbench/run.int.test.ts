@@ -1,0 +1,515 @@
+// @subject packages/workbench/src/run.ts
+// @subject packages/workbench/src/bash-child.ts
+// The workbench run through its package door: a real bash child process over a seeded /work, the files it hands back,
+// the boundaries a hostile script meets (the workspace, the read-only mounts, the turned-off interpreters, the byte cap,
+// the output cap, the workspace path and entry rules, the deadline) and the host commands' grant re-check. Each
+// refusal prints its own reason and the model's next step, and echoes nothing the request carried. The plugin
+// guest runtime is the server's, so these cases script it as the package's external edge.
+import { readdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
+import { agentRefusalLabel } from "@orb/contracts/identity";
+import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
+import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
+import type { UserId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
+import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import { requireShowcaseBundle } from "@orb/testkit/node/composed";
+import type { HostCommand, WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
+import { compileWorkspace, runWorkbench } from "@orb/workbench";
+import { unzipSync } from "fflate";
+import { BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import type { HostRefusal } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
+import { CHECK_DEADLINE_MS, WORK_BYTES_MAX } from "#workbench/limits.ts";
+import { WorkbenchInputError } from "#workbench/run.ts";
+
+type WorkbenchRunInput = Parameters<typeof runWorkbench>[0];
+type RunGuestScript = WorkbenchRunInput["runGuestScript"];
+type WorkspaceFiles = WorkbenchRunInput["work"];
+
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const COMMAND_NOT_FOUND_EXIT = 127;
+// The agent principal the run acts for; the workbench only hands it to the grant check.
+const AGENT = castId<UserId>(createSeededIds().uuid());
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+const files = (entries: Readonly<Record<string, string>>): WorkspaceFiles =>
+  new Map(Object.entries(entries).map(([path, text]) => [path, encoder.encode(text)]));
+const textOf = (changes: WorkspaceFiles): Record<string, string> => Object.fromEntries([...changes].map(([path, bytes]) => [path, decoder.decode(bytes)]));
+
+async function directoryFiles(directory: string, keep: (name: string) => boolean): Promise<WorkspaceFiles> {
+  const names = (await readdir(directory)).filter(keep).toSorted();
+  return new Map(await Promise.all(names.map(async (name) => [name, new Uint8Array(await readFile(join(directory, name)))] as const)));
+}
+
+const sdkFiles = (): Promise<WorkspaceFiles> => directoryFiles(join(REPO, "packages/plugin-sdk"), (name) => name.endsWith(".d.ts"));
+
+const refusingGuest: RunGuestScript = () => Promise.reject(new Error("this case runs no guest script"));
+const noHistory = (): Promise<never> => Promise.reject(new Error("this case reaches no history"));
+// The session history is the server's; these cases reach none of it.
+const refusingGit: WorkbenchGit = { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory };
+// The session's output log is the server's; these cases record each run's output and read no earlier one.
+const recordingLog: WorkbenchRunInput["output"] = { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory };
+// The plugin host is the server's; these cases reach none of it unless they script it.
+const refusingPlugin: WorkbenchRunInput["plugin"] = { trial: noHistory, log: noHistory };
+
+async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): Promise<WorkbenchRunResult> {
+  return await runWorkbench({
+    principal: AGENT,
+    grants: () => Promise.resolve({ allowed: true }),
+    // The agent's human holds no global action unless a case says so.
+    reach: () => Promise.resolve(new Set()),
+    runGuestScript: refusingGuest,
+    git: refusingGit,
+    output: recordingLog,
+    plugin: refusingPlugin,
+    // The host-fault case passes its own recorder; no other case reaches a fault.
+    logFault: () => undefined,
+    work: files({ "notes.txt": "seed\n" }),
+    mounts: { sdk: files({ "main.d.ts": "declare const orb: unknown;\n" }), skills: new Map(), examples: new Map() },
+    // No caller gives up unless a case passes its own signal.
+    signal: new AbortController().signal,
+    script,
+    ...overrides,
+  });
+}
+
+function finished(result: WorkbenchRunResult): Extract<WorkbenchRunResult, { readonly kind: "finished" }> {
+  if (result.kind !== "finished") {
+    throw new Error(`the run stopped: ${result.limit}: ${result.detail}`);
+  }
+  return result;
+}
+
+test("a script over a seeded /work returns exactly the regular files it wrote, changed and removed", { tags: ["slow"] }, async () => {
+  const result = finished(
+    await run("cat a.txt; echo changed > a.txt; rm b.txt; echo new > c.txt; mkdir -p d && echo deep > d/e.txt; ln -s c.txt link; echo same > same.txt", {
+      work: files({ "a.txt": "first\n", "b.txt": "gone\n", "same.txt": "same\n" }),
+    }),
+  );
+  expect(result).toMatchObject({ stdout: "first\n", exitCode: 0 });
+  expect(textOf(result.changes.written)).toEqual({ "a.txt": "changed\n", "c.txt": "new\n", "d/e.txt": "deep\n" });
+  expect(result.changes.removed).toEqual(["b.txt"]);
+});
+
+test("a script reaches no host file, no host environment and no path out of the workspace", { tags: ["slow"] }, async () => {
+  const result = finished(
+    await run(
+      [
+        "cat notes.txt",
+        "ls /",
+        "cat /etc/passwd || echo no-passwd",
+        "cat ../../../../../../etc/hostname || echo no-hostname",
+        `cat ${REPO}package.json || echo no-repo-file`,
+        "ln -s /etc/passwd /work/passwd && cat /work/passwd || echo no-link-target",
+        "printenv",
+      ].join("\n"),
+    ),
+  );
+  const lines = result.stdout.split("\n");
+  // The positive control: the seeded workspace file is readable.
+  expect(lines[0]).toBe("seed");
+  expect(lines).toEqual(expect.arrayContaining(["no-passwd", "no-hostname", "no-repo-file", "no-link-target"]));
+  expect(result.stdout).not.toContain(homedir());
+  expect(result.stdout).not.toContain(REPO);
+  expect(textOf(result.changes.written)).toEqual({});
+});
+
+test("a read-only mount serves its files", { tags: ["slow"] }, async () => {
+  expect(finished(await run("cat /sdk/main.d.ts"))).toMatchObject({ stdout: "declare const orb: unknown;\n", exitCode: 0 });
+});
+
+// A refused redirection rejects the whole script, so nothing after it runs; every other refusal lets the script go on
+// and read the mount back.
+test.for(["echo x > /sdk/main.d.ts", "echo x >> /sdk/main.d.ts"])(
+  "a read-only mount refuses the redirection %s and the script ends there",
+  {
+    tags: ["slow"],
+  },
+  async (command) => {
+    const result = finished(await run(`echo before; ${command}; echo after`));
+    expect(result).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(result.stderr).toContain("read-only file system");
+    expect(textOf(result.changes.written)).toEqual({});
+  },
+);
+
+test.for(["rm /sdk/main.d.ts", "mkdir /sdk/more", "cp notes.txt /sdk/", "mv notes.txt /sdk/", "touch /sdk/new", "touch /sdk/main.d.ts"])(
+  "a read-only mount refuses %s and still holds its seeded text",
+  { tags: ["slow"] },
+  async (command) => {
+    const result = finished(await run(`${command}; echo "after=$?"; cat /sdk/main.d.ts; ls /sdk`));
+    expect(result.stdout).toMatch(/^after=[1-9]\d*\ndeclare const orb: unknown;\nmain\.d\.ts\n$/u);
+    expect(result.stderr).toContain("read-only file system");
+    expect(textOf(result.changes.written)).toEqual({});
+  },
+);
+
+test.for([
+  "python3 -c 1",
+  "python -c 1",
+  "js-exec -c 1",
+  "sqlite3 :memory: 'select 1'",
+  "curl https://example.com",
+  "bash -c 'python3 -c 1'",
+  "sh -c 'sqlite3 :memory:'",
+  "env python3 -c 1",
+  "echo 1 | xargs python3 -c",
+  "timeout 5 python3 -c 1",
+  "time python3 -c 1",
+  "eval 'python3 -c 1'",
+  "alias p=python3; p -c 1",
+  "/bin/python3 -c 1",
+  "/usr/bin/sqlite3 :memory:",
+])("the turned-off command %s does not exist", { tags: ["slow"] }, async (command) => {
+  const result = finished(await run(`echo control; ${command}`));
+  expect(result.stdout).toBe("control\n");
+  expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
+});
+
+test("a write past the /work byte cap is refused and /work stays under the cap", { tags: ["slow"] }, async () => {
+  const headroom = 16;
+  const result = finished(
+    await run("echo ok > small.txt; printf '%040d' 0 > big.txt", { work: new Map([["fill.bin", new Uint8Array(WORK_BYTES_MAX - headroom)]]) }),
+  );
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr).toContain(`byte limit exceeded (${String(WORK_BYTES_MAX)} bytes)`);
+  // The write under the cap landed; the one past it left at most an empty file.
+  expect(textOf(result.changes.written)["small.txt"]).toBe("ok\n");
+  expect(result.changes.written.get("big.txt")?.byteLength ?? 0).toBe(0);
+});
+
+test("a seed over the /work byte cap or with a path outside the workspace starts no child", async () => {
+  await expect(run("true", { work: new Map([["fill.bin", new Uint8Array(WORK_BYTES_MAX + 1)]]) })).rejects.toThrow(WorkbenchInputError);
+  await expect(run("true", { work: files({ "../escape.txt": "x" }) })).rejects.toThrow(WorkbenchInputError);
+  await expect(run("true", { work: files({ "/abs.txt": "x" }) })).rejects.toThrow(WorkbenchInputError);
+});
+
+test("a run past its deadline is stopped by killing its child and returns no files", { tags: ["slow"] }, async () => {
+  const deadlineMs = 500;
+  const started = performance.now();
+  const result = await run("echo partial > half.txt; sleep 30", { deadlineMs });
+  expect(result).toMatchObject({ kind: "stopped", limit: "deadline" });
+  expect(performance.now() - started).toBeLessThan(10_000);
+});
+
+test("output past the interpreter's cap ends the script with a named error and keeps the files it wrote", { tags: ["slow"] }, async () => {
+  const bundle = new Uint8Array(1_500_000).fill("x".charCodeAt(0));
+  const result = finished(await run("echo ok > kept.txt; cat bundle.js", { work: new Map([["bundle.js", bundle]]) }));
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr).toMatch(/output size limit exceeded/iu);
+  expect(textOf(result.changes.written)).toEqual({ "kept.txt": "ok\n" });
+});
+
+test.for([
+  ["a symbolic link into a mount", "ln -s /sdk /work/s; echo x > /work/s/new", "/work holds no symbolic links"],
+  ["a name with a colon", "touch 'a:b'", "the path breaks the workspace path rules"],
+  ["a name past the path limit", `touch ${"n".repeat(600)}`, "the path breaks the workspace path rules"],
+  ["more entries than /work holds", "seq 2100 | xargs touch", "/work holds its 2000 entry limit"],
+] as const)("%s is refused by name and the run keeps its other writes", { tags: ["slow"] }, async ([, script, reason]) => {
+  const result = finished(await run(`echo ok > kept.txt; ${script}`));
+  expect(result.stderr).toContain(reason);
+  expect(textOf(result.changes.written)["kept.txt"]).toBe("ok\n");
+  expect(nonEmpty([...result.changes.written.keys()]).every((path) => path.length <= 512 && !path.includes(":"))).toBe(true);
+});
+
+test("a script that fills the child's heap stops the run with the heap limit named", { tags: ["slow"] }, async () => {
+  // Each flat 8 MiB copy stays under just-bash's string limit; sixty of them pass the child's heap.
+  const fill = (copies: number): string =>
+    `x=a; for i in $(seq 23); do x=$x$x; done; for i in $(seq ${String(copies)}); do declare "v$i=\${x/a/$i}"; done; echo filled`;
+  expect(finished(await run(fill(2)))).toMatchObject({ stdout: "filled\n", exitCode: 0 });
+  expect(await run(fill(60))).toMatchObject({ kind: "stopped", limit: "heap" });
+});
+
+const okGuest = (lines: readonly string[]): { readonly port: RunGuestScript; readonly sent: string[] } => {
+  const sent: string[] = [];
+  return {
+    sent,
+    port: (code): Promise<SnippetResult> => {
+      sent.push(code);
+      return Promise.resolve({ logLines: [...lines] });
+    },
+  };
+};
+
+test("js and node run the script file once in the guest port and print what it logged", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] hello", "[warn] careful"]);
+  const result = finished(
+    await run("echo 'console.log(\"hello\")' > hello.js; js hello.js; node hello.js; echo 'console.log(1)' | js", {
+      runGuestScript: guest.port,
+    }),
+  );
+  expect(result.stdout).toBe("hello\nhello\nhello\n");
+  expect(result.stderr).toBe("careful\ncareful\ncareful\n");
+  expect(guest.sent).toHaveLength(3);
+  expect(guest.sent[0]?.endsWith('console.log("hello")\n')).toBe(true);
+  expect(guest.sent[2]?.endsWith("console.log(1)\n")).toBe(true);
+});
+
+test("a host command is refused and runs nothing when the principal lacks its action's grant", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const asked: (readonly [UserId, AgentAction])[] = [];
+  const result = finished(
+    await run("echo 1 | js; echo js=$?; check; echo check=$?; build; echo build=$?; run; echo run=$?", {
+      runGuestScript: guest.port,
+      plugin: { trial: () => Promise.reject(new Error("a refused run reaches no plugin host")), log: noHistory },
+      grants: (principal, action) => {
+        asked.push([principal, action]);
+        return Promise.resolve({ allowed: false, refusal: "not-granted" });
+      },
+    }),
+  );
+  // Each check names the run's own principal and the action its command takes, written out so a swap fails here.
+  expect(asked).toEqual([
+    [AGENT, "test-run"],
+    [AGENT, "build"],
+    [AGENT, "build"],
+    [AGENT, "test-run"],
+  ]);
+  const refused = String(HOST_REFUSED_EXIT);
+  expect(result.stdout).toBe(`js=${refused}\ncheck=${refused}\nbuild=${refused}\nrun=${refused}\n`);
+  expect(result.stderr).toContain(`js: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.js)}`);
+  expect(result.stderr).toContain(`build: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.build)}`);
+  expect(result.stderr).toContain(`run: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.run)}`);
+  expect(guest.sent).toEqual([]);
+  expect(result.checks).toEqual([]);
+  expect(textOf(result.changes.written)).toEqual({});
+});
+
+test("a grant check that throws refuses the command, runs nothing and hands the fault to the host log", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const fault = new Error("the grant store is unreachable");
+  const logged: unknown[] = [];
+  const result = finished(
+    await run("echo 1 | js; echo js=$?", {
+      runGuestScript: guest.port,
+      grants: () => Promise.reject(fault),
+      logFault: (error) => {
+        logged.push(error);
+      },
+    }),
+  );
+  expect(result.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\n`);
+  expect(result.stderr).not.toContain(fault.message);
+  expect(logged).toEqual([fault]);
+  expect(guest.sent).toEqual([]);
+});
+
+test("a grant for build alone lets check run and refuses js", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const result = finished(
+    await run("echo 'export {};' > main.ts; echo 1 | js; echo js=$?; check > /dev/null 2>&1; echo check=$?", {
+      runGuestScript: guest.port,
+      grants: (principal, action) =>
+        Promise.resolve(principal === AGENT && action === "build" ? { allowed: true } : { allowed: false, refusal: "not-granted" }),
+    }),
+  );
+  // check reached the compiler, which answers with its own exit code, not the refusal's.
+  expect(result.stdout).toMatch(new RegExp(`^js=${String(HOST_REFUSED_EXIT)}\ncheck=(?!${String(HOST_REFUSED_EXIT)}\n)\\d+\n$`, "u"));
+  expect(guest.sent).toEqual([]);
+});
+
+test("check compiles a showcase plugin under /work against /sdk and prints the compiler's diagnostics", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const plugin = await directoryFiles(join(REPO, "packages/showcase-plugins/bundles/draft-polish"), (name) => name !== "README.md");
+  const sdk = await sdkFiles();
+  const mounts = { sdk, skills: new Map<string, Uint8Array>(), examples: new Map<string, Uint8Array>() };
+  const passed = finished(await run("check", { work: plugin, mounts }));
+  expect(passed).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(passed.stdout).toMatch(/^check: passed \(main/u);
+
+  const main = plugin.get("main.ts");
+  expect(main).toBeDefined();
+  const broken = new Map([...plugin, ["main.ts", encoder.encode(`${decoder.decode(main)}\nconst wrong: number = "text";\n`)]]);
+  const failed = finished(await run("check", { work: broken, mounts }));
+  expect(failed.exitCode).toBe(1);
+  expect(failed.stderr).toMatch(/^\/work\/main\.ts:\d+:\d+ Type 'string' is not assignable to type 'number'\./mu);
+});
+
+const showcase = (slug: string): Promise<WorkspaceFiles> =>
+  directoryFiles(join(REPO, "packages/showcase-plugins/bundles", slug), (name) => name !== "README.md");
+const compileMounts = async (): Promise<WorkbenchRunInput["mounts"]> => ({ sdk: await sdkFiles(), skills: new Map(), examples: new Map() });
+const MAIN_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/${PLUGIN_MAIN_ENTRY}`;
+const UI_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/${PLUGIN_UI_ENTRY}`;
+
+test("build writes the release build's own bytes under the build directory and replaces what it held", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const slug = "affinity-tracker";
+  const stale = `${BUILD_OUTPUT_DIRECTORY}/stale.js`;
+  const work = new Map([...(await showcase(slug)), [stale, encoder.encode("// an older build\n")]]);
+  const result = finished(await run("build", { work, mounts: await compileMounts() }));
+
+  expect(result).toMatchObject({ exitCode: 0, stdout: `build: wrote\n${MAIN_OUTPUT}\n${UI_OUTPUT}\n`, stderr: "" });
+  // The release build compiled the same source on disk in another process, so equal bytes rule out a host path, a
+  // stamp or anything else that differs between two compiles.
+  const shipped = unzipSync(await requireShowcaseBundle(slug));
+  expect(result.changes.written.get(MAIN_OUTPUT)).toStrictEqual(shipped[PLUGIN_MAIN_ENTRY]);
+  expect(result.changes.written.get(UI_OUTPUT)).toStrictEqual(shipped[PLUGIN_UI_ENTRY]);
+  expect(result.changes.removed).toStrictEqual([stale]);
+  expect(result.checks).toStrictEqual([{ exitCode: 0, output: "check: passed (main, ui)\n" }]);
+});
+
+test("two compiles of one source in separate checker children give the same bytes and name no host path", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const work = await showcase("research-familiar");
+  const { sdk } = await compileMounts();
+  const outputs = async (): Promise<WorkspaceFiles> => {
+    const compiled = await compileWorkspace(work, sdk, new AbortController().signal);
+    if (compiled.kind === "failed") {
+      throw new Error(`the compile failed: ${compiled.answer.stderr}`);
+    }
+    return compiled.outputs;
+  };
+  const [first, second] = [await outputs(), await outputs()];
+
+  expect([...first.keys()]).toStrictEqual([MAIN_OUTPUT, UI_OUTPUT]);
+  expect(second).toStrictEqual(first);
+  for (const bytes of first.values()) {
+    const text = decoder.decode(bytes);
+    expect(text).not.toContain("orb-workbench");
+    expect(text).not.toContain(REPO);
+    expect(text).not.toContain("sourceMappingURL");
+  }
+});
+
+test("run compiles /work, writes nothing, and hands the plugin host the bundle it built with the call the script named", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  const asked: { readonly bundle: WorkspaceFiles; readonly call: PluginTrialCall }[] = [];
+  const plugin: WorkbenchRunInput["plugin"] = {
+    trial: (bundle, call) => {
+      asked.push({ bundle, call });
+      return Promise.resolve({ stdout: "ran\n", stderr: "", exitCode: 0 });
+    },
+    log: noHistory,
+  };
+  const slug = "draft-polish";
+  const result = finished(
+    await run(`run; run tool polish '{"text":"hi"}'; run command go; run bogus x`, { work: await showcase(slug), mounts: await compileMounts(), plugin }),
+  );
+
+  expect(result.stdout).toBe("ran\nran\nran\n");
+  expect(result.stderr).toBe(hostRefusalText("run", { cause: "malformed", part: "args" }));
+  expect(asked.map(({ call }) => call)).toStrictEqual([
+    { kind: "activate" },
+    { kind: "tool", name: "polish", args: '{"text":"hi"}' },
+    { kind: "command", name: "go" },
+  ]);
+  const shipped = unzipSync(await requireShowcaseBundle(slug));
+  expect(Object.fromEntries(nonEmpty(asked)[0].bundle)).toStrictEqual({
+    [PLUGIN_MANIFEST_ENTRY]: shipped[PLUGIN_MANIFEST_ENTRY],
+    [PLUGIN_MAIN_ENTRY]: shipped[PLUGIN_MAIN_ENTRY],
+  });
+  expect(result.changes.written.size).toBe(0);
+  expect(result.checks).toHaveLength(asked.length);
+});
+
+test("a cancel ends the run at once, and the host command it was in hears it", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const cancel = new AbortController();
+  const heard = Promise.withResolvers<void>();
+  const plugin: WorkbenchRunInput["plugin"] = {
+    trial: (_bundle, _call, signal) => {
+      signal.addEventListener("abort", () => heard.resolve(), { once: true });
+      cancel.abort();
+      return new Promise(() => undefined);
+    },
+    log: noHistory,
+  };
+  const result = await run("echo partial > half.txt; run", {
+    work: await showcase("draft-polish"),
+    mounts: await compileMounts(),
+    plugin,
+    signal: cancel.signal,
+  });
+
+  expect(result).toStrictEqual({ kind: "stopped", limit: "cancelled", detail: "the run was cancelled" });
+  await heard.promise;
+});
+
+// Each line checks a 10,000-member union against a fresh pattern type, a few milliseconds apiece with flat memory, so
+// the whole file outlasts the checker's deadline long before it nears its heap.
+const PATHOLOGICAL_LINES = 15_000;
+// Four decimal digits make the 10,000-member union.
+const UNION_DIGITS = 4;
+// A TypeScript template-literal type's placeholder, `${name}`, as source text.
+const typePlaceholder = (name: string): string => `\${${name}}`;
+
+test("check stops a compile that outlasts the checker's deadline and names the deadline", { tags: ["slow"], timeout: 90_000 }, async () => {
+  const lines = [
+    "type D = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';",
+    `type U = \`${typePlaceholder("D").repeat(UNION_DIGITS)}\`;`,
+    "declare const u: U;",
+  ];
+  for (let line = 0; line < PATHOLOGICAL_LINES; line += 1) {
+    lines.push(`const v${String(line)}: \`\${number}\` | 'q${String(line)}' = u;`);
+  }
+  const started = performance.now();
+  const result = finished(await run("check", { work: files({ "main.ts": lines.join("\n") }), mounts: await compileMounts() }));
+
+  expect(result.stderr).toBe(`check: stopped at its ${String(CHECK_DEADLINE_MS)} ms deadline\n`);
+  expect(result.exitCode).not.toBe(0);
+  expect(performance.now() - started).toBeLessThan(CHECK_DEADLINE_MS * 2);
+});
+
+// Every grant refusal, so a new member fails `tsc` here until it has a case.
+const AGENT_REFUSAL_CASES = {
+  "not-granted": "not-granted",
+  "instance-off": "instance-off",
+  "owner-disabled": "owner-disabled",
+  "agent-disabled": "agent-disabled",
+} as const satisfies { readonly [Refusal in AgentRefusal]: Refusal };
+
+// One planted cause per host refusal: the script that meets it, and the run input that plants it.
+function refusalCases(): readonly {
+  readonly refusal: HostRefusal;
+  readonly command: string;
+  readonly script: string;
+  readonly input: Partial<WorkbenchRunInput>;
+}[] {
+  const action = HOST_COMMAND_ACTION.logs;
+  const fromGrant = Object.values(AGENT_REFUSAL_CASES).map((refusal) => ({
+    refusal: { cause: "agent", refusal, action } as const,
+    command: "logs",
+    script: "logs /work/secret.txt",
+    input: { grants: () => Promise.resolve({ allowed: false, refusal } as const) },
+  }));
+  return [
+    ...fromGrant,
+    { refusal: { cause: "not-loaded" }, command: "logs", script: "logs /work/secret.txt", input: { loaded: new Set<HostCommand>() } },
+    {
+      refusal: { cause: "host-fault" },
+      command: "logs",
+      script: "logs /work/secret.txt",
+      input: { grants: () => Promise.reject(new Error(`the grant store at ${REPO} is unreachable`)) },
+    },
+    // A trial kind `run` does not take.
+    { refusal: { cause: "malformed", part: "args" }, command: "run", script: "run bogus /work/secret.txt sk-or-v1-abc", input: {} },
+  ];
+}
+
+test("each refused host command prints its own reason and next step, names the grant, and echoes nothing it was sent", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  const printed: string[] = [];
+  for (const { refusal, command, script, input } of refusalCases()) {
+    const result = finished(await run(`${script}; echo exit=$?`, input));
+    expect(result.stdout, refusal.cause).toBe(`exit=${String(HOST_REFUSED_EXIT)}\n`);
+    expect(result.stderr, refusal.cause).toBe(hostRefusalText(command, refusal));
+    expect(result.stderr, refusal.cause).not.toContain("secret.txt");
+    expect(result.stderr, refusal.cause).not.toContain("sk-or");
+    expect(result.stderr, refusal.cause).not.toContain(REPO);
+    printed.push(result.stderr);
+  }
+  // Each cause reads apart from every other.
+  expect(new Set(printed).size).toBe(printed.length);
+  // A missing grant names the grant and the one way forward: asking the user for it.
+  const notGranted = printed[0];
+  expect(notGranted).toContain(HOST_COMMAND_ACTION.logs);
+  expect(notGranted).toContain(BUDDY_ASK_TOOL);
+  expect(printed.slice(1).filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
+});
