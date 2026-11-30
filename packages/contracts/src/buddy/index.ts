@@ -924,3 +924,11 @@ export interface BuddyWorkspaceBudget {
   readonly limit: BuddyLimit | null;
   readonly spent: BuddySpend;
 }
+
+/** One shipped showcase plugin a session can fork: the slug `forkPlugin` takes and the name the user reads. */
+export interface BuddyExample {
+  readonly slug: string;
+  readonly name: string;
+}
+
+export const buddyExampleSchema = z.strictObject({ slug: z.string(), name: z.string() }) satisfies z.ZodType<BuddyExample>;

@@ -217,6 +217,16 @@ export async function selectSnapshotFiles(db: BuddyDb, ownerUserId: UserId, snap
   return new Map(rows.map((row) => [row.path, row.bytes]));
 }
 
+/** One file of a snapshot, or `undefined` when the snapshot holds none at `path`. */
+export async function selectSnapshotFile(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId, path: string): Promise<Uint8Array | undefined> {
+  const rows = await db
+    .select({ bytes: buddyBlobs.bytes })
+    .from(buddySnapshotFiles)
+    .innerJoin(buddyBlobs, and(eq(buddyBlobs.ownerUserId, buddySnapshotFiles.ownerUserId), eq(buddyBlobs.hash, buddySnapshotFiles.blobHash)))
+    .where(and(eq(buddySnapshotFiles.snapshotId, snapshotId), eq(buddySnapshotFiles.ownerUserId, ownerUserId), eq(buddySnapshotFiles.path, path)));
+  return rows.at(0)?.bytes;
+}
+
 /** A snapshot's files by path, each with its size in bytes: the blobs themselves are never read. */
 export async function selectSnapshotFileSizes(db: BuddyDb, ownerUserId: UserId, snapshotId: BuddySnapshotId): Promise<readonly BuddySessionFile[]> {
   return await db

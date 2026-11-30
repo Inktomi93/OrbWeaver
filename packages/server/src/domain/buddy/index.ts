@@ -5,11 +5,12 @@ export type {
   BuddyApplied,
   BuddyApproval,
   BuddyDraftsReview,
+  BuddyListedSession,
   BuddyProposalViews,
   BuddyUpstreamMerge,
   BuddyViewRefusal,
 } from "./contract/fork.ts";
-export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM } from "./contract/fork.ts";
+export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM } from "./contract/fork.ts";
 export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts";
 export { BUDDY_HOST_COMMANDS } from "./contract/loop.ts";
 export type { BuddyBudgetView, BuddySessionFile } from "./contract/pane.ts";

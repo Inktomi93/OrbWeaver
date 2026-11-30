@@ -6,6 +6,7 @@ import type { ConnectionDraftCheck } from "@orb/contracts/inference";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import type { BuddyBranchId, BuddyDraftId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
+import type { BuddySession } from "./workspace.ts";
 
 /** How the user settles a file that changed in the fork and upstream both. `keep-theirs` keeps the fork's copy,
  *  `take-upstream` takes upstream's, and `hand-to-buddy` writes both into the file with conflict markers. */
@@ -20,6 +21,21 @@ export type BuddyMergeFrom = (typeof BUDDY_MERGE_FROM)[number];
 
 /** What a fork starts from: one of the caller's own installs, or a shipped showcase plugin. */
 export type BuddyForkSource = { readonly kind: "install"; readonly pluginId: PluginId } | { readonly kind: "showcase"; readonly slug: string };
+
+export const BUDDY_FORK_SOURCE_KINDS = ["install", "showcase"] as const;
+
+/** Where a session's plugin came from, as its newest import records it: the kind of source, the name the source's own
+ *  manifest gives it and the version imported. `null` on a session no import reaches. */
+export interface BuddyForkOrigin {
+  readonly sourceKind: (typeof BUDDY_FORK_SOURCE_KINDS)[number];
+  readonly sourceName: string;
+  readonly version: string;
+}
+
+/** A session as the caller lists it. */
+export interface BuddyListedSession extends BuddySession {
+  readonly fork: BuddyForkOrigin | null;
+}
 
 /** The upstream a resolution was chosen against. A choice applies only while upstream still holds these bytes. */
 export interface BuddyUpstreamPin {
