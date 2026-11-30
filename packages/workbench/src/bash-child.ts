@@ -19,8 +19,9 @@ import { gitCommand } from "./git-command.ts";
 import { finishWithHost, readHostFrames, sendToHost } from "./host-channel.ts";
 import { OUTPUT_CHARS_MAX, SCRATCH_BYTES_MAX, WORK_BYTES_MAX } from "./limits.ts";
 import type { BashSeed, ChildMessage, FileEntry, HostCommandReply } from "./protocol.ts";
-import { hostMessageSchema } from "./protocol.ts";
+import { childMessageSchema, hostMessageSchema } from "./protocol.ts";
 import { readOnlyFs } from "./read-only-fs.ts";
+import { HOST_REFUSED_EXIT, malformedLine } from "./refusal-line.ts";
 import { workspaceFs } from "./workspace-fs.ts";
 
 const WORK_ROOT = "/work";
@@ -67,12 +68,21 @@ const fs = new MountableFs({
 let nextRequest = 0;
 type HostAnswer = ExecResult & { readonly files?: readonly FileEntry[] };
 
+// The host stops the run on a request its message schema refuses, because a forged frame is the only source it
+// expects. An honest script can still pass the schema's bounds with a long argument, many arguments, a long `js` script
+// or a large file set, so each request meets the host's own schema here first, and one past it is refused as an
+// ordinary command: the script goes on and the run keeps its changes.
 function askHost(request: Omit<Extract<ChildMessage, { readonly kind: "host-command" }>, "kind" | "id">): Promise<HostAnswer> {
-  const id = nextRequest;
+  const message = { kind: "host-command", id: nextRequest, ...request } satisfies ChildMessage;
+  if (!childMessageSchema.safeParse(message).success) {
+    return Promise.resolve({ stdout: "", stderr: malformedLine(request.command, "size"), exitCode: HOST_REFUSED_EXIT });
+  }
   nextRequest += 1;
   const { promise, resolve } = Promise.withResolvers<HostAnswer>();
-  replies.set(id, ({ stdout, stderr, exitCode, files }) => resolve(files === undefined ? { stdout, stderr, exitCode } : { stdout, stderr, exitCode, files }));
-  sendToHost({ kind: "host-command", id, ...request } satisfies ChildMessage);
+  replies.set(message.id, ({ stdout, stderr, exitCode, files }) =>
+    resolve(files === undefined ? { stdout, stderr, exitCode } : { stdout, stderr, exitCode, files }),
+  );
+  sendToHost(message);
   return promise;
 }
 

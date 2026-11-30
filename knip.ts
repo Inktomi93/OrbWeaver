@@ -127,8 +127,8 @@ export const config = {
     // `avatars/**` + `demo-chats/**` are shipped BYTES no import graph reaches, so the project glob stays
     // scoped to src/ rather than accusing the content of being dead files.
     "packages/default-content": { project: ["src/**/*.ts!"] },
-    // The bash and checker Workers load by URL (`new Worker(new URL(...))`), which knip cannot follow.
-    "packages/workbench": { entry: ["src/bash-child.ts!", "src/check-child.ts!"], project: ["src/**/*.ts!"] },
+    // The bash and checker children and their `--import` preload start by path, which knip cannot follow.
+    "packages/workbench": { entry: ["src/bash-child.ts!", "src/check-child.ts!", "src/sandbox-preload.ts!"], project: ["src/**/*.ts!"] },
     // The author tsconfigs name the SDK entries in `types`; knip credits @orb/plugin-sdk from them.
     "packages/showcase-plugins": {
       project: ["src/**/*.ts!"],

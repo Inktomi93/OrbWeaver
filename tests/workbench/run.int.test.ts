@@ -24,8 +24,10 @@ import { compileWorkspace, runWorkbench } from "@orb/workbench";
 import { unzipSync } from "fflate";
 import { BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import type { HostRefusal } from "#workbench/host-result.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
 import { CHECK_DEADLINE_MS, WORK_BYTES_MAX } from "#workbench/limits.ts";
+import { ARG_CHARS_MAX, ARGS_MAX, SOURCE_CHARS_MAX } from "#workbench/protocol.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { WorkbenchInputError } from "#workbench/run.ts";
 
 type WorkbenchRunInput = Parameters<typeof runWorkbench>[0];
@@ -38,6 +40,9 @@ const COMMAND_NOT_FOUND_EXIT = 127;
 const AGENT = castId<UserId>(createSeededIds().uuid());
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+// A shell word that expands to `chars` characters.
+const padding = (chars: number): string => `"$(printf '%0${String(chars)}d' 0)"`;
 
 const files = (entries: Readonly<Record<string, string>>): WorkspaceFiles =>
   new Map(Object.entries(entries).map(([path, text]) => [path, encoder.encode(text)]));
@@ -488,6 +493,8 @@ function refusalCases(): readonly {
     },
     // A trial kind `run` does not take.
     { refusal: { cause: "malformed", part: "args" }, command: "run", script: "run bogus /work/secret.txt sk-or-v1-abc", input: {} },
+    // An argument past the host's bound, which the child refuses before it frames the request.
+    { refusal: { cause: "malformed", part: "size" }, command: "logs", script: `logs /work/secret.txt${padding(ARG_CHARS_MAX)}`, input: {} },
   ];
 }
 
@@ -512,4 +519,49 @@ test("each refused host command prints its own reason and next step, names the g
   expect(notGranted).toContain(HOST_COMMAND_ACTION.logs);
   expect(notGranted).toContain(BUDDY_ASK_TOOL);
   expect(printed.slice(1).filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
+});
+
+// Each host command request an honest script can push past the host's bounds, which the host would read as a forged
+// frame and stop the run for: one argument too long, too many arguments, or a `js` script too long. The child refuses
+// each before it frames the request, as an ordinary refused command, so the script goes on and the run keeps its files.
+// A script read from stdin stays under the interpreter's output cap, so the long one comes from a /work file.
+const scriptFile = (chars: number): WorkspaceFiles => new Map([["big.js", new Uint8Array(chars).fill("a".charCodeAt(0))]]);
+
+const PAST_BOUNDS = [
+  ["a commit message past the argument bound", "git", `git add -A; git commit -m ${padding(ARG_CHARS_MAX + 1)}`, new Map()],
+  ["git arguments past the argument count bound", "git", `git log $(seq ${String(ARGS_MAX)})`, new Map()],
+  ["a trial's arguments past the argument bound", "run", `run tool t ${padding(ARG_CHARS_MAX + 1)}`, new Map()],
+  ["a log id past the argument bound", "logs", `logs ${padding(ARG_CHARS_MAX + 1)}`, new Map()],
+  ["a js script past the source bound", "js", "js big.js", scriptFile(SOURCE_CHARS_MAX + 1)],
+] as const satisfies readonly (readonly [string, HostCommand, string, WorkspaceFiles])[];
+
+test.for(PAST_BOUNDS)("%s is refused in the child and the run keeps its changes", { tags: ["slow"] }, async ([, command, script, work]) => {
+  const guest = okGuest([]);
+  const result = finished(await run(`echo kept > kept.txt; ${script}`, { runGuestScript: guest.port, work }));
+  expect(result).toMatchObject({ stdout: "", stderr: hostRefusalText(command, { cause: "malformed", part: "size" }), exitCode: HOST_REFUSED_EXIT });
+  expect(textOf(result.changes.written)).toEqual({ "kept.txt": "kept\n" });
+  expect(guest.sent).toEqual([]);
+});
+
+test("the positive control: a request at each bound reaches the host", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const messages: string[] = [];
+  const git: WorkbenchGit = {
+    ...refusingGit,
+    commit: (_files, message) => {
+      messages.push(message);
+      return Promise.resolve({ stdout: "committed\n", stderr: "", exitCode: 0 });
+    },
+  };
+  const result = finished(
+    await run(`echo kept > kept.txt; git add -A; git commit -m ${padding(ARG_CHARS_MAX)}; git log $(seq ${String(ARGS_MAX - 1)}); js big.js`, {
+      runGuestScript: guest.port,
+      git,
+      work: scriptFile(SOURCE_CHARS_MAX),
+    }),
+  );
+  // The host refuses `git log` with arguments by its own usage, which shows the request reached it whole.
+  expect(result).toMatchObject({ stdout: "committed\nran\n", stderr: hostRefusalText("git", { cause: "malformed", part: "args" }), exitCode: 0 });
+  expect(messages.map((message) => message.length)).toEqual([ARG_CHARS_MAX]);
+  expect(guest.sent).toHaveLength(1);
 });

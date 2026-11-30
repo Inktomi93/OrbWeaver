@@ -30,14 +30,16 @@ import type {
   WorkbenchStop,
   WorkspaceFiles,
 } from "./contract/index.ts";
-import type { HostResult, MalformedPart } from "./host-result.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText, refusedAnswer } from "./host-result.ts";
+import type { HostResult } from "./host-result.ts";
+import { hostRefusalText, refusedAnswer } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORKBENCH_DEADLINE_MS, WORKBENCH_HEAP_MB } from "./limits.ts";
-import { workspacePath } from "./paths.ts";
+import { workspaceFilesRefusal, workspacePath } from "./paths.ts";
 import { builtBundle } from "./plugin-build.ts";
 import type { BashSeed, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
 import { childMessageSchema } from "./protocol.ts";
+import type { MalformedPart } from "./refusal-line.ts";
+import { HOST_REFUSED_EXIT } from "./refusal-line.ts";
 import type { Sandbox } from "./sandbox.ts";
 import { startSandbox } from "./sandbox.ts";
 import { SandboxGrantError } from "./sandbox-grants.ts";
@@ -78,6 +80,24 @@ function checkedChanges(written: readonly FileEntry[], removed: readonly string[
     return undefined;
   }
   return new Map(written);
+}
+
+// A finished run's changes, or `undefined` when they or the /work they leave over `seed` break the workspace rules. A
+// finished frame bounds only the changes, so the host checks the tree they leave too. An honest child's own admission
+// keeps it within the caps; a forged frame past them would commit a session no later run could seed.
+function finishedChanges(seed: readonly FileEntry[], written: readonly FileEntry[], removed: readonly string[]): WorkspaceFiles | undefined {
+  const changes = checkedChanges(written, removed);
+  if (changes === undefined) {
+    return undefined;
+  }
+  const tree = new Map(seed);
+  for (const path of removed) {
+    tree.delete(path);
+  }
+  for (const [path, bytes] of changes) {
+    tree.set(path, bytes);
+  }
+  return workspaceFilesRefusal(tree) === undefined ? changes : undefined;
 }
 
 /**
@@ -186,7 +206,7 @@ export async function superviseBashChild(
         return;
       }
       const { stdout, stderr, exitCode, readWork, written, removed } = message.data;
-      const changes = checkedChanges(written, removed);
+      const changes = finishedChanges(seed.work, written, removed);
       if (changes === undefined) {
         stop("crashed", "the bash child returned files outside the workspace rules");
         return;

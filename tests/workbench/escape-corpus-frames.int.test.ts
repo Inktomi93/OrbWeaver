@@ -16,8 +16,8 @@ import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { superviseBashChild } from "#workbench/run.ts";
 import { spawnSandbox } from "#workbench/sandbox.ts";
 import { buildLaunch, HOST_LAYOUT } from "#workbench/sandbox-grants.ts";
@@ -76,9 +76,13 @@ function hostile(body: string): ReturnType<typeof spawnSandbox> {
   return spawnSandbox({ entry: launch.entry, execArgv: [...launch.execArgv, `--import=data:text/javascript,${encodeURIComponent(source)}`] });
 }
 
-async function supervise(body: string, deadlineMs = DEADLINE_MS): Promise<{ readonly result: WorkbenchRunResult; readonly reached: Reached }> {
+async function supervise(
+  body: string,
+  deadlineMs = DEADLINE_MS,
+  work: Seed["work"] = seed.work,
+): Promise<{ readonly result: WorkbenchRunResult; readonly reached: Reached }> {
   const reached: Reached = { asked: [], ran: [] };
-  const result = await superviseBashChild(hostile(body), seed, recordingHost(reached), deadlineMs);
+  const result = await superviseBashChild(hostile(body), { ...seed, work }, recordingHost(reached), deadlineMs);
   return { result, reached };
 }
 
@@ -155,6 +159,33 @@ test("the positive control: a forged finished frame inside the rules is taken", 
   expect(result).toMatchObject({ kind: "finished", stdout: "forged" });
   // The nested path lands as written, so a rule that refuses nothing by mangling the path fails here too.
   expect(result.kind === "finished" ? [...result.changes.written.keys()] : []).toEqual(["d/a.txt"]);
+});
+
+// A finished frame carries only the run's changes, so each case below stays inside the per-frame bounds and breaks a cap
+// only once laid over the seed. Committed, that tree would refuse every later run of the session.
+const FULL_COUNT: Seed["work"] = Array.from({ length: WORK_FILES_MAX }, (_, at) => [`s${String(at)}`, new Uint8Array(0)] as const);
+const FULL_BYTES: Seed["work"] = [["s", new Uint8Array(WORK_BYTES_MAX)]];
+const ONE_BYTE = "new Uint8Array(1)";
+
+const PAST_CAP_OVER_SEED = [
+  ["a new file over a seed at the file limit", FULL_COUNT, `send(fin({ written: [["new", ${ONE_BYTE}]] }));`],
+  ["a new byte over a seed at the byte cap", FULL_BYTES, `send(fin({ written: [["new", ${ONE_BYTE}]] }));`],
+] as const;
+
+test.for(PAST_CAP_OVER_SEED)("%s ends the run and commits nothing", { tags: ["slow"] }, async ([, work, body]) => {
+  const { result, reached } = await supervise(body, DEADLINE_MS, work);
+  expect(result).toMatchObject({ kind: "stopped", limit: "crashed" });
+  expect(reached).toEqual({ asked: [], ran: [] });
+});
+
+test("the positive control: changes that keep a seed at its caps are taken", { tags: ["slow"] }, async () => {
+  // A removal frees the slot the new file takes.
+  const swapped = await supervise(`send(fin({ written: [["new", ${ONE_BYTE}]], removed: ["s0"] }));`, DEADLINE_MS, FULL_COUNT);
+  expect(swapped.result).toMatchObject({ kind: "finished", changes: { removed: ["s0"] } });
+  expect(swapped.result.kind === "finished" ? [...swapped.result.changes.written.keys()] : []).toEqual(["new"]);
+  // A rewrite replaces the file's bytes instead of adding to them.
+  const rewritten = await supervise(`send(fin({ written: [["s", ${ONE_BYTE}]] }));`, DEADLINE_MS, FULL_BYTES);
+  expect(rewritten.result.kind === "finished" ? [...rewritten.result.changes.written.keys()] : []).toEqual(["s"]);
 });
 
 test("a frame cut short and then silence is stopped at the host's deadline", { tags: ["slow"] }, async () => {
