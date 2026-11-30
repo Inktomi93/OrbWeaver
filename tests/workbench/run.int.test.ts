@@ -22,7 +22,7 @@ import { requireShowcaseBundle } from "@orb/testkit/node/composed";
 import type { HostCommand, WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
 import { compileWorkspace, GIT_NO_OP_FLAGS, runWorkbench } from "@orb/workbench";
 import { unzipSync } from "fflate";
-import { BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { ABSENT_INTERPRETERS, BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION, HOST_COMMAND_NAMES } from "#workbench/commands.ts";
 import type { HostRefusal } from "#workbench/host-result.ts";
 import { hostRefusalText } from "#workbench/host-result.ts";
 import { CHECK_DEADLINE_MS, CHECK_DIAGNOSTICS_MAX, WORK_BYTES_MAX, WORK_FILES_MAX } from "#workbench/limits.ts";
@@ -255,6 +255,20 @@ test("js and node run the script file once in the guest port and print what it l
   expect(guest.sent).toHaveLength(3);
   expect(guest.sent[0]?.endsWith('console.log("hello")\n')).toBe(true);
   expect(guest.sent[2]?.endsWith("console.log(1)\n")).toBe(true);
+});
+
+test("js and node read the script from standard input when the file is a dash", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const result = finished(await run(HOST_COMMAND_NAMES.js.map((name) => `echo 'console.log(1)' | ${name} -`).join(" && "), { runGuestScript: guest.port }));
+  expect(result).toMatchObject({ stdout: HOST_COMMAND_NAMES.js.map(() => "ran\n").join(""), stderr: "", exitCode: 0 });
+  expect(guest.sent).toHaveLength(HOST_COMMAND_NAMES.js.length);
+  expect(nonEmpty(guest.sent).every((code) => code.endsWith("console.log(1)\n"))).toBe(true);
+});
+
+test.for(ABSENT_INTERPRETERS)("%s is refused with the JavaScript runtimes the workbench has", { tags: ["slow"] }, async (name) => {
+  const result = finished(await run(`${name} -c 1`));
+  expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
+  expect(HOST_COMMAND_NAMES.js.filter((runtime) => !result.stderr.includes(`\`${runtime}\``))).toEqual([]);
 });
 
 test("a host command is refused and runs nothing when the principal lacks its action's grant", { tags: ["slow"] }, async () => {

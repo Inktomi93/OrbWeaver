@@ -12,6 +12,7 @@
 // the run is refused unless that layer reports full protection.
 import type { Command, DefenseInDepthConfig, ExecResult } from "just-bash";
 import { Bash, DefenseInDepthBox, decodeBytesToUtf8, defineCommand, InMemoryFs, MountableFs } from "just-bash";
+import { absentInterpreterCommands } from "./absent-interpreters.ts";
 import { BASH_BUILTINS, BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_NAMES, LOGS_PLUGIN_ARG } from "./commands.ts";
 import type { HostCommand } from "./contract/index.ts";
 import { HOST_COMMANDS, READ_ONLY_MOUNTS } from "./contract/index.ts";
@@ -126,7 +127,8 @@ const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
       if (args.length > 1) {
         return usage(name, "usage: js [script-file] (reads the script from stdin without a file)");
       }
-      const file = args[0];
+      // A lone dash names standard input, as it does for node.
+      const file = args[0] === "-" ? undefined : args[0];
       const source = file === undefined ? decodeBytesToUtf8(ctx.stdin) : await ctx.fs.readFile(ctx.fs.resolvePath(ctx.cwd, file), "utf8");
       return await askHost({ command: "js", args, source });
     }),
@@ -190,7 +192,10 @@ if (defense.level !== "full" || !defense.contextualDynamicImportProtection || de
     python: false,
     javascript: false,
     commands: [...BASH_BUILTINS],
-    customCommands: HOST_COMMANDS.flatMap((command) => HOST_COMMAND_NAMES[command].map((name) => HOST_STUBS[command](name))),
+    customCommands: [
+      ...HOST_COMMANDS.flatMap((command) => HOST_COMMAND_NAMES[command].map((name) => HOST_STUBS[command](name))),
+      ...absentInterpreterCommands(),
+    ],
     executionLimitProfile: "hardened",
     // stdout and stderr each cross to the host under its message cap; a UTF-8 byte never stands for more than one
     // UTF-16 unit, so this byte bound keeps the text within it.
