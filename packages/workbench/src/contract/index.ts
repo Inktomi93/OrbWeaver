@@ -115,6 +115,21 @@ export interface WorkbenchRunInput {
 const WORKBENCH_STOPS = ["deadline", "heap", "cancelled", "crashed", "unprotected"] as const;
 export type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
 
+/** Why a run stopped as `crashed`. Every code but `exited` and `host-fault` is a protocol break an honest child never
+ *  makes, so it marks a script that escaped the interpreter: a message the schema refuses, bytes that are not a frame,
+ *  a second host command while one is open, a message after `finished`, or returned files that break the workspace
+ *  rules. `exited` is a child that ended without finishing; `host-fault` is the host failing to answer it. */
+const WORKBENCH_CRASHES = [
+  "malformed-message",
+  "broken-framing",
+  "overlapping-command",
+  "message-after-finish",
+  "workspace-rules",
+  "exited",
+  "host-fault",
+] as const;
+export type WorkbenchCrash = (typeof WORKBENCH_CRASHES)[number];
+
 /** The files that differ from the seed: written or changed, and removed. */
 interface WorkspaceChanges {
   readonly written: WorkspaceFiles;
@@ -144,4 +159,5 @@ export type WorkbenchRunResult =
       /** Each compile the host ran for this run (`check`, `build` and `run`), in order, with the checker's full output. */
       readonly checks: readonly WorkbenchCheckRun[];
     }
-  | { readonly kind: "stopped"; readonly limit: WorkbenchStop; readonly detail: string };
+  | { readonly kind: "stopped"; readonly limit: Exclude<WorkbenchStop, "crashed">; readonly detail: string }
+  | { readonly kind: "stopped"; readonly limit: "crashed"; readonly cause: WorkbenchCrash; readonly detail: string };

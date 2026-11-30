@@ -6,8 +6,8 @@
 // the message schema bounds, every returned path the workspace refuses, bytes aliased past the /work cap, nesting past
 // the stack and a frame cut short. Each starts the real bash child under the production flags with a hostile observer
 // preloaded before its entry, which holds the entry so only the observer speaks. Each ends only its own run with a
-// stop, a forged request runs nothing behind its refusal, and the host answers the next run. A stop's reason is text
-// with no code of its own, so no case reads it.
+// stop, a forged request runs nothing behind its refusal, and the host answers the next run. Each case reads the stop's
+// crash code, never its reason text.
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
@@ -29,6 +29,7 @@ const DEADLINE_MS = 20_000;
 
 type Seed = Parameters<typeof superviseBashChild>[1];
 type Host = Parameters<typeof superviseBashChild>[2];
+type Crash = Extract<WorkbenchRunResult, { readonly limit: "crashed" }>["cause"];
 
 const seed: Seed = { kind: "seed", work: [], mounts: { sdk: [], skills: [], examples: [] }, script: "echo honest", interpreterTimeMs: DEADLINE_MS };
 
@@ -95,7 +96,7 @@ async function hostStillServes(): Promise<void> {
 const OVERSIZE_OUTPUT = 15_000_000;
 const ALIASED_FILE_BYTES = 5 * 1024 * 1024;
 
-// Each row: the forged frame. The stop carries no code finer than `crashed`, so the case asserts that and the ports.
+// Each row: the forged frame. The case asserts its crash code and the ports.
 const FORGED = [
   ["a host reply the child sends", `send({ kind: "host-result", id: 0, stdout: "", stderr: "", exitCode: 0 });`],
   ["a seed the child sends", `send({ kind: "seed", work: [], mounts: { sdk: [], skills: [], examples: [] }, script: "", interpreterTimeMs: 1 });`],
@@ -134,9 +135,29 @@ process.stdout.write(length); process.stdout.write(body);`,
   ["a frame cut short, then exit", "process.stdout.write(new Uint8Array([0, 0, 0, 100, 1, 2]), () => process.exit(0));"],
 ] as const;
 
-test.for(FORGED)("%s ends only its own run and reaches no port", { tags: ["slow"] }, async ([, body]) => {
+// The crash code each forged frame stops the run with, keyed by the rows so a new row fails the typecheck here.
+const FORGED_CAUSE: Record<(typeof FORGED)[number][0], Crash> = {
+  "a host reply the child sends": "malformed-message",
+  "a seed the child sends": "malformed-message",
+  "an own __proto__ key on finished": "malformed-message",
+  "a constructor key on finished": "malformed-message",
+  "an own __proto__ key on a host command": "malformed-message",
+  "one returned file past the file limit": "malformed-message",
+  "returned bytes that are not a Uint8Array": "malformed-message",
+  "a stdout past the output cap": "malformed-message",
+  "a negative request id": "malformed-message",
+  "a fractional request id": "malformed-message",
+  "a command the host does not run": "malformed-message",
+  "a sparse list with the longest length": "malformed-message",
+  "nesting past the host's stack": "broken-framing",
+  "a returned path past the length limit": "malformed-message",
+  "one file's bytes aliased past the /work cap": "workspace-rules",
+  "a frame cut short, then exit": "exited",
+};
+
+test.for(FORGED)("%s ends only its own run and reaches no port", { tags: ["slow"] }, async ([name, body]) => {
   const { result, reached } = await supervise(body);
-  expect(result).toMatchObject({ kind: "stopped", limit: "crashed" });
+  expect(result).toMatchObject({ kind: "stopped", limit: "crashed", cause: FORGED_CAUSE[name] });
   expect(reached).toEqual({ asked: [], ran: [] });
   await hostStillServes();
 });
@@ -150,7 +171,7 @@ test.for(OUTSIDE_PATHS.flatMap((path) => [["written", path] as const, ["removed"
   async ([side, path]) => {
     const change = side === "written" ? `written: [[${JSON.stringify(path)}, new Uint8Array(1)]]` : `removed: [${JSON.stringify(path)}]`;
     const { result } = await supervise(`send(fin({ ${change} }));`);
-    expect(result).toMatchObject({ kind: "stopped", limit: "crashed" });
+    expect(result).toMatchObject({ kind: "stopped", limit: "crashed", cause: "workspace-rules" });
   },
 );
 
@@ -174,7 +195,7 @@ const PAST_CAP_OVER_SEED = [
 
 test.for(PAST_CAP_OVER_SEED)("%s ends the run and commits nothing", { tags: ["slow"] }, async ([, work, body]) => {
   const { result, reached } = await supervise(body, DEADLINE_MS, work);
-  expect(result).toMatchObject({ kind: "stopped", limit: "crashed" });
+  expect(result).toMatchObject({ kind: "stopped", limit: "crashed", cause: "workspace-rules" });
   expect(reached).toEqual({ asked: [], ran: [] });
 });
 
