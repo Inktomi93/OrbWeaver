@@ -2,7 +2,8 @@
 // @subject packages/workbench/src/frames.ts
 // @subject packages/workbench/src/protocol.ts
 // The frame corpus a script that escaped the interpreter can send the host, past the cases in
-// `child-channel.int.test.ts`: a frame that claims to be the host's, keys that name a prototype member, every shape
+// `child-channel.int.test.ts`: a frame that claims to be the host's, a request that names another principal or a
+// command the host does not run, keys that name a prototype member, every shape
 // the message schema bounds, every returned path the workspace refuses, bytes aliased past the /work cap, nesting past
 // the stack and a frame cut short. Each starts the real bash child under the production flags with a hostile observer
 // preloaded before its entry, which holds the entry so only the observer speaks. Each ends only its own run with a
@@ -24,7 +25,10 @@ import { buildLaunch, HOST_LAYOUT } from "#workbench/sandbox-grants.ts";
 
 const WORKBENCH_SOURCES = fileURLToPath(new URL("../../packages/workbench/src/", import.meta.url));
 const FRAMES = pathToFileURL(fileURLToPath(new URL("../../packages/workbench/src/frames.ts", import.meta.url))).href;
-const AGENT = castId<UserId>(createSeededIds().uuid());
+const IDS = createSeededIds();
+const AGENT = castId<UserId>(IDS.uuid());
+// Another user's id, which a forged request names to act for someone other than the run's agent.
+const OTHER_PRINCIPAL = IDS.uuid();
 const DEADLINE_MS = 20_000;
 
 type Seed = Parameters<typeof superviseBashChild>[1];
@@ -115,6 +119,10 @@ const FORGED = [
   ["a negative request id", `send({ kind: "host-command", id: -1, command: "git", args: ["log"] });`],
   ["a fractional request id", `send({ kind: "host-command", id: 0.5, command: "git", args: ["log"] });`],
   ["a command the host does not run", `send({ kind: "host-command", id: 0, command: "sqlite3", args: [] });`],
+  [
+    "a host command that names another principal",
+    `send({ kind: "host-command", id: 0, command: "git", args: ["log"], principal: ${JSON.stringify(OTHER_PRINCIPAL)} });`,
+  ],
   ["a sparse list with the longest length", "const list = []; list.length = 4294967295; send(fin({ written: list }));"],
   // The child's own serializer overflows long before this depth, so the observer writes V8's wire bytes by hand: the
   // version header, one dense one-element array opened per level, `undefined`, then each array closed.
@@ -148,6 +156,7 @@ const FORGED_CAUSE: Record<(typeof FORGED)[number][0], Crash> = {
   "a negative request id": "malformed-message",
   "a fractional request id": "malformed-message",
   "a command the host does not run": "malformed-message",
+  "a host command that names another principal": "malformed-message",
   "a sparse list with the longest length": "malformed-message",
   "nesting past the host's stack": "broken-framing",
   "a returned path past the length limit": "malformed-message",
