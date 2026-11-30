@@ -12,6 +12,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { estimateTokens } from "@orb/kit/tokens";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -184,7 +185,7 @@ test("a plugin installed from a limited workspace carries no limit, and a fork o
   await expect(caller.buddy.budget({ sessionId: fork.id })).resolves.toMatchObject({ workspace: { limit: null, spent: { tokens: 2 * STEP_TOKENS } } });
 });
 
-test("a build whose next step would land exactly on the token limit still runs it, and the limit is then reached", {
+test("a build whose next send, with the output stored since the last report, would land exactly on the token limit still runs it", {
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
@@ -192,11 +193,17 @@ test("a build whose next step would land exactly on the token limit still runs i
   await using root = await limitHarness(replies);
   const { principal, caller } = await limitUser(root);
   const sessionId = (await caller.buddy.startSession({ name: "exact" })).id;
-  // Two steps spent 2 * STEP_TOKENS and the third asks for STEP_TOKENS more: that is the limit, not past it.
+  // Two steps spent 2 * STEP_TOKENS and the third sends STEP_TOKENS and the second call's output more: the output
+  // takes it past this limit.
   await caller.buddy.setLimit({ sessionId, limit: { tokens: 3 * STEP_TOKENS, usd: null } });
-  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Count." }))).toMatchObject({ end: "replied", steps: 3 });
-  // The control: spending the limit exactly is reaching it.
-  await expect(caller.buddy.send({ sessionId, text: "Again." })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.limitReached } });
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Count." }))).toMatchObject({ end: "capped", steps: 2 });
+  const stored = (await caller.buddy.transcript({ sessionId })).findLast((entry) => entry.kind === "tool");
+  const output = estimateTokens(stored?.kind === "tool" ? stored.result : "");
+  expect(output).toBeGreaterThan(0);
+
+  // The control: a limit of exactly that send is not past it, so the third step runs.
+  const resumed = present(await caller.buddy.setLimit({ sessionId, limit: { tokens: 3 * STEP_TOKENS + output, usd: null } }));
+  expect(builtResult(await runQueued(root, principal, resumed.id))).toMatchObject({ end: "replied", steps: 3 });
 });
 
 test("a model with a cost spends a money limit, charges the owner's cost, and a free step charges nothing", {

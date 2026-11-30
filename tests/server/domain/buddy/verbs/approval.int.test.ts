@@ -347,7 +347,6 @@ test("a build that lands, fails its checks or reaches its limit raises its own k
     ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => bash("check")),
     reacted("Oh no."),
     bash("echo one"),
-    bash("echo two"),
   ]);
   await using build = await buildRoot(replies);
   const { root, member, admin } = build;
@@ -355,7 +354,7 @@ test("a build that lands, fails its checks or reaches its limit raises its own k
 
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Say hello." });
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Count." });
-  // One token of room past what the session's builds have spent: the next build's first step spends it.
+  // One token of room past what the session's builds have spent: the next build's first step would send more, so it stops before it.
   const spent = present((await member.caller.buddy.budget({ sessionId: member.sessionId })).workspace).spent.tokens;
   await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: spent + 1, usd: null } });
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Echo." });

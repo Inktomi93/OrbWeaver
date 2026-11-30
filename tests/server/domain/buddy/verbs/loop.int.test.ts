@@ -18,7 +18,7 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
-import { appendedBy, finiteReplies } from "@orb/testkit/iso";
+import { appendedBy, finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -52,7 +52,7 @@ import {
 } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, compactionSummaryOf, runBuild } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
@@ -721,4 +721,84 @@ test("every loop door refuses before hatch and with the switch off, and another 
   await expect(buddy.caller.buddy.send({ sessionId, text: "hi" })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
   // Nothing was queued by any refused send.
   expect(await buddy.root.services.workloads.list({ caller: null, kind: BUDDY_BUILD_WORKLOAD_KIND })).toStrictEqual([]);
+});
+
+// A step's send is the last step's reported prompt and reply plus what the calls since stored, so a limit stop weighs
+// the stored tool output, not only the last report. Each case runs a build against a limit the last report alone fits
+// and the next send does not.
+const LIMIT_OUTPUT = "x".repeat(16_000);
+const echoBig = (usage = USAGE): CorpusProviderCompletion => bash(`echo ${LIMIT_OUTPUT}`, usage);
+
+test("a step is refused before it runs when the tool output stored since the last report would take the build past its limit", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const limit = 600;
+  using replies = finiteReplies("limit-step", [echoBig(), step([], "Done.", { promptTokens: 4200, completionTokens: 10 })]);
+  await using buddy = await loopBuddy(replies, 32_000);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: limit, usd: null } });
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Print it." }));
+
+  expect(stopped).toMatchObject({ end: "capped", steps: 1 });
+  expect(stopped.spend.tokens).toBeLessThanOrEqual(limit);
+  // The control: the step the stop refused really sends the output, so the limit was right to hold it.
+  const resumed = present(await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 10_000, usd: null } }));
+  const finished = builtResult(await runQueued(buddy.root, buddy.principal, resumed.id));
+  expect(finished).toMatchObject({ end: "replied", steps: 2 });
+  expect(finished.spend.tokens).toBeGreaterThan(limit);
+});
+
+test("a compaction is refused when the stored record it would send takes the build past its limit", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // The last report (15,010) is under the compaction point of a 20,000 window, and the output stored since takes the
+  // fill past it, so the next step compacts first: a send of the whole fill.
+  const reported = { promptTokens: 15_000, completionTokens: 10 };
+  const limit = 2 * (reported.promptTokens + reported.completionTokens) + 1000;
+  using replies = finiteReplies("limit-compaction", [
+    echoBig(reported),
+    step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("finish.") }], "", { promptTokens: 19_000, completionTokens: 100 }),
+    done("Goal: print. Next step: none."),
+    done("Done."),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: limit, usd: null } });
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Print it." }));
+
+  expect(stopped).toMatchObject({ end: "capped", steps: 1 });
+  expect(stopped.spend.tokens).toBeLessThanOrEqual(limit);
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool"]);
+  // The control: with room, the same record compacts.
+  const resumed = present(await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 200_000, usd: null } }));
+  builtResult(await runQueued(buddy.root, buddy.principal, resumed.id));
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toContain("compaction");
+});
+
+test("the step after a compaction is refused when the compaction's own spend leaves no room for it", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const reported = { promptTokens: 17_000, completionTokens: 10 };
+  const compacting = { promptTokens: 17_000, completionTokens: 100 };
+  // Room for the report and a compaction as large as the fill, and not for the restatement step after it.
+  const limit = reported.promptTokens + reported.completionTokens + compacting.promptTokens + compacting.completionTokens + 100;
+  using replies = finiteReplies("limit-after-compaction", [
+    bash("echo hi", reported),
+    step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("finish.") }], "", compacting),
+    step([], "Goal: greet. Next step: none.", { promptTokens: 1500, completionTokens: 10 }),
+    done("Done."),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: limit, usd: null } });
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  expect(stopped).toMatchObject({ end: "capped", steps: 1 });
+  expect(stopped.spend.tokens).toBeLessThanOrEqual(limit);
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual([
+    "user",
+    "assistant",
+    "tool",
+    "compaction",
+  ]);
+  // The control: with room, the restatement step runs.
+  const resumed = present(await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 200_000, usd: null } }));
+  expect(builtResult(await runQueued(buddy.root, buddy.principal, resumed.id)).steps).toBeGreaterThan(1);
 });
