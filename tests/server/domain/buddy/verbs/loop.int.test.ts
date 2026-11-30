@@ -18,7 +18,7 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
-import { finiteReplies } from "@orb/testkit/iso";
+import { appendedBy, finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -409,6 +409,28 @@ test("a summary missing its next step is retried with the issue, then refused un
   const firstRow = rowOf(buddy.sent[sentBefore]);
   expect(firstRow).toBeDefined();
   expect(rowOf(buddy.sent[sentBetween])).toBe(firstRow);
+});
+
+test("a refused compaction's attempts count toward the workspace, unseen by the model and the transcript", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const { nextStep: _dropped, ...withoutNextStep } = compactionSummaryOf("unused");
+  const partial = step([{ name: COMPACTION_FORMAT.name, args: withoutNextStep }]);
+  using replies = finiteReplies("refused spend", [bash("echo hi"), done("Done."), partial, partial, done("Still here.")]);
+  await using buddy = await loopBuddy(replies, 32_000);
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+  const step2 = USAGE.promptTokens + USAGE.completionTokens;
+  const spent = async (): Promise<number | undefined> => (await buddy.caller.buddy.budget({ sessionId: buddy.sessionId })).workspace?.spent.tokens;
+  expect(await spent()).toBe(2 * step2);
+
+  await expect(buddy.caller.buddy.compact({ sessionId: buddy.sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.compactionRefused } });
+
+  // Both answered attempts are spend.
+  expect(await spent()).toBe(4 * step2);
+  const kinds = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind);
+  expect(kinds).toStrictEqual(["user", "assistant", "tool", "assistant"]);
+  // The next step's copy carries nothing of the refusal: it ends on the user's new message.
+  const next = await appendedBy(buddy.sent, () => runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Still there?" }));
+  builtResult(next.outcome);
+  expect(next.entries.map(lastOf)).toStrictEqual(["Still there?"]);
 });
 
 test("a compaction's open state names the waiting approval, the failing checks and the limit, from the host's rows", {

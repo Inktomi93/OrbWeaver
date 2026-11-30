@@ -212,6 +212,7 @@ async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number,
     );
   } catch (err) {
     if (err instanceof StructuredOutputError) {
+      await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [{ kind: "compaction-refused", manual, usage }], ctx.now());
       const refused = new DomainOperationError(
         BUDDY_OP_CODES.compactionRefused,
         "the familiar's compaction summary was incomplete twice, so the session was left uncompacted",

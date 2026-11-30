@@ -86,11 +86,21 @@ export type BuddyLoopEntry =
       readonly manual: boolean;
       /** The compaction turn's own reported usage: it is spend like any step. */
       readonly usage: BuddyStepUsage;
+    }
+  | {
+      /** A compaction whose summary failed its schema after the retry. It holds only the spend, so the workspace
+       *  counts it; the model's copy and the pane never show it, and the session stays uncompacted. */
+      readonly kind: "compaction-refused";
+      readonly seq: number;
+      readonly manual: boolean;
+      /** Every answered attempt's reported usage. */
+      readonly usage: BuddyStepUsage;
     };
 
-/** An entry as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. */
+/** An entry as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. A refused compaction
+ *  is spend only, so the pane never lists it. */
 export type BuddyTranscriptEntry =
-  | Exclude<BuddyLoopEntry, { readonly kind: "assistant" }>
+  | Exclude<BuddyLoopEntry, { readonly kind: "assistant" | "compaction-refused" }>
   | (Omit<Extract<BuddyLoopEntry, { readonly kind: "assistant" }>, "reasoning" | "calls"> & {
       readonly reasoning: string;
       readonly calls: readonly BuddyTranscriptCall[];
