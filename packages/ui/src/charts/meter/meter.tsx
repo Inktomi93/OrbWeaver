@@ -6,12 +6,21 @@
 // `<svg>` would inject that span inside it (invalid).
 import type { MeterRootProps as BaseMeterRootProps } from "@base-ui/react/meter";
 import { Meter as BaseMeter } from "@base-ui/react/meter";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { pixelFrameLayer, pixelShapeAttrs } from "#lib";
 import { arcMeterVariants, linearMeterVariants, meterVariants } from "./variants.ts";
 
-export interface MeterProps {
-  /** Presentation of the magnitude — same data, different dress. */
-  kind: "linear" | "arc";
+/** The bar's dress: the plain rounded track, or a pixel bar (a framed track and fill cut from the Cozy Pixel kit, tinted by
+ *  the theme). Only a linear meter has a bar to dress. */
+export type MeterSkin = "plain" | "pixel";
+
+export type MeterProps = MeterCommonProps &
+  (
+    | { /** Presentation of the magnitude — same data, different dress. */ readonly kind: "linear" /** @defaultValue "plain" */; readonly skin?: MeterSkin }
+    | { readonly kind: "arc"; readonly skin?: "plain" }
+  );
+
+interface MeterCommonProps {
   value: NonNullable<BaseMeterRootProps["value"]>;
   /** @defaultValue 100 */
   max?: BaseMeterRootProps["max"];
@@ -68,6 +77,20 @@ interface GeometryProps {
   readonly danger: boolean;
 }
 
+// The pixel bar: the framed track and, inside it, the framed fill at the value's share of the track's inner width (a
+// runtime value, so it rides `style`). Ticks have no pixel art, so the pixel bar draws none.
+function PixelGeometry({ fraction, danger }: GeometryProps): ReactElement {
+  const share: CSSProperties & Record<"--orb-meter-fraction", number> = { "--orb-meter-fraction": fraction };
+  return (
+    <div data-slot="meter-track" {...pixelShapeAttrs("bar-frame", "card", false)} style={share}>
+      {pixelFrameLayer()}
+      <div data-slot="fill" {...pixelShapeAttrs("bar-fill", "tone", false)} data-pixel-danger={danger ? "" : undefined}>
+        {pixelFrameLayer()}
+      </div>
+    </div>
+  );
+}
+
 function LinearGeometry({ fraction, ticks, danger }: GeometryProps): ReactElement {
   const slots = linearMeterVariants({ danger });
   return (
@@ -114,16 +137,17 @@ function ArcGeometry({ fraction, danger }: GeometryProps): ReactElement {
   );
 }
 
-function renderGeometry(kind: MeterProps["kind"], geo: GeometryProps): ReactElement {
+function renderGeometry(kind: MeterProps["kind"], skin: MeterSkin, geo: GeometryProps): ReactElement {
   if (kind === "arc") {
     return <ArcGeometry {...geo} />;
   }
-  return <LinearGeometry {...geo} />;
+  return skin === "pixel" ? <PixelGeometry {...geo} /> : <LinearGeometry {...geo} />;
 }
 
 /** Pure magnitude display — knows nothing of HP/reputation. */
 export function Meter({
   kind,
+  skin = "plain",
   value,
   max = DEFAULT_MAX,
   min,
@@ -143,7 +167,7 @@ export function Meter({
   const danger = dangerBelow !== undefined && value < dangerBelow;
   const ticks = (milestones ?? []).map((milestone) => toFraction(milestone, lower, max));
   const wrap = meterVariants({ kind });
-  const geometry = renderGeometry(kind, { fraction, ticks, danger });
+  const geometry = renderGeometry(kind, skin, { fraction, ticks, danger });
 
   // SCALE-HONEST BY DEFAULT ("scale honesty"; live-drive D1 2026-08-14). Base UI's
   // Meter.Root formats BOTH aria-valuetext AND the Meter.Value readout as a PERCENT of (min,max) when it is

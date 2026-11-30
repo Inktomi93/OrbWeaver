@@ -1,7 +1,7 @@
 // One installed plugin's consent boundary, settings and management controls.
 // Pending consent stays visible; approval echoes the displayed host list and retains the server's enable verdict.
 
-import { pluginGrantTasks } from "@orb/contracts/plugin";
+import { PLUGIN_BUNDLE_ROUTE, pluginGrantTasks } from "@orb/contracts/plugin";
 import type { PluginId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Card } from "@orb/ui/card";
@@ -10,7 +10,7 @@ import { CopyButton } from "@orb/ui/copy-button";
 import { FileTrigger } from "@orb/ui/file-trigger";
 import { Row, Stack } from "@orb/ui/layout";
 import { moreActionsName, recentActivityName } from "@orb/ui/lib";
-import { MenuItem } from "@orb/ui/menu";
+import { MenuItem, MenuLinkItem } from "@orb/ui/menu";
 import { Text } from "@orb/ui/text";
 import { useQuery } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
@@ -26,6 +26,7 @@ import type { PluginBundlePreview } from "../lib/plugin-bundle.ts";
 import { PluginBundlePreviewError, readPluginBundle, toBundleBase64 } from "../lib/plugin-bundle.ts";
 import {
   builtAgainstLine,
+  DOWNLOAD_PLUGIN_BUNDLE_LABEL,
   enablePluginLabel,
   PLUGIN_DETAILS_LABEL,
   PLUGIN_ERROR_COPY_SUBJECT,
@@ -202,6 +203,11 @@ export function PluginRow({ plugin, onApproved }: PluginRowProps): ReactElement 
                     <MenuItem disabled={upgrade.isPending} onClick={open}>
                       Install a bundle from a file…
                     </MenuItem>
+                    {/* Every row here is the caller's own install (`plugin.list` reads only those), and the route serves
+                        an owner its own bundle, so every row offers it to share. */}
+                    <MenuLinkItem download={true} href={`${PLUGIN_BUNDLE_ROUTE}/${plugin.id}`}>
+                      {DOWNLOAD_PLUGIN_BUNDLE_LABEL}
+                    </MenuLinkItem>
                   </RowActionsMenu>
                 )}
               </FileTrigger>

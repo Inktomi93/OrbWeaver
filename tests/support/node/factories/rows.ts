@@ -36,6 +36,7 @@ export function makeUser(overrides: Partial<UserRow> = {}, source: IdSource = id
     handle,
     handleKey: handleKey(handle),
     externalId: null,
+    externalIssuer: null,
     email: null,
     role: "user",
     enabled: true,
@@ -53,6 +54,15 @@ export async function seedUser(db: Db, overrides: Partial<UserRow> = {}, source?
   const row = makeUser(overrides, source);
   await db.insert(users).values(row);
   return row;
+}
+
+/** A human user inserted in the `users` columns every shipped migration holds, for a database a suite cut before a later
+ *  migration. {@link seedUser} inserts every live column, and a cut chain lacks the newer ones; the rest take their
+ *  column defaults. */
+export async function seedPriorUser(db: Db, source: IdSource = ids): Promise<Pick<UserRow, "id" | "handle">> {
+  const { id, handle, handleKey: key, createdAt } = makeUser({}, source);
+  await db.run(sql`insert into users (id, handle, handle_key, created_at) values (${id}, ${handle}, ${key}, ${createdAt})`);
+  return { id, handle };
 }
 
 /** A card row stamped the way the create verb stamps it: `contentHash` and `tokenSize` derive from the

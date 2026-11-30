@@ -72,7 +72,7 @@ const logLevelSchema = z.enum(LOG_LEVELS) satisfies z.ZodType<LogLevel>;
 // AppSettings — the admin-runtime override tier. Every field nullable+optional (null=CLEAR).
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
 
-export const APP_SETTINGS_SCHEMA_VERSION = 13;
+export const APP_SETTINGS_SCHEMA_VERSION = 14;
 
 const SCORE_FLOOR = 0;
 const SCORE_CEIL = 1;
@@ -204,8 +204,12 @@ const durationMs = (): z.ZodOptional<z.ZodNumber> => z.int().positive().optional
 // Runtime-flippable, so AppSettings rather than ENV.
 export const DEFAULT_LOCAL_MULTI_USER = false;
 export const DEFAULT_DISCREET_LOGIN = false;
-/** The buddy is opt-in per instance (D60): off until an admin turns it on. */
-export const DEFAULT_BUDDY_ENABLED = false;
+/** The instance switch is on until an admin turns it off; each user still opts in by hatching (D362). */
+export const DEFAULT_BUDDY_ENABLED = true;
+/** The longest a buddy may go without its user before the host puts it to sleep, whatever the user's own idle timer
+ *  says: a forgotten buddy never holds a Worker past it (D364). */
+export const DEFAULT_BUDDY_IDLE_CEILING_MINUTES = 1440;
+const BUDDY_IDLE_CEILING_MINUTES_MAX = 10_080;
 
 export const MAX_IMAGE_BYTES_FLOOR = 100_000;
 export const MAX_IMAGE_BYTES_CEIL = 100_000_000;
@@ -284,6 +288,8 @@ const appSettingsShape = {
   discreetLogin: z.boolean().nullable().optional().catch(undefined),
   // The instance switch for the buddy (D60). Off is the floor; off refuses a hatch.
   buddyEnabled: z.boolean().nullable().optional().catch(undefined),
+  // The admin's inactivity ceiling for every buddy, in minutes.
+  buddyIdleCeilingMinutes: z.int().min(1).max(BUDDY_IDLE_CEILING_MINUTES_MAX).nullable().optional().catch(undefined),
   // The owner's IP certificate choice (D275). Absent or null is off; only the share domain's verbs write it, after
   // refusing a non-public address, and every start re-checks it, because this generic door can write any shape.
   ipCertificate: ipCertificateSettingSchema.nullable().optional().catch(undefined),
@@ -295,6 +301,14 @@ const appSettingsShape = {
 export const appSettingsSchema = z.object(appSettingsShape).strip();
 
 export type AppSettings = z.infer<typeof appSettingsSchema>;
+
+/** The owner-box governance fields: `updateAppSettings` refuses a patch that names any of them, even as a `null`
+ *  clear, to anyone but the owner, and the buddy's instance settings proposals read the same tuple. */
+export const APP_SETTINGS_OWNER_GATED_FIELDS = [
+  "privateEndpointAllowlist",
+  "localMultiUser",
+  "ipCertificate",
+] as const satisfies readonly (keyof AppSettings)[];
 
 const APP_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Record<string, unknown>> = {
   1: (config) => {
@@ -357,8 +371,10 @@ const APP_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Re
     const step = defaultHtmlStepFromLegacy(allowInteractiveCards, trustHtml);
     return { ...rest, ...(step === undefined ? {} : { defaultHtmlStep: step }), schemaVersion: 12 };
   },
-  // v12→v13: `buddyEnabled` is purely additive/optional; an absent field reads back as off.
+  // v12→v13: `buddyEnabled` is purely additive/optional; an absent field reads back as the default.
   12: (config) => ({ ...config, schemaVersion: 13 }),
+  // v13→v14: `buddyIdleCeilingMinutes` is purely additive/optional; an absent field reads back as the default.
+  13: (config) => ({ ...config, schemaVersion: 14 }),
 };
 
 /**
@@ -397,7 +413,7 @@ export function parseAppSettings(raw: unknown): AppSettings {
 // `connection_bindings` rows (`actorKind: "user"`), never `roleDefaults.<task>` leaves here, and there are no
 // source lists mirroring the firewall. v8 → v9 DROPS the `routing`
 // section outright (no lift, pre-launch posture).
-export const USER_SETTINGS_SCHEMA_VERSION = 11;
+export const USER_SETTINGS_SCHEMA_VERSION = 12;
 
 /** How the Utility role picks its preset. Absent (`null`) is task defaults: each background task runs at its
  *  own posture with no preset params. `same-as-chat` follows the active preset; `preset` names one. */
@@ -616,6 +632,34 @@ const personaSchema = z
   .strip()
   .prefault({});
 
+/** The idle timer a user who set none has: minutes without them before their buddy sleeps. */
+export const BUDDY_IDLE_MINUTES_DEFAULT = 60;
+/** The shortest idle timer a user may set. */
+export const BUDDY_IDLE_MINUTES_MIN = 1;
+/** The longest idle timer a user may set; past a day only "never" is longer. */
+export const BUDDY_IDLE_MINUTES_MAX = 1440;
+
+/** How many times the hatch prompt asks a user who answers "Not now" before it stops asking on its own. */
+export const BUDDY_HATCH_PROMPT_ASKS_MAX = 3;
+/** The hatch prompt's answer for a user who chose "Don't ask again". */
+export const BUDDY_HATCH_PROMPT_NEVER = "never";
+
+// The buddy's per-user settings. `idleMinutes` is the user's sleep timer, or "never" to leave only the admin's ceiling.
+// `hatchPrompt` counts the user's "Not now" answers to the hatch prompt, or is "never" once they silence it (D362).
+const buddySettingsSchema = z
+  .object({
+    idleMinutes: z
+      .union([z.int().min(BUDDY_IDLE_MINUTES_MIN).max(BUDDY_IDLE_MINUTES_MAX), z.literal("never")])
+      .catch(BUDDY_IDLE_MINUTES_DEFAULT)
+      .default(BUDDY_IDLE_MINUTES_DEFAULT),
+    hatchPrompt: z
+      .union([z.int().min(0).max(BUDDY_HATCH_PROMPT_ASKS_MAX), z.literal(BUDDY_HATCH_PROMPT_NEVER)])
+      .catch(0)
+      .default(0),
+  })
+  .strip()
+  .prefault({});
+
 const workloadsSchema = z
   .object({
     dupThreshold: z.number().min(DUP_THRESHOLD_FLOOR).max(DUP_THRESHOLD_CEIL).optional().catch(undefined),
@@ -706,6 +750,7 @@ export const userSettingsSchema = z
     notifications: notificationsSchema,
     onboarding: onboardingSchema,
     workloads: workloadsSchema,
+    buddy: buddySettingsSchema,
     profile: profileSchema,
     appearance: appearanceSettingsSchema,
     theme: themeSettingsSchema,
@@ -740,6 +785,8 @@ export const USER_SETTINGS_SECTIONS = [
   "notifications",
   "onboarding",
   "workloads",
+  // The buddy's settings; the writers are the Den's sleep row (settings catalog `buddy.idleMinutes`) and the hatch prompt.
+  "buddy",
   "profile",
   "appearance",
   "theme",
@@ -971,6 +1018,9 @@ const USER_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => R
   // v10→v11: the settings cleanup. Dead and duplicate knobs leave the blob and merged pairs fold into their one key,
   // so the stored blob is rewritten clean at the next write instead of carrying keys no reader or editor addresses.
   10: liftSettingsCleanup,
+  // v11→v12: the `buddy` section is purely ADDITIVE. An old blob has no buddy key, which reads back as `.prefault({})`,
+  // the default idle timer. Carry every namespace through untouched.
+  11: (c) => ({ ...c }),
 };
 
 export const userSettingsConfig = defineVersionedConfig<UserSettings>({
@@ -1008,6 +1058,7 @@ export interface EffectiveAppConfig {
   localMultiUser: boolean;
   discreetLogin: boolean;
   buddyEnabled: boolean;
+  buddyIdleCeilingMinutes: number;
   /** Null is off: no certificate is asked for and no https listener opens. */
   ipCertificate: IpCertificateSetting | null;
   maxImageBytes: number;
@@ -1097,6 +1148,7 @@ export const effectiveAppConfigSchema = z.strictObject({
   localMultiUser: z.boolean(),
   discreetLogin: z.boolean(),
   buddyEnabled: z.boolean(),
+  buddyIdleCeilingMinutes: z.int().positive(),
   ipCertificate: ipCertificateSettingSchema.nullable(),
   maxImageBytes: z.number(),
   maxDatabankBytes: z.number(),
@@ -1130,6 +1182,7 @@ const userSettingsOutputSchema = userSettingsSchema.strict().extend({
   notifications: notificationsSchema.unwrap().strict(),
   onboarding: onboardingSchema.unwrap().strict(),
   workloads: workloadsSchema.unwrap().strict(),
+  buddy: buddySettingsSchema.unwrap().strict(),
   profile: profileSchema.unwrap().strict(),
   appearance: appearanceSettingsSchema.unwrap().strict(),
   theme: themeSettingsSchema.unwrap().strict(),

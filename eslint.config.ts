@@ -777,15 +777,16 @@ const OPTIONAL_SIGNAL_SYNTAX = {
 const SERVER_BASE_SYNTAX = [
   {
     selector: String.raw`:matches(Literal[value=type(string)][raw=/corsproxy\.io/], TemplateElement[value.raw=/corsproxy\.io/])`,
-    message: "D61 B5a: the rejected third-party CORS proxy cannot be spelled in server or inference literals; use the guarded network owner directly.",
+    message:
+      "D61 B5a: the rejected third-party CORS proxy cannot be spelled in server, inference or workbench literals; use the guarded network owner directly.",
   },
   ...MODULE_LOADER_SYNTAX,
   OPTIONAL_SIGNAL_SYNTAX,
 ];
 // A child process or Worker launched without `env` inherits the whole process environment, so a reserved agent-SDK
-// key or secret the boot scrub missed reaches it (D8's credential firewall). Every launch in server and inference
+// key or secret the boot scrub missed reaches it (D8's credential firewall). Every launch in server, inference and workbench
 // source names its environment inline: an inheriting child takes `childProcessEnv` from the env foundation, and the
-// agent-SDK and plugin children pass their own built record. Seen: a bare named import (`spawn`, `new Worker`) and
+// agent-SDK, plugin and workbench sandbox children pass their own built record. Seen: a bare named import (`spawn`, `new Worker`) and
 // the `seam ?? spawn` fallback; a member call or a renamed import is a review question. esquery 1.7 never matches a
 // `:has(> …)` child form, so the `env` property is found under any call or `new` inside the launch: an options
 // record built by an inner call that holds an `env` key passes too.
@@ -941,6 +942,7 @@ const AUTHORED_SRC = rootSources(
   "@kit",
   "@showcase",
   "@plugin-toolchain",
+  "@workbench",
   "@default-content",
   "@inference",
   "@tooling",
@@ -2035,6 +2037,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       files: [
         "packages/server/src/**/*.ts",
         "packages/inference/src/**/*.ts",
+        "packages/workbench/src/**/*.ts",
         "packages/client/src/**/*.{ts,tsx}",
         "packages/kit/src/**/*.ts",
         "packages/ui/src/**/*.{ts,tsx}",
@@ -2302,17 +2305,17 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     },
     { files: ["packages/server/src/domain/chat/**/*.{ts,tsx}"], rules: { "orb/membership-fan-guard": "error" } },
     {
-      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}"],
+      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
       ignores: homes("packages/server/src/infra/network/egress.ts"),
       rules: { "orb/no-raw-egress": "error" },
     },
     {
-      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}"],
+      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
       ignores: homes("packages/server/src/infra/network/tls-terminator.ts"),
       rules: { "orb/no-raw-http-client": "error" },
     },
     {
-      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}"],
+      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
       ignores: homes("packages/server/src/foundation/env/index.ts"),
       rules: { "orb/sole-env-reader": "error" },
     },
@@ -2327,6 +2330,8 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
         "packages/showcase-plugins/src/**/*.{ts,tsx}",
         "packages/default-content/src/**/*.{ts,tsx}",
         "packages/inference/src/**/*.{ts,tsx}",
+        "packages/workbench/src/**/*.{ts,tsx}",
+        "packages/plugin-toolchain/src/**/*.{ts,tsx}",
       ],
       ignores: homes("packages/server/src/domain/chat/substrate/member-visibility.ts"),
       rules: { "orb/scrubber-home": "error" },
@@ -2406,7 +2411,12 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       rules: { "orb/no-optional-alternatives": "error" },
     },
     {
-      files: ["packages/client/src/**/*.{ts,tsx}", "packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}"],
+      files: [
+        "packages/client/src/**/*.{ts,tsx}",
+        "packages/server/src/**/*.{ts,tsx}",
+        "packages/inference/src/**/*.{ts,tsx}",
+        "packages/workbench/src/**/*.{ts,tsx}",
+      ],
       rules: { "orb/wire-json-parsed-at-consumer": "error" },
     },
   ] satisfies FlatConfig.Config[]
@@ -2491,8 +2501,14 @@ const MODULE_STATE_OWN_PROCESS = homes(
   "packages/server/src/infra/plugin-host/worker-runtime.ts",
   // The compiled QuickJS WASM module the guest runtime shares, compiled once per process.
   "packages/server/src/infra/plugin-host/module.ts",
+  // A workbench bash child is its own process root, one per run.
+  "packages/workbench/src/bash-child.ts",
+  // The preload each workbench child runs in its own process before its entry, which removes process-wide calls.
+  "packages/workbench/src/sandbox-preload.ts",
+  // The read grants and flags each workbench child kind starts with, built from the install layout once per process.
+  "packages/workbench/src/sandbox.ts",
 );
-const PRINCIPAL_SCOPE = rootSources("@server", "@inference");
+const PRINCIPAL_SCOPE = rootSources("@server", "@inference", "@workbench");
 
 // Hand-rolled DOM and style work in the client (docs/law/client-architecture-lockdown.md §0 and §4, motion-and-animation-guide.md §5.3).
 const CLIENT_DOM_LOCK_BLOCKS: FlatConfig.Config[] = [
@@ -2513,7 +2529,7 @@ export default [
   ...CLIENT_DOM_LOCK_BLOCKS,
   ...UI_LAW_BLOCKS,
   ...SERVER_IMPORT_BLOCKS,
-  { files: rootSources("@inference"), rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX) } },
+  { files: rootSources("@inference", "@workbench"), rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX) } },
   {
     files: rootSources("@server"),
     ignores: [
@@ -2621,20 +2637,20 @@ export default [
     rules: { "orb/disable-directive-reason": "error" },
   },
   {
-    files: rootSources("@server", "@inference"),
+    files: rootSources("@server", "@inference", "@workbench"),
     ignores: ["packages/server/src/**/persistence/**"],
     plugins: { orb: localPlugin },
     rules: { "orb/assumes-single-replica": "error" },
   },
   {
-    files: rootSources("@server", "@inference"),
+    files: rootSources("@server", "@inference", "@workbench"),
     ignores: MODULE_STATE_OWN_PROCESS,
     plugins: { orb: localPlugin },
     rules: { "orb/no-module-state": "error" },
   },
-  { files: rootSources("@server", "@inference"), plugins: { orb: localPlugin }, rules: { "orb/detached-work-traced": "error" } },
+  { files: rootSources("@server", "@inference", "@workbench"), plugins: { orb: localPlugin }, rules: { "orb/detached-work-traced": "error" } },
   {
-    files: rootSources("@server", "@inference", "@db", "@client", "@kit", "@contracts", "@ui"),
+    files: rootSources("@server", "@inference", "@workbench", "@db", "@client", "@kit", "@contracts", "@ui"),
     plugins: { orb: localPlugin },
     rules: { "orb/no-blind-catch": "error" },
   },

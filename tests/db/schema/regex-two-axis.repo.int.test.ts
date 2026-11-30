@@ -15,7 +15,7 @@ import { createLogger } from "@orb/server/foundation/observability";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedUser } from "@orb/testkit/node/rows";
+import { seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -159,7 +159,7 @@ const SHAPES: readonly {
 async function seedShapes(db: Db, previousChain: string): Promise<string[]> {
   await runMigrations(db, previousChain);
   const ids = createIdSource(createSeededIds().next);
-  const owner = await seedUser(db, {}, ids);
+  const owner = await seedPriorUser(db, ids);
   const rowIds = SHAPES.map(() => ids.typeId(ID_PREFIX.regexScript));
   for (const [index, { shape, old }] of SHAPES.entries()) {
     await db.run(

@@ -6,7 +6,7 @@
 // reach, never that it stayed off. A one-word mark stays whole on one line at the narrowest width, whatever the names beside it.
 import { spawn } from "node:child_process";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makePluginProviderRow } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -78,7 +78,7 @@ async function serveUpgradedCard(
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "settings.getUserSettings",
       "plugin.list",
       "plugin.listSurfaces",

@@ -56,6 +56,7 @@ async function prepare(
   await routeTrpc(page, {
     "settings.getAppSettingsWithOverrides": () => overridesHold,
     "sessions.me": createCorpusReadResponder("sessions.me", viewer, corpus.reads["sessions.me"]),
+    ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
     "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", viewer, corpus.reads["settings.getUserSettings"]),
     "settings.listThemes": createCorpusReadResponder("settings.listThemes", viewer, corpus.reads["settings.listThemes"]),
     ...serveCorpusProcedures(caller, [

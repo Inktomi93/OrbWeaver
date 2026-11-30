@@ -5,7 +5,7 @@
 import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import type { UpdateCheck, Upstream } from "@orb/kit/version-identity";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { upstreamHeadLabel } from "#client/features/user-admin/lib/user-admin-names.ts";
@@ -26,7 +26,7 @@ for (const [name, head] of [
     const check: UpdateCheck = { status: "unknown", reason: NO_LOCAL_COMMIT, remote: head };
     await using root = await createCorpusHarness();
     const caller = await root.internalCallerFor(root.ownerId);
-    await routeTrpc(page, { ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]), "settings.checkForUpdate": check });
+    await routeTrpc(page, { ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]), "settings.checkForUpdate": check });
     await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "about-updates", width: 1024 });
     await page.getByRole("button", { name: /^check for updates$/iu }).click();
     await expect(page.getByText(NO_LOCAL_COMMIT, { exact: true })).toBeVisible();
@@ -39,7 +39,7 @@ test("an unknown verdict that read no upstream says only why", async ({ mount, p
   const check: UpdateCheck = { status: "unknown", reason, remote: null };
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
-  await routeTrpc(page, { ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]), "settings.checkForUpdate": check });
+  await routeTrpc(page, { ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]), "settings.checkForUpdate": check });
   await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "about-updates", width: 1024 });
   await page.getByRole("button", { name: /^check for updates$/iu }).click();
   await expect(page.getByText(reason, { exact: true })).toBeVisible();

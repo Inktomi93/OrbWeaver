@@ -20,9 +20,10 @@ import type {
 } from "@orb/testkit/browser/spec";
 import type { TrpcRequestFilter } from "@orb/testkit/node/helpers";
 import { isTrpcRequestFor, matchesTrpcRequestInput } from "@orb/testkit/node/helpers";
+import { LOCAL_ENGINE_BASE_URL, LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel } from "@orb/tooling/floor/http/local-engine";
 import type { Page, Route } from "@playwright/test";
 import { localBackendUnavailableReason } from "./backend-probe.ts";
-import { DEV_TARGET_ALLOWED, E2E_DEBUG_TOKEN, E2E_LOCAL_ENGINE_LABEL, SINGLE_USER } from "./modes.ts";
+import { DEV_TARGET_ALLOWED, E2E_DEBUG_TOKEN, E2E_LOCAL_ENGINE_FALLBACK_MODEL, E2E_LOCAL_ENGINE_LABEL, SINGLE_USER } from "./modes.ts";
 import type { TrpcClient } from "./trpc-client.ts";
 import { createTrpcClient } from "./trpc-client.ts";
 import type { WireCaptureRead } from "./wire-read.ts";
@@ -288,8 +289,9 @@ export async function pinChatToLocalEngine(): Promise<{ readonly connectionId: U
   return prior;
 }
 
-/** The recorded upstream calls tools, so a tape connection says so the way a user would: a declared capability. */
-const TAPE_DECLARED_CAPABILITY = { generation: { tools: { parallel: true } } } as const satisfies NewConnection["declared"];
+/** A connection that says it makes tool calls the way a user would: a declared capability. The recorded upstream calls
+ *  tools, and so does the buddy's model, which its hatch refuses without. */
+export const TOOLS_DECLARED_CAPABILITY = { generation: { tools: { parallel: true } } } as const satisfies NewConnection["declared"];
 const TAPE_CONNECTION_LABEL = "e2e provider tape";
 /** The provider a tape connection is authored under; wire captures are filed under the same id. */
 export const TAPE_PROVIDER_ID = "custom-openai";
@@ -306,13 +308,35 @@ export async function pinChatToTape(peer: { readonly baseUrl: string; readonly m
     credentialId: null,
     baseUrl: peer.baseUrl,
     model: peer.model,
-    declared: TAPE_DECLARED_CAPABILITY,
+    declared: TOOLS_DECLARED_CAPABILITY,
     allowBackground: true,
   });
   await setChatBinding(connection.id);
   return async (): Promise<void> => {
     await setChatBinding(prior === null ? null : prior.connectionId);
     await trpc.connection.remove.mutate({ connectionId: connection.id });
+  };
+}
+
+/** The row to author for the local engine, with its model resolved the way the PANE resolves one (§7.4): ask the
+ *  endpoint's own `/v1/models` server-side, take the first id it lists, else write the declared fallback with no model
+ *  check — the product's typed-id arm, not a fabrication. A fleet that is down must not abort the non-live suite, which
+ *  only needs the row and its binding to exist; a `@live` spec against a down fleet fails on its own turn. */
+export async function engineConnectionInput(client: TrpcClient): Promise<NewConnection> {
+  const { model, listed } = await resolveLocalEngineModel(client, {
+    baseUrl: LOCAL_ENGINE_BASE_URL,
+    fallbackModel: E2E_LOCAL_ENGINE_FALLBACK_MODEL,
+    admit: false,
+  });
+  return {
+    label: E2E_LOCAL_ENGINE_LABEL,
+    providerId: LOCAL_ENGINE_PROVIDER,
+    credentialId: null,
+    baseUrl: LOCAL_ENGINE_BASE_URL,
+    model,
+    ...(listed ? { modelCheck: "listed" } : {}),
+    // `summarize` is `spend: "background"`; without this the binding is refused inline (`canFund`, F5).
+    allowBackground: true,
   };
 }
 

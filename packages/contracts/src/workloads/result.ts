@@ -112,6 +112,7 @@ export interface WorkloadResultByKind {
   "databank-ingest": IngestRunResult;
   "databank-reindex": IngestRunResult;
   "refine-score-sweep": RefineryScoreSweepResult;
+  "buddy-build": BuddyBuildResult;
 }
 
 export const maintenanceResultSchema = z
@@ -169,3 +170,38 @@ export const importTokenUsageBackfillResultSchema = z
   .transform(({ ownersScanned: _ownersScanned, ownersReconciled: _ownersReconciled, ...view }) => view) satisfies z.ZodType<ImportTokenUsageBackfillResult>;
 
 export const deferredResultSchema = z.strictObject({ deferred: z.literal(true) }) satisfies z.ZodType<DeferredResult>;
+
+// Why a buddy build ended. `capped` and `failed-checks` stop and wait for the user: a build with no text and a raised
+// cap continues the same session. `provider-failed` is the model provider failing the build, never its own code.
+const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks", "provider-failed"] as const;
+type BuddyBuildEnd = (typeof BUDDY_BUILD_ENDS)[number];
+
+/** A buddy build's spend, from the connection's reported usage. `costUsd` is `null` on a connection with no money check. */
+export interface BuddyBuildSpend {
+  readonly tokens: number;
+  readonly costUsd: number | null;
+}
+
+/** The `check` run that stopped a build, its output exactly as the checker wrote it. */
+export interface BuddyFailedCheck {
+  readonly exitCode: number;
+  readonly output: string;
+}
+
+export interface BuddyBuildResult {
+  readonly end: BuddyBuildEnd;
+  /** The model's last reply text: shown to the user, never read by the host. */
+  readonly reply: string;
+  readonly steps: number;
+  readonly spend: BuddyBuildSpend;
+  /** Set when the build ended `failed-checks`. */
+  readonly failedCheck: BuddyFailedCheck | null;
+}
+
+export const buddyBuildResultSchema = z.strictObject({
+  end: z.enum(BUDDY_BUILD_ENDS),
+  reply: z.string(),
+  steps: z.int().nonnegative(),
+  spend: z.strictObject({ tokens: z.number().nonnegative(), costUsd: z.number().nonnegative().nullable() }),
+  failedCheck: z.strictObject({ exitCode: z.int(), output: z.string() }).nullable(),
+}) satisfies z.ZodType<BuddyBuildResult>;

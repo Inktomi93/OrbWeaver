@@ -7,7 +7,7 @@
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { brandedId } from "@orb/kit/ids";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { claimShareOwner, createServerHarness } from "@orb/testkit/node/composed";
 import { userActionsName } from "#client/features/user-admin/lib/admin-model.ts";
@@ -29,7 +29,13 @@ test("Revoke all in an account's sessions dialog says how many sessions it signe
   }
   await routeTrpc(
     page,
-    serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "admin.listUsers", "admin.listSessions", "admin.revokeUserSessions"]),
+    serveCorpusProcedures(caller, [
+      ...SETTINGS_VIEWER_PROCEDURES,
+      "settings.getUserSettings",
+      "admin.listUsers",
+      "admin.listSessions",
+      "admin.revokeUserSessions",
+    ]),
   );
   await mount<typeof AdminUsersStory>(USERS_STORY, {});
 
@@ -68,7 +74,7 @@ test.describe("the Share card", () => {
     await routeTrpc(
       page,
       serveCorpusProcedures(caller, [
-        "sessions.me",
+        ...SETTINGS_VIEWER_PROCEDURES,
         "settings.getUserSettings",
         "settings.getAppSettingsWithOverrides",
         "settings.listGlobalSettings",

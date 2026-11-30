@@ -14,8 +14,8 @@ import type { SessionsContext, SessionsService } from "../contract/service.ts";
 import { sealedIdTokenOfPending, selectLivePendingSignup, takePendingSignupStatement, upsertPendingSignup } from "../persistence/pending-signups.ts";
 import {
   insertPendingSignupUserStatement,
-  selectForProvisionByExternalId,
   selectForProvisionByHandle,
+  selectForProvisionBySubject,
   selectHandleKeyTaken,
   selectOwnerUserId,
 } from "../persistence/users.ts";
@@ -70,8 +70,11 @@ export function createPendingSignup(ctx: SessionsContext): PendingSignupVerbs {
     if (row === undefined) {
       return null;
     }
+    // The pending row stores the subject and no issuer: the callback verified it under this box's OIDC issuer, and a
+    // pending join lives only for `OIDC_PENDING_JOIN_TTL_MS`.
     const identity: ResolvedIdentity & { readonly externalId: ExternalId } = {
       externalId: row.subject,
+      externalIssuer: ctx.subjectIssuer,
       handle: row.handle,
       email: row.email,
       groups: row.groups,
@@ -89,7 +92,8 @@ export function createPendingSignup(ctx: SessionsContext): PendingSignupVerbs {
     if (!admitsHandle(identity.handle) || ctx.rolePolicy.isReservedSignupHandle(identity.handle) || (await selectHandleKeyTaken(ctx.db, identity.handle))) {
       return null;
     }
-    const existing = (await selectForProvisionByExternalId(ctx.db, identity.externalId)) ?? (await selectForProvisionByHandle(ctx.db, identity.handle));
+    const subject = { externalId: identity.externalId, externalIssuer: identity.externalIssuer };
+    const existing = (await selectForProvisionBySubject(ctx.db, subject)) ?? (await selectForProvisionByHandle(ctx.db, identity.handle));
     const ownerId = await selectOwnerUserId(ctx.db);
     // The invite is the JIT admission for this one identity; approval stays the caller's resolved flag. An invite is
     // never owner-claim proof (D258); owner-by-policy is refused above in any case.
@@ -120,7 +124,7 @@ export function createPendingSignup(ctx: SessionsContext): PendingSignupVerbs {
             {
               id: userId,
               handle: identity.handle,
-              externalId: identity.externalId,
+              subject,
               email: identity.email,
               role: insert.resolvedRole,
               enabled: insert.enabled,

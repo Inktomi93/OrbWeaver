@@ -33,6 +33,7 @@ export {
 export type { ActiveWorkloadRow, IndexSource, ScheduleCadence, WireWorkloadKind, WorkloadKind, WorkloadMode, WorkloadStatus } from "./axes.ts";
 export {
   ACTIVE_WORKLOAD_STATUSES,
+  BUDDY_BUILD_WORKLOAD_KIND,
   CADENCE_INTERVAL_MS,
   DEFAULT_ADMISSION_KEY,
   EMBEDDER_REBUILD_KINDS,
@@ -62,11 +63,12 @@ export type {
   WorkloadRunScope,
 } from "./execution.ts";
 export { WORKLOAD_LANES } from "./execution.ts";
-export type { StartWorkloadOp, StartWorkloadParams, TargetSnapshotOp } from "./owner-ops.ts";
+export type { PurgeOwnerWorkloadsOp, StartWorkloadOp, StartWorkloadParams, TargetSnapshotOp } from "./owner-ops.ts";
 export type { StartWorkloadInput, WorkloadParamsByKind } from "./params.ts";
 export {
   asStartWorkloadInput,
   assetsRebuildIndexWorkloadParams,
+  buddyBuildWorkloadParams,
   databankIngestWorkloadParams,
   databankReindexWorkloadParams,
   emptyWorkloadParams,
@@ -79,7 +81,16 @@ export {
   WORKLOAD_LIST_MAX_LIMIT,
   wireStartWorkloadEnvelope,
 } from "./params.ts";
-export type { BundleImportWorkloadResult, DeferredResult, ImportTokenUsageBackfillResult, MaintenanceResult, WorkloadResultByKind } from "./result.ts";
+export type {
+  BuddyBuildResult,
+  BuddyBuildSpend,
+  BuddyFailedCheck,
+  BundleImportWorkloadResult,
+  DeferredResult,
+  ImportTokenUsageBackfillResult,
+  MaintenanceResult,
+  WorkloadResultByKind,
+} from "./result.ts";
 export {
   type CancelWorkloadResult,
   cancelWorkloadResultSchema,

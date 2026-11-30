@@ -63,15 +63,13 @@ import { useRef, useState } from "react";
 import { DescribedMenuItem, QueryBoundary, RowActionsMenu } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useTRPC } from "#data";
-import { deleteConfirmTitle, notify, rethrowUnlessTrpcFailure } from "#lib";
+import { armLabel, deleteConfirmTitle, notify, rethrowUnlessTrpcFailure, ruleGloss } from "#lib";
 import { useMobileViewport } from "#state";
 import { ruleConnectionsName, ruleRunNowName, ruleTestName, ruleTestResultName } from "../lib/automation-names.ts";
 import {
-  armLabel,
   hasSpendArm,
   ruleBindingTasks,
   ruleEnabledSwitchName,
-  ruleGloss,
   runOutcomeNotice,
   SUGGEST_ON_REFUSAL_HELP,
   SUGGEST_ON_REFUSAL_LABEL,

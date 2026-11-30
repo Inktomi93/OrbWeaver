@@ -13,6 +13,7 @@ import { createEstimateModelCalls } from "./verbs/estimate-model-calls.ts";
 import { createGet } from "./verbs/get.ts";
 import { createList } from "./verbs/list.ts";
 import { createListSchedules } from "./verbs/list-schedules.ts";
+import { createPurgeOwnerWorkloads } from "./verbs/purge-owner.ts";
 import { createRetry } from "./verbs/retry.ts";
 import { createSetScheduleEnabled } from "./verbs/set-schedule-enabled.ts";
 import { createStart } from "./verbs/start.ts";
@@ -27,6 +28,7 @@ export function createWorkloadService(input: DbAssemblyInput<Omit<WorkloadServic
     ...createRetry(ctx),
     ...createGet(ctx),
     ...createList(ctx),
+    ...createPurgeOwnerWorkloads(ctx),
     // The schedule verbs (the TIME dimension) ride the same verb-facing context (owner-scoping + the id minter).
     ...createCreateSchedule(ctx),
     ...createUpdateSchedule(ctx),

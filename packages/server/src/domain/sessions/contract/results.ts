@@ -2,7 +2,7 @@
 // from: `validate` → `ValidatedSession`, `provisionIdentity` → `ProvisionResult`, `ensureUser` → a bare
 // `UserId`. None is a `Principal` itself — the seam adds `via` and mints it.
 
-import type { UserKind, UserRole, UserRoleState } from "@orb/contracts/identity";
+import type { ResolvedIdentity, UserKind, UserRole, UserRoleState } from "@orb/contracts/identity";
 import type { AwaitableStatementToken, StatementToken } from "@orb/db/wiring";
 import type { ExternalId, Handle, SessionId, SessionToken, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
@@ -54,11 +54,20 @@ export interface RevokedSessionsSummary {
  *  `allow` carries the derived global role. */
 export type IdentityAccess = { readonly outcome: "allow"; readonly role: UserRole } | { readonly outcome: "deny" };
 
-/** The live `users` fields the provision decision reads off a matched row. */
+/** An SSO subject and the identity provider that issued it, `externalIssuer` null when none verified it. A subject
+ *  compares as the pair, never by its id alone. */
+export interface SsoSubject {
+  readonly externalId: ExternalId;
+  readonly externalIssuer: ResolvedIdentity["externalIssuer"];
+}
+
+/** The live `users` fields the provision decision reads off a matched row. `externalIssuer` is the issuer recorded
+ *  with `externalId`, null when no provider verified it. */
 export interface ProvisionCandidate {
   readonly id: UserId;
   readonly handle: Handle;
   readonly externalId: ExternalId | null;
+  readonly externalIssuer: string | null;
   readonly email: string | null;
   readonly role: UserRole;
   readonly enabled: boolean;

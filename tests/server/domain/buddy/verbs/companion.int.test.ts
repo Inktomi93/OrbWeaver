@@ -1,0 +1,248 @@
+// @subject packages/server/src/domain/buddy/verbs/companion.ts
+// @subject packages/server/src/domain/buddy/substrate/companion.ts
+// @subject packages/server/src/domain/buddy/verbs/hatch.ts
+// The companion (D366) through the composed root and the tRPC door, with the model scripted at its HTTP edge. The
+// hatch form applies at the first hatch only; host events alone set the mood and grow the stats and bond, a lower mood
+// waits out a higher one's hold and every mood decays; the buddy sleeps by time and never while a build runs; and the
+// greeting names what ended while the user was away.
+
+import { spawn } from "node:child_process";
+import type { BuddyCompanionView, BuddyPose } from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
+import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { MS_PER_MINUTE } from "@orb/kit/time";
+import { finiteReplies } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+} from "@orb/testkit/node/composed";
+import { buddyModel } from "../buddy-model.ts";
+import { builtResult, runQueued } from "./build-run.ts";
+
+const USAGE = { promptTokens: 40, completionTokens: 8 };
+const FOX = BUDDY_PET_PACKS["pulsarcp-fantasy-creatures"].creatures["spirit-fox"];
+// A Cozy creature's row for a pose, as the pack's bound sprite plays it; the default pet unless one is named.
+function cozyRow(pose: BuddyPose, creature: string = BUDDY_PET_DEFAULT.creature): string {
+  const found = BUDDY_PET_PACKS["cozy-pixel-animals"].creatures[creature];
+  if (found === undefined) {
+    throw new Error(`the Cozy pack holds no ${creature}`);
+  }
+  return found.sprite.rows[pose].name;
+}
+
+test("the hatch form applies once; chat and feed set the mood by priority and hold, grow stats and bond, and the mood decays", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("companion", [
+    { text: "Hi.", toolCalls: [], usage: USAGE },
+    { text: "Hi again.", toolCalls: [], usage: USAGE },
+  ]);
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+
+  // A pet the pack does not hold, and an own sheet that is not the caller's, are refused and hatch nothing.
+  await expect(
+    caller.buddy.hatch({
+      grants: [],
+      connectionId: await buddyModel(caller),
+      pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "frost" },
+    }),
+  ).toThrowTRPCError("BAD_REQUEST");
+  await expect(
+    caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: { pack: "own", sheetAssetId: root.idSource.typeId(ID_PREFIX.asset) } }),
+  ).toThrowTRPCError("NOT_FOUND");
+  await expect(caller.buddy.status()).resolves.toMatchObject({ hatched: false });
+
+  await caller.buddy.hatch({
+    grants: [],
+    connectionId: await buddyModel(caller),
+    name: "Pip",
+    temperament: "curious",
+    pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" },
+  });
+  // A later hatch keeps the companion it finds.
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), name: "Other", temperament: "warm" });
+  const { personality, ...hatched } = await caller.buddy.companion();
+  // The canned soul for its temperament; tests/server/domain/buddy/verbs/voice.int.test.ts pins the line itself.
+  expect(personality).toMatch(/\S/u);
+  const start = BUDDY_TEMPERAMENT_STATS.curious;
+  expect(hatched).toStrictEqual({
+    name: "Pip",
+    temperament: "curious",
+    pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" },
+    mood: "content",
+    pose: "idle",
+    animation: FOX.poses.idle,
+    asleep: false,
+    stats: start,
+    bond: { xp: 0, tier: "stranger", nextTierXp: 10 },
+    memoryOn: false,
+    stopped: null,
+  } satisfies Omit<BuddyCompanionView, "personality">);
+
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+
+  // A chat turn is a talk: its mood, its stat and its experience.
+  await caller.buddy.chat({ text: "Hello?" });
+  const talked = await caller.buddy.companion();
+  expect(talked).toMatchObject({ mood: BUDDY_EVENT_DEFS.talk.mood, pose: "thinking", animation: FOX.poses.thinking });
+  expect(talked.stats).toStrictEqual({ ...start, wit: start.wit + 1 });
+
+  // Feeding outranks talk, so it sets its mood at once.
+  await caller.buddy.feed();
+  const fed = await caller.buddy.companion();
+  expect(fed).toMatchObject({ mood: BUDDY_EVENT_DEFS.fed.mood, bond: { xp: BUDDY_EVENT_DEFS.talk.xp + BUDDY_EVENT_DEFS.fed.xp } });
+  expect(fed.stats).toStrictEqual({ ...start, wit: start.wit + 1, warmth: start.warmth + 1 });
+
+  // A talk inside the hold grows its stat and leaves the higher mood; past the hold it sets its own.
+  await caller.buddy.chat({ text: "Again?" });
+  const held = await caller.buddy.companion();
+  expect(held.mood).toBe(BUDDY_EVENT_DEFS.fed.mood);
+  expect(held.stats.wit).toBe(start.wit + 2);
+  root.clock.advance(BUDDY_MOOD_DECAY_MS);
+  expect((await caller.buddy.companion()).mood).toBe("content");
+  expect(BUDDY_MOOD_HOLD_MS).toBeLessThan(BUDDY_MOOD_DECAY_MS);
+});
+
+test("the buddy sleeps past its user's idle timer, and the greeting names what ended meanwhile and wakes it", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("greet", [{ text: "Done.", toolCalls: [], usage: USAGE }]);
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  const sessionId = (await caller.buddy.startSession({ name: "greet" })).id;
+
+  // The first visit has nothing before it.
+  await expect(caller.buddy.greet()).resolves.toStrictEqual({ awayMs: null, endedSince: [], proposalsWaiting: 0, stopped: null });
+  const { id } = await caller.buddy.send({ sessionId, text: "Hi." });
+  expect(builtResult(await runQueued(root, principal, id))).toMatchObject({ end: "replied" });
+  const endedAt = root.clock.now();
+
+  // Past the idle timer with nothing running, the buddy sleeps; a minute short, it is awake. The default pet is a Cozy
+  // animal, so each pose plays its row of the creature's bound sprite: the sleep row while asleep.
+  root.clock.advance(BUDDY_IDLE_MINUTES_DEFAULT * MS_PER_MINUTE - MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({
+    asleep: false,
+    pet: BUDDY_PET_DEFAULT,
+    pose: "idle",
+    animation: cozyRow("idle"),
+  });
+  root.clock.advance(2 * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping", animation: cozyRow("sleeping") });
+
+  // The greeting names the build that ended while the user was away, and wakes the buddy.
+  await expect(caller.buddy.greet()).resolves.toStrictEqual({
+    awayMs: (BUDDY_IDLE_MINUTES_DEFAULT + 1) * MS_PER_MINUTE,
+    endedSince: [{ sessionId, outcome: "replied", endedAt }],
+    proposalsWaiting: 0,
+    stopped: null,
+  });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
+  // A second visit names nothing new.
+  await expect(caller.buddy.greet()).resolves.toMatchObject({ awayMs: 0, endedSince: [] });
+});
+
+test("a Cozy creature, which has no colour variant, reads back as itself and plays its own sprite", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const caller = await root.internalCallerFor((await root.actor()).id);
+  const cow = { pack: "cozy-pixel-animals", creature: "cow" } as const;
+  // Positive control: the creature is not the default, so a read that falls back to the default shows.
+  expect(cow.creature).not.toBe(BUDDY_PET_DEFAULT.creature);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: cow });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: cow, pose: "idle", animation: cozyRow("idle", cow.creature) });
+  expect((await caller.buddy.companion()).pet).toStrictEqual(cow);
+});
+
+test("the user's own idle timer puts the buddy to sleep at that time, and never leaves only the admin's ceiling", async () => {
+  const ceilingMinutes = 30;
+  const timerMinutes = 5;
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({
+    partial: { buddyEnabled: true, buddyIdleCeilingMinutes: ceilingMinutes },
+  });
+  const caller = await root.internalCallerFor((await root.actor()).id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await caller.buddy.greet();
+
+  // A timer the user set: awake a minute short of it, asleep a minute past it, long before the ceiling.
+  await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: timerMinutes } });
+  root.clock.advance((timerMinutes - 1) * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
+  root.clock.advance(2 * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping" });
+
+  // "never": the user's timer no longer sleeps it, and the ceiling still does.
+  await caller.buddy.greet();
+  await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: "never" } });
+  root.clock.advance((ceilingMinutes - 1) * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
+  root.clock.advance(2 * MS_PER_MINUTE);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true });
+});
+
+test("a user settings blob from before the buddy section reads back with the default idle timer and an unanswered hatch prompt", () => {
+  // The version before the buddy section: the lift carries it through and the absent section reads as its default.
+  const before = parseUserSettings({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION - 1 }, USER_SETTINGS_SCHEMA_VERSION - 1);
+  expect(before.buddy).toStrictEqual({ idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0 });
+});

@@ -66,7 +66,7 @@ export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginT
     // only fatal duplicate is one INSIDE this installer's own shelf — a plugin registering the same tool twice,
     // or a second copy of the same slug, both of which are genuinely its own bug.
     const key = toolRegistryKey(spec.installer.userId, spec.name);
-    if (registry.has(key)) {
+    if (registry.shelves.has(key)) {
       // TWO DIFFERENT PLUGINS CAN LAND HERE, not just one plugin registering twice: `pluginToolWireName`
       // flattens `<slug>` + `<name>` with `-`→`_`, which is NOT injective (`("foo-bar","baz")` and
       // `("foo","bar_baz")` both spell `plugin_foo_bar_baz`, and both halves are independently valid). This
@@ -80,7 +80,7 @@ export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginT
     // installer's own shelf, so admitting this would let a plugin silently take over a builtin's name for the
     // one user who installed it — capability confusion, and the exact ambiguity that lets `lookupForDriver`
     // stay a two-step with no precedence rule to reason about.
-    if (registry.has(toolRegistryKey(null, spec.name))) {
+    if (registry.shelves.has(toolRegistryKey(null, spec.name))) {
       throw new ToolNameCollisionError(`${spec.name} (a first-party tool already holds this name)`);
     }
     // Untrusted guest JSON Schema → zod (throws JsonSchemaLiftError on an unsupported construct — activation-fatal).
@@ -126,12 +126,12 @@ export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginT
         }
       },
     };
-    registry.set(key, registered);
+    registry.shelves.set(key, registered);
     return {
       unregister: (): void => {
         // Keyed, so a deactivation removes THIS installer's copy only — another user's copy of the same plugin
         // keeps running (the cross-user isolation half).
-        registry.delete(key);
+        registry.shelves.delete(key);
       },
     };
   };
