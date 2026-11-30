@@ -32,6 +32,8 @@ export const PLUGIN_STALE_RUNTIME = "plugin host: stale or unknown runtime id";
 /** The error name of an invocation the host ended: at its settlement wall, at its CPU window, or by terminating its
  *  stuck Worker. */
 export const PLUGIN_INVOCATION_ENDED = "PluginInvocationEnded";
+/** The error message of an invocation its caller stopped waiting for, which the host ended as cancelled: no strike. */
+export const PLUGIN_INVOCATION_CANCELLED = "plugin host: invocation cancelled by its caller";
 /** The Int32 slots a Worker shares with its broker to report its guest work: the open span's sequence number (0 while
  *  no span is open), that span's CPU window in ms, and the running total of closed spans in ms, which wraps. */
 export const SPAN_SEQUENCE_SLOT = 0;

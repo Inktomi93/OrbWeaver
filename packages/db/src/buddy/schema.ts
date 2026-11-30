@@ -59,6 +59,9 @@ export const buddySnapshots = sqliteTable(
   (t) => [
     index("buddy_snapshots_owner_idx").on(t.ownerUserId),
     index("buddy_snapshots_parent_idx").on(t.parentId),
+    // A deleted snapshot's foreign-key check looks up its merge children here; without it, freeing a session scans the
+    // owner's whole history once per snapshot it frees.
+    index("buddy_snapshots_merge_parent_idx").on(t.mergeParentId),
     check("buddy_snapshots_kind_check", sql.raw(`kind in (${checkList(BUDDY_SNAPSHOT_KINDS)})`)),
   ],
 );

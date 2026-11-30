@@ -73,6 +73,11 @@ interface OutboundRefusal {
   readonly refused: PromiseWithResolvers<unknown>;
 }
 
+interface OutboundWatch {
+  readonly matches: (value: unknown) => boolean;
+  readonly sent: PromiseWithResolvers<unknown>;
+}
+
 // A routed frame, replaced by its route's refusal: what a hop passes on in its place when the next hop is full.
 function routeRefusal(message: unknown): { readonly kind: "frame"; readonly generation: string; readonly frame: string } {
   const envelope = parsePluginIpcMessage(message);
@@ -90,19 +95,27 @@ export function refusedInPlaceOf(message: unknown): JsonValue {
 }
 
 /** Return real children unchanged except for one explicitly held inbound message, and one outbound frame refused as a
- *  full hop past the watchdog would refuse it. */
+ *  full hop past the watchdog would refuse it. `nextSent` only watches: the frame it matches goes out unchanged. */
 export function createPluginProcessEdge(): {
   readonly spawn: NonNullable<PluginHostSeamDeps["spawn"]>;
   readonly children: readonly ChildProcess[];
   readonly delivered: readonly unknown[];
   readonly holdNext: (matches: (value: unknown) => boolean, event?: string) => HeldMessage;
   readonly refuseNextSent: (matches: (value: unknown) => boolean) => Promise<unknown>;
+  readonly nextSent: (matches: (value: unknown) => boolean) => Promise<unknown>;
 } {
   const children: ChildProcess[] = [];
   const delivered: unknown[] = [];
   let hold: ChildMessageHold | undefined;
   let refusal: OutboundRefusal | undefined;
+  const watches = new Set<OutboundWatch>();
   const outbound = (message: unknown): unknown => {
+    for (const watch of watches) {
+      if (watch.matches(message)) {
+        watches.delete(watch);
+        watch.sent.resolve(message);
+      }
+    }
     const current = refusal;
     if (current === undefined || !current.matches(message)) {
       return message;
@@ -174,6 +187,11 @@ export function createPluginProcessEdge(): {
       };
       hold = pending;
       return { reached: reached.promise, release, [Symbol.dispose]: () => release() };
+    },
+    nextSent: (matches): Promise<unknown> => {
+      const sent = Promise.withResolvers<unknown>();
+      watches.add({ matches, sent });
+      return sent.promise;
     },
     refuseNextSent: (matches): Promise<unknown> => {
       if (refusal !== undefined) {

@@ -551,7 +551,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/infra/plugin-host/process-permission.ts":
     "pluginBrokerExecArgv: the production flags the permission-drop suite starts a real broker under",
   "packages/server/src/infra/plugin-host/process-protocol.ts":
-    "parseBrokerParentMessage, parseMessageLine and serializeMessage: the frame codec the permission-drop suite speaks as the watchdog; PLUGIN_BROKER_SYNC_TIMEOUT_MS: the synchronous seam bound the command bounds suite counts; channelFullBridgeResult and channelFullResponse: the refusal frames the channel suite routes",
+    "parseBrokerParentMessage, parseMessageLine and serializeMessage: the frame codec the permission-drop suite speaks as the watchdog; PLUGIN_BROKER_SYNC_TIMEOUT_MS: the synchronous seam bound the command bounds suite counts; channelFullBridgeResult and channelFullResponse: the refusal frames the channel suite routes; PLUGIN_INVOCATION_CANCELLED: the answer the buddy build suite reads for a guest its run cancelled",
   "packages/server/src/infra/plugin-host/rejection-tracker.ts":
     "installRejectionTracker, reportUnhandledRejections and releaseRejections: the tracker its unit suite drives on a raw context at the WASM wall, where no command can enter the guest to pump it",
   "packages/server/src/infra/plugin-host/sandbox.ts": "Sandbox: the sandbox class its unit suite constructs",
@@ -902,9 +902,11 @@ const SERVER_TEST_REACHES = {
     "entry/boot": "reclaimLocksOnBoot: the boot step the sweep runs in",
     "infra/storage": "ZIP_STAGING_PREFIX: the name an extraction directory carries",
   },
-  // A buddy build that dies with its process is re-queued by the boot step and continued by its rerun.
+  // A buddy build that dies with its process is re-queued by the boot step and continued by its rerun, and a cancelled
+  // build's js guest is answered as cancelled on the broker channel.
   "tests/server/domain/buddy/verbs/build.int.test.ts": {
     "entry/boot": "reclaimLocksOnBoot: the boot step a restart runs",
+    "infra/plugin-host": "PLUGIN_INVOCATION_CANCELLED: the broker's answer for a guest whose caller cancelled it",
   },
   // Each cross-owner boot verb must refuse a plain handle cast to the boot grant before a row moves (D335).
   "tests/server/entry/boot/persistence/forged-boot-grant.int.test.ts": {

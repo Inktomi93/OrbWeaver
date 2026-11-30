@@ -50,7 +50,7 @@ import type { InFlightCounter, MembraneRuntime } from "./membrane.ts";
 import { getPluginQuickJS } from "./module.ts";
 // An ended invocation's error is surfaced as DATA on the outcome (nothing crosses back into the guest: its realm is
 // torn down). The domain's crash policy sees it as a rejected `invoke`, so a hang counts toward the auto-disable.
-import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
+import { PLUGIN_INVOCATION_CANCELLED, PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
 import { installRealm, LogRing } from "./realm.ts";
 import { installRejectionTracker, releaseRejections } from "./rejection-tracker.ts";
@@ -578,7 +578,7 @@ export class Sandbox implements Disposable {
   private cancelInvocation(handle: QuickJSHandle): EvalOutcome {
     return {
       ok: false,
-      error: { name: "Error", message: "plugin host: invocation cancelled by its caller" },
+      error: { name: "Error", message: PLUGIN_INVOCATION_CANCELLED },
       logs: this.abandonInvocation(handle),
       cancelled: true,
     };

@@ -12,7 +12,8 @@
 // the same person's backup restores on a rebuilt box where account ids are new). A part made by another account is
 // refused by name, before the instance switch or the principal is touched. While the instance switch is off nothing is
 // written, as a hatch writes nothing. A session part's structure and the ids it names are checked next; a file naming a
-// row another account holds is refused whole. Only then is the principal minted with its companion, the way a hatch
+// row another account holds is refused whole, and a session the restore would take past one of the account's
+// `BUDDY_WORKSPACE_CAPS` is refused by name. Only then is the principal minted with its companion, the way a hatch
 // mints it, and rows are written under it, never under an id the file names, so the orphan sweep keeps them and no
 // restored row can name an owner or an agent other than the restoring account's. A file never carries or installs a
 // grant: the file is unsigned, and grants are the user's approval on this box (D60, D362).
@@ -57,8 +58,9 @@ import {
   selectOwnerRows,
   selectSessionRecord,
   selectSnapshotRows,
+  sessionPartAddition,
 } from "../persistence/portability.ts";
-import { purgeWorkspaceRows, selectSnapshotGraph } from "../persistence/workspace.ts";
+import { purgeWorkspaceRows, selectSnapshotGraph, workspaceCapPassed } from "../persistence/workspace.ts";
 import { hatchedCompanion } from "../substrate/companion.ts";
 import { redactedFact } from "../substrate/memory.ts";
 import { petSheetRefusal } from "../substrate/pet-sheet.ts";
@@ -334,6 +336,10 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     }
     const companion = await restoredCompanion(ownerId, part.companion);
     const name = held.branch ? null : freeSessionName(part.branch.name, await selectBranchNames(buddyDb, ownerId));
+    const full = name === null ? undefined : await workspaceCapPassed(buddyDb, ownerId, sessionPartAddition(part, held));
+    if (full !== undefined) {
+      return refused(BUDDY_OP_CODES.workspaceFull, full.message, filename);
+    }
     const target = await principalFor(ownerId);
     if (target === null) {
       return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);

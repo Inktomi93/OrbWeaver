@@ -7,7 +7,8 @@
 // SECURITY: every write that adds a snapshot, a session or new blob bytes first checks its owner's `BUDDY_WORKSPACE_CAPS`
 // and throws `workspaceFull` past one, so a familiar's loop cannot grow the workspace file until the disk fills. The
 // check and the batch are two steps, so writes the same owner runs at once may pass a cap by what those writes add;
-// one build runs per session, so that overshoot stays small.
+// one build runs per session, so that overshoot stays small. Deleting a session frees what no other session reaches, so
+// an owner at a cap has a way back under it.
 
 import type { BuddyWorkspaceCap } from "@orb/contracts/buddy";
 import { BUDDY_WORKSPACE_CAPS } from "@orb/contracts/buddy";
@@ -27,11 +28,11 @@ import {
   buddySnapshots,
 } from "@orb/db/buddy-schema";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, isConstraintViolation } from "@orb/db/query";
+import { batchLed, batchMany, isConstraintViolation } from "@orb/db/query";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, notExists, notInArray, sql } from "drizzle-orm";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyHistoryEntry } from "../contract/history.ts";
 import type { BuddySessionFile } from "../contract/pane.ts";
@@ -84,18 +85,32 @@ const CAP_NOUNS = {
   "blob-bytes": "bytes of stored files",
 } as const satisfies Record<BuddyWorkspaceCap, string>;
 
-// What one write adds to its owner's workspace. Only the familiar's snapshots count against the snapshot and file-entry
-// caps: a user's own answer writes one snapshot per decision, and refusing it would lock the user out of answering.
+// What one workbench write adds to its owner's workspace. Only the familiar's snapshots count against the snapshot and
+// file-entry caps: a user's own answer writes one snapshot per decision, and refusing it would lock the user out of
+// answering.
 interface WorkspaceGrowth {
   readonly writes: readonly SnapshotWrite[];
   readonly sessions: number;
 }
 
+/** What a write adds to its owner's workspace: a count for each counted cap, and the blobs it stores by hash, whose bytes
+ *  count only where the owner does not already hold that hash. */
+export interface WorkspaceAddition {
+  readonly counts: Readonly<Record<Exclude<BuddyWorkspaceCap, "blob-bytes">, number>>;
+  readonly blobs: ReadonlyMap<string, Uint8Array>;
+}
+
+/** The cap a write would pass, with the refusal that names it. */
+export interface WorkspaceCapPassed {
+  readonly cap: BuddyWorkspaceCap;
+  readonly max: number;
+  readonly message: string;
+}
+
 const firstCount = (rows: readonly { readonly n: number }[]): number => rows[0]?.n ?? 0;
 
-// The new bytes `writes` store: their blobs by hash, less those the owner already holds.
-async function newBlobBytes(db: BuddyDb, ownerUserId: UserId, writes: readonly SnapshotWrite[]): Promise<number> {
-  const blobs = new Map(writes.flatMap((write) => [...write.blobs]));
+// The bytes of `blobs` the owner does not already hold.
+async function newBlobBytes(db: BuddyDb, ownerUserId: UserId, blobs: ReadonlyMap<string, Uint8Array>): Promise<number> {
   if (blobs.size === 0) {
     return 0;
   }
@@ -107,18 +122,11 @@ async function newBlobBytes(db: BuddyDb, ownerUserId: UserId, writes: readonly S
   return [...blobs].reduce((sum, [hash, bytes]) => (held.has(hash) ? sum : sum + bytes.byteLength), 0);
 }
 
-/**
- * Refuse a write that would take `owner`'s workspace past one of {@link BUDDY_WORKSPACE_CAPS}.
- * @throws a `DomainOperationError` coded `workspaceFull`, whose detail names the cap and its max
- */
-async function refuseWorkspaceGrowth(db: BuddyDb, owner: WorkspaceOwner, growth: WorkspaceGrowth): Promise<void> {
-  const { ownerUserId } = owner;
-  const familiar = growth.writes.filter((write) => write.authorUserId !== ownerUserId);
+/** The first of {@link BUDDY_WORKSPACE_CAPS} `addition` would take the owner's workspace past, or `undefined`. */
+export async function workspaceCapPassed(db: BuddyDb, ownerUserId: UserId, addition: WorkspaceAddition): Promise<WorkspaceCapPassed | undefined> {
   const added: Readonly<Record<BuddyWorkspaceCap, number>> = {
-    snapshots: familiar.length,
-    "file-entries": familiar.reduce((sum, write) => sum + write.files.size, 0),
-    sessions: growth.sessions,
-    "blob-bytes": await newBlobBytes(db, ownerUserId, growth.writes),
+    ...addition.counts,
+    "blob-bytes": await newBlobBytes(db, ownerUserId, addition.blobs),
   };
   // Each held read runs only for a cap the write adds to; every one is an index range on the owner column.
   const held: Readonly<Record<BuddyWorkspaceCap, () => Promise<number>>> = {
@@ -137,8 +145,28 @@ async function refuseWorkspaceGrowth(db: BuddyDb, owner: WorkspaceOwner, growth:
   for (const cap of Object.keys(BUDDY_WORKSPACE_CAPS) as BuddyWorkspaceCap[]) {
     const max = BUDDY_WORKSPACE_CAPS[cap];
     if (added[cap] > 0 && (await held[cap]()) + added[cap] > max) {
-      throw new DomainOperationError(BUDDY_OP_CODES.workspaceFull, `the workspace holds its limit of ${String(max)} ${CAP_NOUNS[cap]}`, { cap, max });
+      return { cap, max, message: `the workspace holds its limit of ${String(max)} ${CAP_NOUNS[cap]}` };
     }
+  }
+  return undefined;
+}
+
+/**
+ * Refuse a workbench write that would take `owner`'s workspace past one of {@link BUDDY_WORKSPACE_CAPS}.
+ * @throws a `DomainOperationError` coded `workspaceFull`, whose detail names the cap and its max
+ */
+async function refuseWorkspaceGrowth(db: BuddyDb, owner: WorkspaceOwner, growth: WorkspaceGrowth): Promise<void> {
+  const familiar = growth.writes.filter((write) => write.authorUserId !== owner.ownerUserId);
+  const passed = await workspaceCapPassed(db, owner.ownerUserId, {
+    counts: {
+      snapshots: familiar.length,
+      "file-entries": familiar.reduce((sum, write) => sum + write.files.size, 0),
+      sessions: growth.sessions,
+    },
+    blobs: new Map(growth.writes.flatMap((write) => [...write.blobs])),
+  });
+  if (passed !== undefined) {
+    throw new DomainOperationError(BUDDY_OP_CODES.workspaceFull, passed.message, { cap: passed.cap, max: passed.max });
   }
 }
 
@@ -416,14 +444,49 @@ export async function selectSnapshotFileSizes(db: BuddyDb, ownerUserId: UserId, 
     .orderBy(asc(buddySnapshotFiles.path));
 }
 
-/** Delete a session's branch. Its snapshots stay as history the other sessions may share; the blob sweep is the
- *  graph's own concern. */
+// The ids of the owner's snapshots some session still reaches: every session's head and last installed snapshot, and
+// every parent and merge parent of one. Written as one subquery so the delete that reads it judges the same rows it
+// deletes, with no read ahead of the batch. No null may enter it: a null in a `not in` list makes the delete match no
+// row at all.
+function reachedSnapshotIds(ownerUserId: UserId): SQL {
+  const id = sql.identifier(buddySnapshots.id.name);
+  const parentId = sql.identifier(buddySnapshots.parentId.name);
+  const mergeParentId = sql.identifier(buddySnapshots.mergeParentId.name);
+  return sql`(with recursive reached(id) as (
+    select ${buddyBranches.headSnapshotId} from ${buddyBranches} where ${buddyBranches.ownerUserId} = ${ownerUserId}
+    union select ${buddyBranches.installedSnapshotId} from ${buddyBranches}
+      where ${buddyBranches.ownerUserId} = ${ownerUserId} and ${buddyBranches.installedSnapshotId} is not null
+    union select child.${parentId} from reached join ${buddySnapshots} as child on child.${id} = reached.id
+      where child.${parentId} is not null
+    union select child.${mergeParentId} from reached join ${buddySnapshots} as child on child.${id} = reached.id
+      where child.${mergeParentId} is not null
+  ) select id from reached)`;
+}
+
+/**
+ * Delete one of the owner's sessions and free what no other session reaches, in one batch: the branch, the snapshots
+ * no remaining session reaches with their file maps, and the stored files no remaining file map names. A fork is a
+ * session, so the history it shares with the deleted one stays, as do the bytes another session's files share.
+ * Returns whether the owner held the session.
+ */
 export async function deleteSessionBranch(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<boolean> {
-  const rows = await db
-    .delete(buddyBranches)
-    .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)))
-    .returning({ id: buddyBranches.id });
-  return rows.length > 0;
+  const named = db
+    .select({ hash: buddySnapshotFiles.blobHash })
+    .from(buddySnapshotFiles)
+    .where(and(eq(buddySnapshotFiles.ownerUserId, buddyBlobs.ownerUserId), eq(buddySnapshotFiles.blobHash, buddyBlobs.hash)));
+  const [deleted] = await db.batch(
+    batchLed(
+      db
+        .delete(buddyBranches)
+        .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)))
+        .returning({ id: buddyBranches.id }),
+      [
+        db.delete(buddySnapshots).where(and(eq(buddySnapshots.ownerUserId, ownerUserId), notInArray(buddySnapshots.id, reachedSnapshotIds(ownerUserId)))),
+        db.delete(buddyBlobs).where(and(eq(buddyBlobs.ownerUserId, ownerUserId), notExists(named))),
+      ],
+    ),
+  );
+  return deleted.length > 0;
 }
 
 /**
