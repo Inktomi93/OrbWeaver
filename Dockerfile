@@ -108,21 +108,22 @@ COPY .gi[t] /
 FROM deps AS build
 # The server-only workspace packages are left out of the client build's input: the package direction lets the
 # client import only contracts, kit and ui (AGENTS.md "Package direction"), so an edit to the server, db,
-# inference or default-content cannot change the bundle and must not re-run it. The server's media check that
-# `pnpm build` runs first reads the two files the `deps` stage already copied. docker/ is mounted where it is
-# used, so an entrypoint or assembler edit does not re-run the build either.
+# inference, default-content or workbench cannot change the bundle and must not re-run it. The server's media
+# check that `pnpm build` runs first reads the two files the `deps` stage already copied. docker/ is mounted where
+# it is used, so an entrypoint or assembler edit does not re-run the build either.
 # Ref-only .git metadata belongs to git-refs; copying it here makes prepare mistake the build for a checkout.
-COPY --exclude=packages/server --exclude=packages/db --exclude=packages/inference --exclude=packages/default-content \
+COPY --exclude=packages/server --exclude=packages/db --exclude=packages/inference --exclude=packages/default-content --exclude=packages/workbench \
      --exclude=docker --exclude=.git . .
 # The root tsconfig.json is a solution file that references every package's tsconfig, and vite's transform loads
 # every reference to place a file: a referenced config that is missing fails the build. So the excluded packages'
 # tsconfig files ride along (configs only, no source). The cost: an edit to one of those tsconfig files re-runs
 # the client build; an edit to their sources still does not.
-COPY --parents packages/server/tsconfig*.json packages/db/tsconfig*.json packages/inference/tsconfig*.json packages/default-content/tsconfig*.json ./
+COPY --parents packages/server/tsconfig*.json packages/db/tsconfig*.json packages/inference/tsconfig*.json packages/default-content/tsconfig*.json \
+     packages/workbench/tsconfig*.json ./
 # theme.css + tokens/index.ts are GENERATED from tokens.json before the client build consumes them
 # (`pnpm build` = the ui tokens build + `vite build`; one script, shared with the bare-metal docs).
 RUN pnpm build
-COPY --parents packages/server packages/db packages/inference packages/default-content ./
+COPY --parents packages/server packages/db packages/inference packages/default-content packages/workbench ./
 RUN --mount=type=bind,source=docker/assemble-runtime.sh,target=/tmp/assemble-runtime.sh \
     --mount=type=bind,from=prod-deps,source=/runtime/links,target=/runtime/links \
     --mount=type=bind,from=git-refs,target=/app/.git-refs \

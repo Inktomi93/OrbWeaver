@@ -1,6 +1,6 @@
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import type { BridgeRow } from "@orb/kit/recall";
-import { computeBridge, tier0RangeOf } from "@orb/kit/recall";
+import { bridgePositions, computeBridge, tier0RangeOf } from "@orb/kit/recall";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
@@ -63,6 +63,34 @@ test("two buckets both holding block 0 each keep their own key", () => {
 test("each bucket's coarse and fine zones come from its own digest set", () => {
   const digests = [row(0, 0), row(0, 1), row(0, 2), row(0, 3), row(1, 0), row(1, 1), row(0, 0, own)];
   expect(computeBridge(scope, digests, 2)).toEqual([key(1, 0), key(0, 2), key(0, 3), key(0, 0, own)]);
+});
+
+test("the bare positions walk covers a full group with its consolidation and leaves a holed group's blocks fine-grained", () => {
+  // Blocks 0-3 consolidated into tier 1 block 0; block 5 of the next group is missing, so that group has no
+  // consolidation, and its present blocks before the fine zone surface one by one.
+  const positions = [
+    { tier: 0, blockIdx: 0 },
+    { tier: 0, blockIdx: 1 },
+    { tier: 0, blockIdx: 2 },
+    { tier: 0, blockIdx: 3 },
+    { tier: 1, blockIdx: 0 },
+    { tier: 0, blockIdx: 4 },
+    { tier: 0, blockIdx: 6 },
+    { tier: 0, blockIdx: 7 },
+    { tier: 0, blockIdx: 8 },
+    { tier: 0, blockIdx: 9 },
+    { tier: 0, blockIdx: 10 },
+  ];
+  expect(bridgePositions(positions, 4)).toEqual([
+    { tier: 1, blockIdx: 0 },
+    { tier: 0, blockIdx: 4 },
+    { tier: 0, blockIdx: 6 },
+    { tier: 0, blockIdx: 7 },
+    { tier: 0, blockIdx: 8 },
+    { tier: 0, blockIdx: 9 },
+    { tier: 0, blockIdx: 10 },
+  ]);
+  expect(bridgePositions([], 4)).toEqual([]);
 });
 
 test("a tier-k digest at a block covers the tier-0 range the grid names", () => {

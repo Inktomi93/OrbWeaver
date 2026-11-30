@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "#automation";
 import type { PromptTransformPoint } from "#chat";
 import type { PluginCommandRegistrationMeta, PluginFrameBody, PluginSurfaceRegistrationMeta } from "./ui.ts";
+import type { PluginLogView } from "./view.ts";
 
 /** An opaque ref to a guest-registered callback, minted host-side during activation and carried on a collected
  *  registration. The port's `invoke` resolves it back into the resident guest; the domain treats it as opaque
@@ -257,3 +258,51 @@ export interface PluginInstance {
    *  which wires each onto the INSTALLER-scoped resident plugin-event bus. Never the domain fan-out. */
   readonly pubsub: readonly PluginPubsubSubscription[];
 }
+
+/** What a dev run asks of a bundle: its activation alone, or one registered tool or command after it. */
+export type PluginTrialCall =
+  | { readonly kind: "activate" }
+  | { readonly kind: "tool"; readonly name: string; readonly args: string }
+  | { readonly kind: "command"; readonly name: string };
+
+/** What a dev run registered, by kind: each tool, transform, command, display transform and macro by name, each event
+ *  by type, each surface by id and each private subscription by emitter and name. */
+export type PluginTrialRegistrations = Readonly<Record<keyof PluginInstance, readonly string[]>>;
+
+/** One broker budget an owner draws on: what it holds now against what it may hold now. */
+export interface PluginBudgetUse {
+  readonly used: number;
+  readonly limit: number;
+}
+
+/** The limits one guest run ends at, in milliseconds. A run ends at its CPU account, and a run that stops executing
+ *  bytecode ends at its wall. */
+export interface PluginRunLimits {
+  /** A `js` script: no grants, no host bridge. */
+  readonly scriptCpuMs: number;
+  readonly scriptWallMs: number;
+  /** A dev run's plugin: its activation and its one call each run under a resident invocation's limits. */
+  readonly devRunCpuMs: number;
+  readonly devRunWallMs: number;
+}
+
+/** What one owner's plugin runs draw on at the broker (D349). `workers` is the Workers the owner has in use against
+ *  the most it may hold, which is every Worker while it is the only owner who can run plugin code and all but one once
+ *  another can. `queue` is its requests waiting for a Worker against the most it may queue. */
+export interface PluginOwnerBudgets {
+  readonly workers: PluginBudgetUse;
+  readonly queue: PluginBudgetUse;
+  readonly run: PluginRunLimits;
+}
+
+/** How a dev run went: the funnel refused the bundle, its `main.js` failed, or it activated and ran the call. */
+export type PluginTrialOutcome =
+  | { readonly kind: "refused"; readonly error: string }
+  | { readonly kind: "activation-failed"; readonly error: string; readonly log: readonly PluginLogView[] }
+  | {
+      readonly kind: "ran";
+      readonly registrations: PluginTrialRegistrations;
+      readonly log: readonly PluginLogView[];
+      /** The handler's answer or failure; absent for an activation-only run. */
+      readonly call?: { readonly ok: true; readonly value: string } | { readonly ok: false; readonly error: string };
+    };

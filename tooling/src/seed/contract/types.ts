@@ -1,7 +1,7 @@
 // seed's shapes: the three seeders' parsed args and the demo seeder's reusable core contract
 // (`runFullSeed` is imported by the tooling int test, so this is a real cross-consumer surface).
 import type { Principal } from "@orb/contracts/identity";
-import type { createDb } from "@orb/db";
+import type { BuddyDb, createDb } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
 import type { createHostPrincipalResolver } from "@orb/server/entry/auth";
 import type { createServices } from "@orb/server/entry/compose";
@@ -24,6 +24,7 @@ export interface ChatArgs {
 
 export interface RunFullSeedDeps {
   readonly db: Db;
+  readonly buddyDb: BuddyDb;
   readonly now: () => number;
   /** The invite/session-token pepper (any non-empty string against the throwaway db). */
   readonly sessionSecret: string;

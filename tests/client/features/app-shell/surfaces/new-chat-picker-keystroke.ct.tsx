@@ -27,6 +27,8 @@ const SERVED = [
   "notifications.markAllRead",
   "plugin.list",
   "plugin.listSurfaces",
+  // The Den rail entry's status.
+  "buddy.status",
 ] as const;
 
 const COMMAND_ROOT = '[data-slot="command-root"]';

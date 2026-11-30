@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.world-node.json",
-  "include": ["src", "drizzle.config.ts", "../../reset.d.ts", "../../platform.d.ts"],
+  "include": ["src", "drizzle.config.ts", "drizzle.buddy.config.ts", "../../reset.d.ts", "../../platform.d.ts"],
   "exclude": ["**/node_modules"]
 }

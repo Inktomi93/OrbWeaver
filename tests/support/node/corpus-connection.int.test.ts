@@ -1,6 +1,6 @@
 // @subject tests/support/node/corpus-connection.ts
 // @subject tests/support/node/corpus-connection-wire.ts
-import { CONNECTION_OP_CODES, LOCAL_LIGHT_SEED_ROWS, ROUTABLE_TASKS } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, LOCAL_LIGHT_SEED_ROWS, ROUTABLE_TASKS } from "@orb/contracts/inference";
 import { assertReferentialIntegrity } from "@orb/db";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { createFrozenClock } from "../iso/clock.ts";
@@ -108,7 +108,8 @@ test("native connection catalog, capability and account outputs retain real task
   expect(result.capabilities.repeated).toEqual(result.capabilities.view);
   expect(result.capabilities.snapshots.some((row) => typeof row.value === "string" && row.value.includes(CORPUS_CONNECTION_MODEL))).toBe(true);
   expect(result.capabilities.requestsAfterRepeated).toBe(result.capabilities.requestsAfterFirst);
-  expect(result.capabilities.bindings.map((row) => row.task)).toEqual([...ROUTABLE_TASKS]);
+  // The corpus owner never hatched a buddy, so their roles list every routable task but the buddy's (D362).
+  expect(result.capabilities.bindings.map((row) => row.task)).toEqual(ROUTABLE_TASKS.filter((task) => task !== BUDDY_TASK));
   expect(result.capabilities.bindings.find((row) => row.task === "summarize")).toMatchObject({
     binding: { connectionId: result.own.row.id },
     resolved: { task: "summarize", connectionId: result.own.row.id },

@@ -10,6 +10,6 @@ export const notificationsGroup: ConfigGroupDefinition = {
   shelf: "user",
   label: "Notifications",
   icon: Bell,
-  description: "Choose which notifications pop up, which wait in your inbox, and which stay off.",
+  description: "Pick how each notification reaches you: a pop-up, your inbox, or off.",
   body: { kind: "sections" },
 };

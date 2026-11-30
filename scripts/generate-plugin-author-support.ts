@@ -15,10 +15,12 @@ import {
   UI_PROXYABLE_HOST_FUNCTIONS,
 } from "@orb/contracts/plugin";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
+import { skillSetProblems, writeSkillIndex } from "@orb/tooling/plugin-author-skills";
 import { createPluginAuthorSupport } from "../packages/plugin-toolchain/src/support-model.ts";
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUTPUT_PATH = join(REPO_ROOT, "packages", "plugin-toolchain", "src", "support.generated.ts");
+const SDK_DIRECTORY = join(REPO_ROOT, "packages", "plugin-sdk");
 
 const support = createPluginAuthorSupport({
   capabilities: PLUGIN_CAPABILITIES,
@@ -74,4 +76,12 @@ if (process.argv[2] === "--check") {
   } finally {
     await rm(temporary, { force: true });
   }
+  await writeSkillIndex(SDK_DIRECTORY);
+}
+
+// The skill set ships in the SDK (D366): a declared name or registry member no skill covers fails both modes.
+const skillProblems = await skillSetProblems(SDK_DIRECTORY);
+if (skillProblems.length > 0) {
+  process.stderr.write(`the plugin-author skill set in ${SDK_DIRECTORY} cannot ship:\n${skillProblems.join("\n")}\n`);
+  process.exitCode = 1;
 }

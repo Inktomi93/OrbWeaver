@@ -86,6 +86,16 @@ export const pickerCellVariants = tv({
   variants: {
     /** Detailed pictures need two readable columns rather than three miniature ones. */
     detail: { true: { grid: "@cq-32:grid-cols-2" } },
+    /** How many choices share a row. `tile` is a dense set of small pictures named by a word (a pet, an emoji): three
+     *  to a row at the narrowest pane, the art centred in its aperture, a tighter pad, and the name on one line. */
+    density: {
+      roomy: {},
+      tile: {
+        grid: "grid-cols-3 @cq-24:grid-cols-4 @cq-32:grid-cols-6",
+        frame: "p-tight",
+        art: "flex items-center justify-center",
+      },
+    },
     /** The marks a cell carries in its block-start corners, and the band the frame keeps for them above the art, so no
      *  art draws under a mark: `check` is the selected check a picker radio shows, `control` a control-sized mark (a row
      *  menu) laid over the cell's other corner, `none` a cell with no marks (a preview in a menu row). The band is held
@@ -101,7 +111,12 @@ export const pickerCellVariants = tv({
       landscape: { art: "block-(--height-picker-art-landscape)" },
       /** A 4:3 picture with room for detailed anatomy. */
       standard: { art: "block-(--height-picker-art-standard)" },
+      /** No picture: a choice its words name, with at most a small mark beside the name (`meta`). The whole grid takes
+       *  it, so every cell keeps one geometry. */
+      none: { art: "hidden" },
+      /** A square picture: one small figure, as a `tile` density cell shows. */
+      square: { art: "block-(--height-picker-art-tile)" },
     },
   },
-  defaultVariants: { shape: "landscape", detail: false, corners: "none" },
+  defaultVariants: { shape: "landscape", detail: false, corners: "none", density: "roomy" },
 });

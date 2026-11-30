@@ -28,6 +28,7 @@ import {
   updateOwnedConnection,
 } from "../persistence/connections.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "../substrate/admission.ts";
+import { tasksShownTo } from "../substrate/buddy-role.ts";
 import { requireApi, requireCatalogModel, requireModelId, validatedPatch } from "../substrate/connection-patch.ts";
 import { SPACE_PATCH_FIELDS, settleEmbedSpace, VECTOR_TASKS, vectorSpacesOf } from "../substrate/embed-space.ts";
 import type { createOwnerWriteQueue } from "../substrate/owner-queue.ts";
@@ -43,7 +44,11 @@ async function toView(ctx: ConnectionContext, row: UserConnection, read: "held" 
   return {
     ...row,
     providerLabel: provider === undefined ? row.providerId : providerDisplayLabel(provider),
-    tasks: await ctx.runtime.modelTasks(row, read === "held" ? { cachedFacts: true } : { cachedFacts: true, listWhenCold: true }),
+    tasks: await tasksShownTo(
+      ctx,
+      row.ownerId,
+      await ctx.runtime.modelTasks(row, read === "held" ? { cachedFacts: true } : { cachedFacts: true, listWhenCold: true }),
+    ),
   };
 }
 

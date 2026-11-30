@@ -12,7 +12,7 @@ import { processEnvValue } from "./process-env.ts";
 export const MAIN_ENV_FILE = ".env";
 
 /** The provider keys an operator exports or keeps in the main checkout's `.env`, by name. */
-export const PROVIDER_KEY_NAMES = ["OPENROUTER_API_KEY", "OPENROUTER_PROBE_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_PROBE_KEY"] as const;
+export const PROVIDER_KEY_NAMES = ["OPENROUTER_API_KEY", "OPENROUTER_PROBE_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_PROBE_KEY", "GEMINI_PROBE_KEY"] as const;
 export type ProviderKeyName = (typeof PROVIDER_KEY_NAMES)[number];
 
 // The server's env parse reads a key in any letter case and from its `<NAME>_FILE` path, so each is a spelling of the key.

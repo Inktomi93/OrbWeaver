@@ -5,7 +5,7 @@
 // shows, so the Looks section does not grow when the editor arrives. The surface is the production settings content over a corpus root.
 
 import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
@@ -18,7 +18,7 @@ import type { FirstBootStory } from "./_first-boot-stories.tsx";
 
 const STORY = "tests/client/features/config/surfaces/_first-boot-stories/FirstBootStory";
 const READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "settings.listThemes",
   "settings.getAppSettingsWithOverrides",

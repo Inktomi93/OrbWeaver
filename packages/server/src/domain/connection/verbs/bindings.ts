@@ -1,4 +1,4 @@
-// verbs: listBindings · setBinding · useForEverything — the `connection_bindings` WRITER. The rule a CHECK
+// verbs: listBindings · setBinding · useForEverything · releaseBuddyRole · judgeBuddyModel — the `connection_bindings` WRITER. The rule a CHECK
 // cannot express ("a binding may only point at a connection its derived owner holds") is enforced HERE: the
 // row must be the caller's, and the actor (a rule, a plugin) must be the caller's too. Two more write-time
 // refusals the pane surfaces INLINE (§5.3a): a `spend: "background"` task on a row whose `allowBackground` is
@@ -6,18 +6,21 @@
 // the row's kind cannot serve (`connectionTasks`). (§10-4) re-pointing `embed`/`imageEmbed` re-raises
 // the purge+reindex trigger. Any embedder width is admitted that the embedder makes; a stated width it does not make
 // undoes the write and refuses it. A write that can move the owner's index runs in the owner's write queue.
+// The buddy role (D362, D364) belongs only to a user who hatched a buddy while the instance switch is on: before that
+// no write, list or use-for-everything touches it, so an unhatched user holds no buddy binding and sees no buddy row.
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BindingActorKey, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, canFund, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError, EmbedUnreachableError } from "../contract/errors.ts";
 import type { BindingActorInput, SetBindingParams } from "../contract/params.ts";
 import type { BindingView } from "../contract/results.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
-import { listBindingsForActor, lookupBinding, restoreBindingIf, upsertBinding } from "../persistence/bindings.ts";
+import { deleteBinding, listBindingsForActor, lookupBinding, restoreBindingIf, upsertBinding } from "../persistence/bindings.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";
+import { tasksShownTo } from "../substrate/buddy-role.ts";
 import { settleEmbedSpace, VECTOR_TASKS, vectorSpacesOf } from "../substrate/embed-space.ts";
 import { everywhereTasks, servableTasks } from "../substrate/kind.ts";
 import type { createOwnerWriteQueue } from "../substrate/owner-queue.ts";
@@ -48,13 +51,40 @@ async function storedActorFor(ctx: ConnectionContext, userId: UserId, actor: Bin
   return { actorKind: "plugin-grant", actorId: actor.pluginId };
 }
 
+/** The buddy role is the caller's own: never a rule's or a plugin's, and only once they hatched a buddy. Clearing it
+ *  stays open while the switch or the user's toggle is off, so a user can always drop what the buddy holds. */
+async function requireBuddyRole(ctx: ConnectionContext, params: SetBindingParams): Promise<void> {
+  if (params.actor !== undefined) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.actorTaskUnrouted, `only you hold the ${BUDDY_TASK} role, never a rule or a plugin.`);
+  }
+  const standing = await ctx.buddyRoleStanding(params.principal.userId);
+  if (standing === "not-hatched") {
+    throw new DomainOperationError(CONNECTION_OP_CODES.buddyNotHatched, "hatch your familiar before you pick its model.");
+  }
+  if (standing === "disabled" && params.connectionId !== null) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.buddyDisabled, "the familiar is turned off on this server.");
+  }
+  if (standing === "off" && params.connectionId !== null) {
+    throw new DomainOperationError(CONNECTION_OP_CODES.buddyOff, "turn your familiar on before you pick its model.");
+  }
+}
+
 async function requireServable(ctx: ConnectionContext, row: UserConnection, task: RoutableTask): Promise<void> {
   // Only a vector role can move the owner's index, so only its write waits on the server for the freshest kind.
   const vector = VECTOR_TASKS.includes(task);
-  if (!(await servableTasks(ctx, row, { cachedFacts: !vector })).includes(task)) {
+  const servable = await servableTasks(ctx, row, { cachedFacts: !vector });
+  if (!servable.includes(task)) {
     // A server that did not answer left the kind unknown; that is the refusal, not a claim about what the model is.
     if (vector && (await servableTasks(ctx, row, { cachedFacts: true, coldAs: taskDef(task).kind })).includes(task)) {
       throw new EmbedUnreachableError();
+    }
+    // A model that serves a sibling of the same kind fails only on tool calls, the one clause no other routable role states.
+    const def = taskDef(task);
+    if (def.requires?.tools === true && servable.some((served) => taskDef(served).kind === def.kind)) {
+      throw new DomainOperationError(
+        CONNECTION_OP_CODES.taskUnservable,
+        `${task} needs a model that makes tool calls, and the model on "${row.label}" doesn't.`,
+      );
     }
     throw new DomainOperationError(CONNECTION_OP_CODES.taskUnservable, `"${row.label}" cannot serve ${task}.`);
   }
@@ -68,8 +98,10 @@ function createListBindings(ctx: ConnectionContext): ConnectionService["listBind
     const actor = await storedActorFor(ctx, params.principal.userId, params.actor);
     const rows = await listBindingsForActor(ctx.db, actor);
     const byTask = new Map<RoutableTask, ConnectionBinding>(rows.map((row): [RoutableTask, ConnectionBinding] => [row.task, row]));
+    // A rule or a plugin never holds the buddy role, so only the caller's own list can show it.
+    const tasks = actor.actorKind === "user" ? await tasksShownTo(ctx, actor.actorId, ROUTABLE_TASKS) : ROUTABLE_TASKS.filter((task) => task !== BUDDY_TASK);
     const views: BindingView[] = [];
-    for (const task of ROUTABLE_TASKS) {
+    for (const task of tasks) {
       views.push(await bindingReadout(ctx, params, task, byTask.get(task) ?? null));
     }
     return views;
@@ -117,6 +149,9 @@ async function bindingReadout(
 function createSetBinding(ctx: ConnectionContext, ownerWrites: OwnerWriteQueue): ConnectionService["setBinding"] {
   return async (params: SetBindingParams): Promise<ConnectionBinding> => {
     const userId = params.principal.userId;
+    if (params.task === BUDDY_TASK) {
+      await requireBuddyRole(ctx, params);
+    }
     const actor = await storedActorFor(ctx, userId, params.actor, params.connectionId === null ? undefined : params.task);
     // Only the user's own vector roles define their index; a rule's or a plugin's binding never moves it.
     if (actor.actorKind !== "user" || !VECTOR_TASKS.includes(params.task)) {
@@ -210,7 +245,7 @@ function createUseForEverything(ctx: ConnectionContext, ownerWrites: OwnerWriteQ
 /** Bind every task the row can serve. It may move the owner's embed space, so it settles before the next write. */
 async function bindEverywhere(ctx: ConnectionContext, principal: Principal, row: UserConnection): Promise<readonly ConnectionBinding[]> {
   const userId = principal.userId;
-  const tasks = await everywhereTasks(ctx, row);
+  const tasks = await tasksShownTo(ctx, userId, await everywhereTasks(ctx, row));
   const actor: BindingActorKey = { actorKind: "user", actorId: userId };
   const before = tasks.some((task) => VECTOR_TASKS.includes(task)) ? await vectorSpacesOf(ctx, principal) : null;
   const priors = new Map<RoutableTask, ConnectionBinding["connectionId"]>();
@@ -242,7 +277,7 @@ async function bindEverywhere(ctx: ConnectionContext, principal: Principal, row:
 }
 
 /** The binding slice of `ConnectionService` this grouped file owns. */
-type BindingVerbs = Pick<ConnectionService, "listBindings" | "setBinding" | "useForEverything">;
+type BindingVerbs = Pick<ConnectionService, "listBindings" | "setBinding" | "useForEverything" | "releaseBuddyRole" | "judgeBuddyModel">;
 
 /** The `connection_bindings` verb bundle (one factory named for the file). */
 export function createBindings(ctx: ConnectionContext, ownerWrites: OwnerWriteQueue): BindingVerbs {
@@ -250,5 +285,13 @@ export function createBindings(ctx: ConnectionContext, ownerWrites: OwnerWriteQu
     listBindings: createListBindings(ctx),
     setBinding: createSetBinding(ctx, ownerWrites),
     useForEverything: createUseForEverything(ctx, ownerWrites),
+    releaseBuddyRole: async (userId): Promise<void> => {
+      await deleteBinding(ctx.db, { actorKind: "user", actorId: userId }, BUDDY_TASK);
+      ctx.emitUserEvent(userId, { type: "connectionsChanged" });
+    },
+    // The binding write's own row judge, so the hatch and the bind refuse a model for one reason, in one wording.
+    judgeBuddyModel: async (principal, connectionId): Promise<void> => {
+      await requireBindableRow(ctx, { principal, task: BUDDY_TASK, connectionId });
+    },
   };
 }
