@@ -466,10 +466,24 @@ export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUse
   );
 }
 
-/** Every distinct (owner, agent) pair the buddy database holds a row for, across its tables. */
+/** Every distinct (owner, agent) pair the buddy database holds a row for, across every table the purge empties: an
+ *  owner with only facts, a chat record or drafts is found as surely as one with sessions. */
 export async function selectWorkspaceOwners(db: BuddyDb): Promise<readonly WorkspaceOwner[]> {
   const pairs = new Map<string, WorkspaceOwner>();
-  for (const table of [buddyBlobs, buddySnapshots, buddySnapshotFiles, buddyBranches, buddyBuildLogs, buddyChatEntries, buddyDrafts]) {
+  for (const table of [
+    buddyBlobs,
+    buddySnapshots,
+    buddySnapshotFiles,
+    buddyBranches,
+    buddyBuilds,
+    buddyBuildLogs,
+    buddyLoopEntries,
+    buddyMemories,
+    buddyMemoryCalls,
+    buddySessionLimits,
+    buddyChatEntries,
+    buddyDrafts,
+  ]) {
     const rows = await db.selectDistinct({ ownerUserId: table.ownerUserId, agentUserId: table.agentUserId }).from(table);
     for (const row of rows) {
       pairs.set(`${row.ownerUserId}|${row.agentUserId}`, row);

@@ -1442,6 +1442,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       getEffectiveConfig: () => settings.getEffectiveConfig(),
       provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
       findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+      deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
       loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId),
       matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
       ownsImageAsset,
