@@ -13,6 +13,7 @@ export type {
   WorkbenchRunResult,
 } from "./contract/index.ts";
 export { HOST_COMMANDS } from "./contract/index.ts";
+export { HOST_REFUSED_EXIT } from "./host-result.ts";
 export { workspaceFilesRefusal, workspacePath } from "./paths.ts";
 export { builtBundle, compileWorkspace, storedBuildOutput } from "./plugin-build.ts";
 export { runWorkbench } from "./run.ts";
