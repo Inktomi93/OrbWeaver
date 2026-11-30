@@ -9,8 +9,8 @@ import { BUDDY_REACTION_COOLDOWN_MS } from "@orb/contracts/buddy";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, present } from "@orb/testkit/iso";
-import { DEN_FEED_ACTION, DEN_MOOD_LINE, REACTIONS_EMPTY_TITLE, REACTIONS_LIST_NAME, reactionsHistoryLabel } from "#client/features/buddy/lib/buddy-copy.ts";
-import { buddyHarness, DEN_PROCEDURES, hatchedUser, serveDenDoors } from "./_buddy-world.ts";
+import { DEN_MOOD_LINE, REACTIONS_EMPTY_TITLE, REACTIONS_LIST_NAME, reactionsHistoryLabel } from "#client/features/buddy/lib/buddy-copy.ts";
+import { buddyHarness, DEN_PROCEDURES, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 const STORY = "tests/client/features/buddy/_den-stories/DenStory";
@@ -23,9 +23,9 @@ test("the bubble says the newest kept line, and the history holds every kept lin
   await using root = await buddyHarness(() => replies.take());
   const caller = await hatchedUser(root, "member");
   await caller.buddy.startSession({ name: "dice" });
-  await caller.buddy.feed();
+  await caller.buddy.feed({ food: PLAIN_FOOD });
   root.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
-  await caller.buddy.feed();
+  await caller.buddy.feed({ food: PLAIN_FOOD });
   const { reactions } = await caller.buddy.companion();
   expect(reactions).toHaveLength(2);
   const [newest, oldest] = reactions;
@@ -57,7 +57,7 @@ test("with lines off a treat moves the mood's own line and adds none; turned bac
   await expect(lines).not.toBeChecked();
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.reactions).toBe(false);
 
-  await page.getByRole("button", { name: DEN_FEED_ACTION, exact: true }).click();
+  await giveTreat(page);
   await expect(page.getByText(DEN_MOOD_LINE.playful, { exact: true })).toBeVisible();
   await expect(page.getByText(REACTIONS_EMPTY_TITLE, { exact: true })).toBeVisible();
   expect((await caller.buddy.companion()).reactions).toStrictEqual([]);
@@ -65,7 +65,7 @@ test("with lines off a treat moves the mood's own line and adds none; turned bac
   await lines.click();
   await expect(lines).toBeChecked();
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.reactions).toBe(true);
-  await page.getByRole("button", { name: DEN_FEED_ACTION, exact: true }).click();
+  await giveTreat(page);
   await expect.poll(async () => (await caller.buddy.companion()).reactions.length).toBe(1);
   const said = present((await caller.buddy.companion()).reaction);
   await expect(page.getByText(said.line, { exact: true })).toBeVisible();

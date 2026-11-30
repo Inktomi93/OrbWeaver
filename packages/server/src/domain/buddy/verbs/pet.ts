@@ -7,7 +7,7 @@
 
 import type { BuddyDrawnPet, BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
-import type { ImageryPurpose } from "@orb/contracts/imagery";
+import { BUDDY_PET_SHEET_PURPOSE } from "@orb/contracts/imagery";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { DrawBuddyPetParams, ListBuddySessionsParams, SetBuddyPetParams } from "../contract/params.ts";
@@ -15,9 +15,6 @@ import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { petSheetPrompt } from "../substrate/prompt.ts";
-
-// The tag every drawn sheet carries on its provenance, which is how `drawnPets` finds them again.
-const BUDDY_PET_SHEET_PURPOSE = "buddy-pet-sheet" satisfies ImageryPurpose;
 
 export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" | "setPet" | "drawnPets"> {
   return {

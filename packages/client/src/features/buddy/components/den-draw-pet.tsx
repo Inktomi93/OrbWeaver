@@ -3,7 +3,7 @@
 // and a user with no running role sees why and gets the door to bind one beside the disabled Draw. A hatched buddy wears
 // the drawing at once; before the hatch the hatch form holds it for the user to pick.
 
-import type { BuddyPet } from "@orb/contracts/buddy";
+import type { BuddyOwnPet } from "@orb/contracts/buddy";
 import { BUDDY_PET_DESCRIPTION_MAX } from "@orb/contracts/buddy";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
@@ -28,7 +28,7 @@ import {
   DRAW_PET_WORN,
 } from "../lib/fork-copy.ts";
 
-type DrawnPet = Extract<BuddyPet, { readonly pack: "own" }>;
+type DrawnPet = BuddyOwnPet;
 
 export interface DenDrawPetProps {
   /** The drawing, as the form holding it needs it. A hatched buddy already wears it. */
@@ -67,9 +67,7 @@ export function DenDrawPet({ onDrawn, wornAtOnce }: DenDrawPetProps): ReactEleme
         </Heading>
         <Text voice="quiet">{DRAW_PET_DESCRIPTION}</Text>
       </Stack>
-      <Field label={DRAW_PET_FIELD}>
-        <Textarea rows={3} maxLength={BUDDY_PET_DESCRIPTION_MAX} value={description} onValueChange={setDescription} />
-      </Field>
+      {/* Why the draw waits comes before the field, so a description is not typed for a draw that cannot run. */}
       {reason === null ? null : (
         <Stack gap="tight" align="start">
           <Text voice="gloss" tone="warning" id={reasonId}>
@@ -80,6 +78,9 @@ export function DenDrawPet({ onDrawn, wornAtOnce }: DenDrawPetProps): ReactEleme
           </Button>
         </Stack>
       )}
+      <Field label={DRAW_PET_FIELD}>
+        <Textarea rows={3} maxLength={BUDDY_PET_DESCRIPTION_MAX} value={description} onValueChange={setDescription} />
+      </Field>
       <Button
         type="button"
         variant="outline"

@@ -49,7 +49,7 @@ const HOST = "api.weather.example";
 const NAME = "Weather note";
 const VERSION = "1.0.0";
 const USAGE = { promptTokens: 100, completionTokens: 10 };
-const MARKUP_REPLY = 'All offline. <b>No server</b>, [see the notes](https://notes.example) <img src="x" alt="pixel">';
+const MARKUP_REPLY = "All offline. **No server**, and ![pixel](https://pixel.example/p.png) stays out.";
 const REPLY = "Here it is.";
 const MAIN = "// weather\n";
 const OUTSIDE_EDIT = "// edited by hand\n";
@@ -221,8 +221,12 @@ for (const regime of WIDTHS) {
       await expect(asks).toContainText(present(capabilityCopy("net.fetch")).label);
       const says = proposal.locator('[data-slot="buddy-says"]');
       await expect(proposal.getByText(BUDDY_SAYS_HEADING, { exact: true })).toBeVisible();
-      await expect(says).toHaveText(MARKUP_REPLY);
-      await expect(says.locator("b, a, img")).toHaveCount(0);
+      // The reply goes through the house markdown on its untrusted tier: the emphasis markers do not print, and the
+      // image is dropped with its address.
+      await expect(says).toContainText("No server");
+      await expect(says).not.toContainText("**");
+      await expect(says.locator("img")).toHaveCount(0);
+      await expect(says).not.toContainText("pixel.example");
       await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.empty, { exact: true })).toBeVisible();
       await testInfo.attach(`buddy-approval-${regime.name}`, { body: await page.screenshot(), contentType: "image/png" });
 

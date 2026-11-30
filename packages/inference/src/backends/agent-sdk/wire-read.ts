@@ -58,7 +58,7 @@ const successfulResultSchema = z
     result: z.string(),
     ttft_ms: generationUsageLegSchema.shape.ttftMs.unwrap().optional(),
     duration_api_ms: generationUsageLegSchema.shape.durationApiMs.unwrap(),
-    api_error_status: z.number().optional(),
+    api_error_status: z.number().nullish(),
     warm_spare_claimed: z.boolean().optional(),
   })
   .strip();

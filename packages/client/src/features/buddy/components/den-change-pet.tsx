@@ -2,7 +2,7 @@
 // starting on what the familiar wears now. A drawing is worn the moment it is made, so Save matters for a creature pick.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import { Button } from "@orb/ui/button";
 import { Stack } from "@orb/ui/layout";
 import { Heading } from "@orb/ui/text";
@@ -17,6 +17,14 @@ import { CHANGE_PET_ACTION, CHANGE_PET_DESCRIPTION, CHANGE_PET_PICKER_LABEL, CHA
 import { DenPetPicker } from "./den-pet-picker.tsx";
 
 const PACK = BUDDY_PET_PACKS[BUDDY_PET_DEFAULT.pack];
+
+/** Whether two pets are the same pick, so Save has something to save only for a different one. */
+function samePet(a: BuddyPet, b: BuddyPet): boolean {
+  if (a.pack === BUDDY_OWN_PET_PACK) {
+    return b.pack === BUDDY_OWN_PET_PACK && a.sheetAssetId === b.sheetAssetId;
+  }
+  return b.pack !== BUDDY_OWN_PET_PACK && a.pack === b.pack && a.creature === b.creature && a.variant === b.variant;
+}
 
 /** The creature the picker starts on: the one worn, else the hatch's default. */
 function startingCreature(pet: BuddyPet): string {
@@ -38,6 +46,7 @@ function ChangePetPopup({ pet, onClose }: { readonly pet: BuddyPet; readonly onC
       submit={{
         label: CHANGE_PET_SUBMIT,
         loading: setPet.isPending,
+        disabled: samePet(next, pet),
         onSubmit: (): void => {
           // useSetBuddyPet carries its errorToast.
           setPet.mutateAsync({ pet: next }).then(onClose).catch(rethrowUnlessTrpcFailure);

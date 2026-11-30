@@ -195,7 +195,12 @@ function SessionView({
                   sessionId={session.id}
                   busy={busy}
                   waiting={waiting}
-                  ending={{ state, failedCheck: build?.result?.failedCheck ?? null, error: build?.error ?? null }}
+                  ending={{
+                    state,
+                    failedCheck: build?.result?.failedCheck ?? null,
+                    limitEstimate: build?.result?.limitEstimate ?? null,
+                    error: build?.error ?? null,
+                  }}
                   onOpenWorkshop={(): void => showDenView("workshop")}
                   onOpenChat={(): void => showDenView("chat")}
                   onShowInbox={(): void => {
@@ -255,7 +260,7 @@ function useVisitGreeting(): string {
   const fire = greet.mutate;
   useEffect(() => {
     fire(undefined, {
-      onSuccess: (greeting): void => setLine((first) => first ?? denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting)),
+      onSuccess: (greeting): void => setLine((first) => first ?? denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting, greeting.story)),
     });
   }, [fire]);
   return line ?? "";

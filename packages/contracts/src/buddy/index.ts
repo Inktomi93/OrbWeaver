@@ -505,11 +505,14 @@ export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
 /** The chat tool that points the user at a place in Settings. Its answer is a link the Den draws as a card that opens it. */
 export const BUDDY_LINK_SETTING_TOOL = "link_setting";
 
-/** What `link_setting` answers: the address the card opens and the name it shows. The call's result is this as JSON. */
-export const buddyLinkedSettingSchema = z.object({
-  link: z.object({ group: z.string(), sub: z.string(), setting: z.string().optional() }),
-  label: z.string(),
-});
+/** What `link_setting` answers: the address the card opens and the name it shows. The call's result is this as JSON.
+ *  The Den reads it back from the stored transcript, so an unknown key is dropped, never a reason to lose the card. */
+export const buddyLinkedSettingSchema = z
+  .object({
+    link: z.object({ group: z.string(), sub: z.string(), setting: z.string().optional() }).strip(),
+    label: z.string(),
+  })
+  .strip();
 
 /** What the `bash` tool answers: the exit code and what the run printed. The call's result is this as JSON. */
 export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdout: z.string(), stderr: z.string() });
@@ -557,8 +560,26 @@ export const buddyAskArgumentsSchema = z
   });
 
 /** The poses a pet shows. Each pack maps every pose onto one of its own animations. `sleeping` is the pose the idle
- *  timer puts the pet in; no mood shows it. */
-export const BUDDY_POSES = ["idle", "working", "thinking", "cheering", "proud", "hurt", "sulking", "sleeping"] as const;
+ *  timer puts the pet in; no mood shows it. `eating` and `running` play only while the Den answers a treat or play, and
+ *  the facing poses only while the pet wanders its room: a pack with no side-facing rows holds its nearest. */
+export const BUDDY_POSES = [
+  "idle",
+  "working",
+  "thinking",
+  "cheering",
+  "proud",
+  "hurt",
+  "sulking",
+  "sleeping",
+  "eating",
+  "running",
+  "walking-left",
+  "walking-right",
+  "running-left",
+  "running-right",
+  "sitting-left",
+  "sitting-right",
+] as const;
 export type BuddyPose = (typeof BUDDY_POSES)[number];
 
 /** The moods a host event can set. `content` is where every mood settles. */
@@ -585,7 +606,8 @@ type BuddyOwnSheetRow = (typeof BUDDY_OWN_SHEET_ROWS)[number];
 /** The `codex-pet-v1` grid a made-your-own sheet is drawn to. */
 export const BUDDY_OWN_SHEET_GRID = { columns: 8, rows: BUDDY_OWN_SHEET_ROWS.length, cellWidth: 192, cellHeight: 208 } as const;
 
-/** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping row, so a sleeping pet holds `idle`. */
+/** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping or eating row, so those poses hold
+ *  `idle`. */
 export const BUDDY_OWN_SHEET_POSES = {
   idle: "idle",
   working: "running",
@@ -595,6 +617,14 @@ export const BUDDY_OWN_SHEET_POSES = {
   hurt: "failed",
   sulking: "review",
   sleeping: "idle",
+  eating: "idle",
+  running: "running",
+  "walking-left": "running-left",
+  "walking-right": "running-right",
+  "running-left": "running-left",
+  "running-right": "running-right",
+  "sitting-left": "waiting",
+  "sitting-right": "waiting",
 } as const satisfies Record<BuddyPose, BuddyOwnSheetRow>;
 
 interface PetCreature {
@@ -643,6 +673,14 @@ const COZY_POSES = {
   hurt: "hurt-down",
   sulking: "angry-down",
   sleeping: "sleep-down",
+  eating: "eat-down",
+  running: "run-down",
+  "walking-left": "walk-left",
+  "walking-right": "walk-right",
+  "running-left": "run-left",
+  "running-right": "run-right",
+  "sitting-left": "sit-left",
+  "sitting-right": "sit-right",
 } as const satisfies Record<BuddyPose, string>;
 
 // The two atlases (one per frame size) come from the pack's own `animals.json` through `pnpm buddy:pet-pack`.
@@ -683,17 +721,51 @@ interface PulsarCreature extends PetCreature {
 }
 
 /** UNVERIFIED: the creature, variant and animation ids come from the pack's store page, not its atlas JSON, and the
- *  pack's files are not bundled. A pose with no known animation (`sleeping`) holds `idle`. */
+ *  pack's files are not bundled. A pose with no known animation (`sleeping`, `eating`) holds `idle`. */
 const PULSAR_PACK = {
   license: "CC0-1.0",
   creatures: {
     "spirit-fox": {
       variants: ["spirit", "ember", "shadow", "gold"],
-      poses: { idle: "idle", working: "run", thinking: "walk", cheering: "jump", proud: "foxfire", hurt: "hurt", sulking: "pounce", sleeping: "idle" },
+      poses: {
+        idle: "idle",
+        working: "run",
+        thinking: "walk",
+        cheering: "jump",
+        proud: "foxfire",
+        hurt: "hurt",
+        sulking: "pounce",
+        sleeping: "idle",
+        eating: "idle",
+        running: "run",
+        "walking-left": "run",
+        "walking-right": "run",
+        "running-left": "run",
+        "running-right": "run",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
+      },
     },
     "emberwing-dragon": {
       variants: ["ember", "frost", "venom", "void"],
-      poses: { idle: "idle", working: "fly", thinking: "walk", cheering: "roar", proud: "fire-breath", hurt: "hurt", sulking: "bite", sleeping: "idle" },
+      poses: {
+        idle: "idle",
+        working: "fly",
+        thinking: "walk",
+        cheering: "roar",
+        proud: "fire-breath",
+        hurt: "hurt",
+        sulking: "bite",
+        sleeping: "idle",
+        eating: "idle",
+        running: "fly",
+        "walking-left": "fly",
+        "walking-right": "fly",
+        "running-left": "fly",
+        "running-right": "fly",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
+      },
     },
     "rune-golem": {
       variants: ["crystal", "magma", "frost", "void"],
@@ -706,6 +778,14 @@ const PULSAR_PACK = {
         hurt: "hurt",
         sulking: "punch",
         sleeping: "idle",
+        eating: "idle",
+        running: "walk",
+        "walking-left": "walk",
+        "walking-right": "walk",
+        "running-left": "walk",
+        "running-right": "walk",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
       },
     },
     "abyss-jelly": {
@@ -719,6 +799,14 @@ const PULSAR_PACK = {
         hurt: "hurt",
         sulking: "idle",
         sleeping: "idle",
+        eating: "idle",
+        running: "swim",
+        "walking-left": "swim",
+        "walking-right": "swim",
+        "running-left": "swim",
+        "running-right": "swim",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
       },
     },
   },
@@ -844,13 +932,29 @@ export const BUDDY_TEMPERAMENT_STATS = {
 
 // The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
 // never from model text.
-export const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
+export const BUDDY_EVENTS = [
+  "talk",
+  "fed",
+  "fed-favourite",
+  "played",
+  "build-started",
+  "landed",
+  "failed",
+  "limit-warning",
+  "capped",
+  "plugin-approved",
+  "memory-kept",
+] as const;
 export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
 
 /** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
 export const BUDDY_EVENT_DEFS = {
   talk: { mood: "curious", stat: "wit", xp: 1 },
   fed: { mood: "playful", stat: "warmth", xp: 2 },
+  // The favourite food draws a bigger reaction; every other food still gives the plain treat's.
+  "fed-favourite": { mood: "excited", stat: "warmth", xp: 4 },
+  // Play with the toy is the one ordinary thing the user and familiar do that grows Mischief.
+  played: { mood: "playful", stat: "mischief", xp: 2 },
   "build-started": { mood: "working", stat: "focus", xp: 1 },
   landed: { mood: "proud", stat: "lore", xp: 5 },
   failed: { mood: "queasy", stat: "focus", xp: 1 },
@@ -859,6 +963,26 @@ export const BUDDY_EVENT_DEFS = {
   "plugin-approved": { mood: "excited", stat: "lore", xp: 10 },
   "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
 } as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
+
+/** The foods the Den offers. Each familiar has one favourite among them, which the Den never names; feeding it draws
+ *  `fed-favourite`, and every other food the plain `fed`. */
+export const BUDDY_FOODS = ["cupcake", "mushrooms", "tea"] as const;
+export type BuddyFood = (typeof BUDDY_FOODS)[number];
+
+/** The food a pet likes best: a fixed pick its creature makes (its sheet, for a pet the user drew), so every fox loves
+ *  the same food and a familiar's favourite moves only when its pet does. */
+export function buddyFavouriteFood(pet: BuddyPet): BuddyFood {
+  const kind = pet.pack === BUDDY_OWN_PET_PACK ? pet.sheetAssetId : `${pet.pack}/${pet.creature}`;
+  let sum = 0;
+  for (const unit of kind) {
+    sum += unit.codePointAt(0) ?? 0;
+  }
+  return BUDDY_FOODS[sum % BUDDY_FOODS.length] ?? BUDDY_FOODS[0];
+}
+
+/** What a treat names: the food the user served. */
+export const buddyFeedInputSchema = z.strictObject({ food: z.enum(BUDDY_FOODS) });
+export type BuddyFeedInput = z.infer<typeof buddyFeedInputSchema>;
 
 /** Where a reaction line came from: a host pool, or the buddy's own model writing in its voice. */
 export const BUDDY_REACTION_SOURCES = ["pool", "model"] as const;
@@ -982,6 +1106,8 @@ export interface BuddyGreeting {
   readonly proposalsWaiting: number;
   /** The build waiting at its limit, or `null`. */
   readonly stopped: BuddyLimitStop | null;
+  /** What the familiar did while the user was away, told on a return past the idle timer; `null` on a quick return. */
+  readonly story: string | null;
 }
 
 export const buddyGreetingSchema = z.strictObject({
@@ -989,6 +1115,7 @@ export const buddyGreetingSchema = z.strictObject({
   endedSince: z.array(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), outcome: z.enum(BUDDY_BUILD_OUTCOMES), endedAt: z.int() })).readonly(),
   proposalsWaiting: z.int().nonnegative(),
   stopped: limitStopSchema.nullable(),
+  story: z.string().min(1).nullable(),
 }) satisfies z.ZodType<BuddyGreeting>;
 
 /** What one memory is about: its user, a preference they hold, a decision they made, or a project of theirs. */

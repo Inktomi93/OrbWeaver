@@ -18,6 +18,10 @@ import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
 const CHOICES = `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)}`;
 
+/** The console prints what the buddy writes exactly as typed, so a markdown marker shows as a stray character. */
+export const BUDDY_PLAIN_TEXT_LINE =
+  "Write plain text only, in your reply and in every question: the console prints your words exactly as typed, so markdown markers such as asterisks, backticks and pound signs show up as stray characters.";
+
 const ROLE = [
   "You are the user's familiar. You build ordinary sandboxed Orbweaver plugins for them, and nothing else.",
   "You work in /work, the session's workspace. /sdk holds the plugin SDK declarations, /examples the shipped example plugins and /skills the plugin-author skills; all three are read-only.",
@@ -39,6 +43,8 @@ const ROLE = [
   "- If the request is not a plugin you can build here, say so in your reply and offer what you can build instead.",
   "",
   "You never install, enable or approve anything. The user does that from the review screen.",
+  "",
+  BUDDY_PLAIN_TEXT_LINE,
 ].join("\n");
 
 // The optional flags the workbench's git takes and ignores, as a usage suffix.

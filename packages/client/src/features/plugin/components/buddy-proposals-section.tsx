@@ -4,8 +4,9 @@
 //
 // THE SCREEN IS THE SERVER'S RENDER OF THE BYTES. Every line of what the plugin can do comes from `buddy.reviewSession`,
 // which is the plugin domain's funnel parse and widening rule over the bundle the head installs, and the diff of the
-// session's files. The buddy's last reply sits beside them under its own heading, as plain text: never markdown and
-// never HTML, so a reply cannot style itself into the permission list or hide a host the manifest declares.
+// session's files. The buddy's last reply sits beside them under its own heading, through the house markdown on its
+// untrusted tier (images and unsafe urls dropped), so a reply cannot style itself into the permission list or hide a host
+// the manifest declares.
 //
 // APPROVE-ALL, like the install card (#1855): the approval grants the whole declared ask. Approve names the pin the
 // screen was rendered for, so a session the buddy changed after this render is refused and re-reviewed, never
@@ -16,6 +17,7 @@ import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
 import { DiffView } from "@orb/ui/diff";
 import { Row, Section, Stack } from "@orb/ui/layout";
+import { Markdown } from "@orb/ui/markdown";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
@@ -82,9 +84,11 @@ function BuddySays({ text }: { readonly text: string }): ReactElement | null {
   return text === "" ? null : (
     <Stack gap="tight">
       <Text voice="label">{BUDDY_SAYS_HEADING}</Text>
-      <Text cap="prose" prose={true} voice="gloss" data-slot="buddy-says">
-        {text}
-      </Text>
+      <Stack gap="tight" data-slot="buddy-says">
+        <Markdown trust="untrusted" mode="static">
+          {text}
+        </Markdown>
+      </Stack>
     </Stack>
   );
 }
