@@ -90,6 +90,13 @@ export interface WorkloadContribution<K extends WorkloadKind = WorkloadKind> {
    */
   readonly ownerOnly?: (params: WorkloadParamsByKind[K]) => boolean;
   /**
+   * The rows of this kind are their owner's alone: no admin lists, reads, cancels, retries or estimates another
+   * user's, and every such door answers the leak-free NOT_FOUND an absent row gets. Set it when a row's params,
+   * progress or result carry what the owner made in private, such as a buddy build. A trusted system caller still
+   * reaches every row. OMIT IT when admins may see the kind's rows as they see any other.
+   */
+  readonly ownerPrivate?: true;
+  /**
    * How many Utility-model calls a run over this scope would make, counted by the owning domain WITHOUT running
    * or writing anything, so a person confirms a library-wide paid run knowing its size. `ownerId` is the row's
    * enumeration scope (`null` = the bulk pass) and `funderUserId` is whose Utility model the run would spend.

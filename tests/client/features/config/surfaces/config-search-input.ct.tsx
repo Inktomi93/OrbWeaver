@@ -20,6 +20,7 @@ test.beforeEach(async ({ corpus, corpusViewer, mount, page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await routeTrpc(page, {
     "sessions.me": createCorpusReadResponder("sessions.me", corpusViewer.userId, corpus.reads["sessions.me"]),
+    ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
     "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
     "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
     // The admin-only overrides read only decorates the Modified marks; leaving it pending is the honest cold state.

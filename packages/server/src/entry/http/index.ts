@@ -33,6 +33,7 @@ export { registerImportTreeZip } from "./import-tree-zip.ts";
 
 export { registerJoin } from "./join.ts";
 
+export { registerPluginBundle } from "./plugin-bundle.ts";
 export { registerPluginFrame } from "./plugin-frame.ts";
 
 export { registerPluginUi } from "./plugin-ui.ts";

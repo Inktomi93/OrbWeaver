@@ -5,7 +5,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedUser } from "@orb/testkit/node/rows";
+import { seedPriorUser } from "@orb/testkit/node/rows";
 import { getTableColumns, sql } from "drizzle-orm";
 
 const REBUILD_KIND_MIGRATION = "0009_assets-rebuild-index-kind-checks";
@@ -17,7 +17,7 @@ test("the kind migration keeps every stored workload and schedule, and admits th
   const db = opened.db;
   await runMigrations(db, previousChain.path);
   const ids = createIdSource(createSeededIds().next);
-  const owner = await seedUser(db, {}, ids);
+  const owner = await seedPriorUser(db, ids);
   const finishedId = ids.typeId(ID_PREFIX.workload);
   const activeId = ids.typeId(ID_PREFIX.workload);
   const scheduleId = ids.typeId(ID_PREFIX.workloadSchedule);

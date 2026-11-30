@@ -9,11 +9,13 @@ import { runAnalysisConfirm } from "./engine/analysis-confirm.ts";
 import { createArmExecutors } from "./engine/arm-executors.ts";
 import { buildCelEnv } from "./engine/cel-env.ts";
 import { createHandleEvent } from "./engine/handle-event.ts";
+import { createCheckCondition } from "./verbs/check-condition.ts";
 import { createConfirmSuggestion } from "./verbs/confirm-suggestion.ts";
 import { createCreateRule, createPlanRule } from "./verbs/create-rule.ts";
 import { createCreateRuleFromPreset } from "./verbs/create-rule-from-preset.ts";
 import { createDeleteGlobalVariable } from "./verbs/delete-global-variable.ts";
 import { createDeleteRule } from "./verbs/delete-rule.ts";
+import { createDisableBuddyRules } from "./verbs/disable-buddy-rules.ts";
 import { createDismissSuggestion } from "./verbs/dismiss-suggestion.ts";
 import { createGetGlobalVariable } from "./verbs/get-global-variable.ts";
 import { createGetOwnerBudgets } from "./verbs/get-owner-budgets.ts";
@@ -67,6 +69,7 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
     listRulePresets: createListRulePresets(),
     updateRule: createUpdateRule(ctx),
     setRuleEnabled: createSetRuleEnabled(ctx),
+    disableBuddyRules: createDisableBuddyRules(ctx),
     setRuleSuggestOnRefusal: createSetRuleSuggestOnRefusal(ctx),
     deleteRule: createDeleteRule(ctx),
     reorderRules: createReorderRules(ctx),
@@ -78,6 +81,7 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
     getOwnerBudgets: createGetOwnerBudgets(ctx),
     setOwnerBudgets: createSetOwnerBudgets(ctx),
     testRule: createTestRule(ctx),
+    checkCondition: createCheckCondition(),
     runRuleNow: createRunRuleNow(ctx),
     confirmSuggestion: createConfirmSuggestion(ctx),
     dismissSuggestion: createDismissSuggestion(ctx),

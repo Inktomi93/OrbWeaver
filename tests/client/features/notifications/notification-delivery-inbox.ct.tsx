@@ -5,7 +5,7 @@
 // corpus root runs. Red: the settings-change invalidation leaving the inbox read out, so the bell keeps counting a row its owner muted.
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { TrpcRoutes } from "@orb/testkit/ct";
-import { routeAuthConfig, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeAuthConfig, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { DELIVERY_ITEMS, deliveryKindLabel } from "#client/features/notifications/lib/notification-delivery-model.ts";
@@ -15,7 +15,7 @@ import type { NotificationDeliveryInboxStory } from "./_ct-stories.tsx";
 
 const STORY = "tests/client/features/notifications/_ct-stories/NotificationDeliveryInboxStory";
 const PROCEDURES = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "notifications.list",
   "notifications.markAllRead",
   "notifications.dismiss",

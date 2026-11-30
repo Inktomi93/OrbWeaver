@@ -33,6 +33,7 @@ export function Avatar(props: AvatarProps): ReactElement {
     shape,
     aspect,
     ring,
+    frame,
     cardCorners,
     placed,
     width,
@@ -44,7 +45,7 @@ export function Avatar(props: AvatarProps): ReactElement {
     keepMounted,
     ...rest
   } = props;
-  const slots = avatarVariants({ size, shape, aspect, ring, cardCorners, placed, fade, width, passThrough });
+  const slots = avatarVariants({ size, shape, aspect, ring, frame, cardCorners, placed, fade, width, passThrough });
   const seed = hueSeed ?? alt;
   const initials = typeof children === "string" ? children : undefined;
   return (
@@ -55,6 +56,7 @@ export function Avatar(props: AvatarProps): ReactElement {
       data-slot="avatar-root"
       data-pigment={AVATAR_PIGMENT}
       {...variantAttrs(avatarVariants, { size }, AVATAR_EDGE_TONE)}
+      data-pixel-portrait={frame === "pixel-round" ? "round" : undefined}
       {...rest}
     >
       {src === undefined ? null : (

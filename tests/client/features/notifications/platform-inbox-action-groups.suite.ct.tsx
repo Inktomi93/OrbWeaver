@@ -21,7 +21,9 @@ import {
   INBOX_CAUGHT_UP_TITLE,
   KICKED_ROW_COPY,
   NOTIFICATIONS_BELL_NAME,
+  OPEN_BUDDY_BUILD_NAME,
   openPluginsName,
+  REVIEW_BUDDY_PROPOSAL_NAME,
   REVIEW_PLUGIN_CONSENT_NAME,
 } from "#client/features/notifications/lib/notifications-copy.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
@@ -123,6 +125,13 @@ function actionMarker(page: Page, item: InboxView): Locator {
       return page.getByRole("button", { name: openPluginsName(PLUGIN_NAME), exact: true });
     case "kicked":
       return page.getByRole("button", { name: dismissRowName(KICKED_ROW_COPY), exact: true });
+    case "buddy-proposal-waiting":
+      return page.getByRole("button", { name: REVIEW_BUDDY_PROPOSAL_NAME, exact: true });
+    case "buddy-build-landed":
+    case "buddy-build-failed":
+    case "buddy-cap-reached":
+    case "buddy-needs-input":
+      return page.getByRole("button", { name: OPEN_BUDDY_BUILD_NAME, exact: true });
     case "automation-notice":
     case "deferred-turn-dropped":
     case "handoff-accepted":

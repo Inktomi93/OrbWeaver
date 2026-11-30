@@ -4,7 +4,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedUser } from "@orb/testkit/node/rows";
+import { seedPriorUser } from "@orb/testkit/node/rows";
 import { eq, sql } from "drizzle-orm";
 
 const FUNDER_MIGRATION = "0003_workload-funder";
@@ -15,8 +15,8 @@ test("the forward migration retains history, recovers only owned funding, and cl
   const db = opened.db;
   await runMigrations(db, previousChain.path);
   const ids = createIdSource(createSeededIds().next);
-  const owner = await seedUser(db, {}, ids);
-  const deleted = await seedUser(db, {}, ids);
+  const owner = await seedPriorUser(db, ids);
+  const deleted = await seedPriorUser(db, ids);
   const ownedId = ids.typeId(ID_PREFIX.workload);
   const systemId = ids.typeId(ID_PREFIX.workload);
   const orphanId = ids.typeId(ID_PREFIX.workload);

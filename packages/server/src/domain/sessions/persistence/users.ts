@@ -1,6 +1,6 @@
 import type { UserKind, UserRole } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
-import { users } from "@orb/db";
+import { UNVERIFIED_SUBJECT_ISSUER, users } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
 import type { BootDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { bootDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
@@ -9,38 +9,61 @@ import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import type { ProvisionCandidate } from "../contract/results.ts";
+import type { ProvisionCandidate, SsoSubject } from "../contract/results.ts";
 
 const agentOwner = alias(users, "agent_owner");
 
 // The `users`-row resolution queries. Lookups for `ensureUser` (by handle) + `provisionIdentity` (by
-// externalId, then handle). Race-tolerant inserts via `onConflictDoNothing`. Timestamps arrive as params.
+// subject and its issuer, then handle). Race-tolerant inserts via `onConflictDoNothing`. Timestamps arrive as params.
 
 /** A fresh users row (the verb mints the id + derives the role). `enabled` defaults true at the schema. */
 interface UserInsert {
   id: UserId;
   handle: Handle;
-  externalId: ExternalId | null;
+  subject: SsoSubject | null;
   email: string | null;
   role: UserRole;
   enabled: boolean;
   createdAt: number;
 }
 
-/** The provision-UPDATE patch: rename `handle`, link a newly-seen `externalId`, refresh `email`, re-derive
+/** The provision-UPDATE patch: rename `handle`, link a newly-seen subject, refresh `email`, re-derive
  *  `role` (only under the re-derive policy). `enabled` is NEVER patched (a disabled user can't re-enable by
  *  login). */
 interface UserPatch {
   handle?: Handle;
-  externalId?: ExternalId;
+  subject?: SsoSubject;
   email?: string;
   role?: UserRole;
+}
+
+// SECURITY: a subject is the pair of its id and the provider that issued it. Every write stores both and every
+// match compares both, so a box that changes identity providers never reads an old subject as the new provider's,
+// and a proxy-asserted uid never equals a verified subject of the same text.
+function storedIssuer(issuer: SsoSubject["externalIssuer"]): string {
+  return issuer ?? UNVERIFIED_SUBJECT_ISSUER;
+}
+
+function subjectColumns(subject: SsoSubject): { externalId: ExternalId; externalIssuer: string } {
+  return { externalId: subject.externalId, externalIssuer: storedIssuer(subject.externalIssuer) };
+}
+
+/** The one subject match: the id and its issuer. A row bound before issuers were recorded holds NULL and matches
+ *  nothing; the boot issuer backfill leaves no such row. */
+export function holdsSubject(subject: SsoSubject): SQL {
+  return sql`${users.externalId} = ${subject.externalId} and ${users.externalIssuer} = ${storedIssuer(subject.externalIssuer)}`;
+}
+
+// A matched row with its stored issuer read back: the unverified marker reads as no provider.
+function candidateOf(row: ProvisionCandidate | undefined): ProvisionCandidate | undefined {
+  return row === undefined ? undefined : { ...row, externalIssuer: row.externalIssuer === UNVERIFIED_SUBJECT_ISSUER ? null : row.externalIssuer };
 }
 
 const PROVISION_COLS = {
   id: users.id,
   handle: users.handle,
   externalId: users.externalId,
+  externalIssuer: users.externalIssuer,
   email: users.email,
   role: users.role,
   enabled: users.enabled,
@@ -117,7 +140,7 @@ export async function selectAuthByHandle(db: Db, handle: Handle): Promise<{ id: 
 /** `loadUserById` lookup: the live row for a bare user id. */
 export async function selectForProvisionById(db: Db, id: UserId): Promise<ProvisionCandidate | undefined> {
   const rows = await db.select(PROVISION_COLS).from(users).where(eq(users.id, id)).limit(1);
-  return rows.at(0);
+  return candidateOf(rows.at(0));
 }
 
 /** A user's account handle, or null for a gone id — the display fallback the persona domain's user-publics
@@ -152,17 +175,24 @@ export async function selectOwnerUserId(db: Db): Promise<UserId | undefined> {
   return rows.at(0)?.id;
 }
 
-/** `provisionIdentity` lookup by the stable SSO subject (the rename-safe key). */
-export async function selectForProvisionByExternalId(db: Db, externalId: ExternalId): Promise<ProvisionCandidate | undefined> {
-  const rows = await db.select(PROVISION_COLS).from(users).where(eq(users.externalId, externalId)).limit(1);
-  return rows.at(0);
+/** `provisionIdentity` lookup by the stable SSO subject (the rename-safe key) and the provider that issued it. */
+export async function selectForProvisionBySubject(db: Db, subject: SsoSubject): Promise<ProvisionCandidate | undefined> {
+  const rows = await db.select(PROVISION_COLS).from(users).where(holdsSubject(subject)).limit(1);
+  return candidateOf(rows.at(0));
+}
+
+/** The row holding this subject id under any issuer: the holder `users_external_id_unique` names when a bind
+ *  conflicts. A diagnosis read only; it never decides which account a login is. */
+export async function selectIdByExternalId(db: Db, externalId: ExternalId): Promise<UserId | undefined> {
+  const rows = await db.select({ id: users.id }).from(users).where(eq(users.externalId, externalId)).limit(1);
+  return rows.at(0)?.id;
 }
 
 /** `provisionIdentity` / `ensureUser` lookup by handle (single-user rows / first SSO login of an existing
  *  handle). */
 export async function selectForProvisionByHandle(db: Db, handle: Handle): Promise<ProvisionCandidate | undefined> {
   const rows = await db.select(PROVISION_COLS).from(users).where(signsInByHandle(handle)).limit(1);
-  return rows.at(0);
+  return candidateOf(rows.at(0));
 }
 
 /** MS-W1 collision detection: does any existing row already carry this email? `email` is a MUTABLE, non-key
@@ -176,10 +206,10 @@ export async function selectUserIdByEmail(db: Db, email: string): Promise<UserId
 /** Race-tolerant insert: `onConflictDoNothing` on any unique column (handle, its key, externalId) absorbs a
  *  concurrent first-login loser; the verb re-reads to return the canonical row. The key is derived here, so
  *  no caller writes a handle without it. */
-export async function insertUser(db: Db, row: UserInsert): Promise<void> {
+export async function insertUser(db: Db, { subject, ...row }: UserInsert): Promise<void> {
   await db
     .insert(users)
-    .values({ ...row, handleKey: handleKey(row.handle) })
+    .values({ ...row, ...(subject === null ? {} : subjectColumns(subject)), handleKey: handleKey(row.handle) })
     .onConflictDoNothing();
 }
 
@@ -223,7 +253,7 @@ export function insertSignupUserStatement(
   return db
     .insert(users)
     .select(
-      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, 'user', 1, ${row.passwordHash}, 'human', null, ${row.at} where ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)})`,
+      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, null, 'user', 1, ${row.passwordHash}, 'human', null, ${row.at} where ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)})`,
     )
     .returning({ id: users.id });
 }
@@ -232,7 +262,7 @@ export function insertSignupUserStatement(
 interface PendingSignupAccount {
   readonly id: UserId;
   readonly handle: Handle;
-  readonly externalId: ExternalId;
+  readonly subject: SsoSubject;
   readonly email: string | null;
   readonly role: UserRole;
   readonly enabled: boolean;
@@ -253,7 +283,7 @@ export function insertPendingSignupUserStatement(db: Db, row: PendingSignupAccou
   return db
     .insert(users)
     .select(
-      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, ${row.externalId}, ${row.email}, ${row.role}, ${row.enabled ? 1 : 0}, null, 'human', null, ${row.at} where changes() > 0 and ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)}) and ${emailFree}`,
+      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, ${row.subject.externalId}, ${storedIssuer(row.subject.externalIssuer)}, ${row.email}, ${row.role}, ${row.enabled ? 1 : 0}, null, 'human', null, ${row.at} where changes() > 0 and ${admission} and not exists (select 1 from ${users} where ${holdsHandleKeyOf(row.handle)}) and ${emailFree}`,
     )
     .returning({ id: users.id });
 }
@@ -293,7 +323,7 @@ export async function insertAgentPrincipal(
   await db
     .insert(users)
     .select(
-      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, 'user', 1, null, 'agent', ${row.ownerUserId}, ${row.at} where exists (select 1 from ${users} where ${users.id} = ${row.ownerUserId} and ${users.kind} = 'human' and ${users.enabled} = 1) and not exists (select 1 from ${users} where ${users.ownerUserId} = ${row.ownerUserId} and ${users.kind} = 'agent')`,
+      sql`select ${row.id}, ${row.handle}, ${handleKey(row.handle)}, null, null, null, 'user', 1, null, 'agent', ${row.ownerUserId}, ${row.at} where exists (select 1 from ${users} where ${users.id} = ${row.ownerUserId} and ${users.kind} = 'human' and ${users.enabled} = 1) and not exists (select 1 from ${users} where ${users.ownerUserId} = ${row.ownerUserId} and ${users.kind} = 'agent')`,
     );
 }
 
@@ -309,12 +339,36 @@ export async function selectAgentPrincipalId(db: Db, ownerUserId: UserId): Promi
   return rows.at(0)?.id;
 }
 
+/** D60 — delete the agent row `ownerUserId` owns, whatever the owner's standing; its grants cascade by FK. */
+export async function deleteAgentPrincipalRow(db: Db, ownerUserId: UserId): Promise<UserId | undefined> {
+  const rows = await db
+    .delete(users)
+    .where(and(eq(users.ownerUserId, ownerUserId), eq(users.kind, "agent")))
+    .returning({ id: users.id });
+  return rows.at(0)?.id;
+}
+
+/** D60 — set `users.enabled` on the agent row `ownerUserId` owns, and nothing else. Keyed on the owner and the
+ *  `agent` kind, so no human row is ever reached. */
+export async function updateAgentPrincipalEnabled(db: Db, ownerUserId: UserId, enabled: boolean): Promise<UserId | undefined> {
+  const rows = await db
+    .update(users)
+    .set({ enabled })
+    .where(and(eq(users.ownerUserId, ownerUserId), eq(users.kind, "agent")))
+    .returning({ id: users.id });
+  return rows.at(0)?.id;
+}
+
 /** The provision UPDATE — only the supplied keys change (`enabled` is never among them). A handle change
  *  writes its key with it. */
-export async function updateUser(db: Db, id: UserId, patch: UserPatch): Promise<void> {
+export async function updateUser(db: Db, id: UserId, { subject, ...patch }: UserPatch): Promise<void> {
   await db
     .update(users)
-    .set(patch.handle === undefined ? patch : { ...patch, handleKey: handleKey(patch.handle) })
+    .set({
+      ...patch,
+      ...(patch.handle === undefined ? {} : { handleKey: handleKey(patch.handle) }),
+      ...(subject === undefined ? {} : subjectColumns(subject)),
+    })
     .where(eq(users.id, id));
 }
 
@@ -328,12 +382,26 @@ export async function updateUser(db: Db, id: UserId, patch: UserPatch): Promise<
  *  to run it standalone (`provisionIdentity`'s owner-flip bind), or hand it to a `db.batch` so the bind
  *  commits with its caller's other statements (the admin link's audit row). One statement either way
  *  — never a second spelling of the claim. */
-export function claimExternalIdIfUnbound(db: Db, id: UserId, externalId: ExternalId): AwaitableBatchStmt<{ id: UserId }[]> {
+export function claimExternalIdIfUnbound(db: Db, id: UserId, subject: SsoSubject): AwaitableBatchStmt<{ id: UserId }[]> {
   return db
     .update(users)
-    .set({ externalId })
+    .set(subjectColumns(subject))
     .where(and(eq(users.id, id), isNull(users.externalId)))
     .returning({ id: users.id });
+}
+
+/**
+ * The boot issuer backfill: record `issuer`, the provider this box's sign-in verifies, on every subject bound before
+ * issuers were recorded, and the unverified marker when the box verifies none. Every later write records an issuer,
+ * so this labels only rows from before the column and is a no-op on every boot after the first. Returns how many rows
+ * it labelled.
+ */
+export async function backfillSubjectIssuers(input: BootDatabaseHandle, issuer: SsoSubject["externalIssuer"]): Promise<number> {
+  const result = await bootDatabaseForOwner(input)
+    .update(users)
+    .set({ externalIssuer: storedIssuer(issuer) })
+    .where(and(isNotNull(users.externalId), isNull(users.externalIssuer)));
+  return result.rowsAffected;
 }
 
 /** B4 first-run: the owner row's password state — whether the singleton `role='owner'` row already carries

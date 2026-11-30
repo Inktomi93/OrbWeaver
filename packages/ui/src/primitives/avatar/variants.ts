@@ -72,6 +72,13 @@ export const avatarVariants = tv({
     width: { ripplePortrait: { root: `block-auto ${WIDTH.ripplePortrait}` } },
     // A portrait that dissolves into the card at the edge that meets the text: `end` fades its inline-end edge, `start` its start edge.
     fade: { start: { root: "orb-portrait-fade-start" }, end: { root: "orb-portrait-fade-end" } },
+    // A round cozy pixel portrait frame drawn over the picture's edge (styles/primitives.css, `[data-pixel-portrait]`): the
+    // frame sets the box to whole art pixels and keeps the picture inside its ring, so the box's own fill, radius and clip
+    // give way.
+    frame: {
+      none: {},
+      "pixel-round": { root: "overflow-visible rounded-none bg-transparent", image: "rounded-full", fallback: "overflow-hidden rounded-full" },
+    },
     ring: {
       none: {},
       accent: {
@@ -84,6 +91,7 @@ export const avatarVariants = tv({
     shape: "round",
     aspect: "square",
     ring: "none",
+    frame: "none",
   },
 });
 

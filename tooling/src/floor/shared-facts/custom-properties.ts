@@ -16,6 +16,8 @@ export const RUNTIME_CUSTOM_PROPERTIES: Readonly<Record<string, string>> = {
   "--orb-media-x": "primitives/media-grid/media-grid.tsx (the pointer's inline offset in a cell)",
   "--orb-media-y": "primitives/media-grid/media-grid.tsx (the pointer's block offset in a cell)",
   "--orb-list-content": "primitives/virtual-list/virtual-list.tsx (a growing list's rows' total height, for its floor)",
+  "--orb-sprite-cell": "primitives/sprite/sprite.tsx (the sheet's cell width in art pixels, for a whole-pixel sprite)",
+  "--orb-meter-fraction": "charts/meter/meter.tsx (the value's share of a pixel bar's inner width)",
   "--orb-message-list-gutter": "primitives/message-list/scrollbar-gutter.ts (the inline width the transcript's port gives up to scrollbar gutters)",
 };
 
