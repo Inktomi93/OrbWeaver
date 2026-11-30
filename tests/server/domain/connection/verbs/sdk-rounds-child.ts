@@ -66,6 +66,8 @@ function finish(wire: Wire, reply: string): void {
     ["duration_ms"]: 1,
     ["duration_api_ms"]: 1,
     ["is_error"]: false,
+    // The real runtime sends a null status on a turn that met no API error.
+    ["api_error_status"]: null,
     ["num_turns"]: 1,
     result: reply,
     ["stop_reason"]: "end_turn",
