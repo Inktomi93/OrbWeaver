@@ -264,7 +264,10 @@ test("Fork a plugin from a shipped example forks the example's source, and a ses
 
   await page.getByRole("button", { name: DEN_FORK_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: FORK_DIALOG_TITLE, exact: true });
-  await dialog.getByRole("radio", { name: example.name, exact: true }).click();
+  const shipped = dialog.getByRole("radio", { name: example.name, exact: true });
+  // Every example is source code, so no row says it again: a row's note is for what tells it from the others.
+  await expect(shipped).toHaveAccessibleDescription("");
+  await shipped.click();
   await dialog.getByRole("button", { name: FORK_SUBMIT, exact: true }).click();
 
   await expect(sessionPicker(page)).toHaveText(example.name);
