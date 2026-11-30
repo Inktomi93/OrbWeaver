@@ -99,7 +99,7 @@ function writeTerminal(common: Readonly<Record<string, unknown>>, failed: boolea
     ["duration_ms"]: 1,
     ["duration_api_ms"]: 1,
     ["is_error"]: failed,
-    ...(failed ? { ["api_error_status"]: 401 } : {}),
+    ["api_error_status"]: failed ? 401 : null,
     ["num_turns"]: 1,
     result: failed ? REJECTION : NORMAL_REPLY,
     ["stop_reason"]: "end_turn",
