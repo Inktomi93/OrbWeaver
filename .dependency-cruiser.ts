@@ -1248,6 +1248,13 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/chat/lib/move-neighbours.test.ts": {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
   },
+  "tests/client/features/buddy/_shell-stories.tsx": {
+    "packages/client/src/routes/app-root.tsx": "AppRoot: the hatch prompt and the Den's rail state mount at the app root, and no door forwards a route",
+  },
+  "tests/client/features/buddy/den-rail-status.ct.tsx": {
+    "packages/server/src/domain/buddy/contract/loop.ts":
+      "BUDDY_ASK_TOOL: the ask tool the scripted model calls to put the buddy in its asking state, which no door forwards",
+  },
   "tests/client/features/buddy/lib/den-model.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-model.ts":
       "denPose, denBondProgress and denStatScale: the pet's pose and the bond and stat meters the habitat reads",

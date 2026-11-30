@@ -1,6 +1,13 @@
 // The words of the Den and the Workshop (D362, D364), in a zero-import module so a spec reads the same names it renders.
 
 export const DEN_SECTION_LABEL = "Den";
+/** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
+export const DEN_RAIL_NAMES = {
+  idle: DEN_SECTION_LABEL,
+  working: `${DEN_SECTION_LABEL}: buddy working`,
+  asking: `${DEN_SECTION_LABEL}: buddy has a question`,
+  asleep: `${DEN_SECTION_LABEL}: buddy asleep`,
+} as const;
 
 export const DEN_PLACEHOLDER_TITLE = "Den";
 export const DEN_PLACEHOLDER_DESCRIPTION = "Your buddy's corner: its console, what it is building, and what waits for your approval.";

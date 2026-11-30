@@ -17,6 +17,7 @@ import { useRef, useState } from "react";
 import type { Trpc } from "#data";
 import { notifyNewRoomPersona, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
+import type { DenView } from "#state";
 import { useDismissNotification } from "../hooks/use-inbox.ts";
 import { useAcceptInvite, useDeclineInvite } from "../hooks/use-invite-actions.ts";
 import { useNamedPayload } from "../hooks/use-named-payload.ts";
@@ -24,6 +25,8 @@ import { noticeRoomOf } from "../lib/notice-room.ts";
 import { rowCopy } from "../lib/notification-row-copy.ts";
 import {
   ACCEPT_HANDOFF_NAME,
+  ANSWER_BUDDY_QUESTION_LABEL,
+  ANSWER_BUDDY_QUESTION_NAME,
   acceptInvitationName,
   declineInvitationName,
   dismissRowName,
@@ -102,7 +105,8 @@ function OpenPluginsButton({
   );
 }
 
-// The build notices that end in the Den rather than on the approval screen: each names the session it ran in.
+// The buddy notices that end in the Den rather than on the approval screen: each names the session it is about. A build
+// opens the Workshop, where its log and result are; a question opens the console, where the user answers it.
 function OpenBuddyBuildButton({
   payload,
   disabled,
@@ -110,16 +114,21 @@ function OpenBuddyBuildButton({
 }: {
   readonly payload: InboxItem["payload"];
   readonly disabled: boolean;
-  readonly onOpen: (sessionId: BuddyBranchId) => void;
+  readonly onOpen: (sessionId: BuddyBranchId, view: DenView) => void;
 }): ReactElement | null {
   switch (payload.type) {
     case "buddy-build-landed":
     case "buddy-build-failed":
     case "buddy-cap-reached":
+      return (
+        <Button aria-label={OPEN_BUDDY_BUILD_NAME} type="button" disabled={disabled} size="sm" onClick={(): void => onOpen(payload.sessionId, "workshop")}>
+          {OPEN_BUDDY_BUILD_LABEL}
+        </Button>
+      );
     case "buddy-needs-input":
       return (
-        <Button aria-label={OPEN_BUDDY_BUILD_NAME} type="button" disabled={disabled} size="sm" onClick={(): void => onOpen(payload.sessionId)}>
-          {OPEN_BUDDY_BUILD_LABEL}
+        <Button aria-label={ANSWER_BUDDY_QUESTION_NAME} type="button" disabled={disabled} size="sm" onClick={(): void => onOpen(payload.sessionId, "den")}>
+          {ANSWER_BUDDY_QUESTION_LABEL}
         </Button>
       );
     case "automation-notice":
@@ -150,7 +159,7 @@ export interface InboxRowProps {
   /** Open the buddy's approval screen, where a waiting proposal is answered. */
   readonly onOpenBuddyProposals: () => void;
   /** Open the Den's Workshop on the session a finished, failed or capped build ran in. */
-  readonly onOpenBuddyBuild: (sessionId: BuddyBranchId) => void;
+  readonly onOpenBuddyBuild: (sessionId: BuddyBranchId, view: DenView) => void;
 }
 
 /** One inbox row: the delivery copy + its actions (invite → Accept/Decline; handoff-nominated →

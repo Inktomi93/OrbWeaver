@@ -22,12 +22,12 @@ import {
   HATCH_PROMPT_NEVER,
   HATCH_PROMPT_NOT_NOW,
 } from "#client/features/buddy/lib/buddy-copy.ts";
-import type { AppRootStory } from "../notifications/_ct-stories.tsx";
+import type { BuddyShellStory } from "./_shell-stories.tsx";
 
 type Caller = Awaited<ReturnType<Awaited<ReturnType<typeof createCorpusHarness>>["internalCallerFor"]>>;
 type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
 
-const STORY = "tests/client/features/notifications/_ct-stories/AppRootStory";
+const STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
 const MEET = CONFIG_CATALOG.buddy.meet;
 const BUDDY_PROCEDURES = [
   "settings.updateUserSettingsSection",
@@ -83,7 +83,7 @@ test("a user who has not hatched is asked once in a visit, with what the buddy c
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
 
   const dialog = prompt(page);
   await expect(dialog).toBeVisible();
@@ -106,14 +106,14 @@ test("Not now asks again on each later visit until the cap, then stops asking", 
   const caller = await root.internalCallerFor(root.ownerId);
   for (let answered = 0; answered < BUDDY_HATCH_PROMPT_ASKS_MAX; answered += 1) {
     await serveShell(page, corpus, caller);
-    await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+    await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
     await prompt(page).getByRole("button", { name: HATCH_PROMPT_NOT_NOW, exact: true }).click();
     await expect(prompt(page)).toHaveCount(0);
     await expect.poll(() => storedAnswer(caller)).toBe(answered + 1);
   }
 
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await expect(prompt(page)).toHaveCount(0);
 });
 
@@ -121,12 +121,12 @@ test("Don't ask again never asks again, and the Den stays on the rail", async ({
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await prompt(page).getByRole("button", { name: HATCH_PROMPT_NEVER, exact: true }).click();
   await expect.poll(() => storedAnswer(caller)).toBe(BUDDY_HATCH_PROMPT_NEVER);
 
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await expect(prompt(page)).toHaveCount(0);
   await page.getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
@@ -137,13 +137,13 @@ test("an instance with the buddy switched off never asks; switched back on, it d
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateAppSettings({ partial: { buddyEnabled: false } });
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await expect(prompt(page)).toHaveCount(0);
   expect(await storedAnswer(caller)).toBe(0);
 
   await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await expect(prompt(page)).toBeVisible();
 });
 
@@ -151,7 +151,7 @@ test("Hatch my buddy opens the Den's hatch, and a hatched buddy is never asked a
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await prompt(page).getByRole("button", { name: HATCH_PROMPT_HATCH, exact: true }).click();
   await expect(prompt(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: DEN_SECTION_LABEL, exact: true })).toHaveAttribute("aria-current", "page");
@@ -162,7 +162,7 @@ test("Hatch my buddy opens the Den's hatch, and a hatched buddy is never asked a
   expect(await storedAnswer(caller)).toBe(0);
 
   await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof AppRootStory>(STORY, {}));
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await expect(prompt(page)).toHaveCount(0);
 });
 
@@ -190,7 +190,7 @@ for (const look of LOOKS) {
       }
       await page.setViewportSize(regime.viewport);
       await serveShell(page, corpus, caller);
-      await mount<typeof AppRootStory>(STORY, {});
+      await mount<typeof BuddyShellStory>(STORY, {});
       await expect(prompt(page)).toBeVisible();
       if ("seed" in look) {
         // The providers apply the user's own appearance on mount, so the seed goes on after it.
