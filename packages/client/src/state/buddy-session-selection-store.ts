@@ -1,64 +1,78 @@
 // The Den's LIST selection: which subject the Den's content shows, one of the familiar's sessions, the chat with it,
-// or the hatch, and the one landing a jump asks of the context panel. Central so a buddy notification row and the
-// Settings proposals list can deep-link into a session without importing the buddy feature (D364). Not persisted: a
-// reload lands on the newest session, and on a phone on the Den's list.
+// or the hatch, and which view of a session it is on: its console, or its Changes, where the approval lives. Central so a
+// buddy notification row and the Settings proposals list can deep-link into a session without importing the buddy
+// feature (D364). Not persisted: a reload lands on the newest session's console, and on a phone on the Den's list.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { createDrillSelectionStore } from "./create-drill-selection-store.ts";
-import { revealContextPanel, setActiveSection, setOpenOverlayPanel, setPanelMode } from "./shell-store.ts";
+import { setActiveSection, setOpenOverlayPanel, setPanelMode } from "./shell-store.ts";
 
-/** What the Den's content shows: a session's console, the chat with the familiar (no session), or the hatch. */
+/** What the Den's content shows: a session, the chat with the familiar (no session), or the hatch. */
 export type DenSubject = { readonly kind: "session"; readonly sessionId: BuddyBranchId } | { readonly kind: "chat" } | { readonly kind: "hatch" };
 
-/** Where a jump into a session lands: its console, or the Workshop with its approval in view and focused. */
-const DEN_LANDINGS = ["console", "workshop"] as const;
-export type DenLanding = (typeof DEN_LANDINGS)[number];
+/** A session's two views: its terminal, and its Changes (files, spend, the build's end and the approval). */
+const DEN_SESSION_VIEWS = ["console", "changes"] as const;
+export type DenSessionView = (typeof DEN_SESSION_VIEWS)[number];
 
-/** The Den's Workshop context tab, which a Review or a build notice opens. */
-export const DEN_WORKSHOP_TAB_ID = "den.workshop";
+export function isDenSessionView(value: unknown): value is DenSessionView {
+  return DEN_SESSION_VIEWS.some((view) => view === value);
+}
 
-// The secondary holds a Workshop landing that has not been shown yet: the Workshop consumes it once.
-const store = createDrillSelectionStore<DenSubject, "workshop">("buddy-session-selection");
+// The secondary is the Changes view; `review` is Changes with its approval still to bring into view and focus, once.
+const store = createDrillSelectionStore<DenSubject, "changes" | "review">("buddy-session-selection");
 
 /** Reactive: the Den's subject (`null` = none picked, so the content shows the newest session). */
 export const useDenSubject = store.usePrimaryId;
-/** Reactive: a Workshop landing waiting to be shown. */
-export const useDenWorkshopLanding = store.useSecondaryId;
-/** The Workshop has brought its approval into view and focused it. */
-export const consumeDenWorkshopLanding = store.clearSecondary;
 /** The section-registry seam: on a phone the Den's list is the screen until a subject is picked. */
 export const denSectionSelection = store.selection;
-
-/** Show a subject picked from the Den's list. */
+/** Show a subject picked from the Den's list, on its console. */
 export const selectDenSubjectFromList = store.selectFromList;
 
-function landOn(sessionId: BuddyBranchId, landing: DenLanding, fromList: boolean): void {
-  const subject: DenSubject = { kind: "session", sessionId };
-  if (fromList) {
-    store.selectFromList(subject);
+/** Reactive: the view of the session on show. */
+export function useDenSessionView(): DenSessionView {
+  return store.useSecondaryId() === null ? "console" : "changes";
+}
+
+/** Reactive: a Review asked the Changes view to bring its approval into view and focus it. */
+export function useDenReviewPending(): boolean {
+  return store.useSecondaryId() === "review";
+}
+
+/** Switch the session on show between its console and its Changes. */
+export function showDenSessionView(view: DenSessionView): void {
+  if (view === "console") {
+    store.clearSecondary();
   } else {
-    store.select(subject);
-  }
-  if (landing === "workshop") {
-    store.selectSecondary("workshop");
-    revealContextPanel(DEN_WORKSHOP_TAB_ID);
+    store.selectSecondary("changes");
   }
 }
 
-/** Show a session in place: a new or forked session the Den opens the moment it exists. */
+/** The Changes view has brought the approval into view and focused it. */
+export function consumeDenReview(): void {
+  store.selectSecondary("changes");
+}
+
+function landOn(sessionId: BuddyBranchId, view: DenSessionView): void {
+  store.select({ kind: "session", sessionId });
+  if (view === "changes") {
+    store.selectSecondary("review");
+  }
+}
+
+/** Show a session's console in place: a new or forked session the Den opens the moment it exists. */
 export function selectBuddySession(sessionId: BuddyBranchId): void {
-  landOn(sessionId, "console", false);
+  landOn(sessionId, "console");
 }
 
-/** Review a session's waiting change from the Den: its Workshop opens on the approval. */
+/** Review a session's waiting change: its Changes open with the approval in view and focused. */
 export function reviewBuddySession(sessionId: BuddyBranchId): void {
-  landOn(sessionId, "workshop", false);
+  landOn(sessionId, "changes");
 }
 
-/** Open the Den on a session and a landing: a buddy notification's deep link, and the Settings proposals pointer. */
-export function openBuddySession(sessionId: BuddyBranchId, landing: DenLanding): void {
+/** Open the Den on a session and a view: a buddy notification's deep link, and the Settings proposals pointer. */
+export function openBuddySession(sessionId: BuddyBranchId, view: DenSessionView): void {
   setActiveSection("den");
-  landOn(sessionId, landing, false);
+  landOn(sessionId, view);
 }
 
 /** Open the Den on its hatch: the hatch prompt's answer, which on a phone skips the list for the hatch form. */

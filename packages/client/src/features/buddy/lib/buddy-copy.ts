@@ -3,6 +3,7 @@
 import type { BuddyFood, BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
+import type { DenSessionView } from "#state";
 
 export const DEN_SECTION_LABEL = "Den";
 /** What every rail name that says a state starts with: the label, then the state. The bare label is the idle name. */
@@ -159,10 +160,12 @@ export const DEN_INBOX_REVIEW = "Review";
 /** The Den list's row for a session whose change waits: picking it opens the Workshop on the approval. */
 export const DEN_REVIEW_ROW_LINE = "A change waits for your approval";
 export const DEN_LIST_NAME = "Your familiar";
-export const DEN_CARE_TAB = "Care";
-export const DEN_STATS_TAB = "Stats";
+export const DEN_FAMILIAR_TAB = "Familiar";
 export const DEN_MEMORIES_TAB = "Memories";
-export const DEN_WORKSHOP_TAB = "Workshop";
+export const DEN_AWAY_HEADING = "While you were away";
+export const DEN_VIEWS_NAME = "Session view";
+export const DEN_VIEW_WORDS = { console: "Console", changes: "Changes" } as const satisfies Record<DenSessionView, string>;
+export const DEN_HISTORY_HEADING = "History";
 export const DEN_CONTEXT_EMPTY_DESCRIPTION = "Once your familiar hatches, it lives here: its room, its care, its stats and what it builds.";
 export const DEN_LIST_LOADING_NAME = "Loading your familiar's sessions";
 export const DEN_LIST_SKIP = "Skip to sessions";

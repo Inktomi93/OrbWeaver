@@ -18,31 +18,28 @@ import { useTRPC } from "#data";
 import type { ContextTabDef, ScreenTitle } from "#lib";
 import { defineContextTabs } from "#lib";
 import type { SectionDefinition } from "#state";
-import { DEN_WORKSHOP_TAB_ID, denSectionSelection, openConfigTo, useDenSubject } from "#state";
+import { denSectionSelection, openConfigTo, useDenSubject } from "#state";
 import { DenListAnchor } from "../anchors/den-list-anchor.tsx";
-import type { DenApprovalSlot } from "../components/den-context-tabs.tsx";
-import { DenBandBody, DenCareBody, DenMemoriesBody, DenStatsBody, DenWorkshopBody } from "../components/den-context-tabs.tsx";
+import { DenBandBody, DenFamiliarBody, DenMemoriesBody } from "../components/den-context-tabs.tsx";
 import { useDenListHeader } from "../hooks/use-den-list-header.tsx";
 import { useDenRailStatus } from "../hooks/use-den-rail-status.ts";
+import type { DenApprovalSlot } from "../surfaces/den-content-surface.tsx";
 import { DenContentSurface } from "../surfaces/den-content-surface.tsx";
 import { DenListSurface } from "../surfaces/den-list-surface.tsx";
 import {
-  DEN_CARE_TAB,
   DEN_CHAT_LOG_NAME,
   DEN_CONTEXT_EMPTY_DESCRIPTION,
+  DEN_FAMILIAR_TAB,
   DEN_MEMORIES_TAB,
   DEN_OPEN_SETTINGS,
   DEN_PLACEHOLDER_DESCRIPTION,
   DEN_PLACEHOLDER_TITLE,
   DEN_SECTION_LABEL,
-  DEN_STATS_TAB,
-  DEN_WORKSHOP_TAB,
 } from "./buddy-copy.ts";
 
-/** What the familiar's pane reads: the session on show, if any, and whether a change waits on it. */
+/** What the familiar's pane reads: the session on show, if any, for the pet's pose while it builds. */
 interface DenContextState {
   readonly sessionId: BuddyBranchId | null;
-  readonly proposalWaiting: boolean;
 }
 
 function useDenResetKeys(): readonly unknown[] {
@@ -57,14 +54,13 @@ function useDenContextState(): DenContextState | null {
   const status = useQuery(trpc.buddy.status.queryOptions());
   const ready = status.data?.hatched === true && status.data.on;
   const sessions = useQuery({ ...trpc.buddy.listSessions.queryOptions(), enabled: ready });
-  const proposals = useQuery({ ...trpc.buddy.listProposals.queryOptions(), enabled: ready });
   if (!ready || sessions.data === undefined) {
     return null;
   }
   const newestFirst = sessions.data.toSorted((a, b) => b.updatedAt - a.updatedAt);
   const picked = subject?.kind === "session" ? newestFirst.find((entry) => entry.id === subject.sessionId) : undefined;
   const sessionId = subject?.kind === "chat" ? null : ((picked ?? newestFirst[0])?.id ?? null);
-  return { sessionId, proposalWaiting: sessionId !== null && (proposals.data ?? []).some((entry) => entry.id === sessionId) };
+  return { sessionId };
 }
 
 function useDenSelectionTitle(): ScreenTitle | null {
@@ -81,21 +77,11 @@ function useDenSelectionTitle(): ScreenTitle | null {
   return null;
 }
 
-function denTabs(approval: DenApprovalSlot): readonly ContextTabDef<DenContextState>[] {
-  return [
-    { id: "den.care", label: DEN_CARE_TAB, body: (): ReactElement => <DenCareBody /> },
-    { id: "den.stats", label: DEN_STATS_TAB, body: (state): ReactElement => <DenStatsBody sessionId={state.sessionId} /> },
-    { id: "den.memories", label: DEN_MEMORIES_TAB, body: (): ReactElement => <DenMemoriesBody /> },
-    {
-      id: DEN_WORKSHOP_TAB_ID,
-      label: DEN_WORKSHOP_TAB,
-      when: (state): boolean => state.sessionId !== null,
-      defaultTab: (state): boolean => state.proposalWaiting,
-      badge: (state): boolean => state.proposalWaiting,
-      body: (state): ReactElement => (state.sessionId === null ? <DenCareBody /> : <DenWorkshopBody sessionId={state.sessionId} approval={approval} />),
-    },
-  ];
-}
+// The pane is about the familiar alone, whichever session is on show: a session's work is its Changes in the content.
+const DEN_TABS: readonly ContextTabDef<DenContextState>[] = [
+  { id: "den.familiar", label: DEN_FAMILIAR_TAB, body: (): ReactElement => <DenFamiliarBody /> },
+  { id: "den.memories", label: DEN_MEMORIES_TAB, body: (): ReactElement => <DenMemoriesBody /> },
+];
 
 export function makeDenSection(approval: DenApprovalSlot): SectionDefinition {
   return {
@@ -113,7 +99,7 @@ export function makeDenSection(approval: DenApprovalSlot): SectionDefinition {
     listSearchPlaceholder: "Search sessions…",
     selection: denSectionSelection,
     useSelectionTitle: useDenSelectionTitle,
-    content: (): ReactElement => <DenContentSurface />,
+    content: (): ReactElement => <DenContentSurface approval={approval} />,
     context: defineContextTabs<DenContextState>({
       useContextState: useDenContextState,
       useResetKeys: useDenResetKeys,
@@ -124,7 +110,7 @@ export function makeDenSection(approval: DenApprovalSlot): SectionDefinition {
           <Icon icon={Settings} size="sm" />
         </GlyphButton>
       ),
-      tabs: denTabs(approval),
+      tabs: DEN_TABS,
       empty: { title: DEN_PLACEHOLDER_TITLE, description: DEN_CONTEXT_EMPTY_DESCRIPTION },
     }),
   };

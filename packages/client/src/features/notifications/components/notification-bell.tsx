@@ -30,7 +30,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { Trpc } from "#data";
 import { QueryErrorState, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, testId, useOpenRequests } from "#lib";
-import type { ChromePresentation, DenLanding } from "#state";
+import type { ChromePresentation, DenSessionView } from "#state";
 import { closeModal, openBuddyProposals, openBuddySession, openConfigTo, openInstalledPlugin, selectChat, setActiveSection } from "#state";
 import { useInbox, useMarkAllNotificationsRead } from "../hooks/use-inbox.ts";
 import { usePageFocus } from "../hooks/use-page-focus.ts";
@@ -192,7 +192,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
     setOpen(false);
     openBuddyProposals();
   };
-  const onOpenBuddyBuild = (sessionId: BuddyBranchId, landing: DenLanding): void => {
+  const onOpenBuddyBuild = (sessionId: BuddyBranchId, landing: DenSessionView): void => {
     setOpen(false);
     if (isSheet) {
       closeModal();

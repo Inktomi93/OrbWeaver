@@ -18,7 +18,7 @@ import { useId, useState } from "react";
 import { MutedLine } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
-import { DEN_WORKSHOP_TAB_ID, openDenChat, revealContextPanel, revealDenList } from "#state";
+import { openDenChat, revealDenList, showDenSessionView } from "#state";
 import { useCompactBuddySession, useSendToBuddy } from "../hooks/use-buddy-mutations.ts";
 import { useDenSessionBuild } from "../hooks/use-den-session.ts";
 import type { DenCommand } from "../lib/buddy-copy.ts";
@@ -82,7 +82,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
     setNote(null);
     switch (command) {
       case "build":
-        revealContextPanel(DEN_WORKSHOP_TAB_ID);
+        showDenSessionView("changes");
         return;
       case "inbox":
         revealDenList();
@@ -206,7 +206,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
           {answers}
           {ending.state === "capped" ? (
             <Row>
-              <Button size="sm" variant="outline" onClick={(): void => revealContextPanel(DEN_WORKSHOP_TAB_ID)}>
+              <Button size="sm" variant="outline" onClick={(): void => showDenSessionView("changes")}>
                 {DEN_RAISE_LIMIT_ACTION}
               </Button>
             </Row>

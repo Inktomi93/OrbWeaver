@@ -10,7 +10,7 @@ import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
-import { Grid, Row, Stack } from "@orb/ui/layout";
+import { Grid, Row, Section, Stack } from "@orb/ui/layout";
 import { usePrefersReducedMotion } from "@orb/ui/lib";
 import { Meter } from "@orb/ui/meter";
 import { Sprite } from "@orb/ui/sprite";
@@ -18,15 +18,15 @@ import { Heading, Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { StatusChip } from "#components";
 import type { Trpc } from "#data";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { hatchArrived, useHatchArrivalPending } from "#state";
+import { hatchArrived, setDenGreeting, useDenGreeting, useHatchArrivalPending } from "#state";
 import { useGreetBuddy } from "../hooks/use-buddy-mutations.ts";
 import { useDenPetMotion } from "../hooks/use-den-quirks.ts";
 import { useDenSessionBuild } from "../hooks/use-den-session.ts";
 import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import {
+  DEN_AWAY_HEADING,
   DEN_BOND_LABEL,
   DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
@@ -37,7 +37,6 @@ import {
 } from "../lib/buddy-copy.ts";
 import type { BuildState } from "../lib/den-model.ts";
 import {
-  BUILD_STATE_VOCABULARY,
   DEN_BOND_TIER_LABELS,
   DEN_FOOD_ART,
   DEN_MOOD_EMOTE,
@@ -124,8 +123,8 @@ function DenStats({ companion }: { readonly companion: Companion }): ReactElemen
   );
 }
 
-// The session's context use.
-function SessionContext({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+/** The session's context use, for the session's Changes. */
+export function DenSessionContext({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
   const trpc = useTRPC();
   const { data: context } = useSuspenseQuery(trpc.buddy.context.queryOptions({ sessionId }));
   return (
@@ -141,42 +140,18 @@ function SessionContext({ sessionId }: { readonly sessionId: BuddyBranchId }): R
   );
 }
 
-function SessionStanding({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
-  const { state } = useDenSessionBuild(sessionId);
-  return (
-    <Stack gap="block">
-      <Row>
-        <StatusChip vocabulary={BUILD_STATE_VOCABULARY} status={state} />
-      </Row>
-      <SessionContext sessionId={sessionId} />
-    </Stack>
-  );
-}
-
-/** The Stats tab: the session's build state and context, and the familiar's stats. */
-export function DenStatsTab({ sessionId }: { readonly sessionId: BuddyBranchId | null }): ReactElement {
-  const companion = useCompanion();
-  return (
-    <Stack gap="section" data-slot="den-stats">
-      {sessionId === null ? null : <SessionStanding sessionId={sessionId} />}
-      <DenStats companion={companion} />
-    </Stack>
-  );
-}
-
 // What happened while the user was away, read once per visit. The greeting stamps the visit, so a second call in the same
 // visit finds nothing; the first answer is the one the familiar says.
-function useVisitGreeting(): string {
+// The band asks, since it shows whenever the familiar's pane does; the Familiar tab tells it.
+function useVisitGreeting(): void {
   const trpc = useTRPC();
   const greet = useGreetBuddy({ trpc, invalidation: useInvalidation() });
-  const [line, setLine] = useState<string | null>(null);
   const fire = greet.mutate;
   useEffect(() => {
     fire(undefined, {
-      onSuccess: (greeting): void => setLine((first) => first ?? denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting, greeting.story)),
+      onSuccess: (greeting): void => setDenGreeting(denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting, greeting.story)),
     });
   }, [fire]);
-  return line ?? "";
 }
 
 interface DenBandProps {
@@ -187,7 +162,7 @@ interface DenBandProps {
 function DenBandScene({ state }: DenBandProps): ReactElement {
   const trpc = useTRPC();
   const companion = useCompanion();
-  const greeting = useVisitGreeting();
+  useVisitGreeting();
   const motion = useDenPetMotion(companion, state);
   const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   const arrival = useHatchArrival();
@@ -197,7 +172,7 @@ function DenBandScene({ state }: DenBandProps): ReactElement {
   const bond = denBondProgress(companion.bond);
   const bondReadout = denBondReadout(DEN_BOND_TIER_LABELS[companion.bond.tier], companion.bond.xp, companion.bond.nextTierXp);
   const reaction = companion.asleep || DEN_STREAMING_STATES.has(state) ? null : companion.reaction;
-  const line = greeting === "" ? (reaction?.line ?? DEN_MOOD_LINES[mood]) : greeting;
+  const line = reaction?.line ?? DEN_MOOD_LINES[mood];
   return (
     <Stack gap="block" data-slot="den-band">
       <DenRoom
@@ -238,9 +213,6 @@ function DenBandScene({ state }: DenBandProps): ReactElement {
         formatValue={(): string => bondReadout}
         getAriaValueText={(): string => bondReadout}
       />
-      <Row gap="row" align="center" wrap={true}>
-        <DenCareActions pet={companion.pet} care={motion.care} />
-      </Row>
     </Stack>
   );
 }
@@ -254,14 +226,27 @@ export function DenBand({ sessionId }: { readonly sessionId: BuddyBranchId | nul
   return sessionId === null ? <DenBandScene state="idle" /> : <SessionBand sessionId={sessionId} />;
 }
 
-/** The Care tab: the pet it wears and the lines it said. */
-export function DenCareTab(): ReactElement {
+// What happened while the user was away, once the visit's greeting has said it; nothing when nothing did.
+function AwayStory(): ReactElement | null {
+  const greeting = useDenGreeting();
+  return greeting === null || greeting === "" ? null : (
+    <Section level={2} kicker={DEN_AWAY_HEADING} data-slot="den-away-story">
+      <Text>{greeting}</Text>
+    </Section>
+  );
+}
+
+/** The Familiar tab: its care (a treat, play, mute, and the pet it wears), the away story, its stats and its lines. */
+export function DenFamiliarTab(): ReactElement {
   const companion = useCompanion();
   return (
-    <Stack gap="section" data-slot="den-care-tab">
-      <Row>
+    <Stack gap="section" data-slot="den-familiar-tab">
+      <Row gap="row" align="center" wrap={true} data-slot="den-care">
+        <DenCareActions pet={companion.pet} />
         <DenChangePet pet={companion.pet} />
       </Row>
+      <AwayStory />
+      <DenStats companion={companion} />
       <DenReactions />
     </Stack>
   );

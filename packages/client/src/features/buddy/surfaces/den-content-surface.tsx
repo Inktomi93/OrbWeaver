@@ -7,20 +7,24 @@
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
-import { Row } from "@orb/ui/layout";
-import type { ReactElement } from "react";
+import { Row, Stack } from "@orb/ui/layout";
+import type { ReactElement, ReactNode } from "react";
 import { useDeferredValue } from "react";
 import { ContentPane, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
-import { openConfigTo, selectBuddySession, useDenSubject, useHatchRevealPhase } from "#state";
+import { consumeDenReview, openConfigTo, selectBuddySession, useDenReviewPending, useDenSessionView, useDenSubject, useHatchRevealPhase } from "#state";
 import { DenChat } from "../components/den-chat.tsx";
 import { DenConsole } from "../components/den-console.tsx";
 import { DenFork } from "../components/den-fork.tsx";
 import { DenHatchWithModel } from "../components/den-hatch-model.tsx";
 import { DenMerge } from "../components/den-merge.tsx";
+import { DenSessionContext } from "../components/den-perch.tsx";
+import { DenViewSwitch } from "../components/den-view-switch.tsx";
+import { WorkshopPanel } from "../components/workshop-panel.tsx";
 import { useBuddyBuildStream } from "../hooks/use-buddy-build-stream.ts";
 import { useStartBuddySession } from "../hooks/use-buddy-mutations.ts";
+import type { BuddySession } from "../hooks/use-den-session.ts";
 import { useDenSessionBuild, useDenSessionId, useDenSessions } from "../hooks/use-den-session.ts";
 import {
   BUDDY_OFF_DESCRIPTION,
@@ -40,9 +44,43 @@ function LiveBuild({ build }: { readonly build: BuddyBuildRow }): null {
   return null;
 }
 
-function SessionConsole({ sessionId, onNewSession }: { readonly sessionId: BuddyBranchId; readonly onNewSession: () => void }): ReactElement {
+// A session's Changes: what its builds left and what they cost, how the newest ended, and the approval, which is the
+// approval's one home in the Den. A Review lands here with the approval in view and focused, once.
+function SessionChanges({ sessionId, approval }: { readonly sessionId: BuddyBranchId; readonly approval: DenApprovalSlot }): ReactElement {
+  const session = useDenSessions().find((entry) => entry.id === sessionId);
+  const { build, state, proposalWaiting } = useDenSessionBuild(sessionId);
+  const reviewing = useDenReviewPending();
+  return (
+    <ContentPane inset="block" data-slot="den-changes">
+      <Stack gap="section">
+        <DenViewSwitch />
+        <WorkshopPanel
+          sessionId={sessionId}
+          build={build}
+          state={state}
+          approval={proposalWaiting && session !== undefined ? approval(session) : null}
+          reviewing={reviewing}
+          onReviewed={consumeDenReview}
+        />
+        <DenSessionContext sessionId={sessionId} />
+        {/* History (`den-history.tsx`, the session's snapshots and restore) mounts here, under the approval, once it lands. */}
+      </Stack>
+    </ContentPane>
+  );
+}
+
+function SessionView({
+  sessionId,
+  onNewSession,
+  approval,
+}: {
+  readonly sessionId: BuddyBranchId;
+  readonly onNewSession: () => void;
+  readonly approval: DenApprovalSlot;
+}): ReactElement {
   const trpc = useTRPC();
   const sessions = useDenSessions();
+  const view = useDenSessionView();
   const { build, busy } = useDenSessionBuild(sessionId);
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
   const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
@@ -50,18 +88,27 @@ function SessionConsole({ sessionId, onNewSession }: { readonly sessionId: Buddy
   return (
     <>
       {build !== null && busy ? <LiveBuild key={build.id} build={build} /> : null}
-      <DenConsole
-        key={sessionId}
-        sessionId={sessionId}
-        waiting={proposals.length + drafts.drafts.length}
-        onNewSession={onNewSession}
-        lead={fork === null ? null : <DenMerge sessionId={sessionId} fork={fork} />}
-      />
+      {view === "changes" ? (
+        <SessionChanges sessionId={sessionId} approval={approval} />
+      ) : (
+        <DenConsole
+          key={sessionId}
+          sessionId={sessionId}
+          waiting={proposals.length + drafts.drafts.length}
+          onNewSession={onNewSession}
+          lead={
+            <Stack gap="row">
+              <DenViewSwitch />
+              {fork === null ? null : <DenMerge sessionId={sessionId} fork={fork} />}
+            </Stack>
+          }
+        />
+      )}
     </>
   );
 }
 
-function HatchedDen(): ReactElement {
+function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const subject = useDenSubject();
   const sessionId = useDenSessionId();
@@ -102,7 +149,7 @@ function HatchedDen(): ReactElement {
       </ContentPane>
     );
   }
-  return <SessionConsole sessionId={sessionId} onNewSession={startSession} />;
+  return <SessionView sessionId={sessionId} onNewSession={startSession} approval={approval} />;
 }
 
 function DenOffContent(): ReactElement {
@@ -118,7 +165,7 @@ function DenOffContent(): ReactElement {
   );
 }
 
-function DenGate(): ReactElement {
+function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
   const phase = useHatchRevealPhase();
@@ -133,10 +180,13 @@ function DenGate(): ReactElement {
       </ContentPane>
     );
   }
-  return status.on ? <HatchedDen /> : <DenOffContent />;
+  return status.on ? <HatchedDen approval={approval} /> : <DenOffContent />;
 }
 
-export function DenContentSurface(): ReactElement {
+/** The session's approval screen, rendered by the plugin feature and handed in at the door. */
+export type DenApprovalSlot = (session: BuddySession) => ReactNode;
+
+export function DenContentSurface({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   return (
     <QueryBoundary
       resetKeys={[]}
@@ -144,7 +194,7 @@ export function DenContentSurface(): ReactElement {
       renderError={(_error, retry): ReactElement => <QueryErrorState label="your familiar" onRetry={retry} />}
       reserveKey="den.surface"
     >
-      <DenGate />
+      <DenGate approval={approval} />
     </QueryBoundary>
   );
 }

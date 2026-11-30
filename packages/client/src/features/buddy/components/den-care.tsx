@@ -13,16 +13,11 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
+import { startDenCare } from "#state";
 import { useFeedBuddy, useMuteBuddy, usePlayBuddy } from "../hooks/use-buddy-mutations.ts";
-import type { DenCare } from "../hooks/use-den-care.ts";
 import { DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_MUTE_ACTION, DEN_PLAY_ACTION } from "../lib/buddy-copy.ts";
 
-interface DenCareActionsProps {
-  readonly pet: BuddyPet;
-  readonly care: DenCare;
-}
-
-export function DenCareActions({ pet, care }: DenCareActionsProps): ReactElement {
+export function DenCareActions({ pet }: { readonly pet: BuddyPet }): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const feed = useFeedBuddy({ trpc, invalidation });
@@ -54,7 +49,7 @@ export function DenCareActions({ pet, care }: DenCareActionsProps): ReactElement
                 // useFeedBuddy carries its errorToast.
                 feed
                   .mutateAsync({ food })
-                  .then(() => care.start(food === favourite ? "fed-favourite" : "fed", food))
+                  .then(() => startDenCare(food === favourite ? "fed-favourite" : "fed", food))
                   .catch(rethrowUnlessTrpcFailure);
               }}
             >
@@ -71,7 +66,7 @@ export function DenCareActions({ pet, care }: DenCareActionsProps): ReactElement
           // usePlayBuddy carries its errorToast.
           play
             .mutateAsync()
-            .then(() => care.start("played", null))
+            .then(() => startDenCare("played", null))
             .catch(rethrowUnlessTrpcFailure);
         }}
       >

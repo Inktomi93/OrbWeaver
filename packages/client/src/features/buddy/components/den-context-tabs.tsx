@@ -1,21 +1,14 @@
-// The familiar's CONTEXT pane bodies: its band and its tabs. Each draws `ContextTabBody` at its root on every branch, with
-// its boundary inside, so loading and failure take the inset the settled tab does. The Workshop is the approval's one
-// home in the Den (F15): a Review lands on it with the approval in view and focused, once.
+// The familiar's CONTEXT pane bodies: its band and its two tabs, Familiar and Memories. The pane is about the familiar,
+// whichever session is on show; a session's own work is its Changes in the content. Each tab draws `ContextTabBody` at
+// its root, with its boundary inside, so loading and failure take the inset the settled tab does.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows } from "#data";
-import { consumeDenWorkshopLanding, useDenWorkshopLanding } from "#state";
-import type { BuddySession } from "../hooks/use-den-session.ts";
-import { useDenSessionBuild, useDenSessions } from "../hooks/use-den-session.ts";
 import { BUDDY_SETTINGS_ERROR_LABEL } from "../lib/buddy-copy.ts";
 import { DenMemories } from "./den-memories.tsx";
-import { DenBand, DenCareTab, DenStatsTab } from "./den-perch.tsx";
-import { WorkshopPanel } from "./workshop-panel.tsx";
-
-/** The session's approval screen, rendered by the plugin feature and handed in at the door. */
-export type DenApprovalSlot = (session: BuddySession) => ReactNode;
+import { DenBand, DenFamiliarTab } from "./den-perch.tsx";
 
 function Guarded({
   resetKeys,
@@ -40,6 +33,7 @@ function Guarded({
   );
 }
 
+/** The band reads the session on show only for the pet's pose while it builds. */
 export function DenBandBody({ sessionId }: { readonly sessionId: BuddyBranchId | null }): ReactElement {
   return (
     <Guarded resetKeys={[sessionId]} rows={4} reserveKey="den.band">
@@ -48,21 +42,11 @@ export function DenBandBody({ sessionId }: { readonly sessionId: BuddyBranchId |
   );
 }
 
-export function DenCareBody(): ReactElement {
+export function DenFamiliarBody(): ReactElement {
   return (
     <ContextTabBody kind="sections">
-      <Guarded resetKeys={[]} rows={4} reserveKey="den.care">
-        <DenCareTab />
-      </Guarded>
-    </ContextTabBody>
-  );
-}
-
-export function DenStatsBody({ sessionId }: { readonly sessionId: BuddyBranchId | null }): ReactElement {
-  return (
-    <ContextTabBody kind="sections">
-      <Guarded resetKeys={[sessionId]} rows={6} reserveKey="den.stats">
-        <DenStatsTab sessionId={sessionId} />
+      <Guarded resetKeys={[]} rows={6} reserveKey="den.familiar">
+        <DenFamiliarTab />
       </Guarded>
     </ContextTabBody>
   );
@@ -72,32 +56,6 @@ export function DenMemoriesBody(): ReactElement {
   return (
     <ContextTabBody kind="sections">
       <DenMemories />
-    </ContextTabBody>
-  );
-}
-
-function SessionWorkshop({ sessionId, approval }: { readonly sessionId: BuddyBranchId; readonly approval: DenApprovalSlot }): ReactElement {
-  const session = useDenSessions().find((entry) => entry.id === sessionId);
-  const { build, state, proposalWaiting } = useDenSessionBuild(sessionId);
-  const landing = useDenWorkshopLanding();
-  return (
-    <WorkshopPanel
-      sessionId={sessionId}
-      build={build}
-      state={state}
-      approval={proposalWaiting && session !== undefined ? approval(session) : null}
-      reviewing={landing === "workshop"}
-      onReviewed={consumeDenWorkshopLanding}
-    />
-  );
-}
-
-export function DenWorkshopBody({ sessionId, approval }: { readonly sessionId: BuddyBranchId; readonly approval: DenApprovalSlot }): ReactElement {
-  return (
-    <ContextTabBody kind="sections">
-      <Guarded resetKeys={[sessionId]} rows={6} reserveKey="den.workshop">
-        <SessionWorkshop sessionId={sessionId} approval={approval} />
-      </Guarded>
     </ContextTabBody>
   );
 }

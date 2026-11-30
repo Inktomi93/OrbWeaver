@@ -17,7 +17,7 @@ import { useRef, useState } from "react";
 import type { Trpc } from "#data";
 import { notifyNewRoomPersona, useInvalidation, useTRPC } from "#data";
 import { DIALOG_VERBS, rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
-import type { DenLanding } from "#state";
+import type { DenSessionView } from "#state";
 import { useDismissNotification } from "../hooks/use-inbox.ts";
 import { useAcceptInvite, useDeclineInvite } from "../hooks/use-invite-actions.ts";
 import { useNamedPayload } from "../hooks/use-named-payload.ts";
@@ -114,7 +114,7 @@ function OpenBuddyBuildButton({
 }: {
   readonly payload: InboxItem["payload"];
   readonly disabled: boolean;
-  readonly onOpen: (sessionId: BuddyBranchId, landing: DenLanding) => void;
+  readonly onOpen: (sessionId: BuddyBranchId, landing: DenSessionView) => void;
 }): ReactElement | null {
   switch (payload.type) {
     case "buddy-build-landed":
@@ -122,7 +122,7 @@ function OpenBuddyBuildButton({
     case "buddy-cap-reached":
     case "buddy-model-unreachable":
       return (
-        <Button aria-label={OPEN_BUDDY_BUILD_NAME} type="button" disabled={disabled} size="sm" onClick={(): void => onOpen(payload.sessionId, "workshop")}>
+        <Button aria-label={OPEN_BUDDY_BUILD_NAME} type="button" disabled={disabled} size="sm" onClick={(): void => onOpen(payload.sessionId, "changes")}>
           {OPEN_BUDDY_BUILD_LABEL}
         </Button>
       );
@@ -160,7 +160,7 @@ export interface InboxRowProps {
   /** Open the buddy's approval screen, where a waiting proposal is answered. */
   readonly onOpenBuddyProposals: () => void;
   /** Open the Den's Workshop on the session a finished, failed or capped build ran in. */
-  readonly onOpenBuddyBuild: (sessionId: BuddyBranchId, landing: DenLanding) => void;
+  readonly onOpenBuddyBuild: (sessionId: BuddyBranchId, landing: DenSessionView) => void;
 }
 
 /** One inbox row: the delivery copy + its actions (invite → Accept/Decline; handoff-nominated →

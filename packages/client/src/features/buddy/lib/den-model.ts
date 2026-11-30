@@ -427,7 +427,7 @@ export const DEN_CARE_POSES = {
   "fed-favourite": ["eating", "cheering"],
   played: ["running", "cheering"],
 } as const satisfies Record<Extract<BuddyEvent, "fed" | "fed-favourite" | "played">, readonly BuddyPose[]>;
-export type DenCareKind = keyof typeof DEN_CARE_POSES;
+export type { DenCareKind } from "#state";
 
 /** How long each care or quirk pose plays before the next, or before the pet returns to its own pose. A wander step
  *  glides for the `--motion-glide` token's span, so the two keep the same pace. */
