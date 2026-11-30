@@ -75,6 +75,7 @@ import {
   WORKSHOP_LOG_NAME,
   WORKSHOP_STOP_NAME,
   WORKSHOP_UNREACHABLE_LINE,
+  workshopLimitEstimateLine,
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
@@ -587,11 +588,15 @@ test("a build stopped at the workspace limit says so, and raising the limit resu
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
   await expect(page.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible();
+  // The step's write was refused before it ran, because the next send (the step's reported usage) would pass the
+  // limit: both the console and the Workshop say the stop and the estimate it weighed.
+  const estimate = workshopLimitEstimateLine(STEP_TOKENS);
   // The console closes on the stop rather than an empty line, and its raise action opens the Workshop's limit.
   await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(WORKSHOP_CAPPED_LINE);
+  await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(estimate);
   await page.getByRole("button", { name: DEN_RAISE_LIMIT_ACTION, exact: true }).click();
   await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("status").filter({ hasText: WORKSHOP_CAPPED_LINE })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: WORKSHOP_CAPPED_LINE })).toContainText(estimate);
   await expect(page.getByRole("meter", { name: WORKSHOP_BUDGET_TOKENS_LABEL, exact: true })).toBeVisible();
   // The scripted connection has no cost, so the editor offers its token half and no money half.
   const limit = page.getByRole("textbox", { name: WORKSHOP_LIMIT_TOKENS_NAME, exact: true });

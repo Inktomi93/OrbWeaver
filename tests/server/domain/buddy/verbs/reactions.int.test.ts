@@ -301,7 +301,8 @@ test("a build that stops at its limit again before the same step says its line o
   const edge = edgeOver(replies);
   await using root = await createServerHarness(edge.options);
   const familiar = await hatched(root, edge);
-  // Two steps fit; the third would cross the limit, so the build stops before it.
+  // Two steps fit; a third would cross the limit, so the build stops at the second step's call, whose result only a
+  // third step could send. The stop before that third step on a rerun is the same stop.
   const tight = { tokens: 3 * STEP_TOKENS - 1, usd: null };
   await familiar.caller.buddy.setLimit({ sessionId: familiar.sessionId, limit: tight });
   const { id } = await familiar.caller.buddy.send({ sessionId: familiar.sessionId, text: "Count." });

@@ -209,6 +209,11 @@ export const WORKSHOP_BUDGET_TOKENS_LABEL = "Tokens spent in this workspace";
 export const WORKSHOP_BUDGET_NOTE =
   "Every model call in this workspace counts: builds, messages and compaction. At the limit your buddy stops and waits until you raise it.";
 export const WORKSHOP_CAPPED_LINE = "This build stopped at the workspace limit. Raise the limit to continue it.";
+/** A limit stop inside a step weighs the step's estimated sends, because some connections report usage only when a
+ *  step ends; the spend shown beside it is the reported usage, which may still sit under the limit. */
+export function workshopLimitEstimateLine(tokens: number): string {
+  return `It stopped on an estimate: this step would have sent about ${tokens.toLocaleString()} tokens.`;
+}
 export const WORKSHOP_UNREACHABLE_LINE = "Your familiar couldn't reach its model. Check the connection, then continue.";
 export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
 export const WORKSHOP_LIMIT_USD_NAME = "Money limit in US dollars";

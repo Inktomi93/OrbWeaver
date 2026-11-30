@@ -80,7 +80,8 @@ test("the SDK's own loop asks the gate after every round and ends the turn on it
 
   expect(calls.map((call) => JSON.parse(call.arguments))).toStrictEqual([{ label: "round 1" }, { label: "round 2" }]);
   expect(gate.asked()).toBe(2);
-  expect(result.reply).toBe(`${SDK_ROUNDS_STOPPED}2: ${reason}`);
+  // The runtime shows a hook's reason to no output: the reply is the runtime's own, and the caller keeps its reason.
+  expect(result.reply).toBe(`${SDK_ROUNDS_STOPPED}2`);
   expect([result.usage.tokensIn, result.usage.tokensOut]).toStrictEqual([script.usage.input, script.usage.output]);
 });
 

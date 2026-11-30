@@ -13,10 +13,11 @@
 // start past the context size, send the copy, store the reply, then run its tool calls one at a time. On a wire whose
 // backend runs the tool rounds itself (the Agent SDK), the calls arrive through the offer's execute during the turn,
 // so trimming and compaction apply between steps only. The stops that end a build between steps (an ask, a run of
-// failed checks, the caller's standing, the workspace limit) are asked again after each such round through the
-// offer's `afterRound`; with no per-round usage on that wire, the limit gate there is the step's estimated sends, and
-// the turn's reported usage is still what the ledger charges. Each priced step and compaction charges the spend
-// ledger after its entry is stored.
+// failed checks, the caller's standing, the workspace limit) are asked again before every call on both wires, and after
+// each such round through the offer's `afterRound` as the backstop; with no per-round usage on that wire, the limit
+// gate inside a step is the step's estimated sends, and the turn's reported usage is still what the ledger charges.
+// The runtime shows a stop's reason to no output, so the build's result keeps the limit stop's estimate itself. Each
+// priced step and compaction charges the spend ledger after its entry is stored.
 //
 // NEVER READS MODEL PROSE. The loop acts only on tool calls, the finish of a turn and the workbench's structured check
 // runs. A compaction's summary is context the next steps send; the open state beside it is written from the host's own
@@ -24,7 +25,8 @@
 //
 // SECURITY: every verb acts for its caller's own buddy (`requireCallerAgent`) on one of the caller's own sessions,
 // so another user's session id reads as not found, whatever the caller's role. A build re-reads the caller's buddy
-// before every step, so the instance switch or a deleted buddy stops it at the next step.
+// before every step and before every call, so the instance switch or a deleted buddy refuses the next call, even one
+// later in the same batch.
 
 import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
@@ -232,6 +234,21 @@ async function executeCall(
   };
 }
 
+// A call the loop answers without running it, in the tool registry's error shape, so the model reads why.
+function unrunCall(call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">, why: string): ToolEntryWrite {
+  return {
+    kind: "tool",
+    toolCallId: call.toolCallId,
+    name: call.name,
+    arguments: call.arguments,
+    result: JSON.stringify({ error: why }),
+    isError: true,
+    seen: [],
+    asked: [],
+    checks: [],
+  };
+}
+
 // A call the record shows with no answer: the loop stopped between a step and its calls. The wire needs an answer for
 // each call, so the next run records one before it sends anything.
 function unansweredCalls(entries: readonly BuddyLoopEntry[]): BuddyLoopEntryWrite[] {
@@ -241,19 +258,7 @@ function unansweredCalls(entries: readonly BuddyLoopEntry[]): BuddyLoopEntryWrit
     return [];
   }
   const answered = new Set(entries.slice(lastStep + 1).flatMap((entry) => (entry.kind === "tool" ? [entry.toolCallId] : [])));
-  return step.calls
-    .filter((call) => !answered.has(call.toolCallId))
-    .map((call) => ({
-      kind: "tool",
-      toolCallId: call.toolCallId,
-      name: call.name,
-      arguments: call.arguments,
-      result: JSON.stringify({ error: "not run: the loop stopped before this call ran" }),
-      isError: true,
-      seen: [],
-      asked: [],
-      checks: [],
-    }));
+  return step.calls.filter((call) => !answered.has(call.toolCallId)).map((call) => unrunCall(call, "not run: the loop stopped before this call ran"));
 }
 
 interface StepOutcome {
@@ -262,17 +267,18 @@ interface StepOutcome {
   readonly stop?: BuildStop | undefined;
 }
 
-/** Why a round gate ends a step: the stop's detail, and the build's end when the build ends with it. */
+/** Why the step gate ends a step: the reason the model and the runtime are told, and the build's end when the build
+ *  ends with it. */
 interface RoundStop {
   readonly reason: string;
   readonly stop?: BuildStop | undefined;
 }
 
-/** What a step's round gate weighs after a round its backend ran: the round's calls so far, and the estimated tokens
- *  the step has sent and would send next. */
+/** What a step's gate weighs before each call runs and after each round a backend runs: the step's calls so far, and
+ *  the estimated tokens the step has sent and not yet been charged for, and would send next. */
 type RoundGate = (calls: readonly ToolEntryWrite[], estimate: { readonly sent: number; readonly next: number }) => Promise<RoundStop | null>;
 
-/** The tools a step offers and the gate asked between the rounds a backend runs with them. */
+/** The tools a step offers and the gate asked before each of their calls and between the rounds a backend runs. */
 interface StepTools {
   readonly offer: BuddyToolOffer;
   readonly gate: RoundGate;
@@ -316,14 +322,30 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
     );
   }
   const backendCalls: ToolEntryWrite[] = [];
-  // Each round a backend runs resends the step's copy with every call and result so far, so the next round's send is
-  // the first round's plus those; the step has spent every send before it.
-  let sent = sending;
+  // Each round a backend runs resends the step's copy with every call and result so far, so the next send is the
+  // copy plus those. Until the step's usage is charged, the step has spent every send before it.
+  const estimate = { sent: sending, copy: sending };
+  const nextSend = (prior: readonly ToolEntryWrite[]): number =>
+    estimate.copy + prior.reduce((sum, entry) => sum + estimateTokens(entry.arguments) + estimateTokens(entry.result), 0);
   const gated: { last: RoundStop | null } = { last: null };
+  // SECURITY: the gate is asked before every call, on both wires, over the step's calls that ran before it. A model
+  // batches several calls into one round, so a stop that trips partway through a batch (a switch-off, the limit, the
+  // failed-check run, an ask) refuses the calls after it instead of waiting for the round to end; the refused call
+  // does not run and its answer names the stop.
+  const gatedCall = async (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">, prior: readonly ToolEntryWrite[]): Promise<ToolEntryWrite> => {
+    const stop = await gate(prior, { sent: estimate.sent, next: nextSend(prior) });
+    if (stop === null) {
+      return await executeCall(offer, live, call, turn.signal);
+    }
+    gated.last = stop;
+    return unrunCall(call, `refused: ${stop.reason}`);
+  };
+  // The backstop after a backend's round: it ends the turn on the stop a call met, or on one the round's last call
+  // tripped.
   const afterRound = async (): Promise<string | null> => {
-    const next = sending + backendCalls.reduce((sum, entry) => sum + estimateTokens(entry.arguments) + estimateTokens(entry.result), 0);
-    gated.last = await gate(backendCalls, { sent, next });
-    sent += next;
+    const next = nextSend(backendCalls);
+    gated.last = (await gate(backendCalls, { sent: estimate.sent, next })) ?? gated.last;
+    estimate.sent += next;
     return gated.last?.reason ?? null;
   };
   const tools: ChatTurnInput["tools"] =
@@ -334,7 +356,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
             definitions,
             turnLimit: LOOP_STEPS_MAX,
             execute: async (call) => {
-              const entry = await executeCall(offer, live, call, turn.signal);
+              const entry = await gatedCall(call, backendCalls);
               backendCalls.push(entry);
               live.stepSeen.push(...entry.seen);
               return { text: entry.result, isError: entry.isError };
@@ -372,10 +394,16 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
     ctx.now(),
   );
   await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
+  // The budget now holds the step's reported usage, so the gate weighs only what the next step would send: what this
+  // step reported, as the check before a step reads it, plus the calls run since.
+  estimate.sent = 0;
+  estimate.copy = (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0);
   live.stepSeen.length = 0;
   let asked = backendCalls.some(asksUser);
+  const ran = [...backendCalls];
   for (const call of [...calls.filter((c) => c.name !== BUDDY_ASK_TOOL), ...calls.filter((c) => c.name === BUDDY_ASK_TOOL)]) {
-    const entry = await executeCall(offer, live, call, turn.signal);
+    const entry = await gatedCall(call, ran);
+    ran.push(entry);
     asked ||= asksUser(entry);
     await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [entry], ctx.now());
   }
@@ -399,8 +427,8 @@ function failingChecks(checks: readonly WorkbenchCheckRun[]): readonly Workbench
   return checks.slice(checks.findLastIndex((check) => check.exitCode === 0) + 1);
 }
 
-// What the build has done so far, read from its own entries.
-function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, end: BuddyBuildResult["end"]): BuddyBuildResult {
+// What the build has done so far, read from its own entries, and the estimate a limit stop inside a step weighed.
+function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, { end, estimate }: StepStop): BuddyBuildResult {
   const steps = record.filter((entry) => entry.kind === "assistant");
   return {
     end,
@@ -408,6 +436,7 @@ function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, end: B
     steps: steps.length,
     spend: spendOf(recordUsages(record), metered),
     failedCheck: end === "failed-checks" ? (failedCheckRun(record) ?? null) : null,
+    limitEstimate: estimate ?? null,
   };
 }
 
@@ -685,14 +714,16 @@ interface LoopRun {
   readonly react: RecordHostEvent;
 }
 
-/** Why a build stopped before a step: its end, and for a limit stop whether it was the warning or the limit itself. */
+/** Why a build stopped: its end, for a limit stop whether it was the warning or the limit itself, and for a limit stop
+ *  inside a step the estimated tokens it weighed. */
 interface BuildStop {
   readonly end: Exclude<BuddyBuildResult["end"], "replied">;
   readonly limit?: BuddyLimitStop["kind"];
+  readonly estimate?: number;
 }
 
 /** How a step ended the build: a stop, or the buddy's reply. */
-type StepStop = BuildStop | { readonly end: "replied"; readonly limit?: undefined };
+type StepStop = BuildStop | { readonly end: "replied"; readonly limit?: undefined; readonly estimate?: undefined };
 
 // Whether a provider error ends a build as `provider-failed`, read from the error's typed kind and never its message:
 // the provider down, overloaded or stalled, or refusing the connection's credentials, account or model, which the user
@@ -734,16 +765,21 @@ async function stepEnd(turn: LoopTurn, owned: OwnedSession, live: LiveRun, tools
   }
 }
 
-// The stops the loop checks before a step, asked again after each round a backend runs inside one step. An ask and a
-// lost standing end only the step: the ask leaves the build waiting on its user, and the standing check before the
-// next step ends it as between steps. A run of failed checks ends the build here. The workspace limit does too, on the
-// estimate, because the step's reported usage may still fit.
+// The stops the loop checks before a step, asked again before each call inside one step and after each round a backend
+// runs. An ask and a lost standing end only the step: the ask leaves the build waiting on its user, and the standing
+// check before the next step ends it as between steps. A run of failed checks ends the build here. The workspace limit
+// does too, on the estimate, because the step's reported usage may still fit; the build's result keeps the estimate.
 function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<readonly BuddyLoopEntry[]>): RoundGate {
   return async (calls, estimate) => {
     if (calls.some(asksUser)) {
       return { reason: "the familiar asked its user; the turn waits for the answer" };
     }
-    const checks = [...(await record()).flatMap((entry) => (entry.kind === "tool" ? entry.checks : [])), ...calls.flatMap((entry) => entry.checks)];
+    // A caller-owned loop stores each call as it runs, so a call already in the record is counted once.
+    const stepIds = new Set(calls.map((entry) => entry.toolCallId));
+    const checks = [
+      ...(await record()).flatMap((entry) => (entry.kind === "tool" && !stepIds.has(entry.toolCallId) ? entry.checks : [])),
+      ...calls.flatMap((entry) => entry.checks),
+    ];
     if (failingChecks(checks).length >= BUDDY_FAILED_CHECKS_MAX) {
       return { reason: `${String(BUDDY_FAILED_CHECKS_MAX)} checks in a row failed`, stop: { end: "failed-checks" } };
     }
@@ -763,7 +799,7 @@ function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<rea
       ? null
       : {
           reason: `the workspace limit: about ${String(estimate.sent + estimate.next)} estimated tokens this step would pass it`,
-          stop: { end: "capped", limit },
+          stop: { end: "capped", limit, estimate: estimate.sent + estimate.next },
         };
   };
 }
@@ -778,24 +814,25 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
   for (;;) {
     await requireCallerAgent(ctx, live.principal.userId);
     const before = await record();
-    const progress = buildResult(before, metered, "replied");
+    const progress = buildResult(before, metered, { end: "replied" });
     run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens });
     const stop = await stopBefore(ctx, loop, before);
     if (stop !== undefined) {
-      return await endedOn(loop, stop, `${build.workloadId}:${String(progress.steps)}`, buildResult(before, metered, stop.end));
+      return await endedOn(loop, stop, build.workloadId, buildResult(before, metered, stop));
     }
     const end = await stepEnd(turn, owned, live, tools);
     if (end !== undefined) {
-      return await endedOn(loop, end, `${build.workloadId}:${String(progress.steps)}`, buildResult(await record(), metered, end.end));
+      return await endedOn(loop, end, build.workloadId, buildResult(await record(), metered, end));
     }
   }
 }
 
 // A limit stop raises its companion event where the loop stops, the warning or the limit itself. A build can stop at
-// its limit again after a raise, so the step it stopped at names the stop (`record`): the same build stopping at the
-// same step is the same stop.
-async function endedOn(loop: LoopRun, stop: StepStop, record: string, result: BuddyBuildResult): Promise<BuddyBuildResult> {
+// its limit again after a raise, so the steps it had stored name the stop: a stop inside a step and the stop before
+// the next one weigh the same next send, so the same build stopping there again is the same stop.
+async function endedOn(loop: LoopRun, stop: StepStop, workloadId: string, result: BuddyBuildResult): Promise<BuddyBuildResult> {
   if (stop.limit !== undefined) {
+    const record = `${workloadId}:${String(result.steps)}`;
     await loop.react(loop.owned.owner, { event: stop.limit === "warning" ? "limit-warning" : "capped", record });
   }
   return result;

@@ -195,7 +195,12 @@ function SessionView({
                   sessionId={session.id}
                   busy={busy}
                   waiting={waiting}
-                  ending={{ state, failedCheck: build?.result?.failedCheck ?? null, error: build?.error ?? null }}
+                  ending={{
+                    state,
+                    failedCheck: build?.result?.failedCheck ?? null,
+                    limitEstimate: build?.result?.limitEstimate ?? null,
+                    error: build?.error ?? null,
+                  }}
                   onOpenWorkshop={(): void => showDenView("workshop")}
                   onOpenChat={(): void => showDenView("chat")}
                   onShowInbox={(): void => {

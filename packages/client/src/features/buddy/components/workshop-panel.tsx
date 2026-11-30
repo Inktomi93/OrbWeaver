@@ -63,6 +63,7 @@ import {
   WORKSHOP_TEST_WORKERS_LABEL,
   WORKSHOP_UNREACHABLE_LINE,
   workshopBuildSpendLine,
+  workshopLimitEstimateLine,
   workshopMoneyLine,
   workshopRunLimitsLine,
   workshopTokensReadout,
@@ -345,23 +346,27 @@ function WorkshopApproval({ approval, reviewing, onReviewed }: Pick<WorkshopPane
   );
 }
 
-// The workspace's spend and its limit, with the build's stop at it said when it happens.
+// The workspace's spend and its limit, with the build's stop at it said when it happens, and the estimate it stopped on
+// when it stopped inside a step: the spend beside it is reported usage, which may still sit under the limit.
 function WorkshopBudget({
   sessionId,
   workspace,
   state,
+  build,
 }: {
   readonly sessionId: BuddyBranchId;
   readonly workspace: WorkspaceBudget;
   readonly state: BuildState;
+  readonly build: BuddyBuildRow | null;
 }): ReactElement {
+  const limitEstimate = build?.result?.limitEstimate ?? null;
   return (
     <Section level={2} kicker={WORKSHOP_BUDGET_HEADING}>
       <Stack gap="field">
         <WorkspaceSpend workspace={workspace} />
         {state === "capped" ? (
           <Text voice="gloss" tone="warning" role="status">
-            {WORKSHOP_CAPPED_LINE}
+            {limitEstimate === null ? WORKSHOP_CAPPED_LINE : `${WORKSHOP_CAPPED_LINE} ${workshopLimitEstimateLine(limitEstimate)}`}
           </Text>
         ) : null}
         <LimitEditor
@@ -390,7 +395,7 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval, rev
       <Stack gap="section">
         {waiting ? <WorkshopApproval approval={approval} reviewing={reviewing} onReviewed={onReviewed} /> : null}
         {loader === null ? null : <WebSpinner skin={loader.skin} label={loader.label} />}
-        {phone || budget.workspace === null ? null : <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} />}
+        {phone || budget.workspace === null ? null : <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} build={build} />}
         {/* The build's own section, so its spend, its controls and the log (or the line saying none has run) sit
             under their heading rather than trailing the limit above. */}
         <Section level={2} kicker={WORKSHOP_LOG_NAME} data-slot="workshop-build">
@@ -423,7 +428,7 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval, rev
             <WorkspaceFiles sessionId={sessionId} />
           </QueryBoundary>
         </Section>
-        {phone && budget.workspace !== null ? <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} /> : null}
+        {phone && budget.workspace !== null ? <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} build={build} /> : null}
         <Section level={2} kicker={WORKSHOP_TEST_RUNS_HEADING}>
           <QueryBoundary
             resetKeys={[]}
