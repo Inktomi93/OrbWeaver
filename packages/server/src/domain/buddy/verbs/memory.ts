@@ -1,68 +1,197 @@
-// verbs: listMemories, keepMemory, forgetMemory and setMemoryOn — the user's consent over what the buddy remembers.
+// verbs: listMemories, keepMemory, forgetMemory and setMemoryOn — the user's consent over the facts the buddy keeps —
+// and the background extraction that draws those facts from a finished, idle session.
 //
-// CONSENT: a build writes its digest only while the user has memory on, and every digest waits until the user keeps
-// it. Recall and the preamble read kept rows only; `listMemories` is the one door that shows a waiting one. Keeping
-// the last waiting child of a block writes that block's consolidation over the kept children, charged like any model
-// call; forgetting removes every memory that overlaps the forgotten one, up and down the tiers.
+// CONSENT: a session yields facts only while the user has memory on, and every new fact waits until the user keeps
+// it. Recall and the preamble read kept facts only; `listMemories` is the one door that shows a waiting one.
+// Forgetting deletes the fact.
+//
+// EXTRACTION: a build's end arms a timer for its session. When it fires, the session is drawn only when it is
+// finished (no build open or stopped at its limit, none running), idle (its last build ended `BUDDY_MEMORY_IDLE_MS`
+// ago), long enough (`BUDDY_MEMORY_MIN_USER_TURNS` user messages since its last extraction) and inside its workspace
+// limit. A timer lost to a restart is armed again by the session's next build end.
+//
+// SPEND: every extraction attempt that answered is recorded against the session, so the workspace limit counts it,
+// and its money is charged to the ledger. A reply no attempt could validate still counts, and its entries are not
+// read again, so a model that cannot answer in the schema spends the limit once per stretch of work, not once per
+// timer.
+//
+// SECURITY: every verb acts for its caller's own buddy (`requireCallerAgent`) and matches the caller's own rows, so
+// another user's fact id reads as not found, whatever the caller's role.
 
 import type { BuddyMemoryView } from "@orb/contracts/buddy";
-import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
+import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
+import type { BuddyBranchId, BuddyMemoryId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyMemoryParams, ListBuddySessionsParams, SetBuddyMemoryOnParams } from "../contract/params.ts";
-import type { BuddyContext, BuddyService } from "../contract/service.ts";
-import { recordCompanionEvent, writeMemoryOn } from "../persistence/companion.ts";
-import type { MemoryKey } from "../persistence/memories.ts";
-import { forgetMemoryRows, insertMemory, keepMemoryRow, selectKeptMemories, selectMemories } from "../persistence/memories.ts";
+import type { BuddyBuildMemory, BuddyContext, BuddyService } from "../contract/service.ts";
+import { selectLatestSessionBuild } from "../persistence/builds.ts";
+import { recordCompanionEvent, selectCompanion, writeMemoryOn } from "../persistence/companion.ts";
+import { workspaceBudget } from "../persistence/limits.ts";
+import { selectLoopEntries } from "../persistence/loop.ts";
+import type { MemoryRow } from "../persistence/memories.ts";
+import {
+  deleteUnusedMemories,
+  forgetMemoryRow,
+  keepMemoryRow,
+  markMemoriesUsed,
+  selectMemories,
+  selectRankedKeptMemories,
+  upsertFacts,
+} from "../persistence/memories.ts";
+import { recordMemoryCall, selectExtractedThrough } from "../persistence/memory-calls.ts";
+import { contextViewOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
+import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { loopConnection } from "../substrate/connection.ts";
-import { childrenOf, parentOf, writeMemoryText } from "../substrate/memory.ts";
+import { limitStopOf } from "../substrate/limits.ts";
+import {
+  BUDDY_MEMORY_IDLE_MS,
+  BUDDY_MEMORY_MIN_USER_TURNS,
+  BUDDY_MEMORY_UNUSED_WINDOW_MS,
+  extractFacts,
+  extractionSourceOf,
+  RECALL_SHARE,
+  recalledFacts,
+  redactedFact,
+  userTurnsIn,
+} from "../substrate/memory.ts";
+import type { LiveRuns } from "./agent-tools.ts";
+
+// Why a session is not drawn now: `wait` re-arms for the time left, `skip` waits for the next build end.
+type Readiness = { readonly kind: "ready" } | { readonly kind: "wait"; readonly ms: number } | { readonly kind: "skip" };
+
+// The owner's buddy as it stands now, or `null` when none acts for them: nobody is there to tell, so the run stops
+// quietly. A different agent than the timer's is a buddy deleted and hatched again, whose new self owes the old nothing.
+async function standingAgent(ctx: BuddyContext, owner: WorkspaceOwner): Promise<UserId | null> {
+  try {
+    const agentUserId = await requireCallerAgent(ctx, owner.ownerUserId);
+    return agentUserId === owner.agentUserId ? agentUserId : null;
+  } catch (error) {
+    if (error instanceof DomainOperationError && BUDDY_UNAVAILABLE_CODES.has(error.code)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function readinessOf(ctx: BuddyContext, runs: LiveRuns, owner: WorkspaceOwner, sessionId: BuddyBranchId): Promise<Readiness> {
+  if (runs.has(sessionId) || (await standingAgent(ctx, owner)) === null || (await selectCompanion(ctx.db, owner.agentUserId))?.memoryOn !== true) {
+    return { kind: "skip" };
+  }
+  const latest = await selectLatestSessionBuild(ctx.buddyDb, { ownerUserId: owner.ownerUserId, branchId: sessionId });
+  // A build stopped at its limit has not ended for good: the end its resume reaches arms the timer again.
+  if (latest === undefined || latest.endedAt === null || latest.outcome === "capped") {
+    return { kind: "skip" };
+  }
+  const left = latest.endedAt + BUDDY_MEMORY_IDLE_MS - ctx.now();
+  return left > 0 ? { kind: "wait", ms: left } : { kind: "ready" };
+}
+
+// One extraction over the session's entries since its last one, inside the workspace limit.
+async function extractSession(ctx: BuddyContext, owner: WorkspaceOwner, sessionId: BuddyBranchId): Promise<void> {
+  const scope = { ownerUserId: owner.ownerUserId, branchId: sessionId };
+  const through = await selectExtractedThrough(ctx.buddyDb, scope);
+  const entries = await selectLoopEntries(ctx.buddyDb, scope);
+  const fresh = entries.filter((entry) => through === null || entry.seq > through);
+  const last = entries.at(-1);
+  if (last === undefined || userTurnsIn(fresh) < BUDDY_MEMORY_MIN_USER_TURNS) {
+    return;
+  }
+  const principal = await ctx.resolvePrincipal(owner.ownerUserId);
+  const signal = new AbortController().signal;
+  const resolved = await loopConnection(ctx, principal, signal);
+  const { metered } = resolved.provider;
+  const source = extractionSourceOf(fresh, (await contextViewOf(ctx.db, owner.agentUserId, resolved)).size);
+  if (source === "" || limitStopOf(await workspaceBudget(ctx.buddyDb, owner.ownerUserId, sessionId, metered), 0) === "reached") {
+    return;
+  }
+  const extraction = await extractFacts(ctx, { resolved, source, signal });
+  if (extraction.answered) {
+    await recordMemoryCall(ctx.buddyDb, { owner, branchId: sessionId, throughSeq: last.seq, usage: extraction.usage, at: ctx.now() });
+    await chargeSpend(ctx, owner.ownerUserId, extraction.usage, metered);
+  }
+  if ("error" in extraction.outcome) {
+    throw extraction.outcome.error;
+  }
+  const facts = extraction.outcome.facts.flatMap((fact) => {
+    const redacted = redactedFact(fact);
+    return redacted === null ? [] : [{ ...redacted, id: ctx.idSource.typeId(ID_PREFIX.buddyMemory) }];
+  });
+  await upsertFacts(ctx.buddyDb, owner, facts, ctx.now());
+}
+
+/** The extraction timer each build end arms, one per session. */
+export function createScheduleExtraction(ctx: BuddyContext, runs: LiveRuns): BuddyBuildMemory["scheduleExtraction"] {
+  const armed = new Map<BuddyBranchId, () => void>();
+  const schedule = (owner: WorkspaceOwner, sessionId: BuddyBranchId, ms: number): void => {
+    armed.get(sessionId)?.();
+    armed.set(
+      sessionId,
+      ctx.scheduleTimeout(() => {
+        armed.delete(sessionId);
+        ctx.superviseDetached("buddy.memory.extract", { sessionId }, async () => {
+          const readiness = await readinessOf(ctx, runs, owner, sessionId);
+          if (readiness.kind === "wait") {
+            schedule(owner, sessionId, readiness.ms);
+          } else if (readiness.kind === "ready") {
+            await extractSession(ctx, owner, sessionId);
+          }
+        });
+      }, ms),
+    );
+  };
+  return (owner, sessionId) => {
+    schedule(owner, sessionId, BUDDY_MEMORY_IDLE_MS);
+  };
+}
+
+/** The kept facts a build's companion block shows, for a context of `size` tokens. Each one shown counts a use, and only
+ *  then do facts unused past the window drop, so time away never empties what still fits. */
+export async function recallFacts(ctx: BuddyContext, ownerUserId: UserId, size: number): Promise<readonly MemoryRow[]> {
+  const shown = recalledFacts(await selectRankedKeptMemories(ctx.buddyDb, ownerUserId), Math.floor(size * RECALL_SHARE));
+  const at = ctx.now();
+  await markMemoriesUsed(
+    ctx.buddyDb,
+    ownerUserId,
+    shown.map((fact) => fact.id),
+    at,
+  );
+  await deleteUnusedMemories(ctx.buddyDb, ownerUserId, at - BUDDY_MEMORY_UNUSED_WINDOW_MS);
+  return shown;
+}
+
+function viewOf(row: MemoryRow): BuddyMemoryView {
+  return {
+    id: row.id,
+    kind: row.kind,
+    text: row.text,
+    kept: row.keptAt !== null,
+    useCount: row.useCount,
+    lastUsedAt: row.lastUsedAt,
+    createdAt: row.createdAt,
+  };
+}
 
 export function createMemoryVerbs(ctx: BuddyContext): Pick<BuddyService, "listMemories" | "keepMemory" | "forgetMemory" | "setMemoryOn"> {
+  const notFound = (memoryId: BuddyMemoryId): DomainNotFoundError => new DomainNotFoundError(notFoundIdRef("buddy_memory", memoryId));
   return {
     listMemories: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyMemoryView[]> => {
       await requireCallerAgent(ctx, principal.userId);
-      return (await selectMemories(ctx.buddyDb, principal.userId)).map((row) => ({
-        sessionId: row.branchId,
-        tier: row.tier,
-        blockIdx: row.blockIdx,
-        text: row.text,
-        kept: row.keptAt !== null,
-        createdAt: row.createdAt,
-      }));
+      return (await selectMemories(ctx.buddyDb, principal.userId)).map(viewOf);
     },
-    keepMemory: async ({ principal, sessionId, tier, blockIdx }: BuddyMemoryParams): Promise<void> => {
+    keepMemory: async ({ principal, memoryId }: BuddyMemoryParams): Promise<void> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
-      const owner = { ownerUserId: principal.userId, agentUserId };
-      const key: MemoryKey = { branchId: sessionId, tier, blockIdx };
-      if (!(await keepMemoryRow(ctx.buddyDb, principal.userId, key, ctx.now()))) {
-        throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
+      if (!(await keepMemoryRow(ctx.buddyDb, principal.userId, memoryId, ctx.now()))) {
+        throw notFound(memoryId);
       }
       await recordCompanionEvent(ctx.db, agentUserId, "memory-kept", ctx.now());
-      // Climb while each block above holds every child kept: one consolidation per completed block, to the top tier.
-      let place: Omit<MemoryKey, "branchId"> = { tier, blockIdx };
-      for (let parent = parentOf(place); parent !== null; parent = parentOf(place)) {
-        const kept = await selectKeptMemories(ctx.buddyDb, principal.userId, sessionId);
-        const children = childrenOf(parent).map((child) => kept.find((row) => row.tier === child.tier && row.blockIdx === child.blockIdx));
-        if (children.some((child) => child === undefined) || kept.some((row) => row.tier === parent.tier && row.blockIdx === parent.blockIdx)) {
-          return;
-        }
-        const signal = new AbortController().signal;
-        const resolved = await loopConnection(ctx, principal, signal);
-        const { text, usage } = await writeMemoryText(ctx, {
-          resolved,
-          kind: "consolidation",
-          source: children.map((child) => child?.text ?? "").join("\n\n"),
-          signal,
-        });
-        await chargeSpend(ctx, principal.userId, usage, resolved.provider.metered);
-        await insertMemory(ctx.buddyDb, owner, { branchId: sessionId, ...parent, text, keptAt: ctx.now(), at: ctx.now() });
-        place = parent;
-      }
     },
-    forgetMemory: async ({ principal, sessionId, tier, blockIdx }: BuddyMemoryParams): Promise<void> => {
+    forgetMemory: async ({ principal, memoryId }: BuddyMemoryParams): Promise<void> => {
       await requireCallerAgent(ctx, principal.userId);
-      if ((await forgetMemoryRows(ctx.buddyDb, principal.userId, { branchId: sessionId, tier, blockIdx })) === 0) {
-        throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
+      if (!(await forgetMemoryRow(ctx.buddyDb, principal.userId, memoryId))) {
+        throw notFound(memoryId);
       }
     },
     setMemoryOn: async ({ principal, on }: SetBuddyMemoryOnParams): Promise<void> => {

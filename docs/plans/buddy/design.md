@@ -63,8 +63,20 @@ Stages, in order, each shippable alone.
 
 1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a workspace spend limit, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
 2. Providers and proposals. Provider plugins (a manifest `providers` entry, claimed per installing user under D265) with the host's own credential form, plus settings and automation proposals through the same approval screen.
-3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory through the existing memory subsystem with consent before a memory about the user is written, and time awareness from last-seen stamps.
-   - Memory runs on the existing memory engine (`@orb/kit/recall`), over a consent-gated table in the buddy database.
+3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory of facts about the user with consent before a fact is recalled, and time awareness from last-seen stamps.
+   - Memory works like Claude Code's and Codex's memory (owner ruling). Each memory is one structured fact of a closed kind (`BUDDY_MEMORY_KINDS` in `packages/contracts/src/buddy/index.ts`), in the consent-gated `buddy_memories` table of the buddy database. Chat's own memory is a separate subsystem and does not change.
+   - A session yields facts in the background once it is finished and idle and holds enough user messages. The extraction is a structured-output call. A reply outside the schema writes nothing.
+   - Every fact passes `redactSecretShapes` (`packages/kit/src/secret-redaction/index.ts`) before it is written.
+   - A new fact waits until the user keeps it. Recall reads kept facts only, ranked by use, inside a share of the context size. A fact unused past a window drops. Forget deletes a fact, and the buddy delete purges every fact.
+   - Every extraction draws on the session's workspace limit, and none runs at the limit.
+   - `packages/server/src/domain/buddy/substrate/memory.ts` holds the idle, short-session and unused-window constants with their reasons.
+   - The memory list (not yet built) composes existing parts only:
+     - A `Section` (`@orb/ui/layout`) over `buddy.listMemories`, with one `Row` per fact, newest first.
+     - Each row shows the fact's kind as a `Badge` (`@orb/ui/badge`), its text as inert `Text` (`@orb/ui/text`) and its use as a `MutedLine` (`packages/client/src/components/muted-line.tsx`): the use count, and when it was last used.
+     - A pending row shows a Keep `Button` (`@orb/ui/button`) that calls `buddy.keepMemory({ memoryId })`. Every row shows a Forget `Button` that calls `buddy.forgetMemory({ memoryId })`.
+     - A pending row reads as waiting for the user. A kept row reads as remembered.
+     - After either call it invalidates `buddy.listMemories`. On failure it shows the refusal through `rethrowUnlessTrpcFailure` and `QueryErrorState`, as the proposals section does.
+     - The memory switch beside the list calls `buddy.setMemoryOn`. An empty list shows an `EmptyState` (`@orb/ui/empty-state`) that says facts appear after a finished session.
    - Every user hatches a pet from a bundled set of animated sprites that ship with Orbweaver under a license that allows redistribution (CC0), committed in the repository, so no user needs an image model to get a cute, expressive buddy. Each bundled pack maps its atlas rows onto the buddy's states through one mapping table per pack.
    - The default pack is Cozy Pixel Animals (CC0). Its files ship in `packages/client/public/pets/cozy-pixel-animals/`, each animal is its own creature with no colour variants, and `pnpm buddy:pet-pack` rebuilds the generated data in `packages/contracts/src/buddy/` from the shipped `animals.json`. `BUDDY_PET_PACKS` in `packages/contracts/src/buddy/index.ts` is the registry of every bundled pack.
    - The hatch picker is not yet built. It reads `BUDDY_PET_PACKS["cozy-pixel-animals"]`: the tabs are `categories`, and the icon grid under a tab is each creature whose `category` matches, showing `icon` and labelled with `name`. A pick sets the form's `pet` to `{ pack, creature }`, and the preview plays the creature's `sprite` through `Sprite` in the `idle` pose. The grid composes existing `@orb/ui` parts and mints no primitive. The Pulsar pack lists after it, and its creatures carry variants.
@@ -183,7 +195,7 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 1. The buddy's principal is D60's agent principal: a `users` row with `kind` `agent` and `ownerUserId` set to its user, under the `users_agent_shape` check in `packages/db/src/schema/users.ts`. The buddy row references that agent row, and the grant set, including the settings grant, hangs off it.
 2. The agent never signs in, and no session `Principal` is ever built for it. Its actions pass `canAgent` over the closed `AGENT_ACTIONS` union (see Coupled sites). The sessions guard that admits only `users.kind = 'human'` stays. Under the buddy's-user-only rule, no chat surface seats the buddy, so the agent case of `chat_participants_kind_shape` stays unused.
 3. Foundation item 4223, "The buddy is a D60 agent principal built on the existing agent schema", builds this.
-4. The user approves the agent principal's grants at hatch and can change them. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
+4. The user approves the agent principal's grants at hatch and can change them. The `test-run` grant allows a dev run that reads the user's own data under its declared read caps and sends it to the user's own buddy provider, and the grant's consent text says so. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
 5. The buddy never approves. It cannot install, enable, widen grants, create automation rules or change settings. It proposes and the user decides.
 6. The host renders every approval screen from the bundle or the diff, never from the buddy's summary: what the plugin can read, which hosts it can reach, which providers it adds, which automation it creates. The buddy's explanation sits beside that, never in its place.
 7. Credentials never pass through the buddy. A provider plugin declares that it needs a key, and the host shows its own credential form.
@@ -232,7 +244,7 @@ What the plan keeps:
 - The layout: a rail tab with the avatar beside the console log and the workspace, command chips, and an inbox where each proposal carries its evidence.
 - The avatar: the spritesheet and `atlas.json` contract (`codex-pet-v1`, one row per state at the atlas frame timings). Its rows are idle, running-right, running-left, waving, jumping, failed, waiting, running and review. The companion stage maps its states onto these rows, and asleep has no row yet.
 - The consent screen: the approval screen renders with the structure and the app's own copy of the shipped review in `orb-plugin-consent.png`.
-- "Proposes, never approves": a proposal hands off to a surface the app owns, and a rule is born switched off.
+- "Proposes, never approves": a proposal hands off to a surface the app owns, and a rule is born switched off until its user approves it, which switches it on.
 
 Where it diverges from the rulings:
 

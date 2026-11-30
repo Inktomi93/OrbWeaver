@@ -93,6 +93,7 @@ const D117_WORKLOADS_DOOR = `${SRV}domain/workloads/index\\.ts$`;
 const CLIENT_TRPC = `${CLIENT}data/trpc\\.ts$`;
 const SERVER_ROOT = "^packages/server/dist/router-types/packages/server/src/index\\.d\\.ts$";
 const INFERENCE = "^packages/inference/src/";
+const WORKBENCH = "^packages/workbench/src/";
 const TEST_FILES = `(?:${TEST_KIND_SUFFIXES.map((suffix) => suffix.replaceAll(".", "\\.")).join("|")})$`;
 const TEST_BROWSER_SUPPORT = "^tests/support/browser/";
 // Tests and their helpers: the importers the test-side door rules judge.
@@ -439,6 +440,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
     "BUDDY_TOOL_NAMES and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, and the size small-window starts below",
+  "packages/server/src/domain/buddy/substrate/memory.ts":
+    "BUDDY_MEMORY_IDLE_MS and BUDDY_MEMORY_UNUSED_WINDOW_MS: the idle wait and the unused window the buddy memory suite drives the clock across",
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
@@ -2344,6 +2347,28 @@ const EXECUTOR_BOUNDARIES = [
       path: INFERENCE,
       pathNot: [`${INFERENCE}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
     },
+  },
+  {
+    name: "workbench-public-surface-only",
+    comment: "The buddy's bash runtime (D363) is entered through its public surface; its sandbox internals stay behind the door.",
+    severity: "error",
+    from: { pathNot: ["^packages/workbench/", "^tooling/", TEST_TREES] },
+    to: { path: WORKBENCH, pathNot: `${WORKBENCH}index\\.ts$` },
+  },
+  ...withListedCopies("workbench", {
+    name: "tests-workbench-public-surface-only",
+    comment: "A test enters the workbench through its public surface, reads a listed Spine-Testing §9 symbol from its owning file, or names its reach.",
+    from: TEST_TREES,
+    to: WORKBENCH,
+    toNot: [`${WORKBENCH}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
+    runtime: false,
+  }),
+  {
+    name: "workbench-importers-buddy-only",
+    comment: "Inside the server only the buddy domain and the compose root run the bash runtime (D363); a transport reads its data through the buddy door.",
+    severity: "error",
+    from: { path: SRV, pathNot: [`${SRV}domain/buddy/`, `${SRV}entry/compose/`] },
+    to: { path: "^packages/workbench/" },
   },
   {
     name: "infra-strategy-isolation",

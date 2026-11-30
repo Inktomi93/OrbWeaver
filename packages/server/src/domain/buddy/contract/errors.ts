@@ -7,6 +7,8 @@ export const BUDDY_OP_CODES = {
   notHatched: "buddy_not_hatched",
   /** The caller turned their buddy off: its agent principal's own `users.enabled` is false (D60). */
   off: "buddy_off",
+  /** An admin disabled the buddy's user: the owner's own `users.enabled` is false, so the buddy acts for no one (D60). */
+  accountDisabled: "buddy_account_disabled",
   /** A fork source, or an upstream to merge, holds files a session cannot keep (the workspace path, count or byte rule). */
   importRefused: "buddy_import_refused",
   /** The session has no import snapshot, so it has no upstream to merge. */
@@ -40,3 +42,13 @@ export const BUDDY_OP_CODES = {
   /** A backup file breaks the workspace rules or its own structure, or names a row another account holds. */
   backupRefused: "buddy_backup_refused",
 } as const;
+
+/** The codes that mean no buddy acts for the user any more: the instance switch, a disabled account, no hatch, or the
+ *  user's own off toggle. Work that runs without the user present stops quietly on these, because nobody is there to
+ *  tell. */
+export const BUDDY_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
+  BUDDY_OP_CODES.disabled,
+  BUDDY_OP_CODES.accountDisabled,
+  BUDDY_OP_CODES.notHatched,
+  BUDDY_OP_CODES.off,
+]);

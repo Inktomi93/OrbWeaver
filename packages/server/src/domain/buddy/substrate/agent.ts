@@ -17,6 +17,10 @@ export async function requireCallerAgent(ctx: BuddyContext, ownerUserId: UserId)
   }
   const agentUserId = await ctx.findAgentPrincipal(ownerUserId);
   if (agentUserId === null) {
+    // The find answers null for a disabled owner too, so the owner's own switch names that reason.
+    if (!(await ctx.resolveUserEnabled(ownerUserId))) {
+      throw new DomainOperationError(BUDDY_OP_CODES.accountDisabled, "this account is disabled, so its buddy cannot act");
+    }
     throw new DomainOperationError(BUDDY_OP_CODES.notHatched, "hatch your buddy first");
   }
   if (!(await ctx.resolveUserEnabled(agentUserId))) {

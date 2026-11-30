@@ -14,6 +14,7 @@ import {
   buddyDrafts,
   buddyLoopEntries,
   buddyMemories,
+  buddyMemoryCalls,
   buddySessionLimits,
   buddySnapshotFiles,
   buddySnapshots,
@@ -254,6 +255,7 @@ export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUse
       | typeof buddyBuilds
       | typeof buddyDrafts
       | typeof buddyMemories
+      | typeof buddyMemoryCalls
       | typeof buddySessionLimits
       | typeof buddyChatEntries,
   ): SQL | undefined => and(eq(table.ownerUserId, ownerUserId), agentUserId === undefined ? undefined : eq(table.agentUserId, agentUserId));
@@ -265,6 +267,7 @@ export async function purgeWorkspaceRows(db: BuddyDb, match: { readonly ownerUse
       db.delete(buddyBuildLogs).where(by(buddyBuildLogs)),
       db.delete(buddyLoopEntries).where(by(buddyLoopEntries)),
       db.delete(buddyMemories).where(by(buddyMemories)),
+      db.delete(buddyMemoryCalls).where(by(buddyMemoryCalls)),
       db.delete(buddySessionLimits).where(by(buddySessionLimits)),
       db.delete(buddyChatEntries).where(by(buddyChatEntries)),
       db.delete(buddyBranches).where(by(buddyBranches)),

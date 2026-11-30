@@ -8,6 +8,11 @@ import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
 import type { ToolCallInput } from "@orb/inference";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
+import { HOST_COMMANDS } from "@orb/workbench";
+
+/** The host commands a transcript's tool entry may name as asked: the workbench's tuple, held here so only the buddy
+ *  domain and the compose root import the workbench (D363). */
+export const BUDDY_HOST_COMMANDS: typeof HOST_COMMANDS = HOST_COMMANDS;
 
 /** The three tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
 export const BUDDY_TOOL_NAMES = ["bash", "write", "edit"] as const;
