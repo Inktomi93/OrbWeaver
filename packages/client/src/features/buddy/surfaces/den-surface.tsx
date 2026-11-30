@@ -134,11 +134,11 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
   );
   const sessionActions = (
     <Row align="center" gap="row" wrap={true}>
-      <DeleteSession session={session} />
       <Button variant="outline" size="sm" loading={starting} onClick={onNewSession}>
         {DEN_NEW_SESSION_ACTION}
       </Button>
       <DenFork />
+      <DeleteSession session={session} />
     </Row>
   );
   const render = (progress: ReturnType<typeof useBuddyBuildStream>): ReactElement => (

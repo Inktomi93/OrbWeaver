@@ -102,7 +102,7 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
       </Stack>
     );
   const route = (
-    <Text voice="gloss" ink="muted">
+    <Text voice="gloss" ink="muted" cap="prose">
       {DEN_INBOX_ROUTE}
     </Text>
   );

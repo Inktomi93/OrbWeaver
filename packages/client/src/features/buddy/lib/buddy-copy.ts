@@ -284,6 +284,8 @@ export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
 export const BUDDY_ON_LABEL = "Your familiar is on";
 export const BUDDY_ON_DESCRIPTION =
   "Turned off, your familiar does nothing: no builds, no chat and no memory. Its sessions, memories and permissions are kept, and it picks up again when you turn it back on.";
+/** The switch's name in the off state, where it is the one thing to do: named for its action, not the state it is in. */
+export const BUDDY_TURN_ON_LABEL = "Turn your familiar on";
 export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
 export const BUDDY_OFF_TITLE = "Your familiar is turned off";
 export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";

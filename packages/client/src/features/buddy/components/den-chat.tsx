@@ -64,7 +64,7 @@ export function DenChat(): ReactElement {
   return (
     <Card frame="panel" data-slot="den-chat">
       <Stack gap="row">
-        <Text voice="gloss" ink="muted">
+        <Text voice="gloss" ink="muted" cap="prose">
           {DEN_CHAT_NOTE}
         </Text>
         <QueryBoundary
