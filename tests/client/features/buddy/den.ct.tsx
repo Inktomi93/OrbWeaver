@@ -4,7 +4,8 @@
 // resumes when the limit is raised, and a proposal's Review hands off to the approval screen, whose approval installs the
 // plugin. The hatch form takes a model, a name, a temperament and a pet: it offers the connections that make tool calls,
 // opens the add-connection flow when there is none, sends the picked model and says a refused pick beside Hatch; the
-// habitat shows the companion the server works out, and a treat moves its mood and its warmth.
+// habitat shows the companion the server works out, and a treat moves its mood and its warmth. The console prints each
+// check run, and a build stopped on failing checks or at the limit closes the console on the checker's output or the stop.
 // @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
 
 import { spawn } from "node:child_process";
@@ -36,6 +37,8 @@ import {
   BUDDY_AVATAR_LABEL,
   BUILD_STATE_WORDS,
   DEN_BUSY_NOTE,
+  DEN_CHECK_PASSED_LINE,
+  DEN_FAILED_CHECKS_LINE,
   DEN_FEED_ACTION,
   DEN_HATCH_ACTION,
   DEN_HATCH_NEEDS_MODEL,
@@ -44,11 +47,13 @@ import {
   DEN_MOOD_LINE,
   DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
+  DEN_RAISE_LIMIT_ACTION,
   DEN_SEND_NAME,
   DEN_SESSION_FIELD_NAME,
   DEN_SLEEPS_ON_ITS_OWN,
   DEN_STAT_WORDS,
   DEN_VIEW_LABEL,
+  denCheckFailedLine,
   denReviewProposalName,
   HATCH_ADD_CONNECTION,
   HATCH_MODEL_LABEL,
@@ -508,7 +513,10 @@ test("a build stopped at the workspace limit says so, and raising the limit resu
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
   await expect(page.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+  // The console closes on the stop rather than an empty line, and its raise action opens the Workshop's limit.
+  await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(WORKSHOP_CAPPED_LINE);
+  await page.getByRole("button", { name: DEN_RAISE_LIMIT_ACTION, exact: true }).click();
+  await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("status").filter({ hasText: WORKSHOP_CAPPED_LINE })).toBeVisible();
   await expect(page.getByRole("meter", { name: WORKSHOP_BUDGET_TOKENS_LABEL, exact: true })).toBeVisible();
   // The scripted connection has no cost, so the editor offers its token half and no money half.
@@ -522,6 +530,38 @@ test("a build stopped at the workspace limit says so, and raising the limit resu
   expect((await caller.buddy.budget({ sessionId: session.id })).workspace?.limit).toEqual({ tokens: RAISED_LIMIT, usd: null });
   const builds = await caller.workloads.list({ kind: "buddy-build" });
   expect(builds.find((row) => row.status === "queued")).toMatchObject({ params: { sessionId: session.id, resumes: capped.id } });
+});
+
+test("the console prints each check run, and a build stopped on failing checks closes on the checker's own output", async ({ mount, page }) => {
+  // Each check is a real typecheck of the workspace in the guest, so the case runs long.
+  test.slow();
+  // The run of failing checks the server stops on. The reply plan's disposal fails the case if the server stops sooner
+  // or later.
+  const failingRun = 3;
+  const bashCheck = step([{ name: "bash", args: { script: "check" } }]);
+  using replies = finiteReplies("den-failed-checks", [
+    step([{ name: "write", args: { path: "main.ts", content: "const count: number = 3;\nvoid count;\n" } }]),
+    bashCheck,
+    step([{ name: "write", args: { path: "main.ts", content: 'const count: number = "three";\nvoid count;\n' } }]),
+    ...Array.from({ length: failingRun }, () => bashCheck),
+  ]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const session = await caller.buddy.startSession({ name: SESSION });
+  await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+  const [build] = await caller.workloads.list({ kind: "buddy-build" });
+  const failed = build?.kind === "buddy-build" && !build.poison ? build.result?.failedCheck : undefined;
+  expect(failed?.output).toMatch(/not assignable to type 'number'/u);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByText(BUILD_STATE_WORDS["failed-checks"], { exact: true })).toBeVisible();
+  const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
+  await expect(log.getByText(DEN_CHECK_PASSED_LINE)).toHaveCount(1);
+  await expect(log.getByText(denCheckFailedLine(failed?.exitCode ?? 0))).toHaveCount(failingRun);
+  await expect(log).toContainText(DEN_FAILED_CHECKS_LINE);
+  await expect(log).toContainText(failed?.output.split("\n", 1)[0] ?? "");
+  await expect(page.getByRole("button", { name: DEN_RAISE_LIMIT_ACTION, exact: true })).toHaveCount(0);
 });
 
 test("a proposal's Review hands off to the Workshop's approval screen, and approving installs the plugin", async ({ mount, page }) => {
