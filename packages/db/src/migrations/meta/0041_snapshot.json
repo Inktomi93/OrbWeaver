@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2f14bac6-cb25-4086-b446-616e12dd3d6a",
+  "id": "e3c9cda8-6500-4b98-b2f8-222e4084bdac",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -11672,6 +11672,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "external_issuer": {
+          "name": "external_issuer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "email": {
           "name": "email",
           "type": "text",
@@ -11779,6 +11786,10 @@
         "users_agent_shape": {
           "name": "users_agent_shape",
           "value": "kind <> 'agent' OR (role = 'user' AND password_hash IS NULL AND external_id IS NULL AND owner_user_id IS NOT NULL)"
+        },
+        "users_external_issuer_shape": {
+          "name": "users_external_issuer_shape",
+          "value": "external_issuer IS NULL OR external_id IS NOT NULL"
         },
         "users_human_shape": {
           "name": "users_human_shape",
