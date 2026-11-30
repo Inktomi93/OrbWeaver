@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6578b6df-3f65-42ef-9a70-490f1a257410",
+  "id": "723ab297-fd08-4362-830f-e45452fc36f7",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -1078,7 +1078,7 @@
       "checkConstraints": {
         "buddy_reactions_event_check": {
           "name": "buddy_reactions_event_check",
-          "value": "event in ('talk', 'fed', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')"
+          "value": "event in ('talk', 'fed', 'fed-favourite', 'played', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')"
         },
         "buddy_reactions_source_check": {
           "name": "buddy_reactions_source_check",
