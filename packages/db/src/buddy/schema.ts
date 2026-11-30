@@ -220,6 +220,34 @@ export const buddyMemories = sqliteTable(
   ],
 );
 
+/** The memory model calls a session made (D364): each cell of the memory grid sums the usage of every digest or
+ *  consolidation that wrote it, so a workspace's limit counts them beside its loop entries. Forgetting a memory leaves
+ *  its spend here. `skipped_at` marks a build digest the limit held back; a raised limit runs it then, and a forget
+ *  over the cell clears the mark so it is never revived. */
+export const buddyMemoryCalls = sqliteTable(
+  "buddy_memory_calls",
+  {
+    ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
+    agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
+    branchId: nulFreeText("branch_id")
+      .$type<BuddyBranchId>()
+      .notNull()
+      .references(() => buddyBranches.id, { onDelete: "cascade" }),
+    tier: integer("tier").notNull(),
+    blockIdx: integer("block_idx").notNull(),
+    tokens: integer("tokens").notNull(),
+    costUsd: real("cost_usd").notNull(),
+    skippedAt: integer("skipped_at"),
+    updatedAt: stampColumn("updated_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.branchId, t.tier, t.blockIdx] }),
+    index("buddy_memory_calls_owner_idx").on(t.ownerUserId),
+    check("buddy_memory_calls_grid_check", sql`${t.tier} >= 0 and ${t.blockIdx} >= 0`),
+    check("buddy_memory_calls_spend_check", sql`${t.tokens} >= 0 and ${t.costUsd} >= 0`),
+  ],
+);
+
 /** A workspace's limit (D364): every model call in the session draws on it, and it belongs to the session alone, so a
  *  plugin installed from it carries none. An absent row is no limit. */
 export const buddySessionLimits = sqliteTable(
