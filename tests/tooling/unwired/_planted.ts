@@ -6,8 +6,10 @@ import { createRequire } from "node:module";
 import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { plantedTsconfig } from "@orb/testkit/tooling";
-import type { Bucket, FieldsReport, GraphScan, JudgedEntry } from "../../../tooling/src/unwired/index.ts";
+import type { Bucket, FieldsReport, GraphScan } from "../../../tooling/src/unwired/index.ts";
 import { fieldsGraph, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger, LedgerEntry, RowEntry, RowScan } from "../../../tooling/src/unwired/ledger.ts";
+import { EVERY_SCAN } from "../../../tooling/src/unwired/ledger.ts";
 
 /**
  * What a run's own error starts with when its compiler process dies: the read sees end of input, or the sync write hits
@@ -46,7 +48,7 @@ export const ZOD_STUB = [
 ].join("\n");
 
 /** A judged case's items: one open, one done. A landed item has no file, and the procedures suite plants that case. */
-const OPEN_ITEM = 4101;
+export const OPEN_ITEM = 4101;
 const DONE_ITEM = 4102;
 const workItem = (status: string): string => `---\nkind: work\nstatus: ${status}\nupdated: 2026-01-01\n---\n\n# A planted item\n`;
 /** The docs/work files a judged case plants beside its tree. */
@@ -54,7 +56,24 @@ export const JUDGED_WORK: Readonly<Record<string, string>> = {
   [`docs/work/${String(OPEN_ITEM)}-a-planted-open-item.md`]: workItem("open"),
   [`docs/work/${String(DONE_ITEM)}-a-planted-done-item.md`]: workItem("done"),
 };
+// A verdict whose row no longer reports: a split never names it stale, since only a whole-tree run marks a row gone.
 const GONE_KEY = "planted:Gone.row";
+
+/** A deliberate cover over `key` (`dir/`, `file:Home.*` or `file:Home.member`), excusing with `cite`. */
+export const cover = (key: string, cite: string): LedgerEntry => ({ scan: EVERY_SCAN, key, verdict: "deliberate", cite, reasoning: "" });
+
+/** A row entry of `scan` that a board item owns, never seen by a run. */
+export const itemRow = (scan: RowScan, key: string, item: number): RowEntry => ({
+  scan,
+  key,
+  verdict: "item",
+  item,
+  kind: "",
+  reasoning: "",
+  firstSeen: null,
+  lastSeen: null,
+  gone: null,
+});
 
 interface ReportedRow {
   readonly key: string;
@@ -63,49 +82,46 @@ interface ReportedRow {
 }
 interface JudgedReport {
   readonly unwired: readonly ReportedRow[];
-  readonly judged: readonly (ReportedRow & { readonly item: number })[];
-  readonly staleJudged: readonly { readonly key: string; readonly stale: string }[];
+  readonly judged: readonly (ReportedRow & { readonly item: number | null })[];
+  readonly rejudge: readonly { readonly key: string }[];
 }
 
 /** A judged case's rows by `home.member`. */
 interface JudgedOutcome {
   readonly judged: readonly string[];
   readonly unwired: readonly string[];
-  readonly stale: readonly string[];
+  readonly rejudge: readonly string[];
 }
 
 const named = (row: ReportedRow): string => `${row.home}.${row.member}`;
 
-/** The judged list a case plants, from a first report's rows: `open` to the open item, `closed` to the done item, and
+/** The ledger a judged case plants, from a first report's rows: `open` to the open item, `closed` to the done item, and
  *  a key no row has. */
-export function plantJudged(report: { readonly unwired: readonly ReportedRow[] }, open: string, closed: string): readonly JudgedEntry[] {
+export function plantJudged(report: { readonly unwired: readonly ReportedRow[] }, open: string, closed: string, scan: RowScan): Ledger {
   const keyOf = (name: string): string => report.unwired.find((row) => named(row) === name)?.key ?? `missing ${name}`;
-  return [
-    { key: keyOf(open), item: OPEN_ITEM, tie: "member" },
-    { key: keyOf(closed), item: DONE_ITEM, tie: "home" },
-    { key: GONE_KEY, item: OPEN_ITEM, tie: "member" },
-  ];
+  return [itemRow(scan, keyOf(open), OPEN_ITEM), itemRow(scan, keyOf(closed), DONE_ITEM), itemRow(scan, GONE_KEY, OPEN_ITEM)];
 }
 
 /** Where a judged case's rows landed, by `home.member`: the judged rows with their items, which of `open` and `closed`
- *  still report as unwired, and the stale entries. */
+ *  still report as unwired, and the verdicts to judge again. */
 export function judgedOutcome(report: JudgedReport, open: string, closed: string): JudgedOutcome {
   const names = new Map(report.judged.map((row) => [row.key, named(row)]));
   for (const row of report.unwired) {
     names.set(row.key, named(row));
   }
   return {
-    judged: report.judged.map((row) => `${named(row)} ${String(row.item)}`),
+    judged: report.judged.map((row) => `${named(row)} ${String(row.item)}`).toSorted(),
     unwired: [open, closed].filter((name) => report.unwired.some((row) => named(row) === name)),
-    stale: report.staleJudged.map(({ key, stale }) => `${stale} ${names.get(key) ?? key}`),
+    rejudge: report.rejudge.map(({ key }) => names.get(key) ?? key),
   };
 }
 
-/** What every judged case expects of {@link judgedOutcome}. */
+/** What every judged case expects of {@link judgedOutcome}: both rows keep their verdict, so neither comes back as review
+ *  work, and the one whose item closed while it still reports is to judge again. */
 export const judgedExpected = (open: string, closed: string): JudgedOutcome => ({
-  judged: [`${open} ${String(OPEN_ITEM)}`],
-  unwired: [closed],
-  stale: [`item-closed ${closed}`, `row-gone ${GONE_KEY}`],
+  judged: [`${open} ${String(OPEN_ITEM)}`, `${closed} ${String(DONE_ITEM)}`].toSorted(),
+  unwired: [],
+  rejudge: [closed],
 });
 
 /** The package a graph tree's sources sit in, unless a case names another. */
@@ -181,7 +197,7 @@ export async function fieldsScan(
   plantedTree: (tree: Record<string, string>) => Promise<string>,
   files: Readonly<Record<string, string>>,
   options: GraphTreeOptions = {},
-  rulings: Parameters<typeof fieldsGraph>[1] = { deliberate: [], judged: [] },
+  rulings: Parameters<typeof fieldsGraph>[1] = { ledger: [] },
 ): Promise<FieldsReport> {
   return await fieldsGraph(await plantedTree(graphTree(files, options)), rulings, () => undefined);
 }

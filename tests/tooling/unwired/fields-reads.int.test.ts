@@ -1,7 +1,7 @@
 // Reads and writes the fields query resolves through the checker where no name joins the site to its member, each with
-// a truly dead twin of the same shape beside it that stays reported; and the rows a ruling sorts out of the judged list.
+// a truly dead twin of the same shape beside it that stays reported; and the rows a ruling sorts out of review work.
 import { expect, test } from "@orb/testkit/tooling";
-import { fieldsScan, GRAPH_SOURCE, libraryModule, fieldRows as named, ZOD_MODULE } from "./_planted.ts";
+import { cover, fieldsScan, GRAPH_SOURCE, libraryModule, fieldRows as named, ZOD_MODULE } from "./_planted.ts";
 
 const planted = (file: string, lines: readonly string[]): Readonly<Record<string, string>> => ({
   ...ZOD_MODULE,
@@ -204,9 +204,9 @@ const PUBLISHED = {
   ].join("\n"),
 };
 
-test("a directory entry of the deliberate list excuses every home under it and no other", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a directory cover of the ledger excuses every home under it and no other", { timeout: 120_000 }, async ({ plantedTree }) => {
   const reason = "read by guests outside the tree";
-  const report = await fieldsScan(plantedTree, PUBLISHED, {}, { deliberate: [{ directory: `${GRAPH_SOURCE}/published/`, reason }], judged: [] });
+  const report = await fieldsScan(plantedTree, PUBLISHED, {}, { ledger: [cover(`${GRAPH_SOURCE}/published/`, reason)] });
   expect(report.deliberate.map(({ home, member, reason: why }) => `${home}.${member} ${why}`)).toEqual([`GuestView.forGuests ${reason}`]);
   expect(report.unwired.map(({ home, member }) => `${home}.${member}`)).toEqual(["OwnView.dropped"]);
 });

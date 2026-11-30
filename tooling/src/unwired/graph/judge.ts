@@ -1,8 +1,10 @@
-// The member findings judged the way the fields scan judges its rows. A member the deliberate list names reports apart
-// with its reason, a row an open board item owns reports apart with that item, and a judged entry whose row is gone or
-// whose item is closed is stale. A schema key that only validates outside input reports apart and is never judged. Each
-// other row carries its proposed sort (field-sort.ts), every place its value is sent, and the literal search of a row
-// the sort calls dead (literal-hits.ts). A row's key is the fields scan's `file:Home.member`, so one judged list serves both.
+// The member findings judged the way the fields scan judges its rows. Each row is split by the review ledger
+// (../ledger.ts, the `members` family): a row a deliberate cover or its own deliberate entry excuses reports apart with
+// its cite, a row with any other verdict reports apart with that verdict, and a verdict whose item closed while its row
+// still reports is stale. A schema key that only validates outside input reports apart. Each other row carries its
+// proposed sort (field-sort.ts), every place its value is sent, and the literal search of a row the sort calls dead
+// (literal-hits.ts). A row's key is `file:Home.member` (analyse.ts memberKey), so the graph, fields and member scans
+// share one ledger family.
 //
 // - A row's own sites are its declaration's name and every production site the build recorded for it (state.ts
 //   roleSites), keyed by literal-hits.ts ownSiteKey as the search keys a hit there: those hits are no new evidence.
@@ -15,8 +17,8 @@
 // - A member the product never reads and sends only to an observability sink (boundaries.ts OBSERVABILITY_SINKS: a log
 //   line, the observability home's declarations) is observed by the operator, and needs no judging. The
 //   sink is each send's resolved target, never the member's or the value's name. A row's sends are its own and those
-//   the carry hands it from each member its value fills, for the sent list, the observed split and the provider alike. The judged list outranks the observed
-//   split as the deliberate list does: an observed row an open item owns reports as judged.
+//   the carry hands it from each member its value fills, for the sent list, the observed split and the provider alike.
+//   A ledger verdict outranks the observed split: an observed row with a verdict reports under it.
 // - A member a Drizzle JSON column persists names that column (persisted.ts): a stored row keeps it, so its row says so
 //   whatever its bucket, and the sort never calls it dead (field-sort.ts).
 
@@ -44,19 +46,17 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import type { SendDestination } from "../boundaries.ts";
 import { OBSERVABILITY_SINKS } from "../boundaries.ts";
-import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
-import { sortDeliberate } from "../deliberate.ts";
 import type { FieldPromise, PromiseField, SortEvidence, Verdict } from "../field-sort.ts";
 import { FieldSort, homeAliases, promiseFacts } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
-import { sortJudged } from "../judged.ts";
+import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
+import { isCoverEntry, splitRows } from "../ledger.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
 import { NativeWorld } from "../native.ts";
 import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
-import { isMember, MEMBER_BUCKETS, memberHome } from "./analyse.ts";
+import { isMember, MEMBER_BUCKETS, memberHome, memberKey } from "./analyse.ts";
 import type { Graph } from "./build.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
@@ -72,14 +72,13 @@ import type { GraphFacts, RoleSite } from "./state.ts";
 import { inProduct, productReader } from "./state.ts";
 import { siteLine } from "./why.ts";
 
-/** The lists a member row is judged by. */
+/** The review ledger a member row is split by. */
 export interface MemberRulings {
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged: readonly JudgedEntry[];
+  readonly ledger: Ledger;
 }
 
 /** No ruling: every member row reports as unwired. */
-export const NO_RULINGS: MemberRulings = { deliberate: [], judged: [] };
+export const NO_RULINGS: MemberRulings = { ledger: [] };
 
 const MEMBER_ORIGINS = ["type", "schema"] as const;
 /** `type`: a member of an interface, an object type or a class. `schema`: a key of a zod object schema with no type twin. */
@@ -125,9 +124,9 @@ interface ReceivedRow {
   readonly cite: string;
 }
 
-/** The member rows split by the deliberate and judged lists, the validate-only schema keys, the acknowledgements and the
- *  received members apart. */
-export type JudgedMembers = JudgedSplit<MemberRow> & {
+/** The member rows split by the review ledger, the validate-only schema keys, the acknowledgements and the received
+ *  members apart. */
+export type JudgedMembers = LedgerSplit<MemberRow> & {
   readonly deliberate: readonly (MemberRow & DeliberateMark)[];
   readonly validated: readonly MemberRow[];
   readonly acknowledged: readonly MemberRow[];
@@ -287,20 +286,21 @@ function carriesInto(facts: GraphFacts): ReadonlyMap<string, ReadonlySet<string>
 }
 
 /** Every member the graph declares with its row key, as the promise test, the sibling test and the member scan read it.
- *  Union options name one member under one home, each its own row: they are numbered in source order, the first keeping
- *  the bare key. */
+ *  Union arms that name one member under one home are each their own row, keyed apart by the arm's tag
+ *  ({@link memberKey}). */
 export function declaredMembers(facts: GraphFacts): readonly (PromiseField & { readonly decl: DeclKey })[] {
-  const members = [...facts.decls]
+  return [...facts.decls]
     .flatMap(([decl, info]) => (isMember(info) ? [{ decl, info, pos: declKeyParts(decl).pos }] : []))
-    .sort((a, b) => a.info.file.localeCompare(b.info.file) || a.pos - b.pos);
-  const seen = new Map<string, number>();
-  return members.map(({ decl, info }) => {
-    const home = memberHome(facts.decls, info);
-    const bare = `${info.file}:${home}.${info.name}`;
-    const nth = (seen.get(bare) ?? 0) + 1;
-    seen.set(bare, nth);
-    return { decl, key: nth === 1 ? bare : `${bare}#${String(nth)}`, file: info.file, line: info.line, home, member: info.name, keys: [decl] };
-  });
+    .sort((a, b) => a.info.file.localeCompare(b.info.file) || a.pos - b.pos)
+    .map(({ decl, info }) => ({
+      decl,
+      key: memberKey(facts.decls, info),
+      file: info.file,
+      line: info.line,
+      home: memberHome(facts.decls, info),
+      member: info.name,
+      keys: [decl],
+    }));
 }
 
 interface Found {
@@ -574,19 +574,21 @@ export function judgeMembers(
   const observedKeys = new Set(
     judged.filter(({ row, sends }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(sends)).map(({ row }) => row.key),
   );
-  const { unwired, deliberate } = sortDeliberate(rows, rulings.deliberate);
-  // The judged list sees the observed rows, so an owner's entry on one still holds; the rest of them stay observed.
-  const split = sortJudged(
-    unwired.filter(({ bucket, key }) => bucket !== VALIDATED && !acknowledgedKeys.has(key)),
-    { root, judged: rulings.judged, scope },
+  // A validated, acknowledged or observed row is read by its outside input, its acknowledgement or its observer, so it
+  // takes no verdict and never asks for one again; a cover still excuses it.
+  const apart = ({ bucket, key }: MemberRow): boolean => bucket === VALIDATED || acknowledgedKeys.has(key) || observedKeys.has(key);
+  const sides = (row: MemberRow): readonly MemberRow[] => [row];
+  const split = splitRows(
+    rows.filter((row) => !apart(row)),
+    { ledger: rulings.ledger, scan: "members", root, scope, sides },
   );
+  const kept = splitRows(rows.filter(apart), { ledger: rulings.ledger.filter(isCoverEntry), scan: "members", root, scope, sides });
   return {
     ...split,
-    unwired: split.unwired.filter(({ key }) => !observedKeys.has(key)),
-    deliberate,
-    validated: unwired.filter(({ bucket }) => bucket === VALIDATED),
-    acknowledged: unwired.filter(({ key }) => acknowledgedKeys.has(key)),
-    observed: split.unwired.filter(({ key }) => observedKeys.has(key)),
+    deliberate: [...split.deliberate, ...kept.deliberate],
+    validated: kept.unwired.filter(({ bucket }) => bucket === VALIDATED),
+    acknowledged: kept.unwired.filter(({ key }) => acknowledgedKeys.has(key)),
+    observed: kept.unwired.filter(({ key }) => observedKeys.has(key)),
     received,
     literalStage: staged.stage,
   };

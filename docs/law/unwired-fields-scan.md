@@ -31,9 +31,62 @@ The fields query links a hand-off through a generic constraint and a spread into
 - A local type for a value a library reads or the platform hands in, where no assertion of the platform's global or of an outside caller's `this` names it, and no type predicate narrows a value read off a library's declaration to it. Its members report never-read or unreferenced.
 - A key written through a computed name, such as `[key]: value`, or an output schema's `z.literal` key. An input schema's is read where its parse compares it and the site takes the parse's answer (tooling/src/unwired/graph/build.ts `#literalInputKeys`). A safe parse whose answer the site discards compares it for no one.
 
+A row one of these forms reports takes the `gap` verdict in the review ledger, with the item that teaches the scan the form (see "Row keys and the review ledger").
+
 The scan links declarations by type, not by value, so one form goes unreported: a member credited by a read of another value of a linked type. An extended or intersected member, a type predicate's type, a generic's constraint and a port's frame each take a read of any value of the type they link to. A dead member whose linked type is read elsewhere reports no row.
 
 A key an `.extend({ key })` call re-declares is the base schema's key, so its reads and writes count for the base. A schema checked against a mapped re-keying, `{ [K in keyof T]?: T[K] }`, mirrors `T`.
+
+## Row keys and the review ledger
+
+Every scan names each row by a stable key, and one review ledger holds a verdict per key for every scan. The ledger is tooling/src/unwired/ledger.jsonl, read and written through tooling/src/unwired/ledger.ts.
+
+A row key names no line, offset or ordinal. An inserted line, a reordered member or union option, or a new sibling leaves every key as it was (tests/tooling/unwired/row-keys.int.test.ts).
+
+| Scan family | Key |
+| - | - |
+| `members` (the graph's member buckets, `fields`, `scan`) | `file:Home.member`, each union option on the path tagged after the name that holds it |
+| `graph` (the graph's other buckets) | the file and the finding's subject, such as `file door` or `file path :param` |
+| `params` | `file:callable:param:kind` |
+| `unions` | `file:TUPLE.member` |
+| `shapes` | the two sides `file:Name`, sorted, joined by `=` |
+| `procedures` | `procedure path` or `route METHOD path` |
+| `columns` | `file:table.column` |
+| `codes` | `file:VOCABULARY.code` |
+| `css`, `dom` | the selector, attribute or `data-testid=value` the finding names |
+
+A union option's tag reads only the option, so no sibling can change it. The tag is the first of these the option has: the value of the discriminant a `z.discriminatedUnion` names (`event[kind=a].at`), every literal member's value (`Outcome[kind=a,s=p].at`), then the member names less the `never` bans (`ArmPreview[{error}].error`). A literal value may be a constant as written, such as `HEALTH_STATUSES[0]`.
+
+Two declarations the key cannot tell apart share one key, so one verdict covers both: options alike in every literal, or with no literal and the same member names, two call signatures' parameter literals, and two unnamed object literals in one function. Judge such a row for both declarations.
+
+Each entry holds its scan, key, the scanner's reason (`kind`), the reviewer's reasoning, one verdict, and its first and last sighting as a commit and its date. The verdicts are `VERDICTS` in tooling/src/unwired/ledger.ts:
+
+| Verdict | Means |
+| - | - |
+| `unreviewed` | No person has judged the row. |
+| `item` | A board item owns the fix. |
+| `deliberate` | The row stays, with a cite to a ruling. |
+| `gap` | The row is a scan limit above; an item owns teaching the scan the form. |
+| `wire`, `delete`, `false-positive` | The reviewer's call, with an item once one is filed. |
+| `distinct` | Two look-alike shapes are two concepts. |
+
+Three entry forms hold rules rather than rows. A cover (`scan: "every"`) excuses every row under `dir/`, `file:Home.*` or `file:Home.member`, with its cite. A `procedures` deliberate entry names a caller outside the repository. A `ports` distinct entry keys a look-alike pair as the shapes scan keys a restated pair.
+
+A scan splits its rows by the ledger. The row's own entry decides first. With no reviewed entry, the first cover that excuses one of the row's sides makes it deliberate. Every other row is review work. A verdict whose item closed while its row still reports is `rejudge`: the row keeps its verdict, and the scan names it as review work without failing. A validated, acknowledged or observed member row takes no verdict: an entry naming one judges nothing, and only a cover excuses it.
+
+A whole-tree run records the ledger: no `--files`, `--from` or `--ablate`, in a root that holds the ledger and resolves `HEAD`. It never rewrites a verdict or its reasoning.
+
+- A reported row gets its last sighting. A new row is added as `unreviewed`.
+- A row seen before that stops reporting is marked gone with the commit. The member scan reports only callable members, so its run marks nothing gone.
+- An entry no run has seen is never marked gone. It stays `unmatched` until a run reports its key; a person judges the live row from it.
+- When every seen row of a file goes gone and exactly one new file reports the same rows, the file has moved. Each new row takes its verdict, and the gone mark names the new key. When two new files match, nothing moves, and the run prints the old keys as `ambiguous`.
+- A gone entry missed by `GONE_RUNS_TO_DROP` complete runs in a row falls off the ledger; git history keeps it. A sighting between misses starts the count again. The run prints each dropped key and the count.
+
+Every run keeps its report at `$XDG_STATE_HOME/orbweaver/unwired/<commit>/<verb>.json`, a scoped run as `<verb>.scoped.json`. Read the ledger and the kept runs with these commands:
+
+- `pnpm unwired review` prints the rows still owed a judgement: `unreviewed`, `rejudge` and `unmatched`. `--scan`, `--verdict` (a verdict or a state), `--reason`, `--file=<prefix>` and `--gone` filter them, `--limit` pages the text, and `--json` prints the entries. Per family it logs the counts by state and the unreviewed counts by reason.
+- `pnpm unwired judge` is the one way to write a verdict; never edit the ledger by hand. It names rows by key or key prefix, or by `--scan` with `--reason`, and takes `--verdict`, `--why` and the `--item` or `--cite` the verdict needs. More than one row needs `--all`. `--from=<file>` applies a batch of JSONL objects or TSV lines (`key`, `verdict`, item or cite, `why`) all or nothing. It prints one `judged` line per changed entry, keeps the earlier verdict and reasoning in the new reasoning, and refuses an unknown key or a bad batch line by name before it writes.
+- `pnpm unwired diff <commit-a> <commit-b> [verb]` prints the rows added, cleared and moved between two kept whole-tree runs, with counts.
 
 ## Delete trial verdicts
 
