@@ -824,13 +824,29 @@ export const BUDDY_TEMPERAMENT_STATS = {
 
 // The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
 // never from model text.
-export const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
+export const BUDDY_EVENTS = [
+  "talk",
+  "fed",
+  "fed-favourite",
+  "played",
+  "build-started",
+  "landed",
+  "failed",
+  "limit-warning",
+  "capped",
+  "plugin-approved",
+  "memory-kept",
+] as const;
 export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
 
 /** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
 export const BUDDY_EVENT_DEFS = {
   talk: { mood: "curious", stat: "wit", xp: 1 },
   fed: { mood: "playful", stat: "warmth", xp: 2 },
+  // The favourite food draws a bigger reaction; every other food still gives the plain treat's.
+  "fed-favourite": { mood: "excited", stat: "warmth", xp: 4 },
+  // Play with the toy is the one ordinary thing the user and familiar do that grows Mischief.
+  played: { mood: "playful", stat: "mischief", xp: 2 },
   "build-started": { mood: "working", stat: "focus", xp: 1 },
   landed: { mood: "proud", stat: "lore", xp: 5 },
   failed: { mood: "queasy", stat: "focus", xp: 1 },

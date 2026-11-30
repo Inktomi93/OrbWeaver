@@ -29,6 +29,8 @@ import { soulLine } from "./soul.ts";
 export const REACTION_EVENT_DEFS = {
   talk: { bypassesCooldown: false, prompt: null },
   fed: { bypassesCooldown: false, prompt: null },
+  "fed-favourite": { bypassesCooldown: false, prompt: null },
+  played: { bypassesCooldown: false, prompt: null },
   "build-started": { bypassesCooldown: false, prompt: null },
   landed: { bypassesCooldown: false, prompt: "A build you ran for your user just finished, and it is ready for them to review." },
   failed: { bypassesCooldown: true, prompt: "A build you ran for your user just failed." },
