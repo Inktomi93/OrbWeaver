@@ -29,6 +29,7 @@ import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts
 import {
   DEN_AWAY_HEADING,
   DEN_BOND_LABEL,
+  DEN_BOND_START_HINT,
   DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
   DEN_STATS_NAME,
@@ -165,12 +166,13 @@ function useVisitGreeting(): void {
 interface DenBandProps {
   /** Where the session's newest build stands, or `idle` with no session. */
   readonly state: BuildState;
+  /** The phone Den's own strip: the perch view of the room beside its name, line and bond, in place of the full band. */
+  readonly strip: boolean;
 }
 
-function DenBandScene({ state }: DenBandProps): ReactElement {
+function DenBandBody({ state, strip }: DenBandProps): ReactElement {
   const trpc = useTRPC();
   const companion = useCompanion();
-  useVisitGreeting();
   const motion = useDenPetMotion(companion, state);
   const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   const arrival = useHatchArrival();
@@ -181,30 +183,67 @@ function DenBandScene({ state }: DenBandProps): ReactElement {
   const bondReadout = denBondReadout(DEN_BOND_TIER_LABELS[companion.bond.tier], companion.bond.xp, companion.bond.nextTierXp);
   const reaction = companion.asleep || DEN_STREAMING_STATES.has(state) ? null : companion.reaction;
   const line = reaction?.line ?? DEN_MOOD_LINES[mood];
+  const scene = (
+    <DenRoom
+      room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
+      asleep={companion.asleep}
+      view={strip ? "perch" : "room"}
+      familiarLeft={motion.left}
+      fixed={{
+        cocoon: <DenCocoon stage="husk" />,
+        toy: <Sprite pack={COZY_PIXEL_ART.yarn} pose="play" label={null} size="pixel" />,
+        ...(motion.care.food === null ? {} : { food: <Sprite pack={COZY_PIXEL_ART[DEN_FOOD_ART[motion.care.food]]} pose="play" label={null} size="pixel" /> }),
+        familiar: (
+          <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
+            {/* The emote drops over the frame's empty rows, so it stands on the head of a low animal as of a tall one. */}
+            <Stack style={{ marginBlockEnd: `calc(${String(-denEmoteDrop(look))} * var(--pixel-unit, var(--size-pixel-unit)))` }}>
+              <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
+            </Stack>
+            <Pet look={look} pose={motion.pose} label={name} />
+          </Stack>
+        ),
+      }}
+    />
+  );
+  const bondMeter = (
+    <Meter
+      kind="linear"
+      skin="pixel"
+      label={DEN_BOND_LABEL}
+      showValue={true}
+      value={bond.value}
+      max={bond.max}
+      formatValue={(): string => bondReadout}
+      getAriaValueText={(): string => bondReadout}
+    />
+  );
+  // An empty bond bar reads as broken, so the first step is named under it until the first experience lands.
+  const bondHint =
+    companion.bond.xp === 0 ? (
+      <Text voice="gloss" ink="muted" data-slot="den-bond-hint">
+        {DEN_BOND_START_HINT}
+      </Text>
+    ) : null;
+  if (strip) {
+    return (
+      <Stack gap="row" data-slot="den-band-compact">
+        <Row gap="row" align="center">
+          <Stack width="controlCol">{scene}</Stack>
+          <Stack gap="tight" grow={true} minWidth="shrinks">
+            <Heading level={2}>{name}</Heading>
+            <Text data-slot="den-line">{line}</Text>
+          </Stack>
+        </Row>
+        <Stack gap="tight">
+          {bondMeter}
+          {bondHint}
+        </Stack>
+      </Stack>
+    );
+  }
   return (
     <Stack gap="block" data-slot="den-band">
-      <DenRoom
-        room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
-        asleep={companion.asleep}
-        view="room"
-        familiarLeft={motion.left}
-        fixed={{
-          cocoon: <DenCocoon stage="husk" />,
-          toy: <Sprite pack={COZY_PIXEL_ART.yarn} pose="play" label={null} size="pixel" />,
-          ...(motion.care.food === null
-            ? {}
-            : { food: <Sprite pack={COZY_PIXEL_ART[DEN_FOOD_ART[motion.care.food]]} pose="play" label={null} size="pixel" /> }),
-          familiar: (
-            <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
-              {/* The emote drops over the frame's empty rows, so it stands on the head of a low animal as of a tall one. */}
-              <Stack style={{ marginBlockEnd: `calc(${String(-denEmoteDrop(look))} * var(--pixel-unit, var(--size-pixel-unit)))` }}>
-                <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
-              </Stack>
-              <Pet look={look} pose={motion.pose} label={name} />
-            </Stack>
-          ),
-        }}
-      />
+      {scene}
       <Stack gap="tight">
         <Heading level={2}>{name}</Heading>
         <Text voice="gloss" ink="muted" clamp={2} data-slot="den-personality">
@@ -212,27 +251,34 @@ function DenBandScene({ state }: DenBandProps): ReactElement {
         </Text>
         <Text data-slot="den-line">{line}</Text>
       </Stack>
-      <Meter
-        kind="linear"
-        skin="pixel"
-        label={DEN_BOND_LABEL}
-        showValue={true}
-        value={bond.value}
-        max={bond.max}
-        formatValue={(): string => bondReadout}
-        getAriaValueText={(): string => bondReadout}
-      />
+      <Stack gap="tight">
+        {bondMeter}
+        {bondHint}
+      </Stack>
     </Stack>
   );
 }
 
-function SessionBand({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
-  return <DenBandScene state={useDenSessionBuild(sessionId).state} />;
+// The full band is the one that greets: it shows whenever the familiar's pane does, and a second greeting in the same visit
+// would find nothing and blank the first's line.
+function DenBandScene({ state }: { readonly state: BuildState }): ReactElement {
+  useVisitGreeting();
+  return <DenBandBody state={state} strip={false} />;
+}
+
+function SessionBand({ sessionId, strip }: { readonly sessionId: BuddyBranchId; readonly strip: boolean }): ReactElement {
+  const { state } = useDenSessionBuild(sessionId);
+  return strip ? <DenBandBody state={state} strip={true} /> : <DenBandScene state={state} />;
 }
 
 /** The familiar's band: its scene, who it is, what it says, its bond and its care. */
 export function DenBand({ sessionId }: { readonly sessionId: BuddyBranchId | null }): ReactElement {
-  return sessionId === null ? <DenBandScene state="idle" /> : <SessionBand sessionId={sessionId} />;
+  return sessionId === null ? <DenBandScene state="idle" /> : <SessionBand sessionId={sessionId} strip={false} />;
+}
+
+/** The phone Den's strip over its list: the room's perch, the familiar's name and line, and its bond. */
+export function DenCompactBand({ sessionId }: { readonly sessionId: BuddyBranchId | null }): ReactElement {
+  return sessionId === null ? <DenBandBody state="idle" strip={true} /> : <SessionBand sessionId={sessionId} strip={true} />;
 }
 
 // What happened while the user was away, once the visit's greeting has said it; nothing when nothing did.

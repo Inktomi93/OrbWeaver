@@ -830,8 +830,10 @@ for (const look of LOOKS) {
       const tokens = "tokens" in look ? { tokens: look.tokens } : {};
       await denViewport(page, regime.width);
       const hatch = await mount<typeof DenStory>(STORY, { ...tokens });
-      // The list leads on a phone, so the hatch is reached through its door there as on a desktop.
-      await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
+      // The list is the whole screen on a phone, so the hatch is reached through its door there; a desktop has the form beside the list.
+      if (regime.name === "phone") {
+        await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
+      }
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
       // The providers apply the user's own appearance on mount, so the seed goes on after it.
       await setSeed(page, seed);

@@ -9,13 +9,19 @@ export const HATCH_RUN_DESCRIPTION =
 // The identity lock.
 export const HATCH_LOCK_HEADING = "What your familiar looks like";
 export const HATCH_LOCK_DESCRIPTION =
-  "Every picture repeats these four lines. Write what a stranger could check in the picture: colours, counts, what the eyes and mouth do. A mood word gets drawn as a face.";
+  "Every picture repeats these four lines. Write what a stranger could check in the picture: colours, counts, what the eyes and mouth do. Describe a feeling by what it looks like, such as a downturned mouth, because a mood word gets drawn as a face.";
 export const HATCH_BRIEF_FIELD = "Describe your familiar";
-// Why the pictures wait: the run draws on the user's own Image generation model.
-export const HATCH_IMAGE_NO_ROLE = "Drawing a familiar needs an Image generation model, and none is set. Set one in Model roles, then come back.";
-export const HATCH_IMAGE_BLOCKED = "Your Image generation model is set but cannot run right now. Fix it in Model roles, then come back.";
+// Why the pictures wait: the run draws on the user's own Image generation model. The message leads the run, and its next step sits under it.
+export const HATCH_IMAGE_NO_ROLE = "Drawing a familiar needs an Image generation model, and none is set.";
+export const HATCH_IMAGE_BLOCKED = "Your Image generation model is set but cannot run right now.";
+export const HATCH_IMAGE_NO_ROLE_NEXT = "Set one in Model roles, then come back.";
+export const HATCH_IMAGE_BLOCKED_NEXT = "Fix it in Model roles, then come back.";
 export const HATCH_OPEN_ROLES = "Open Model roles";
 export const HATCH_DRAFT_ACTION = "Write the four lines for me";
+/** Under the description field: the one input the button beside it works from, apart from the four lines it fills. */
+export const HATCH_BRIEF_DESCRIPTION = `A few words about it. “${HATCH_DRAFT_ACTION}” turns them into the four lines below. Skip it to write the four lines yourself.`;
+/** Why the draft button waits, while the description is empty. */
+export const HATCH_DRAFT_NEEDS_BRIEF = "Describe your familiar above first.";
 export const HATCH_DRAFT_FAILED = "Couldn't write the lines.";
 export const HATCH_LOCK_FIELDS = {
   identity: "Body",
@@ -30,7 +36,7 @@ export const HATCH_START_FAILED = "Couldn't start the hatch.";
 
 /** The mood words a lock line leans on, which the line should trade for something visible. */
 export function hatchMoodWarning(words: readonly string[]): string {
-  return `Mood words get drawn as a literal face: ${words.join(", ")}.`;
+  return `Mood words get drawn as a literal face: ${words.join(", ")}. Say what it looks like instead.`;
 }
 
 // The canonical image.

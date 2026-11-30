@@ -19,6 +19,7 @@ import {
   HATCH_CANONICAL_APPROVE,
   HATCH_CANONICAL_DRAW,
   HATCH_DRAFT_ACTION,
+  HATCH_DRAFT_NEEDS_BRIEF,
   HATCH_LOCK_FIELDS,
   HATCH_PACK_ACTION,
   HATCH_PACK_REFUSED,
@@ -134,8 +135,14 @@ test("the four lines are drafted, edited and kept, and the count of pictures sho
   await mount<typeof DenStory>(STORY, {});
   await openOwnTab(page);
 
-  await expect(page.getByRole("button", { name: HATCH_DRAFT_ACTION, exact: true })).toBeDisabled();
+  const drafter = page.getByRole("button", { name: HATCH_DRAFT_ACTION, exact: true });
+  await expect(drafter).toBeDisabled();
+  // A disabled draft button says what it waits for, and the four lines are single-line inputs.
+  await expect(drafter).toHaveAccessibleDescription(HATCH_DRAFT_NEEDS_BRIEF);
+  await expect(page.getByRole("textbox", { name: HATCH_LOCK_FIELDS.identity, exact: true })).toHaveJSProperty("localName", "input");
   await page.getByRole("textbox", { name: HATCH_BRIEF_FIELD, exact: true }).fill("a grey blob");
+  await expect(drafter).toBeEnabled();
+  await expect(drafter).toHaveAccessibleDescription("");
   await page.getByRole("button", { name: HATCH_DRAFT_ACTION, exact: true }).click();
   await expect(page.getByRole("textbox", { name: HATCH_LOCK_FIELDS.identity, exact: true })).toHaveValue(LOCK.identity);
   const face = page.getByRole("textbox", { name: HATCH_LOCK_FIELDS.expression, exact: true });

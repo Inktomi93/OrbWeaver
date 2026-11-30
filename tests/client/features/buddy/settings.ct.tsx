@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { connectionSummary, DIALOG_VERBS, deleteConfirmTitle, ROW_DELETE_NAME, rowActionsName } from "@orb/client/lib";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_DAY } from "@orb/kit/time";
 import type { TrpcRecorder } from "@orb/testkit/ct";
@@ -56,9 +57,11 @@ import {
   GRANTS_SAVE,
   HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
+  MEMORY_EMPTY_DESCRIPTION,
   MEMORY_EMPTY_TITLE,
   MEMORY_KIND_WORDS,
   MEMORY_LIST_NAME,
+  MEMORY_OFF_LINE,
   MEMORY_ON_LABEL,
   memoryForgetName,
   memoryKeepName,
@@ -281,6 +284,31 @@ test("with nothing remembered the Memories tab is a taught empty state, not a bl
   await expect(page.getByRole("list", { name: MEMORY_LIST_NAME, exact: true })).toHaveCount(0);
 });
 
+test("an empty Memories tab promises facts only while memory is on", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-memories-empty-off", []);
+  await using root = await buddyCorpusHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen({ page, corpus }, caller);
+
+  await caller.buddy.setMemoryOn({ on: true });
+  await denViewport(page, WIDTH);
+  const on = await mount<typeof DenStory>(STORY, {});
+  await openMemories(page);
+  await expect(page.getByText(MEMORY_EMPTY_TITLE, { exact: true })).toBeVisible();
+  await expect(page.getByText(MEMORY_EMPTY_DESCRIPTION, { exact: true })).toBeVisible();
+  await on.unmount();
+
+  // Off, nothing new is coming, so the off line is the whole story and the empty state adds no promise.
+  await caller.buddy.setMemoryOn({ on: false });
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openMemories(page);
+  await expect(page.getByText(MEMORY_OFF_LINE, { exact: true })).toBeVisible();
+  await expect(page.getByText(MEMORY_EMPTY_TITLE, { exact: true })).toBeVisible();
+  await expect(page.getByText(MEMORY_EMPTY_DESCRIPTION, { exact: true })).toHaveCount(0);
+});
+
 test("the memory switch turns the familiar's memory on and off", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-memory-switch", []);
   await using root = await buddyCorpusHarness(() => replies.take());
@@ -390,6 +418,8 @@ test("the grants editor shows what is stored, and Save replaces the whole set", 
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
   const save = page.getByRole("button", { name: GRANTS_SAVE, exact: true });
 
+  // The editor offers exactly the contract's tuple, each a grant some server read checks.
+  await expect(page.getByRole("checkbox")).toHaveCount(AGENT_ACTIONS.length);
   // What the server holds is what shows: the build grants ticked, the rest not. Nothing to save yet.
   await expect(box("build")).toBeChecked();
   await expect(box("test-run")).toBeChecked();
@@ -464,7 +494,7 @@ test("deleting the familiar asks first and says what goes, and the Den becomes t
     .click();
   await expect.poll(async () => (await caller.buddy.status()).hatched).toBe(false);
   await backToDen(page);
-  await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
+  await expect(page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
@@ -628,8 +658,10 @@ for (const regime of REGIMES) {
       await serveDen({ page, corpus }, fresh);
       await denViewport(page, regime.width);
       const hatch = await mount<typeof DenStory>(STORY, {});
-      // The list leads on a phone, so the hatch is reached through its door there as on a desktop.
-      await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
+      // The list is the whole screen on a phone, so the hatch is reached through its door there; a desktop has the form beside the list.
+      if (regime.name === "phone") {
+        await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
+      }
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-hatch-${regime.name}.png`), fullPage: true });
       await hatch.unmount();

@@ -53,7 +53,8 @@ export const BUDDY_YOU = "you";
 export const BUDDY_HOST = "orbweaver";
 
 export const DEN_NO_SESSION_TITLE = "No session yet";
-export const DEN_NO_SESSION_DESCRIPTION = "A session is one workspace your familiar builds in. Start one, then tell your familiar what you want.";
+export const DEN_NO_SESSION_DESCRIPTION =
+  "Start a session to give your familiar a workspace where it builds a plugin from what you tell it. Fork a plugin to start from one you already have.";
 export const DEN_NEW_SESSION_ACTION = "Start a session";
 export const DEN_NEW_SESSION_FAILED = "Couldn't start a session.";
 export const DEN_LOG_EMPTY = "Nothing yet. Tell your familiar what to build.";
@@ -75,6 +76,8 @@ export const denChoiceName = (label: string, recommended: boolean): string => (r
 
 /** The chat area, where the user talks with the buddy outside any workspace (D364). */
 export const DEN_CHAT_LOG_NAME = "Chat with your familiar";
+/** The chat row's line in the list: chat is talk, where a session is where the familiar builds. */
+export const DEN_CHAT_ROW_LINE = "Talk about the app. It builds nothing here.";
 export const DEN_CHAT_LOG_EMPTY = "Ask your familiar about the app. It can explain a setting, or draft a change for you to apply.";
 export const DEN_CHAT_PROMPT_NAME = "Message your familiar in chat";
 export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a change";
@@ -153,9 +156,11 @@ export const DEN_REVIEW_ROW_LINE = "A change waits for your approval";
 /** The Den list's name and band title, the section's own as Chats and Characters name theirs. */
 export const DEN_LIST_NAME = DEN_SECTION_LABEL;
 export const DEN_LIST_UNHATCHED_TITLE = "No familiar yet";
-/** The list's way to the hatch form; the form's own submit is the hatch itself, so the two never share a name. */
-export const DEN_LIST_HATCH_ACTION = "Go to the hatch";
+/** The list's way to the hatch form on a phone, where the list is the whole screen; the form's own submit is the hatch itself, so the two never share a name. */
+export const DEN_LIST_HATCH_ACTION = "Open the hatch form";
 export const DEN_LIST_UNHATCHED_DESCRIPTION = "Hatch one and its sessions show here.";
+/** The same line where the hatch form already stands open beside the list. */
+export const DEN_LIST_UNHATCHED_BESIDE_DESCRIPTION = "Hatch one in the form beside this list, and its sessions show here.";
 export const DEN_FAMILIAR_TAB = "Familiar";
 export const DEN_MEMORIES_TAB = "Memories";
 export const DEN_AWAY_HEADING = "While you were away";
@@ -334,25 +339,27 @@ export function contextSizeReadout(size: number, window: number): string {
 
 export const GRANTS_HEADING = "What your familiar may do";
 export const GRANTS_NAME = "Allowed actions";
-export const GRANTS_NOTE = "Your familiar uses only what you allow here. A plugin, a rule or a settings change it makes still waits for your approval.";
+export const GRANTS_NOTE =
+  "Your familiar uses only what you allow here. Talking with it needs no permission, and anything it proposes still waits for your approval.";
 export const GRANTS_SAVE = "Save what it may do";
 export const GRANTS_SAVE_FAILED = "Couldn't save what your familiar may do.";
-/** Each action a buddy can be granted, in the words the user approves it by. A test run carries the consent the user gives for their own data. */
+/** Each action a buddy can be granted, in the words the user approves it by. Each description names what that action's server check gates and nothing
+ *  another action gates. A test run carries the consent the user gives for their own data. */
 export const BUDDY_GRANT_WORDS = {
-  speak: { label: "Talk with you", description: "Your familiar may talk with you." },
-  "tool-propose": { label: "Propose tool calls", description: "Your familiar may propose a tool call. It runs only after you confirm it." },
   "workspace-write": {
     label: "Write in its workspace",
     description: "Your familiar may write and change files in a session's workspace and keep that session's history.",
   },
   build: { label: "Check and build", description: "Your familiar may check and build the plugin it writes." },
   "test-run": {
-    label: "Run tests on what it builds",
-    description: "A test run may read your own data and send it to your own familiar's provider.",
+    label: "Run and test what it builds",
+    description:
+      "Your familiar may run its plugin and its scripts and read their logs. A run may read your own data and send it to your own familiar's provider.",
   },
   propose: {
-    label: "Propose changes",
-    description: "Your familiar may put a plugin, a rule or a settings change in your inbox. Nothing is installed or applied until you approve it.",
+    label: "Propose rules and connections",
+    description:
+      "Your familiar may put an automation rule or a model connection in your inbox, and see which connections you have to draft one. Nothing is applied until you approve it.",
   },
   settings: {
     label: "Propose settings changes",
@@ -368,6 +375,7 @@ export const MEMORY_ON_DESCRIPTION =
 export const MEMORY_ON_FAILED = "Couldn't change what your familiar remembers.";
 export const MEMORY_LIST_NAME = "Remembered facts";
 export const MEMORY_EMPTY_TITLE = "Nothing remembered yet";
+/** Shown only while memory is on: with it off no fact is coming, and the off line above says so. */
 export const MEMORY_EMPTY_DESCRIPTION = "Facts appear here after a finished session. You decide which ones your familiar keeps.";
 export const MEMORY_KEEP = "Keep";
 export const MEMORY_FORGET = "Forget";
@@ -456,6 +464,8 @@ export function reactionsHistoryLabel(count: number): string {
 }
 export const DEN_BOND_LABEL = "Bond";
 export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquaintance", friend: "Friend", bestie: "Bestie" } as const;
+/** Under a bond with no experience yet: the empty bar is the start, and this says how it moves. */
+export const DEN_BOND_START_HINT = "Give a treat or play to start your bond.";
 export const DEN_STATS_NAME = "Stats";
 export const DEN_STAT_WORDS = { lore: "Lore", wit: "Wit", warmth: "Warmth", mischief: "Mischief", focus: "Focus" } as const;
 export const DEN_FEED_ACTION = "Give a treat";
@@ -464,8 +474,8 @@ export const DEN_FEED_FAILED = "Couldn't give your familiar a treat.";
 export const DEN_FOOD_LABEL = { cupcake: "Cupcake", mushrooms: "Mushrooms", tea: "Tea" } as const satisfies Record<BuddyFood, string>;
 export const DEN_PLAY_ACTION = "Play";
 export const DEN_PLAY_FAILED = "Couldn't play with your familiar.";
-/** The care row's mute: pressed, the familiar says no reaction lines, the same as the Reactions switch off. */
-export const DEN_MUTE_ACTION = "Mute";
+/** The care row's mute switch: on, the familiar says no reaction lines, the same as the Reactions switch off. */
+export const DEN_MUTE_ACTION = "Mute reactions";
 export const DEN_MUTE_FAILED = "Couldn't change whether your familiar speaks.";
 
 /** The bond's tier and its experience toward the next tier, or the whole experience at the last one. */

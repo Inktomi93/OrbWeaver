@@ -1,8 +1,10 @@
 // Hatch your own familiar: the user approves four lines that say what it looks like, then one picture drawn from them,
 // then each animation drawn from that picture on their own Image generation model. A failed animation is drawn again
 // alone. The server holds the run, so a reload strands no paid picture, and it refuses a step the user has not approved.
-// The count of pictures left shows before each one is paid for. With no Image generation model running, the run says why
-// before its fields and holds every picture's button, beside the door to Model roles.
+// The count of pictures left shows before each one is paid for. With no Image generation model running, a run not yet
+// begun is only that message and the door to Model roles; one already begun says why above its steps and holds every
+// picture's button, so the steps that draw nothing (the four lines, the packing) stay reachable. The whole run stands in
+// one card, as a form of its own beside the pets it is one more tab of.
 
 import { blobUrl } from "@orb/contracts/assets";
 import type { BuddyHatchLock, BuddyHatchRowProblem, BuddyHatchRunView, BuddyOwnSheetRow } from "@orb/contracts/buddy";
@@ -16,8 +18,10 @@ import {
 } from "@orb/contracts/buddy";
 import type { AssetId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
+import { Card } from "@orb/ui/card";
 import { CrossfadeImage } from "@orb/ui/crossfade-image";
 import { Field } from "@orb/ui/field";
+import { Input } from "@orb/ui/input";
 import { Row, Stack } from "@orb/ui/layout";
 import { Switch } from "@orb/ui/switch";
 import { Heading, Text } from "@orb/ui/text";
@@ -39,6 +43,7 @@ import {
   useStartHatch,
 } from "../hooks/use-hatch-run.ts";
 import {
+  HATCH_BRIEF_DESCRIPTION,
   HATCH_BRIEF_FIELD,
   HATCH_CANONICAL_ALT,
   HATCH_CANONICAL_APPROVE,
@@ -48,8 +53,11 @@ import {
   HATCH_CANONICAL_HEADING,
   HATCH_CANONICAL_REDRAW,
   HATCH_DRAFT_ACTION,
+  HATCH_DRAFT_NEEDS_BRIEF,
   HATCH_IMAGE_BLOCKED,
+  HATCH_IMAGE_BLOCKED_NEXT,
   HATCH_IMAGE_NO_ROLE,
+  HATCH_IMAGE_NO_ROLE_NEXT,
   HATCH_LOCK_DESCRIPTION,
   HATCH_LOCK_FIELDS,
   HATCH_LOCK_HEADING,
@@ -78,7 +86,6 @@ import {
 
 const EMPTY_LOCK: BuddyHatchLock = { identity: "", expression: "", style: "", view: "" };
 const BRIEF_ROWS = 3;
-const LOCK_ROWS = 2;
 // The canonical picture is square, as the server draws it.
 const CANONICAL_ASPECT = 1;
 
@@ -93,15 +100,15 @@ function useAssetUrl(assetId: AssetId | null): string | null {
   return ref === undefined ? null : blobUrl(ref.hash);
 }
 
-/** Why the pictures wait, by the id of the line that says so; `null` while the role is read or runs. */
-type ImageWait = { readonly reason: string; readonly id: string } | null;
+/** Why the pictures wait and what to do about it, by the id of the line that says why; `null` while the role is read or runs. */
+type ImageWait = { readonly reason: string; readonly next: string; readonly id: string } | null;
 
-function waitReason(state: ReturnType<typeof useImageModel>): string | null {
+function waitReason(state: ReturnType<typeof useImageModel>): Pick<NonNullable<ImageWait>, "reason" | "next"> | null {
   switch (state.kind) {
     case "unset":
-      return HATCH_IMAGE_NO_ROLE;
+      return { reason: HATCH_IMAGE_NO_ROLE, next: HATCH_IMAGE_NO_ROLE_NEXT };
     case "blocked":
-      return HATCH_IMAGE_BLOCKED;
+      return { reason: HATCH_IMAGE_BLOCKED, next: HATCH_IMAGE_BLOCKED_NEXT };
     case "unknown":
     case "ready":
       return null;
@@ -126,6 +133,8 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
   const [lock, setLock] = useState<BuddyHatchLock>(run?.lock ?? EMPTY_LOCK);
   const [symmetric, setSymmetric] = useState(run?.symmetric ?? false);
   const complete = BUDDY_HATCH_LOCK_FIELDS.every((field) => lock[field].trim() !== "");
+  const needsBrief = `${useId()}-needs-brief`;
+  const briefEmpty = brief.trim() === "";
   return (
     <Stack gap="field" data-slot="den-hatch-lock">
       <Stack gap="tight">
@@ -134,33 +143,33 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
         </Heading>
         <Text voice="quiet">{HATCH_LOCK_DESCRIPTION}</Text>
       </Stack>
-      <Field label={HATCH_BRIEF_FIELD}>
+      <Field label={HATCH_BRIEF_FIELD} description={HATCH_BRIEF_DESCRIPTION}>
         <Textarea rows={BRIEF_ROWS} maxLength={BUDDY_HATCH_BRIEF_MAX} value={brief} onValueChange={setBrief} />
       </Field>
-      <Row justify="start">
+      <Row justify="start" align="center" gap="field" wrap={true}>
         <Button
           type="button"
-          variant="outline"
           size="sm"
           loading={draft.isPending}
-          disabled={brief.trim() === ""}
+          disabled={briefEmpty}
+          {...(briefEmpty ? { "aria-describedby": needsBrief } : {})}
           onClick={(): void => {
             draft.mutateAsync({ brief: brief.trim() }).then(setLock).catch(rethrowUnlessTrpcFailure);
           }}
         >
           {HATCH_DRAFT_ACTION}
         </Button>
+        {briefEmpty ? (
+          <Text voice="gloss" id={needsBrief}>
+            {HATCH_DRAFT_NEEDS_BRIEF}
+          </Text>
+        ) : null}
       </Row>
       {BUDDY_HATCH_LOCK_FIELDS.map((field) => {
         const mood = hatchPersonalityWords(lock[field]);
         return (
           <Field key={field} label={HATCH_LOCK_FIELDS[field]} {...(mood.length === 0 ? {} : { description: hatchMoodWarning(mood) })}>
-            <Textarea
-              rows={LOCK_ROWS}
-              maxLength={BUDDY_HATCH_LOCK_FIELD_MAX}
-              value={lock[field]}
-              onValueChange={(value): void => setLock({ ...lock, [field]: value })}
-            />
+            <Input maxLength={BUDDY_HATCH_LOCK_FIELD_MAX} value={lock[field]} onValueChange={(value): void => setLock({ ...lock, [field]: value })} />
           </Field>
         );
       })}
@@ -374,11 +383,37 @@ function RowsStep({ run, wait }: { readonly run: BuddyHatchRunView; readonly wai
   );
 }
 
+// The reason the pictures wait, as the run's lead line, with its next step and the door to Model roles beneath it.
+function ImageGate({ wait }: { readonly wait: NonNullable<ImageWait> }): ReactElement {
+  return (
+    <Stack gap="tight" align="start" data-slot="den-hatch-gate">
+      <Text voice="lead" tone="warning" id={wait.id}>
+        {wait.reason}
+      </Text>
+      <Text voice="quiet">{wait.next}</Text>
+      <Button type="button" variant="outline" size="sm" onClick={(): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub)}>
+        {HATCH_OPEN_ROLES}
+      </Button>
+    </Stack>
+  );
+}
+
 function HatchRunBody({ wait }: { readonly wait: ImageWait }): ReactElement {
   const trpc = useTRPC();
   const { data: run } = useSuspenseQuery(trpc.buddy.hatchRun.queryOptions());
+  // A run not yet begun with nowhere to draw has nothing to offer but the way to a model.
+  if (wait !== null && run === null) {
+    return <ImageGate wait={wait} />;
+  }
   return (
     <Stack gap="block">
+      <Stack gap="tight">
+        <Heading level={3} voice="kicker">
+          {HATCH_RUN_HEADING}
+        </Heading>
+        <Text voice="quiet">{HATCH_RUN_DESCRIPTION}</Text>
+      </Stack>
+      {wait === null ? null : <ImageGate wait={wait} />}
       <LockStep key={run === null ? "new" : JSON.stringify(run.lock)} run={run} />
       {run === null ? null : (
         <>
@@ -393,30 +428,13 @@ function HatchRunBody({ wait }: { readonly wait: ImageWait }): ReactElement {
   );
 }
 
-/** The whole hatch run: the four lines, the approved picture, the animations and the hatch. */
+/** The whole hatch run: the four lines, the approved picture, the animations and the hatch, in one card. */
 export function DenHatchRun(): ReactElement {
   const reason = waitReason(useImageModel());
   const reasonId = useId();
-  const wait: ImageWait = reason === null ? null : { reason, id: reasonId };
+  const wait: ImageWait = reason === null ? null : { ...reason, id: reasonId };
   return (
-    <Stack gap="block" data-slot="den-hatch-run">
-      <Stack gap="tight">
-        <Heading level={3} voice="kicker">
-          {HATCH_RUN_HEADING}
-        </Heading>
-        <Text voice="quiet">{HATCH_RUN_DESCRIPTION}</Text>
-      </Stack>
-      {/* Why the pictures wait comes before the fields, so nothing is written for a run that cannot draw. */}
-      {wait === null ? null : (
-        <Stack gap="tight" align="start">
-          <Text voice="gloss" tone="warning" id={wait.id}>
-            {wait.reason}
-          </Text>
-          <Button type="button" variant="outline" size="sm" onClick={(): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub)}>
-            {HATCH_OPEN_ROLES}
-          </Button>
-        </Stack>
-      )}
+    <Card>
       <QueryBoundary
         resetKeys={[]}
         fallback={<SkeletonRows count={3} shape="line" />}
@@ -424,6 +442,6 @@ export function DenHatchRun(): ReactElement {
       >
         <HatchRunBody wait={wait} />
       </QueryBoundary>
-    </Stack>
+    </Card>
   );
 }

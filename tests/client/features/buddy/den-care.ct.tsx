@@ -13,7 +13,14 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { present } from "@orb/testkit/iso";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import type { Locator, Page } from "@playwright/test";
-import { DEN_DEFAULT_PET_NAME, DEN_MOOD_LINE, DEN_MUTE_ACTION, DEN_MUTE_FAILED, DEN_PLAY_ACTION } from "#client/features/buddy/lib/buddy-copy.ts";
+import {
+  DEN_BOND_START_HINT,
+  DEN_DEFAULT_PET_NAME,
+  DEN_MOOD_LINE,
+  DEN_MUTE_ACTION,
+  DEN_MUTE_FAILED,
+  DEN_PLAY_ACTION,
+} from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_CARE_POSES, DEN_FOOD_ART } from "#client/features/buddy/lib/den-model.ts";
 import type { Caller, CorpusPlayback } from "./_buddy-world.ts";
 import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
@@ -108,12 +115,25 @@ test("play plays running then happy and grows the familiar's Mischief", async ({
   await playsInOrder(page, DEN_CARE_POSES.played, (await den.caller.buddy.companion()).pose);
 });
 
+test("an empty bond says how to start it, and the hint goes once care has filled any of it", async ({ corpus, mount, page }) => {
+  await using den = await careDen(page, corpus);
+  expect((await den.caller.buddy.companion()).bond.xp).toBe(0);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  const hint = page.getByText(DEN_BOND_START_HINT, { exact: true });
+  await expect(hint).toBeVisible();
+
+  await giveTreat(page);
+  await expect.poll(async () => (await den.caller.buddy.companion()).bond.xp).toBeGreaterThan(0);
+  await expect(hint).toHaveCount(0);
+});
+
 test("the mute holds across a remount, and muted a treat says no line", async ({ corpus, mount, page }) => {
   await using den = await careDen(page, corpus);
   await denViewport(page, WIDTH);
   const mounted = await mount<typeof DenStory>(STORY, {});
-  const mute = page.getByRole("button", { name: DEN_MUTE_ACTION, exact: true });
-  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  const mute = page.getByRole("switch", { name: DEN_MUTE_ACTION, exact: true });
+  await expect(mute).not.toBeChecked();
   await mute.click();
   await expect.poll(async () => (await den.caller.settings.getUserSettings()).config.buddy.reactions).toBe(false);
   await mounted.unmount();
@@ -121,7 +141,7 @@ test("the mute holds across a remount, and muted a treat says no line", async ({
   await denViewport(page, WIDTH);
 
   await mount<typeof DenStory>(STORY, {});
-  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await expect(mute).toBeChecked();
   await giveTreat(page);
   await expect(page.getByText(DEN_MOOD_LINE.playful, { exact: true })).toBeVisible();
   expect((await den.caller.buddy.companion()).reactions).toStrictEqual([]);
@@ -131,10 +151,10 @@ test("a refused mute says so in its own words and leaves the familiar unmuted", 
   await using den = await careDen(page, corpus, true);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
-  const mute = page.getByRole("button", { name: DEN_MUTE_ACTION, exact: true });
+  const mute = page.getByRole("switch", { name: DEN_MUTE_ACTION, exact: true });
   await mute.click();
   await expect(page.getByText(DEN_MUTE_FAILED, { exact: true })).toBeVisible();
-  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  await expect(mute).not.toBeChecked();
   expect((await den.caller.settings.getUserSettings()).config.buddy.reactions).toBe(true);
 });
 

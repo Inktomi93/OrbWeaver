@@ -1,14 +1,15 @@
 // The familiar's care in the Den: a treat of one food from a menu, play with its toy, and a lasting mute. Each is
 // flavour only: a host event that moves its mood, a stat and its bond, never a capability and never a penalty. After a
 // treat or play the pet acts it out (`useDenCare`); the favourite food, which the Den never names, plays the happy pose
-// after the eating one. The mute writes the same `buddy.reactions` setting as the Reactions switch, so muted the
-// familiar says no reaction lines.
+// after the eating one. The mute is a switch, so it reads on or off at a glance; it writes the same `buddy.reactions`
+// setting as the Reactions switch, so muted the familiar says no reaction lines.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_FOODS, buddyFavouriteFood } from "@orb/contracts/buddy";
 import { Button } from "@orb/ui/button";
+import { Field } from "@orb/ui/field";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@orb/ui/menu";
-import { Toggle } from "@orb/ui/toggle";
+import { Switch } from "@orb/ui/switch";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
@@ -72,22 +73,20 @@ export function DenCareActions({ pet }: { readonly pet: BuddyPet }): ReactElemen
       >
         {DEN_PLAY_ACTION}
       </Button>
-      <Toggle
-        variant="outline"
-        size="sm"
-        pressed={!(pending ?? speaks)}
-        disabled={update.isPending}
-        onPressedChange={(muted): void => {
-          setPending(!muted);
-          // useMuteBuddy carries its errorToast.
-          update.mutateAsync({ section: "buddy", patch: { reactions: !muted } }).catch((error: unknown) => {
-            setPending(null);
-            rethrowUnlessTrpcFailure(error);
-          });
-        }}
-      >
-        {DEN_MUTE_ACTION}
-      </Toggle>
+      <Field label={DEN_MUTE_ACTION} orientation="inline" width="content">
+        <Switch
+          checked={!(pending ?? speaks)}
+          disabled={update.isPending}
+          onCheckedChange={(muted): void => {
+            setPending(!muted);
+            // useMuteBuddy carries its errorToast.
+            update.mutateAsync({ section: "buddy", patch: { reactions: !muted } }).catch((error: unknown) => {
+              setPending(null);
+              rethrowUnlessTrpcFailure(error);
+            });
+          }}
+        />
+      </Field>
     </>
   );
 }

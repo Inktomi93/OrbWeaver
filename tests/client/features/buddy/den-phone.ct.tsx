@@ -16,12 +16,14 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
+  DEN_BOND_START_HINT,
   DEN_COCOON_NUDGE_NAME,
   DEN_DEFAULT_PET_NAME,
   DEN_FAMILIAR_TAB,
   DEN_HATCH_ACTION,
   DEN_LIST_HATCH_ACTION,
   DEN_LIST_NAME,
+  DEN_LIST_UNHATCHED_TITLE,
   DEN_MEMORIES_TAB,
   DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
@@ -54,6 +56,8 @@ const DEN_STORY = "tests/client/features/buddy/_shell-stories/DenStory";
 const PHONES = [360, 390, 430] as const;
 const PHONE_HEIGHT = 740;
 const DESKTOP = 1280;
+// The span a refused read needs to reach the screen as an error state.
+const READS_SETTLE_MS = 1000;
 const MEDIA = { colorScheme: "dark", contrast: "no-preference", forcedColors: "none", reducedMotion: "no-preference" } as const;
 const PROCEDURES = [
   ...SECTION_PROCEDURES,
@@ -193,9 +197,9 @@ for (const width of PHONES) {
 
       // The familiar's sheet: its scene at a whole pixel unit, and each tab keeps to one frame level.
       await openFamiliarSheet(page);
-      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
+      await expect(page.locator('[data-slot="den-band"]').getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
       const unit = await page
-        .locator('[data-slot="pixel-scene-window"]')
+        .locator('[data-slot="den-band"] [data-slot="pixel-scene-window"]')
         .evaluate((stage) => Number.parseFloat(getComputedStyle(stage).getPropertyValue("--pixel-unit")));
       expect(Number.isInteger(unit)).toBe(true);
       expect(unit).toBeGreaterThanOrEqual(1);
@@ -216,11 +220,41 @@ for (const width of PHONES) {
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
+      // Before the hatch the list holds only its teaching: the familiar's strip must not read a hatched familiar's data, whose
+      // refusal would show as an error state beside it. The teaching is the positive control under the same wiring.
+      await expect(page.getByText(DEN_LIST_UNHATCHED_TITLE, { exact: true })).toBeVisible();
+      await absenceWindow(page, READS_SETTLE_MS);
+      await expect(page.locator('[data-slot="den-band-compact"]')).toHaveCount(0);
+      await expect(page.locator('[data-slot="query-error"]')).toHaveCount(0);
       await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
       expect(await nestedFrames(page)).toEqual([]);
       expect(await den(page).evaluate((host) => host.scrollWidth - host.clientWidth)).toBe(0);
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-hatch-${String(width)}.png`), fullPage: true });
+    });
+
+    test("the phone's list leads with the familiar's scene and bond, so the Den shows it without the sheet", async ({ corpus, mount, page }) => {
+      await page.emulateMedia(MEDIA);
+      await using root = await buddyCorpusHarness(() => {
+        throw new Error("the layout never calls the model");
+      });
+      const caller = await hatchedUser(root, "instanceOwner");
+      await serveShell(page, corpus, caller);
+      await mount<typeof BuddyShellStory>(SHELL_STORY, {});
+      await openDenOnPhone(page);
+      const band = page.locator('[data-slot="den-band-compact"]');
+      await expect(band.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
+      // A bond at zero says how to start it, in the one place the bond shows on the list.
+      await expect(band.getByText(DEN_BOND_START_HINT, { exact: true })).toBeVisible();
+      const unit = await band
+        .locator('[data-slot="pixel-scene-window"]')
+        .evaluate((stage) => Number.parseFloat(getComputedStyle(stage).getPropertyValue("--pixel-unit")));
+      expect(Number.isInteger(unit)).toBe(true);
+      expect(unit).toBeGreaterThanOrEqual(1);
+      expect(await nestedFrames(page)).toEqual([]);
+      expect(await touchTargetFindings(page)).toEqual([]);
+      expect(await den(page).evaluate((host) => host.scrollWidth - host.clientWidth)).toBe(0);
+      await page.screenshot({ path: test.info().outputPath(`cb-den-phone-list-${String(width)}.png`), fullPage: true });
     });
 
     test("with no session the familiar's sheet still draws the familiar and its husk", async ({ corpus, mount, page }) => {
@@ -233,15 +267,18 @@ for (const width of PHONES) {
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
       await openFamiliarSheet(page);
-      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
-      await expect(cocoon(page)).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
+      const sheetScene = page.locator('[data-slot="den-band"]');
+      await expect(sheetScene.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
+      // The list under the sheet draws its own compact scene, so the husk is read from the sheet's.
+      const sheetCocoon = sheetScene.locator('[data-scene-slot="cocoon"] [data-slot="sprite"]');
+      await expect(sheetCocoon).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-nosession-hearth-${String(width)}.png`), fullPage: true });
       // The light seed in its own scheme, for the rendered review.
       await page.emulateMedia({ ...MEDIA, colorScheme: "light" });
       await page.evaluate(() => {
         document.documentElement.dataset["theme"] = "light";
       });
-      await expect(cocoon(page)).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
+      await expect(sheetCocoon).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-nosession-light-${String(width)}.png`), fullPage: true });
     });
   });

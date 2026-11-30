@@ -55,10 +55,10 @@ test("muted, a treat moves the mood's own line and adds none; unmuted, the next 
 
   await expect(bandLine(page)).toHaveText(DEN_MOOD_LINE[before.mood]);
   await expect(page.getByText(REACTIONS_EMPTY_TITLE, { exact: true })).toBeVisible();
-  const mute = page.getByRole("button", { name: DEN_MUTE_ACTION, exact: true });
-  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  const mute = page.getByRole("switch", { name: DEN_MUTE_ACTION, exact: true });
+  await expect(mute).not.toBeChecked();
   await mute.click();
-  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await expect(mute).toBeChecked();
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.reactions).toBe(false);
 
   await giveTreat(page);
@@ -67,7 +67,7 @@ test("muted, a treat moves the mood's own line and adds none; unmuted, the next 
   expect((await caller.buddy.companion()).reactions).toStrictEqual([]);
 
   await mute.click();
-  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  await expect(mute).not.toBeChecked();
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.reactions).toBe(true);
   await giveTreat(page);
   await expect.poll(async () => (await caller.buddy.companion()).reactions.length).toBe(1);
