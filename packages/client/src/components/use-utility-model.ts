@@ -66,6 +66,12 @@ export function useRerankModel(): RoleModelState {
   return state.kind === "ready" ? { kind: "ready", label: state.label } : state;
 }
 
+/** The signed-in user's Image generation model, which drawing a buddy's pet runs on. */
+export function useImageModel(): RoleModelState {
+  const state = useRoleModel("generateImage");
+  return state.kind === "ready" ? { kind: "ready", label: state.label } : state;
+}
+
 // A ceiling is the most the run can make: a stage ahead of it grows its input before it starts.
 const CALL_COUNT_LEAD: Readonly<Record<ModelCallBound, string>> = { exact: "about", ceiling: "up to" };
 

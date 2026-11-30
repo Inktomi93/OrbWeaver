@@ -26,6 +26,14 @@ export function manifestIdentityOf(bytes: Uint8Array | undefined): z.output<type
   return parsed?.success === true ? parsed.data : undefined;
 }
 
+const manifestNameSchema = z.object({ name: pluginManifestSchema.shape.name }).strip();
+
+/** The display name a manifest's bytes give, or `undefined` when they give none. */
+export function manifestNameOf(bytes: Uint8Array | undefined): string | undefined {
+  const parsed = bytes === undefined ? undefined : manifestNameSchema.safeParse(parseJson(new TextDecoder().decode(bytes)));
+  return parsed?.success === true ? parsed.data.name : undefined;
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);

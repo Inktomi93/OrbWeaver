@@ -3,9 +3,6 @@
 
 import type { BuddyBranchId, BuddySnapshotId, PluginId, UserId } from "@orb/kit/ids";
 
-/** The longest session name a user may give. */
-export const BUDDY_SESSION_NAME_MAX = 80;
-
 export interface BuddySession {
   readonly id: BuddyBranchId;
   readonly name: string;

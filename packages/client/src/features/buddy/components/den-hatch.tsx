@@ -13,10 +13,8 @@ import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
 import { Row, Stack } from "@orb/ui/layout";
-import { PixelScene, PixelSceneSlot } from "@orb/ui/pixel-scene";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@orb/ui/tabs";
 import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { useId, useState } from "react";
@@ -24,6 +22,7 @@ import { SettingSwitchRow } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
 import { useHatchBuddy, useSetBuddyGrants } from "../hooks/use-buddy-mutations.ts";
+import { useOwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import {
   DEN_HATCH_ACTION,
   DEN_HATCH_DESCRIPTION,
@@ -40,8 +39,6 @@ import {
   HATCH_NAME_LABEL,
   HATCH_NAME_PLACEHOLDER,
   HATCH_PET_LABEL,
-  HATCH_PET_TABS_NAME,
-  HATCH_PREVIEW_LABEL,
   HATCH_SOUL_DESCRIPTION,
   HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_LABEL,
@@ -50,16 +47,13 @@ import { useHatchHold } from "../lib/den-hatch-hold.ts";
 import { HATCH_GRANTS_DEFAULT, HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } from "../lib/den-model.ts";
 import type { GrantSet } from "./den-grants.tsx";
 import { GrantsChecklist } from "./den-grants.tsx";
+import { HatchPreview } from "./den-hatch-own.tsx";
+import { DenPetPicker } from "./den-pet-picker.tsx";
 
 const PACK = BUDDY_PET_PACKS[BUDDY_PET_DEFAULT.pack];
-const CREATURES = Object.entries(PACK.creatures);
 
 function isTemperament(value: unknown): value is BuddyTemperament {
   return BUDDY_TEMPERAMENTS.some((temperament) => temperament === value);
-}
-
-function isCreature(value: unknown): value is string {
-  return typeof value === "string" && Object.hasOwn(PACK.creatures, value);
 }
 
 /** `connectionId` is the model the buddy is born with; Hatch waits, and says why, until there is one. `model` is the step
@@ -70,6 +64,8 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   const [name, setName] = useState("");
   const [temperament, setTemperament] = useState<BuddyTemperament | null>(null);
   const [creature, setCreature] = useState<string>(BUDDY_PET_DEFAULT.creature);
+  // The user's own drawing, once drawn, and whether it is the pick: a drawn sheet is one more pet beside the pack's.
+  const own = useOwnPetPick();
   const [soul, setSoul] = useState(true);
   // What the buddy may do is chosen here and saved right after the hatch (`buddy.hatch` takes no grants). The hold keeps
   // this form on screen until the save lands, so a failed save can be said here with the choice still in hand.
@@ -78,7 +74,6 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   const hold = useHatchHold();
   const grantsWrite = useSetBuddyGrants({ trpc, invalidation: useInvalidation(), failureShownInline: HATCH_GRANTS_LINE_NAME });
   const picked = PACK.creatures[creature];
-  const [category, setCategory] = useState(picked?.category ?? PACK.categories[0]);
   const ids = useId();
   const temperamentHeading = `${ids}-temperament`;
   const petHeading = `${ids}-pet`;
@@ -88,7 +83,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   const form: Omit<BuddyHatchForm, "connectionId"> = {
     ...(name.trim() === "" ? {} : { name: name.trim() }),
     ...(temperament === null ? {} : { temperament }),
-    pet: { pack: BUDDY_PET_DEFAULT.pack, creature },
+    pet: own.pick ?? { pack: BUDDY_PET_DEFAULT.pack, creature },
     ...(soul ? { soul: true } : {}),
   };
   const writeGrants = async (): Promise<void> => {
@@ -150,13 +145,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
           <Text voice="quiet">{DEN_HATCH_DESCRIPTION}</Text>
         </Stack>
 
-        {picked === undefined ? null : (
-          <PixelScene>
-            <PixelSceneSlot anchor="ground-center">
-              <Sprite pack={picked.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${picked.name}`} size="pixel" zoom={2} />
-            </PixelSceneSlot>
-          </PixelScene>
-        )}
+        <HatchPreview own={own} creature={picked} />
 
         <Field label={HATCH_NAME_LABEL}>
           <Input value={name} maxLength={BUDDY_NAME_MAX} placeholder={HATCH_NAME_PLACEHOLDER} onValueChange={setName} />
@@ -193,40 +182,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
           <Heading level={3} voice="kicker" id={petHeading}>
             {HATCH_PET_LABEL}
           </Heading>
-          <Tabs value={category} onValueChange={(value): void => setCategory(typeof value === "string" ? value : category)}>
-            <TabsList aria-label={HATCH_PET_TABS_NAME} track="strip">
-              {PACK.categories.map((id) => (
-                <TabsTab key={id} value={id} skin="pixel">
-                  {id}
-                </TabsTab>
-              ))}
-            </TabsList>
-            {PACK.categories.map((id) => (
-              <TabsPanel key={id} value={id}>
-                <RadioGroupPicker
-                  density="tile"
-                  aria-labelledby={petHeading}
-                  value={creature}
-                  onValueChange={(value): void => {
-                    if (isCreature(value)) {
-                      setCreature(value);
-                    }
-                  }}
-                >
-                  {CREATURES.filter(([, entry]) => entry.category === id).map(([creatureId, entry]) => (
-                    <RadioGroupPickerItem
-                      key={creatureId}
-                      value={creatureId}
-                      idPrefix={`${ids}-pet-${creatureId}`}
-                      label={entry.name}
-                      shape="square"
-                      art={<Sprite pack={entry.sprite} pose="idle" label={null} size="pixel" frame={0} />}
-                    />
-                  ))}
-                </RadioGroupPicker>
-              </TabsPanel>
-            ))}
-          </Tabs>
+          <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} wornAtOnce={false} />
         </Stack>
 
         {model}

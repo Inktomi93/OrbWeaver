@@ -6,11 +6,11 @@
 // next run would refuse.
 
 import { createHash } from "node:crypto";
+import type { BuddyMergeChoice } from "@orb/contracts/buddy";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { BuddySnapshotId } from "@orb/kit/ids";
 import { workspaceFilesRefusal } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { BuddyMergeChoice } from "../contract/fork.ts";
 import type { BuddySnapshotNode, BuddySnapshotWrite } from "../contract/workspace.ts";
 import { blobHash } from "./workspace.ts";
 

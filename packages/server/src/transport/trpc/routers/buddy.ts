@@ -5,8 +5,11 @@
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import {
+  BUDDY_MERGE_CHOICES,
   BUDDY_PET_DESCRIPTION_MAX,
+  BUDDY_SESSION_NAME_MAX,
   buddyCompanionViewSchema,
+  buddyExampleSchema,
   buddyGreetingSchema,
   buddyHatchFormSchema,
   buddyLimitSchema,
@@ -32,21 +35,14 @@ import type {
   BuddyBudgetView,
   BuddyContextView,
   BuddyDraftsReview,
+  BuddyListedSession,
   BuddyProposalViews,
   BuddySession,
   BuddySessionFile,
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
-import {
-  BUDDY_ACTIVITIES,
-  BUDDY_DIFF_BASES,
-  BUDDY_FILE_CHANGES,
-  BUDDY_HOST_COMMANDS,
-  BUDDY_MERGE_CHOICES,
-  BUDDY_MERGE_FROM,
-  BUDDY_SESSION_NAME_MAX,
-} from "#domain/buddy";
+import { BUDDY_ACTIVITIES, BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_HOST_COMMANDS, BUDDY_MERGE_FROM } from "#domain/buddy";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -60,6 +56,10 @@ const sessionSchema = z.strictObject({
   createdAt: z.number(),
   updatedAt: z.number(),
 }) satisfies z.ZodType<BuddySession>;
+
+const listedSessionSchema = sessionSchema.extend({
+  fork: z.strictObject({ sourceKind: z.enum(BUDDY_FORK_SOURCE_KINDS), sourceName: z.string(), version: z.string() }).nullable(),
+}) satisfies z.ZodType<BuddyListedSession>;
 
 const upstreamMergeSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("current"), version: z.string() }),
@@ -244,6 +244,10 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
     .output(buddyPetSchema)
     .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
+  setPet: authedProcedure
+    .input(z.strictObject({ pet: buddyPetSchema }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setPet({ principal: ctx.auth, pet: input.pet })),
   setMemoryOn: authedProcedure
     .input(z.strictObject({ on: z.boolean() }))
     .output(z.void())
@@ -258,7 +262,8 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ name: sessionNameSchema }))
     .output(sessionSchema)
     .mutation(({ ctx, input }) => ctx.services.buddy.startSession({ principal: ctx.auth, name: input.name })),
-  listSessions: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listSessions({ principal: ctx.auth })),
+  listSessions: authedProcedure.output(z.array(listedSessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listSessions({ principal: ctx.auth })),
+  examples: authedProcedure.output(z.array(buddyExampleSchema).readonly()).query(({ ctx }) => ctx.services.buddy.examples({ principal: ctx.auth })),
   deleteSession: authedProcedure
     .input(sessionInputSchema)
     .output(z.void())

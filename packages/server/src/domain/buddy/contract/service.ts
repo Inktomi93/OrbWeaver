@@ -5,6 +5,7 @@
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
+  BuddyExample,
   BuddyGreeting,
   BuddyIdleMinutes,
   BuddyMemoryView,
@@ -49,7 +50,16 @@ import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { Logger, SpanAttrs } from "#foundation/observability";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, BuddyViewRefusal, WrittenBuddyDraft } from "./fork.ts";
+import type {
+  BuddyApplied,
+  BuddyApproval,
+  BuddyDraftsReview,
+  BuddyListedSession,
+  BuddyProposalViews,
+  BuddyUpstreamMerge,
+  BuddyViewRefusal,
+  WrittenBuddyDraft,
+} from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
@@ -74,6 +84,7 @@ import type {
   SetBuddyLimitParams,
   SetBuddyMemoryOnParams,
   SetBuddyOnParams,
+  SetBuddyPetParams,
   StartBuddySessionParams,
   WriteBuddyDraftParams,
 } from "./params.ts";
@@ -147,6 +158,8 @@ export interface BuddyContext {
     readonly version: string;
     readonly files: ReadonlyMap<string, Uint8Array>;
   } | null>;
+  /** The slugs of the plugins this build ships as showcases. */
+  readonly showcaseSlugs: readonly string[];
   /** A shipped showcase plugin's authored files, or `null` for a slug this build does not ship. */
   readonly readShowcaseSource: (slug: string) => Promise<ReadonlyMap<string, Uint8Array> | null>;
   /** The workbench's read-only mounts: the SDK's declarations, its plugin-author skill set and the showcase sources. */
@@ -293,6 +306,10 @@ export interface BuddyService {
   /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
    *  hatch, the hatch form names it. */
   readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
+  /** Dress the hatched buddy in another pet: a bundled creature, or a sheet the caller owns.
+   *  @throws a `DomainNotFoundError` for a sheet that is not the caller's asset, and a `DomainOperationError` with
+   *  `BUDDY_OP_CODES.notHatched` before the hatch. */
+  readonly setPet: (params: SetBuddyPetParams) => Promise<void>;
   /** Let the buddy draw facts from the user's finished sessions, or stop it. Off makes no memory call and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
@@ -311,7 +328,9 @@ export interface BuddyService {
   /** Start an empty session: a branch on a fresh empty root snapshot.
    *  @throws a `DomainConflictError` when another of the caller's sessions has the name. */
   readonly startSession: (params: StartBuddySessionParams) => Promise<BuddySession>;
-  readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
+  readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddyListedSession[]>;
+  /** The shipped showcase plugins a session can fork, each as the slug `forkPlugin` takes and its manifest's name. */
+  readonly examples: (params: ListBuddySessionsParams) => Promise<readonly BuddyExample[]>;
   /** Whether the caller has a buddy they can use: hatched, and the instance switch on. Never refuses, so a surface asks
    *  it before it shows anything of the buddy (D362). */
   readonly status: (params: ListBuddySessionsParams) => Promise<BuddyStatus>;
