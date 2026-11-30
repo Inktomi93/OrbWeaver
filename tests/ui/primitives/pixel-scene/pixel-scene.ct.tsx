@@ -1,7 +1,7 @@
 // @subject packages/ui/src/primitives/pixel-scene/pixel-scene.tsx
 // A pixel scene is a stage of whole art pixels drawn in depth layers of boxed slots. Its sky window follows the scheme
 // (day with clouds in a light scheme, night with stars in a dark one), its surfaces take the active theme's colors, a
-// faint pattern inks harder under increased contrast, every shape and every ground and ink role paints, its layers stack in depth order, a slot clips art wider than its box, a view crops the stage at the same unit, and only a
+// faint pattern quiets toward its ground under increased contrast, every shape and every ground and ink role paints, its layers stack in depth order, a slot clips art wider than its box, a view crops the stage at the same unit, and only a
 // labelled actor is named to assistive tech.
 
 import type { OsPreferenceMode } from "@orb/contracts/settings/appearance";
@@ -43,9 +43,24 @@ function sky(scene: Locator): Promise<{ gradient: string; clouds: boolean; stars
 
 const wallColor = (scene: Locator): Promise<string> => scene.locator('[data-shape="gingham"]').evaluate((node) => getComputedStyle(node).backgroundColor);
 
-// The faint wall pattern's ink, which its ::after mask paints.
-const patternInk = (scene: Locator): Promise<string> =>
-  scene.locator('[data-shape="gingham"]').evaluate((node) => getComputedStyle(node, "::after").backgroundColor);
+// How far the faint wall pattern's ink (its ::after mask's paint) stands off the wall's ground: the summed channel
+// distance of the two, each drawn to a canvas, since the computed values are oklch.
+const patternLift = (scene: Locator): Promise<number> =>
+  scene.locator('[data-shape="gingham"]').evaluate((node) => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    const rgb = (color: string): number[] => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    };
+    const ink = rgb(getComputedStyle(node, "::after").backgroundColor);
+    const ground = rgb(getComputedStyle(node).backgroundColor);
+    return ink.reduce((sum, channel, index) => sum + Math.abs(channel - (ground[index] ?? 0)), 0);
+  });
 
 const CONTRAST_ATTRIBUTE = appearanceChannelName("increasedContrast");
 const ON: OsPreferenceMode = "on";
@@ -105,20 +120,22 @@ test("a custom theme carries its ground into the sky and the wall", async ({ mou
   await testInfo.attach("pixel-scene-custom", { body: await custom.screenshot(), contentType: "image/png" });
 });
 
-test("increased contrast, set in the app or asked by the system, inks a faint pattern harder, and off holds it faint", async ({ mount, page }) => {
+test("increased contrast, set in the app or asked by the system, quiets a faint pattern toward its ground, and off holds it", async ({ mount, page }) => {
   await page.emulateMedia(MEDIA);
   const story = await mount<typeof PixelSceneStory>(STORY, {});
   const scene = story.locator('[data-slot="pixel-scene"]');
-  const base = await patternInk(scene);
+  const base = await patternLift(scene);
+  // The figure shows at all: a quiet step, not none.
+  expect(base).toBeGreaterThan(0);
   await setIncreasedContrast(page, ON);
-  const raised = await patternInk(scene);
-  expect(raised).not.toBe(base);
+  const quieted = await patternLift(scene);
+  expect(quieted).toBeLessThan(base);
 
   await setIncreasedContrast(page, null);
   await page.emulateMedia({ ...MEDIA, contrast: "more" });
-  expect(await patternInk(scene)).toBe(raised);
+  expect(await patternLift(scene)).toBe(quieted);
   await setIncreasedContrast(page, OFF);
-  expect(await patternInk(scene)).toBe(base);
+  expect(await patternLift(scene)).toBe(base);
   await setIncreasedContrast(page, null);
 });
 

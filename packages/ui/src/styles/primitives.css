@@ -1176,11 +1176,12 @@
     justify-content: flex-end;
   }
 
-  /* Surfaces. Each role is a derived token. A faint figure sits close to its ground, as a wallpaper's does; increased
-   * contrast pulls it further out. The tone roles read the surrounding tone scope; outside one they take the neutral tone's own
-   * values (foreground for the solid, muted for the tint). */
+  /* Surfaces. Each role is a derived token. A faint figure is a quiet tint step off its ground, as a wallpaper's is: any
+   * louder and a check or gingham wall reads as a transparency grid. Increased contrast quiets it further, since the
+   * figure is decoration and only competes with what stands in front of it. The tone roles read the surrounding tone
+   * scope; outside one they take the neutral tone's own values (foreground for the solid, muted for the tint). */
   [data-slot="pixel-scene-slot"][data-shape] {
-    --orb-scene-ink-share: 14%;
+    --orb-scene-ink-share: 8%;
     isolation: isolate;
     background-color: var(--orb-scene-ground);
   }
@@ -1188,11 +1189,11 @@
     --orb-scene-ink-share: 100%;
   }
   :root[data-appearance-increased-contrast="on"] [data-slot="pixel-scene-slot"][data-weight="faint"] {
-    --orb-scene-ink-share: 32%;
+    --orb-scene-ink-share: 4%;
   }
   @variant contrast-more {
     :root:not([data-appearance-increased-contrast="off"]) [data-slot="pixel-scene-slot"][data-weight="faint"] {
-      --orb-scene-ink-share: 32%;
+      --orb-scene-ink-share: 4%;
     }
   }
   [data-slot="pixel-scene-slot"][data-ground="page"] {
@@ -1209,6 +1210,9 @@
   }
   [data-slot="pixel-scene-slot"][data-ground="accent"] {
     --orb-scene-ground: var(--color-accent);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="primary"] {
+    --orb-scene-ground: var(--color-primary);
   }
   [data-slot="pixel-scene-slot"][data-ground="tone"] {
     --orb-scene-ground: var(--color-tone-solid, var(--color-foreground));
@@ -1233,6 +1237,9 @@
   }
   [data-slot="pixel-scene-slot"][data-ink="accent"] {
     --orb-scene-ink: var(--color-accent);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="primary"] {
+    --orb-scene-ink: var(--color-primary);
   }
   [data-slot="pixel-scene-slot"][data-ink="tone"] {
     --orb-scene-ink: var(--color-tone-solid, var(--color-foreground));

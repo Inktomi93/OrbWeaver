@@ -10,6 +10,7 @@ import {
   DEN_COCOON_HUSK,
   DEN_FIXED_SLOT_NAMES,
   DEN_FIXED_SLOTS,
+  DEN_HATCH_ROOM,
   DEN_PERCH_VIEW,
   DEN_STAGE,
   denRoomFor,
@@ -39,6 +40,17 @@ test.each(BUDDY_DEN_ROOMS)("every furnishing of the %s keeps clear of the husk a
   expect(furnishings.length).toBeGreaterThan(0);
   expect(pixelBoxesOverlap(DEN_COCOON_HUSK, { x: DEN_COCOON_HUSK.w - 1, y: 0, w: 4, h: 4 })).toBe(true);
   expect(furnishings.filter((slot) => fixed.some((box) => pixelBoxesOverlap(slot.box, box))).map((slot) => slot.box)).toEqual([]);
+});
+
+test("the room the cocoon hatches in keeps its furnishings clear of the cocoon's whole box, where the falling wrap lands", () => {
+  const cocoon = DEN_FIXED_SLOTS.cocoon.box;
+  const furnishings = denRoomSlots(DEN_HATCH_ROOM).filter((slot) => slot.kind === "prop" || (slot.depth !== "floor" && slot.box.w < DEN_STAGE.w));
+  // The positive control: the box reaches below the husk, so a furnishing under the husk and over the wrap is caught.
+  expect(furnishings.length).toBeGreaterThan(0);
+  const underHusk = { x: 0, y: DEN_COCOON_HUSK.h, w: 4, h: 4 };
+  expect(pixelBoxesOverlap(DEN_COCOON_HUSK, underHusk)).toBe(false);
+  expect(pixelBoxesOverlap(cocoon, underHusk)).toBe(true);
+  expect(furnishings.filter((slot) => pixelBoxesOverlap(slot.box, cocoon)).map((slot) => slot.box)).toEqual([]);
 });
 
 test("the perch's view holds the familiar and the cocoon whole", () => {

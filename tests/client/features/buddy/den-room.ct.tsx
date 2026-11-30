@@ -10,6 +10,7 @@ import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME } from "@orb/testkit/iso";
 import { PIXEL_SCENE_DEPTHS } from "@orb/ui/pixel-scene";
+import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { BUDDY_AVATAR_LABEL, DEN_FEED_ACTION, DEN_ROOM_LABEL, DEN_VIEW_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_STAGE, denRoomSlots } from "#client/features/buddy/lib/den-rooms.ts";
@@ -159,6 +160,36 @@ test("the room takes the active theme's colors: a seed palette and a custom them
     expect((await colors()).wall).not.toBe(hearth.wall);
     await shoot(page, testInfo, `theme-${name}`);
   }
+});
+
+test("the rug's figure paints in the theme's own hue in the perch, outside any tone scope", async ({ mount, page }) => {
+  await page.emulateMedia(MEDIA);
+  await using _den = await denWithSession(page);
+  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  const rug = scene(page).locator('[data-slot="pixel-scene-layer"][data-depth="floor"] > [data-slot="pixel-scene-slot"][data-weight="strong"]').first();
+  await expect(rug).toBeAttached();
+  // Both colors drawn to a canvas, since the computed values are oklch.
+  const vars = { primary: TOKENS["color.primary"].cssVar, foreground: TOKENS["color.foreground"].cssVar };
+  const paint = await rug.evaluate((node, { primary, foreground }) => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    const rgb = (color: string): string => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data].join(",");
+    };
+    return {
+      figure: rgb(getComputedStyle(node, "::after").backgroundColor),
+      primary: rgb(getComputedStyle(document.documentElement).getPropertyValue(primary)),
+      foreground: rgb(getComputedStyle(document.documentElement).getPropertyValue(foreground)),
+    };
+  }, vars);
+  // The positive control: the theme's hue and its text color differ, so a figure equal to the first is not the second.
+  expect(paint.primary).not.toBe(paint.foreground);
+  expect(paint.figure).toBe(paint.primary);
 });
 
 test("the room follows the familiar's strongest stat as host events grow it", async ({ mount, page }) => {

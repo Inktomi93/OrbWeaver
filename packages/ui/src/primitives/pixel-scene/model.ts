@@ -29,12 +29,13 @@ export const PIXEL_SCENE_SHAPES = [
 ] as const;
 export type PixelSceneShape = (typeof PIXEL_SCENE_SHAPES)[number];
 
-/** The theme roles a surface paints in: each names a derived token, so every palette, custom theme and scheme recolors it. */
-export const PIXEL_SCENE_ROLES = ["page", "card", "muted", "secondary", "accent", "tone", "tone-tint", "ink"] as const;
+/** The theme roles a surface paints in: each names a derived token, so every palette, custom theme and scheme recolors it.
+ *  `primary` is the theme's own accent hue wherever the scene sits; `tone` follows the surrounding tone scope instead. */
+export const PIXEL_SCENE_ROLES = ["page", "card", "muted", "secondary", "accent", "primary", "tone", "tone-tint", "ink"] as const;
 export type PixelSceneRole = (typeof PIXEL_SCENE_ROLES)[number];
 
 /** A surface: a mask whose coverage paints in `ground` and whose figure paints in `ink`. `faint` ink sits close to its
- *  ground (a wallpaper's figure), `strong` ink stands out; increased contrast raises the faint step. */
+ *  ground (a wallpaper's figure), `strong` ink stands out; increased contrast quiets the faint step. */
 export interface PixelScenePaint {
   readonly shape: PixelSceneShape;
   readonly ground: PixelSceneRole;

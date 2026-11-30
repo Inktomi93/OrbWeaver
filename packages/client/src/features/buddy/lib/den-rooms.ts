@@ -2,7 +2,8 @@
 // is never a component of its own.
 // - Surfaces paint theme roles through the scene's masks; props are kit illustrations, drawn as the kit drew them.
 // - The fixed slots (the familiar, its toy and food, the cocoon) stand at the same box in every room, and no prop in any
-//   room may share an art pixel with the familiar's box or the hatched Den's husk (`tests/client/features/buddy/lib/den-rooms.dom.test.ts`).
+//   room may share an art pixel with the familiar's box or the hatched Den's husk, nor in the hatch room with the cocoon's
+//   whole box, where the wrap falls (`tests/client/features/buddy/lib/den-rooms.dom.test.ts`).
 // - The room a familiar lives in is its user's pick, or its strongest stat's (`buddyDenRoomOf`), a host record.
 
 import type { BuddyStats } from "@orb/contracts/buddy";
@@ -35,6 +36,9 @@ export interface DenFixedSlotPlace {
  *  columns and 50 rows of the stage. The cocoon's slot is taller, for the wrap that falls during the hatch; no furnishing
  *  may stand in the husk, because it stays in every room. */
 export const DEN_COCOON_HUSK: PixelSceneBox = { x: 0, y: 0, w: 44, h: 50 };
+/** The room the sealed cocoon hangs in and hatches in. A familiar not yet hatched has no stats, so it is the room a tie
+ *  of stats gives; only this room draws the falling wrap, so only its furnishings keep clear of the cocoon's whole box. */
+export const DEN_HATCH_ROOM: BuddyDenRoom = "hearth";
 const STANDING = { rest: "bottom", align: "center", shiftX: 0 } as const;
 export const DEN_FIXED_SLOTS = {
   familiar: { depth: "floor", box: { x: 44, y: 28, w: 64, h: 82 }, ...STANDING },
@@ -57,9 +61,12 @@ export type DenRoomSlot =
       readonly shows?: "awake" | "asleep";
     };
 
+// A two-tone grid across a whole wall reads as an image editor's transparency checkerboard; those figures are for rugs.
+type DenWallShape = Exclude<PixelSceneShape, "check" | "gingham">;
+
 interface DenRoomPlan {
   /** The wallpaper's figure. */
-  readonly wall: PixelSceneShape;
+  readonly wall: DenWallShape;
   /** The rug's figure under the familiar. */
   readonly rug: PixelSceneShape;
   readonly slots: readonly DenRoomSlot[];
@@ -103,8 +110,8 @@ function shelfAt(plank: Omit<PixelSceneBox, "h">, art: readonly CozyPixelIllustr
 
 const ROOMS = {
   hearth: {
-    wall: "gingham",
-    rug: "quilt",
+    wall: "quilt",
+    rug: "gingham",
     slots: [
       ...windowAt({ x: 110, y: 16, w: 30, h: 22 }),
       prop("mid", { x: 116, y: 20, w: 16, h: 14 }, ["bird"], { shows: "awake" }),
@@ -112,7 +119,7 @@ const ROOMS = {
       ...shelfAt({ x: 108, y: 58, w: 36 }, ["teapot", "candle"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["armchair"]),
       prop("floor", { x: 124, y: 68, w: 20, h: 24 }, ["mugSteaming"]),
-      prop("fore", { x: 2, y: 52, w: 14, h: 26 }, ["fxFloatHeart"], { shows: "awake" }),
+      prop("fore", { x: 26, y: 64, w: 14, h: 26 }, ["fxFloatHeart"], { shows: "awake" }),
     ],
   },
   library: {
@@ -159,7 +166,7 @@ const ROOMS = {
     slots: [
       prop("mid", { x: 46, y: 0, w: 98, h: 14 }, ["buntingWarm", "bunting"]),
       prop("mid", { x: 112, y: 16, w: 24, h: 18 }, ["rainbow"]),
-      prop("mid", { x: 8, y: 52, w: 24, h: 20 }, ["teddy"]),
+      prop("mid", { x: 20, y: 64, w: 24, h: 20 }, ["teddy"]),
       prop("mid", { x: 112, y: 38, w: 24, h: 20 }, ["frogFriend"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["giftBox"]),
       prop("floor", { x: 126, y: 76, w: 18, h: 20 }, ["cupcake"]),
@@ -167,7 +174,7 @@ const ROOMS = {
     ],
   },
   studio: {
-    wall: "check",
+    wall: "waves",
     rug: "stripes",
     slots: [
       prop("mid", { x: 63, y: 4, w: 18, h: 18 }, ["wallClock"]),
@@ -188,7 +195,7 @@ export function denRoomSlots(room: BuddyDenRoom): readonly DenRoomSlot[] {
     surface("back", { x: 0, y: 0, w: DEN_STAGE.w, h: FLOOR_LINE }, { shape: plan.wall, ground: "muted", ink: "tone" }),
     surface("back", { x: 0, y: FLOOR_LINE, w: DEN_STAGE.w, h: PLANK }, { shape: "solid", ground: "accent" }),
     surface("back", { x: 0, y: FLOOR_LINE + PLANK, w: DEN_STAGE.w, h: DEN_STAGE.h - FLOOR_LINE - PLANK }, { shape: "solid", ground: "secondary" }),
-    surface("floor", { x: 32, y: 98, w: 88, h: 12 }, { shape: plan.rug, ground: "tone-tint", ink: "tone", weight: "strong" }),
+    surface("floor", { x: 32, y: 98, w: 88, h: 12 }, { shape: plan.rug, ground: "accent", ink: "primary", weight: "strong" }),
     ...plan.slots,
   ];
 }
