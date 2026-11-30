@@ -103,8 +103,8 @@ const OPEN_STATE_CHECK_LINES = 8;
 
 const usdText = (usd: number | null): string => (usd === null ? "" : `, $${usd.toFixed(USD_DIGITS)}`);
 
-function approvalsLine(pending: { readonly files: readonly string[]; readonly plugin: boolean }): string {
-  const waiting = [...pending.files, ...(pending.plugin ? ["the plugin change in the head snapshot"] : [])];
+function approvalsLine(pending: { readonly files: readonly string[]; readonly plugin: string | null }): string {
+  const waiting = [...pending.files, ...(pending.plugin === null ? [] : [`the change to plugin ${pending.plugin}`])];
   return waiting.length === 0 ? "Pending approvals: none" : `Pending approvals, waiting for the user: ${waiting.join(", ")}`;
 }
 

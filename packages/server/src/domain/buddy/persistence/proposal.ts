@@ -47,16 +47,18 @@ export async function holdsProposal(db: BuddyDb, ownerUserId: UserId, session: B
   return [...files.keys()].some((path) => isBuddyProposalPath(path)) || (await pluginChangeWaits(db, ownerUserId, { session, files }, holdsInstall));
 }
 
-/** What in a session's head waits for its user: each proposal file by path, and whether its plugin change does. */
+/** What in a session's head waits for its user: each proposal file by path, and the plugin whose change waits, by its
+ *  manifest id (the manifest's path when the id does not parse), or `null`. */
 export async function pendingApprovals(
   db: BuddyDb,
   ownerUserId: UserId,
   session: BuddySession,
   holdsInstall: HoldsInstall,
-): Promise<{ readonly files: readonly string[]; readonly plugin: boolean }> {
+): Promise<{ readonly files: readonly string[]; readonly plugin: string | null }> {
   const files = await selectSnapshotFiles(db, ownerUserId, session.headSnapshotId);
+  const waits = await pluginChangeWaits(db, ownerUserId, { session, files }, holdsInstall);
   return {
     files: [...files.keys()].filter((path) => isBuddyProposalPath(path)),
-    plugin: await pluginChangeWaits(db, ownerUserId, { session, files }, holdsInstall),
+    plugin: waits ? (manifestIdentityOf(files.get(PLUGIN_MANIFEST_ENTRY))?.id ?? PLUGIN_MANIFEST_ENTRY) : null,
   };
 }

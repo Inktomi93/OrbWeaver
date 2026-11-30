@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
+import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -302,9 +303,21 @@ test("a compaction's open state names the waiting approval, the failing checks a
   // A live model was told "Pending approvals: none" while its plugin change waited for the user, with no word of the
   // failing check or the limit; this build leaves all three for the compaction to find.
   const proposal = `${BUDDY_RULE_PROPOSALS_DIR}greet.json`;
+  const pluginId = "greeter";
+  const manifest = pluginManifestSchema.parse({
+    id: pluginId,
+    name: "Greeter",
+    version: "1.0.0",
+    hostVersion: PLUGIN_HOST_VERSIONS[0],
+    entry: PLUGIN_MAIN_ENTRY,
+    description: "Greets new players.",
+    capabilities: [],
+  });
   const full = { promptTokens: 17_000, completionTokens: 10 };
   using replies = finiteReplies("open state", [
     step([{ name: "write", args: { path: proposal, content: "{}" } }]),
+    step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: JSON.stringify(manifest) } }]),
+    step([{ name: "write", args: { path: PLUGIN_MAIN_ENTRY, content: "// greets\n" } }]),
     step([{ name: "write", args: { path: "main.ts", content: "const count: number = 'many';\n" } }]),
     bash("check", full),
     done("Summary: a rule proposal and a main.ts that does not compile yet."),
@@ -325,12 +338,13 @@ test("a compaction's open state names the waiting approval, the failing checks a
   const compaction = transcript.find((entry) => entry.kind === "compaction");
   const openState = compaction?.kind === "compaction" ? compaction.openState : "";
   expect(openState).toContain(proposal);
+  expect(openState).toContain(pluginId);
   expect(openState).toContain(firstDiagnostic);
   expect(openState).toContain(String(limitTokens));
-  // The three steps before the compaction: two at the scripted usage and the check step at the full one.
-  expect(openState).toContain(String(2 * (USAGE.promptTokens + USAGE.completionTokens) + full.promptTokens + full.completionTokens));
+  // The five steps before the compaction: four at the scripted usage and the check step at the full one.
+  expect(openState).toContain(String(4 * (USAGE.promptTokens + USAGE.completionTokens) + full.promptTokens + full.completionTokens));
   // The restatement step reads the same open state the record holds.
-  expect(textOf(buddy.sent[4]?.messages.find((message) => message.role === "user")?.content)).toContain(proposal);
+  expect(textOf(buddy.sent[6]?.messages.find((message) => message.role === "user")?.content)).toContain(proposal);
 });
 
 test("a step that would start past the context size even after compaction is refused with its reason", { tags: ["slow"], timeout: 120_000 }, async () => {
