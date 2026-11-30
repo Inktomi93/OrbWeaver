@@ -87,20 +87,35 @@ CREATE TABLE `buddy_loop_entries` (
 --> statement-breakpoint
 CREATE INDEX `buddy_loop_entries_owner_idx` ON `buddy_loop_entries` (`owner_user_id`);--> statement-breakpoint
 CREATE TABLE `buddy_memories` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`agent_user_id` text NOT NULL,
+	`kind` text NOT NULL,
+	`text` text NOT NULL,
+	`use_count` integer DEFAULT 0 NOT NULL,
+	`last_used_at` integer NOT NULL,
+	`kept_at` integer,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	CONSTRAINT "buddy_memories_kind_check" CHECK(kind in ('user', 'preference', 'decision', 'project')),
+	CONSTRAINT "buddy_memories_use_count_check" CHECK("buddy_memories"."use_count" >= 0)
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `buddy_memories_owner_fact_unique` ON `buddy_memories` (`owner_user_id`,`kind`,`text`);--> statement-breakpoint
+CREATE TABLE `buddy_memory_calls` (
 	`owner_user_id` text NOT NULL,
 	`agent_user_id` text NOT NULL,
 	`branch_id` text NOT NULL,
-	`tier` integer NOT NULL,
-	`block_idx` integer NOT NULL,
-	`text` text NOT NULL,
-	`kept_at` integer,
+	`through_seq` integer NOT NULL,
+	`tokens` integer NOT NULL,
+	`cost_usd` real NOT NULL,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	PRIMARY KEY(`branch_id`, `tier`, `block_idx`),
+	PRIMARY KEY(`branch_id`, `through_seq`),
 	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "buddy_memories_grid_check" CHECK("buddy_memories"."tier" >= 0 and "buddy_memories"."block_idx" >= 0)
+	CONSTRAINT "buddy_memory_calls_through_check" CHECK("buddy_memory_calls"."through_seq" >= 0),
+	CONSTRAINT "buddy_memory_calls_spend_check" CHECK("buddy_memory_calls"."tokens" >= 0 and "buddy_memory_calls"."cost_usd" >= 0)
 );
 --> statement-breakpoint
-CREATE INDEX `buddy_memories_owner_idx` ON `buddy_memories` (`owner_user_id`);--> statement-breakpoint
+CREATE INDEX `buddy_memory_calls_owner_idx` ON `buddy_memory_calls` (`owner_user_id`);--> statement-breakpoint
 CREATE TABLE `buddy_session_limits` (
 	`branch_id` text PRIMARY KEY NOT NULL,
 	`owner_user_id` text NOT NULL,

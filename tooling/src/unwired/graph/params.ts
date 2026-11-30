@@ -74,9 +74,8 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
-import { sortRows } from "../deliberate.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
+import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
+import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { declarationKeys, hasFlag, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
@@ -114,22 +113,18 @@ interface UnwiredParam {
   readonly tests: number;
 }
 
-/** The root and the deliberate and judged lists a params report sorts its rows by. */
-export interface ParamsLists {
-  readonly root: string;
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged?: readonly JudgedEntry[] | undefined;
-}
+/** The root and the review ledger a params report splits its rows by. */
+export type ParamsLists = ScanLedger;
 
-/** The params report: its rows split by the deliberate and judged lists, and what the scan cannot see. */
+/** The params report: its rows split by the review ledger, and what the scan cannot see. */
 export interface ParamsReport {
   readonly scanned: number;
   readonly unwired: readonly UnwiredParam[];
   readonly deliberate: readonly (UnwiredParam & DeliberateMark)[];
-  /** Rows a board item owns, with the item. */
-  readonly judged: JudgedSplit<UnwiredParam>["judged"];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
-  readonly staleJudged: JudgedSplit<UnwiredParam>["staleJudged"];
+  /** Rows the review ledger gives a verdict, with it. */
+  readonly judged: LedgerSplit<UnwiredParam>["judged"];
+  /** Verdicts whose item closed while their row still reports. */
+  readonly rejudge: LedgerSplit<UnwiredParam>["rejudge"];
   readonly limits: readonly string[];
 }
 
@@ -828,5 +823,5 @@ export function paramsPass(graph: Graph, world: NativeWorld, rows: ParamsLists):
     const own = calls[at];
     return own === undefined ? [] : judge(callable, own, supplied);
   });
-  return { scanned: found.length, ...sortRows(findings, rows), limits: PARAM_LIMITS };
+  return { scanned: found.length, ...splitScan(findings, "params", rows), limits: PARAM_LIMITS };
 }

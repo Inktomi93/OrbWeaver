@@ -5,7 +5,7 @@
 import type { BuddyHatchForm, BuddyLimit, BuddyProposalKind } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
-import type { BuddyBranchId, BuddyDraftId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyDraftId, BuddyMemoryId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
 
@@ -20,10 +20,10 @@ export interface SetBuddyOnParams {
   readonly on: boolean;
 }
 
-/** One memory on the grid of one of the caller's sessions. */
-export interface BuddyMemoryParams extends BuddySessionParams {
-  readonly tier: number;
-  readonly blockIdx: number;
+/** One of the caller's facts. */
+export interface BuddyMemoryParams {
+  readonly principal: Principal;
+  readonly memoryId: BuddyMemoryId;
 }
 
 /** "Make your own": what the user wants their pet to look like, drawn as an own-sheet on their image connection. */

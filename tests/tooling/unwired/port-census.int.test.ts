@@ -3,6 +3,7 @@
 
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
+import { distinctKey } from "../../../tooling/src/unwired/ledger.ts";
 import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
 import { JSX_NAMESPACE, LIB } from "./_planted.ts";
 
@@ -218,23 +219,17 @@ test("a handle-carrying type reports ruled only when it resolves to an op the le
 
 test("a look-alike reports distinct once the registry records the pair, and review before", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(FORGOTTEN_HANDLE_TREE);
-  const pair = {
-    shape: `${SERVER}/domain/embeddings/contract/views.ts#AlphaView`,
-    distinctFrom: [`${SERVER}/domain/chat/contract/service.ts#BetaRow`],
-  } as const;
-  const judged = portCensus(root, () => undefined, [{ ...pair, reason: "planted: two domains' rows that share only {id, name}" }]);
-  const unjudged = portCensus(root, () => undefined, []);
+  const pair = distinctKey(`${SERVER}/domain/embeddings/contract/views.ts:AlphaView`, `${SERVER}/domain/chat/contract/service.ts:BetaRow`);
+  const judged = portCensus(root, () => undefined, new Map([[pair, "planted: two domains' rows that share only {id, name}"]]));
+  const unjudged = portCensus(root, () => undefined, new Map());
   expect(typeTargets(unjudged.targets, "AlphaView")).toEqual([{ kind: "review", note: expect.stringContaining("same shape, no flow") }]);
   expect(typeTargets(judged.targets, "AlphaView")).toEqual([{ kind: "distinct", note: expect.stringContaining("distinct by registry") }]);
 });
 
 test("the registry holds only pairs with no flow: a registered pair a flow links stays open work", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(FORGOTTEN_HANDLE_TREE);
-  const linked = {
-    shape: `${SERVER}/domain/embeddings/contract/ops.ts#PlaceStatement`,
-    distinctFrom: [`${SERVER}/domain/chat/contract/service.ts#place`],
-  } as const;
-  const { targets } = portCensus(root, () => undefined, [{ ...linked, reason: "planted: a wrong judgment over a real flow" }]);
+  const linked = distinctKey(`${SERVER}/domain/embeddings/contract/ops.ts:PlaceStatement`, `${SERVER}/domain/chat/contract/service.ts:place`);
+  const { targets } = portCensus(root, () => undefined, new Map([[linked, "planted: a wrong judgment over a real flow"]]));
   expect(typeTargets(targets, "PlaceStatement")).toEqual([{ kind: "db-handle-review", note: expect.stringContaining("copies:") }]);
 });
 
@@ -617,7 +612,7 @@ const HERITAGE_TREE = {
 
 test("an interface that extends another is linked to it, and a look-alike no heritage clause names is not", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(HERITAGE_TREE);
-  const { targets } = portCensus(root, () => undefined, []);
+  const { targets } = portCensus(root, () => undefined, new Map());
   const planned = typeTarget(targets, `${HERITAGE}/planned.ts`, "PlannedTool")?.note ?? "";
   expect(planned).toContain(`copies: ${HERITAGE}/wire.ts:1 WireTool`);
   expect(planned).toContain(`same shape, no flow: ${HERITAGE}/listed.ts:1 ListedTool`);

@@ -65,7 +65,7 @@ const VISIBILITY_REGISTRY_IMPORTERS = {
   "^packages/server/src/domain/chat/verbs/resolve-viewer-visibility\\.ts$": "the one resolver mints every answer",
   "^packages/server/src/domain/chat/persistence/plugin-reads\\.ts$": "the plugin canon read takes an answer from its caller and checks it",
 } as const satisfies Readonly<Record<string, string>>;
-// The only server, db and inference importers of `node:module`, each with the reason; both call `.resolve` only.
+// The only server, db, inference and workbench importers of `node:module`, each with the reason; both call `.resolve` only.
 const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/entry/boot/migrate\\.ts$":
     "physical boot resolves the migrations folder; import.meta.resolve is unsupported under the vitest module runner",
@@ -81,6 +81,7 @@ const GROUPING_DIRS = {
   db: [],
   contracts: [],
   kit: [],
+  workbench: [],
 };
 const KIT = "^packages/kit/src/";
 const CONTRACTS = "^packages/contracts/src/";
@@ -190,7 +191,7 @@ function moduleShapes(pkg: keyof typeof GROUPING_DIRS): { own: string[]; interna
     internal: [`${root}${tier}/[^/]+/`, `${root}(?!${tier}/)[^/]+/`],
   };
 }
-const SUBPATH_MODULES = (["client", "ui", "server", "db", "contracts", "kit", "inference"] as const).map(moduleShapes);
+const SUBPATH_MODULES = (["client", "ui", "server", "db", "contracts", "kit", "inference", "workbench"] as const).map(moduleShapes);
 const SUBPATH_IMPORTER = `^(${SUBPATH_MODULES.flatMap(({ own }) => own).join("|")})(?:/|$)`;
 const SUBPATH_INTERNALS = `^(?:${SUBPATH_MODULES.flatMap(({ internal }) => internal).join("|")})`;
 // Exact leaf imports avoid barrels that widen Worker or DOM-free compiler graphs.
@@ -439,7 +440,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
-    "BUDDY_TOOL_NAMES and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, and the size small-window starts below",
+    "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below",
+  "packages/server/src/domain/buddy/substrate/memory.ts":
+    "BUDDY_MEMORY_IDLE_MS and BUDDY_MEMORY_UNUSED_WINDOW_MS: the idle wait and the unused window the buddy memory suite drives the clock across",
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
@@ -1072,7 +1075,7 @@ function serverTestMirrorRules(): IForbiddenRuleType[] {
 }
 
 // A suite under tests/<pkg>/ runs production only from its package's cake (CAKE), and enters every package through
-// a subpath its exports map declares. Kit, contracts, db and inference mirror their package as one module: the exports
+// a subpath its exports map declares. Kit, contracts, db, inference and workbench mirror their package as one module: the exports
 // map is the door. A client suite under tests/client/features/<name>/, its stories included, runs only its own
 // feature's door and the client's other exported doors; a client tier suite runs no feature door. Another feature
 // reaches a story through the registries `@orb/testkit/browser` composes. A type-only import of any door stays legal.
@@ -1246,6 +1249,13 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/chat/lib/move-neighbours.test.ts": {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
+  },
+  "tests/client/features/buddy/_shell-stories.tsx": {
+    "packages/client/src/routes/app-root.tsx": "AppRoot: the hatch prompt and the Den's rail state mount at the app root, and no door forwards a route",
+  },
+  "tests/client/features/buddy/den-rail-status.ct.tsx": {
+    "packages/server/src/domain/buddy/contract/loop.ts":
+      "BUDDY_ASK_TOOL: the ask tool the scripted model calls to put the buddy in its asking state, which no door forwards",
   },
   "tests/client/features/buddy/lib/den-model.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-model.ts":
@@ -2051,7 +2061,7 @@ const SERVER_AUTHORITY = [
     comment:
       "createRequire loads any specifier at runtime, so it walks around every db door rule; only the resolve-only sites MODULE_LOADER_RESOLVERS names may import it (D335).",
     severity: "error",
-    from: { path: [SRV, DB, INFERENCE], pathNot: Object.keys(MODULE_LOADER_RESOLVERS) },
+    from: { path: [SRV, DB, INFERENCE, WORKBENCH], pathNot: Object.keys(MODULE_LOADER_RESOLVERS) },
     to: { path: "^(node:)?module$" },
   },
   {

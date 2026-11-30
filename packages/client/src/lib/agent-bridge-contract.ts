@@ -214,6 +214,30 @@ export interface AppearanceMatrixBridgeContract extends Omit<AppearanceMatrixCon
   readonly messageRegistry: AppearanceMessageRegistryReceipt;
 }
 
+/** The headline motion values `snap()` carries; the full rings stay behind {@link OrbDebugHandle.motion}. */
+export interface MotionSummary {
+  readonly loafs: number;
+  readonly worstBlocking: number;
+  readonly cls: number;
+  readonly observedCls: number;
+  readonly nonVirtualizedCls: number;
+}
+
+/** What `snap()` answers: one cheap overview of every ring's headline, which snap's app-snapshot arm reads member by member. */
+export interface OrbSnapSummary {
+  readonly ready: boolean;
+  readonly shell: ShellSnapshot;
+  readonly bus: { readonly live: number; readonly events: number };
+  readonly queries: { readonly total: number; readonly fetching: number };
+  readonly perf: ReturnType<OrbDebugHandle["perf"]>;
+  readonly renders: ReturnType<typeof renderHeatmap>;
+  readonly motion: MotionSummary;
+  /** Raised motion flags counted by channel; the channels are open, so the record is keyed by tag. */
+  readonly flags: Readonly<Record<string, number>>;
+  readonly consoleErrors: number;
+  readonly themeFallbacks: number;
+}
+
 export interface OrbDebugHandle {
   /** Resolves when `data-app-ready` is set (initial reads settled). */
   readonly ready: Promise<void>;
@@ -257,7 +281,7 @@ export interface OrbDebugHandle {
   /** Suspend only duplicate in-page [drop] tracking while motion-audit's CDP trace owns that verdict. */
   readonly setMotionAuditDropTrackingPaused: (paused: boolean) => void;
   /** One-call overview for a quick `preview_eval("__orb.snap()")`. */
-  readonly snap: () => Record<string, unknown>;
+  readonly snap: () => OrbSnapSummary;
   /** Dev-only SPA-navigation actions (see OrbNavHandle) — reach any surface without a click chain. */
   readonly nav: OrbNavHandle;
   /** Dev-only rpg game seeder (see OrbSeedHandle) — spin up a fully-populated game in one call. */

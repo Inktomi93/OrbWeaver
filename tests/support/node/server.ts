@@ -23,7 +23,7 @@ import { createResolveUserEnabled, createSessionsRolePolicy } from "@orb/server/
 import type { ShareGraph, ShareGraphOptions } from "@orb/server/domain/share";
 import type { WorkloadRunnerAssemblyDeps } from "@orb/server/domain/workloads";
 import { loadWorkload, runWorkload, tickWorkloadSchedules } from "@orb/server/domain/workloads";
-import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver } from "@orb/server/entry/auth";
+import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import type { BootOwner } from "@orb/server/entry/boot";
 import { announceOwnerClaim, handOffBootOwnerSweeps, prepareBootOwner, removeOwnerClaimFileOnSpend } from "@orb/server/entry/boot";
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
@@ -496,7 +496,9 @@ async function prepareHarnessOwner(
     sessionsCrypto,
     logger,
     audit,
-  }: Pick<HarnessConstruction, "clock" | "idSource" | "rolePolicy" | "logger"> &
+    env,
+    authConfig,
+  }: Pick<HarnessConstruction, "clock" | "idSource" | "rolePolicy" | "logger" | "env" | "authConfig"> &
     Pick<ServicesDeps, "sessionsCrypto" | "audit"> & { readonly wiringDb: ServicesDeps["db"] },
 ): Promise<Pick<BootOwner, "ownerId" | "ownersBoundBeforeAssembly">> {
   if (options.ownerId !== undefined) {
@@ -509,6 +511,7 @@ async function prepareHarnessOwner(
     now: clock.now,
     idSource,
     rolePolicy,
+    subjectIssuer: subjectIssuerOf(authConfig.mode, env),
     sessionSecret: SESSION_SECRET,
     sessionsCrypto,
     ownerSeed: {},
@@ -530,6 +533,8 @@ async function unheldHandle(app: ServicesResult, idSource: ServicesDeps["idSourc
 interface ActorMint {
   readonly app: ServicesResult;
   readonly idSource: ServicesDeps["idSource"];
+  /** The provider this root's sign-in verifies, the issuer an unclaimed actor's login carries with its subject. */
+  readonly subjectIssuer: string | null;
 }
 
 function claimedActor({ app, idSource }: ActorMint, ownerId: UserId, principalFor: ServerTestHarness["principalFor"]): ServerTestHarness["actor"] {
@@ -555,11 +560,12 @@ function claimedActor({ app, idSource }: ActorMint, ownerId: UserId, principalFo
   };
 }
 
-function unclaimedActor({ app, idSource }: ActorMint): UnclaimedServerTestHarness["actor"] {
+function unclaimedActor({ app, idSource, subjectIssuer }: ActorMint): UnclaimedServerTestHarness["actor"] {
   return async (spec = {}) => {
     const handle = await unheldHandle(app, idSource, spec.handle);
+    const externalId = spec.externalId ?? null;
     const provisioned = await app.sessions.provisionIdentity(
-      { externalId: spec.externalId ?? null, handle, groups: [], email: spec.email ?? null },
+      { externalId, externalIssuer: externalId === null ? null : subjectIssuer, handle, groups: [], email: spec.email ?? null },
       { ownerClaimProven: false, requireApproval: spec.enabled === false },
     );
     if (provisioned.outcome !== "provisioned") {
@@ -876,7 +882,7 @@ export async function createServerHarness(
     const guarded = options.refuseUnsettledWrites === true ? settledWriteCaller(caller, app.settleBackground) : caller;
     return options.callerStallMs === undefined ? guarded : stallCaller(guarded, options.callerStallMs);
   };
-  const actor = actorFor({ app, idSource }, ownerId, principalFor);
+  const actor = actorFor({ app, idSource, subjectIssuer: subjectIssuerOf(authConfig.mode, env) }, ownerId, principalFor);
   const workloadDriver = workloadsFor(app, workloadExecution, manualWorkloadAbort.signal, options.startJobs);
   const lifetime = construction.move();
   const root = Object.assign(new ComposedServerRoot(app, db, internalCallerFor, http), {

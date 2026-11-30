@@ -2,7 +2,9 @@
 
 import type { IncomingMessage } from "node:http";
 import { request as nodeRequest } from "node:http";
+import type { AgentAction } from "@orb/contracts/identity";
 import { CSRF_HEADER } from "@orb/contracts/identity";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { InboxView } from "@orb/contracts/notifications";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
@@ -18,7 +20,16 @@ import { inArray } from "drizzle-orm";
 import type { CorpusNotificationInbox } from "../iso/corpus.ts";
 import { corpusReadInput } from "../iso/corpus.ts";
 import { captureCorpusCookieIdentity, seedCorpusAccount } from "./corpus-auth.ts";
+import {
+  CORPUS_BUDDY_ASK_CUE,
+  CORPUS_BUDDY_CAPPED_CUE,
+  CORPUS_BUDDY_FAILED_CUE,
+  CORPUS_BUDDY_LANDED_CUE,
+  CORPUS_BUDDY_MODEL,
+  CORPUS_BUDDY_PROPOSAL_CUE,
+} from "./corpus-buddy-wire.ts";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "./corpus-provider.ts";
+import { settleActiveWorkloads, settleCorpusWorkloads } from "./corpus-workloads.ts";
 import { seedChatInvite } from "./factories/chat.ts";
 import { makePluginBundle } from "./factories/plugin.ts";
 import { seedAutomationRunRows } from "./factories/rows/automation.ts";
@@ -31,10 +42,17 @@ export const CORPUS_NOTIFICATION_RULE_MESSAGE = "The room's ledger is ready for 
 export const CORPUS_NOTIFICATION_PLUGIN_MESSAGE = "The resident keeper has checked the ledger.";
 export const CORPUS_NOTIFICATION_PLUGIN_ERROR = "Resident keeper refused its scripted invocation.";
 const NOTICE_TOOL_NAME = "witness";
+// A build that fails its checks runs the compiler three times in its Worker, past the helper's default wait.
+const BUDDY_BUILD_DEADLINE_MS = 30_000;
+const BUDDY_BUILD_SESSION = "Corpus ledger build";
+const BUDDY_PROPOSAL_SESSION = "Corpus ledger note";
+const BUDDY_ASK_SESSION = "Corpus ledger question";
+const BUDDY_ACTIONS = ["workspace-write", "build", "test-run"] as const satisfies readonly AgentAction[];
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Principal = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
 type Page = Awaited<ReturnType<Caller["notifications"]["list"]>>;
 type Invite = Awaited<ReturnType<typeof seedChatInvite>>;
+type BuddySession = Awaited<ReturnType<Caller["buddy"]["startSession"]>>;
 interface NotificationStream extends AsyncDisposable {
   readonly socketId: ReturnType<typeof streamConnectInputSchema.parse>["socketId"];
   readonly bytes: () => string;
@@ -112,6 +130,14 @@ interface DroppedCapture {
   readonly completed: DroppedCapture["queued"];
   readonly notice: InboxView;
 }
+interface BuddyCapture {
+  readonly sessions: readonly [BuddySession, BuddySession, BuddySession];
+  readonly landed: InboxView;
+  readonly failed: InboxView;
+  readonly capped: InboxView;
+  readonly proposal: InboxView;
+  readonly needsInput: InboxView;
+}
 interface CorpusNotifications extends Omit<NotificationActors, "caller" | "foreignCaller"> {
   readonly publication: CorpusNotificationInbox;
   readonly admission: ReaderAdmission;
@@ -123,6 +149,7 @@ interface CorpusNotifications extends Omit<NotificationActors, "caller" | "forei
   readonly consent: ConsentCapture;
   readonly producers: ProducerCapture;
   readonly dropped: DroppedCapture;
+  readonly buddy: BuddyCapture;
   readonly dismissed: InboxView;
   readonly dismissedAgain: InboxView;
   readonly final: Page;
@@ -546,6 +573,67 @@ async function droppedFor(root: ServerTestHarness, actors: NotificationActors, s
   return { room, invite, submitted, queued, drained, repeated, notice, completed: await captureChatReplayRows(root.db, room) };
 }
 
+// Every step settles before the next write, so a build's detached work never shares a clock advance with another lane.
+async function buddyFor(root: ServerTestHarness, actors: NotificationActors, stream: NotificationStream): Promise<BuddyCapture> {
+  const principal = actors.reader;
+  const caller = actors.caller;
+  const owner = await root.internalCallerFor(root.ownerId);
+  await root.settleBackground();
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  await root.settleBackground();
+  await caller.buddy.hatch();
+  await root.settleBackground();
+  await caller.buddy.setGrants({ actions: BUDDY_ACTIONS });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_BUDDY_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await root.settleBackground();
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  await root.settleBackground();
+  const build = await caller.buddy.startSession({ name: BUDDY_BUILD_SESSION });
+  await root.settleBackground();
+  const proposing = await caller.buddy.startSession({ name: BUDDY_PROPOSAL_SESSION });
+  await root.settleBackground();
+  const asking = await caller.buddy.startSession({ name: BUDDY_ASK_SESSION });
+  const send = async (sessionId: typeof build.id, text: string): Promise<void> => {
+    // The sweep a connection write admits settles first: a build runs on another lane.
+    await settleActiveWorkloads(root);
+    await settleCorpusWorkloads(root, caller, [await root.services.buddy.send({ principal, sessionId, text })], BUDDY_BUILD_DEADLINE_MS);
+  };
+  const notice = async (type: InboxView["type"]): Promise<InboxView> => {
+    const view = await requiredView(caller, type);
+    await stream.readThrough(view.id);
+    return view;
+  };
+  await send(build.id, CORPUS_BUDDY_LANDED_CUE);
+  const landed = await notice("buddy-build-landed");
+  await send(build.id, CORPUS_BUDDY_FAILED_CUE);
+  const failed = await notice("buddy-build-failed");
+  // One token of room past what the session's builds spent: the next build's first step reaches it.
+  const spent = (await caller.buddy.budget({ sessionId: build.id })).workspace?.spent.tokens;
+  if (spent === undefined) {
+    throw new Error("the buddy workspace reported no spend after its builds");
+  }
+  await root.settleBackground();
+  await caller.buddy.setLimit({ sessionId: build.id, limit: { tokens: spent + 1, usd: null } });
+  await send(build.id, CORPUS_BUDDY_CAPPED_CUE);
+  const capped = await notice("buddy-cap-reached");
+  await send(proposing.id, CORPUS_BUDDY_PROPOSAL_CUE);
+  const proposal = await notice("buddy-proposal-waiting");
+  await send(asking.id, CORPUS_BUDDY_ASK_CUE);
+  return { sessions: [build, proposing, asking], landed, failed, capped, proposal, needsInput: await notice("buddy-needs-input") };
+}
+
 /** Produce only the selected real notification variants and retain private native lifecycle observations. */
 export async function seedCorpusNotifications(root: ServerTestHarness): Promise<CorpusNotifications> {
   const actors = await actorsFor(root);
@@ -587,6 +675,7 @@ export async function seedCorpusNotifications(root: ServerTestHarness): Promise<
   let consent: ConsentCapture;
   let producers: ProducerCapture;
   let dropped: DroppedCapture;
+  let buddy: BuddyCapture;
   let settled: Page;
   {
     await using stream = await openStream(root, actors.caller, { origin, cookie }, watermark);
@@ -607,6 +696,7 @@ export async function seedCorpusNotifications(root: ServerTestHarness): Promise<
     consent = await consentFor(root, actors, stream);
     producers = await producersFor(root, actors, inbox.room.chat.id, stream);
     dropped = await droppedFor(root, actors, stream);
+    buddy = await buddyFor(root, actors, stream);
     live = stream.bytes();
   }
   const original = inbox.raised.items.at(-1);
@@ -631,6 +721,7 @@ export async function seedCorpusNotifications(root: ServerTestHarness): Promise<
     consent,
     producers,
     dropped,
+    buddy,
     dismissed,
     dismissedAgain,
     final,

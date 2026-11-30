@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "546a3af2-b550-4933-9bf0-456c8b923fc7",
+  "id": "2b4f9217-3219-46ee-9763-68eedd8f9a4f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "buddy_blobs": {
@@ -546,6 +546,13 @@
     "buddy_memories": {
       "name": "buddy_memories",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
         "owner_user_id": {
           "name": "owner_user_id",
           "type": "text",
@@ -560,23 +567,9 @@
           "notNull": true,
           "autoincrement": false
         },
-        "branch_id": {
-          "name": "branch_id",
+        "kind": {
+          "name": "kind",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tier": {
-          "name": "tier",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "block_idx": {
-          "name": "block_idx",
-          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -584,6 +577,21 @@
         "text": {
           "name": "text",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "use_count": {
+          "name": "use_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -605,16 +613,91 @@
         }
       },
       "indexes": {
-        "buddy_memories_owner_idx": {
-          "name": "buddy_memories_owner_idx",
+        "buddy_memories_owner_fact_unique": {
+          "name": "buddy_memories_owner_fact_unique",
+          "columns": ["owner_user_id", "kind", "text"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_memories_kind_check": {
+          "name": "buddy_memories_kind_check",
+          "value": "kind in ('user', 'preference', 'decision', 'project')"
+        },
+        "buddy_memories_use_count_check": {
+          "name": "buddy_memories_use_count_check",
+          "value": "\"buddy_memories\".\"use_count\" >= 0"
+        }
+      }
+    },
+    "buddy_memory_calls": {
+      "name": "buddy_memory_calls",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "through_seq": {
+          "name": "through_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tokens": {
+          "name": "tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_memory_calls_owner_idx": {
+          "name": "buddy_memory_calls_owner_idx",
           "columns": ["owner_user_id"],
           "isUnique": false
         }
       },
       "foreignKeys": {
-        "buddy_memories_branch_id_buddy_branches_id_fk": {
-          "name": "buddy_memories_branch_id_buddy_branches_id_fk",
-          "tableFrom": "buddy_memories",
+        "buddy_memory_calls_branch_id_buddy_branches_id_fk": {
+          "name": "buddy_memory_calls_branch_id_buddy_branches_id_fk",
+          "tableFrom": "buddy_memory_calls",
           "tableTo": "buddy_branches",
           "columnsFrom": ["branch_id"],
           "columnsTo": ["id"],
@@ -623,16 +706,20 @@
         }
       },
       "compositePrimaryKeys": {
-        "buddy_memories_branch_id_tier_block_idx_pk": {
-          "columns": ["branch_id", "tier", "block_idx"],
-          "name": "buddy_memories_branch_id_tier_block_idx_pk"
+        "buddy_memory_calls_branch_id_through_seq_pk": {
+          "columns": ["branch_id", "through_seq"],
+          "name": "buddy_memory_calls_branch_id_through_seq_pk"
         }
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "buddy_memories_grid_check": {
-          "name": "buddy_memories_grid_check",
-          "value": "\"buddy_memories\".\"tier\" >= 0 and \"buddy_memories\".\"block_idx\" >= 0"
+        "buddy_memory_calls_through_check": {
+          "name": "buddy_memory_calls_through_check",
+          "value": "\"buddy_memory_calls\".\"through_seq\" >= 0"
+        },
+        "buddy_memory_calls_spend_check": {
+          "name": "buddy_memory_calls_spend_check",
+          "value": "\"buddy_memory_calls\".\"tokens\" >= 0 and \"buddy_memory_calls\".\"cost_usd\" >= 0"
         }
       }
     },

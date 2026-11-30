@@ -41,9 +41,8 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
-import { sortRows } from "../deliberate.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
+import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
+import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
@@ -171,19 +170,15 @@ export interface CodesReport {
   readonly codes: readonly Code[];
   readonly unwired: readonly CodeFinding[];
   readonly deliberate: readonly (CodeFinding & DeliberateMark)[];
-  /** Rows a board item owns, with the item. */
-  readonly judged: JudgedSplit<CodeFinding>["judged"];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
-  readonly staleJudged: JudgedSplit<CodeFinding>["staleJudged"];
+  /** Rows the review ledger gives a verdict, with it. */
+  readonly judged: LedgerSplit<CodeFinding>["judged"];
+  /** Verdicts whose item closed while their row still reports. */
+  readonly rejudge: LedgerSplit<CodeFinding>["rejudge"];
   readonly limits: readonly string[];
 }
 
-/** The rulings a codes run sorts its rows by: the deliberate list, and the judged list read against `root`'s board. */
-export interface CodesJudging {
-  readonly root: string;
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged?: readonly JudgedEntry[];
-}
+/** The ledger a codes run splits its rows by, read against `root`'s board. */
+export type CodesJudging = ScanLedger;
 
 const inContracts = (file: string): boolean => file.startsWith(CONTRACTS) && isProduction(file);
 const inClient = (file: string): boolean => file.startsWith(CLIENT);
@@ -1058,7 +1053,7 @@ export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudgin
     scanned: vocabularies.length,
     vocabularies: judged.map(({ vocabulary }) => vocabulary),
     codes: judged.flatMap((entry) => entry.codes),
-    ...sortRows(findings, judging),
+    ...splitScan(findings, "codes", judging),
     limits: CODE_LIMITS,
   };
 }

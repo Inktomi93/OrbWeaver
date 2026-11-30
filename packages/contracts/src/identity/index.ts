@@ -424,6 +424,9 @@ export type AuthConfigShare = z.infer<typeof authConfigShareSchema>;
  *  never wipes a stored email (keep-on-null). */
 export interface ResolvedIdentity {
   externalId: ExternalId | null;
+  /** The identity provider whose verified token carried `externalId`: the OIDC issuer or the signed forward-header
+   *  issuer. `null` when no provider verified it (a proxy-asserted uid) or there is no subject. */
+  externalIssuer: string | null;
   handle: Handle;
   groups: string[];
   email: string | null;

@@ -218,7 +218,7 @@ const budgetViewSchema = z.strictObject({
     .nullable(),
 }) satisfies z.ZodType<BuddyBudgetView>;
 
-const memoryInputSchema = z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), tier: z.int().nonnegative(), blockIdx: z.int().nonnegative() });
+const memoryInputSchema = z.strictObject({ memoryId: typeIdSchema(ID_PREFIX.buddyMemory) });
 
 export const buddyRouter = t.router({
   hatch: authedProcedure
@@ -293,7 +293,7 @@ export const buddyRouter = t.router({
       }),
     ),
   status: authedProcedure
-    .output(z.strictObject({ hatched: z.boolean(), on: z.boolean(), activity: z.enum(BUDDY_ACTIVITIES) }))
+    .output(z.strictObject({ enabled: z.boolean(), hatched: z.boolean(), on: z.boolean(), activity: z.enum(BUDDY_ACTIVITIES) }))
     .query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
   setOn: authedProcedure
     .input(z.strictObject({ on: z.boolean() }))

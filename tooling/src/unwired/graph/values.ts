@@ -5,8 +5,9 @@
 //
 // - A trace walks back from the value with a path of member and element steps: an identifier to its `const`
 //   initializer, a `for…of` binding to its list's elements, an array method's callback parameter to its receiver's
-//   elements, a parameter of ours to the argument each call hands it, a call of ours to its returns, `x.m` to `x`, and a
-//   literal, a conditional or `??`/`||` to the part the path names. It ends at the first value whose type, the path
+//   elements, a parameter of ours to the argument each call hands it (a function expression's parameter also to the
+//   argument each call through the member its context types it by hands on), a call of ours to its returns, `x.m` to `x`, a
+//   platform keyed collection's `m.get(k)` to the values `m`'s type holds, and a literal, a conditional or `??`/`||` to the part the path names. It ends at the first value whose type, the path
 //   applied, names a missing member of ours: that type fills the slot.
 // - The calls a walk entered through their returns are its context. A parameter takes the argument of its own
 //   function's call in that context, wherever the call sits in it, so a closure inside the callee reads the callee's
@@ -43,11 +44,12 @@ import {
   NodeFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Type } from "@typescript/native/sync";
+import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { IndexKind } from "@typescript/native/sync";
 import type { ListResult } from "../list-methods.ts";
 import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "../list-methods.ts";
-import { declarationKeys, hasFlag, isFunctionLike, nodeKey, propertyNamed, returnsOf } from "../native.ts";
+import { declarationKeys, hasFlag, isFunctionLike, nodeKey, platformMember, propertyNamed, returnsOf } from "../native.ts";
+import { KEYED_COLLECTIONS, KEYED_GET } from "./library-names.ts";
 import { answer, keyText, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
@@ -64,9 +66,11 @@ export interface TraceRequest {
 }
 
 // One step from a value to a part of it: a named member, or a list's element.
-type PathStep = { readonly kind: "member"; readonly name: string } | { readonly kind: "element" };
+// A keyed collection's value is what its `get` returns, so a `Map` and a `ReadonlyMap` origin both apply it.
+type PathStep = { readonly kind: "member"; readonly name: string } | { readonly kind: "element" } | { readonly kind: "value" };
 type Path = readonly PathStep[];
 const ELEMENT: PathStep = { kind: "element" };
+const VALUE: PathStep = { kind: "value" };
 
 // A call entered through its returns, and the function whose body the trace is in.
 interface Frame {
@@ -74,7 +78,22 @@ interface Frame {
   readonly callee: Node;
 }
 
-const pathKey = (path: Path): string => path.map((step) => (step.kind === "element" ? "[]" : `.${step.name}`)).join("");
+const STEP_KEYS: Readonly<Record<Exclude<PathStep["kind"], "member">, string>> = { element: "[]", value: "<>" };
+const parameterKey = (fn: Node, index: number): string => `${nodeKey(fn)}#${String(index)}`;
+const pathKey = (path: Path): string => path.map((step) => (step.kind === "member" ? `.${step.name}` : STEP_KEYS[step.kind])).join("");
+
+// The type one path step reaches from a value's type: a member's, a list's element, a keyed collection's `get` result.
+function* stepType(checker: Checker, bare: Type, step: PathStep): APIRequestGenerator<Type | undefined> {
+  if (step.kind === "member") {
+    return yield* checker.getTypeOfPropertyOfType.gen(bare, step.name);
+  }
+  if (step.kind === "element") {
+    return yield* checker.getIndexTypeOfType.gen(bare, IndexKind.Number);
+  }
+  const get = yield* checker.getTypeOfPropertyOfType.gen(bare, KEYED_GET);
+  const [signature] = get === undefined ? [] : yield* get.getCallSignatures.gen();
+  return signature === undefined ? undefined : yield* signature.getReturnType.gen();
+}
 
 // The values an expression can be: each branch of a conditional, each operand of `??` and `||`.
 function branches(node: Expression): readonly Expression[] {
@@ -145,6 +164,9 @@ export class ValueTracer {
   readonly #named = new Map<string, Named | null>();
   readonly #lists = new Map<string, boolean>();
   readonly #callees = new Map<string, Node | null>();
+  // Per function expression's parameter, by its node and index: the declaration keys of the parameter its contextual
+  // signature declares.
+  readonly #contextual = new Map<string, readonly string[]>();
 
   constructor(state: GraphState) {
     this.#state = state;
@@ -232,7 +254,7 @@ export class ValueTracer {
         return undefined;
       }
       const bare: Type = yield* checker.getNonNullableType.gen(at);
-      at = step.kind === "member" ? yield* checker.getTypeOfPropertyOfType.gen(bare, step.name) : yield* checker.getIndexTypeOfType.gen(bare, IndexKind.Number);
+      at = yield* stepType(checker, bare, step);
     }
     if (at === undefined) {
       return undefined;
@@ -272,13 +294,14 @@ export class ValueTracer {
     const named = this.#namedOf(items.map(({ node }) => node));
     const out: Item[] = [];
     const callbacks: { readonly item: Item; readonly receiver: Expression }[] = [];
+    const parameters: { readonly item: Item; readonly fn: Node; readonly index: number; readonly key: string }[] = [];
     for (const [at, item] of items.entries()) {
       const declaration = named[at];
       const step = declaration === null || declaration === undefined ? null : declaredStep(declaration, item);
       if (step?.kind === "steps") {
         out.push(...step.items);
       } else if (step?.kind === "parameter" && declaration !== null && declaration !== undefined) {
-        out.push(...this.#argumentSteps(item, step.fn, step.index, declaration.key));
+        parameters.push({ item, fn: step.fn, index: step.index, key: declaration.key });
       } else if (step?.kind === "receiver") {
         callbacks.push({ item, receiver: step.receiver });
       }
@@ -289,12 +312,46 @@ export class ValueTracer {
         out.push({ ...item, node: unwrap(receiver), path: [ELEMENT, ...item.path] });
       }
     }
-    return out;
+    return [...out, ...this.#parameterSteps(parameters)];
+  }
+
+  #parameterSteps(parameters: readonly { readonly item: Item; readonly fn: Node; readonly index: number; readonly key: string }[]): readonly Item[] {
+    const contextual = this.#contextualOf(parameters.filter(({ item }) => item.stack.length === 0));
+    return parameters.flatMap(({ item, fn, index, key }) => this.#argumentSteps(item, fn, index, [key, ...(contextual.get(parameterKey(fn, index)) ?? [])]));
+  }
+
+  // The parameter a function expression fills in the signature its context types it by, such as the arrow a table's
+  // `language: (call: ModelCall) => Model` member holds: a call through that member hands the function its argument.
+  #contextualOf(parameters: readonly { readonly fn: Node; readonly index: number }[]): ReadonlyMap<string, readonly string[]> {
+    const { state } = this;
+    const { checker } = state.world;
+    const expressions = parameters.flatMap(({ fn, index }) =>
+      isArrowFunction(fn) || isFunctionExpression(fn) ? [{ fn, index, at: parameterKey(fn, index) }] : [],
+    );
+    const asked = [...new Map(expressions.map((parameter) => [parameter.at, parameter])).values()].filter(({ at }) => !this.#contextual.has(at));
+    const found = state.batch(
+      asked.map(function* ({ fn, index }): APIRequestGenerator<readonly string[]> {
+        const context = yield* checker.getContextualType.gen(fn);
+        const signatures = context === undefined ? [] : yield* context.getCallSignatures.gen();
+        const keys: string[] = [];
+        for (const signature of signatures) {
+          const parameter = (yield* signature.getParameters.gen())[index];
+          if (parameter !== undefined) {
+            keys.push(declarationKeys(parameter).join(","));
+          }
+        }
+        return keys;
+      }),
+    );
+    for (const [y, { at }] of asked.entries()) {
+      this.#contextual.set(at, found[y] ?? []);
+    }
+    return this.#contextual;
   }
 
   // A parameter of ours takes the argument of its function's innermost call in the walk's context, and the walk goes on
   // in the caller's context; with no context it takes every call's argument.
-  #argumentSteps(item: Item, fn: Node, index: number, key: string): readonly Item[] {
+  #argumentSteps(item: Item, fn: Node, index: number, keys: readonly string[]): readonly Item[] {
     const own = nodeKey(fn);
     const at = item.stack.findLastIndex(({ callee }) => nodeKey(callee) === own);
     const frame = item.stack[at];
@@ -306,7 +363,7 @@ export class ValueTracer {
       this.#state.count(TRACE_COUNTS.unbound);
       return [];
     }
-    const handed = this.#arguments.get(key) ?? [];
+    const handed = [...new Set(keys)].flatMap((key) => this.#arguments.get(key) ?? []);
     this.#state.count(TRACE_COUNTS.fanOut, handed.length);
     return handed.map((argument) => ({ ...item, node: unwrap(argument) }));
   }
@@ -323,13 +380,23 @@ export class ValueTracer {
     const answers = this.#listsOf(asked);
     const lists = new Map(asked.map((receiver, at) => [receiver, answers[at] === true]));
     const out: Item[] = [];
-    const ours: (Item & { readonly node: CallExpression | NewExpression })[] = [];
+    const rest: (Item & { readonly node: CallExpression | NewExpression })[] = [];
     for (const [at, item] of items.entries()) {
       const method = methods[at];
       if (method !== undefined && lists.get(method.receiver) === true && isCallExpression(item.node)) {
         out.push(...listSteps(item.node, method, item));
       } else {
+        rest.push(item);
+      }
+    }
+    const gets = this.#keyedGets(rest.map(({ node }) => node));
+    const ours: (Item & { readonly node: CallExpression | NewExpression })[] = [];
+    for (const [at, item] of rest.entries()) {
+      const receiver = gets[at];
+      if (receiver === undefined) {
         ours.push(item);
+      } else {
+        out.push({ ...item, node: unwrap(receiver), path: [VALUE, ...item.path] });
       }
     }
     const callees = this.#calleesOf(ours.map(({ node }) => node));
@@ -346,6 +413,22 @@ export class ValueTracer {
       out.push(...returnsOf(fn).map((value) => ({ ...item, node: unwrap(value), stack })));
     }
     return out;
+  }
+
+  // The receiver of each call that is a platform keyed collection's `get`, which hands back one of the values the
+  // receiver's type holds; undefined for any other call.
+  #keyedGets(calls: readonly (CallExpression | NewExpression)[]): readonly (Expression | undefined)[] {
+    const { state } = this;
+    const asked = calls.flatMap((call) => {
+      const callee = call.expression;
+      return isCallExpression(call) && isPropertyAccessExpression(callee) && callee.name.text === KEYED_GET ? [{ call, callee }] : [];
+    });
+    const symbols = state.world.symbolsAt(asked.map(({ callee }) => callee.name));
+    const members = state.batch(symbols.map((symbol) => platformMember(state.world, symbol)));
+    const receivers = new Map(
+      asked.flatMap(({ call, callee }, at) => (KEYED_COLLECTIONS.has(members[at]?.container ?? "") ? [[nodeKey(call), callee.expression] as const] : [])),
+    );
+    return calls.map((call) => receivers.get(nodeKey(call)));
   }
 
   // The nodes a level asks about that no earlier level asked, deduplicated by span.
@@ -378,7 +461,15 @@ export class ValueTracer {
   #namedOf(nodes: readonly Node[]): readonly (Named | null | undefined)[] {
     const { state } = this;
     const fresh = this.#fresh(nodes, this.#named);
-    const symbols = state.world.symbolsAt(fresh);
+    // a shorthand `{ call }` names the property at its name; the value it carries is the binding of that name
+    const shorthands = state.batch(
+      fresh.map((node) =>
+        isShorthandPropertyAssignment(node.parent) && node.parent.name.pos === node.pos
+          ? state.world.checker.getShorthandAssignmentValueSymbol.gen(node.parent)
+          : answer<NativeSymbol | undefined>(undefined),
+      ),
+    );
+    const symbols = state.world.symbolsAt(fresh).map((symbol, at) => shorthands[at] ?? symbol);
     const handles = symbols.map((symbol) => {
       const [handle] = symbol?.declarations ?? [];
       return handle !== undefined && state.resolver.ours(handle) ? handle : undefined;

@@ -94,8 +94,11 @@ export interface WorkbenchRunInput {
   readonly git: WorkbenchGit;
   readonly output: WorkbenchOutputLog;
   readonly plugin: WorkbenchPlugin;
+  /** Report a host fault the run contains: a grant check or host command that threw, which the script sees only as a
+   *  refused command. */
+  readonly logFault: (error: unknown) => void;
   /** The caller giving up: the child is ended at once and the run stops as `cancelled`, committing nothing. */
-  readonly signal?: AbortSignal;
+  readonly signal: AbortSignal;
   /** The `/work` snapshot the run starts from. */
   readonly work: WorkspaceFiles;
   readonly mounts: WorkbenchMounts;

@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-11-29
+updated: 2026-11-30
 priority: P2
 challenge: C
 area: buddy
@@ -12,7 +12,7 @@ plan: buddy
 
 ## What
 
-Add backup parts for the main database's `buddies` companion row (name, temperament, pet, stats, bond, mood, memory switch) and for `buddy_memories` with consent state, `buddy_drafts`, `buddy_chat_entries` and `buddy_session_limits`, matched to their owner through `matchRecordedAccount` like the other buddy parts.
+Add backup parts for the main database's `buddies` companion row (name, temperament, pet, stats, bond, mood, memory switch) and for `buddy_memories` with consent state, `buddy_memory_calls`, `buddy_drafts`, `buddy_chat_entries` and `buddy_session_limits`, matched to their owner through `matchRecordedAccount` like the other buddy parts.
 
 ## Why
 

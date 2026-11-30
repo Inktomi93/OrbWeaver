@@ -1,6 +1,6 @@
-// A user's backup carries their buddy, and a restore brings it back for the same user only (D362): the grants and context
-// size in the main database, and every session's snapshots, files, builds, build logs and loop record in the buddy
-// database. A part names its maker by id and by login identity, so the same person's backup restores on a rebuilt box
+// A user's backup carries their buddy, and a restore brings it back for the same user only (D362): the companion and
+// context size in the main database, and the drafts, the chat record, the facts with their consent and every session's
+// snapshots, files, builds, build logs, loop record, limit and memory calls in the buddy database; never a grant. A part names its maker by id and by login identity, so the same person's backup restores on a rebuilt box
 // where the account id is new. Restore is refused by name for an account that signs in as someone else, follows the
 // instance switch, writes nothing for a part that is damaged or names another account's rows, and leaves rows the
 // orphan sweep keeps. Storage-subject suite:
@@ -13,7 +13,7 @@
 // @subject packages/server/src/domain/sessions/verbs/login-identity.ts
 // @subject packages/server/src/domain/sessions/substrate/login-identity.ts
 import { spawn } from "node:child_process";
-import { BUDDY_PET_DEFAULT, BUDDY_TEMPERAMENT_DEFAULT } from "@orb/contracts/buddy";
+import { BUDDY_MEMORY_TEXT_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_STAT_MAX, BUDDY_TEMPERAMENT_DEFAULT } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import {
   AUTH_FALLBACK_KEY,
@@ -31,10 +31,24 @@ import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
 import type { BuddyDb } from "@orb/db";
-import { agentGrants, buddySettings, users } from "@orb/db";
-import { buddyBlobs, buddyBranches, buddyBuildLogs, buddyBuilds, buddyLoopEntries, buddySnapshotFiles, buddySnapshots } from "@orb/db/buddy-schema";
-import type { BuddyBranchId, ExternalId, Handle, UserId } from "@orb/kit/ids";
+import { agentGrants, buddies, buddySettings, users } from "@orb/db";
+import {
+  buddyBlobs,
+  buddyBranches,
+  buddyBuildLogs,
+  buddyBuilds,
+  buddyChatEntries,
+  buddyDrafts,
+  buddyLoopEntries,
+  buddyMemories,
+  buddyMemoryCalls,
+  buddySessionLimits,
+  buddySnapshotFiles,
+  buddySnapshots,
+} from "@orb/db/buddy-schema";
+import type { AssetId, BuddyBranchId, ExternalId, Handle, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { SeededIds } from "@orb/testkit/iso";
 import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -52,10 +66,12 @@ import {
   exportLibrary,
   extractZip,
   freshBuddyDb,
+  makeAssetBytes,
   readLibraryExport,
   restoreBundle,
   SECRET_BOX_TEST_KEY,
   SIGNED_IN_ROUTE,
+  seedAsset,
 } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
@@ -245,9 +261,15 @@ function rewrittenHeader(bytes: Uint8Array, rewrite: (header: z.infer<typeof hea
   return bytesOfWire(rewrite(headerWireSchema.parse(JSON.parse(new TextDecoder().decode(bytes)))));
 }
 
-/** The part as a build from before login identities wrote it: version 1, no `ownerIdentity`. */
+// The keys a part gained after version 1: the maker's login, and the companion with the rows that came with it.
+const PRE_IDENTITY_ABSENT = ["ownerIdentity", "companion", "drafts", "chatEntries", "memories", "limit", "memoryCalls"] as const;
+
+/** The part as a build from before login identities wrote it: version 1, none of the keys later versions added. */
 function preIdentityPart(bytes: Uint8Array): Uint8Array {
-  return rewrittenHeader(bytes, ({ ownerIdentity: _identity, ...header }) => ({ ...header, schemaVersion: PRE_IDENTITY_VERSION }));
+  return rewrittenHeader(bytes, (header) => ({
+    ...Object.fromEntries(Object.entries(header).filter(([key]) => !(PRE_IDENTITY_ABSENT as readonly string[]).includes(key))),
+    schemaVersion: PRE_IDENTITY_VERSION,
+  }));
 }
 
 function firstOf<T>(items: readonly T[], what: string): T {
@@ -266,6 +288,11 @@ interface Counts {
   readonly builds: number;
   readonly logs: number;
   readonly entries: number;
+  readonly drafts: number;
+  readonly chat: number;
+  readonly limits: number;
+  readonly memories: number;
+  readonly memoryCalls: number;
 }
 
 /** What the buddy database holds for `userId`, per table. */
@@ -279,10 +306,28 @@ async function countsOf(db: BuddyDb, userId: UserId): Promise<Counts> {
     builds: owned(await db.select({ ownerUserId: buddyBuilds.ownerUserId }).from(buddyBuilds)),
     logs: owned(await db.select({ ownerUserId: buddyBuildLogs.ownerUserId }).from(buddyBuildLogs)),
     entries: owned(await db.select({ ownerUserId: buddyLoopEntries.ownerUserId }).from(buddyLoopEntries)),
+    drafts: owned(await db.select({ ownerUserId: buddyDrafts.ownerUserId }).from(buddyDrafts)),
+    chat: owned(await db.select({ ownerUserId: buddyChatEntries.ownerUserId }).from(buddyChatEntries)),
+    limits: owned(await db.select({ ownerUserId: buddySessionLimits.ownerUserId }).from(buddySessionLimits)),
+    memories: owned(await db.select({ ownerUserId: buddyMemories.ownerUserId }).from(buddyMemories)),
+    memoryCalls: owned(await db.select({ ownerUserId: buddyMemoryCalls.ownerUserId }).from(buddyMemoryCalls)),
   };
 }
 
-const NOTHING: Counts = { branches: 0, snapshots: 0, files: 0, blobs: 0, builds: 0, logs: 0, entries: 0 };
+const NOTHING: Counts = {
+  branches: 0,
+  snapshots: 0,
+  files: 0,
+  blobs: 0,
+  builds: 0,
+  logs: 0,
+  entries: 0,
+  drafts: 0,
+  chat: 0,
+  limits: 0,
+  memories: 0,
+  memoryCalls: 0,
+};
 
 async function agentIdOf(root: ServerTestHarness, ownerUserId: UserId): Promise<UserId | undefined> {
   return (await root.db.select({ id: users.id }).from(users).where(eq(users.ownerUserId, ownerUserId))).at(0)?.id;
@@ -350,13 +395,13 @@ test(
 
     // The buddy is gone, and the plugin the user installed stays theirs.
     await caller.buddy.delete();
-    expect(await caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
+    expect(await caller.buddy.status()).toEqual({ enabled: true, hatched: false, on: false, activity: "idle" });
     expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
     expect(await agentIdOf(root, root.ownerId)).toBeUndefined();
 
     expect(await restoreBundle(root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
 
-    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true, activity: "idle" });
+    expect(await caller.buddy.status()).toEqual({ enabled: true, hatched: true, on: true, activity: "idle" });
     expect(await seen(caller, build.id)).toEqual(before);
     expect(await countsOf(held.db, root.ownerId)).toEqual(countsBefore);
     // Rows are keyed to the principal the account holds now, so the orphan sweep keeps every one.
@@ -427,11 +472,11 @@ test("the same person's backup restores into their account on a rebuilt box, whe
   const bundle = await exportLibrary(source.root);
   // The rebuilt box minted its owner a new id; the owner signs in with the same handle on both.
   expect(target.root.ownerId).not.toBe(source.root.ownerId);
-  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
+  expect(await target.caller.buddy.status()).toEqual({ enabled: true, hatched: false, on: false, activity: "idle" });
 
   expect(await restoreBundle(target.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
 
-  expect(await target.caller.buddy.status()).toEqual({ hatched: true, on: true, activity: "idle" });
+  expect(await target.caller.buddy.status()).toEqual({ enabled: true, hatched: true, on: true, activity: "idle" });
   expect(await target.caller.buddy.companion()).toMatchObject({ pet: BUDDY_PET_DEFAULT, temperament: BUDDY_TEMPERAMENT_DEFAULT });
   expect((await target.caller.buddy.listSessions()).map((restored) => [restored.id, restored.name])).toEqual([[session.id, "mine"]]);
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toMatchObject({ branches: 1, snapshots: 1 });
@@ -467,7 +512,7 @@ test("a restore into an account that signs in as someone else is refused by name
       error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
     });
   }
-  expect(await target.caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
+  expect(await target.caller.buddy.status()).toEqual({ enabled: true, hatched: false, on: false, activity: "idle" });
   expect(await agentIdOf(target.root, target.root.ownerId)).toBeUndefined();
   expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toEqual(NOTHING);
@@ -577,7 +622,7 @@ function restoredView(backup: ActorBackup): RestoreView {
   return {
     sameId: false,
     outcomes: [{ created: true }, { created: true }],
-    status: { hatched: true, on: true, activity: "idle" },
+    status: { enabled: true, hatched: true, on: true, activity: "idle" },
     sessions: [backup.sessionId],
     grants: [],
     counts: { ...NOTHING, branches: 1, snapshots: 1 },
@@ -587,7 +632,7 @@ function restoredView(backup: ActorBackup): RestoreView {
 const REFUSED: RestoreView = {
   sameId: false,
   outcomes: [BUDDY_OP_CODES.backupForeignOwner, BUDDY_OP_CODES.backupForeignOwner],
-  status: { hatched: false, on: false, activity: "idle" },
+  status: { enabled: true, hatched: false, on: false, activity: "idle" },
   sessions: [],
   grants: [],
   counts: NOTHING,
@@ -802,7 +847,7 @@ test("a backup from an account that never hatched carries no buddy, and restores
   using freshHeld = await freshBuddyDb();
   await using fresh = await box(freshHeld.db);
   expect(await restoreBundle(fresh.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
-  expect(await fresh.caller.buddy.status()).toEqual({ hatched: false, on: false, activity: "idle" });
+  expect(await fresh.caller.buddy.status()).toEqual({ enabled: true, hatched: false, on: false, activity: "idle" });
   expect(await agentIdOf(fresh.root, fresh.root.ownerId)).toBeUndefined();
 });
 
@@ -815,7 +860,7 @@ test("a part that is damaged, newer than this build or names another account's r
   const original = sessionFile(await exportedFiles(root, root.ownerId), session.id);
   await caller.buddy.delete();
   const unhatched = await buddyHeld(root, root.ownerId);
-  expect(unhatched).toMatchObject({ status: { hatched: false, on: false, activity: "idle" }, agent: undefined });
+  expect(unhatched).toMatchObject({ status: { enabled: true, hatched: false, on: false, activity: "idle" }, agent: undefined });
   const part = wireOf(original);
   const rootSnapshot = firstOf(part.snapshots, "snapshot");
   const orphan = root.idSource.typeId(ID_PREFIX.buddySnapshot);
@@ -867,7 +912,7 @@ test("a part that is damaged, newer than this build or names another account's r
     created: true,
   });
   expect(await countsOf(held.db, root.ownerId)).toMatchObject({ branches: 1, snapshots: 1, files: 1, blobs: 1 });
-  expect(await buddyHeld(root, root.ownerId)).toMatchObject({ status: { hatched: true, on: true, activity: "idle" } });
+  expect(await buddyHeld(root, root.ownerId)).toMatchObject({ status: { enabled: true, hatched: true, on: true, activity: "idle" } });
   expect(
     (await held.db.select({ bytes: buddyBlobs.bytes }).from(buddyBlobs).where(eq(buddyBlobs.hash, HASH_OF_A))).map((row) =>
       new TextDecoder().decode(row.bytes),
@@ -886,7 +931,7 @@ test("a part naming a snapshot, branch, log or build another account holds is re
   const member = await root.actor();
   const ownerRows = await countsOf(held.db, root.ownerId);
   const memberBefore = await buddyHeld(root, member.id);
-  expect(memberBefore).toMatchObject({ status: { hatched: false, on: false, activity: "idle" }, agent: undefined });
+  expect(memberBefore).toMatchObject({ status: { enabled: true, hatched: false, on: false, activity: "idle" }, agent: undefined });
   const part = wireOf(sessionFile(await exportedFiles(root, root.ownerId), session.id));
   const rootSnapshot = firstOf(part.snapshots, "snapshot");
   const build = firstOf(part.builds, "build");
@@ -946,7 +991,7 @@ test("the parts restore in either order and each alone leaves a hatched buddy wh
     const first = await port.importFile(root.ownerId, { filename: firstName, bytes: firstName === "agent.json" ? agentFile : part });
     expect(first).toMatchObject({ ok: true, created: true });
     // One part alone is already a hatched buddy, and the sweep removes nothing of it.
-    expect(await caller.buddy.status()).toEqual({ hatched: true, on: true, activity: "idle" });
+    expect(await caller.buddy.status()).toEqual({ enabled: true, hatched: true, on: true, activity: "idle" });
     expect(await root.services.buddy.sweepOrphans()).toBe(0);
     const second = await port.importFile(root.ownerId, { filename: order[1], bytes: order[1] === "agent.json" ? agentFile : part });
     expect(second).toMatchObject({ ok: true, created: true });
@@ -997,4 +1042,365 @@ test("a session name past the limit in a backup file is clipped to the limit", a
 
   expect(outcome).toMatchObject({ ok: true, created: true });
   expect((await caller.buddy.listSessions()).map((restored) => restored.name)).toEqual([long.slice(0, BUDDY_SESSION_NAME_MAX)]);
+});
+
+// ── the companion and the owner-wide rows ─────────────────────────────────────────────────────────
+
+const DRAFT_GRANTS = [...GRANTS, "settings"] as const satisfies readonly AgentAction[];
+const HATCH_FORM = { name: "Pip", temperament: "curious", pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" } } as const;
+const ENTER_SENDS_OFF = { changes: [{ section: "chat", key: "enterSends", value: false }] };
+const SESSION_LIMIT = { tokens: 5000, usd: null };
+const KEPT_FACT = { kind: "preference", text: "Prefers dark themes for every plugin." } as const;
+const WAITING_FACT = { kind: "project", text: "Is building a weather note plugin." } as const;
+const MEMORY_CALL = { tokens: 48, costUsd: 0.01 };
+
+/** A buddy whose companion, drafts, chat record, facts and session all differ from what a bare hatch leaves: hatched
+ *  with `form`, fed, given memory, chatted with once, with one settings draft, one kept fact and one waiting, and one
+ *  session under a limit with one memory call. */
+async function livedIn(
+  root: ServerTestHarness,
+  caller: Caller,
+  db: BuddyDb,
+  form: Parameters<Caller["buddy"]["hatch"]>[0] = HATCH_FORM,
+): Promise<BuddyBranchId> {
+  await caller.buddy.hatch(form);
+  await hatched(root, caller);
+  await caller.buddy.setGrants({ actions: DRAFT_GRANTS });
+  await caller.buddy.setMemoryOn({ on: true });
+  await caller.buddy.feed();
+  await caller.buddy.chat({ text: "Hello." });
+  const written = await root.services.buddy.writeDraft({ principal: await root.principalFor(root.ownerId), kind: "settings", value: ENTER_SENDS_OFF });
+  expect(written).toMatchObject({ kind: "stored" });
+  const session = await caller.buddy.startSession({ name: "limited" });
+  await caller.buddy.setLimit({ sessionId: session.id, limit: SESSION_LIMIT });
+  const owner = { ownerUserId: root.ownerId, agentUserId: present(await agentIdOf(root, root.ownerId)) };
+  const at = root.clock.now();
+  const fact = { ...owner, useCount: 0, lastUsedAt: at, createdAt: at };
+  await db.insert(buddyMemories).values([
+    { ...fact, id: root.idSource.typeId(ID_PREFIX.buddyMemory), ...KEPT_FACT, keptAt: at },
+    { ...fact, id: root.idSource.typeId(ID_PREFIX.buddyMemory), ...WAITING_FACT, keptAt: null },
+  ]);
+  await db.insert(buddyMemoryCalls).values({ ...owner, branchId: session.id, throughSeq: 0, ...MEMORY_CALL, createdAt: at });
+  return session.id;
+}
+
+/** What the user sees of their buddy outside the workspace files: its companion, drafts, chat record and facts, and the
+ *  session's limit and the tokens spent against it. */
+async function ownerWide(caller: Caller, sessionId: BuddyBranchId): Promise<unknown> {
+  const { workspace } = await caller.buddy.budget({ sessionId });
+  return {
+    companion: await caller.buddy.companion(),
+    drafts: await caller.buddy.reviewDrafts(),
+    chat: await caller.buddy.chatTranscript(),
+    memories: await caller.buddy.listMemories(),
+    limit: workspace?.limit,
+    spentTokens: workspace?.spent.tokens,
+  };
+}
+
+const CHAT_REPLY = "Hello there.";
+
+test(
+  "a same-account restore brings back the companion, drafts, chat record, facts with their consent, session limit and memory calls, and installs no grant",
+  SLOW,
+  async () => {
+    using replies = finiteReplies("companion-backup", [done(CHAT_REPLY)]);
+    using held = await freshBuddyDb();
+    await using source = await box(held.db, { replies });
+    const { root, caller } = source;
+    const sessionId = await livedIn(root, caller, held.db);
+    const before = await ownerWide(caller, sessionId);
+    const countsBefore = await countsOf(held.db, root.ownerId);
+    // The authored state is real: none of it is what a bare hatch writes.
+    expect(before).toMatchObject({
+      companion: { name: "Pip", temperament: "curious", pet: HATCH_FORM.pet, memoryOn: true, bond: { xp: expect.any(Number) } },
+      drafts: { drafts: [{ kind: "settings" }], issues: [] },
+      memories: expect.arrayContaining([expect.objectContaining({ ...KEPT_FACT, kept: true }), expect.objectContaining({ ...WAITING_FACT, kept: false })]),
+      limit: SESSION_LIMIT,
+      spentTokens: MEMORY_CALL.tokens,
+    });
+    expect(countsBefore).toMatchObject({ drafts: 1, chat: 2, limits: 1, memories: 2, memoryCalls: 1 });
+    const bundle = await exportLibrary(root);
+    await caller.buddy.delete();
+    expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
+
+    expect(await restoreBundle(root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
+
+    const agent = await agentIdOf(root, root.ownerId);
+    expect(await grantsOf(root, agent ?? root.ownerId)).toEqual([]);
+    expect(await countsOf(held.db, root.ownerId)).toEqual(countsBefore);
+    // The user approves the grants again, as at hatch; the drafts then show as they did.
+    await caller.buddy.setGrants({ actions: DRAFT_GRANTS });
+    expect(await ownerWide(caller, sessionId)).toEqual(before);
+    expect(await root.services.buddy.sweepOrphans()).toBe(0);
+
+    // The same files again find every row held: the drafts by their ids, the chat record because the chat area is not empty.
+    expect(await restoreBundle(root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
+    expect(await countsOf(held.db, root.ownerId)).toEqual(countsBefore);
+    expect(await ownerWide(caller, sessionId)).toEqual(before);
+  },
+);
+
+test("on a rebuilt box the same login's restore brings back the companion with its own pet sheet, the drafts, chat and limit", SLOW, async () => {
+  using replies = finiteReplies("companion-rebuilt", [done(CHAT_REPLY)]);
+  using sourceHeld = await freshBuddyDb();
+  using targetHeld = await freshBuddyDb();
+  await using source = await box(sourceHeld.db, { replies });
+  await using target = await box(targetHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR) });
+  const { stored } = await seedAsset(source.root, {
+    automationDepth: 0,
+    principal: await source.root.principalFor(source.root.ownerId),
+    bytes: makeAssetBytes(source.root.idSource.typeId(ID_PREFIX.asset)),
+    kind: "gallery",
+    mime: "image/png",
+  });
+  const sheet = { pack: BUDDY_OWN_PET_PACK, sheetAssetId: stored.assetId } as const;
+  const sessionId = await livedIn(source.root, source.caller, sourceHeld.db, { ...HATCH_FORM, pet: sheet });
+  const before = await ownerWide(source.caller, sessionId);
+  expect(before).toMatchObject({ companion: { pet: sheet } });
+  expect(target.root.ownerId).not.toBe(source.root.ownerId);
+
+  expect(await restoreBundle(target.root, await exportLibrary(source.root))).toMatchObject({ status: "succeeded", failed: 0 });
+
+  await target.caller.buddy.setGrants({ actions: DRAFT_GRANTS });
+  expect(await ownerWide(target.caller, sessionId)).toEqual(before);
+  expect(await countsOf(targetHeld.db, target.root.ownerId)).toMatchObject({ drafts: 1, chat: 2, limits: 1, memories: 2, memoryCalls: 1 });
+  expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
+  expect(await target.root.services.buddy.sweepOrphans()).toBe(0);
+});
+
+test(
+  "another login's files write no companion, draft, chat entry, fact, limit or memory call, and the same files restore for the login that made them",
+  SLOW,
+  async () => {
+    using replies = finiteReplies("companion-foreign", [done(CHAT_REPLY)]);
+    using sourceHeld = await freshBuddyDb();
+    using targetHeld = await freshBuddyDb();
+    await using source = await box(sourceHeld.db, { replies });
+    await using target = await box(targetHeld.db, { ids: createSeededIds(FIXTURE_ID_CURSOR), ownerHandle: handle("someone-else") });
+    const sessionId = await livedIn(source.root, source.caller, sourceHeld.db);
+    const files = await exportedFiles(source.root, source.root.ownerId);
+    const parts = [
+      [AGENT_FILE, files.get(AGENT_FILE) ?? new Uint8Array()],
+      [`session-${sessionId}.json`, sessionFile(files, sessionId)],
+    ] as const;
+    const port = buddyPort(target.root);
+
+    for (const [filename, bytes] of parts) {
+      expect(await port.importFile(target.root.ownerId, { filename, bytes })).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
+      });
+    }
+    expect(await agentIdOf(target.root, target.root.ownerId)).toBeUndefined();
+    expect(await countsOf(targetHeld.db, target.root.ownerId)).toEqual(NOTHING);
+    expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
+
+    // Positive control: an account on the same box that signs in as the maker restores every row of the same files.
+    const maker = await target.root.actor({ handle: (await source.root.principalFor(source.root.ownerId)).handle });
+    for (const [filename, bytes] of parts) {
+      expect(await port.importFile(maker.id, { filename, bytes })).toMatchObject({ ok: true, created: true });
+    }
+    expect(await countsOf(targetHeld.db, maker.id)).toMatchObject({ drafts: 1, chat: 2, limits: 1, memories: 2, memoryCalls: 1 });
+    expect(await (await target.root.internalCallerFor(maker.id)).buddy.companion()).toMatchObject({ name: "Pip", temperament: "curious" });
+  },
+);
+
+// The agent part as its file spells it. Only the keys a case changes are named; the rest rides along as the export wrote it.
+const agentWireSchema = z.looseObject({
+  companion: z.looseObject({ pet: z.json(), stats: z.record(z.string(), z.number()) }),
+  drafts: z.array(z.looseObject({ id: typeIdSchema(ID_PREFIX.buddyDraft), value: z.json() })),
+  chatEntries: z.array(z.looseObject({ seq: z.int(), body: z.json() })),
+  memories: z.array(z.looseObject({ id: typeIdSchema(ID_PREFIX.buddyMemory), text: z.string() })),
+});
+type AgentWire = z.infer<typeof agentWireSchema>;
+
+function agentWireOf(bytes: Uint8Array): AgentWire {
+  return agentWireSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+}
+
+/** The pet the owner's companion row names, as stored. */
+async function storedPet(root: ServerTestHarness, userId: UserId): Promise<unknown> {
+  const agent = await agentIdOf(root, userId);
+  return (
+    await root.db
+      .select({ pack: buddies.petPack, creature: buddies.petCreature, sheet: buddies.petSheetAssetId })
+      .from(buddies)
+      .where(eq(buddies.agentUserId, agent ?? userId))
+  ).at(0);
+}
+
+test("a restored pet sheet another account owns is never worn: the companion takes the default pet", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  const member = await root.actor();
+  const image = async (userId: UserId): Promise<AssetId> =>
+    (
+      await seedAsset(root, {
+        automationDepth: 0,
+        principal: await root.principalFor(userId),
+        bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+        kind: "gallery",
+        mime: "image/png",
+      })
+    ).stored.assetId;
+  const theirs = await image(member.id);
+  const mine = await image(root.ownerId);
+  await caller.buddy.hatch(HATCH_FORM);
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  const wearing = (assetId: AssetId): Uint8Array =>
+    bytesOfWire({ ...part, companion: { ...part.companion, pet: { pack: BUDDY_OWN_PET_PACK, sheetAssetId: assetId } } });
+
+  await caller.buddy.delete();
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: wearing(theirs) })).toMatchObject({ ok: true, created: true });
+  expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature, sheet: null });
+  expect(await caller.buddy.companion()).toMatchObject({ name: "Pip", pet: BUDDY_PET_DEFAULT });
+
+  // Positive control: a sheet the restoring account owns is worn.
+  await caller.buddy.delete();
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: wearing(mine) })).toMatchObject({ ok: true, created: true });
+  expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_OWN_PET_PACK, creature: null, sheet: mine });
+});
+
+test("an agent part whose companion, draft, chat record or version is malformed is refused by name and writes nothing", SLOW, async () => {
+  using replies = finiteReplies("companion-malformed", [done(CHAT_REPLY)]);
+  using held = await freshBuddyDb();
+  await using source = await box(held.db, { replies });
+  const { root, caller } = source;
+  await livedIn(root, caller, held.db);
+  const original = present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE));
+  const part = agentWireOf(original);
+  const draft = firstOf(part.drafts, "draft");
+  const entry = firstOf(part.chatEntries, "chat entry");
+  const fact = firstOf(part.memories, "fact");
+  // A member's draft under the id the part carries: the part then names a row another account holds.
+  const member = await root.actor();
+  const memberCaller = await root.internalCallerFor(member.id);
+  await memberCaller.buddy.hatch();
+  await memberCaller.buddy.setGrants({ actions: DRAFT_GRANTS });
+  await caller.buddy.delete();
+  const unhatched = await buddyHeld(root, root.ownerId);
+  const memberWritten = await root.services.buddy.writeDraft({ principal: await root.principalFor(member.id), kind: "settings", value: ENTER_SENDS_OFF });
+  if (memberWritten.kind !== "stored") {
+    throw new Error(`the member's draft was refused: ${memberWritten.issues.join("; ")}`);
+  }
+  const memberDraft = memberWritten.draftId;
+  // And a fact of the member's under another id the part could name.
+  const memberFact = root.idSource.typeId(ID_PREFIX.buddyMemory);
+  const now = root.clock.now();
+  await held.db.insert(buddyMemories).values({
+    id: memberFact,
+    ownerUserId: member.id,
+    agentUserId: present(await agentIdOf(root, member.id)),
+    ...KEPT_FACT,
+    useCount: 0,
+    lastUsedAt: now,
+    keptAt: now,
+    createdAt: now,
+  });
+
+  const cases = [
+    [
+      "a draft its kind's parse refuses",
+      { ...part, drafts: [{ ...draft, value: { changes: [{ section: "chat", key: "runCardScripts", value: true }] } }] },
+      `${BUDDY_OP_CODES.backupRefused}: ${draft.id}: the buddy may not propose chat.runCardScripts`,
+    ],
+    ["one draft twice", { ...part, drafts: [draft, draft] }, `draft ${draft.id} appears twice`],
+    ["a chat entry no reader accepts", { ...part, chatEntries: [{ ...entry, body: { kind: "nonsense" } }] }, `chat entry ${String(entry.seq)} is not a record`],
+    ["one chat entry twice", { ...part, chatEntries: [entry, entry] }, `chat entry ${String(entry.seq)} appears twice`],
+    ["a draft id another account holds", { ...part, drafts: [{ ...draft, id: memberDraft }] }, "another account"],
+    ["a stat past its ceiling", { ...part, companion: { ...part.companion, stats: { ...part.companion.stats, lore: BUDDY_STAT_MAX + 1 } } }, "do not match"],
+    ["a companion in a part of the version before it", { ...part, schemaVersion: 2 }, "do not match"],
+    ["a fact id another account holds", { ...part, memories: [{ ...fact, id: memberFact }] }, "another account"],
+    ["one fact twice", { ...part, memories: [fact, fact] }, `fact ${fact.id} appears twice`],
+    [
+      "two facts of the same kind and text",
+      { ...part, memories: [...part.memories, { ...fact, id: root.idSource.typeId(ID_PREFIX.buddyMemory) }] },
+      "repeats another fact's kind and text",
+    ],
+    ["a fact past the length an extraction keeps", { ...part, memories: [{ ...fact, text: "a".repeat(BUDDY_MEMORY_TEXT_MAX + 1) }] }, "do not match"],
+  ] as const;
+  for (const [label, forged, reason] of cases) {
+    const outcome = await buddyPort(root).importFile(root.ownerId, { filename: "forged.json", bytes: bytesOfWire(forged) });
+    expect({ label, outcome }).toMatchObject({ outcome: { ok: false, error: expect.stringContaining(reason) } });
+    expect({ label, counts: await countsOf(held.db, root.ownerId) }).toEqual({ label, counts: NOTHING });
+    expect({ label, held: await buddyHeld(root, root.ownerId) }).toEqual({ label, held: unhatched });
+  }
+  // Positive control: the part as exported restores whole.
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: original })).toMatchObject({ ok: true, created: true });
+  expect(await countsOf(held.db, root.ownerId)).toMatchObject({ drafts: 1, chat: 2, memories: 2 });
+});
+
+test("a session part whose limit the limit door refuses, or whose memory calls its record cannot hold, is refused whole", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await hatched(root, caller);
+  const session = await caller.buddy.startSession({ name: "capped" });
+  await caller.buddy.setLimit({ sessionId: session.id, limit: SESSION_LIMIT });
+  const part = wireOf(sessionFile(await exportedFiles(root, root.ownerId), session.id));
+  await caller.buddy.delete();
+
+  const call = { throughSeq: 0, tokens: 48, costUsd: 0.01, createdAt: 1 };
+  const cases = [
+    ["a limit of no tokens", { ...part, limit: { value: { tokens: 0, usd: null }, updatedAt: 1 } }, "do not match"],
+    ["one memory call twice", { ...part, memoryCalls: [call, call] }, "memory call through entry 0 appears twice"],
+    ["a memory call past the record", { ...part, memoryCalls: [{ ...call, throughSeq: 1 }] }, "memory call through entry 1 reads past the session's record"],
+    ["a negative spend", { ...part, memoryCalls: [{ ...call, tokens: -1 }] }, "do not match"],
+  ] as const;
+  for (const [label, forged, reason] of cases) {
+    const outcome = await buddyPort(root).importFile(root.ownerId, { filename: "forged.json", bytes: bytesOfWire(forged) });
+    expect({ label, outcome }).toMatchObject({ outcome: { ok: false, error: expect.stringContaining(reason) } });
+    expect({ label, counts: await countsOf(held.db, root.ownerId) }).toEqual({ label, counts: NOTHING });
+  }
+
+  // Positive control: the part as exported restores its limit.
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: "good.json", bytes: bytesOfWire(part) })).toMatchObject({ ok: true, created: true });
+  expect(await caller.buddy.budget({ sessionId: session.id })).toMatchObject({ workspace: { limit: SESSION_LIMIT } });
+});
+
+// A credential canary in the GitHub token shape, built from pieces so no whole token sits in the source.
+const CANARY = ["ghp", "_", "Zx9", "Qw8".repeat(8)].join("");
+
+test("a restored fact passes the extraction's redaction again: a credential never lands, and its consent stays as the file says", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch(HATCH_FORM);
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  await caller.buddy.delete();
+  const fact = (kind: string, text: string, keptAt: number | null): Record<string, unknown> => ({
+    id: root.idSource.typeId(ID_PREFIX.buddyMemory),
+    kind,
+    text,
+    useCount: 2,
+    lastUsedAt: root.clock.now(),
+    keptAt,
+    createdAt: root.clock.now(),
+  });
+  const memories = [
+    fact("project", `Deploys with the key ${CANARY} on Fridays.`, root.clock.now()),
+    fact("user", CANARY, root.clock.now()),
+    fact(KEPT_FACT.kind, KEPT_FACT.text, root.clock.now()),
+    fact(WAITING_FACT.kind, WAITING_FACT.text, null),
+  ];
+
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire({ ...part, memories }) })).toMatchObject({
+    ok: true,
+    created: true,
+  });
+
+  const listed = await caller.buddy.listMemories();
+  expect(JSON.stringify(listed)).not.toContain(CANARY);
+  expect(listed.map(({ kind, text, kept, useCount }) => ({ kind, text, kept, useCount }))).toStrictEqual(
+    expect.arrayContaining([
+      { kind: "project", text: `Deploys with the key ${SECRET_SHAPE_MARKER} on Fridays.`, kept: true, useCount: 2 },
+      // Positive control: a fact with no credential lands as the file spells it, kept or waiting as it was.
+      { ...KEPT_FACT, kept: true, useCount: 2 },
+      { ...WAITING_FACT, kept: false, useCount: 2 },
+    ]),
+  );
+  // The fact that was nothing but the credential is dropped, not kept as a bare marker.
+  expect(listed).toHaveLength(3);
 });

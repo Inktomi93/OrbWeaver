@@ -4,6 +4,7 @@
 // the subject is what a phone shows while the only bell sits inside a closed sheet, and where the toast's action takes the reader.
 // Red: the room attached by the bell (no bell exists with the sheet closed, so no toast and no unread mark), a toast action that
 // does nothing on a phone, or one that opens the sheet without landing on the inbox.
+import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, noticeToast, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
@@ -31,6 +32,8 @@ test.describe("on a phone", () => {
     await using root = await createCorpusHarness();
     const caller = await root.internalCallerFor(root.ownerId);
     await caller.notifications.markAllRead();
+    // This journey is the inbox's, so the owner has already silenced the buddy's hatch prompt.
+    await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { hatchPrompt: BUDDY_HATCH_PROMPT_NEVER } });
     const viewer = await caller.sessions.me();
     const arrival = await root.services.notifications.record({
       event: { type: "kicked", recipientUserId: root.ownerId, chatId: root.idSource.typeId(ID_PREFIX.chat) },

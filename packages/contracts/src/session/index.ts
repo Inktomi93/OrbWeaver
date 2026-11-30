@@ -100,8 +100,8 @@ const LOGIN_PROVIDERS = ["sso", "local"] as const;
 export type LoginProvider = (typeof LOGIN_PROVIDERS)[number];
 
 /** An account's login identity: its SSO subject and the identity provider that issued it, or its handle when it has no
- *  subject. Never a secret, a token or an email. `issuer` is absent when the box that wrote it verifies no single
- *  provider. The handle is bounded before anyone computes its key (D257). */
+ *  subject. Never a secret, a token or an email. `issuer` is the one the account recorded when its subject was bound,
+ *  absent when no provider verified that subject. The handle is bounded before anyone computes its key (D257). */
 export const loginIdentitySchema = z.discriminatedUnion("provider", [
   z.strictObject({ provider: z.literal("sso" satisfies LoginProvider), issuer: z.string().min(1).optional(), subject: externalIdSchema }),
   z.strictObject({ provider: z.literal("local" satisfies LoginProvider), handle: handleSchema.refine(withinHandleLength) }),
@@ -130,7 +130,7 @@ const RECORDED_ACCOUNT_REFUSALS = [
  *  - `made-by-sso-account`: the file's account signed in through SSO, and the caller signs in by handle.
  *  - `made-by-local-account`: the file's account signed in by handle, and the caller signs in through SSO.
  *  - `other-issuer`: the subject is the caller's, but another identity provider issued it.
- *  - `issuer-unknown`: the subject is the caller's, but this box verifies no single identity provider.
+ *  - `issuer-unknown`: the subject is the caller's, but no identity provider verified the caller's own subject.
  *  - `other-identity`: another subject or another handle. */
 export type RecordedAccountRefusal = (typeof RECORDED_ACCOUNT_REFUSALS)[number];
 

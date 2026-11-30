@@ -52,7 +52,7 @@ import type { CharacterHandle, CharacterId, Handle, UserId } from "@orb/kit/ids"
 import { castId } from "@orb/kit/ids";
 import { DEFAULT_CHARACTER_CARDS, WELCOME_ASSISTANT_HANDLE } from "@orb/server/domain/character";
 import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
-import { createHostPrincipalResolver } from "@orb/server/entry/auth";
+import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import {
   createLocalLightUserSeed,
   migrateDataLayout,
@@ -329,6 +329,7 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
   const bootSessions = createSessionsService({
     audit: audit.log,
     rolePolicy,
+    subjectIssuer: subjectIssuerOf(env.AUTH_MODE, env),
     db: wiringDb,
     now,
     sessionSecret,

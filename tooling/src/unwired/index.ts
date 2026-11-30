@@ -26,7 +26,6 @@ export { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds } from "./graph/options.
 export type { ParamsReport } from "./graph/params.ts";
 export { readPprof } from "./graph/pprof.ts";
 export type { ProceduresReport } from "./graph/procedures.ts";
-export { OUTSIDE_CALLERS } from "./graph/procedures.ts";
 export type { CompilerProfile, GraphProfileReport } from "./graph/profile.ts";
 export { GraphProfile, PROFILE_PHASES, profileLines, summarizeNodeHeap } from "./graph/profile.ts";
 export type { Query, QueryAnswer } from "./graph/query.ts";
@@ -57,7 +56,6 @@ export type { TrialReport } from "./graph/trial.ts";
 export type { UnionsReport } from "./graph/unions.ts";
 export type { Verdict, Verified } from "./graph/verify.ts";
 export { VERDICTS } from "./graph/verify.ts";
-export type { JudgedEntry } from "./judged.ts";
 export {
   COMPILER_CHANNEL,
   COMPILER_ENDING_CHANNEL,

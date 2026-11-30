@@ -89,18 +89,18 @@ export function ceilingDueIn(args: { readonly lastActiveAt: number; readonly cei
 }
 
 /** The companion block every step of a build sends after the stable system prompt: who the buddy is, and the kept
- *  memories of this workspace as recall shows them. Written once when the build begins, so a resume sends the same
+ *  facts about its user as recall shows them. Written once when the build begins, so a resume sends the same
  *  bytes. */
 export function preambleText(
   companion: { readonly name: string | null; readonly temperament: string } | undefined,
-  arcs: readonly { readonly text: string }[],
+  facts: readonly { readonly text: string }[],
 ): string {
   if (companion === undefined) {
     return "";
   }
   const lines = [companion.name === null ? "You have no name yet." : `Your name is ${companion.name}.`, `Your temperament is ${companion.temperament}.`];
-  if (arcs.length > 0) {
-    lines.push("What you remember of your work in this workspace:", ...arcs.map((arc) => `- ${arc.text}`));
+  if (facts.length > 0) {
+    lines.push("What you remember about your user and their work:", ...facts.map((fact) => `- ${fact.text}`));
   }
   return lines.join("\n");
 }

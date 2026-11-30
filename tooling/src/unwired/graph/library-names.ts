@@ -77,18 +77,22 @@ export const PINO_LOG_METHODS: ReadonlySet<string> = new Set(["trace", "debug", 
 
 /** zod's object builders: the literal each takes is a shape (`z.strictObject({ … })`). */
 export const ZOD_OBJECT_BUILDERS: ReadonlySet<string> = new Set(["object", "strictObject", "looseObject"]);
+/** zod's union builder whose first argument names the discriminant key. */
+export const ZOD_DISCRIMINATED_UNION = "discriminatedUnion";
 /** zod's union builders: an inline arm list spells each arm. */
-export const ZOD_UNION_BUILDERS: ReadonlySet<string> = new Set(["union", "discriminatedUnion"]);
+export const ZOD_UNION_BUILDERS: ReadonlySet<string> = new Set(["union", ZOD_DISCRIMINATED_UNION]);
 /** zod's extenders: the literal each takes adds keys to the base. */
 export const ZOD_EXTENDERS: ReadonlySet<string> = new Set(["extend", "safeExtend"]);
 /** zod's lazy builder: the arrow it takes returns the schema. */
 export const ZOD_LAZY = "lazy";
+/** zod's literal builder (`z.literal(v)`): a schema that admits one value. */
+export const ZOD_LITERAL = "literal";
 /** The zod type a schema is checked against. */
 export const ZOD_TYPE = "ZodType";
 /** zod's schema that no value passes: a key built on it bans the key on its union option. */
 export const ZOD_NEVER: ReadonlySet<string> = new Set(["never"]);
 /** zod's builder methods that make a key optional or give it a default. */
-export const ZOD_OPTIONAL: ReadonlySet<string> = new Set(["optional", "nullish", "default", "prefault", "catch"]);
+export const ZOD_OPTIONAL: ReadonlySet<string> = new Set(["optional", "exactOptional", "nullish", "default", "prefault", "catch"]);
 /** zod's enum builder (`z.enum(T)`), whose tuple is the parsed value's literals. */
 export const ZOD_ENUM = "enum";
 /** zod's enum doors: `schema.enum.k` on `schema = z.enum(T)` reads T's member. */
@@ -97,6 +101,12 @@ export const ZOD_ENUM_DOORS: ReadonlySet<string> = new Set([ZOD_ENUM, "Enum"]);
 export const ZOD_INFERS: ReadonlySet<string> = new Set(["infer", "output", "input"]);
 /** zod's parse methods. */
 export const ZOD_PARSES: ReadonlySet<string> = new Set(["parse", "safeParse", "parseAsync", "safeParseAsync"]);
+/** zod's parse methods that answer with a result object, not the parsed value. */
+export const ZOD_SAFE_PARSES: ReadonlySet<string> = new Set(["safeParse", "safeParseAsync"]);
+/** The member of a safe parse's result that holds the parsed value. */
+export const ZOD_SAFE_DATA = "data";
+/** zod's builder methods whose callback runs on the value during a parse. */
+export const ZOD_CALLBACKS: ReadonlySet<string> = new Set(["refine", "superRefine", "transform"]);
 
 /** The platform calls that take every member of their arguments, by the role each gives: `Object.keys` lists names
  *  alone, so it is a key use; the others and a deep clone read each value. */
@@ -109,6 +119,9 @@ export const REFLECTIVE_CALLS: ReadonlyMap<string, "read" | "key"> = new Map([
 ]);
 /** The platform's weak collections: each holds its key by identity and never hands it back. */
 export const WEAK_COLLECTIONS: ReadonlySet<string> = new Set(["WeakMap", "WeakSet"]);
+/** The platform's keyed collections, whose {@link KEYED_GET} hands back a value the collection's type holds. */
+export const KEYED_COLLECTIONS: ReadonlySet<string> = new Set(["Map", "ReadonlyMap", "WeakMap"]);
+export const KEYED_GET = "get";
 /** The platform's membership tests on a list, a set, a map or a string. */
 export const MEMBERSHIP_METHODS: ReadonlySet<string> = new Set(["includes", "has", "indexOf", "lastIndexOf"]);
 /** The lib utility types whose keys are their first argument's; `Promise` and `Awaited` too, as an awaited value's keys
@@ -176,6 +189,8 @@ export const ROUTE_METHODS: ReadonlyMap<string, number> = new Map([
 /** tRPC's procedure builder: the output schema and the mutation it ends in. */
 export const TRPC_OUTPUT = "output";
 export const TRPC_MUTATION = "mutation";
+/** A tRPC procedure builder's input validator, `.input(schema)`. */
+export const TRPC_INPUT = "input";
 /** tRPC's link option a request URL is given under. */
 export const TRPC_LINK_URL = "url";
 /** The tRPC options-proxy verb for a paged query. */
@@ -252,6 +267,7 @@ const ZOD_NAMES: ReadonlySet<string> = new Set([
   ...ZOD_UNION_BUILDERS,
   ...ZOD_EXTENDERS,
   ZOD_LAZY,
+  ZOD_LITERAL,
   ZOD_TYPE,
   ...ZOD_OPTIONAL,
   ...ZOD_NEVER,
@@ -287,7 +303,7 @@ const LIBRARY_NAMES: Readonly<Record<Library, ReadonlySet<string>>> = {
   [PLATFORM]: PLATFORM_NAMES,
   [DRIZZLE_PACKAGE]: new Set([...DRIZZLE_OPENERS, ...DRIZZLE_STORES, ...DRIZZLE_SELECTS, DRIZZLE_PRIMARY_KEY, DRIZZLE_RETURNING]),
   [HONO_PACKAGE]: new Set(ROUTE_METHODS.keys()),
-  [TRPC_SERVER]: new Set([TRPC_OUTPUT, TRPC_MUTATION]),
+  [TRPC_SERVER]: new Set([TRPC_OUTPUT, TRPC_MUTATION, TRPC_INPUT]),
   [TRPC_CLIENT]: TRPC_SENDS,
   [TRPC_QUERY]: new Set([PAGED_QUERY, MUTATION_OPTIONS, ...TRPC_SENDS]),
   [QUERY_CORE]: MUTATE_CALLS,

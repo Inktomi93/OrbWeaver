@@ -818,6 +818,22 @@ export function eachDescendant(roots: readonly Node[], visit: (node: Node) => vo
   }
 }
 
+/** Every other identifier spelled as `name` in its enclosing function or file. Text alone does not make one the same
+ *  binding, since a nested scope may reuse the name: the caller keeps those whose symbol is the binding's. */
+export function sameTextIn(name: Identifier): readonly Identifier[] {
+  let scope: Node = name.parent;
+  while (!(isFunctionLike(scope) || isSourceFile(scope))) {
+    scope = scope.parent;
+  }
+  const found: Identifier[] = [];
+  eachDescendant([scope], (node) => {
+    if (isIdentifier(node) && node.text === name.text && !sameNode(node, name)) {
+      found.push(node);
+    }
+  });
+  return found;
+}
+
 /** Whether `node` is the name a member declares: an object literal key or shorthand, a method, a property or an accessor. */
 export const isNamedMember = (parent: Node, node: Node): boolean =>
   (isPropertyAssignment(parent) ||

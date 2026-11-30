@@ -69,6 +69,9 @@ export const REVIEW_BUDDY_PROPOSAL_NAME = "Review what your buddy built";
 /** A finished, failed or capped build's door: the Den's Workshop on the session the build ran in. */
 export const OPEN_BUDDY_BUILD_NAME = "Open this build in the Den";
 export const OPEN_BUDDY_BUILD_LABEL = "Open";
+/** A question's door: the Den's console on the session that asks, where the user answers it. */
+export const ANSWER_BUDDY_QUESTION_NAME = "Answer your buddy's question in the Den";
+export const ANSWER_BUDDY_QUESTION_LABEL = "Answer";
 
 export function openPluginsName(pluginName: string | undefined): string {
   return pluginName === undefined ? "Open Plugins" : `Open Plugins, ${pluginName}`;

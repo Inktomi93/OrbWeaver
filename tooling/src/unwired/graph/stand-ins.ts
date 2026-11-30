@@ -1,8 +1,9 @@
 // Local types that stand in for an object a library or the platform supplies, found where a product value enters them.
 // - A type predicate's narrowed type stands in when the guarded argument is read off a library's or the platform's
-//   declaration, through element and member reads and the tree's own `const` bindings, as
-//   `const entry = defaultRehypePlugins["sanitize"]; isSchema(entry[1])` narrows a schema streamdown built. A
-//   predicate over a value of ours narrows our own object and stays judged.
+//   declaration or its global scope, through element and member reads, `Reflect.get`'s receiver, each valued arm of a
+//   conditional and the tree's own `const` bindings, as `const entry = defaultRehypePlugins["sanitize"]; isSchema(entry[1])`
+//   narrows a schema streamdown built and `Reflect.get(Reflect.get(globalThis, "document"), "activeElement")` narrows a
+//   focused element. A predicate over a value of ours narrows our own object and stays judged.
 // - A library's or the platform's named type filling a type of ours supplies the members it declares through the flow
 //   pairs. An optional member of ours it lacks is written by it when an interface or class that extends it in the same
 //   declaration file declares the member at an assignable type, as `CSSAnimation extends Animation` declares the
@@ -11,6 +12,7 @@
 import type { CallExpression, ClassDeclaration, Identifier, InterfaceDeclaration, Node, SourceFile, TypeNode } from "@typescript/native/ast";
 import {
   isBinaryExpression,
+  isCallExpression,
   isClassDeclaration,
   isConditionalExpression,
   isElementAccessExpression,
@@ -18,6 +20,7 @@ import {
   isIdentifier,
   isIfStatement,
   isInterfaceDeclaration,
+  isLiteralExpression,
   isParenthesizedExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
@@ -31,6 +34,7 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SymbolFlags } from "@typescript/native/sync";
 import { aliasTarget, hasFlag, propertyNamed, sameNode } from "../native.ts";
+import { isGlobalScope, REFLECT, REFLECT_GET } from "./library-names.ts";
 import { unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
@@ -66,41 +70,77 @@ function testedCall(call: CallExpression): boolean {
   );
 }
 
-// The identifier a value is read off, through parentheses, assertions and element and member reads.
-function accessRoot(node: Node): Identifier | undefined {
-  let at = unwrap(node);
-  while (isElementAccessExpression(at) || isPropertyAccessExpression(at)) {
-    at = unwrap(at.expression);
+// The global the checker binds a bare `undefined` to: an arm that holds it holds no value to be read off anything.
+const UNDEFINED = "undefined";
+
+// Whether an arm of a conditional holds no value: `undefined`, `null` or a literal.
+const valueless = (node: Node): boolean => (isIdentifier(node) && node.text === UNDEFINED) || node.kind === SyntaxKind.NullKeyword || isLiteralExpression(node);
+
+// The receiver `Reflect.get(receiver, key)` reads a member off, or undefined for any other node.
+function reflectReceiver(node: Node): Node | undefined {
+  if (!isCallExpression(node)) {
+    return undefined;
   }
-  return isIdentifier(at) ? at : undefined;
+  const callee = node.expression;
+  const reflected =
+    isPropertyAccessExpression(callee) && isIdentifier(callee.expression) && callee.expression.text === REFLECT && callee.name.text === REFLECT_GET;
+  return reflected ? node.arguments[0] : undefined;
 }
 
-// Whether a name resolves to a library's or the platform's declaration, itself or through `const` bindings of ours whose
-// initializer is read off one.
-function* libraryRead(state: GraphState, root: Identifier): APIRequestGenerator<boolean> {
-  let at: Identifier | undefined = root;
-  for (let hop = 0; at !== undefined && hop <= CONST_HOPS; hop += 1) {
-    const symbol = yield* aliasTarget(state.world.checker, yield* state.world.checker.getSymbolAtLocation.gen(at));
-    const declarations = symbol?.declarations ?? [];
-    if (declarations.length === 0) {
-      return false;
-    }
-    if (declarations.every((handle) => !state.resolver.ours(handle))) {
-      return true;
-    }
-    const [only] = declarations;
-    const declaration = declarations.length === 1 && only !== undefined ? yield* only.resolve.gen() : undefined;
-    if (
-      declaration === undefined ||
-      !isVariableDeclaration(declaration) ||
-      declaration.initializer === undefined ||
-      !(isVariableDeclarationList(declaration.parent) && hasFlag(declaration.parent.flags, NodeFlags.Const))
-    ) {
-      return false;
-    }
-    at = accessRoot(declaration.initializer);
+// The identifiers a value is read off, through parentheses, assertions, element and member reads, `Reflect.get`'s
+// receiver and each arm of a conditional that holds a value. Empty when some arm is read off nothing nameable.
+function accessRoots(node: Node): readonly Identifier[] {
+  const at = unwrap(node);
+  if (isElementAccessExpression(at) || isPropertyAccessExpression(at)) {
+    return accessRoots(at.expression);
   }
-  return false;
+  const receiver = reflectReceiver(at);
+  if (receiver !== undefined) {
+    return accessRoots(receiver);
+  }
+  if (isConditionalExpression(at)) {
+    const arms = [at.whenTrue, at.whenFalse].map((arm) => unwrap(arm)).filter((arm) => !valueless(arm));
+    const roots = arms.map(accessRoots);
+    return arms.length > 0 && roots.every((found) => found.length > 0) ? roots.flat() : [];
+  }
+  return isIdentifier(at) ? [at] : [];
+}
+
+// Whether a name resolves to a library's or the platform's declaration, or to the platform's global scope, itself or
+// through `const` bindings of ours whose initializer is read off one.
+function* libraryRead(state: GraphState, root: Identifier, hops = CONST_HOPS): APIRequestGenerator<boolean> {
+  const symbol = yield* aliasTarget(state.world.checker, yield* state.world.checker.getSymbolAtLocation.gen(root));
+  if (symbol !== undefined && isGlobalScope(symbol)) {
+    return true;
+  }
+  const declarations = symbol?.declarations ?? [];
+  if (declarations.length === 0) {
+    return false;
+  }
+  if (declarations.every((handle) => !state.resolver.ours(handle))) {
+    return true;
+  }
+  const [only] = declarations;
+  const declaration = declarations.length === 1 && only !== undefined && hops > 0 ? yield* only.resolve.gen() : undefined;
+  if (
+    declaration === undefined ||
+    !isVariableDeclaration(declaration) ||
+    declaration.initializer === undefined ||
+    !(isVariableDeclarationList(declaration.parent) && hasFlag(declaration.parent.flags, NodeFlags.Const))
+  ) {
+    return false;
+  }
+  return yield* everyLibraryRead(state, accessRoots(declaration.initializer), hops - 1);
+}
+
+// Whether there is a root and every one is read off a library's or the platform's declaration.
+function* everyLibraryRead(state: GraphState, roots: readonly Identifier[], hops = CONST_HOPS): APIRequestGenerator<boolean> {
+  for (const root of roots) {
+    if (!(yield* libraryRead(state, root, hops))) {
+      return false;
+    }
+  }
+  return roots.length > 0;
 }
 
 function* libraryNarrowing(state: GraphState, call: CallExpression): APIRequestGenerator<Narrowing | null> {
@@ -118,8 +158,7 @@ function* libraryNarrowing(state: GraphState, call: CallExpression): APIRequestG
   const guarded = predicate.parameterName.text;
   const index = declaration.parameters.findIndex((parameter) => isIdentifier(parameter.name) && parameter.name.text === guarded);
   const argument = index < 0 ? undefined : call.arguments[index];
-  const root = argument === undefined ? undefined : accessRoot(argument);
-  return root !== undefined && (yield* libraryRead(state, root)) ? { narrowed: predicate.type, file } : null;
+  return argument !== undefined && (yield* everyLibraryRead(state, accessRoots(argument))) ? { narrowed: predicate.type, file } : null;
 }
 
 type Heir = InterfaceDeclaration | ClassDeclaration;

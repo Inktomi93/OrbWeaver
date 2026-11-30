@@ -15,7 +15,9 @@ export function createSessionsContext(
   db: Db,
   now: () => number,
   sessionSecret: string | null,
-  inputs: Pick<SessionsContext, "seedUserConnections" | "rolePolicy" | "idSource" | "logger" | "audit"> & { readonly crypto: SessionsCryptoOps },
+  inputs: Pick<SessionsContext, "seedUserConnections" | "rolePolicy" | "subjectIssuer" | "idSource" | "logger" | "audit"> & {
+    readonly crypto: SessionsCryptoOps;
+  },
 ): SessionsContext {
   // The OIDC id_token cipher, keyed off the SAME pepper (HKDF, own purpose label — tokens/tokens.ts).
   const idTokenBox = createIdTokenBox(sessionSecret, inputs.crypto.createSecretBox);
@@ -23,6 +25,7 @@ export function createSessionsContext(
   const passwords = inputs.crypto.createPasswordHasher(sessionSecret);
   return {
     rolePolicy: inputs.rolePolicy,
+    subjectIssuer: inputs.subjectIssuer,
     logger: inputs.logger,
     audit: inputs.audit,
     db,

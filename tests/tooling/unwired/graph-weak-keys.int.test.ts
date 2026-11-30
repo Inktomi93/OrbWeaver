@@ -41,3 +41,25 @@ test("a value used as a weak collection's key fills nothing of the key type; a M
   const rows = MEMBER_BUCKETS.flatMap((bucket) => [...labelsIn(scan, bucket, MACROS), ...labelsIn(scan, bucket, ROWS)].map((label) => `${bucket} ${label}`));
   expect(rows).toEqual(["member-write-only keyed.tag", "member-write-only mark.label", "member-write-only mark.tag", "member-write-only Macro.category"]);
 });
+
+const CACHE = `${GRAPH_SOURCE}/cache.ts`;
+
+// A weak key restating nothing: the key type is the key value's own type, so each member keeps its own roles, and a
+// member nothing touches still reports. The value a WeakMap's `set` stores is not its key, so it still fills the value
+// type.
+test("a weak key type that is the key value's own keeps its untouched members, and a set value still pairs", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    [CACHE]: [
+      "export interface Held { readonly name: string; readonly ghost?: string }",
+      "export interface Plain { readonly name: string; readonly ghost?: string }",
+      "export interface Entry { readonly count: number; readonly unread: number }",
+      "const cache = new WeakMap<Held, { readonly count: number }>();",
+      "export function countOf(held: Held, plain: Plain, entry: Entry): number {",
+      "  cache.set(held, entry);",
+      "  return (cache.get(held)?.count ?? held.name.length) + plain.name.length;",
+      "}",
+    ].join("\n"),
+  });
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, CACHE).map((label) => `${bucket} ${label}`));
+  expect(rows).toEqual(["member-untouched Held.ghost", "member-untouched Plain.ghost", "member-untouched Entry.unread"]);
+});

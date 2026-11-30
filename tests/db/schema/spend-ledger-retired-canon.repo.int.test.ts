@@ -10,7 +10,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedUser } from "@orb/testkit/node/rows";
+import { seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 
 const RETIRED_CANON_MIGRATION = "0015_spend-ledger-retired-canon";
@@ -23,7 +23,7 @@ test("the retired-canon migration keeps every earlier ledger row as it was, with
   const db = opened.db;
   await runMigrations(db, previousChain.path);
   const ids = createIdSource(createSeededIds().next);
-  const owner = await seedUser(db, {}, ids);
+  const owner = await seedPriorUser(db, ids);
   const stored = EARLIER_KINDS.map((kind, index) => ({
     id: ids.typeId(ID_PREFIX.spendLedger),
     ownerId: owner.id,

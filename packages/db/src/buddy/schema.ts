@@ -8,9 +8,9 @@
 // A snapshot is immutable: a path-to-blob map with up to two parents (a merge has two), a message and its author. A
 // branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
 
-import type { BuddyProposalKind } from "@orb/contracts/buddy";
-import { BUDDY_BUILD_OUTCOMES, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
-import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyMemoryKind, BuddyProposalKind } from "@orb/contracts/buddy";
+import { BUDDY_BUILD_OUTCOMES, BUDDY_MEMORY_KINDS, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
+import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
@@ -175,7 +175,7 @@ export const buddyBuilds = sqliteTable(
       .references(() => buddyBranches.id, { onDelete: "cascade" }),
     /** The last entry before the build's own: the build's record and spend are the entries after it. */
     startSeq: integer("start_seq").notNull(),
-    /** The build's place among its session's builds, from 0: the tier-0 block of the memory it leaves. */
+    /** The build's place among its session's builds, from 0. */
     ordinal: integer("ordinal").notNull(),
     /** The companion block every step of the build sends, written once when the build begins, so a rerun after a
      *  restart sends the same bytes. */
@@ -193,36 +193,36 @@ export const buddyBuilds = sqliteTable(
   ],
 );
 
-// buddy_memories — what the buddy remembers of its work with its user, on chat memory's principles (D55): a tier-0
-// digest per build, and a consolidation per run of `fanOut` children one tier up. A row with no `kept_at` is a
-// proposal the user has not kept: recall never reads it. A consolidation is built only over kept children, so it is
-// kept when written. A memory dies with its session.
+// buddy_memories — the facts the buddy keeps about its user and their work, one row per fact. A row with no `kept_at`
+// is a fact the user has not kept: recall never reads it. A fact is about the user, not one session, so it outlives
+// the session it came from; forgetting deletes it, and the buddy delete purges every one.
 export const buddyMemories = sqliteTable(
   "buddy_memories",
   {
+    id: nulFreeText("id").$type<BuddyMemoryId>().primaryKey(),
     ownerUserId: nulFreeText("owner_user_id").$type<UserId>().notNull(),
     agentUserId: nulFreeText("agent_user_id").$type<UserId>().notNull(),
-    branchId: nulFreeText("branch_id")
-      .$type<BuddyBranchId>()
-      .notNull()
-      .references(() => buddyBranches.id, { onDelete: "cascade" }),
-    tier: integer("tier").notNull(),
-    blockIdx: integer("block_idx").notNull(),
+    kind: nulFreeText("kind").$type<BuddyMemoryKind>().notNull(),
+    /** The fact, secret-redacted before it was written. */
     text: nulFreeText("text").notNull(),
-    /** When the user kept the memory, or `null` while it waits for them. */
+    /** How many builds recalled the fact, plus how often a later session found it again. */
+    useCount: integer("use_count").notNull().default(0),
+    /** The last recall or rediscovery, else when it was written: an unused fact drops a window after it. */
+    lastUsedAt: integer("last_used_at").notNull(),
+    /** When the user kept the fact, or `null` while it waits for them. */
     keptAt: integer("kept_at"),
     createdAt: stampColumn("created_at"),
   },
   (t) => [
-    primaryKey({ columns: [t.branchId, t.tier, t.blockIdx] }),
-    index("buddy_memories_owner_idx").on(t.ownerUserId),
-    check("buddy_memories_grid_check", sql`${t.tier} >= 0 and ${t.blockIdx} >= 0`),
+    uniqueIndex("buddy_memories_owner_fact_unique").on(t.ownerUserId, t.kind, t.text),
+    check("buddy_memories_kind_check", sql.raw(`kind in (${checkList(BUDDY_MEMORY_KINDS)})`)),
+    check("buddy_memories_use_count_check", sql`${t.useCount} >= 0`),
   ],
 );
 
-/** The memory model calls a session made (D364): each cell of the memory grid sums the usage of every digest or
- *  consolidation that wrote it, so a workspace's limit counts them beside its loop entries. Forgetting a memory leaves
- *  its spend here. */
+/** The memory model calls a session made (D364): one row per fact extraction, holding the usage of every attempt that
+ *  answered, so a workspace's limit counts them beside its loop entries. `through_seq` is the last loop entry the run
+ *  read, so the next extraction reads only what came after it. Forgetting a fact leaves its spend here. */
 export const buddyMemoryCalls = sqliteTable(
   "buddy_memory_calls",
   {
@@ -232,16 +232,15 @@ export const buddyMemoryCalls = sqliteTable(
       .$type<BuddyBranchId>()
       .notNull()
       .references(() => buddyBranches.id, { onDelete: "cascade" }),
-    tier: integer("tier").notNull(),
-    blockIdx: integer("block_idx").notNull(),
+    throughSeq: integer("through_seq").notNull(),
     tokens: integer("tokens").notNull(),
     costUsd: real("cost_usd").notNull(),
-    updatedAt: stampColumn("updated_at"),
+    createdAt: stampColumn("created_at"),
   },
   (t) => [
-    primaryKey({ columns: [t.branchId, t.tier, t.blockIdx] }),
+    primaryKey({ columns: [t.branchId, t.throughSeq] }),
     index("buddy_memory_calls_owner_idx").on(t.ownerUserId),
-    check("buddy_memory_calls_grid_check", sql`${t.tier} >= 0 and ${t.blockIdx} >= 0`),
+    check("buddy_memory_calls_through_check", sql`${t.throughSeq} >= 0`),
     check("buddy_memory_calls_spend_check", sql`${t.tokens} >= 0 and ${t.costUsd} >= 0`),
   ],
 );

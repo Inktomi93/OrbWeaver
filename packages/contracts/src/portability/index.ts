@@ -107,7 +107,8 @@ export const PORTABLE_IMPORT_ORDER = [
   "preset",
   "theme",
   "chat",
-  // The buddy references nothing a bundle carries: its plugins are installed code, which a backup never holds.
+  // buddy after assets: a made-your-own pet keeps its sheet only when the carried assetId names an image the restoring
+  // account owns. Its plugins are installed code, which a backup never holds.
   "buddy",
   "imagery",
   // spend references nothing, so it lands last.

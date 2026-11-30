@@ -6,6 +6,7 @@ import type { SectionPatchVars, Trpc } from "#data";
 import { createEntityMutation } from "#data";
 import { trpcErrorMessage } from "#lib";
 import {
+  BUDDY_SETTINGS_SAVE_FAILED,
   DEN_COMPACT_FAILED,
   DEN_FEED_FAILED,
   DEN_HATCH_FAILED,
@@ -32,7 +33,7 @@ export const useHatchBuddy = createEntityMutation<inferInput<Trpc["buddy"]["hatc
 export const useUpdateBuddySettings = createEntityMutation<SectionPatchVars<"buddy">, unknown>({
   options: (trpc) => trpc.settings.updateUserSettingsSection.mutationOptions(),
   busDriven: true, // updateUserSettingsSection emits settingsChanged; USER_BUS covers getUserSettings.
-  errorToast: "Couldn't save your buddy's sleep timer.",
+  errorToast: BUDDY_SETTINGS_SAVE_FAILED,
 });
 
 export const useGreetBuddy = createEntityMutation<inferInput<Trpc["buddy"]["greet"]>, inferOutput<Trpc["buddy"]["greet"]>>({

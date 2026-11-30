@@ -63,6 +63,10 @@ function hostileHost(granted: string[]): Host {
     output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory },
     plugin: { trial: noHistory, log: noHistory },
     mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
+    // A hostile child's refused frames are no host fault; nothing here reaches one.
+    logFault: () => undefined,
+    // No caller gives up on these runs; each ends at its own deadline or frame.
+    signal: new AbortController().signal,
   };
 }
 

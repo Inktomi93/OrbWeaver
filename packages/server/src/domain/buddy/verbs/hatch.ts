@@ -72,8 +72,10 @@ async function activityOf(ctx: BuddyContext, runs: LiveRuns, ownerUserId: UserId
 export function createStatus(ctx: BuddyContext, runs: LiveRuns): BuddyService["status"] {
   return async ({ principal }: ListBuddySessionsParams) => {
     const agentUserId = await ctx.findAgentPrincipal(principal.userId);
-    const hatched = ctx.getEffectiveConfig().buddyEnabled && agentUserId !== null;
+    const enabled = ctx.getEffectiveConfig().buddyEnabled;
+    const hatched = enabled && agentUserId !== null;
     return {
+      enabled,
       hatched,
       on: agentUserId !== null && (await ctx.resolveUserEnabled(agentUserId)),
       activity: hatched ? await activityOf(ctx, runs, principal.userId, agentUserId) : "idle",
