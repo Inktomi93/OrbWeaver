@@ -32,7 +32,7 @@ import {
   seedChatInvite,
   seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
-import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
@@ -366,7 +366,7 @@ test("a build that lands, fails its checks or reaches its limit raises its own k
   // Clearing the limit continues the build that stopped at it.
   const running = present(await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: null }));
   build.switchOffAtNextStep();
-  expect(await runQueued(root, member.principal, running.id)).toMatchObject({ status: "failed", error: "the buddy is turned off on this server" });
+  expect(await runQueued(root, member.principal, running.id)).toMatchObject({ status: "failed", error: BUDDY_MESSAGES.instanceOff });
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   expect(await buddyNotices(member)).toHaveLength(3);
 });

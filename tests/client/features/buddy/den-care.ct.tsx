@@ -12,7 +12,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { present } from "@orb/testkit/iso";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import type { Locator, Page } from "@playwright/test";
-import { BUDDY_AVATAR_LABEL, DEN_MOOD_LINE, DEN_MUTE_ACTION, DEN_PLAY_ACTION } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_DEFAULT_PET_NAME, DEN_MOOD_LINE, DEN_MUTE_ACTION, DEN_PLAY_ACTION } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_CARE_POSES, DEN_FOOD_ART } from "#client/features/buddy/lib/den-model.ts";
 import type { Caller } from "./_buddy-world.ts";
 import { buddyHarness, DEN_PROCEDURES, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
@@ -37,7 +37,7 @@ async function careDen(page: Page): Promise<{ readonly caller: Caller } & AsyncD
   };
 }
 
-const pet = (page: Page): Locator => page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true });
+const pet = (page: Page): Locator => page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true });
 const foodSlot = (page: Page): Locator => page.locator('[data-scene-slot="food"] [data-slot="sprite"]');
 
 // The pet plays each pose of `poses` in order, then returns to `rest`.

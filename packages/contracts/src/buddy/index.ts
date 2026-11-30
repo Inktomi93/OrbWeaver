@@ -79,7 +79,7 @@ export const BUDDY_OFFERED_TRIGGERS: readonly TriggerType[] = [...CHAT_TRIGGER_T
  *  origin from the approval path, so neither is the buddy's to write. */
 export const buddyRuleProposalSchema = automationRuleEditableSchema
   .extend({ chatId: typeIdSchema(ID_PREFIX.chat).nullable() })
-  .refine((rule) => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type), { error: "the buddy is not offered this trigger", path: ["trigger"] });
+  .refine((rule) => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type), { error: "the familiar is not offered this trigger", path: ["trigger"] });
 export type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
 
 /**
@@ -163,6 +163,9 @@ export function buddySettingsReference(): readonly BuddySettingReference[] {
     );
 }
 
+/** Who a refusal names as the one that may not propose a setting. */
+export const BUDDY_REFUSAL_SUBJECT = "the familiar";
+
 /** Whether the buddy may propose `section.key`. */
 const isBuddyProposableSetting = (section: string, key: string): boolean =>
   isAllowedSection(section) && (BUDDY_SETTINGS_ALLOWLIST[section] as readonly string[]).includes(key);
@@ -173,7 +176,7 @@ function buddySettingRefusal(change: z.output<typeof settingChangeSchema>): stri
   const schema =
     isAllowedSection(change.section) && isBuddyProposableSetting(change.section, change.key) ? userSettingFieldSchema(change.section, change.key) : undefined;
   if (schema === undefined) {
-    return `the buddy may not propose ${name}`;
+    return `${BUDDY_REFUSAL_SUBJECT} may not propose ${name}`;
   }
   const parsed = schema.safeParse(change.value);
   return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(change.value) ? null : `${name} cannot hold ${JSON.stringify(change.value)}`;
@@ -237,7 +240,7 @@ const BUDDY_INSTANCE_SETTINGS_EXCLUDED = [
     fields: ["defaultHtmlStep", "forbidExternalMedia"],
     reason: "it is every account's consent to card scripts and internet media, as chat.runCardScripts is one user's",
   },
-  { name: "the buddy", fields: ["buddyEnabled"], reason: "it is the instance switch that turns every buddy off" },
+  { name: BUDDY_REFUSAL_SUBJECT, fields: ["buddyEnabled"], reason: "it is the instance switch that turns every familiar off" },
   { name: "observability", fields: ["logLevel"], reason: "a debug or trace level can write message and prompt content to the log sink" },
 ] as const satisfies readonly { readonly name: string; readonly fields: readonly AppSettingsKey[]; readonly reason: string }[];
 
@@ -283,11 +286,11 @@ function instanceSettingRefusal(key: string, value: z.core.util.JSONType, reach:
   }
   const excluded = excludedClassOf(key);
   if (excluded !== undefined) {
-    return `the buddy never proposes ${key}: ${excluded.name}`;
+    return `${BUDDY_REFUSAL_SUBJECT} never proposes ${key}: ${excluded.name}`;
   }
   const action = CATALOG_APP_KEYS.get(key);
   if (action === undefined || !reach.has(action)) {
-    return `the buddy may not propose ${key}; it may propose ${proposableAppKeys(reach).join(", ")}`;
+    return `${BUDDY_REFUSAL_SUBJECT} may not propose ${key}; it may propose ${proposableAppKeys(reach).join(", ")}`;
   }
   const parsed = appSettingsSchema.shape[key].safeParse(value);
   return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(value) ? null : `${key} cannot hold ${JSON.stringify(value)}`;

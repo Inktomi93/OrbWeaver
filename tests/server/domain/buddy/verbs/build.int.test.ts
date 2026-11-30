@@ -33,6 +33,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { bootGrantFor } from "@orb/testkit/node/helpers";
+import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
@@ -247,7 +248,7 @@ test("a second build while one is active is refused by name, for any of the user
   for (const sessionId of [member.sessionId, other.id]) {
     await expect(member.caller.buddy.send({ sessionId, text: "Second." })).rejects.toMatchObject({
       code: "CONFLICT",
-      message: "your buddy is already building; wait for that build to end or stop it first",
+      message: BUDDY_MESSAGES.building,
     });
   }
   const someone = await build.another();
@@ -433,8 +434,8 @@ test("turning the buddy off stops a running build at its next step and fails a q
   const queued = await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "Wait." });
   switchOff = (): Promise<unknown> => admin.settings.updateAppSettings({ partial: { buddyEnabled: false } });
 
-  expect(await runQueued(root, member.principal, running.id)).toMatchObject({ status: "failed", error: "the buddy is turned off on this server" });
-  expect(await runQueued(root, someone.principal, queued.id)).toMatchObject({ status: "failed", error: "the buddy is turned off on this server" });
+  expect(await runQueued(root, member.principal, running.id)).toMatchObject({ status: "failed", error: BUDDY_MESSAGES.instanceOff });
+  expect(await runQueued(root, someone.principal, queued.id)).toMatchObject({ status: "failed", error: BUDDY_MESSAGES.instanceOff });
   // The record is readable again once the switch is back on: the step in flight finished and no step followed it, and
   // the queued build, whose message lands only when it runs, left nothing.
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });

@@ -59,13 +59,13 @@ async function requireBuddyRole(ctx: ConnectionContext, params: SetBindingParams
   }
   const standing = await ctx.buddyRoleStanding(params.principal.userId);
   if (standing === "not-hatched") {
-    throw new DomainOperationError(CONNECTION_OP_CODES.buddyNotHatched, "hatch your buddy before you pick its model.");
+    throw new DomainOperationError(CONNECTION_OP_CODES.buddyNotHatched, "hatch your familiar before you pick its model.");
   }
   if (standing === "disabled" && params.connectionId !== null) {
-    throw new DomainOperationError(CONNECTION_OP_CODES.buddyDisabled, "the buddy is turned off on this server.");
+    throw new DomainOperationError(CONNECTION_OP_CODES.buddyDisabled, "the familiar is turned off on this server.");
   }
   if (standing === "off" && params.connectionId !== null) {
-    throw new DomainOperationError(CONNECTION_OP_CODES.buddyOff, "turn your buddy on before you pick its model.");
+    throw new DomainOperationError(CONNECTION_OP_CODES.buddyOff, "turn your familiar on before you pick its model.");
   }
 }
 

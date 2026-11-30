@@ -43,7 +43,7 @@ import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog } from "#foundation/observability";
-import { BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
   BUDDY_CARRY,
@@ -88,7 +88,7 @@ import type { LiveRun, LiveRuns } from "./agent-tools.ts";
 // The places of a dollar amount the open state prints.
 const USD_DIGITS = 4;
 
-const BUSY_SESSION = "your buddy is already working in this session";
+const BUSY_SESSION = "your familiar is already working in this session";
 
 interface OwnedSession {
   readonly owner: WorkspaceOwner;
@@ -546,7 +546,7 @@ function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSig
       return;
     }
     if (due <= 0) {
-      stop.abort(new DomainOperationError(BUDDY_OP_CODES.asleep, "the buddy went to sleep: its user was away past the inactivity ceiling"));
+      stop.abort(new DomainOperationError(BUDDY_OP_CODES.asleep, "the familiar went to sleep: its user was away past the inactivity ceiling"));
       return;
     }
     disarm = ctx.scheduleTimeout(watch, due);
@@ -851,7 +851,7 @@ async function startBuild(ctx: BuddyContext, principal: Principal, params: Buddy
     return await ctx.startWorkload({ caller: principal, ownerId: principal.userId, mode: "singular", input: { kind: BUDDY_BUILD_WORKLOAD_KIND, params } });
   } catch (err) {
     if (err instanceof DomainConflictError) {
-      const busy = new DomainConflictError("your buddy is already building; wait for that build to end or stop it first");
+      const busy = new DomainConflictError(BUDDY_MESSAGES.building);
       busy.cause = err;
       throw busy;
     }
@@ -863,9 +863,9 @@ async function startBuild(ctx: BuddyContext, principal: Principal, params: Buddy
 export function createAdmitBuild(ctx: BuddyContext): (ownerUserId: UserId | null) => Promise<string | null> {
   return async (ownerUserId) => {
     if (!ctx.getEffectiveConfig().buddyEnabled) {
-      return "the buddy is turned off on this server";
+      return BUDDY_MESSAGES.instanceOff;
     }
-    return ownerUserId === null || (await ctx.findAgentPrincipal(ownerUserId)) === null ? "hatch your buddy first" : null;
+    return ownerUserId === null || (await ctx.findAgentPrincipal(ownerUserId)) === null ? "hatch your familiar first" : null;
   };
 }
 

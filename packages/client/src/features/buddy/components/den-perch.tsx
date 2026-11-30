@@ -27,15 +27,7 @@ import { useSuspenseQuery, useTRPC } from "#data";
 import { useMobileViewport } from "#state";
 import { useDenPetMotion } from "../hooks/use-den-quirks.ts";
 import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
-import {
-  BUDDY_AVATAR_LABEL,
-  DEN_BOND_LABEL,
-  DEN_CONTEXT_LABEL,
-  DEN_DEFAULT_PET_NAME,
-  DEN_STATS_NAME,
-  denBondReadout,
-  denContextReadout,
-} from "../lib/buddy-copy.ts";
+import { DEN_BOND_LABEL, DEN_CONTEXT_LABEL, DEN_DEFAULT_PET_NAME, DEN_STATS_NAME, denBondReadout, denContextReadout } from "../lib/buddy-copy.ts";
 import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import type { BuildState } from "../lib/den-model.ts";
 import {
@@ -199,7 +191,7 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
         familiar: (
           <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
             <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
-            <Pet look={look} pose={motion.pose} label={BUDDY_AVATAR_LABEL} />
+            <Pet look={look} pose={motion.pose} label={name} />
           </Stack>
         ),
       }}

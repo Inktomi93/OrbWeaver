@@ -10,6 +10,7 @@ import type { BuddyHumanReach } from "@orb/contracts/buddy";
 import {
   BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH,
   BUDDY_OFFERED_TRIGGERS,
+  BUDDY_REFUSAL_SUBJECT,
   BUDDY_RULE_PROPOSALS_DIR,
   BUDDY_SETTINGS_PROPOSAL_PATH,
   parseBuddyProposals,
@@ -49,7 +50,7 @@ test.for([
 ])("$excluded is refused by name", ({ section, key, value }) => {
   expect(parseBuddyProposals(settingsFile([{ section, key, value }]), USER)).toEqual({
     items: [],
-    issues: [`${BUDDY_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${section}.${key}`],
+    issues: [`${BUDDY_SETTINGS_PROPOSAL_PATH}: ${BUDDY_REFUSAL_SUBJECT} may not propose ${section}.${key}`],
   });
 });
 
@@ -62,7 +63,7 @@ test("a settings file with one refused change is no item, so the user never appr
     USER,
   );
   expect(proposals.items).toEqual([]);
-  expect(proposals.issues).toEqual([`${BUDDY_SETTINGS_PROPOSAL_PATH}: the buddy may not propose chat.runCardScripts`]);
+  expect(proposals.issues).toEqual([`${BUDDY_SETTINGS_PROPOSAL_PATH}: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts`]);
 });
 
 test("a value the setting would heal into another value is refused, so the user gets what they approved", () => {
@@ -130,7 +131,7 @@ test("a user's buddy has the whole instance settings file refused by name, whate
 
 test("an app setting no admin catalog row writes is refused, and the refusal names the whole allowlist", () => {
   const refusal = (key: string): string =>
-    `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${key}; it may propose corpusAutoindex, promptCacheMinDepth`;
+    `${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: ${BUDDY_REFUSAL_SUBJECT} may not propose ${key}; it may propose corpusAutoindex, promptCacheMinDepth`;
   expect(instanceIssues([{ key: "maxImageBytes", value: 1_000_000 }], ADMIN)).toEqual([refusal("maxImageBytes")]);
   expect(instanceIssues([{ key: "memoryDefaults", value: null }], OWNER)).toEqual([refusal("memoryDefaults")]);
   expect(instanceIssues([{ key: "user-sessions", value: true }], ADMIN)).toEqual([
@@ -141,31 +142,51 @@ test("an app setting no admin catalog row writes is refused, and the refusal nam
 // Each security class's fields, and what an admin's and the owner's buddy are told. An owner-gated field names the owner
 // to an admin before any class is read.
 test.for([
-  { field: "localMultiUser", admin: "localMultiUser is the instance owner's to change", owner: "the buddy never proposes localMultiUser: accounts and roles" },
+  {
+    field: "localMultiUser",
+    admin: "localMultiUser is the instance owner's to change",
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes localMultiUser: accounts and roles`,
+  },
   {
     field: "discreetLogin",
-    admin: "the buddy never proposes discreetLogin: sign-in and SSO",
-    owner: "the buddy never proposes discreetLogin: sign-in and SSO",
+    admin: `${BUDDY_REFUSAL_SUBJECT} never proposes discreetLogin: sign-in and SSO`,
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes discreetLogin: sign-in and SSO`,
   },
-  { field: "rateLimits", admin: "the buddy never proposes rateLimits: sign-in and SSO", owner: "the buddy never proposes rateLimits: sign-in and SSO" },
+  {
+    field: "rateLimits",
+    admin: `${BUDDY_REFUSAL_SUBJECT} never proposes rateLimits: sign-in and SSO`,
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes rateLimits: sign-in and SSO`,
+  },
   {
     field: "privateEndpointAllowlist",
     admin: "privateEndpointAllowlist is the instance owner's to change",
-    owner: "the buddy never proposes privateEndpointAllowlist: the private-endpoint allowlist",
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes privateEndpointAllowlist: the private-endpoint allowlist`,
   },
-  { field: "ipCertificate", admin: "ipCertificate is the instance owner's to change", owner: "the buddy never proposes ipCertificate: certificates and share" },
+  {
+    field: "ipCertificate",
+    admin: "ipCertificate is the instance owner's to change",
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes ipCertificate: certificates and share`,
+  },
   {
     field: "defaultHtmlStep",
-    admin: "the buddy never proposes defaultHtmlStep: character trust",
-    owner: "the buddy never proposes defaultHtmlStep: character trust",
+    admin: `${BUDDY_REFUSAL_SUBJECT} never proposes defaultHtmlStep: character trust`,
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes defaultHtmlStep: character trust`,
   },
   {
     field: "forbidExternalMedia",
-    admin: "the buddy never proposes forbidExternalMedia: character trust",
-    owner: "the buddy never proposes forbidExternalMedia: character trust",
+    admin: `${BUDDY_REFUSAL_SUBJECT} never proposes forbidExternalMedia: character trust`,
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes forbidExternalMedia: character trust`,
   },
-  { field: "buddyEnabled", admin: "the buddy never proposes buddyEnabled: the buddy", owner: "the buddy never proposes buddyEnabled: the buddy" },
-  { field: "logLevel", admin: "the buddy never proposes logLevel: observability", owner: "the buddy never proposes logLevel: observability" },
+  {
+    field: "buddyEnabled",
+    admin: `${BUDDY_REFUSAL_SUBJECT} never proposes buddyEnabled: ${BUDDY_REFUSAL_SUBJECT}`,
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes buddyEnabled: ${BUDDY_REFUSAL_SUBJECT}`,
+  },
+  {
+    field: "logLevel",
+    admin: `${BUDDY_REFUSAL_SUBJECT} never proposes logLevel: observability`,
+    owner: `${BUDDY_REFUSAL_SUBJECT} never proposes logLevel: observability`,
+  },
 ])("$field is refused by name for an admin and for the owner", ({ field, admin, owner }) => {
   expect(instanceIssues([{ key: field, value: null }], ADMIN)).toEqual([`${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: ${admin}`]);
   expect(instanceIssues([{ key: field, value: null }], OWNER)).toEqual([`${BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH}: ${owner}`]);

@@ -19,14 +19,14 @@ export async function loopConnection(ctx: Pick<BuddyContext, "resolveBuddyConnec
     resolved = await ctx.resolveBuddyConnection(principal, signal);
   } catch (err) {
     if (err instanceof NoConnectionError) {
-      const unset = new DomainOperationError(BUDDY_OP_CODES.modelUnset, "assign a model to your buddy's role first");
+      const unset = new DomainOperationError(BUDDY_OP_CODES.modelUnset, "assign a model to your familiar's role first");
       unset.cause = err;
       throw unset;
     }
     throw err;
   }
   if (generationOf(resolved).tools === undefined) {
-    throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your buddy's model makes no tool calls; assign a model that does");
+    throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your familiar's model makes no tool calls; assign a model that does");
   }
   return resolved;
 }

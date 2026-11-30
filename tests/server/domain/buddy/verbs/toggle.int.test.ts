@@ -18,7 +18,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
-import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { runQueued } from "./build-run.ts";
 
@@ -74,7 +74,7 @@ test("a buddy turned off refuses its doors by name and its role takes no model; 
   // Turned off while a step is with the model, the build fails at its next step.
   const running = await caller.buddy.send({ sessionId: session.id, text: "Echo." });
   turnOff = (): Promise<unknown> => caller.buddy.setOn({ on: false });
-  expect(await runQueued(root, principal, running.id)).toMatchObject({ status: "failed", error: "your buddy is turned off; turn it on to use it" });
+  expect(await runQueued(root, principal, running.id)).toMatchObject({ status: "failed", error: BUDDY_MESSAGES.off });
 
   await expect(caller.buddy.status()).resolves.toStrictEqual({ enabled: true, hatched: true, on: false, activity: "idle" });
   await expect(caller.buddy.listSessions()).rejects.toMatchObject(OFF);

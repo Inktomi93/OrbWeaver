@@ -34,7 +34,7 @@ import {
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import {
-  BUDDY_AVATAR_LABEL,
+  DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
   DEN_NO_SESSION_TITLE,
   DEN_SESSION_FIELD_NAME,
@@ -415,7 +415,7 @@ test("a hatched familiar wears the familiar its owner draws, and the Den plays t
     throw new Error("the familiar does not wear the drawing");
   }
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toHaveCSS(
+  await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toHaveCSS(
     "background-image",
     new RegExp(blobUrl(await sheetHash(buddy.caller, pet.sheetAssetId)).replaceAll("/", "\\/")),
   );

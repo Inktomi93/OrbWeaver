@@ -2,11 +2,11 @@ import type { CatalogGroup } from "./types.ts";
 
 export const BUDDY_CATALOG = {
   meet: {
-    label: "Meet your buddy",
+    label: "Meet your familiar",
     keywords: ["buddy", "hatch", "optional", "helper", "plugins"],
     teach: {
       summary:
-        "Your buddy is an optional helper that lives in the Den. It needs a connection whose model can call tools. Nothing about it runs until you hatch it, and you can turn it off at any time.",
+        "Your familiar is an optional helper that lives in the Den. It needs a connection whose model can call tools. Nothing about it runs until you hatch it, and you can turn it off at any time.",
       affects: [
         "builds plugins, and installs only the ones you approve",
         "explains your settings and drafts changes that apply only when you confirm them",
@@ -57,8 +57,8 @@ export const BUDDY_CATALOG = {
     label: "Sleep",
     keywords: ["buddy", "sleep", "idle", "inactive", "wake"],
     teach: {
-      summary: "When your buddy goes to sleep. A sleeping buddy holds no worker and runs no background job, and it wakes on your next message.",
-      affects: ["how long your buddy stays loaded while you are away, on this account"],
+      summary: "When your familiar goes to sleep. A sleeping familiar holds no worker and runs no background job, and it wakes on your next message.",
+      affects: ["how long your familiar stays loaded while you are away, on this account"],
     },
     settings: {
       "idle-minutes": {
@@ -67,8 +67,8 @@ export const BUDDY_CATALOG = {
         keywords: ["buddy", "sleep", "idle", "minutes", "never", "timer"],
         teach: {
           summary:
-            "How long your buddy can sit idle before it goes to sleep, or whether it sleeps on its own at all. The server's inactivity ceiling still applies: past it the buddy sleeps whatever this says.",
-          affects: ["when your buddy unloads its worker and stops background work", "never a build that is already running as a job"],
+            "How long your familiar can sit idle before it goes to sleep, or whether it sleeps on its own at all. The server's inactivity ceiling still applies: past it the familiar sleeps whatever this says.",
+          affects: ["when your familiar unloads its worker and stops background work", "never a build that is already running as a job"],
         },
       },
     },

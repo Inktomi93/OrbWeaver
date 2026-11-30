@@ -8,7 +8,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { DomainForbiddenError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
-import { BUDDY_OP_CODES } from "../contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { HatchBuddyParams, ListBuddySessionsParams, SetBuddyOnParams } from "../contract/params.ts";
 import type { BuddyActivity, BuddyContext, BuddyService } from "../contract/service.ts";
 import { holdsOpenBuild } from "../persistence/builds.ts";
@@ -26,7 +26,7 @@ import type { LiveRuns } from "./agent-tools.ts";
 export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
   return async ({ principal, form }: HatchBuddyParams) => {
     if (!ctx.getEffectiveConfig().buddyEnabled) {
-      throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
+      throw new DomainOperationError(BUDDY_OP_CODES.disabled, BUDDY_MESSAGES.instanceOff);
     }
     // A buddy is born with a model that can drive its loop. The binding write's own judge refuses before anything is
     // provisioned, in the connection's words: a foreign or missing row, a model that cannot serve the role (tool calls
@@ -42,7 +42,7 @@ export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
     // A request Principal is an enabled human, so a refusal here is a caller disabled mid-request.
     const agentUserId = await ctx.provisionAgentPrincipal(principal.userId);
     if (agentUserId === null) {
-      throw new DomainForbiddenError("only an enabled account can hatch a buddy");
+      throw new DomainForbiddenError("only an enabled account can hatch a familiar");
     }
     const at = ctx.now();
     await insertCompanion(ctx.db, { agentUserId, ...companion, at });
@@ -74,7 +74,7 @@ const UNPICKABLE_REFUSALS: readonly string[] = [CONNECTION_OP_CODES.taskUnservab
 export function createHatchModels(ctx: BuddyContext): BuddyService["hatchModels"] {
   return async ({ principal }: ListBuddySessionsParams) => {
     if (!ctx.getEffectiveConfig().buddyEnabled) {
-      throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
+      throw new DomainOperationError(BUDDY_OP_CODES.disabled, BUDDY_MESSAGES.instanceOff);
     }
     const judged = await Promise.all(
       (await ctx.listOwnConnectionIds(principal)).map(async (connectionId): Promise<UserConnectionId | null> => {
@@ -111,10 +111,10 @@ async function hatchSoul(ctx: BuddyContext, principal: Principal, agentUserId: U
 export function createSetOn(ctx: BuddyContext): BuddyService["setOn"] {
   return async ({ principal, on }: SetBuddyOnParams) => {
     if (!ctx.getEffectiveConfig().buddyEnabled) {
-      throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
+      throw new DomainOperationError(BUDDY_OP_CODES.disabled, BUDDY_MESSAGES.instanceOff);
     }
     if ((await ctx.setAgentPrincipalEnabled(principal.userId, on)) === null) {
-      throw new DomainOperationError(BUDDY_OP_CODES.notHatched, "hatch your buddy first");
+      throw new DomainOperationError(BUDDY_OP_CODES.notHatched, "hatch your familiar first");
     }
   };
 }
