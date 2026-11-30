@@ -9,7 +9,7 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyReactionView } from "@orb/contracts/buddy";
-import { BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -47,6 +47,7 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
 });
 const done = (text: string): Reply => step([], text);
 const shell = (script: string): Reply => step([{ name: "bash", args: { script } }]);
+const ask = (question: string): Reply => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
 const said = (value: unknown): Payload => ({ payload: JSON.stringify(value) });
 const slow = (reply: Reply): Slow => ({ slow: reply });
 
@@ -260,6 +261,25 @@ test("a landed build whose familiar's model refuses its line says the pool's lin
   const companion = await familiar.caller.buddy.companion();
   expect(companion.reaction).toMatchObject({ event: "landed", source: "pool" });
   expect(companion.reactions.map((reaction) => reaction.event)).toStrictEqual(["landed", "build-started"]);
+});
+
+test("a build that ends on the familiar's ask says no line of a landed build; the build the user's answer starts does", SLOW, async () => {
+  using replies = finiteReplies("reaction-ask", [slow(ask("Which city?")), slow(done("Showing Lisbon.")), said({ line: "Lisbon it is!" })]);
+  const edge = edgeOver(replies);
+  await using root = await createServerHarness(edge.options);
+  const familiar = await hatched(root, edge);
+  builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Make me a weather plugin." }));
+  // Past the cooldown, the build waits on its user: no landed line, and no call for one.
+  expect(edge.sent).toHaveLength(1);
+  await expect(eventsOf(familiar)).resolves.toStrictEqual(["build-started"]);
+
+  builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Lisbon." }));
+  expect(edge.sent).toHaveLength(3);
+  await expect(reactionsOf(familiar)).resolves.toMatchObject([
+    { event: "landed", source: "model", line: "Lisbon it is!" },
+    { event: "build-started" },
+    { event: "build-started" },
+  ]);
 });
 
 test("a build that stops at its limit again before the same step says its line once; its next event still speaks", SLOW, async () => {
