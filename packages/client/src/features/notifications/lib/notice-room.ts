@@ -17,6 +17,7 @@ const NOTICE_ROOM: { readonly [K in NotificationType]: (payload: Extract<Notific
   "buddy-build-landed": () => null,
   "buddy-build-failed": () => null,
   "buddy-cap-reached": () => null,
+  "buddy-needs-input": () => null,
 };
 
 export function noticeRoomOf(payload: NotificationEvent): ChatId | null {

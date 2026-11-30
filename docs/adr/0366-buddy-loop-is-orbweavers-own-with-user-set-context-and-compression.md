@@ -16,7 +16,7 @@ The buddy runs on Orbweaver's own loop, with a context the user sizes and the ho
 
 **The loop.**
 
-- The loop lives in `domain/buddy`, over `@orb/inference` and the tool-use registry (`packages/server/src/domain/tool-use/`). Connection, credentials, stats, budgets and authz apply to it like any other caller. It resolves tools only through the registry's workspace area and offers only `bash`, `write` and `edit` (D363). The buddy's chat area is a separate turn with its own area of tools, and it never runs this loop.
+- The loop lives in `domain/buddy`, over `@orb/inference` and the tool-use registry (`packages/server/src/domain/tool-use/`). Connection, credentials, stats, budgets and authz apply to it like any other caller. It resolves tools only through the registry's workspace area and offers only the fixed workspace tool set (D363). The buddy's chat area is a separate turn with its own area of tools, and it never runs this loop.
 - Whether chat's tool loop in `packages/server/src/domain/chat/engine/pipeline.ts` lifts into an engine the buddy loop shares is not decided.
 
 **The context.**

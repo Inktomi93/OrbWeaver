@@ -205,11 +205,13 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   // A buddy build's end, addressed to the buddy's user and to nobody else (D362, D364). Ids only: the session the
   // build ran in is the deep link, and what the build did is read there through the owner-only buddy doors, so a
   // deleted session leaves a row that opens onto NOT_FOUND and carries none of its contents. A build that leaves
-  // an installable change raises `buddy-proposal-waiting` and nothing else; any other clean end is `landed`.
+  // an installable change raises `buddy-proposal-waiting` and nothing else; any other clean end is `landed`. A build
+  // that ends on the buddy's structured ask raises `buddy-needs-input`; the question stays in the session.
   z.object({ type: z.literal("buddy-proposal-waiting"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-landed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-failed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-cap-reached"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-needs-input"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
 ]);
 
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
@@ -241,6 +243,7 @@ export const NOTIFICATION_TYPES = [
   "buddy-build-landed",
   "buddy-build-failed",
   "buddy-cap-reached",
+  "buddy-needs-input",
 ] as const satisfies readonly NotificationType[];
 
 // ── how a kind reaches its recipient ──────────────────────────────────────────────────────
@@ -267,11 +270,12 @@ export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, N
   "automation-notice": "toast",
   "plugin-disabled": "inbox",
   "plugins-awaiting-consent": "inbox",
-  // A waiting proposal and a reached cap each hold a build until the user answers; the other two only report.
+  // A waiting proposal, a reached cap and a question each wait on the user; the other two only report.
   "buddy-proposal-waiting": "toast",
   "buddy-build-landed": "inbox",
   "buddy-build-failed": "inbox",
   "buddy-cap-reached": "toast",
+  "buddy-needs-input": "toast",
 };
 
 /** The kinds a user has chosen for; a kind absent here follows {@link NOTIFICATION_DELIVERY_DEFAULTS}. */
@@ -354,6 +358,7 @@ const [
   buddyBuildLandedEvent,
   buddyBuildFailedEvent,
   buddyCapReachedEvent,
+  buddyNeedsInputEvent,
 ] = notificationEventSchema.options;
 const [ruleNoticeSource, pluginNoticeSource] = automationNoticeEvent.shape.source.options;
 const notificationOutputSchema = z.discriminatedUnion("type", [
@@ -369,6 +374,7 @@ const notificationOutputSchema = z.discriminatedUnion("type", [
   buddyBuildLandedEvent.strict(),
   buddyBuildFailedEvent.strict(),
   buddyCapReachedEvent.strict(),
+  buddyNeedsInputEvent.strict(),
 ]) satisfies z.ZodType<NotificationEvent>;
 
 const inboxViewFields = z.strictObject({
@@ -392,6 +398,7 @@ const [
   landedOutput,
   failedOutput,
   capOutput,
+  needsInputOutput,
 ] = notificationOutputSchema.options;
 export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: inviteOutput.shape.type, payload: inviteOutput }),
@@ -406,6 +413,7 @@ export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: landedOutput.shape.type, payload: landedOutput }),
   inboxViewFields.extend({ type: failedOutput.shape.type, payload: failedOutput }),
   inboxViewFields.extend({ type: capOutput.shape.type, payload: capOutput }),
+  inboxViewFields.extend({ type: needsInputOutput.shape.type, payload: needsInputOutput }),
 ]) satisfies z.ZodType<InboxView>;
 
 /** The `notifications.presence` ask CEILING, enforced at the transport trust boundary (the

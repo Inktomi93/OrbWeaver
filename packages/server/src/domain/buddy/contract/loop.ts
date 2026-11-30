@@ -14,8 +14,11 @@ import { HOST_COMMANDS } from "@orb/workbench";
  *  domain and the compose root import the workbench (D363). */
 export const BUDDY_HOST_COMMANDS: typeof HOST_COMMANDS = HOST_COMMANDS;
 
-/** The three tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
-export const BUDDY_TOOL_NAMES = ["bash", "write", "edit"] as const;
+/** The buddy's structured ask (D363): the call ends its turn, and the host reads the ask from the call, never from prose. */
+export const BUDDY_ASK_TOOL = "ask_user";
+
+/** The tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
+export const BUDDY_TOOL_NAMES = ["bash", "write", "edit", BUDDY_ASK_TOOL] as const;
 export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
 
 /** The chat tool that drafts an instance settings change. */

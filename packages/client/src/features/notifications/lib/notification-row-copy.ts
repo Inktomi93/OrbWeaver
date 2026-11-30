@@ -32,6 +32,7 @@ const ROW_COPY: {
   "buddy-build-landed": () => "Your buddy finished a build",
   "buddy-build-failed": () => "A buddy build stopped with an error",
   "buddy-cap-reached": () => "A buddy build reached its cap and is waiting for you",
+  "buddy-needs-input": () => "Your buddy has a question for you",
 };
 
 export function rowCopy(payload: NotificationEvent): string {

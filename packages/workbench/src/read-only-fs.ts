@@ -1,9 +1,10 @@
 // A just-bash filesystem that serves an InMemoryFs's reads and refuses every write. just-bash ships read-only mode only
 // for OverlayFs, which reads the host disk, so the read-only mounts wrap an in-memory one instead.
 import type { IFileSystem, InMemoryFs } from "just-bash";
+import { WorkbenchFsError } from "./fs-error.ts";
 
 function readOnly(operation: string, path: string): Promise<never> {
-  return Promise.reject(Object.assign(new Error(`EROFS: read-only file system, ${operation} '${path}'`), { code: "EROFS" }));
+  return Promise.reject(new WorkbenchFsError("EROFS", `read-only file system, ${operation} '${path}'`));
 }
 
 /** Wrap `inner` so a script can read it and write nothing to it. */
