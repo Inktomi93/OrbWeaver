@@ -23,7 +23,7 @@ function samePet(a: BuddyPet, b: BuddyPet): boolean {
   if (a.pack === BUDDY_OWN_PET_PACK) {
     return b.pack === BUDDY_OWN_PET_PACK && a.sheetAssetId === b.sheetAssetId;
   }
-  return b.pack !== BUDDY_OWN_PET_PACK && a.pack === b.pack && a.creature === b.creature && a.variant === b.variant;
+  return b.pack !== BUDDY_OWN_PET_PACK && a.pack === b.pack && a.creature === b.creature;
 }
 
 /** The creature the picker starts on: the one worn, else the hatch's default. */

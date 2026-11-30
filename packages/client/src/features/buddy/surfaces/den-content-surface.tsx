@@ -175,7 +175,6 @@ function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactEle
   // the deferred switch keeps the husk on screen while the Den suspends, rather than a skeleton.
   const opened = useDeferredValue(status.hatched && phase !== "hatching");
   if (!opened) {
-    // The hatch run (`DenHatchRun`) mounts here once it lands, in place of the form while the hatch plays.
     return (
       <ContentPane inset="block" data-slot="den-hatch-pane">
         <DenHatchWithModel />

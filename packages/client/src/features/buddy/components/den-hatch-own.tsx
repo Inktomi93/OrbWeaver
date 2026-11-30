@@ -1,5 +1,5 @@
 // The hatch's own-drawing step (D362): the user's drawn sheet is one more pet beside the pack's creatures, held in the
-// form until the hatch sends it.
+// form until the hatch sends it. The tab holds the hatch run, which draws a sheet step by step, and the one-shot draw.
 
 import type { BuddyPose } from "@orb/contracts/buddy";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
@@ -22,6 +22,7 @@ import { DEN_HATCH_ROOM } from "../lib/den-rooms.ts";
 import { DRAW_PET_LIST_LABEL, DRAW_PET_RESULT_LABEL, drawnPetLabel } from "../lib/fork-copy.ts";
 import { DenCocoon } from "./den-cocoon.tsx";
 import { DenDrawPet } from "./den-draw-pet.tsx";
+import { DenHatchRun } from "./den-hatch-run.tsx";
 import { DenRoom } from "./den-room.tsx";
 
 const REVEAL_STAGE = { sealed: "sealed", hatching: "hatching", hatched: "husk" } as const satisfies Record<HatchRevealPhase, DenCocoonStage>;
@@ -108,7 +109,7 @@ function DrawnPetItem({ pet, label, idPrefix }: { readonly pet: DrawnPet; readon
   );
 }
 
-/** The own-drawing tab's body: draw, then pick any drawing like any pet. A hatched buddy already wears what is drawn, so
+/** The own-drawing tab's body: draw, through the hatch run or in one shot, then pick any drawing like any pet. A hatched buddy already wears what is drawn, so
  *  the drawing is the pick at once. */
 export function HatchOwnPanel({
   own,
@@ -121,6 +122,7 @@ export function HatchOwnPanel({
 }): ReactElement {
   return (
     <Stack gap="block">
+      <DenHatchRun />
       <DenDrawPet
         wornAtOnce={wornAtOnce}
         onDrawn={(pet): void => {
