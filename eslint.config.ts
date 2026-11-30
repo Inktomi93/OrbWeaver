@@ -2501,6 +2501,8 @@ const MODULE_STATE_OWN_PROCESS = homes(
   "packages/server/src/infra/plugin-host/worker-runtime.ts",
   // The compiled QuickJS WASM module the guest runtime shares, compiled once per process.
   "packages/server/src/infra/plugin-host/module.ts",
+  // The preload the broker and each guest Worker run before their entry, which removes process-wide calls.
+  "packages/server/src/infra/plugin-host/broker-preload.ts",
   // A workbench bash child is its own process root, one per run.
   "packages/workbench/src/bash-child.ts",
   // The preload each workbench child runs in its own process before its entry, which removes process-wide calls.
