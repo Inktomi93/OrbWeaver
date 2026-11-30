@@ -56,8 +56,9 @@ export interface BuddySnapshotSummary {
 
 /** One session's history rows, every read and write scoped to the session's owner. */
 export interface BuddySessionStore {
-  /** Write the snapshot and move this session's branch head to it, in one batch. */
-  readonly commit: (write: BuddySnapshotWrite) => Promise<void>;
+  /** Write the snapshot on its parent, the head the run last saw, and move this session's branch head to it, in one
+   *  batch. A head that has moved since refuses the write with the building conflict. */
+  readonly commit: (write: BuddySnapshotWrite & { readonly parentId: BuddySnapshotId }) => Promise<void>;
   readonly snapshot: (id: BuddySnapshotId) => Promise<BuddySnapshotSummary | undefined>;
   readonly files: (id: BuddySnapshotId) => Promise<ReadonlyMap<string, Uint8Array>>;
   readonly sessions: () => Promise<readonly BuddySession[]>;

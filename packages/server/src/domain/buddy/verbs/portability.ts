@@ -59,6 +59,7 @@ import { redactedFact } from "../substrate/memory.ts";
 import { petSheetRefusal } from "../substrate/pet-sheet.ts";
 import { agentPartRefusal, sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
 import { humanReach } from "../substrate/proposals.ts";
+import { reactionLine } from "../substrate/reactions.ts";
 import { soulLine } from "../substrate/soul.ts";
 
 const AGENT_FILE = "agent.json";
@@ -261,7 +262,12 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     if (buddy === null) {
       return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
     }
-    const sized = await restoreAgentBackup(db, buddy.agentUserId, part);
+    // A backup file is not trusted: its reaction lines pass the cleaning a fresh line gets, and one that cleans to nothing is dropped.
+    const reactions = part.reactions.flatMap((reaction) => {
+      const line = reactionLine(reaction.line, reaction.source);
+      return line === "" ? [] : [{ ...reaction, line }];
+    });
+    const sized = await restoreAgentBackup(db, buddy.agentUserId, { contextTokens: part.contextTokens, reactions });
     const sheets = await insertDrawnSheets(db, ownerId, await ownedSheets(ownerId, part.drawnSheets));
     // The chat record restores whole or not at all: entries interleaved by `seq` with a held record would be neither.
     const rows = {

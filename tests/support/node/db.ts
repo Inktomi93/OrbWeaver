@@ -209,8 +209,8 @@ export function ownBuddyDb(db: BuddyDb): OwnedBuddyDb {
 }
 
 /** A fresh in-memory buddy database with its live schema pushed, the way {@link freshDb} pushes the main one. */
-export async function freshBuddyDb(): Promise<OwnedBuddyDb> {
-  const owned = ownBuddyDb(await createBuddyDb(":memory:"));
+export async function freshBuddyDb(wrap?: DbClientWrap): Promise<OwnedBuddyDb> {
+  const owned = ownBuddyDb(await createBuddyDb(":memory:", wrap));
   try {
     for (const statement of await buddySchemaStatements.read()) {
       await owned.db.run(sql.raw(statement));

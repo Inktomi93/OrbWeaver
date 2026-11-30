@@ -14,6 +14,7 @@
 // @subject packages/server/src/domain/sessions/substrate/login-identity.ts
 
 import { spawn } from "node:child_process";
+import type { BuddyReactionSource } from "@orb/contracts/buddy";
 import {
   BUDDY_FOODS,
   BUDDY_MEMORY_TEXT_MAX,
@@ -1522,6 +1523,36 @@ test("a restored personality line is cleaned again: one line, no credential; a p
   expect(await restore({ ...part.companion, personality: "Hums while it works." })).toBe("Hums while it works.");
   const { personality: _gone, ...older } = part.companion;
   expect(await restore(older)).toBeNull();
+});
+
+const reactionWireSchema = z.looseObject({ reactions: z.array(z.looseObject({ eventKey: z.string(), line: z.string() })) });
+
+test("a restored reaction line is cleaned like a fresh one: a model line loses its asterisks, any line its breaks and credentials, and a line that cleans to nothing is dropped", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.feed({ food: BUDDY_FOODS[0] });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  const [said] = reactionWireSchema.parse(part).reactions;
+  const restore = async (lines: readonly { readonly line: string; readonly source: BuddyReactionSource }[]): Promise<readonly string[]> => {
+    await caller.buddy.delete();
+    const reactions = lines.map((entry, index) => ({ ...present(said), eventKey: `restored-${String(index)}`, ...entry }));
+    expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire({ ...part, reactions }) })).toMatchObject({ ok: true });
+    return (await caller.buddy.companion()).reactions.map((reaction) => reaction.line).toSorted();
+  };
+
+  expect(
+    await restore([
+      { line: `*waves* Hums.\nKeeps ${CANARY} handy.`, source: "model" },
+      { line: "**", source: "model" },
+      { line: `Pool\nline ${CANARY}.`, source: "pool" },
+      // Positive control: a pool line as the pool wrote it, action marks and all, lands as the file spells it.
+      { line: "*does a happy little hop* More of that, please.", source: "pool" },
+    ]),
+  ).toStrictEqual(
+    [`waves Hums. Keeps ${SECRET_SHAPE_MARKER} handy.`, `Pool line ${SECRET_SHAPE_MARKER}.`, "*does a happy little hop* More of that, please."].toSorted(),
+  );
 });
 
 // ── what a restore reports and writes ─────────────────────────────────────────────────────────────
