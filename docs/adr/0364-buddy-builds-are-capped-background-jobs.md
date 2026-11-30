@@ -41,12 +41,12 @@ A buddy build is a durable, capped, unattended job. It parks at the user's appro
 - Starter grants go through normal consent. A buddy-built plugin asks for the grants its manifest declares, and the normal plugin consent screen covers them, the same as for a hand-installed plugin. There is no narrower starter set.
 - An update to a buddy-made plugin that asks for more than it had stops for a fresh approval.
 - Credentials never pass through the buddy. A provider plugin declares that it needs a key, and the host shows its own credential form.
-- The buddy may use plugin grants, CEL automation and settings. Settings access is a grant the user approves, like the others. For automation and settings alike, the buddy proposes and the user approves. A buddy-made rule shows its origin and is born switched off. One control turns off every buddy-made rule. Egress on an automation-triggered plugin is labeled. Cascade-depth limits and D188 still apply, and a trigger without cascade depth stays unoffered.
+- The buddy may use plugin grants, CEL automation and settings. Settings access is a grant the user approves, like the others. For automation and settings alike, the buddy proposes and the user approves. A buddy-made rule shows its origin and is born switched off; its user's approval switches it on, because that tap is the consent. One control turns off every buddy-made rule. Egress on an automation-triggered plugin is labeled. Cascade-depth limits and D188 still apply, and a trigger without cascade depth stays unoffered.
 - The buddy's grants run through the plugin host's existing capability and authority checks. A second permission system does not exist for it.
 
 **Notifications, not auto-open.**
 
-- A result never opens on its own. A landed build, a failed build, a reached cap and a waiting proposal each raise a notification through the notifications domain, addressed to the owning user. The kinds join `NOTIFICATION_TYPES` as ids-only events in `packages/contracts/src/notifications/index.ts`, and each carries a deep link that opens the result where it shows up.
+- A result never opens on its own. A landed build, a failed build, a reached cap, a waiting proposal and a question through `ask_user` each raise a notification to the owning user. The kinds join `NOTIFICATION_TYPES` as ids-only events in `packages/contracts/src/notifications/index.ts`, and each carries a deep link that opens the result where it shows up.
 - The done message names that place, and nothing tells the user to refresh. An open buddy pane may show the result inline. Nothing else navigates on its own.
 - The user controls the buddy's kinds through the notifications domain's per-kind delivery preference (`NOTIFICATION_DELIVERY_DEFAULTS` in the same file), never through a separate buddy setting. The tuple feeds the `notifications.type` CHECK, so the new kinds ship a numbered migration.
 

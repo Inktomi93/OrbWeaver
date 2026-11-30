@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f31990d0-0a12-48ea-8ade-844eb8b5c461",
+  "id": "2f14bac6-cb25-4086-b446-616e12dd3d6a",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -7203,7 +7203,7 @@
       "checkConstraints": {
         "notifications_type_check": {
           "name": "notifications_type_check",
-          "value": "type in ('invite', 'kicked', 'handoff-nominated', 'handoff-accepted', 'deferred-turn-dropped', 'automation-notice', 'plugin-disabled', 'plugins-awaiting-consent', 'buddy-proposal-waiting', 'buddy-build-landed', 'buddy-build-failed', 'buddy-cap-reached')"
+          "value": "type in ('invite', 'kicked', 'handoff-nominated', 'handoff-accepted', 'deferred-turn-dropped', 'automation-notice', 'plugin-disabled', 'plugins-awaiting-consent', 'buddy-proposal-waiting', 'buddy-build-landed', 'buddy-build-failed', 'buddy-cap-reached', 'buddy-needs-input')"
         }
       }
     },

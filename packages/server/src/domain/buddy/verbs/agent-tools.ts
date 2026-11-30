@@ -1,9 +1,10 @@
-// verbs: the buddy loop's three tools (D363, D366), registered at compose on the tool-use registry's agent partition.
+// verbs: the buddy loop's tools (D363, D366), registered at compose on the tool-use registry's agent partition.
 // Each finds its live loop run by the execution's run key; a call with no live run does nothing.
 //
 // `bash` runs one script in the workbench, and the model reads the workbench's shown copy, never the raw output.
 // `write` and `edit` are structured, so the approval diff gets each change as a whole file, and their results reach the
-// model uncompressed.
+// model uncompressed. `ask_user` writes nothing: the loop ends the turn on it, and the build's end raises the question
+// notice from the call alone.
 //
 // SECURITY: `write` and `edit` ask `canAgent` for `workspace-write` over a standing read at that moment, as the
 // workbench's host commands do; every path passes the workbench's one workspace path rule, and the file set the
@@ -18,6 +19,7 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { workspaceFilesRefusal, workspacePath } from "@orb/workbench";
 import { z } from "zod";
+import { BUDDY_ASK_TOOL } from "../contract/loop.ts";
 import type { BuddyContext, RegisterAgentTool } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
@@ -57,6 +59,7 @@ const writeArgs = z.strictObject({
   path: z.string().describe("The file's path relative to /work, such as src/main.ts."),
   content: z.string().describe("The file's whole new text."),
 });
+const askArgs = z.strictObject({ question: z.string().min(1).describe("What you need the user to answer or give feedback on.") });
 const editArgs = z.strictObject({
   path: z.string().describe("The file's path relative to /work."),
   oldText: z.string().min(1).describe("Text the file holds exactly once, as you saw it verbatim."),
@@ -214,6 +217,15 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
         const head = await headOf(ctx, runs, exec);
         return head === undefined ? NO_RUN : await runEdit(ctx, head, args);
       },
+    });
+    register({
+      name: BUDDY_ASK_TOOL,
+      source: "agent",
+      area: "workspace",
+      description:
+        "Ask the user a question or for feedback when you cannot go on without their answer. It ends your turn; their reply starts the next. Make no other call after it.",
+      argsSchema: askArgs,
+      handler: (_args, exec) => Promise.resolve(runs.has(exec.runKey) ? { ok: true, value: { asked: true } } : NO_RUN),
     });
   };
 }

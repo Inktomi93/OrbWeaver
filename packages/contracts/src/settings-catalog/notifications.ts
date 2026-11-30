@@ -16,6 +16,7 @@ export const NOTIFICATION_KIND_COPY: Readonly<Record<NotificationType, { readonl
   "buddy-build-landed": { label: "Buddy builds that finished", summary: "Your buddy finished a build that changed nothing to install." },
   "buddy-build-failed": { label: "Buddy builds that failed", summary: "A build your buddy ran stopped with an error." },
   "buddy-cap-reached": { label: "Buddy builds that reached their limit", summary: "A build your buddy ran stopped at its workspace limit and waits for you." },
+  "buddy-needs-input": { label: "Buddy questions", summary: "Your buddy stopped a build to ask you something, and your reply starts it again." },
 };
 
 /** The words each delivery wears in the pane's Select and in the teaching copy. */
@@ -42,6 +43,7 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationType, Notifica
   "buddy-build-landed": "buddy",
   "buddy-build-failed": "buddy",
   "buddy-cap-reached": "buddy",
+  "buddy-needs-input": "buddy",
 };
 
 const GROUP_COPY: Readonly<Record<NotificationDeliveryGroupId, { readonly label: string; readonly summary: string }>> = {
@@ -51,7 +53,7 @@ const GROUP_COPY: Readonly<Record<NotificationDeliveryGroupId, { readonly label:
   },
   "plugins-and-automations": { label: "Plugins and automations", summary: "How the notices from your plugins and automations reach you." },
   replies: { label: "Replies", summary: "How a notice that an AI reply could not run reaches you." },
-  buddy: { label: "Your buddy", summary: "How the notices about your buddy's builds reach you." },
+  buddy: { label: "Your buddy", summary: "How the notices about your buddy's builds and its questions reach you." },
 };
 
 /** The section id of one kind group in the config-section registry. */

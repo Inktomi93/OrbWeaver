@@ -1,6 +1,6 @@
 // domain/buddy/persistence/limits — a workspace's limit (D364). The limit belongs to the session alone: a plugin
-// installed from it carries none, and a fork starts with none. What the workspace has spent is never stored; it is
-// the reported usage on its loop entries, read when it is asked for.
+// installed from it carries none, and a fork starts with none. What the workspace has spent is never stored as a
+// total; it is the reported usage on its loop entries and its memory calls, read when it is asked for.
 
 import type { BuddyLimit, BuddyWorkspaceBudget } from "@orb/contracts/buddy";
 import type { BuddyDb } from "@orb/db";
@@ -12,6 +12,7 @@ import { budgetOf } from "../substrate/limits.ts";
 import type { BuddyBuild } from "./builds.ts";
 import { selectLatestSessionBuild } from "./builds.ts";
 import { selectLoopEntries } from "./loop.ts";
+import { selectMemoryCallUsages } from "./memory-calls.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 // The limit the user set on the session, or `null` for none.
@@ -44,8 +45,12 @@ export async function writeLimit(
 /** The session's limit against every model call in it. */
 export async function workspaceBudget(db: BuddyDb, ownerUserId: UserId, sessionId: BuddyBranchId, metered: boolean): Promise<BuddyWorkspaceBudget> {
   const scope = { ownerUserId, branchId: sessionId };
-  const [limit, entries] = await Promise.all([selectLimit(db, scope), selectLoopEntries(db, scope)]);
-  return budgetOf(sessionId, limit, recordUsages(entries), metered);
+  const [limit, entries, memoryCalls] = await Promise.all([
+    selectLimit(db, scope),
+    selectLoopEntries(db, scope),
+    selectMemoryCallUsages(db, ownerUserId, sessionId),
+  ]);
+  return budgetOf(sessionId, limit, [...recordUsages(entries), ...memoryCalls], metered);
 }
 
 /** The session's last build when it stopped at the limit and waits for the user to raise it, else `undefined`. */

@@ -25,7 +25,6 @@ import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/work
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
 import { strictTwin } from "@orb/kit/zod-schema";
-import { HOST_COMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import type {
   BuddyApplied,
@@ -39,7 +38,15 @@ import type {
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
-import { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM, BUDDY_SESSION_NAME_MAX } from "#domain/buddy";
+import {
+  BUDDY_ACTIVITIES,
+  BUDDY_DIFF_BASES,
+  BUDDY_FILE_CHANGES,
+  BUDDY_HOST_COMMANDS,
+  BUDDY_MERGE_CHOICES,
+  BUDDY_MERGE_FROM,
+  BUDDY_SESSION_NAME_MAX,
+} from "#domain/buddy";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -154,7 +161,7 @@ const loopEntrySchema = z.discriminatedUnion("kind", [
     result: z.string(),
     isError: z.boolean(),
     seen: z.array(z.string()).readonly(),
-    asked: z.array(z.enum(HOST_COMMANDS)).readonly(),
+    asked: z.array(z.enum(BUDDY_HOST_COMMANDS)).readonly(),
     checks: z.array(z.strictObject({ exitCode: z.int(), output: z.string() })).readonly(),
   }),
   z.strictObject({
@@ -286,7 +293,7 @@ export const buddyRouter = t.router({
       }),
     ),
   status: authedProcedure
-    .output(z.strictObject({ enabled: z.boolean(), hatched: z.boolean(), on: z.boolean() }))
+    .output(z.strictObject({ enabled: z.boolean(), hatched: z.boolean(), on: z.boolean(), activity: z.enum(BUDDY_ACTIVITIES) }))
     .query(({ ctx }) => ctx.services.buddy.status({ principal: ctx.auth })),
   setOn: authedProcedure
     .input(z.strictObject({ on: z.boolean() }))

@@ -170,8 +170,11 @@ import {
   TV,
   URL_CONSTRUCTOR,
   WELL_KNOWN_SYMBOLS,
+  ZOD_DISCRIMINATED_UNION,
+  ZOD_ENUM_DOORS,
   ZOD_EXTENDERS,
   ZOD_LAZY,
+  ZOD_LITERAL,
   ZOD_NEVER,
   ZOD_OBJECT_BUILDERS,
   ZOD_OPTIONAL,
@@ -270,6 +273,9 @@ export interface DeclInfo {
    *  `applyAsCopy` of `router({ applyAsCopy: procedure.input(z.object({ name })) })`, so its home reads as the fields
    *  scan's `router.applyAsCopy`. */
   readonly via: readonly string[];
+  /** The union arm a member's literal is, as its tag ({@link unionOption}); null outside a union arm. Two arms that
+   *  name one member under one home are keyed apart by it, never by their order. */
+  readonly option: string | null;
   docTags: readonly string[];
 }
 
@@ -1094,11 +1100,151 @@ export const isZodShapeKey = (node: Node, names: LibraryNames): node is Property
 function schemaKeyPath(literal: Node, names: LibraryNames): readonly string[] {
   const path: string[] = [];
   for (let at: Node = literal.parent; !(isSourceFile(at) || isVariableDeclaration(at) || isZodShapeKey(at, names)); at = at.parent) {
-    if (isPropertyAssignment(at) && isIdentifier(at.name)) {
+    if (isPropertyAssignment(at) && (isIdentifier(at.name) || isStringLiteral(at.name))) {
       path.unshift(at.name.text);
     }
   }
   return path;
+}
+
+// The literal value a union option's member is typed or validated as: `"a"` of `kind: "a"` or `kind: z.literal("a")`.
+function literalText(node: Node | undefined): string | null {
+  if (node !== undefined && (isStringLiteral(node) || isNumericLiteral(node))) {
+    return node.text;
+  }
+  if (node?.kind === SyntaxKind.TrueKeyword || node?.kind === SyntaxKind.FalseKeyword) {
+    return node.kind === SyntaxKind.TrueKeyword ? "true" : "false";
+  }
+  return node?.kind === SyntaxKind.NullKeyword ? "null" : null;
+}
+
+// A constant a schema's literal or enum is built from, as written: `HEALTH_STATUSES[0]`, `WARNING_CODE.knob`; null for
+// any other expression. The spelling names the value as stably as the literal would.
+function spelledConstant(node: Node | undefined): string | null {
+  if (node !== undefined && isIdentifier(node)) {
+    return node.text;
+  }
+  if (node !== undefined && isPropertyAccessExpression(node)) {
+    const holder = spelledConstant(node.expression);
+    return holder === null ? null : `${holder}.${node.name.text}`;
+  }
+  if (node !== undefined && isElementAccessExpression(node)) {
+    const holder = spelledConstant(node.expression);
+    const index = literalText(node.argumentExpression);
+    return holder === null || index === null ? null : `${holder}[${index}]`;
+  }
+  return null;
+}
+
+// Each member of a literal option: its literal value, null for a member whose type or schema is no single literal, and
+// whether it is a ban (`?: never`, `z.never()`, or a lone `undefined` or `null`), which closes the option and holds
+// no value.
+interface OptionMember {
+  readonly literal: string | null;
+  readonly ban: boolean;
+}
+type OptionMembers = ReadonlyMap<string, OptionMember>;
+
+// An option's members: a type literal's own, or for an intersection, those of each type literal it joins.
+function typeOptionMembers(option: Node): OptionMembers | null {
+  const bare = isParenthesizedTypeNode(option) ? unparenType(option) : option;
+  if (isIntersectionTypeNode(bare)) {
+    const parts = bare.types.flatMap((part) => {
+      const members = typeOptionMembers(part);
+      return members === null ? [] : [...members];
+    });
+    return parts.length === 0 ? null : new Map(parts);
+  }
+  if (!isTypeLiteralNode(bare)) {
+    return null;
+  }
+  return new Map(
+    bare.members.flatMap((member) => {
+      if (!isPropertySignatureDeclaration(member)) {
+        return [];
+      }
+      const name = keyText(member.name);
+      const type = signatureType(member);
+      const literal = type !== undefined && isLiteralTypeNode(type) ? literalText(type.literal) : null;
+      const ban = type?.kind === SyntaxKind.NeverKeyword || isUnitOptionMember(member);
+      return name === undefined ? [] : [[name, { literal, ban }] as const];
+    }),
+  );
+}
+
+function schemaOptionMembers(option: Node, names: LibraryNames): OptionMembers | null {
+  const shape = zodShapeOf(option, names);
+  if (shape === undefined) {
+    return null;
+  }
+  return new Map(
+    shape.properties.flatMap((property) => {
+      if (!isPropertyAssignment(property)) {
+        return [];
+      }
+      const name = keyText(property.name);
+      const value = unwrapExpression(property.initializer);
+      const [built] = isCallExpression(value) ? value.arguments : [];
+      const literal = zodCallee(value, ZOD_VALUE_BUILDERS, names) ? (literalText(built) ?? spelledConstant(built)) : null;
+      return name === undefined ? [] : [[name, { literal, ban: isNeverSchema(value, names) }] as const];
+    }),
+  );
+}
+
+// The builders whose argument names the one value or set of values a key holds.
+const ZOD_VALUE_BUILDERS: ReadonlySet<string> = new Set([ZOD_LITERAL, ...ZOD_ENUM_DOORS]);
+
+const valued = (members: OptionMembers): readonly string[] =>
+  [...members].flatMap(([name, { literal }]) => (literal === null ? [] : [`${name}=${literal}`])).toSorted();
+const held = (members: OptionMembers): string =>
+  [...members]
+    .flatMap(([name, { ban }]) => (ban ? [] : [name]))
+    .toSorted()
+    .join(",");
+
+// An option's tag, read from the option alone so no sibling can shift it: the value of the discriminant a
+// `z.discriminatedUnion` names (`kind=a`); else every literal member's value (`kind=a`, `phase=recalled,type=memoryRecall`);
+// else the members it holds, bans left out (`{error}`). A reordered union, an added option or a moved line leaves every
+// option's tag. Two options alike in every literal, or with no literal and the same members, share a tag.
+function optionTag(own: OptionMembers, named: string | null): string {
+  const value = named === null ? null : (own.get(named)?.literal ?? null);
+  if (named !== null && value !== null) {
+    return `${named}=${value}`;
+  }
+  const literals = valued(own);
+  return literals.length > 0 ? literals.join(",") : `{${held(own)}}`;
+}
+
+// Past a builder chain hung on a schema, `z.object({ … }).strip()`, to the expression the chain ends in.
+function chainEnd(node: Node): Node {
+  let at = node;
+  while (isPropertyAccessExpression(at.parent) && at.parent.expression === at && isCallExpression(at.parent.parent)) {
+    at = at.parent.parent;
+  }
+  return at;
+}
+
+/** The union option a member's literal is: a type literal one arm of a union type, or a zod shape one arm of
+ *  `z.union([…])` or `z.discriminatedUnion(…, […])`, as its tag; null for a literal no union holds as an arm. */
+function unionOption(literal: Node, names: LibraryNames): string | null {
+  let arm: Node = literal;
+  while (isParenthesizedTypeNode(arm.parent) || isIntersectionTypeNode(arm.parent)) {
+    arm = arm.parent;
+  }
+  if (isTypeLiteralNode(literal) && isUnionTypeNode(arm.parent)) {
+    const own = typeOptionMembers(arm);
+    return own === null ? null : optionTag(own, null);
+  }
+  const call = isObjectLiteralExpression(literal) ? literal.parent : undefined;
+  const end = call === undefined ? undefined : chainEnd(call);
+  const list = end?.parent;
+  if (end === undefined || list === undefined || !isArrayLiteralExpression(list) || !zodCallee(list.parent, ZOD_UNION_BUILDERS, names)) {
+    return null;
+  }
+  const [first] = list.parent.arguments;
+  const named = list.parent.expression.name.text === ZOD_DISCRIMINATED_UNION && first !== undefined && isStringLiteral(first) ? first.text : null;
+  const own = schemaOptionMembers(end, names);
+  return own === null ? null : optionTag(own, named);
 }
 
 function isZodShape(literal: ObjectLiteralExpression, names: LibraryNames): boolean {
@@ -1493,6 +1639,7 @@ class Walker {
       effect: isVariableDeclaration(node) && runsOnLoad(node.initializer),
       shapeOnly: shapeOnlyOf(node),
       via: [],
+      option: isTypeLiteralNode(node.parent) ? unionOption(node.parent, this.#sink.names) : null,
       optional: (isPropertySignatureDeclaration(node) || isPropertyDeclaration(node)) && node.postfixToken?.kind === SyntaxKind.QuestionToken,
       schemaKey: false,
       presenceFlag: isPropertySignatureDeclaration(node) && isPresenceFlag(node),
@@ -1542,6 +1689,7 @@ class Walker {
       schemaKey: true,
       presenceFlag: false,
       via: schemaKeyPath(node.parent, this.#sink.names),
+      option: unionOption(node.parent, this.#sink.names),
       docTags: [],
     });
     // a literal key lives with its schema, which runs the key's builder chain; a read of the key keeps the schema too

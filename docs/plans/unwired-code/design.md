@@ -108,8 +108,8 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 - A route is a call of a verb member hono's `Hono` class declares, in any production file, by the declaration the checker resolves. A registrar that moves keeps its routes. The debug routes serve only behind the debug gate, so tooling and tests are their callers, and a debug route nothing calls reports as uncalled.
 - A route's caller is a request the platform sends: `fetch`, a navigation, a beacon, an event stream or a URL attribute the platform declares. A call to an in-tree function that returns one of our URLs counts where its value reaches a URL slot or a response the server sends. A URL slot is a request's URL, the URL constructor, an `href`, `src` or `action` write, a router's `to`, or a tRPC link's `url` option, whose procedure calls reach every path under it. A URL that opens with `//` names another origin. A response is an argument of a Hono context member, such as `c.json` or `c.redirect`. The value is followed through templates, concatenations, branches and builders, and through variables, in-tree parameters, returns, members and props, by find-references. A product file outside snap whose own world loads no DOM library sends no request to our routes. Snap's requests are product calls, and a Node test's or a tool's requests are test calls. Paths and URLs fold through the checker, and a request matches a route by method and path.
 - A procedure that only tests call reports as `test-only`, as the member scan does. A test seam is never kept for its tests alone.
-- A route or procedure called from outside the repository sits in the outside-caller table, `OUTSIDE_CALLERS` in `tooling/src/unwired/graph/procedures.ts`, with one reason per row. The scan prints each row with the registrations it covers, and a row that matches no registration reports as stale. An OIDC callback and a health check are examples.
-- The owner rules on the outside-caller table before the first report is judged.
+- A route or procedure called from outside the repository is a `procedures` deliberate entry of the review ledger, `tooling/src/unwired/ledger.jsonl`, with its reason as the cite. The scan prints each entry with the registrations it covers, and an entry that matches no registration reports as stale. An OIDC callback and a health check are examples.
+- The owner rules on the outside-caller entries before the first report is judged.
 
 ## Columns nothing reads or writes
 
@@ -123,7 +123,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 - A primary-key column, built with `.primaryKey()` or listed by `primaryKey({ columns })`, that production never reads is listed apart under `primaryKeys`, never as a finding: the key is the row's identity, which an upsert on a natural key never selects.
 - A store of a whole value writes the columns of its required members. An optional column that the value's type only allows is a write only where the value's construction sets it. A store is a builder call drizzle-orm declares, never a same-named method. A table is a schema call typed as drizzle-orm's table, so a wrapper defines one.
 - A row that carries a subset of its table's columns outside a mapped type over the row matches no table. A member of it named as a column is listed as unresolved.
-- A column that only raw SQL writes is listed as deliberate with its reason.
+- A drizzle `sql` template writes the columns its INSERT column list and SET lists name, matched by table and column SQL name.
 
 ## Error codes nothing throws or handles
 
@@ -182,6 +182,7 @@ Each item step 2 lists gives every finding of one scan in one domain a class (wi
 | unions | `unbuilt` | delete | delete the member and the branches, checks and keys that name it |
 | unions | `parsed` | unknown | keep the member only while the parsed source can produce it |
 | shapes | `restated`, both sides a verb's `…Params` or `…Result` | deliberate | `docs/law/Core-0-Architecture-and-Structure.md` §4 |
+| shapes | `restated`, both sides are a contracts op's params, or a base of them, and two server domains read each op | deliberate | `docs/adr/0367-an-injected-op-two-domains-read-keeps-its-params-in-contracts.md` |
 | shapes | `restated` | unknown | judge by concept; keep one home only when both name one concept |
 | shapes | `reexport-chain` | delete | export from the home |
 | shapes | `renamed-reexport` | delete | use the home name |
@@ -190,6 +191,8 @@ Each item step 2 lists gives every finding of one scan in one domain a class (wi
 The port census and the `orb/derived-port-member` rule follow a value only through a member, a forwarding lambda, a spread and a destructured member. They do not follow a value through a local binding: a `let` is rebound, so no single member stands behind its name. A port member fed through a `let` hop is invisible to both, so judge it by hand and type the member by its owner. The case `a member a let hop carries to the port` in `tests/tooling/eslint-derived-port-member.test.ts` holds the limit.
 
 Before you delete an input key, search for the key name with a literal `rg` across `packages`, `tests`, `tooling` and `scripts`, and read every writer of its procedure. `z.object` strips an unknown key without an error, and a writer through an `as const` object or a spread passes the compiler, so a clean typecheck proves nothing.
+
+Record each judgement in the review ledger, `tooling/src/unwired/ledger.jsonl`, never only in a report or an item. The ledger holds every scan's rows by a stable key, so a verdict survives line moves and file renames; its law is docs/law/unwired-fields-scan.md, "Row keys and the review ledger". Run `pnpm unwired review` to list the rows still to judge, grouped by the scanner's reason, and `pnpm unwired diff <commit-a> <commit-b>` to see what changed between two kept runs.
 
 A finding in `packages/contracts/src/plugin/` or `packages/plugin-sdk/` sits under each item's Plugin API heading: guests reach that surface from outside the tree, so keep it unless no guest can reach it. A row that looks like a half-built feature sits under Owner calls.
 

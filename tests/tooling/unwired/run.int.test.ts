@@ -1,18 +1,20 @@
 // The `pnpm unwired` verb parser through the real CLI. The scans build the graph, which reads its roots from the tree's
 // knip config, so each runs over an empty planted graph tree in a second and still writes its report where its verb
 // writes it.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
+import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
 import { z } from "zod";
-import { DELIBERATE, DELIBERATE_MODULE, deliberateLabel } from "../../../tooling/src/unwired/deliberate.ts";
-import { JUDGED_MODULE } from "../../../tooling/src/unwired/judged.ts";
-import { JUDGED_FIELDS } from "../../../tooling/src/unwired/judged-fields.ts";
-import { graphTree } from "./_planted.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import { coverKey, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
+import { cover, graphTree, itemRow, JUDGED_WORK, OPEN_ITEM } from "./_planted.ts";
 
 const MEMBER_REPORT = "reports/unwired/unwired.json";
+// Where a run keeps its report by commit: the XDG state home, pointed at scratch so a case never writes the real one.
+const STATE_HOME = "XDG_STATE_HOME";
 // Each case spawns the CLI, which loads the tool's module graph: 1 to 3.5 s on a quiet box and past 5 s under load.
 const SPAWNS_CLI: TestOptions = { tags: ["slow"] };
 
@@ -42,55 +44,191 @@ test("a scan rooted inside a checkout files its report under the checkout's repo
 function expectEveryBucket(run: { readonly stderr: string }, out: string): void {
   const report = z.record(z.string(), z.unknown()).parse(JSON.parse(readFileSync(out, "utf8")));
   const buckets = Object.entries(report).flatMap(([name, value]) => (Array.isArray(value) && name !== "limits" ? [`${name}=${String(value.length)}`] : []));
-  expect(buckets.map((bucket) => bucket.slice(0, bucket.indexOf("=")))).toEqual(expect.arrayContaining(["unwired", "judged", "staleJudged", "deliberate"]));
+  expect(buckets.map((bucket) => bucket.slice(0, bucket.indexOf("=")))).toEqual(expect.arrayContaining(["unwired", "judged", "rejudge", "deliberate"]));
   const summary = run.stderr.split("\n").find((line) => line.startsWith("scanned=")) ?? "";
   expect(buckets.filter((bucket) => !summary.split(" ").includes(bucket))).toEqual([]);
 }
 
-// A judged entry whose row the tree no longer reports is stale: the verb names it, and fails in a root that holds the
-// judged list's own module. The planted tree reports none of the fields list's rows, so every entry is stale there; a
-// root without the module prints the same rows with the clean exit.
-const [JUDGED_ROW = { key: "", item: 0 }] = JUDGED_FIELDS;
-const STALE_JUDGED_ROW = `stale-judged\trow-gone\t${JUDGED_ROW.key}\t${String(JUDGED_ROW.item)}\n`;
-const JUDGED_TREE = { [JUDGED_MODULE]: "export {};\n" };
+// The ledger file a planted tree holds, one entry per line as the tool writes it.
+const ledgerFile = (entries: Ledger): Record<string, string> => ({ [LEDGER_FILE]: entries.map((entry) => `${JSON.stringify(entry)}\n`).join("") });
 
-test("unwired fields fails on a judged entry whose row is gone in the list's tree, and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
-  const out = join(scratch, "report.json");
-  const run = await runCli("unwired", ["fields", `--root=${await plantedTree(graphTree(JUDGED_TREE))}`, `--out=${out}`]);
-  await expect(run).toExitWith(EXIT.violations);
-  expect(run.stdout).toContain(STALE_JUDGED_ROW);
-  expectEveryBucket(run, out);
-});
+// A member written and never read: the member scan reports it, so a verdict on its key has a row to sit on.
+const NOTE = "packages/a/src/note.ts";
+const NOTE_KEY = `${NOTE}:Note.text`;
+const NOTE_SOURCE = 'export interface Note { readonly text: string }\nexport const note: Note = { text: "n" };\n';
+// An item the planted tree's docs/work does not hold, so it reads as closed.
+const CLOSED_ITEM = 4199;
+const REJUDGE_ROW = `rejudge\t${NOTE_KEY}\t${String(CLOSED_ITEM)}\n`;
 
-test("unwired fields names a gone judged row in another root and exits clean", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
-  const run = await runCli("unwired", ["fields", `--root=${await plantedTree(graphTree({}))}`, `--out=${join(scratch, "report.json")}`]);
-  await expect(run).toExitWith(EXIT.clean);
-  expect(run.stdout).toContain(STALE_JUDGED_ROW);
-});
+// A verdict whose item closed while its row still reports asks for a new judgement: the run names it and stays clean,
+// since the row keeps its verdict until a person rejudges it.
+test(
+  "unwired fields names a verdict whose item closed while its row still reports as rejudge, and stays clean",
+  SPAWNS_CLI,
+  async ({ runCli, scratch, plantedTree }) => {
+    const out = join(scratch, "report.json");
+    const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([itemRow("members", NOTE_KEY, CLOSED_ITEM)]) }));
+    const run = await runCli("unwired", ["fields", `--root=${root}`, `--out=${out}`]);
+    await expect(run).toExitWith(EXIT.clean);
+    expect(run.stdout).toContain(REJUDGE_ROW);
+    expectEveryBucket(run, out);
+    // the control: with the item open the verdict holds and nothing asks for a rejudge
+    const open = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...JUDGED_WORK, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
+    const held = await runCli("unwired", ["fields", `--root=${open}`, `--out=${out}`]);
+    await expect(held).toExitWith(EXIT.clean);
+    expect(held.stdout).not.toContain("rejudge\t");
+  },
+);
 
-// A `--files` build walks only the files under its prefix, so a row whose readers sit outside it reports as part of a
-// dead home or not at all: a scoped run cannot call a judged row gone. It still names an entry under its prefix whose
-// item has closed, which the planted tree's empty docs/work makes of every entry.
-const CLOSED_JUDGED_ROW = `stale-judged\titem-closed\t${JUDGED_ROW.key}\t${String(JUDGED_ROW.item)}\n`;
-
-test("unwired graph calls a judged row gone only on a whole-tree build, and names a closed item's row under its --files prefix", {
-  timeout: 300_000,
-}, async ({ runCli, scratch, plantedTree }) => {
-  const root = await plantedTree(graphTree({ ...JUDGED_TREE, "packages/a/src/kept.ts": "export const kept = 1;\n" }));
-  const outside = "packages/a/";
-  expect(JUDGED_FIELDS.filter(({ key }) => key.startsWith(outside))).toEqual([]);
+// A `--files` build walks only the files under its prefix, so it names a rejudge only under its prefix.
+test("unwired graph names a rejudge only under its --files prefix", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({ [NOTE]: NOTE_SOURCE, "packages/b/src/kept.ts": "export const kept = 1;\n", ...ledgerFile([itemRow("members", NOTE_KEY, CLOSED_ITEM)]) }),
+  );
   const graph = (...flags: string[]): ReturnType<typeof runCli> =>
     runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, ...flags]);
-  const elsewhere = await graph(`--files=${outside}`);
+  const elsewhere = await graph("--files=packages/b/");
   await expect(elsewhere).toExitWith(EXIT.clean);
-  expect(elsewhere.stdout).not.toContain("stale-judged\t");
-  const scoped = await graph("--files=packages/");
-  await expect(scoped).toExitWith(EXIT.violations);
-  expect(scoped.stdout).not.toContain("stale-judged\trow-gone\t");
-  expect(scoped.stdout).toContain(CLOSED_JUDGED_ROW);
-  const whole = await graph();
-  await expect(whole).toExitWith(EXIT.violations);
-  expect(whole.stdout).toContain(STALE_JUDGED_ROW);
+  expect(elsewhere.stdout).not.toContain("rejudge\t");
+  const scoped = await graph("--files=packages/a/");
+  await expect(scoped).toExitWith(EXIT.clean);
+  expect(scoped.stdout).toContain(REJUDGE_ROW);
+});
+
+// A sighting for an entry a run has seen.
+const SIGHTING = { date: "2026-01-01", commit: "a".repeat(40) };
+
+// The ledger is written only through `judge`: it changes the rows it names, prints one line per change, refuses an
+// unknown key by name and a batch with a bad line before it writes anything.
+test(
+  "unwired judge writes the verdict through the ledger, and refuses an unknown key and a bad batch line without writing",
+  SPAWNS_CLI,
+  async ({ runCli, scratch, plantedTree }) => {
+    const spare = `${NOTE}:Note.spare`;
+    const root = await plantedTree(
+      ledgerFile([
+        itemRow("members", NOTE_KEY, OPEN_ITEM),
+        { scan: "members", key: spare, verdict: "unreviewed", kind: "member-untouched", reasoning: "", firstSeen: SIGHTING, lastSeen: SIGHTING, gone: null },
+      ]),
+    );
+    const before = readFileSync(join(root, LEDGER_FILE), "utf8");
+    const unknown = await runCli("unwired", ["judge", `${NOTE}:Gone.row`, "--verdict=delete", "--why=nothing reads it", `--root=${root}`]);
+    await expect(unknown).toExitWith(EXIT.misuse);
+    expect(unknown.stderr).toContain(`${NOTE}:Gone.row: no ledger row has this key or key prefix`);
+    const batch = join(scratch, "batch.tsv");
+    writeFileSync(batch, `${spare}\twire\t\tshow it\n${NOTE}:Gone.row\twire\t\tgone\n`);
+    const bad = await runCli("unwired", ["judge", `--from=${batch}`, `--root=${root}`]);
+    await expect(bad).toExitWith(EXIT.misuse);
+    expect(bad.stderr).toContain(`line 2: ${NOTE}:Gone.row: no ledger row has this key`);
+    expect(readFileSync(join(root, LEDGER_FILE), "utf8")).toBe(before);
+    const judged = await runCli("unwired", ["judge", spare, "--verdict=delete", "--why=nothing reads it", `--root=${root}`]);
+    await expect(judged).toExitWith(EXIT.clean);
+    expect(judged.stdout).toBe(`judged\tmembers\t${spare}\tunreviewed -> delete\n`);
+    expect(readLedger(root).find(({ key }) => key === spare)).toMatchObject({ verdict: "delete", reasoning: "nothing reads it" });
+    // the review lists the row under its new verdict, filtered by verdict and file, and as JSON
+    const listed = await runCli("unwired", ["review", "--verdict=delete", `--file=${NOTE}`, "--json", `--root=${root}`]);
+    await expect(listed).toExitWith(EXIT.clean);
+    expect(z.array(z.object({ key: z.string(), verdict: z.string() })).parse(JSON.parse(listed.stdout))).toEqual([
+      expect.objectContaining({ key: spare, verdict: "delete" }),
+    ]);
+  },
+);
+
+// The review shows a verdict whose item closed as rejudge, and a gone row only when asked.
+test(
+  "unwired review shows a closed item's verdict as rejudge, a never-seen entry as unmatched and a gone row only under --gone",
+  SPAWNS_CLI,
+  async ({ runCli, plantedTree }) => {
+    const gone = `${NOTE}:Note.old`;
+    const never = `${NOTE}:Note.never`;
+    const root = await plantedTree(
+      ledgerFile([
+        { ...itemRow("members", NOTE_KEY, CLOSED_ITEM), firstSeen: SIGHTING, lastSeen: SIGHTING },
+        itemRow("members", never, CLOSED_ITEM),
+        {
+          scan: "members",
+          key: gone,
+          verdict: "unreviewed",
+          kind: "member-untouched",
+          reasoning: "",
+          firstSeen: null,
+          lastSeen: null,
+          gone: { date: "2026-01-02", commit: "b".repeat(40), movedTo: null, runs: 1 },
+        },
+      ]),
+    );
+    const shown = await runCli("unwired", ["review", `--root=${root}`]);
+    await expect(shown).toExitWith(EXIT.clean);
+    expect(shown.stdout).toContain(`rejudge\tmembers\t${NOTE_KEY}\titem ${String(CLOSED_ITEM)}\t`);
+    // an entry no run has seen is unmatched, whatever its item, so a person points it at a live key
+    expect(shown.stdout).toContain(`unmatched\tmembers\t${never}\titem ${String(CLOSED_ITEM)}\t`);
+    expect(shown.stdout).not.toContain(gone);
+    const withGone = await runCli("unwired", ["review", "--gone", `--root=${root}`]);
+    expect(withGone.stdout).toContain(`gone\tmembers\t${gone}\tunreviewed\t`);
+    expect(withGone.stdout).not.toContain(NOTE_KEY);
+  },
+);
+
+// A whole-tree run of a committed tree keeps its report under the state directory by commit and records every row in
+// the tree's ledger; a renamed file's reviewed row carries its verdict to its new key, and `review` and `diff` read the
+// result back.
+test("a whole-tree run records the ledger, a moved row keeps its verdict, and review and diff report it", { timeout: 300_000 }, async ({
+  runCli,
+  scratch,
+  plantedTree,
+}) => {
+  const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...JUDGED_WORK, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
+  const env = { [STATE_HOME]: join(scratch, "state") };
+  const commit = (message: string): string => {
+    execFixtureGit(root, ["add", "-A"]);
+    execFixtureGit(root, ["commit", "-qm", message]);
+    return execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+  };
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+    ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+  ]) {
+    execFixtureGit(root, args);
+  }
+  const first = commit("first");
+  const dump = join(scratch, "moved.dump.json");
+  const graph = (...more: readonly string[]): ReturnType<typeof runCli> =>
+    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, ...more], { env });
+  const before = await graph();
+  await expect(before).toExitWith(EXIT.clean);
+  expect(existsSync(join(scratch, "state/orbweaver/unwired", first, "graph.json"))).toBe(true);
+  const seen = readLedger(root).find((entry) => entry.key === NOTE_KEY);
+  expect(seen).toMatchObject({ verdict: "item", item: OPEN_ITEM, lastSeen: { commit: first }, gone: null });
+  mkdirSync(join(root, "packages/a/src/notes"));
+  renameSync(join(root, NOTE), join(root, "packages/a/src/notes/note.ts"));
+  const moved = "packages/a/src/notes/note.ts:Note.text";
+  const second = commit("move");
+  const after = await graph(`--dump=${dump}`);
+  await expect(after).toExitWith(EXIT.clean);
+  expect(after.stdout).toContain(`moved\tmembers\t${NOTE_KEY}\t${moved}\n`);
+  const ledger = new Map(readLedger(root).map((entry) => [entry.key, entry]));
+  expect(ledger.get(moved)).toMatchObject({ verdict: "item", item: OPEN_ITEM, lastSeen: { commit: second }, gone: null });
+  expect(ledger.get(NOTE_KEY)).toMatchObject({ verdict: "item", gone: { commit: second, movedTo: moved } });
+  const reviewed = await runCli("unwired", ["review", "--scan=members", `--root=${root}`]);
+  await expect(reviewed).toExitWith(EXIT.clean);
+  expect(reviewed.stderr).toMatch(/^members: gone=1 unmatched=0 rejudge=0 unreviewed=\d+ item=1 /mu);
+  const diff = await runCli("unwired", ["diff", first, second, "graph", `--root=${root}`], { env });
+  await expect(diff).toExitWith(EXIT.clean);
+  expect(diff.stdout).toContain(`moved\tgraph\tmembers\t${NOTE_KEY}\t${moved}\n`);
+  expect(diff.stderr).toMatch(/^graph [0-9a-f]{12}\.\.[0-9a-f]{12}: added=\d+ cleared=\d+ moved=[1-9]/mu);
+  // a scoped, a dumped and an ablated run of a later commit see only part of the tree or a changed reading of it, so
+  // each leaves the ledger byte for byte; a whole run of that commit would stamp every row's sighting
+  execFixtureGit(root, ["commit", "-q", "--allow-empty", "-m", "third"]);
+  const recorded = readFileSync(join(root, LEDGER_FILE), "utf8");
+  for (const partial of ["--files=packages/a/src/notes", `--from=${dump}`, "--ablate=escape"]) {
+    await expect(await graph(partial)).toExitWith(EXIT.clean);
+    expect(readFileSync(join(root, LEDGER_FILE), "utf8")).toBe(recorded);
+  }
+  // the control: an uncommitted root resolves no commit, so the ledger stays as it was and nothing is kept
+  const loose = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
+  await runCli("unwired", ["graph", `--root=${loose}`, `--out=${join(scratch, "loose.json")}`], { env });
+  expect(readLedger(loose)).toEqual([itemRow("members", NOTE_KEY, OPEN_ITEM)]);
 });
 
 // `--files` takes a comma list of prefixes and walks their union, so a contracts member and its server reader walk in
@@ -117,32 +255,27 @@ test("a two-prefix --files build walks both prefixes, so a contracts member's wh
   expect(contracts.stdout).toContain(`member-write-only\t${CONTRACTS_NOTE}:Note.text`);
 });
 
-// The deliberate list names files of the tree that holds it, so a scan fails on a stale row only in a root that holds the
-// list's own module; every other planted case in this file shows the same rows printed with the clean exit. A scoped
-// build judges only the rows under its prefixes.
-const [DELIBERATE_ROW] = DELIBERATE.map(deliberateLabel);
-const LIST_TREE = { [DELIBERATE_MODULE]: "export {};\n" };
+// A cover names files of the tree whose ledger holds it, so a scan fails on a stale cover; a scoped build judges only the
+// covers under its prefixes.
+const GONE_COVER = coverKey("packages/z/src/gone.ts", "Gone", null);
+const COVER_TREE = ledgerFile([cover(GONE_COVER, "D266: a planted reason")]);
 
-test("a scan over the tree that holds the deliberate list fails on a stale row and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
-  const root = await plantedTree(graphTree(LIST_TREE));
+test("a scan over a tree whose ledger holds a stale cover fails and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree(COVER_TREE));
   const run = await runCli("unwired", ["scan", `--root=${root}`, `--out=${join(scratch, "report.json")}`]);
   await expect(run).toExitWith(EXIT.violations);
-  expect(run.stdout).toContain(`stale-deliberate\tfile-gone\t${String(DELIBERATE_ROW)}\n`);
+  expect(run.stdout).toContain(`stale-deliberate\tfile-gone\t${GONE_COVER}\n`);
 });
 
-test("a scoped graph build over the list's tree fails only on a stale row under its prefixes", { timeout: 300_000 }, async ({
-  runCli,
-  scratch,
-  plantedTree,
-}) => {
-  const root = await plantedTree(graphTree({ ...LIST_TREE, "packages/a/src/kept.ts": "export const kept = 1;\n" }));
+test("a scoped graph build fails only on a stale cover under its prefixes", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree({ ...COVER_TREE, "packages/a/src/kept.ts": "export const kept = 1;\n" }));
   const graph = (files: string): ReturnType<typeof runCli> =>
     runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, `--files=${files}`]);
   const elsewhere = await graph("packages/a/");
   await expect(elsewhere).toExitWith(EXIT.clean);
   expect(elsewhere.stdout).not.toContain("stale-deliberate\t");
   const listed = await graph("packages/a/,packages/");
-  expect(listed.stdout).toContain(`stale-deliberate\tfile-gone\t${String(DELIBERATE_ROW)}\n`);
+  expect(listed.stdout).toContain(`stale-deliberate\tfile-gone\t${GONE_COVER}\n`);
 });
 
 test("a --files list with an empty prefix is refused", SPAWNS_CLI, async ({ runCli, plantedTree }) => {

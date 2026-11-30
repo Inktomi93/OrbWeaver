@@ -66,8 +66,12 @@ async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): 
     git: refusingGit,
     output: recordingLog,
     plugin: refusingPlugin,
+    // The host-fault case passes its own recorder; no other case reaches a fault.
+    logFault: () => undefined,
     work: files({ "notes.txt": "seed\n" }),
     mounts: { sdk: files({ "main.d.ts": "declare const orb: unknown;\n" }), skills: new Map(), examples: new Map() },
+    // No caller gives up unless a case passes its own signal.
+    signal: new AbortController().signal,
     script,
     ...overrides,
   });
@@ -273,6 +277,25 @@ test("a host command is refused and runs nothing when the principal lacks its ac
   expect(guest.sent).toEqual([]);
   expect(result.checks).toEqual([]);
   expect(textOf(result.changes.written)).toEqual({});
+});
+
+test("a grant check that throws refuses the command, runs nothing and hands the fault to the host log", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const fault = new Error("the grant store is unreachable");
+  const logged: unknown[] = [];
+  const result = finished(
+    await run("echo 1 | js; echo js=$?", {
+      runGuestScript: guest.port,
+      grants: () => Promise.reject(fault),
+      logFault: (error) => {
+        logged.push(error);
+      },
+    }),
+  );
+  expect(result.stdout).toBe(`js=${String(HOST_REFUSED_EXIT)}\n`);
+  expect(result.stderr).not.toContain(fault.message);
+  expect(logged).toEqual([fault]);
+  expect(guest.sent).toEqual([]);
 });
 
 test("a grant for build alone lets check run and refuses js", { tags: ["slow"], timeout: 60_000 }, async () => {

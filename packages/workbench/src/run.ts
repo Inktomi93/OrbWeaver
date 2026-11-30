@@ -118,7 +118,7 @@ export async function runWorkbench(input: WorkbenchRunInput): Promise<WorkbenchR
 export async function superviseBashChild(
   sandbox: Sandbox,
   seed: BashSeed,
-  input: HostCommandInput & Pick<WorkbenchRunInput, "signal">,
+  input: HostCommandInput & Pick<WorkbenchRunInput, "signal" | "logFault">,
   deadlineMs: number,
 ): Promise<WorkbenchRunResult> {
   const ended = new AbortController();
@@ -134,12 +134,13 @@ export async function superviseBashChild(
   // One host command at a time: an honest child waits for each answer, so a second request while one is open can
   // only come from a script that escaped the interpreter, and it would otherwise start one checker per request.
   let open = false;
-  // A grant check or a command that throws refuses the command, as a missing grant does.
+  // A grant check or a command that throws refuses the command, as a missing grant does; the fault goes to the host log.
   const answer = async (request: HostCommandRequest): Promise<void> => {
     let result: HostAnswer;
     try {
       result = await hostCommand(request);
-    } catch {
+    } catch (error) {
+      input.logFault(error);
       result = { stdout: "", stderr: `${request.command}: refused: the command failed on the host\n`, exitCode: HOST_REFUSED_EXIT };
     }
     open = false;
@@ -150,8 +151,8 @@ export async function superviseBashChild(
 
   const deadline = setTimeout(() => stop("deadline", `the run passed its ${String(deadlineMs)} ms deadline`), deadlineMs);
   const onCancel = (): void => stop("cancelled", "the run was cancelled");
-  input.signal?.addEventListener("abort", onCancel, { once: true });
-  if (input.signal?.aborted === true) {
+  input.signal.addEventListener("abort", onCancel, { once: true });
+  if (input.signal.aborted) {
     onCancel();
   }
   sandbox.listen(
@@ -198,7 +199,7 @@ export async function superviseBashChild(
   sandbox.send(seed);
   await sandbox.closed;
   clearTimeout(deadline);
-  input.signal?.removeEventListener("abort", onCancel);
+  input.signal.removeEventListener("abort", onCancel);
   ended.abort();
   if (settled === undefined) {
     return sandbox.ranOutOfHeap()

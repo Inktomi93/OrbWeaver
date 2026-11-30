@@ -54,6 +54,7 @@ const BUDDY_KINDS = [
   "buddy-build-landed",
   "buddy-build-failed",
   "buddy-cap-reached",
+  "buddy-needs-input",
 ] as const satisfies readonly NotificationEvent["type"][];
 
 const step = (calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = ""): CorpusProviderCompletion => ({

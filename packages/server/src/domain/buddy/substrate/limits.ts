@@ -1,8 +1,8 @@
 // domain/buddy/substrate/limits — whether a workspace's next model call may run (D364).
 //
 // The limit is a runaway guard in D155's family: the user sets it and raises it at will, and it stops a loop nobody is
-// watching, never the user. Every model call in the workspace draws on it: each turn of a build, a plain reply and a
-// compaction. The chat area never reads it. A connection with no cost counts tokens and never meets a money limit.
+// watching, never the user. Every model call in the workspace draws on it: each turn of a build, a plain reply, a
+// compaction, a build's memory digest and a memory consolidation. The chat area never reads it. A connection with no cost counts tokens and never meets a money limit.
 
 import type { BuddyLimit, BuddyLimitStop, BuddyWorkspaceBudget } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";

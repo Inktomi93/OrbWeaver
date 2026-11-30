@@ -53,7 +53,7 @@ Settled with the project owner in the concept session (the buddy concept report 
 - The /skills mount is a new plugin-author skill set, built for the buddy. It is versioned with the SDK, and ships and bumps with the plugin-authoring release.
 - Skills load on demand by name. None is pasted into the prompt.
 - The buddy runs Orbweaver's own loop, never an external agent harness. The loop lives in `domain/buddy` over `@orb/inference` and the tool-use registry.
-- The tool set is small and fixed: `bash`, `write` and `edit`. Everything else is a bash custom command. The system prompt is short and stable.
+- The tool set is small and fixed: `bash`, `write`, `edit` and `ask_user`. Everything else is a bash custom command. The system prompt is short and stable.
 - Budgets use the connection's real usage counts, never a character estimate. A local connection has no money check and still counts tokens.
 - The user sets the buddy's context size, a buddy setting only the buddy's user can see or change. It defaults to the assigned model's window and cannot exceed it. It sizes the small-window threshold, the trim start, the send budget and the compaction threshold, and the pane shows the current fill against it.
 - Long sessions compact under a buddy-owned compaction instruction in `domain/buddy`, adapted from `.claude/hooks/compact-instructions.sh`. Compaction changes only what is sent; the trimmed transcript stays as the session record.
@@ -75,7 +75,7 @@ Stages, in order, each shippable alone.
 How a build runs:
 
 - A build is a durable job in the workloads domain, so it survives an idle tab and resumes or fails with a named reason after a restart. Each build charges the spend ledger under its workspace's limit. One active build per user, a server-wide cap on concurrent buddy loops, and a bounded share of the broker's Workers for buddy test runs under the D349 pool rule, so a build cannot starve the user's live plugins.
-- The buddy works in its workspace through three tools: `bash`, `write` and `edit`. `bash` is vercel-labs just-bash, a TypeScript bash interpreter with a pluggable filesystem, so reading, listing and searching are ordinary shell commands. `write` and `edit` stay structured tools, because the approval diff needs each change as a whole file.
+- The buddy works in its workspace through `bash`, `write` and `edit`, and asks its user through `ask_user`, which ends the turn. `bash` is vercel-labs just-bash, a TypeScript bash interpreter with a pluggable filesystem, so reading, listing and searching are ordinary shell commands. `write` and `edit` stay structured tools, because the approval diff needs each change as a whole file.
 - check, build, run, logs, git and js are just-bash custom commands (`customCommands`). Each one re-checks the buddy principal's grants before it acts, because just-bash's security model treats host-supplied commands as trusted code.
 - check compiles strict TypeScript against the SDK through the plugin toolchain and refuses forbidden globals and imports. Compiler errors return to the buddy automatically under a capped retry count. check runs in its own permission-locked child process with a heap limit and a deadline, because a pathological recursive type can hang the checker.
 - run test-installs the plugin as a dev install scoped to the buddy's user in the broker with only its declared grants, and logs reads the bounded plugin log.
@@ -183,7 +183,7 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 1. The buddy's principal is D60's agent principal: a `users` row with `kind` `agent` and `ownerUserId` set to its user, under the `users_agent_shape` check in `packages/db/src/schema/users.ts`. The buddy row references that agent row, and the grant set, including the settings grant, hangs off it.
 2. The agent never signs in, and no session `Principal` is ever built for it. Its actions pass `canAgent` over the closed `AGENT_ACTIONS` union (see Coupled sites). The sessions guard that admits only `users.kind = 'human'` stays. Under the buddy's-user-only rule, no chat surface seats the buddy, so the agent case of `chat_participants_kind_shape` stays unused.
 3. Foundation item 4223, "The buddy is a D60 agent principal built on the existing agent schema", builds this.
-4. The user approves the agent principal's grants at hatch and can change them. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
+4. The user approves the agent principal's grants at hatch and can change them. The `test-run` grant allows a dev run that reads the user's own data under its declared read caps and sends it to the user's own buddy provider, and the grant's consent text says so. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
 5. The buddy never approves. It cannot install, enable, widen grants, create automation rules or change settings. It proposes and the user decides.
 6. The host renders every approval screen from the bundle or the diff, never from the buddy's summary: what the plugin can read, which hosts it can reach, which providers it adds, which automation it creates. The buddy's explanation sits beside that, never in its place.
 7. Credentials never pass through the buddy. A provider plugin declares that it needs a key, and the host shows its own credential form.
@@ -232,7 +232,7 @@ What the plan keeps:
 - The layout: a rail tab with the avatar beside the console log and the workspace, command chips, and an inbox where each proposal carries its evidence.
 - The avatar: the spritesheet and `atlas.json` contract (`codex-pet-v1`, one row per state at the atlas frame timings). Its rows are idle, running-right, running-left, waving, jumping, failed, waiting, running and review. The companion stage maps its states onto these rows, and asleep has no row yet.
 - The consent screen: the approval screen renders with the structure and the app's own copy of the shipped review in `orb-plugin-consent.png`.
-- "Proposes, never approves": a proposal hands off to a surface the app owns, and a rule is born switched off.
+- "Proposes, never approves": a proposal hands off to a surface the app owns, and a rule is born switched off until its user approves it, which switches it on.
 
 Where it diverges from the rulings:
 
@@ -305,7 +305,7 @@ Where it diverges from the rulings:
 - The `js` command: a script that hits each limit (guest heap, CPU window, deadline) is stopped with that limit named; a script cannot reach the network; `node` behaves the same as `js`.
 - One engine: the bash child's module graph never loads the `run` package, and the install holds no `run`, because the just-bash override resolves it to nothing.
 - Skill coverage: a declared export in `packages/plugin-sdk/` with no skill coverage fails the check; the release step packs a skill set whose version equals the SDK's; a skill loads by name and the system prompt carries none.
-- The loop: the buddy loop resolves tools only through the tool-use registry and offers only `bash`, `write` and `edit`.
+- The loop: the buddy loop resolves tools only through the tool-use registry and offers only the D363 tool set.
 - Small-window mode: a connection under the threshold gets the compact prompt and the core commands, and a locked command unlocks on request.
 - Batch nudge: after the set number of consecutive single-lookup steps, the copy sent to the model carries the reminder, and the stored transcript does not.
 - Context size: a size above the model's window is clamped with a reason shown; a smaller size turns small-window mode on; trimming starts at the user's size, not the model's window; changing the model clamps the size again.

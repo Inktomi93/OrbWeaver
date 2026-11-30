@@ -1,6 +1,7 @@
-import type { PluginHostRefusalCode, PluginLlmFailureKind, PluginLogLevel } from "@orb/contracts/plugin";
+import type { InvocationChat, PluginHandlerRef, PluginHostRefusalCode, PluginLlmFailureKind, PluginLogLevel } from "@orb/contracts/plugin";
 import type { LogLevel } from "@orb/contracts/settings";
 import type { NodeEnvironment } from "#primitives/node-environment";
+import type { CreateInstanceInputIn, SnippetChat } from "./port.ts";
 
 export interface PluginBrokerWatchdogArguments {
   readonly directory: string;
@@ -33,6 +34,31 @@ export type PluginIpcSend = (message: PluginIpcMessage, callback: (error: Error 
 
 export const PLUGIN_COMMAND_OPERATIONS = ["create", "invoke", "snippet", "dispose"] as const;
 export type PluginCommandOperation = (typeof PLUGIN_COMMAND_OPERATIONS)[number];
+
+export interface InvokeCommandValue {
+  readonly handler: PluginHandlerRef;
+  readonly argsJson: string | { readonly builderId: string };
+  readonly chat: InvocationChat | null;
+  /** How many cascade levels deep the invocation runs; every other command runs at 0. */
+  readonly cascadeDepth: number;
+  /** The rule-cascade depth the invocation runs at; every other command is a root at 0. */
+  readonly automationDepth: number;
+}
+
+export interface SnippetCommandValue {
+  readonly code: string;
+  readonly grants: CreateInstanceInputIn["grants"];
+  readonly chat: SnippetChat;
+}
+
+/** The value each command operation carries from the parent to its runtime's Worker; a dispose carries none. The
+ *  frame types it `unknown`, so the parent checks its value against this map and the Worker reads it through it. */
+export interface PluginCommandValues {
+  readonly create: Omit<CreateInstanceInputIn, "bridge">;
+  readonly invoke: InvokeCommandValue;
+  readonly snippet: SnippetCommandValue;
+  readonly dispose: undefined;
+}
 
 export const PLUGIN_BRIDGE_OPERATIONS = [
   "chat.listMessages",

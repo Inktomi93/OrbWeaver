@@ -39,6 +39,7 @@ import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
+import type { Logger } from "#foundation/observability";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, BuddyViewRefusal, WrittenBuddyDraft } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
@@ -103,6 +104,8 @@ export interface BuddyContext {
   readonly allowsGlobal: (principal: Principal, action: GlobalAction) => boolean;
   /** The plugin host's guest-script run: no grants, no chat and no host bridge. */
   readonly runScript: ProcessPluginHost["runScript"];
+  /** The server log a contained host fault of a workbench run reaches; the script itself sees only a refusal. */
+  readonly logger: Logger;
   /** What one owner's plugin runs hold at the broker against their limits; the buddy asks for its own principal only. */
   readonly ownerBudgets: ProcessPluginHost["ownerBudgets"];
   /** One of the caller's installs: its slug, version and stored bundle entries. The plugin domain's owner-scoped read,
@@ -214,7 +217,12 @@ export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" |
   readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
 };
 
-/** Whether the instance offers a buddy, whether the caller holds one, and whether they have it turned on. */
+/** What the buddy is doing now, as the rail shows it. `working`: a build runs or is open. `asking`: a session's last
+ *  entry is the buddy's structured ask, with no reply after it. `asleep`: the companion's sleep rule. Else `idle`. */
+export const BUDDY_ACTIVITIES = ["idle", "working", "asking", "asleep"] as const;
+export type BuddyActivity = (typeof BUDDY_ACTIVITIES)[number];
+
+/** Whether the instance offers a buddy, whether the caller holds one, whether they have it turned on, and what it is doing. */
 export interface BuddyStatus {
   /** The instance switch, so a client can tell an instance that offers no buddy from a user who has not hatched. */
   readonly enabled: boolean;
@@ -222,6 +230,8 @@ export interface BuddyStatus {
   readonly hatched: boolean;
   /** The user's own toggle; `false` for a buddy not hatched. */
   readonly on: boolean;
+  /** `idle` for a buddy not hatched. */
+  readonly activity: BuddyActivity;
 }
 
 export interface BuddyService {

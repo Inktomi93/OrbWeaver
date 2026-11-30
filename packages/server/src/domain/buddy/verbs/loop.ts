@@ -38,6 +38,7 @@ import { estimateTokens } from "@orb/kit/tokens";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
+  BUDDY_ASK_TOOL,
   BUDDY_CARRY,
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_TOOL_NAMES,
@@ -61,8 +62,9 @@ import type { BuddyBuild } from "../persistence/builds.ts";
 import { beginBuild, endBuild, reopenBuild, selectBuild } from "../persistence/builds.ts";
 import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { stoppedBuildOf, workspaceBudget, writeLimit } from "../persistence/limits.ts";
-import { appendLoopEntries, selectLoopEntries } from "../persistence/loop.ts";
+import { appendLoopEntries, selectLoopEntries, sessionAsks } from "../persistence/loop.ts";
 import { insertMemory, selectKeptMemories } from "../persistence/memories.ts";
+import { recordMemoryCall } from "../persistence/memory-calls.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import { contextViewOf, writeContextTokens } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
@@ -173,7 +175,7 @@ async function executeCall(
   live: LiveRun,
   call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">,
   signal: AbortSignal,
-): Promise<Extract<BuddyLoopEntryWrite, { kind: "tool" }>> {
+): Promise<ToolEntryWrite> {
   live.call = { seen: [], asked: [], checks: [] };
   const record = await offer.execute(call, {
     area: "workspace",
@@ -226,6 +228,12 @@ interface StepOutcome {
   readonly continues: boolean;
 }
 
+type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
+
+// The buddy's structured ask that ran. It ends the turn, and it is stored after the step's other calls, so the
+// session's last entry says that it waits on its user.
+const asksUser = (entry: ToolEntryWrite): boolean => entry.name === BUDDY_ASK_TOOL && !entry.isError;
+
 async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer: BuddyToolOffer): Promise<StepOutcome> {
   const { ctx } = turn;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
@@ -242,7 +250,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
       `the session needs about ${String(sending)} tokens even after compaction, past its ${String(view.size)}-token context size; raise the size or start a new session`,
     );
   }
-  const backendCalls: Extract<BuddyLoopEntryWrite, { kind: "tool" }>[] = [];
+  const backendCalls: ToolEntryWrite[] = [];
   const tools: ChatTurnInput["tools"] = copy.restatement
     ? undefined
     : {
@@ -281,16 +289,20 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
         usage,
         restatement: copy.restatement,
       },
-      ...backendCalls,
+      ...backendCalls.filter((entry) => !asksUser(entry)),
+      ...backendCalls.filter(asksUser),
     ],
     ctx.now(),
   );
   await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
   live.stepSeen.length = 0;
-  for (const call of calls) {
-    await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [await executeCall(offer, live, call, turn.signal)], ctx.now());
+  let asked = backendCalls.some(asksUser);
+  for (const call of [...calls.filter((c) => c.name !== BUDDY_ASK_TOOL), ...calls.filter((c) => c.name === BUDDY_ASK_TOOL)]) {
+    const entry = await executeCall(offer, live, call, turn.signal);
+    asked ||= asksUser(entry);
+    await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [entry], ctx.now());
   }
-  return { continues: copy.restatement || calls.length > 0 };
+  return { continues: copy.restatement || (calls.length > 0 && !asked) };
 }
 
 // The last check of a run of failed checks at least BUDDY_FAILED_CHECKS_MAX long, or `undefined`. A passing check ends
@@ -375,7 +387,8 @@ const END_EVENT = {
 // The share of the context size the recalled memories may take in a build's companion block.
 const RECALL_SHARE = 0.1;
 
-// The build's digest, written at its end while the user has memory on. It waits until the user keeps it.
+// The build's digest, written at its end while the user has memory on. It waits until the user keeps it. It is a model
+// call in the workspace, so it draws on the limit and is not run once the limit is spent (D364).
 async function digestBuild(
   ctx: BuddyContext,
   input: {
@@ -393,13 +406,16 @@ async function digestBuild(
   }
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const source = digestSourceOf((await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq));
-  if (source === "") {
+  const { metered } = input.resolved.provider;
+  if (source === "" || limitStopOf(await workspaceBudget(ctx.buddyDb, scope.ownerUserId, scope.branchId, metered), 0) === "reached") {
     return;
   }
+  const key = { branchId: owned.session.id, tier: 0, blockIdx: build.ordinal };
   const { text, usage } = await writeMemoryText(ctx, { resolved: input.resolved, kind: "digest", source, signal: input.signal });
-  await chargeSpend(ctx, owned.owner.ownerUserId, usage, input.resolved.provider.metered);
+  await chargeSpend(ctx, owned.owner.ownerUserId, usage, metered);
+  await recordMemoryCall(ctx.buddyDb, owned.owner, { key, usage, at: ctx.now() });
   if (text !== "") {
-    await insertMemory(ctx.buddyDb, owned.owner, { branchId: owned.session.id, tier: 0, blockIdx: build.ordinal, text, keptAt: null, at: ctx.now() });
+    await insertMemory(ctx.buddyDb, owned.owner, { ...key, text, keptAt: null, at: ctx.now() });
   }
 }
 
@@ -495,8 +511,9 @@ export function createRunBuild(ctx: BuddyContext, runs: LiveRuns): (run: BuddyBu
   };
 }
 
-// The kind each end of a build raises (D364). A reply that leaves a plugin change to install raises the proposal
-// instead of `landed`; a thrown build is `failed`.
+// The kind each end of a build raises (D364). A reply that ends on the buddy's ask raises `buddy-needs-input`, and
+// one that leaves a plugin change to install raises the proposal, instead of `landed`; a thrown build is `failed`.
+// The ask is read from the stored call, never from the reply's prose.
 const END_KIND = {
   replied: "buddy-build-landed",
   capped: "buddy-cap-reached",
@@ -504,6 +521,18 @@ const END_KIND = {
   "step-limit": "buddy-build-failed",
   failed: "buddy-build-failed",
 } as const satisfies Record<BuddyBuildResult["end"] | "failed", NotificationType>;
+
+type BuddyEndKind = (typeof END_KIND)[keyof typeof END_KIND] | "buddy-needs-input" | "buddy-proposal-waiting";
+
+async function repliedKind(ctx: BuddyContext, principal: Principal, session: BuddySession, end: keyof typeof END_KIND): Promise<BuddyEndKind> {
+  if (end !== "replied") {
+    return END_KIND[end];
+  }
+  if (await sessionAsks(ctx.buddyDb, { ownerUserId: principal.userId, branchId: session.id })) {
+    return "buddy-needs-input";
+  }
+  return (await holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal))) ? "buddy-proposal-waiting" : END_KIND.replied;
+}
 
 // Tell the buddy's user how the build ended. A switched-off instance raises nothing of the buddy (D362), and a session
 // deleted mid-build raises nothing, because its row would open onto nothing.
@@ -515,20 +544,18 @@ async function notifyEnd(ctx: BuddyContext, principal: Principal, sessionId: Bud
   if (session === undefined) {
     return;
   }
-  const proposes = end === "replied" && (await holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal)));
-  await ctx.emitNotification({ type: proposes ? "buddy-proposal-waiting" : END_KIND[end], recipientUserId: principal.userId, sessionId });
+  await ctx.emitNotification({ type: await repliedKind(ctx, principal, session, end), recipientUserId: principal.userId, sessionId });
 }
 
 // A thrown build the user learns of. A cancel and the user's own off toggle are the user's acts; a switched-off
-// instance, a deleted buddy and a deleted session leave nobody to tell.
+// instance, a disabled account, a deleted buddy and a deleted session leave nobody to tell.
+const UNREPORTED_CODES: ReadonlySet<string> = new Set([BUDDY_OP_CODES.disabled, BUDDY_OP_CODES.accountDisabled, BUDDY_OP_CODES.notHatched, BUDDY_OP_CODES.off]);
+
 function reportsFailure(err: unknown, signal: AbortSignal): boolean {
   if (signal.aborted || err instanceof DomainNotFoundError) {
     return false;
   }
-  return !(
-    err instanceof DomainOperationError &&
-    (err.code === BUDDY_OP_CODES.disabled || err.code === BUDDY_OP_CODES.notHatched || err.code === BUDDY_OP_CODES.off)
-  );
+  return !(err instanceof DomainOperationError && UNREPORTED_CODES.has(err.code));
 }
 
 interface LoopRun {

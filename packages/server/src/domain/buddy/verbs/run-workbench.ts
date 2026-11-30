@@ -24,6 +24,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import type { HostCommand, WorkbenchAnswer, WorkbenchOutputLog, WorkbenchPlugin, WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
+import { getLog } from "#foundation/observability";
 import type { RunBuddyWorkbenchParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
@@ -96,6 +97,7 @@ export async function runSessionScript(
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     plugin: sessionPlugin(ctx, run.principal, agentUserId),
+    logFault: (error) => getLog(ctx.logger).error({ err: error, sessionId: session.id }, "buddy: a workbench host command failed; the script saw it refused"),
     signal,
     work: seed,
     mounts: await ctx.readMounts(),

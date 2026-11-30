@@ -11,9 +11,11 @@ export type {
 } from "./contract/fork.ts";
 export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_MERGE_CHOICES, BUDDY_MERGE_FROM } from "./contract/fork.ts";
 export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts";
+export { BUDDY_HOST_COMMANDS } from "./contract/loop.ts";
 export type { BuddyBudgetView, BuddySessionFile } from "./contract/pane.ts";
 export type { BuddyPortabilityService } from "./contract/portability.ts";
 export type { BuddyExpertOps, BuddyProposalOps, BuddyService } from "./contract/service.ts";
+export { BUDDY_ACTIVITIES } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
 export { BUDDY_SESSION_NAME_MAX } from "./contract/workspace.ts";
 export { createBuddyService } from "./service.ts";
