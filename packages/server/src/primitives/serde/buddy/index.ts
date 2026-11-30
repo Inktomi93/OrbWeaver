@@ -12,6 +12,7 @@
 // From version 3 every part also carries the companion, because any part may be the one whose restore hatches the
 // buddy, and the agent part carries the owner-wide rows (drafts, the chat area's record and the facts the buddy keeps,
 // each with its consent state) while a session part carries its limit and its memory calls. A part from before version 3 reads as holding none of them, so its restore hatches the default companion.
+// From version 4 the agent part also carries the familiar's kept reaction lines; an older part reads as holding none.
 //
 // A session part is closed: it holds every snapshot its head and installed pointer reach, the file maps and blobs of
 // those snapshots, and the builds, build logs and loop entries of the session. Snapshots no session reaches are
@@ -19,21 +20,27 @@
 
 import type {
   BuddyBuildOutcome,
+  BuddyEvent,
   BuddyLimit,
   BuddyMemoryKind,
   BuddyMood,
   BuddyPet,
   BuddyProposalKind,
+  BuddyReactionSource,
   BuddyStats,
   BuddyTemperament,
 } from "@orb/contracts/buddy";
 import {
   BUDDY_BUILD_OUTCOMES,
+  BUDDY_EVENTS,
   BUDDY_MEMORY_KINDS,
   BUDDY_MEMORY_TEXT_MAX,
   BUDDY_MOODS,
   BUDDY_PERSONALITY_MAX,
   BUDDY_PROPOSAL_KINDS,
+  BUDDY_REACTION_HISTORY_MAX,
+  BUDDY_REACTION_LINE_MAX,
+  BUDDY_REACTION_SOURCES,
   BUDDY_STAT_MAX,
   BUDDY_STATS,
   BUDDY_TEMPERAMENTS,
@@ -52,12 +59,14 @@ import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
 
-const BUDDY_SCHEMA_VERSION = 3;
+const BUDDY_SCHEMA_VERSION = 4;
 // The first version whose parts carry `ownerIdentity`; it is required from here on and absent before.
 const OWNER_IDENTITY_SINCE = 2;
 // The first version whose parts carry the companion, the agent part's drafts, chat record and facts, and a session's
 // limit and memory calls; each is required from here on and absent before.
 const COMPANION_SINCE = 3;
+// The first version whose agent part carries the kept reaction lines; required from here on and absent before.
+const REACTIONS_SINCE = 4;
 
 /** Who wrote a snapshot: the buddy's agent principal or its user. */
 export const BUDDY_SNAPSHOT_AUTHORS = ["agent", "owner"] as const;
@@ -160,6 +169,15 @@ const memoryCallSchema = z.strictObject({
   createdAt: stamp,
 });
 
+// One line the familiar said, keyed by the host event it answered.
+const reactionSchema = z.strictObject({
+  eventKey: z.string().min(1),
+  event: z.enum(BUDDY_EVENTS),
+  line: z.string().min(1).max(BUDDY_REACTION_LINE_MAX),
+  source: z.enum(BUDDY_REACTION_SOURCES),
+  at: stamp,
+});
+
 const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
 const headerShape = {
   ownerUserId: userIdSchema,
@@ -179,6 +197,8 @@ const agentPartSchema = z.strictObject({
   /** The chat area's record, in `seq` order. */
   chatEntries: z.array(entrySchema).optional(),
   memories: z.array(memorySchema).optional(),
+  /** Newest first. */
+  reactions: z.array(reactionSchema).max(BUDDY_REACTION_HISTORY_MAX).optional(),
 });
 
 const sessionPartSchema = z.strictObject({
@@ -237,12 +257,22 @@ export interface PortableBuddyMemory {
   readonly createdAt: number;
 }
 
+/** A line the familiar said, newest first in its part. */
+export interface PortableBuddyReaction {
+  readonly eventKey: string;
+  readonly event: BuddyEvent;
+  readonly line: string;
+  readonly source: BuddyReactionSource;
+  readonly at: number;
+}
+
 export interface PortableBuddyAgent extends PortableBuddyHeader {
   readonly part: "agent";
   readonly contextTokens: { readonly value: number; readonly updatedAt: number } | null;
   readonly drafts: readonly { readonly id: BuddyDraftId; readonly kind: BuddyProposalKind; readonly value: JsonValue; readonly createdAt: number }[];
   readonly chatEntries: readonly PortableLoopEntry[];
   readonly memories: readonly PortableBuddyMemory[];
+  readonly reactions: readonly PortableBuddyReaction[];
 }
 
 export interface PortableBuddySession extends PortableBuddyHeader {
@@ -307,11 +337,14 @@ const bodySchema = z
     for (const [key, value] of Object.entries(companionEra)) {
       since(COMPANION_SINCE, key, value);
     }
+    if (part.part === "agent") {
+      since(REACTIONS_SINCE, "reactions", part.reactions);
+    }
   })
   .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, companion, ...part }) => {
     const header = { ownerIdentity: ownerIdentity ?? null, companion: companion ?? null };
     return part.part === "agent"
-      ? { ...part, ...header, drafts: part.drafts ?? [], chatEntries: part.chatEntries ?? [], memories: part.memories ?? [] }
+      ? { ...part, ...header, drafts: part.drafts ?? [], chatEntries: part.chatEntries ?? [], memories: part.memories ?? [], reactions: part.reactions ?? [] }
       : { ...part, ...header, limit: part.limit ?? null, memoryCalls: part.memoryCalls ?? [] };
   });
 type WireBody = z.output<typeof bodySchema>;
@@ -324,7 +357,7 @@ type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentit
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {
-    return { ...part, drafts: [...part.drafts], chatEntries: [...part.chatEntries], memories: [...part.memories] };
+    return { ...part, drafts: [...part.drafts], chatEntries: [...part.chatEntries], memories: [...part.memories], reactions: [...part.reactions] };
   }
   return {
     ...part,

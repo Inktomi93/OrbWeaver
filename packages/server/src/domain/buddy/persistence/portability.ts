@@ -5,7 +5,7 @@
 // another account's snapshot, branch, log, build or draft.
 
 import type { BuddyDb, Db } from "@orb/db";
-import { buddySettings } from "@orb/db";
+import { buddyReactions, buddySettings } from "@orb/db";
 import {
   buddyBlobs,
   buddyBranches,
@@ -24,9 +24,10 @@ import { batchMany, chunkRows } from "@orb/db/query";
 import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { UnreadableJsonText } from "@orb/kit/json";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
 import { selectMemories } from "./memories.ts";
+import { trimReactions } from "./reactions.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 type Branch = PortableBuddySession["branch"];
@@ -46,29 +47,39 @@ const MEMORY_CALL_COLUMNS = 7;
 
 // ── the main database: settings ────────────────────────────────────────────────────────────────
 
-/** The agent's context size, as the agent part carries it. */
-export async function selectAgentBackup(db: Db, agentUserId: UserId): Promise<Pick<PortableBuddyAgent, "contextTokens">> {
+/** The agent's context size and its kept reaction lines, newest first, as the agent part carries them. */
+export async function selectAgentBackup(db: Db, agentUserId: UserId): Promise<Pick<PortableBuddyAgent, "contextTokens" | "reactions">> {
   const settings = await db
     .select({ value: buddySettings.contextTokens, updatedAt: buddySettings.updatedAt })
     .from(buddySettings)
     .where(eq(buddySettings.agentUserId, agentUserId));
-  return { contextTokens: settings.at(0) ?? null };
+  const reactions = await db
+    .select({ eventKey: buddyReactions.eventKey, event: buddyReactions.event, line: buddyReactions.line, source: buddyReactions.source, at: buddyReactions.at })
+    .from(buddyReactions)
+    .where(eq(buddyReactions.agentUserId, agentUserId))
+    .orderBy(desc(buddyReactions.at));
+  return { contextTokens: settings.at(0) ?? null, reactions };
 }
 
 /**
- * Give an agent with no context size the size the file carries. A size the agent already holds is the user's current
- * answer and stands. Grants are never restored: the user approves them on this box. Returns whether it wrote anything.
+ * Give an agent with no context size the size the file carries, and add the reaction lines it does not hold, kept to the
+ * history cap. A size the agent already holds is the user's current answer and stands, as does a line for an event it
+ * already answered. Grants are never restored: the user approves them on this box. Returns whether it wrote anything.
  */
-export async function restoreAgentBackup(db: Db, agentUserId: UserId, part: Pick<PortableBuddyAgent, "contextTokens">): Promise<boolean> {
+export async function restoreAgentBackup(db: Db, agentUserId: UserId, part: Pick<PortableBuddyAgent, "contextTokens" | "reactions">): Promise<boolean> {
+  // Oldest first, so lines of one instant keep their order under the history's write-order tiebreak.
+  const lines = part.reactions.toReversed().map((reaction) => ({ ...reaction, agentUserId }));
+  const said = lines.length === 0 ? [] : await db.insert(buddyReactions).values(lines).onConflictDoNothing().returning({ eventKey: buddyReactions.eventKey });
+  await trimReactions(db, agentUserId);
   if (part.contextTokens === null) {
-    return false;
+    return said.length > 0;
   }
   const written = await db
     .insert(buddySettings)
     .values({ agentUserId, contextTokens: part.contextTokens.value, updatedAt: part.contextTokens.updatedAt })
     .onConflictDoNothing()
     .returning({ agentUserId: buddySettings.agentUserId });
-  return written.length > 0;
+  return written.length > 0 || said.length > 0;
 }
 
 // ── the buddy database: reads a session part is built from ─────────────────────────────────────

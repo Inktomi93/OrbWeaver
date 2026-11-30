@@ -56,12 +56,12 @@ import type {
   SetBuddyContextSizeParams,
   SetBuddyLimitParams,
 } from "../contract/params.ts";
-import type { BuddyBuildMemory, BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
+import type { BuddyBuildMemory, BuddyContext, BuddyService, BuddyToolOffer, ReactionModel, RecordHostEvent } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectLatestSessionRun } from "../persistence/build-logs.ts";
 import type { BuddyBuild } from "../persistence/builds.ts";
 import { beginBuild, endBuild, reopenBuild, selectBuild } from "../persistence/builds.ts";
-import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
+import { selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { stoppedBuildOf, workspaceBudget, writeLimit } from "../persistence/limits.ts";
 import { appendLoopEntries, selectLoopEntries, sessionAsks } from "../persistence/loop.ts";
 import { holdsProposal, pendingApprovals } from "../persistence/proposal.ts";
@@ -381,7 +381,12 @@ function nextStepTokens(record: readonly BuddyLoopEntry[]): number {
 
 // The build's row, begun with its opening entries on the first run. A rerun after a restart finds it and answers only
 // the calls the dead run left open; a build a raised limit resumes is reopened, so the same build continues.
-async function openBuild(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuildRunParams, preamble: () => Promise<string>): Promise<BuddyBuild> {
+async function openBuild(
+  ctx: BuddyContext,
+  owned: OwnedSession,
+  run: BuddyBuildRunParams,
+  opening: { readonly preamble: () => Promise<string>; readonly react: RecordHostEvent },
+): Promise<BuddyBuild> {
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const open = unansweredCalls(await selectLoopEntries(ctx.buddyDb, scope));
   const found = await selectBuild(ctx.buddyDb, owned.owner.ownerUserId, run.params.resumes ?? run.workloadId);
@@ -393,32 +398,44 @@ async function openBuild(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuild
     return { ...found, outcome: null, endedAt: null };
   }
   const { text } = run.params;
-  await recordCompanionEvent(ctx.db, owned.owner.agentUserId, "build-started", ctx.now());
+  await opening.react(owned.owner, { event: "build-started", record: run.workloadId });
   return await beginBuild(ctx.buddyDb, {
     owner: owned.owner,
     workloadId: run.workloadId,
     branchId: owned.session.id,
-    preamble,
+    preamble: opening.preamble,
     entries: text === null ? open : [...open, { kind: "user", text }],
     at: ctx.now(),
   });
 }
 
-// The companion event each end of a build raises. A limit stop raises its own event where the loop stops, because only
-// the loop knows whether it was the warning or the limit itself.
+// The companion event each end of a build raises, and what the familiar's model is told of why it ended. A limit stop
+// raises its own event where the loop stops, because only the loop knows whether it was the warning or the limit itself.
 const END_EVENT = {
-  replied: "landed",
+  replied: { event: "landed", why: null },
   capped: null,
-  "failed-checks": "failed",
-  "step-limit": "failed",
+  "failed-checks": { event: "failed", why: "Its checks kept failing after every fix." },
+  "step-limit": { event: "failed", why: "It ran out of steps before it finished." },
   // The provider failing is not the buddy's failure, so it sets no mood of its own.
   "provider-failed": null,
-} as const satisfies Record<BuddyBuildResult["end"], BuddyEvent | null>;
+} as const satisfies Record<BuddyBuildResult["end"], { readonly event: BuddyEvent; readonly why: string | null } | null>;
 
-async function recordEnd(ctx: BuddyContext, agentUserId: UserId, end: BuddyBuildResult["end"]): Promise<void> {
-  const event = END_EVENT[end];
-  if (event !== null) {
-    await recordCompanionEvent(ctx.db, agentUserId, event, ctx.now());
+// What sets one build apart for the familiar's model: the session it worked in, named by its user, and why it ended.
+function buildDetail(owned: OwnedSession, why: string | null): string {
+  const where = `The build ran in the session named "${owned.session.name}".`;
+  return why === null ? where : `${why} ${where}`;
+}
+
+// A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new.
+async function recordEnd(
+  react: RecordHostEvent,
+  owned: OwnedSession,
+  end: BuddyBuildResult["end"],
+  model: ReactionModel & { readonly workloadId: string },
+): Promise<void> {
+  const ended = END_EVENT[end];
+  if (ended !== null) {
+    await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
   }
 }
 
@@ -462,7 +479,12 @@ function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSig
 }
 
 /** One build, run by the `buddy-build` workload. */
-export function createRunBuild(ctx: BuddyContext, runs: LiveRuns, memory: BuddyBuildMemory): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
+export function createRunBuild(
+  ctx: BuddyContext,
+  runs: LiveRuns,
+  memory: BuddyBuildMemory,
+  react: RecordHostEvent,
+): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
   return async (queued) => {
     const principal = await ctx.resolvePrincipal(queued.ownerUserId);
     const owned = await callerSession(ctx, principal, queued.params.sessionId);
@@ -487,21 +509,26 @@ export function createRunBuild(ctx: BuddyContext, runs: LiveRuns, memory: BuddyB
     runs.set(owned.session.id, live);
     const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
     try {
-      const build = await openBuild(ctx, owned, run, async () => {
-        const companion = await selectCompanion(ctx.db, owned.owner.agentUserId);
-        const voice = companion === undefined ? undefined : companionVoice(companion, ctx.now());
-        return preambleText(voice, await memory.recall(owned.owner.ownerUserId, view.size));
+      const build = await openBuild(ctx, owned, run, {
+        preamble: async () => {
+          const companion = await selectCompanion(ctx.db, owned.owner.agentUserId);
+          const voice = companion === undefined ? undefined : companionVoice(companion, ctx.now());
+          return preambleText(voice, await memory.recall(owned.owner.ownerUserId, view.size));
+        },
+        react,
       });
-      const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow }, build);
+      const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
-      await recordEnd(ctx, owned.owner.agentUserId, result.end);
+      await recordEnd(react, owned, result.end, { resolved, signal: run.signal, workloadId: built.workloadId });
       memory.scheduleExtraction(owned.owner, owned.session.id);
       await notifyEnd(ctx, principal, owned.session.id, result.end);
       return result;
     } catch (err) {
       await endBuild(ctx.buddyDb, built, run.signal.aborted ? "cancelled" : "failed", ctx.now());
       if (reportsFailure(err, run.signal)) {
-        await recordCompanionEvent(ctx.db, owned.owner.agentUserId, "failed", ctx.now());
+        // A thrown build often threw from its model (a bad request, a refused step), so the line comes from the pool
+        // rather than one more call to that model.
+        await react(owned.owner, { event: "failed", record: built.workloadId });
         await notifyEnd(ctx, principal, owned.session.id, "failed");
       }
       throw err;
@@ -565,6 +592,7 @@ interface LoopRun {
   readonly resolved: Resolved<typeof BUDDY_TASK>;
   readonly metered: boolean;
   readonly smallWindow: boolean;
+  readonly react: RecordHostEvent;
 }
 
 /** Why a build stopped before a step: its end, and for a limit stop whether it was the warning or the limit itself. */
@@ -623,7 +651,10 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
     const stop = await stopBefore(ctx, loop, before);
     if (stop !== undefined) {
       if (stop.limit !== undefined) {
-        await recordCompanionEvent(ctx.db, owned.owner.agentUserId, stop.limit === "warning" ? "limit-warning" : "capped", ctx.now());
+        // A build can stop at its limit again after a raise, so the step it stopped before names the stop: the same build
+        // stopping before the same step is the same stop.
+        const stopped = stop.limit === "warning" ? "limit-warning" : "capped";
+        await loop.react(owned.owner, { event: stopped, record: `${build.workloadId}:${String(progress.steps)}` });
       }
       return buildResult(before, metered, stop.end);
     }

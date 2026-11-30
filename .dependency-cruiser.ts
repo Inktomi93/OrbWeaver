@@ -449,6 +449,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
   "packages/server/src/domain/buddy/substrate/soul.ts": "soulLine and soulRequest: the soul line's cut and the request the soul suite reads back from the wire",
+  "packages/server/src/domain/buddy/substrate/reactions.ts":
+    "reactionPool and poolLine: the pool a reaction draws from and the pick its key makes, which the pool suite drives one mood, stat and pack at a time",
+  "packages/server/src/domain/buddy/substrate/reaction-pools.ts":
+    "REACTION_LINES and HELD_LINES: the reaction pools, whose size, spread and line cap the pool suite checks",
   "packages/server/src/domain/buddy/substrate/companion.ts":
     "voiceText, VOICE_SHOW_NOT_TELL, VOICE_FORM_OPENING, voiceNameLine and voicePersonalityLine: the buddy's voice block and its lines, which the voice suites drive one companion field at a time",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",

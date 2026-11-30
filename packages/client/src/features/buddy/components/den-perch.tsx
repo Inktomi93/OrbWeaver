@@ -1,7 +1,7 @@
 // The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its habitat with decor and a mood emote,
-// a dialogue box with its portrait, name plate and line, and a stat panel with its build state, bond, stats and the
-// session's context. All of it is the companion as the server works it out (`buddy.companion`); the habitat reads no
-// prose. Every picture is decoration beside text that says the same thing, except the pet itself, which is named.
+// a dialogue box with its portrait, name plate and line (its newest reaction, else its mood's line), its line history,
+// and a stat panel with its build state, bond, stats and the session's context. All of it is the companion as the
+// server works it out (`buddy.companion`); the habitat reads no prose. Every picture is decoration beside text that says the same thing, except the pet itself, which is named.
 
 import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_STATS } from "@orb/contracts/buddy";
@@ -46,6 +46,7 @@ import type { DenPetLook } from "../lib/den-pet.ts";
 import { denPetLook } from "../lib/den-pet.ts";
 import { denRoomFor } from "../lib/den-rooms.ts";
 import { DenChangePet } from "./den-change-pet.tsx";
+import { DenReactions } from "./den-reactions.tsx";
 import { DenRoom } from "./den-room.tsx";
 import { DenSleep } from "./den-sleep.tsx";
 
@@ -89,7 +90,9 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
   const bond = denBondProgress(companion.bond);
   const statScale = denStatScale(companion.stats);
   const teaFrames = COZY_PIXEL_ART.meterTeaMug.rows.play.frames;
-  const line = greeting === "" ? DEN_MOOD_LINES[mood] : greeting;
+  // The welcome back speaks first, then the familiar's newest reaction while it is awake, then its mood's own line.
+  const reaction = companion.asleep ? null : companion.reaction;
+  const line = greeting === "" ? (reaction?.line ?? DEN_MOOD_LINES[mood]) : greeting;
   return (
     <Stack gap="block" data-slot="den-perch">
       <DenRoom
@@ -175,6 +178,7 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
         </Stack>
       </Card>
 
+      <DenReactions />
       <DenChangePet pet={companion.pet} />
       <DenSleep />
     </Stack>

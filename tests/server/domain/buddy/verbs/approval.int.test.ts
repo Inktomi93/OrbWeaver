@@ -9,6 +9,7 @@
 // and each end of a build raises its own ids-only notification to the buddy's user, and none while the instance is off.
 
 import { spawn } from "node:child_process";
+import { BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
@@ -68,6 +69,8 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
 const bash = (script: string): CorpusProviderCompletion => step([{ name: "bash", args: { script } }]);
 const writeFile = (path: string, content: string): CorpusProviderCompletion => step([{ name: "write", args: { path, content } }]);
 const done = (text: string): CorpusProviderCompletion => step([], text);
+// A build that fails its checks asks the familiar's own model for its line, answered on the forced tool or as JSON text.
+const reacted = (line: string): CorpusProviderCompletion => step([{ name: BUDDY_REACTION_FORMAT_NAME, args: { line } }], JSON.stringify({ line }));
 
 function manifest(version: string, extra: Partial<PluginManifest> = {}): string {
   return JSON.stringify(
@@ -342,6 +345,7 @@ test("a build that lands, fails its checks or reaches its limit raises its own k
     done("Hello."),
     writeFile("main.ts", 'const count: number = "three";\nexport { count };\n'),
     ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => bash("check")),
+    reacted("Oh no."),
     bash("echo one"),
     bash("echo two"),
   ]);

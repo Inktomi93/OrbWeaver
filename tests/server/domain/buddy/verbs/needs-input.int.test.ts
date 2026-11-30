@@ -10,7 +10,7 @@
 // recommended at most; they ride the call's arguments, never the notice, and a malformed list is refused by name.
 
 import { spawn } from "node:child_process";
-import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_MOOD_HOLD_MS } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_MOOD_HOLD_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
@@ -49,6 +49,8 @@ const done = (text: string): CorpusProviderCompletion => step([], text);
 const ask = (question: string): CorpusProviderCompletion => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
 const bash = (script: string): CorpusProviderCompletion => step([{ name: "bash", args: { script } }]);
 const writeFile = (path: string, content: string): CorpusProviderCompletion => step([{ name: "write", args: { path, content } }]);
+// A build that fails its checks asks the familiar's own model for its line, answered on the forced tool or as JSON text.
+const reacted = (line: string): CorpusProviderCompletion => step([{ name: BUDDY_REACTION_FORMAT_NAME, args: { line } }], JSON.stringify({ line }));
 
 interface EdgeControl {
   /** Answer the next model call with a bad-request refusal: the request's fault, which the provider does not retry. */
@@ -196,6 +198,7 @@ test(
     using replies = finiteReplies("provider failed", [
       writeFile("main.ts", 'const count: number = "three";\nexport { count };\n'),
       ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => bash("check")),
+      reacted("Oh no."),
     ]);
     const { options, control } = askEdge(replies);
     await using root = await createServerHarness(options);
