@@ -63,7 +63,8 @@ export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onOpenCha
   const [note, setNote] = useState<string | null>(null);
   const busyId = useId();
   const lines = denLines(transcript);
-  const choices = openChoices(transcript);
+  // A build that holds the session means the ask is already answered, so its choices are gone before the transcript shows the reply.
+  const choices = busy ? [] : openChoices(transcript);
 
   const run = (command: DenCommand): void => {
     setNote(null);

@@ -105,7 +105,7 @@ export function DenChat(): ReactElement {
         <QueryBoundary
           resetKeys={[]}
           fallback={null}
-          renderError={(_error, retry): ReactElement => <QueryErrorState label="your chat with your buddy" onRetry={retry} />}
+          renderError={(_error, retry): ReactElement => <QueryErrorState label="your chat with your familiar" onRetry={retry} />}
           reserveKey="den.chat"
         >
           <ChatLog />

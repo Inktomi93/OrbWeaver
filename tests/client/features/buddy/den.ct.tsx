@@ -122,6 +122,8 @@ const PROCEDURES = [
   "buddy.testRunBudgets",
   "buddy.send",
   "buddy.compact",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
   "workloads.list",
   "workloads.cancel",
   "plugin.list",

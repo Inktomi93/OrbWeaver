@@ -70,15 +70,15 @@ export const DEN_CHOICES_NAME = "Answer choices";
 export const denChoiceName = (label: string, recommended: boolean): string => (recommended ? `${label}, recommended` : label);
 
 /** The chat area, where the user talks with the buddy outside any workspace (D364). */
-export const DEN_CHAT_LOG_NAME = "Chat with your buddy";
-export const DEN_CHAT_LOG_EMPTY = "Ask your buddy about the app. It can explain a setting, or draft a change for you to apply.";
-export const DEN_CHAT_PROMPT_NAME = "Message your buddy in chat";
+export const DEN_CHAT_LOG_NAME = "Chat with your familiar";
+export const DEN_CHAT_LOG_EMPTY = "Ask your familiar about the app. It can explain a setting, or draft a change for you to apply.";
+export const DEN_CHAT_PROMPT_NAME = "Message your familiar in chat";
 export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a change";
-export const DEN_CHAT_SEND_NAME = "Send to your buddy in chat";
-export const DEN_CHAT_NOTE = "Chat has no workspace: your buddy builds nothing here, and nothing it drafts changes anything until you apply it.";
+export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
+export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
 export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
 export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
-export const DEN_CHAT_FAILED = "Your buddy couldn't answer that.";
+export const DEN_CHAT_FAILED = "Your familiar couldn't answer that.";
 export const DEN_APPLY_FAILED = "Couldn't apply that change.";
 export const DEN_DISCARD_FAILED = "Couldn't turn that draft down.";
 
@@ -86,7 +86,7 @@ export const DEN_COMMANDS_NAME = "Commands";
 /** The command chips: what is typed, and what pressing it does. The name leads with the command a reader sees. */
 export const DEN_COMMANDS = {
   build: { command: "/build", does: "open the Workshop" },
-  talk: { command: "/talk", does: "chat with your buddy outside a workspace" },
+  talk: { command: "/talk", does: "chat with your familiar outside a workspace" },
   inbox: { command: "/inbox", does: "show the inbox" },
   compact: { command: "/compact", does: "compact this session" },
   new: { command: "/new", does: "start a new session" },

@@ -89,7 +89,7 @@ export const useApplyBuddyProposals = createEntityMutation<inferInput<Trpc["budd
     trpc.automation.pathFilter(),
     trpc.connection.pathFilter(),
   ],
-  errorToast: serverReason("Couldn't apply your buddy's change."),
+  errorToast: serverReason("Couldn't apply your familiar's change."),
 });
 
 /** PREVIEW a plugin bundle at a caller-supplied URL (U8, seam 15) — the server fetches it THROUGH the egress

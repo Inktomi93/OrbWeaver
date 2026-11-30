@@ -17,6 +17,7 @@ const READS = [
   "settings.getUserSettings",
   "automation.listOwnerRules",
   "automation.listRulePresets",
+  "buddy.status",
   "automation.listRuleTools",
   "automation.listFires",
   "automation.listRules",

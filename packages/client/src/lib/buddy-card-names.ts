@@ -24,8 +24,8 @@ export const BUDDY_CARD_INSTANCE_NOTE = "This changes the whole server, for ever
 
 /** What applying a connection adds, and who types its key. The buddy never holds a key. */
 export const BUDDY_CARD_KEY_NOTE = {
-  required: "It needs a key. You add it in the connection's own form after you apply; your buddy never sees it.",
-  optional: "It may take a key. You add it in the connection's own form after you apply; your buddy never sees it.",
+  required: "It needs a key. You add it in the connection's own form after you apply; your familiar never sees it.",
+  optional: "It may take a key. You add it in the connection's own form after you apply; your familiar never sees it.",
   none: "It needs no key.",
 } as const;
 
