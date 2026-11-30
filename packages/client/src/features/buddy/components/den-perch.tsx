@@ -251,9 +251,6 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
         <Text>{line}</Text>
         {care}
         {session === null ? null : <SessionContext sessionId={session.sessionId} />}
-        <DenReactions />
-        <DenChangePet pet={companion.pet} />
-        <DenSleep />
       </Stack>
     );
   }
