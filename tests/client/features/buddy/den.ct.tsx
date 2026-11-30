@@ -54,6 +54,7 @@ import {
   DEN_SLEEPS_ON_ITS_OWN,
   DEN_STAT_WORDS,
   DEN_VIEW_LABEL,
+  denBashExitLine,
   denCheckFailedLine,
   denReviewProposalName,
   HATCH_ADD_CONNECTION,
@@ -613,6 +614,26 @@ test("a build whose model provider refuses the connection closes the console on 
   // Positive control on the edge: the build ended as the provider's failure, not as a failed build.
   const [build] = await caller.workloads.list({ kind: "buddy-build" });
   expect(build).toMatchObject({ status: "succeeded", result: { end: "provider-failed" } });
+});
+
+test("the Workshop's build log prints a bash call's exit and output as fields, not the JSON it answered with", async ({ mount, page }) => {
+  const printed = "hello from the guest";
+  using replies = finiteReplies<ScriptedReply>("den-bash-fields", [step([{ name: "bash", args: { script: `echo ${printed}` } }]), step([], REPLY)]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const session = await caller.buddy.startSession({ name: SESSION });
+  await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+  // The tool's own answer, read back: JSON that carries the output as an escaped string.
+  const [call] = (await caller.buddy.transcript({ sessionId: session.id })).filter((entry) => entry.kind === "tool");
+  expect(call?.kind === "tool" ? call.result : "").toContain(`"exitCode"`);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+
+  const log = page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true });
+  await expect(log).toContainText(denBashExitLine(0));
+  await expect(log).toContainText(printed);
+  await expect(log).not.toContainText(`"exitCode"`);
 });
 
 test("a build that broke closes the console and the Workshop on the reason the server gave it", async ({ mount, page }) => {
