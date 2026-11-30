@@ -5,10 +5,11 @@
 // notice goes out, the fault reaches the log, and the line falls back to the pool.
 
 import { spawn } from "node:child_process";
-import { BUDDY_REACTION_COOLDOWN_MS } from "@orb/contracts/buddy";
+import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
 import type { LogLevel } from "@orb/contracts/settings";
+import { buddyReactions } from "@orb/db";
 import type { FiniteReplies } from "@orb/testkit/iso";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -19,7 +20,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
-import { sql } from "drizzle-orm";
+import { count, sql } from "drizzle-orm";
 import { z } from "zod";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
@@ -93,10 +94,12 @@ function edgeOver(replies: FiniteReplies<Reply | Slow | Payload>): Edge {
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
-async function hatched(root: ServerTestHarness, edge: Edge): Promise<{ caller: Caller; principal: Awaited<ReturnType<ServerTestHarness["principalFor"]>> }> {
-  edge.clock.advance = (ms): void => {
-    root.clock.advance(ms);
-  };
+async function hatched(root: ServerTestHarness, edge?: Edge): Promise<{ caller: Caller; principal: Awaited<ReturnType<ServerTestHarness["principalFor"]>> }> {
+  if (edge !== undefined) {
+    edge.clock.advance = (ms): void => {
+      root.clock.advance(ms);
+    };
+  }
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
@@ -155,4 +158,21 @@ test("a landed build whose every landed line the database refuses still lands an
     faults: 2,
     reactions: [["build-started", "pool"]],
   });
+});
+
+test("the table itself keeps no more than the history cap, dropping the oldest line", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  const { caller } = await hatched(root);
+  const stored = async (): Promise<number> => present((await root.db.select({ rows: count() }).from(buddyReactions))[0]).rows;
+  const firstAt = root.clock.now();
+  for (let index = 0; index < BUDDY_REACTION_HISTORY_MAX; index += 1) {
+    await caller.buddy.feed();
+    root.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
+  }
+  // Positive control: at the cap every line is still there.
+  expect(await stored()).toBe(BUDDY_REACTION_HISTORY_MAX);
+  await caller.buddy.feed();
+  expect(await stored()).toBe(BUDDY_REACTION_HISTORY_MAX);
+  const [oldest] = await root.db.select({ at: buddyReactions.at }).from(buddyReactions).orderBy(buddyReactions.at).limit(1);
+  expect(oldest?.at).toBe(firstAt + BUDDY_REACTION_COOLDOWN_MS);
 });
