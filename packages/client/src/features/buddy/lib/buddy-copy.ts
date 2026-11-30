@@ -89,6 +89,15 @@ export function denUnknownCommandLine(text: string): string {
 export const DEN_COMPACTED_LINE = "Compacted this session. Its record is kept; only what is sent to the model got shorter.";
 export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
+/** The source a check run's console line names. */
+export const DEN_CHECK_SOURCE = "check";
+export const DEN_CHECK_PASSED_LINE = "Checks passed.";
+export function denCheckFailedLine(exitCode: number): string {
+  return `Checks failed (exit ${String(exitCode)}).`;
+}
+export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
+/** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
+export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 
 export const DEN_CONTEXT_LABEL = "Context";
 /** The context readout beside its meter: what is used of the size the user set. */
@@ -152,6 +161,7 @@ export const WORKSHOP_BUDGET_TOKENS_LABEL = "Tokens spent in this workspace";
 export const WORKSHOP_BUDGET_NOTE =
   "Every model call in this workspace counts: builds, messages and compaction. At the limit your buddy stops and waits until you raise it.";
 export const WORKSHOP_CAPPED_LINE = "This build stopped at the workspace limit. Raise the limit to continue it.";
+export const WORKSHOP_UNREACHABLE_LINE = "Your buddy couldn't reach its model. Check the connection, then continue.";
 export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
 export const WORKSHOP_LIMIT_USD_NAME = "Money limit in US dollars";
 export const WORKSHOP_LIMIT_NONE = "No limit";
@@ -220,6 +230,7 @@ export const BUILD_STATE_WORDS = {
   capped: "Stopped at its limit",
   "failed-checks": "Checks failed",
   "step-limit": "Stopped at the step limit",
+  "provider-failed": "Couldn't reach its model",
   failed: "Failed",
   stopped: "Stopped",
 } as const;

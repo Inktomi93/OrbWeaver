@@ -3,10 +3,12 @@
 //
 // THE CONSOLE NEVER READS THE MODEL'S PROSE FOR MEANING. A reply prints as text; a tool line prints the tool name and the
 // path or script from the call's structured arguments; a failed check prints the checker's own output verbatim (D364).
+// The console prints each check run as one host line, and closes on how the newest build ended when it stopped at the
+// workspace limit or on failing checks, so a stopped build never ends on an empty line.
 
 import type { BuddyBondTier, BuddyCompanionView, BuddyMood, BuddyPose, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL, BUDDY_BOND_TIER_XP, BUDDY_STATS, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
-import type { WorkloadStatus } from "@orb/contracts/workloads";
+import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
 import type { LogLine } from "@orb/ui/log-viewer";
@@ -18,11 +20,17 @@ import {
   BUDDY_YOU,
   BUILD_STATE_WORDS,
   DEN_BOND_TIER_WORDS,
+  DEN_CHECK_PASSED_LINE,
+  DEN_CHECK_SOURCE,
   DEN_COMPACTED_LINE,
   DEN_COMPACTION_SOURCE,
+  DEN_FAILED_CHECKS_LINE,
   DEN_MOOD_LINE,
   DEN_STAT_WORDS,
+  denCheckFailedLine,
   HATCH_TEMPERAMENT_WORDS,
+  WORKSHOP_CAPPED_LINE,
+  WORKSHOP_UNREACHABLE_LINE,
   workshopSpend,
 } from "./buddy-copy.ts";
 
@@ -44,6 +52,17 @@ function askedQuestion(entry: Extract<BuddyTranscriptEntry, { readonly kind: "to
   return args.success ? args.data.question : undefined;
 }
 
+// One host line per check a tool call ran: passed, or failed with the checker's exit code. The output stays in the
+// Workshop's log, and the console's ending prints the one that stopped the build.
+function checkRunLines(entry: Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>): LogLine[] {
+  return entry.checks.map(
+    (check): LogLine =>
+      check.exitCode === 0
+        ? { text: DEN_CHECK_PASSED_LINE, speaker: HOST, source: DEN_CHECK_SOURCE, level: "info" }
+        : { text: denCheckFailedLine(check.exitCode), speaker: HOST, source: DEN_CHECK_SOURCE, level: "warn" },
+  );
+}
+
 // A turn the user or the buddy spoke, the buddy's question, or the host's compaction mark; any other tool entry has no
 // console line.
 function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
@@ -61,9 +80,43 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
   }
 }
 
-/** The Den's console: what the user said, what the buddy replied or asked, and where the host compacted the session. */
-export function denLines(entries: readonly BuddyTranscriptEntry[]): readonly LogLine[] {
-  return entries.flatMap(spokenLine);
+/** How the session's newest build ended, as far as the console closes on it. */
+export interface DenEnding {
+  readonly state: BuildState;
+  readonly failedCheck: BuddyFailedCheck | null;
+}
+
+// The console's closing lines for each build state: a build stopped on failing checks prints the checker's last output
+// verbatim, one stopped at the workspace limit says the limit stopped it, and one whose model was out of reach says so. Every other state closes on its own lines.
+function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
+  switch (state) {
+    case "failed-checks":
+      return failedCheck === null
+        ? [{ text: DEN_FAILED_CHECKS_LINE, speaker: HOST, level: "error" }]
+        : [
+            { text: DEN_FAILED_CHECKS_LINE, speaker: HOST, level: "error" },
+            { text: failedCheck.output, speaker: HOST, source: DEN_CHECK_SOURCE, level: "error" },
+          ];
+    case "capped":
+      return [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }];
+    case "provider-failed":
+      return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
+    case "idle":
+    case "queued":
+    case "building":
+    case "proposal":
+    case "finished":
+    case "step-limit":
+    case "failed":
+    case "stopped":
+      return [];
+  }
+}
+
+/** The Den's console: what the user said, what the buddy replied or asked, each check run, where the host compacted the
+ *  session, and how the newest build ended when it stopped at the limit or on failing checks. */
+export function denLines(entries: readonly BuddyTranscriptEntry[], ending: DenEnding): readonly LogLine[] {
+  return [...entries.flatMap((entry) => (entry.kind === "tool" ? [...spokenLine(entry), ...checkRunLines(entry)] : spokenLine(entry))), ...endingLines(ending)];
 }
 
 // The part of a tool call's arguments a log line shows: the file it touched, or the first line of the script it ran.
@@ -150,6 +203,8 @@ export function buildState(build: BuddyBuildRow | null, proposalWaiting: boolean
           return "failed-checks";
         case "step-limit":
           return "step-limit";
+        case "provider-failed":
+          return "provider-failed";
         case "replied":
         case undefined:
           return "finished";
@@ -167,6 +222,8 @@ export const BUILD_STATE_POSE: Readonly<Record<BuildState, BuddyPose>> = {
   capped: "sulking",
   "failed-checks": "hurt",
   "step-limit": "thinking",
+  // The model was out of reach, not the buddy at fault: no hurt pose.
+  "provider-failed": "thinking",
   failed: "hurt",
   stopped: "idle",
 };
@@ -181,14 +238,15 @@ export const BUILD_STATE_VOCABULARY = {
   capped: { label: BUILD_STATE_WORDS.capped, tone: "warning" },
   "failed-checks": { label: BUILD_STATE_WORDS["failed-checks"], tone: "destructive" },
   "step-limit": { label: BUILD_STATE_WORDS["step-limit"], tone: "warning" },
+  "provider-failed": { label: BUILD_STATE_WORDS["provider-failed"], tone: "warning" },
   failed: { label: BUILD_STATE_WORDS.failed, tone: "destructive" },
   stopped: { label: BUILD_STATE_WORDS.stopped, tone: "neutral" },
 } as const;
 
-/** A build that stopped at the step limit: the Workshop offers Continue. A build stopped at the project limit continues
- *  when the user raises the limit instead. */
+/** A build that stopped at the step limit, or whose model could not be reached: the Workshop offers Continue. A build
+ *  stopped at the project limit continues when the user raises the limit instead. */
 export function buildWaitsToContinue(state: BuildState): boolean {
-  return state === "step-limit";
+  return state === "step-limit" || state === "provider-failed";
 }
 
 /** The buddy's mood as the habitat shows it: its companion mood, or asleep, which outranks every mood. */
@@ -241,6 +299,7 @@ const SESSION_AT_REST: Readonly<Record<BuildState, boolean>> = {
   capped: false,
   "failed-checks": false,
   "step-limit": false,
+  "provider-failed": false,
   failed: false,
 };
 
