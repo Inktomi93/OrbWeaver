@@ -1,8 +1,9 @@
 // @subject packages/ui/src/primitives/tabs/tabs.tsx
-// A pixel tab keeps its role and name, and its frame's fill tells the current view from the rest: the card when active,
-// the muted surface at rest. Choosing a tab moves the card fill to it.
+// A pixel tab keeps its role and name, and its frame's fill tells the current view from the rest: its tone's tint when
+// current, the muted surface at rest. Choosing a tab moves the tint to it.
 
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { TOKENS } from "@orb/ui/tokens";
 import type { Locator } from "@playwright/test";
 import type { PixelSceneStory } from "../pixel-scene/_pixel-scene-stories.tsx";
 
@@ -17,14 +18,14 @@ function fill(tab: Locator): Promise<string> {
 
 /** The colour the tab's own tone gives a tinted fill, resolved by the browser the way the frame's fill resolves. */
 function toneTint(tab: Locator): Promise<string> {
-  return tab.evaluate((node) => {
+  return tab.evaluate((node, tint) => {
     const probe = node.ownerDocument.createElement("span");
-    probe.style.backgroundColor = "var(--color-tone-tint)";
+    probe.style.backgroundColor = `var(${tint})`;
     node.append(probe);
     const resolved = getComputedStyle(probe).backgroundColor;
     probe.remove();
     return resolved;
-  });
+  }, TOKENS["color.tone-tint"].cssVar);
 }
 
 test("the current pixel tab is a plate in its tone's tint, which no resting tab wears", async ({ mount, page }) => {
