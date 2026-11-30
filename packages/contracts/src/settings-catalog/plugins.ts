@@ -2,6 +2,9 @@ import type { CatalogGroup } from "./types.ts";
 
 /** The Installed section: a plugin notice opens it at that plugin's own card. */
 export const INSTALLED_PLUGINS_SUBCATEGORY_ID = "installed";
+/** The buddy's proposals (D364): each plugin change it built waits here for the user's approval. Only a viewer who
+ *  hatched a buddy sees the section. */
+export const BUDDY_PROPOSALS_SUBCATEGORY_ID = "buddy-proposals";
 
 export const PLUGINS_CATALOG = {
   [INSTALLED_PLUGINS_SUBCATEGORY_ID]: {
@@ -20,6 +23,14 @@ export const PLUGINS_CATALOG = {
           affects: ["what that plugin may see and do, for your account only"],
         },
       },
+    },
+  },
+  [BUDDY_PROPOSALS_SUBCATEGORY_ID]: {
+    label: "From your buddy",
+    keywords: ["buddy", "companion", "proposal", "approve", "review", "build", "install", "update"],
+    teach: {
+      summary: "Plugins your buddy built for you. Each waits here until you review what it can do and what changed, then approve it.",
+      affects: ["which of your buddy's plugins are installed on this account"],
     },
   },
   ["install"]: {

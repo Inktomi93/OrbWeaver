@@ -3,6 +3,7 @@
 import type { ClientRuntime } from "#data";
 import { youModal } from "#features/app-shell";
 import { reauthModal } from "#features/auth";
+import { makeDenSection } from "#features/buddy";
 import { makeCharactersSection } from "#features/character";
 import { ChatsWithCharacterPane, commandModal, makeChatsSection, newChatModal } from "#features/chat";
 import { bindConfigPaletteGroups, makeConfigSection } from "#features/config";
@@ -10,7 +11,7 @@ import { addDocumentModal, databankSection } from "#features/databank";
 import { makeCorpusSection } from "#features/discovery";
 import { makeHomeSection } from "#features/home";
 import { imageDetailModal, imageEditModal, imagineModal } from "#features/imagery";
-import { extensionsSection, pluginCommandArgsModal, pluginDialogModal } from "#features/plugin";
+import { BuddyProposalReview, extensionsSection, pluginCommandArgsModal, pluginDialogModal } from "#features/plugin";
 import { presetsSection } from "#features/preset";
 import { refinerySection } from "#features/refinery";
 import { savedRostersModal } from "#features/roster-preset";
@@ -66,6 +67,7 @@ export function createAuthedComposition({ queryClient, trpcProxy }: Pick<ClientR
     }),
     characters: makeCharactersSection((view) => <ChatsWithCharacterPane {...view} />),
     corpus: makeCorpusSection({ insights: insightsCorpusMode, labels: labelsCorpusMode, contextTabs: corpusContextTabs }),
+    den: makeDenSection((session) => <BuddyProposalReview headSnapshotId={session.headSnapshotId} name={session.name} sessionId={session.id} />),
     config: makeConfigSection(configGroups),
     extensions: extensionsSection,
     databank: databankSection,

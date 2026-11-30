@@ -15,6 +15,15 @@
 // STATED LIMIT: exactly ONE level of escaping. A document serialized TWICE (a JSON string nested inside a JSON
 // document) spells the credential `a\\\"b`, and no finite expansion covers every depth — the answer to a
 // nested document is to scrub each layer as it is produced, not to guess the nesting depth here.
+//
+// SHAPES — `redactSecretShapes` is the other half: text that holds a credential this box was never told, such as a key a
+// user pastes into a buddy session, scrubbed by the shapes credentials take before it is stored. It is a best effort
+// against a shape list, never a containment proof, so it does not replace the exact-value scrub at a boundary that
+// knows its secrets. Every pattern is linear: each run of token characters starts a match only at its own first
+// character (a lookbehind), and each class is disjoint from the character that follows it, so no input backtracks
+// more than once over a run. RULINGS: a lowercase or uppercase hex run (a commit, a content hash) and a UUID (its
+// hyphens cut it into runs too short to match) are identifiers a code session is full of, not credentials, and stay;
+// a hex-only or UUID-shaped key is caught only when a `password`/`secret`/`token`/`api_key` label or `Bearer` names it.
 
 const MARKER_CANDIDATES = ["█", "■", "◆", "●", "¤", "§", "¶", "※"] as const;
 
@@ -65,4 +74,82 @@ export function redactKnownSecrets(text: string, secrets: readonly string[]): st
     }
   }
   return literals.some((secret) => scrubbed.includes(secret)) ? "" : scrubbed;
+}
+
+/** What {@link redactSecretShapes} writes in place of each credential it finds. It holds no digit and no run a shape
+ *  matches, so a second pass leaves it as it is. */
+export const SECRET_SHAPE_MARKER = "[secret removed]";
+
+// The shortest run of letters and digits the bare-token shape takes as a key.
+const LONG_TOKEN_MIN = 32;
+
+// A whole private-key block. One whose END line is missing runs to the end of the text: a key cut short is still a key,
+// and taking the rest at the first unclosed header keeps an input of many headers to one scan.
+const PEM_BLOCK = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]{0,40}PRIVATE KEY-----|[\s\S]*)/g;
+
+// A value a credential label assigns: the label (also as the end of a name such as `client_secret` or `x-api-key`), an
+// optional closing quote, `:` or `=`, an optional opening quote, then the value. The label stays so the text still reads.
+// A password may be short; a key or token value shorter than eight is a count or a word (`token: 4096`), not a key. A
+// value that is already the marker is left, so a second pass changes nothing.
+const NOT_MARKER = `(?!${RegExp.escape(SECRET_SHAPE_MARKER)})`;
+const labelledValue = (labels: string, minLength: number): RegExp =>
+  new RegExp(String.raw`(?<![A-Za-z0-9])((?:${labels})["']?\s*[:=]\s*["']?)${NOT_MARKER}[^\s"']{${String(minLength)},}`, "gi");
+const PASSWORD_VALUE_MIN = 4;
+const KEY_VALUE_MIN = 8;
+const LABELLED_PASSWORD = labelledValue("password|passwd", PASSWORD_VALUE_MIN);
+const LABELLED_KEY = labelledValue("secret|token|api[_-]?key", KEY_VALUE_MIN);
+
+// The shapes, one alternation in one pass so no shape reads another's marker. Each named group is one shape; the
+// prefixes are the providers' published key formats.
+const SECRET_SHAPES = new RegExp(
+  [
+    String.raw`(?<![A-Za-z0-9_-])(?<jwt>eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})`,
+    // `sk-` also opens `sk-ant-` (Anthropic) and `sk-or-` (OpenRouter).
+    String.raw`(?<![A-Za-z0-9_-])(?<sk>sk-[A-Za-z0-9_-]{20,})`,
+    String.raw`(?<![A-Za-z0-9_-])(?<prefixed>(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])|gh[pos]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{30,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,})`,
+    String.raw`(?<![A-Za-z0-9])(?<bearer>Bearer\s+)${NOT_MARKER}[A-Za-z0-9._~+/=-]{8,}`,
+    String.raw`(?<![A-Za-z0-9])(?<long>[A-Za-z0-9]{${String(LONG_TOKEN_MIN)},})(?![A-Za-z0-9])`,
+  ].join("|"),
+  "g",
+);
+
+const HAS_DIGIT = /\d/;
+// Also every all-digit run, so a long run that is not hex holds a letter.
+const HEX_RUN = /^(?:[0-9a-f]+|[0-9A-F]+)$/;
+
+// The replacement for one shape match: the marker, or the match unchanged when it is prose or an identifier.
+function shapeReplacement(match: RegExpExecArray): string {
+  const { bearer, sk, long } = match.groups ?? {};
+  if (bearer !== undefined) {
+    return `${bearer}${SECRET_SHAPE_MARKER}`;
+  }
+  // A real `sk-` key holds a digit; a hyphenated slug such as `sk-learn-…` holds none.
+  if (sk !== undefined) {
+    return HAS_DIGIT.test(sk) ? SECRET_SHAPE_MARKER : sk;
+  }
+  if (long !== undefined) {
+    return HAS_DIGIT.test(long) && !HEX_RUN.test(long) ? SECRET_SHAPE_MARKER : long;
+  }
+  return SECRET_SHAPE_MARKER;
+}
+
+function redactShapeMatches(text: string): string {
+  let scrubbed = "";
+  let from = 0;
+  for (const match of text.matchAll(SECRET_SHAPES)) {
+    scrubbed += text.slice(from, match.index) + shapeReplacement(match);
+    from = match.index + match[0].length;
+  }
+  return scrubbed + text.slice(from);
+}
+
+const keepLabel = (_match: string, label: string): string => `${label}${SECRET_SHAPE_MARKER}`;
+
+/**
+ * Replace every credential-shaped run in `text` with {@link SECRET_SHAPE_MARKER}: provider key prefixes, private-key
+ * blocks, JWTs, `Bearer` values, values a `password`/`secret`/`token`/`api_key` label assigns, and bare runs of
+ * {@link LONG_TOKEN_MIN} or more letters and digits that mix both. Linear in the text's length; idempotent.
+ */
+export function redactSecretShapes(text: string): string {
+  return redactShapeMatches(text.replace(PEM_BLOCK, SECRET_SHAPE_MARKER).replace(LABELLED_PASSWORD, keepLabel).replace(LABELLED_KEY, keepLabel));
 }

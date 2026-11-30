@@ -9,6 +9,7 @@ import type { AdminProviderView, ProviderDef } from "@orb/contracts/inference";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { DialogFailure, FormDialogPopup, FormDialogRoot } from "#components";
@@ -92,6 +93,8 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
   const [refusals, setRefusals] = useState<Refusals>({ list: [], attempt: 0 });
   const mode = editing === undefined ? "create" : "edit";
   const pending = create.isPending || update.isPending;
+  // A non-suspense read: an unresolved config hides the buddy task, never the form.
+  const buddyEnabled = useQuery(trpc.settings.getAppSettingsWithOverrides.queryOptions()).data?.resolved.buddyEnabled === true;
   const controls: Record<AdminProviderField, RefObject<HTMLInputElement | null>> = {
     id: useRef<HTMLInputElement>(null),
     label: useRef<HTMLInputElement>(null),
@@ -266,7 +269,11 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
             </form.AppField>
             <form.AppField name="serves">
               {(field): ReactElement => (
-                <field.MultiToggleField label={ADMIN_PROVIDER_SERVES_NAME} description={ADMIN_PROVIDER_SERVES_NOTE} items={wireTaskItems(wire)} />
+                <field.MultiToggleField
+                  label={ADMIN_PROVIDER_SERVES_NAME}
+                  description={ADMIN_PROVIDER_SERVES_NOTE}
+                  items={wireTaskItems(wire, buddyEnabled, editing?.serves ?? [])}
+                />
               )}
             </form.AppField>
           </>

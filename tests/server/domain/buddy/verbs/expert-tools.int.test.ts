@@ -1,0 +1,307 @@
+// @subject packages/server/src/domain/buddy/verbs/expert-tools.ts
+// @subject packages/server/src/domain/automation/verbs/check-condition.ts
+// @subject packages/server/src/domain/buddy/substrate/catalog.ts
+// The chat area's expert tools (D364) through the tRPC door: a `buddy.chat` turn whose model, scripted at its HTTP
+// edge, calls one tool, and the tool's answer as the chat record stores it. Each answer comes from the live
+// registries for the human the buddy acts for; a draft waits for the user and changes nothing until they apply it.
+// What the buddy sees of Settings is what its human's role sees, read again at each call, with no role of its own.
+
+import { spawn } from "node:child_process";
+import type { AgentAction, UserRole } from "@orb/contracts/identity";
+import { agentRefusalLabel } from "@orb/contracts/identity";
+import { BUDDY_TASK } from "@orb/contracts/inference";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
+import { finiteReplies, present } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+} from "@orb/testkit/node/composed";
+import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { buddyModel } from "../buddy-model.ts";
+
+const USAGE = { promptTokens: 40, completionTokens: 8 };
+const SLOW = { tags: ["slow" as const], timeout: 120_000 };
+const DRAFT_GRANTS = [HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
+
+interface ToolAnswer {
+  readonly isError: boolean;
+  readonly answer: unknown;
+}
+
+type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
+type Replies = ReturnType<typeof finiteReplies<CorpusProviderCompletion>>;
+
+// The model calls `name` once with `args`, then replies.
+const toolPlan = (name: string, args: Record<string, unknown>): CorpusProviderCompletion[] => [
+  { text: "", toolCalls: [{ name, argumentsJson: JSON.stringify(args) }], usage: USAGE },
+  { text: "Done.", toolCalls: [], usage: USAGE },
+];
+
+// A root whose provider edge answers from `replies` through the corpus responder. `afterReply` runs once each reply is
+// taken, with the reply's index, and the edge answers only when it has settled, so it lands before that reply's tool
+// call runs and after the previous one's.
+async function chatRoot(replies: Replies, afterReply?: (index: number) => Promise<void>): Promise<ServerTestHarness> {
+  let taken = 0;
+  let settling: Promise<void> = Promise.resolve();
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => {
+      const reply = replies.take();
+      settling = afterReply?.(taken) ?? settling;
+      taken += 1;
+      return reply;
+    },
+  });
+  const providerFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const response = await provider.execute(new Request(input, init));
+    await settling;
+    return response;
+  };
+  return await createServerHarness({ pluginSpawn: spawn, providerFetch, startJobs: false });
+}
+
+type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+
+interface Member {
+  readonly caller: Caller;
+  /** Sets the member's role through the owner's own admin door. */
+  readonly setRole: (role: UserRole) => Promise<void>;
+  /** Sends one chat turn; the answer of the turn's tool call, as the record stores it. */
+  readonly turn: () => Promise<ToolAnswer>;
+}
+
+// A member holding `role`, with a hatched buddy holding `grants` and bound to the corpus connection.
+async function memberOf(root: ServerTestHarness, grants: readonly AgentAction[] = DRAFT_GRANTS, role: UserRole = "user"): Promise<Member> {
+  const owner = await root.internalCallerFor(root.ownerId);
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const setRole = async (next: UserRole): Promise<void> => {
+    await owner.admin.setRole({ userId: member.id, role: next });
+  };
+  await setRole(role);
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [...grants], connectionId: await buddyModel(caller) });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  const turn = async (): Promise<ToolAnswer> => {
+    await caller.buddy.chat({ text: "Help me with my settings." });
+    const record = await caller.buddy.chatTranscript();
+    const tool = present(record.flatMap((entry) => (entry.kind === "tool" ? [entry] : [])).at(-1));
+    return { isError: tool.isError, answer: JSON.parse(tool.result) };
+  };
+  return { caller, setRole, turn };
+}
+
+// A member with a hatched buddy holding `grants` sends one chat turn; the tool's answer as the record stores it.
+async function chatTurn(
+  root: ServerTestHarness,
+  grants: readonly AgentAction[] = DRAFT_GRANTS,
+  role: UserRole = "user",
+): Promise<{ readonly caller: Caller; readonly answer: ToolAnswer }> {
+  const member = await memberOf(root, grants, role);
+  return { caller: member.caller, answer: await member.turn() };
+}
+
+test("find_settings lists the user's settings from the settings schema, marks what the buddy may propose, and places each in Settings", SLOW, async () => {
+  using replies = finiteReplies("expert-find_settings", toolPlan("find_settings", { section: "chat" }));
+  await using root = await chatRoot(replies);
+  const { answer } = await chatTurn(root);
+  expect(answer.isError).toBe(false);
+  expect(answer.answer).toEqual(
+    expect.arrayContaining([
+      {
+        section: "chat",
+        key: "enterSends",
+        proposable: true,
+        label: "Enter to send",
+        place: { group: "chat-behavior", sub: "message-handling", setting: "enter-sends" },
+      },
+      { section: "chat", key: "runCardScripts", proposable: false, label: expect.any(String), place: expect.objectContaining({ setting: "run-card-scripts" }) },
+    ]),
+  );
+});
+
+test("explain_setting shows the value of a setting the buddy may propose and withholds the value of one it may not", SLOW, async () => {
+  using replies1 = finiteReplies("expert-explain_setting", toolPlan("explain_setting", { section: "chat", key: "enterSends" }));
+  using replies2 = finiteReplies("expert-explain_setting", toolPlan("explain_setting", { section: "chat", key: "runCardScripts" }));
+  await using root1 = await chatRoot(replies1);
+  const proposable = await chatTurn(root1);
+  expect(proposable.answer).toMatchObject({
+    isError: false,
+    answer: {
+      section: "chat",
+      key: "enterSends",
+      proposable: true,
+      value: true,
+      teach: CONFIG_CATALOG["chat-behavior"]["message-handling"].settings["enter-sends"].teach,
+    },
+  });
+
+  await using root2 = await chatRoot(replies2);
+  const excluded = await chatTurn(root2);
+  expect(excluded.answer).toMatchObject({ isError: false, answer: { key: "runCardScripts", proposable: false } });
+  expect(excluded.answer.answer).not.toHaveProperty("value");
+});
+
+test("describe_rule answers a rule field's schema and refuses a field a rule proposal does not have", SLOW, async () => {
+  using replies3 = finiteReplies("expert-describe_rule", toolPlan("describe_rule", { field: "trigger" }));
+  using replies4 = finiteReplies("expert-describe_rule", toolPlan("describe_rule", { field: "notAField" }));
+  await using root3 = await chatRoot(replies3);
+  const field = await chatTurn(root3);
+  expect(field.answer).toMatchObject({ isError: false, answer: { field: "trigger", schema: expect.any(Object) } });
+
+  await using root4 = await chatRoot(replies4);
+  const missing = await chatTurn(root4);
+  expect(missing.answer).toEqual({ isError: true, answer: { error: "describe_rule: a rule proposal has no field notAField" } });
+});
+
+test("check_condition refuses what saving the rule refuses, and passes what saving passes", SLOW, async () => {
+  using replies5 = finiteReplies("expert-check_condition", toolPlan("check_condition", { condition: 'vars.mood == "calm"', global: true }));
+  using replies6 = finiteReplies("expert-check_condition", toolPlan("check_condition", { condition: 'vars.mood == "calm"', global: false }));
+  await using root5 = await chatRoot(replies5);
+  const roomRead = await chatTurn(root5);
+  expect(roomRead.answer.isError).toBe(true);
+  expect(JSON.stringify(roomRead.answer.answer)).toContain("cannot read 'vars'");
+
+  await using root6 = await chatRoot(replies6);
+  const inRoom = await chatTurn(root6);
+  expect(inRoom.answer).toEqual({ isError: false, answer: { condition: 'vars.mood == "calm"', passes: true } });
+});
+
+test("draft_proposal stores a draft the user applies, refuses an excluded setting by name, and needs the kind's grant", SLOW, async () => {
+  using replies7 = finiteReplies(
+    "expert-draft_proposal",
+    toolPlan("draft_proposal", {
+      kind: "settings",
+      json: JSON.stringify({ changes: [{ section: "chat", key: "enterSends", value: false }] }),
+    }),
+  );
+  using replies8 = finiteReplies(
+    "expert-draft_proposal",
+    toolPlan("draft_proposal", {
+      kind: "settings",
+      json: JSON.stringify({ changes: [{ section: "chat", key: "runCardScripts", value: true }] }),
+    }),
+  );
+  using replies9 = finiteReplies(
+    "expert-draft_proposal",
+    toolPlan("draft_proposal", {
+      kind: "settings",
+      json: JSON.stringify({ changes: [{ section: "chat", key: "enterSends", value: false }] }),
+    }),
+  );
+  await using root7 = await chatRoot(replies7);
+  const drafted = await chatTurn(root7);
+  expect(drafted.answer).toMatchObject({ isError: false, answer: { draftId: expect.any(String) } });
+  expect((await drafted.caller.settings.getUserSettings()).config.chat.enterSends).toBe(true);
+  const waiting = await drafted.caller.buddy.reviewDrafts();
+  expect(waiting.drafts).toMatchObject([{ kind: "settings", view: [{ key: "enterSends", before: true, after: false }] }]);
+
+  await using root8 = await chatRoot(replies8);
+  const excluded = await chatTurn(root8);
+  expect(excluded.answer).toEqual({ isError: true, answer: { error: "draft_proposal: refused:\ndraft: the buddy may not propose chat.runCardScripts" } });
+  expect((await excluded.caller.buddy.reviewDrafts()).drafts).toEqual([]);
+
+  await using root9 = await chatRoot(replies9);
+  const ungranted = await chatTurn(root9, [HOST_COMMAND_ACTION.check]);
+  expect(ungranted.answer).toEqual({ isError: true, answer: { error: `draft_proposal: refused:\n${agentRefusalLabel("not-granted", "settings")}` } });
+});
+
+const ADMIN_SECTIONS = Object.keys(CONFIG_CATALOG.admin);
+const ADMIN_DRAFT = { kind: "settings", json: JSON.stringify({ changes: [{ section: "app", key: "localMultiUser", value: true }] }) };
+const ADMIN_DRAFT_REFUSAL = { isError: true, answer: { error: "draft_proposal: refused:\ndraft: the buddy may not propose app.localMultiUser" } };
+
+test("a user's buddy sees no admin pane, answers it as a pane that does not exist, and cannot draft an admin setting", SLOW, async () => {
+  using replies = finiteReplies("expert-role-user", [
+    ...toolPlan("list_pane", {}),
+    ...toolPlan("list_pane", { group: "admin" }),
+    ...toolPlan("list_pane", { group: "no-such-pane" }),
+    ...toolPlan("link_setting", { group: "admin", sub: "multi-user", setting: "local-multi-user" }),
+    ...toolPlan("draft_proposal", ADMIN_DRAFT),
+  ]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
+
+  const panes = await member.turn();
+  expect(panes.isError).toBe(false);
+  expect(panes.answer).toEqual(expect.arrayContaining([expect.objectContaining({ group: "chat-behavior" })]));
+  expect(panes.answer).not.toEqual(expect.arrayContaining([expect.objectContaining({ group: "admin" })]));
+  // About shows its version and hides its admin-only update check.
+  expect(panes.answer).toEqual(expect.arrayContaining([{ group: "about", sections: [CONFIG_CATALOG.about.version.label] }]));
+
+  expect(await member.turn()).toEqual({ isError: true, answer: { error: "list_pane: there is no pane admin; list_pane with no group lists them" } });
+  expect(await member.turn()).toEqual({ isError: true, answer: { error: "list_pane: there is no pane no-such-pane; list_pane with no group lists them" } });
+  expect(await member.turn()).toEqual({
+    isError: true,
+    answer: { error: "link_setting: there is no place admin/multi-user/local-multi-user in Settings; list_pane lists them" },
+  });
+  expect(await member.turn()).toEqual(ADMIN_DRAFT_REFUSAL);
+  expect((await member.caller.buddy.reviewDrafts()).drafts).toEqual([]);
+});
+
+test("an admin's buddy sees, explains and links the admin pane, and still cannot draft an admin setting", SLOW, async () => {
+  using replies = finiteReplies("expert-role-admin", [
+    ...toolPlan("list_pane", { group: "admin" }),
+    ...toolPlan("link_setting", { group: "admin", sub: "multi-user", setting: "local-multi-user" }),
+    ...toolPlan("draft_proposal", ADMIN_DRAFT),
+  ]);
+  await using root = await chatRoot(replies);
+  const admin = await memberOf(root, DRAFT_GRANTS, "admin");
+
+  expect(await admin.turn()).toEqual({ isError: false, answer: { group: "admin", sections: ADMIN_SECTIONS.map((sub) => expect.objectContaining({ sub })) } });
+  expect(await admin.turn()).toEqual({
+    isError: false,
+    answer: {
+      link: { group: "admin", sub: "multi-user", setting: "local-multi-user" },
+      label: CONFIG_CATALOG.admin["multi-user"].settings["local-multi-user"].label,
+      teach: CONFIG_CATALOG.admin["multi-user"].settings["local-multi-user"].teach,
+    },
+  });
+  expect(await admin.turn()).toEqual(ADMIN_DRAFT_REFUSAL);
+  expect((await admin.caller.buddy.reviewDrafts()).drafts).toEqual([]);
+});
+
+test("a role change applies at the buddy's next step: an admin demoted mid-turn has the admin pane at one call and not the next", SLOW, async () => {
+  const listAdmin = { text: "", toolCalls: [{ name: "list_pane", argumentsJson: JSON.stringify({ group: "admin" }) }], usage: USAGE };
+  using replies = finiteReplies("expert-role-change", [listAdmin, listAdmin, { text: "Done.", toolCalls: [], usage: USAGE }]);
+  // The owner demotes the member once the second reply is taken: after the first call has answered, before the second runs.
+  let demote: (() => Promise<void>) | undefined;
+  await using root = await chatRoot(replies, async (index) => {
+    if (index === 1) {
+      await present(demote)();
+    }
+  });
+  const admin = await memberOf(root, DRAFT_GRANTS, "admin");
+  demote = async (): Promise<void> => await admin.setRole("user");
+
+  await admin.caller.buddy.chat({ text: "Help me with my settings." });
+  const calls = (await admin.caller.buddy.chatTranscript()).flatMap((entry) => (entry.kind === "tool" ? [entry] : []));
+  expect(calls.map((call) => ({ isError: call.isError, answer: JSON.parse(call.result) }))).toEqual([
+    { isError: false, answer: expect.objectContaining({ group: "admin" }) },
+    { isError: true, answer: { error: "list_pane: there is no pane admin; list_pane with no group lists them" } },
+  ]);
+});

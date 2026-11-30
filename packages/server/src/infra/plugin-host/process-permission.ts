@@ -44,7 +44,21 @@ export function pluginWatchdogExecArgv(): string[] {
   return [PERMISSION, DENY_SQLITE, ...readGrants(PLUGIN_PROCESS_CODE_ROOTS), "--allow-child-process", ...QUIET_GRANT_WARNINGS];
 }
 
+// SECURITY: the permission model gates no call that signals, debugs or renices another process of the app's OS user, so
+// code that escaped QuickJS in a guest Worker could stop the app server. `broker-preload.ts` removes those calls in the
+// broker and, because a Worker started without its own `execArgv` inherits the flag, in every guest Worker before the
+// runtime loads. It sits under the `packages` read grant. The module loader resolves links before it sets
+// `import.meta.url`, so the URL names the file itself, and `--import` takes a URL on every platform.
+const BROKER_PRELOAD = `--import=${new URL("./broker-preload.ts", import.meta.url).href}`;
+
 /** The broker reads code and starts guest Workers. Its inherited channel requires no network or filesystem write grant. */
 export function pluginBrokerExecArgv(): string[] {
-  return [PERMISSION, DENY_SQLITE, ...readGrants([...PLUGIN_PROCESS_CODE_ROOTS, ...CONTAINER_MARKER_FILES]), "--allow-worker", ...QUIET_GRANT_WARNINGS];
+  return [
+    PERMISSION,
+    DENY_SQLITE,
+    BROKER_PRELOAD,
+    ...readGrants([...PLUGIN_PROCESS_CODE_ROOTS, ...CONTAINER_MARKER_FILES]),
+    "--allow-worker",
+    ...QUIET_GRANT_WARNINGS,
+  ];
 }

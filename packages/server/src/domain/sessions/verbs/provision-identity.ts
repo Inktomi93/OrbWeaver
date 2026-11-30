@@ -6,15 +6,23 @@ import type { Logger } from "#foundation/observability";
 import { getLog, groupsLogFields, securityEvent } from "#foundation/observability";
 import { captureUserRole } from "#primitives/role-data";
 import type { ProvisionIdentityOptions } from "../contract/params.ts";
-import type { ProvisionCandidate, ProvisionDecision, ProvisionDenyCause, ProvisionInsert, ProvisionResult, ProvisionUpdate } from "../contract/results.ts";
+import type {
+  ProvisionCandidate,
+  ProvisionDecision,
+  ProvisionDenyCause,
+  ProvisionInsert,
+  ProvisionResult,
+  ProvisionUpdate,
+  SsoSubject,
+} from "../contract/results.ts";
 import { INSERT_MISS_EVENTS } from "../contract/results.ts";
 import type { SessionsContext, SessionsService } from "../contract/service.ts";
 import {
   claimExternalIdIfUnbound,
   insertUser,
-  selectForProvisionByExternalId,
   selectForProvisionByHandle,
   selectForProvisionById,
+  selectForProvisionBySubject,
   selectHandleKeyHolderKind,
   selectIdByHandleKey,
   selectOwnerUserId,
@@ -37,12 +45,19 @@ import { decideProvision } from "../substrate/decide-provision.ts";
 // a second row the singleton then downgrades to `user`. This is what lets the owner flip single-user → OIDC
 // without db surgery; see the guarded branch below for the exact adoptability conditions.
 
-/** Match by the stable `externalId` first (rename-safe), then by `handle`. */
+/** The identity's subject paired with its issuer, or null when it carries none. */
+function subjectOf(identity: ResolvedIdentity): SsoSubject | null {
+  return identity.externalId === null ? null : { externalId: identity.externalId, externalIssuer: identity.externalIssuer };
+}
+
+/** Match by the stable subject first (rename-safe), then by `handle`. The subject match compares its issuer too, so
+ *  the same id from another provider falls to the handle match, where the bind-once refusal meets it. */
 async function findExisting(ctx: SessionsContext, identity: ResolvedIdentity): Promise<ProvisionCandidate | undefined> {
-  if (identity.externalId !== null) {
-    const byExternal = await selectForProvisionByExternalId(ctx.db, identity.externalId);
-    if (byExternal !== undefined) {
-      return byExternal;
+  const subject = subjectOf(identity);
+  if (subject !== null) {
+    const bySubject = await selectForProvisionBySubject(ctx.db, subject);
+    if (bySubject !== undefined) {
+      return bySubject;
     }
   }
   return await selectForProvisionByHandle(ctx.db, identity.handle);
@@ -87,9 +102,11 @@ async function updateExisting(
   identity: ResolvedIdentity,
   policy: { resolvedRole: UserRole; isBootstrapOwner: boolean },
 ): Promise<ProvisionResult> {
-  const changes: { handle?: Handle; externalId?: ExternalId; email?: string; role?: UserRole } = {};
-  if (identity.externalId !== null && existing.externalId !== identity.externalId) {
-    changes.externalId = identity.externalId;
+  const changes: { handle?: Handle; subject?: SsoSubject; email?: string; role?: UserRole } = {};
+  // `decideProvision` refused a row bound to another subject, so a differing subject here binds an unbound row.
+  const subject = subjectOf(identity);
+  if (subject !== null && existing.externalId !== subject.externalId) {
+    changes.subject = subject;
   }
   // THE OWNER'S HANDLE IS THE RE-SEED KEY, NOT AN IdP-TRACKED ATTRIBUTE (D17/D135). The owner
   // row's durable SSO key is `externalId`; its HANDLE is what boot's `seedOwner` → `ensureUser` and the auth
@@ -252,19 +269,17 @@ async function insertNew(ctx: SessionsContext, identity: ResolvedIdentity, resol
     return { outcome: "denied" };
   }
   const now = ctx.now();
+  const subject = subjectOf(identity);
   await insertUser(ctx.db, {
     id: ctx.idSource.userId(),
     handle: identity.handle,
-    externalId: identity.externalId,
+    subject,
     email: identity.email,
     role: resolvedRole,
     enabled,
     createdAt: now,
   });
-  const settled =
-    identity.externalId !== null
-      ? await selectForProvisionByExternalId(ctx.db, identity.externalId)
-      : await selectForProvisionByHandle(ctx.db, identity.handle);
+  const settled = subject !== null ? await selectForProvisionBySubject(ctx.db, subject) : await selectForProvisionByHandle(ctx.db, identity.handle);
   if (settled === undefined) {
     return await refuseLostInsertRace(ctx, identity);
   }
@@ -328,7 +343,7 @@ async function refuseLostOwnerBind(
   externalId: ExternalId,
 ): Promise<ProvisionResult> {
   const settled = await selectForProvisionById(ctx.db, owner.id);
-  if (settled !== undefined && settled.externalId === externalId) {
+  if (settled !== undefined && settled.externalId === externalId && settled.externalIssuer === identity.externalIssuer) {
     return { outcome: "provisioned", userId: settled.id, enabled: settled.enabled, role: captureUserRole(settled.role), identityChanged: false };
   }
   securityEvent(
@@ -358,7 +373,7 @@ async function refuseLostOwnerBind(
  *  that carries the binding, and a claim that lost writes nothing at all. */
 async function bindOwnerSubject(ctx: SessionsContext, owner: ProvisionCandidate, identity: ResolvedIdentity, externalId: ExternalId): Promise<ProvisionResult> {
   // EMPTY rows = this login did not win the claim (another owner-policy login bound the row first).
-  const claimed = await claimExternalIdIfUnbound(ctx.db, owner.id, externalId);
+  const claimed = await claimExternalIdIfUnbound(ctx.db, owner.id, { externalId, externalIssuer: identity.externalIssuer });
   if (claimed.length === 0) {
     return await refuseLostOwnerBind(ctx, owner, identity, externalId);
   }
@@ -530,10 +545,10 @@ export function createProvisionIdentity(ctx: SessionsContext): Pick<SessionsServ
     reportNullSubjectOnBoundRow(existing, identity, ctx.logger);
     // OPERATOR RECOVERY for the subject-mismatch refusal (the accepted trade, owner-ruled): the ONE
     // legitimate way to reach it is an IdP that genuinely RE-ISSUED a stable subject (an authentik
-    // migration/rebuild), which locks that user — owner included — out of their own row. The repair is
-    // deliberately manual and out-of-band, because the alternative is a silent re-key we cannot distinguish
-    // from an impostor:
-    //   sqlite> UPDATE users SET external_id = NULL WHERE handle = '<the locked-out handle>';
+    // migration/rebuild) or a box that moved to another identity provider, which locks that user — owner
+    // included — out of their own row. The repair is deliberately manual and out-of-band, because the
+    // alternative is a silent re-key we cannot distinguish from an impostor:
+    //   sqlite> UPDATE users SET external_id = NULL, external_issuer = NULL WHERE handle = '<the locked-out handle>';
     // The next login then takes the BIND path (unbound row + handle match) and links the new subject. The
     // refusal's log line is the operator's tell — it names the handle and the rejected subject.
     const ownerId = await selectOwnerUserId(ctx.db);

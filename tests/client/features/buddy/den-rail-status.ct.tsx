@@ -1,0 +1,275 @@
+// The Den's rail entry wears what the buddy is doing (D362) through the production app root over a corpus root, with the
+// buddy's model scripted at the HTTP edge: idle wears nothing, a running build breathes and reduced motion stills it, a
+// question wears the attention mark and its notification's Answer opens the question in the Den, and a sleeping buddy
+// is named and wears nothing. On a phone the Den folds into the You sheet, so the You tab carries the question.
+// Layer: CT, because the subject is what the rail shows and says for each server state. Red: a state the rail draws
+// with the wrong mark or name, a pulse that keeps running under reduced motion, or an Answer that lands off the question.
+// @subject packages/client/src/features/buddy/hooks/use-den-rail-status.ts
+
+import { spawn } from "node:child_process";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import { AGENT_ACTIONS } from "@orb/contracts/identity";
+import { MS_PER_MINUTE } from "@orb/kit/time";
+import type { TrpcRoutes } from "@orb/testkit/ct";
+import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusHarness,
+  createCorpusProviderExecution,
+  SECRET_BOX_TEST_KEY,
+  WORKLOAD_DEADLINE_MS,
+} from "@orb/testkit/node/composed";
+import type { Locator, Page } from "@playwright/test";
+import { DEN_RAIL_NAMES, DEN_SECTION_LABEL, denRailWaitingName } from "#client/features/buddy/lib/buddy-copy.ts";
+import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
+import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
+import { USAGE } from "./_buddy-world.ts";
+import type { BuddyShellStory } from "./_shell-stories.tsx";
+
+type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
+type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
+type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
+type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
+
+const STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
+const QUESTION = "Which city should the weather plugin show?";
+const ASK_STEP: CorpusProviderCompletion = {
+  text: "",
+  toolCalls: [{ name: BUDDY_ASK_TOOL, argumentsJson: JSON.stringify({ question: QUESTION }) }],
+  usage: USAGE,
+};
+const SHELL_PROCEDURES = [
+  "settings.updateUserSettingsSection",
+  "notifications.list",
+  "notifications.dismiss",
+  "buddy.companion",
+  "buddy.greet",
+  "buddy.listSessions",
+  "buddy.listProposals",
+  "buddy.transcript",
+  "buddy.reviewDrafts",
+  "buddy.context",
+  "buddy.budget",
+  "buddy.sessionFiles",
+  "buddy.testRunBudgets",
+] as const;
+const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
+  "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
+  "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
+};
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+// The states with no build to run never reach the model.
+function noModelCall(): CorpusProviderCompletion {
+  throw new Error("this state calls no model");
+}
+
+/** The model edge: every call reaches the scripted provider through `edge`, which can hold a call open. */
+type ModelEdge = (execute: typeof fetch) => typeof fetch;
+
+/** A corpus root whose owner has hatched a buddy bound to the scripted model, with `take` answering each model call. */
+async function hatchedOwner(take: () => CorpusProviderCompletion, edge: ModelEdge = (execute) => execute): Promise<Harness> {
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: take,
+  });
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(
+    await createCorpusHarness(undefined, {
+      pluginSpawn: spawn,
+      providerFetch: edge(provider.execute),
+      startJobs: false,
+      secretBoxKey: SECRET_BOX_TEST_KEY,
+      networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    }),
+  );
+  const caller = await root.internalCallerFor(root.ownerId);
+  const connection = await root.services.connection.create({
+    principal: await root.principalFor(root.ownerId),
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  // The hatch judges the model and binds it to the buddy role.
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id });
+  construction.move();
+  return root;
+}
+
+async function serveShell(page: Page, corpus: CorpusPlayback, caller: Caller): Promise<void> {
+  const viewer = await caller.sessions.me();
+  await routeTrpc(page, {
+    ...createShellAmbientReads(corpus, viewer.userId),
+    ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...SHELL_PROCEDURES]),
+    ...STREAM_ROUTES,
+  });
+  await routeOrbSocket(page);
+}
+
+/** A build the buddy has started and not finished: queued for its workload, which this root runs only on request. */
+async function startBuild(caller: Caller): Promise<{
+  readonly sessionId: Awaited<ReturnType<Caller["buddy"]["startSession"]>>["id"];
+  readonly workloadId: Awaited<ReturnType<Caller["buddy"]["send"]>>["id"];
+}> {
+  const session = await caller.buddy.startSession({ name: "weather" });
+  const workload = await caller.buddy.send({ sessionId: session.id, text: "Make me a weather plugin." });
+  return { sessionId: session.id, workloadId: workload.id };
+}
+
+async function runBuild(root: Harness, workloadId: Awaited<ReturnType<Caller["buddy"]["send"]>>["id"]): Promise<void> {
+  if (root.runAdmittedWorkload === undefined) {
+    throw new Error("the harness owns workload execution only with startJobs: false");
+  }
+  await root.runAdmittedWorkload(workloadId, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+}
+
+function denEntry(page: Page, name: string): Locator {
+  return page.getByRole("button", { name, exact: true });
+}
+
+async function markOf(entry: Locator): Promise<{ readonly iterations: string; readonly name: string } | null> {
+  const mark = entry.locator('[data-slot="badge"]');
+  if ((await mark.count()) === 0) {
+    return null;
+  }
+  return await mark.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { iterations: style.animationIterationCount, name: style.animationName };
+  });
+}
+
+test("an idle buddy's rail entry is the Den and wears nothing", async ({ corpus, mount, page }) => {
+  await using root = await hatchedOwner(noModelCall);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await serveShell(page, corpus, caller);
+  await mount<typeof BuddyShellStory>(STORY, {});
+  const entry = denEntry(page, DEN_RAIL_NAMES.idle);
+  await expect(entry).toBeVisible();
+  expect(await markOf(entry)).toBeNull();
+});
+
+test("a running build breathes on the rail, and reduced motion stills it", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies("den-rail-working", [{ text: "Done.", toolCalls: [], usage: USAGE }]);
+  // The build's model call waits here, so the build is live while the page reads the status.
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holdCompletions: ModelEdge = (execute) => async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
+      reached.resolve();
+      await release.promise;
+    }
+    return await execute(request);
+  };
+  await using root = await hatchedOwner(() => replies.take(), holdCompletions);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const { workloadId } = await startBuild(caller);
+  const running = runBuild(root, workloadId);
+  await using _released = {
+    [Symbol.asyncDispose]: async (): Promise<void> => {
+      release.resolve();
+      await running;
+    },
+  };
+  await reached.promise;
+  await serveShell(page, corpus, caller);
+  await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: "no-preference", forcedColors: "none" });
+  await mount<typeof BuddyShellStory>(STORY, {});
+  const entry = denEntry(page, DEN_RAIL_NAMES.working);
+  await expect(entry).toBeVisible();
+  expect(await markOf(entry)).toEqual({ iterations: "infinite", name: "pulse" });
+
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "no-preference", forcedColors: "none" });
+  await expect.poll(async () => (await markOf(entry))?.iterations).toBe("1");
+});
+
+test("a question wears the attention mark, and its notification's Answer opens the question in the Den", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies("den-rail-ask", [ASK_STEP]);
+  await using root = await hatchedOwner(() => replies.take());
+  const caller = await root.internalCallerFor(root.ownerId);
+  const { workloadId } = await startBuild(caller);
+  await runBuild(root, workloadId);
+  await serveShell(page, corpus, caller);
+  await mount<typeof BuddyShellStory>(STORY, {});
+
+  const entry = denEntry(page, DEN_RAIL_NAMES.asking);
+  await expect(entry).toBeVisible();
+  // The attention mark is still: only work in progress breathes.
+  expect(await markOf(entry)).toEqual({ iterations: "1", name: "none" });
+
+  await page.getByRole("button", { name: NOTIFICATIONS_BELL_NAME }).first().click();
+  await page.getByRole("button", { name: ANSWER_BUDDY_QUESTION_NAME, exact: true }).click();
+  await expect(denEntry(page, DEN_RAIL_NAMES.asking)).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText(QUESTION, { exact: true })).toBeVisible();
+});
+
+test("a draft waiting for the user wears the attention mark on the rail with its count", async ({ corpus, mount, page }) => {
+  await using root = await hatchedOwner(noModelCall);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.buddy.setGrants({ actions: [...AGENT_ACTIONS] });
+  const changes = [{ section: "chat", key: "enterSends", value: false }];
+  const stored = await root.services.buddy.writeDraft({ principal: await root.principalFor(root.ownerId), kind: "settings", value: { changes } });
+  expect(stored.kind).toBe("stored");
+  await serveShell(page, corpus, caller);
+  await mount<typeof BuddyShellStory>(STORY, {});
+
+  // The count is the inbox summary's: the sessions with proposals waiting plus the drafts waiting.
+  const entry = denEntry(page, denRailWaitingName(1));
+  await expect(entry).toBeVisible();
+  // The attention mark is still: only work in progress breathes.
+  expect(await markOf(entry)).toEqual({ iterations: "1", name: "none" });
+});
+
+test("a sleeping buddy is named asleep on the rail and wears nothing", async ({ corpus, mount, page }) => {
+  await using root = await hatchedOwner(noModelCall);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: 1 } });
+  root.clock.advance(2 * MS_PER_MINUTE);
+  await serveShell(page, corpus, caller);
+  await mount<typeof BuddyShellStory>(STORY, {});
+  const entry = denEntry(page, DEN_RAIL_NAMES.asleep);
+  await expect(entry).toBeVisible();
+  expect(await markOf(entry)).toBeNull();
+});
+
+test.describe("on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("the You tab carries the Den's question, and the sheet's Den row wears its mark", async ({ corpus, mount, page }) => {
+    using replies = finiteReplies("den-rail-ask-phone", [ASK_STEP]);
+    await using root = await hatchedOwner(() => replies.take());
+    const caller = await root.internalCallerFor(root.ownerId);
+    const { workloadId } = await startBuild(caller);
+    await runBuild(root, workloadId);
+    await caller.notifications.markAllRead();
+    await serveShell(page, corpus, caller);
+    await mount<typeof BuddyShellStory>(STORY, {});
+
+    const you = page.getByRole("button", { name: YOU_TAB_LABEL, exact: true });
+    await expect(you).toHaveAccessibleDescription(new RegExp(DEN_RAIL_NAMES.asking, "u"));
+    await expect(you.locator('[data-slot="badge"]')).not.toHaveCount(0);
+
+    await you.click();
+    const row = page.getByRole("dialog").getByRole("button", { name: DEN_SECTION_LABEL, exact: true });
+    await expect(row).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(DEN_RAIL_NAMES.asking, { exact: true })).toBeAttached();
+  });
+});

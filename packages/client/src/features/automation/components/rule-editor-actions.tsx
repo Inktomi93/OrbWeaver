@@ -11,10 +11,10 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useId, useState } from "react";
 import type { AutosaveSession } from "#forms/editor";
-import { notify } from "#lib";
+import { armLabel, armTitle, notify } from "#lib";
 import { RULE_ACTION_PICKER_NAME, RULE_ACTIONS_ORDER_TEXT, RULE_ADD_ACTION_NAME } from "../lib/automation-names.ts";
 import type { RuleEditorValues } from "../lib/contract/rule-editor.ts";
-import { armGroups, armLabel, armTitle } from "../lib/rule-copy.ts";
+import { armGroups } from "../lib/rule-copy.ts";
 import { newRuleAction } from "../lib/rule-editor-model.ts";
 import { RuleActionFields } from "./rule-action-fields.tsx";
 

@@ -6,6 +6,7 @@ import { access, mkdtemp, readdir, readFile, readlink, realpath, rm } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import {
   assertReferentialIntegrity,
   chatHandoffResumptions,
@@ -112,6 +113,8 @@ test("a completed migrated capsule closes its real producers before cloning scru
     await expect(prepareCorpusFixture(echoCapsule, rejected)).rejects.toThrow("Corpus publication contains private material");
     await expect(access(rejected)).rejects.toMatchObject({ code: "ENOENT" });
   }
+  // The owner's journeys start on the shell, not on the buddy's hatch prompt.
+  expect(capsule.wire.reads["settings.getUserSettings"][0]?.output.config.buddy.hatchPrompt).toBe(BUDDY_HATCH_PROMPT_NEVER);
   const fixture = ownership.use(await prepareCorpusFixture(capsule, join(parent, "stage clone")));
   const loaded = loadCorpusFixture(fixture.layout.root);
   expect(loaded.wire).toEqual(capsule.wire);

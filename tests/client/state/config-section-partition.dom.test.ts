@@ -3,17 +3,20 @@
 // under test. Layer: DOM unit, because the subject is the assertion's own verdict; the roster is the door's, so every other claim and
 // cite stays the production one. Red: a typo under a claimed object or an override map admitted (its row would never read as
 // modified), a claim of a made-up map entry admitted, an override map left half-claimed without a gap, or the claim check compared by
-// prefix only (a sibling key that merely starts with the claimed name admitted).
+// prefix only (a sibling key that merely starts with the claimed name admitted), or an admin leaf's appKey outside its
+// section's app-tier claim admitted.
 import { createContributorRegistry } from "@orb/client/lib";
 import type { ConfigSectionContribution } from "@orb/client/state";
 import { assertSettingsKeyPartition } from "@orb/client/state";
 import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import type { CatalogLeaf } from "@orb/contracts/settings-catalog";
 import { createAuthedComposition, createClientRuntime } from "@orb/testkit/browser";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { DELIVERY_GROUPS } from "#client/features/notifications/lib/notification-delivery-model.ts";
 
 const { configSections } = createAuthedComposition(createClientRuntime("http://localhost"));
-const SHARED = DELIVERY_GROUPS.find((group) => group.multiHuman)?.sectionId ?? "";
+const SHARED = DELIVERY_GROUPS.find((group) => group.gate === "multi-human")?.sectionId ?? "";
 const REPLIES = DELIVERY_GROUPS.find((group) => group.id === "replies")?.sectionId ?? "";
 const MESSAGE_HANDLING = "chat-message-handling";
 
@@ -67,4 +70,22 @@ test("a claim of a made-up map entry is refused", () => {
 
 test("an override map with an unclaimed entry is a gap", () => {
   expect(verdict(REPLIES, claimKeys([]))).toThrow(/has no owning section/u);
+});
+
+// An admin leaf's appKey moved to another app setting, or onto a section that owns no app-tier claim.
+function rebindFirstAppKey(appKey: NonNullable<CatalogLeaf["appKey"]>): (section: ConfigSectionContribution) => ConfigSectionContribution {
+  return (section) => {
+    const [first, ...rest] = section.nav.settings ?? [];
+    if (first === undefined) {
+      throw new Error(`The ${section.id} section declares no leaf`);
+    }
+    return { ...section, nav: { ...section.nav, settings: [{ ...first, appKey }, ...rest] } };
+  };
+}
+
+test("an admin leaf's appKey must be a key its section's app-tier claim owns", () => {
+  const operations = present(configSections.list().find((section) => section.nav.settings?.[0]?.appKey === "corpusAutoindex")).id;
+  expect(verdict(operations, rebindFirstAppKey("corpusAutoindex"))).not.toThrow();
+  expect(verdict(operations, rebindFirstAppKey("buddyEnabled"))).toThrow(/declares appKey "buddyEnabled", which its section's app-tier claim does not own/u);
+  expect(verdict(MESSAGE_HANDLING, rebindFirstAppKey("corpusAutoindex"))).toThrow(/declares appKey "corpusAutoindex"/u);
 });

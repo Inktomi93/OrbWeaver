@@ -233,6 +233,15 @@ export const TABLE_SCOPING = {
   connectionBindings: { sqlName: "connection_bindings", scope: "parent" },
   // B10's rules rider — a cast's captured automation RULE PRESETS. NOT `junction` even though it links two concepts: a rule preset is a CODE-catalogue id (`RULE_PRESET_IDS`), not a row, so there is no second independently-scoped parent to reach (the message_reactions reasoning) — scope derives through the ONE owning FK, presetId → roster_presets.ownerId (D23). rule_preset_id/position/knobs are captured DATA riding the link, never a read key.
   rosterPresetRules: { sqlName: "roster_preset_rules", scope: "parent" },
+  // D60 — a buddy's grant set: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
+  agentGrants: { sqlName: "agent_grants", scope: "parent" },
+  // D362 — the buddy row: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
+  buddies: { sqlName: "buddies", scope: "parent" },
+  // D366 — a buddy's settings (its context size): scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
+  buddySettings: { sqlName: "buddy_settings", scope: "parent" },
+  // D362 — the buddy's reaction lines: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
+  buddyReactions: { sqlName: "buddy_reactions", scope: "parent" },
+  // D364 — a project's build limit, keyed on its human owner and the plugin's slug.
   // S5 (C1) the run_analysis arm's plot state — scope derives ruleId → automation_rules (ownerId, chatId); D23-clean, no member/plugin read surface.
   automationRuleState: { sqlName: "automation_rule_state", scope: "parent" },
   // B6/MR0 — scope derives variantId → message_variants → messages → chats → the roster (D23 derive-don't-stamp). It is NOT `junction`: both FKs land in the SAME room, so there is no second independently-scoped parent to reach; and NOT `membership`, because the row carries no chatId of its own. `reactorParticipantId` is DATA (which seat reacted, D80), never the read key (MA-2 §3/§4).

@@ -18,6 +18,8 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
 // biome-ignore lint/performance/noNamespaceImport: drizzle needs the whole schema module as `{ schema }` and as `typeof schema` for the Db type — the canonical pattern.
 import * as schema from "#schema";
+// biome-ignore lint/performance/noNamespaceImport: the buddy database's schema module, passed whole for the same reason.
+import * as buddySchema from "../buddy/schema.ts";
 import { backupNamePatterns, isBackupFileName, KEEP_DAILY_BACKUPS, KEEP_RECENT_BACKUPS } from "./backup-names.ts";
 import { openDbClient } from "./driver/client.ts";
 import type { DbClient, DbClientWrap, DbStatement } from "./driver/contract.ts";
@@ -44,6 +46,12 @@ export type Db = Omit<DrizzleDb, "transaction">;
  */
 export type ReadOnlyDb = Pick<Db, "select" | "query">;
 
+/** The buddy database's handle: its own file and its own schema (D363), with the same PRAGMA discipline as {@link Db}. */
+export type BuddyDb = Omit<NodeSqliteDatabase<typeof buddySchema>, "transaction">;
+
+/** Either database file, for the lifecycle helpers that never touch a table: migrate, back up, check and close. */
+export type DatabaseFile = Pick<Db, "run" | "all" | "values">;
+
 // `PRAGMA foreign_keys` reads back 1 when enforcement is ON.
 const FK_ENABLED = 1;
 const WAL = "wal";
@@ -67,9 +75,9 @@ const TUNING_PRAGMAS = [
 
 // `Db` (the public type) hides the driver client and the whole drizzle class. `createDb` records both here for the
 // operations with no `Db` spelling: `close()` on the client, and the migrator, which takes the whole class.
-const builtClients = new WeakMap<Db, DbClient>();
+const builtClients = new WeakMap<DatabaseFile, DbClient>();
 
-function clientOf(db: Db): DbClient {
+function clientOf(db: DatabaseFile): DbClient {
   const client = builtClients.get(db);
   if (client === undefined) {
     throw new Error("@orb/db: this handle was not built by createDb");
@@ -86,10 +94,10 @@ function openPath(url: string): string {
   return path;
 }
 
-function drizzleOver(client: DbClient): DrizzleDb {
+function drizzleOver<TSchema extends Record<string, unknown>>(client: DbClient, fullSchema: TSchema): NodeSqliteDatabase<TSchema> {
   const dialect = new SQLiteAsyncDialect();
-  const tables = extractTablesRelationalConfig<ExtractTablesWithRelations<typeof schema>>(schema, createTableRelationsHelpers);
-  const relational = { fullSchema: schema, schema: tables.tables, tableNamesMap: tables.tableNamesMap };
+  const tables = extractTablesRelationalConfig<ExtractTablesWithRelations<TSchema>>(fullSchema, createTableRelationsHelpers);
+  const relational = { fullSchema, schema: tables.tables, tableNamesMap: tables.tableNamesMap };
   return new NodeSqliteDatabase(dialect, new NodeSqliteSession(client, dialect), relational);
 }
 
@@ -102,7 +110,20 @@ function drizzleOver(client: DbClient): DrizzleDb {
  * file-only, so the readback is only asserted for `file:` URLs). The optional `wrap` decorates the
  * client (OTel) before drizzle binds it.
  */
-export async function createDb(url: string, wrap?: DbClientWrap): Promise<Db> {
+export function createDb(url: string, wrap?: DbClientWrap): Promise<Db> {
+  return openDatabase(url, schema, wrap);
+}
+
+/** Construct the buddy database's handle, under the same PRAGMA discipline and readbacks as {@link createDb}. */
+export function createBuddyDb(url: string, wrap?: DbClientWrap): Promise<BuddyDb> {
+  return openDatabase(url, buddySchema, wrap);
+}
+
+async function openDatabase<TSchema extends Record<string, unknown>>(
+  url: string,
+  fullSchema: TSchema,
+  wrap?: DbClientWrap,
+): Promise<NodeSqliteDatabase<TSchema>> {
   const openedPath = openPath(url);
   // Auto-create the parent dir for a `file:` db (the default lives under the data root's `db/`).
   // SQLite creates the db file but NOT its parent directory, so a first boot on a fresh checkout
@@ -135,7 +156,7 @@ export async function createDb(url: string, wrap?: DbClientWrap): Promise<Db> {
         );
       }
     }
-    const db = drizzleOver(client);
+    const db = drizzleOver(client, fullSchema);
     builtClients.set(db, client);
     return db;
   } catch (err) {
@@ -196,7 +217,7 @@ function removeBackupFiles(backupPath: string): void {
  * (a skipped pre-migration snapshot is worse than a loud refusal); the point is that the refusal is now
  * recoverable rather than permanent.
  */
-export async function backupBeforeMigrate(db: Db, url: string, backupDir: string): Promise<string | undefined> {
+export async function backupBeforeMigrate(db: DatabaseFile, url: string, backupDir: string): Promise<string | undefined> {
   const path = localPath(url);
   if (path === undefined || !existsSync(path)) {
     return;
@@ -357,7 +378,7 @@ const CREATED_AT_COLUMN = 2;
  * no-op, because SQLite ignores the toggle inside a transaction. A failed migration rolls back and still leaves
  * enforcement ON.
  */
-export async function runMigrations(db: Db, migrationsFolder: string): Promise<void> {
+export async function runMigrations(db: DatabaseFile, migrationsFolder: string): Promise<void> {
   const table = sql.identifier(MIGRATIONS_TABLE);
   await db.run(sql`CREATE TABLE IF NOT EXISTS ${table} (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)`);
   const newest = (await db.values(sql`SELECT id, hash, created_at FROM ${table} ORDER BY created_at DESC LIMIT 1`))[0];
@@ -377,7 +398,7 @@ export async function runMigrations(db: Db, migrationsFolder: string): Promise<v
  * `pinnedPersonaId→anchorPersonaId` RENAME-doesn't-rewrite-FK bug) and any pre-existing orphan. Called
  * by `entry/boot/migrate.ts` right after `runMigrations`.
  */
-export async function assertReferentialIntegrity(db: Db): Promise<void> {
+export async function assertReferentialIntegrity(db: DatabaseFile): Promise<void> {
   const violations = await db.all(sql`PRAGMA foreign_key_check`);
   if (violations.length > 0) {
     throw new Error(
@@ -411,7 +432,7 @@ type BaselineCheck =
 /** The most-recently-applied migration's (hash, folderMillis), or undefined when `__drizzle_migrations`
  *  doesn't exist / has no rows (a fresh db). Columns are read off a `Record` (not typed literals) to
  *  sidestep the biome⇄tsc snake_case literal-key friction. */
-async function readAppliedBaseline(db: Db): Promise<{ hash: string; folderMillis: number } | undefined> {
+async function readAppliedBaseline(db: DatabaseFile): Promise<{ hash: string; folderMillis: number } | undefined> {
   const present = await db.all<Record<string, unknown>>(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'`);
   if (present.length === 0) {
     return;
@@ -471,7 +492,7 @@ function readJournalEntries(migrationsFolder: string): readonly { readonly when:
  * The boot step gates the pre-migration backup on this: a no-op boot (every dev-stack restart) must NOT
  * copy the db aside, while the backup-before-change guarantee is unchanged for boots that change anything.
  */
-export async function pendingMigrations(db: Db, migrationsFolder: string): Promise<readonly string[]> {
+export async function pendingMigrations(db: DatabaseFile, migrationsFolder: string): Promise<readonly string[]> {
   const entries = readJournalEntries(migrationsFolder);
   const applied = await readAppliedBaseline(db);
   return entries.filter((entry) => applied === undefined || entry.when > applied.folderMillis).map((entry) => entry.tag);
@@ -514,7 +535,7 @@ function isShippedMigration(applied: MigrationIdentity, shipped: readonly Migrat
 }
 
 /** Classify this db against the shipped migration chain (see {@link BaselineCheck}). */
-export async function checkBaseline(db: Db, migrationsFolder: string): Promise<BaselineCheck> {
+export async function checkBaseline(db: DatabaseFile, migrationsFolder: string): Promise<BaselineCheck> {
   const applied = await readAppliedBaseline(db);
   if (applied === undefined) {
     return { status: "fresh" };
@@ -531,7 +552,7 @@ export async function checkBaseline(db: Db, migrationsFolder: string): Promise<B
 const PLANNER_ANALYSIS_LIMIT = 1000;
 
 /** Refresh planner statistics at lifecycle boundaries, with the sample bounded per index. */
-export async function optimizeDb(db: Db): Promise<void> {
+export async function optimizeDb(db: DatabaseFile): Promise<void> {
   // Older SQLite ignores optimize's all-table bit; a fresh connection otherwise keeps stale import stats.
   await db.run(sql.raw(`PRAGMA analysis_limit = ${PLANNER_ANALYSIS_LIMIT}`));
   await db.run(sql`ANALYZE`);
@@ -546,7 +567,7 @@ const ROLLBACK_JOURNAL = "delete";
  * `sole: true` the WAL is folded into the main file and both sidecars are gone, so the file can be moved
  * as one; the next {@link createDb} on it restores WAL.
  */
-export async function detachWal(db: Db): Promise<{ readonly sole: boolean }> {
+export async function detachWal(db: DatabaseFile): Promise<{ readonly sole: boolean }> {
   try {
     const mode = await clientOf(db).execute(`PRAGMA journal_mode=${ROLLBACK_JOURNAL}`);
     return { sole: mode.rows[0]?.[0] === ROLLBACK_JOURNAL };
@@ -563,6 +584,11 @@ export function closeDb(db: Db): void {
   clientOf(db).close();
 }
 
+/** {@link closeDb} for the buddy database. */
+export function closeBuddyDb(db: BuddyDb): void {
+  clientOf(db).close();
+}
+
 /**
  * Optimize, truncate the WAL, then close the connection — the graceful-shutdown housekeeping.
  *
@@ -572,7 +598,7 @@ export function closeDb(db: Db): void {
  * problem the shutdown path should report loudly (`entry/lifecycle.ts` → `entry/index.ts` exits non-zero);
  * what must not also happen is losing the handle.
  */
-export async function preCloseHousekeeping(db: Db): Promise<void> {
+export async function preCloseHousekeeping(db: DatabaseFile): Promise<void> {
   try {
     await optimizeDb(db);
     await db.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`);

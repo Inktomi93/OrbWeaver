@@ -59,14 +59,29 @@ export function computeBridge(scope: { readonly chatId: ChatId }, digests: reado
 
 /** The coverage walk for one bucket: every row here shares a `scopedCharacterId`. */
 function bucketBridge(chatId: ChatId, digests: readonly BridgeRow[], fanOut: number): BlockKey[] {
-  const present = new Set<string>();
   const scopeOf = new Map<string, CharacterId>();
+  for (const d of digests) {
+    scopeOf.set(`${d.tier}:${d.blockIdx}`, d.scopedCharacterId);
+  }
+  return bridgePositions(digests, fanOut).map((position) => toKey(chatId, scopeOf, position.tier, position.blockIdx));
+}
+
+/** A digest's place on the tier grid. */
+export interface GridPosition {
+  readonly tier: number;
+  readonly blockIdx: number;
+}
+
+/** The tiered bridge over one history's digest positions, chronological: the highest non-overlapping tiers for the
+ *  distant past and the most recent `fanOut` tier-0 blocks verbatim. A tier-0 block inside a surfaced higher-tier span
+ *  is never also surfaced, and a gap no digest covers is skipped. */
+export function bridgePositions(digests: readonly GridPosition[], fanOut: number): GridPosition[] {
+  const present = new Set<string>();
   let maxTier = 0;
   let lastTier0 = -1;
   let firstTier0 = Number.POSITIVE_INFINITY;
   for (const d of digests) {
     present.add(`${d.tier}:${d.blockIdx}`);
-    scopeOf.set(`${d.tier}:${d.blockIdx}`, d.scopedCharacterId);
     maxTier = Math.max(maxTier, d.tier);
     if (d.tier === 0) {
       lastTier0 = Math.max(lastTier0, d.blockIdx);
@@ -79,7 +94,7 @@ function bucketBridge(chatId: ChatId, digests: readonly BridgeRow[], fanOut: num
 
   // The fine zone = the most-recent `fanOut` tier-0 blocks; the coarse zone is everything before it.
   const fineStart = Math.max(0, lastTier0 - fanOut + 1);
-  const keys: BlockKey[] = [];
+  const keys: GridPosition[] = [];
 
   // Coarse past: greedily cover [firstTier0, fineStart) with the highest non-overlapping tier.
   let p = firstTier0 === Number.POSITIVE_INFINITY ? 0 : firstTier0;
@@ -90,14 +105,14 @@ function bucketBridge(chatId: ChatId, digests: readonly BridgeRow[], fanOut: num
       continue;
     }
     const span = tierSpan(fanOut, t);
-    keys.push(toKey(chatId, scopeOf, t, Math.floor(p / span)));
+    keys.push({ tier: t, blockIdx: Math.floor(p / span) });
     p += span;
   }
 
   // Recent past: the fine tier-0 blocks [fineStart, lastTier0].
   for (let b = fineStart; b <= lastTier0; b += 1) {
     if (present.has(`0:${b}`)) {
-      keys.push(toKey(chatId, scopeOf, 0, b));
+      keys.push({ tier: 0, blockIdx: b });
     }
   }
   return keys;

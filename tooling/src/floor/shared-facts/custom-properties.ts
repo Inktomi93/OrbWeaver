@@ -16,6 +16,17 @@ export const RUNTIME_CUSTOM_PROPERTIES: Readonly<Record<string, string>> = {
   "--orb-media-x": "primitives/media-grid/media-grid.tsx (the pointer's inline offset in a cell)",
   "--orb-media-y": "primitives/media-grid/media-grid.tsx (the pointer's block offset in a cell)",
   "--orb-list-content": "primitives/virtual-list/virtual-list.tsx (a growing list's rows' total height, for its floor)",
+  "--orb-sprite-cell": "primitives/sprite/sprite.tsx (the sheet's cell width in art pixels, for a whole-pixel sprite)",
+  "--orb-scene-w": "primitives/pixel-scene/pixel-scene.tsx (the shown stage's width in art pixels)",
+  "--orb-scene-h": "primitives/pixel-scene/pixel-scene.tsx (the shown stage's height in art pixels)",
+  "--orb-view-x": "primitives/pixel-scene/pixel-scene.tsx (the view box's left edge on the stage, in art pixels)",
+  "--orb-view-y": "primitives/pixel-scene/pixel-scene.tsx (the view box's top edge on the stage, in art pixels)",
+  "--orb-slot-x": "primitives/pixel-scene/pixel-scene.tsx (a slot's left edge on the stage, in art pixels)",
+  "--orb-slot-y": "primitives/pixel-scene/pixel-scene.tsx (a slot's top edge on the stage, in art pixels)",
+  "--orb-slot-w": "primitives/pixel-scene/pixel-scene.tsx (a slot's width in art pixels)",
+  "--orb-slot-h": "primitives/pixel-scene/pixel-scene.tsx (a slot's height in art pixels)",
+  "--orb-slot-shift-x": "primitives/pixel-scene/pixel-scene.tsx (how far a slot's art moves along its row, in art pixels)",
+  "--orb-meter-fraction": "charts/meter/meter.tsx (the value's share of a pixel bar's inner width)",
   "--orb-message-list-gutter": "primitives/message-list/scrollbar-gutter.ts (the inline width the transcript's port gives up to scrollbar gutters)",
 };
 

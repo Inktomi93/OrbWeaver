@@ -10,6 +10,7 @@ import { createFrozenClock } from "../iso/clock.ts";
 import { createSeededIds } from "../iso/ids.ts";
 import type { CorpusCapsuleOptions, CorpusHarnessOptions } from "./corpus.ts";
 import { cloneCorpusFixture, createCorpusHarness } from "./corpus.ts";
+import { CORPUS_BUDDY_MODEL, createCorpusBuddyWire } from "./corpus-buddy-wire.ts";
 import { CORPUS_CHAT_MODEL, corpusImageryPhysicalBytes, createCorpusChatWire } from "./corpus-chat-wire.ts";
 import { CORPUS_IMAGE_MODEL } from "./corpus-imagery.ts";
 import { corpusKnowledgeVariantsText, createKnowledgeSwipeWire } from "./corpus-knowledge-wire.ts";
@@ -115,15 +116,17 @@ export async function createCorpusRecipeExecution(baseUrl?: string): Promise<Cor
   const swipes = createKnowledgeSwipeWire("as-needed");
   const lifecycleWire = createCorpusChatWire("as-needed");
   const rpgFlightWire = createRpgFlightWire("as-needed");
+  const buddyWire = createCorpusBuddyWire("as-needed");
   const execution = createCorpusProviderExecution({
     ...(baseUrl === undefined ? {} : { baseUrl }),
-    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL, CORPUS_CHAT_MODEL, CORPUS_IMAGE_MODEL, RPG_RECURSION_MODEL, RPG_ROUND_MODEL],
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL, CORPUS_CHAT_MODEL, CORPUS_IMAGE_MODEL, RPG_RECURSION_MODEL, RPG_ROUND_MODEL, CORPUS_BUDDY_MODEL],
     embedding: corpusEmbeddingForText,
     chatText: corpusKnowledgeVariantsText,
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: await corpusImageryPhysicalBytes(),
     usage: { promptTokens: 40, completionTokens: 15 },
-    completion: (body) => rpgFlightWire.completion(body) ?? rpgWire.completion(body) ?? swipes.completion(body) ?? lifecycleWire.completion(body),
+    completion: (body) =>
+      rpgFlightWire.completion(body) ?? rpgWire.completion(body) ?? swipes.completion(body) ?? lifecycleWire.completion(body) ?? buddyWire.completion(body),
   });
   return { execution, swipes, lifecycleWire, rpgFlightWire };
 }

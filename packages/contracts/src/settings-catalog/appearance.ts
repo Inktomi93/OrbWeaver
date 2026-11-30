@@ -12,6 +12,7 @@ export const APPEARANCE_CATALOG = {
     settings: {
       ["shipped-looks"]: {
         label: "Themes",
+        key: "selectedThemeId",
         keywords: ["hearth", "mocha", "light", "built-in", "default", "switch theme", "custom", "imported", "my themes", "apply", "export", "delete"],
         teach: {
           summary:

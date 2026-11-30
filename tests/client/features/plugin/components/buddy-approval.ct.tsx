@@ -1,0 +1,306 @@
+// The buddy's approval screen (D364) over a real build: the composed root runs the buddy with its model scripted at the
+// HTTP edge, and the screen renders from the bytes the build left. A reply carrying markup renders as inert text, the
+// host the manifest reaches shows though the reply leaves it out, and the approval installs into the list with no reload.
+// A plugin changed outside the buddy diffs from what is installed now and says so; a review that refused an item lists
+// what it could not include; and an installed plugin's row offers its owner the bundle download.
+import { spawn } from "node:child_process";
+import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
+import type { PluginManifest } from "@orb/contracts/plugin";
+import { PLUGIN_BUNDLE_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+  makePluginBundle,
+  SECRET_BOX_TEST_KEY,
+  WORKLOAD_DEADLINE_MS,
+} from "@orb/testkit/node/composed";
+import { moreActionsName } from "@orb/ui/lib";
+import type { Page } from "@playwright/test";
+import {
+  BUDDY_ASKS_HEADING,
+  BUDDY_DIFF_BASE_LINE,
+  BUDDY_INSTALL_ENABLE_NAME,
+  BUDDY_ISSUES_HEADING,
+  BUDDY_PROPOSALS_EMPTY,
+  BUDDY_SAYS_HEADING,
+  buddyProposalTitle,
+} from "#client/features/plugin/lib/buddy-approval-copy.ts";
+import { capabilityCopy, DOWNLOAD_PLUGIN_BUNDLE_LABEL, PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
+import type { BuddyApprovalStory } from "./_buddy-approval-stories.tsx";
+
+type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
+type Harness = Awaited<ReturnType<typeof createServerHarness>>;
+type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
+type Principal = Awaited<ReturnType<Harness["principalFor"]>>;
+
+const STORY = "tests/client/features/plugin/components/_buddy-approval-stories/BuddyApprovalStory";
+const HOST = "api.weather.example";
+const NAME = "Weather note";
+const VERSION = "1.0.0";
+const USAGE = { promptTokens: 100, completionTokens: 10 };
+const MARKUP_REPLY = 'All offline. <b>No server</b>, [see the notes](https://notes.example) <img src="x" alt="pixel">';
+const REPLY = "Here it is.";
+const MAIN = "// weather\n";
+const OUTSIDE_EDIT = "// edited by hand\n";
+const BROKEN_RULE = `${BUDDY_RULE_PROPOSALS_DIR}broken.json`;
+const PROCEDURES = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "plugin.list",
+  "plugin.listSurfaces",
+  "plugin.getLog",
+  "plugin.listCommands",
+  "plugin.listMacros",
+  "plugin.listBundleAssets",
+  "connection.listBindings",
+  "buddy.listProposals",
+  "buddy.reviewSession",
+  "buddy.installSession",
+] as const;
+const WIDTHS = [
+  { name: "desktop", width: 720, viewport: { width: 1280, height: 900 } },
+  { name: "phone", width: 342, viewport: { width: 390, height: 844 } },
+] as const;
+
+const step = (calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = ""): CorpusProviderCompletion => ({
+  text,
+  toolCalls: calls.map((call) => ({ name: call.name, argumentsJson: JSON.stringify(call.args) })),
+  usage: USAGE,
+});
+
+function manifestOf(extra: Partial<PluginManifest>): PluginManifest {
+  return pluginManifestSchema.parse({
+    id: "weather-note",
+    name: NAME,
+    version: VERSION,
+    hostVersion: PLUGIN_HOST_VERSIONS[0],
+    entry: PLUGIN_MAIN_ENTRY,
+    description: "Shows the weather.",
+    capabilities: [],
+    ...extra,
+  });
+}
+
+const writePlugin = (main: string, extra: Partial<PluginManifest> = {}): CorpusProviderCompletion[] => [
+  step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: JSON.stringify(manifestOf(extra)) } }]),
+  step([{ name: "write", args: { path: PLUGIN_MAIN_ENTRY, content: main } }]),
+];
+
+interface BuddyWorld extends AsyncDisposable {
+  readonly root: Harness;
+  readonly caller: Caller;
+  readonly principal: Principal;
+  /** Sends `text` to the session and runs the build it queues to its end. */
+  readonly build: (text: string) => Promise<void>;
+  readonly sessionId: Awaited<ReturnType<Caller["buddy"]["startSession"]>>["id"];
+}
+
+/** A root with the buddy switched on, one hatched user with a bound model scripted by `take`, and one session. */
+async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWorld> {
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: take,
+  });
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(
+    await createServerHarness({
+      pluginSpawn: spawn,
+      providerFetch: provider.execute,
+      startJobs: false,
+      secretBoxKey: SECRET_BOX_TEST_KEY,
+      networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    }),
+  );
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const user = await root.actor();
+  const caller = await root.internalCallerFor(user.id);
+  const principal = await root.principalFor(user.id);
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  // The hatch judges the model and binds it to the buddy role.
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id });
+  const session = await caller.buddy.startSession({ name: "weather" });
+  const build = async (text: string): Promise<void> => {
+    const queued = await caller.buddy.send({ sessionId: session.id, text });
+    if (root.runAdmittedWorkload === undefined) {
+      throw new Error("the harness owns workload execution only with startJobs: false");
+    }
+    await root.runAdmittedWorkload(queued.id, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+  };
+  construction.move();
+  return { root, caller, principal, build, sessionId: session.id, [Symbol.asyncDispose]: () => root[Symbol.asyncDispose]() };
+}
+
+function serve(page: Page, caller: Caller): ReturnType<typeof routeTrpc> {
+  return routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+}
+
+/** Installs the session's reviewed plugin as the user would approve it, and returns the installed row's id. */
+async function approveNow(world: BuddyWorld): Promise<Awaited<ReturnType<Caller["buddy"]["installSession"]>>["id"]> {
+  const review = await world.caller.buddy.reviewSession({ sessionId: world.sessionId });
+  if (review.plugin === null) {
+    throw new Error("the build left no plugin to approve");
+  }
+  return (await world.caller.buddy.installSession({ sessionId: world.sessionId, pin: review.plugin.pin, enable: false })).id;
+}
+
+for (const regime of WIDTHS) {
+  test.describe(regime.name, () => {
+    test.use({ viewport: regime.viewport });
+    test("the approval screen shows the bundle's host beside an inert reply, and approving installs it live", async ({ mount, page }, testInfo) => {
+      using replies = finiteReplies("approval", [...writePlugin(MAIN, { capabilities: ["net.fetch"], netHosts: [HOST] }), step([], MARKUP_REPLY)]);
+      await using world = await buddyWorld(() => replies.take());
+      await world.build("Make me a weather note.");
+      const calls = await routeTrpc(page, serveCorpusProcedures(world.caller, PROCEDURES));
+      await mount<typeof BuddyApprovalStory>(STORY, { width: regime.width });
+
+      const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+      await expect(proposal).toBeVisible();
+      // The host is a row of the permission list, from the manifest bytes; the reply beside it never names it.
+      await expect(proposal.getByRole("listitem").filter({ hasText: HOST })).toHaveCount(1);
+      // Everything the manifest declares is on the screen that asks for it, in the words the app's own grant screen uses.
+      const asks = proposal.getByRole("group", { name: BUDDY_ASKS_HEADING, exact: true });
+      await expect(asks).toContainText(present(capabilityCopy("net.fetch")).label);
+      const says = proposal.locator('[data-slot="buddy-says"]');
+      await expect(proposal.getByText(BUDDY_SAYS_HEADING, { exact: true })).toBeVisible();
+      await expect(says).toHaveText(MARKUP_REPLY);
+      await expect(says.locator("b, a, img")).toHaveCount(0);
+      await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.empty, { exact: true })).toBeVisible();
+      await testInfo.attach(`buddy-approval-${regime.name}`, { body: await page.screenshot(), contentType: "image/png" });
+
+      await proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true }).click();
+      await expect.poll(() => calls.count("buddy.installSession")).toBe(1);
+      await expect(page.getByText(BUDDY_PROPOSALS_EMPTY, { exact: true })).toBeVisible();
+      await expect(page.locator('[data-slot="buddy-approval-subject"]')).toContainText(NAME);
+      expect(await world.caller.plugin.list()).toMatchObject([
+        { slug: "weather-note", status: "disabled", netHosts: [HOST], grantedCapabilities: ["net.fetch"] },
+      ]);
+    });
+
+    test("a plugin changed outside the buddy diffs from what is installed now and says an approval replaces it", async ({ mount, page }, testInfo) => {
+      const more = `${MAIN}// more\n`;
+      using replies = finiteReplies("approval-outside", [
+        ...writePlugin(MAIN),
+        step([], REPLY),
+        step([{ name: "write", args: { path: PLUGIN_MAIN_ENTRY, content: more } }]),
+        step([], REPLY),
+      ]);
+      await using world = await buddyWorld(() => replies.take());
+      await world.build("Make me a weather note.");
+      const pluginId = await approveNow(world);
+      // The user changes the installed plugin by hand, at the same version, then asks the buddy for more.
+      await world.root.services.plugin.upgrade({
+        caller: world.principal,
+        pluginId,
+        bundle: makePluginBundle(manifestOf({ description: "Edited by hand." }), OUTSIDE_EDIT, world.root.clock.now()),
+      });
+      await world.build("Add a little more.");
+      expect(await world.caller.buddy.reviewSession({ sessionId: world.sessionId })).toMatchObject({ plugin: { diffBase: "outside" } });
+      await serve(page, world.caller);
+      await mount<typeof BuddyApprovalStory>(STORY, { width: regime.width });
+
+      const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, VERSION), exact: true });
+      await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.outside, { exact: true })).toBeVisible();
+      // The hand edit is what approving would undo, so it shows as removed; the buddy's line shows as added.
+      await expect(proposal.locator('[data-diff="removed"]').filter({ hasText: OUTSIDE_EDIT.trim() })).toHaveCount(1);
+      await expect(proposal.locator('[data-diff="added"]').filter({ hasText: "// more" })).toHaveCount(1);
+      await testInfo.attach(`buddy-approval-outside-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+    });
+  });
+}
+
+test("Install and enable starts the plugin on what its bundle declares, live in the list with no reload", async ({ mount, page }) => {
+  using replies = finiteReplies("approval-enable", [...writePlugin(MAIN, { capabilities: ["net.fetch"], netHosts: [HOST] }), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a weather note.");
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+  await proposal.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true }).click();
+
+  await expect(page.getByText(BUDDY_PROPOSALS_EMPTY, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="buddy-approval-subject"]')).toContainText(NAME);
+  const [listed] = nonEmpty(await world.caller.plugin.list());
+  expect(listed).toMatchObject({ slug: "weather-note", status: "enabled", netHosts: [HOST], grantedCapabilities: ["net.fetch"] });
+  // What it was granted is exactly what the screen asked for.
+  expect(listed.grantedCapabilities).toStrictEqual(listed.declaredCapabilities);
+});
+
+test("Install and enable of a plugin that does not start leaves it installed and off, and says why", async ({ mount, page }) => {
+  const Down = "the weather station is down";
+  using replies = finiteReplies("approval-enable-refused", [...writePlugin(`throw new Error("${Down}");\n`), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a weather note.");
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+  await proposal.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true }).click();
+
+  await expect(page.locator('[data-slot="toast-root"]').filter({ hasText: Down })).toBeVisible();
+  // The install stands, so the list shows the plugin and it is not on.
+  await expect(page.locator('[data-slot="buddy-approval-subject"]')).toContainText(NAME);
+  const [listed] = nonEmpty(await world.caller.plugin.list());
+  expect(listed).toMatchObject({ slug: "weather-note" });
+  expect(listed.status).not.toBe("enabled");
+});
+
+test("a review that refused an item lists what it could not include, as a plain list with no approve", async ({ mount, page }) => {
+  using replies = finiteReplies("approval-issues", [step([{ name: "write", args: { path: BROKEN_RULE, content: "{" } }]), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Add a rule.");
+  const review = await world.caller.buddy.reviewSession({ sessionId: world.sessionId });
+  expect(review.plugin).toBeNull();
+  expect(review.issues.length).toBeGreaterThan(0);
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+
+  const issues = page.getByRole("list", { name: BUDDY_ISSUES_HEADING, exact: true });
+  await expect(issues.getByRole("listitem")).toHaveCount(review.issues.length);
+  await expect(issues.getByRole("listitem").filter({ hasText: BROKEN_RULE })).not.toHaveCount(0);
+  await expect(page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true })).toHaveCount(0);
+});
+
+test("an installed plugin's row offers its owner the bundle download from the share route", async ({ mount, page }) => {
+  using replies = finiteReplies("approval-download", [...writePlugin(MAIN), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a weather note.");
+  const pluginId = await approveNow(world);
+  const href = `${PLUGIN_BUNDLE_ROUTE}/${pluginId}`;
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+
+  await page.getByRole("button", { name: moreActionsName(NAME), exact: true }).click();
+  const item = page.getByRole("menuitem", { name: DOWNLOAD_PLUGIN_BUNDLE_LABEL, exact: true });
+  await expect(item).toHaveAttribute("href", href);
+  await expect(item).toHaveAttribute("download", "");
+  const download = page.waitForEvent("download");
+  await item.click();
+  // The press downloads from the owner-gated share route; what that route serves is its own suite's to prove.
+  expect(new URL((await download).url()).pathname).toBe(href);
+});

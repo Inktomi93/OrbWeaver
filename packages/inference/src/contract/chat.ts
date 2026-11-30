@@ -3,7 +3,15 @@
 // spelling. Discriminated on `api` (the protocol axis) — never on a wire or a provider id.
 
 import type { ChatContentPart, ChatDeltaEvent, ChatSource, TextSignature, VariantProviderMetadata } from "@orb/contracts/chat";
-import type { AttachmentQuality, ChatApi, ChatUsage, NormalizedFinishReason, ProviderGenerationId, ResolvedWarning } from "@orb/contracts/inference";
+import type {
+  AttachmentQuality,
+  BUDDY_TASK,
+  ChatApi,
+  ChatUsage,
+  NormalizedFinishReason,
+  ProviderGenerationId,
+  ResolvedWarning,
+} from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { EffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -92,6 +100,10 @@ export interface ChatToolOffer {
   readonly execute: (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">) => Promise<ChatToolExecution>;
   /** The round ceiling a backend that owns the loop enforces. A caller-owned loop enforces its own. */
   readonly turnLimit: number;
+  /** Asked by a backend that owns the loop after each round of calls: `null` runs another round, and a reason ends
+   *  the turn there with the reply and usage it has, the reason riding as the stop's detail. A caller-owned loop never
+   *  asks; it decides between rounds itself. */
+  readonly afterRound?: (() => Promise<string | null>) | undefined;
 }
 
 /** The tools offered on one chat turn, in their two classes. Both absent ⇒ a tool-less turn, byte-identical to a
@@ -139,11 +151,16 @@ export class GenerationObservationPersistenceError extends Error {
   }
 }
 
+/** The tasks a chat turn runs for: the chat role and the buddy role (D364). */
+export type ChatTurnTask = "chat" | typeof BUDDY_TASK;
+
 export interface ChatRequestBase {
   readonly responseCache?: ResponseCacheControl | undefined;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   readonly attachmentQuality?: AttachmentQuality | undefined;
-  readonly connection: Resolved<"chat">;
+  /** A chat turn, or a buddy loop step on the buddy role. The executor funds the turn as the connection's own task, so
+   *  a buddy step on a row without background consent runs nothing. */
+  readonly connection: Resolved<ChatTurnTask>;
   readonly params: UserIntent;
   /** How the turn's reasoning resolves ({@link ChatPosture}); absent is a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;
@@ -216,6 +233,8 @@ export type ChatRequest =
       /** The in-process MCP tool server — the STATEFUL wire's tool channel; absent ⇒ the tool-less base. */
       readonly toolServer?: unknown;
       readonly toolTurnLimit?: number | undefined;
+      /** The offer's {@link ChatToolOffer.afterRound}, asked after each round the runtime runs. */
+      readonly toolRoundGate?: ChatToolOffer["afterRound"];
       readonly responseFormat?: ResponseFormat | undefined;
       /** TERMINAL tools (D112 R1): declared on THIS completion, denied at `PreToolUse`, the co-emitted calls
        *  handed back on {@link ChatResult.toolCalls}. */

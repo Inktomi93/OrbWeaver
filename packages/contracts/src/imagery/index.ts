@@ -1,10 +1,10 @@
 // Strip mode: these schemas also read plugin guest data, model output and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
 import type { Principal } from "#identity";
-import type { BindingActor } from "#inference";
+import type { BindingActor, ImageSizeTier } from "#inference";
 import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
 import type { GenerationUsageDetails } from "../inference/usage.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
@@ -223,12 +223,37 @@ export const IMAGERY_CAPTION_SLOT_IDS: Record<MultimodalCaptionMode, ProseSlotId
   ["face_multimodal"]: "imagery.caption.faceMultimodal",
 };
 
-/** The semantic size presets (gpt-image-1's published set; every hosted model snaps
- *  arbitrary dimensions to its own buckets anyway, so optimizing for the strictest wire wins). The concrete
- *  WxH mapping lives in the leaf's `substrate/size.ts`. */
-export const SIZE_PRESET_NAMES = ["square", "portrait", "landscape"] as const;
+/** The semantic size presets. The first three are gpt-image-1's published set (every hosted model snaps
+ *  arbitrary dimensions to its own buckets anyway, so optimizing for the strictest wire wins); the `2k` and `4k`
+ *  presets are the same three shapes at a larger size tier, offered only to a model whose capability lists that tier
+ *  ({@link sizePresetsOffered}). The concrete WxH mapping lives in the leaf's `substrate/size.ts`. */
+export const SIZE_PRESET_NAMES = ["square", "portrait", "landscape", "square2k", "portrait2k", "landscape2k", "square4k", "portrait4k", "landscape4k"] as const;
 const sizePresetSchema = z.enum(SIZE_PRESET_NAMES);
 export type SizePresetName = z.infer<typeof sizePresetSchema>;
+
+/** The `generation.imageSizes` tier a preset needs. A preset absent here is a plain size every image model takes. */
+const SIZE_PRESET_TIER: Readonly<Partial<Record<SizePresetName, ImageSizeTier>>> = {
+  square2k: "2K",
+  portrait2k: "2K",
+  landscape2k: "2K",
+  square4k: "4K",
+  portrait4k: "4K",
+  landscape4k: "4K",
+};
+
+/** The tier a preset needs, or `undefined` for a plain preset. */
+export function sizePresetTier(preset: SizePresetName): ImageSizeTier | undefined {
+  return SIZE_PRESET_TIER[preset];
+}
+
+/** The presets a model offers: the plain ones always, and a larger one only when the model's `imageSizes` lists its tier.
+ *  The server refuses a request outside this set and the client shows exactly it. */
+export function sizePresetsOffered(imageSizes: readonly ImageSizeTier[] | undefined): readonly SizePresetName[] {
+  return SIZE_PRESET_NAMES.filter((preset) => {
+    const tier = sizePresetTier(preset);
+    return tier === undefined || imageSizes?.includes(tier) === true;
+  });
+}
 
 // Request numeric bounds (named — `noMagicNumbers`). `n` clamp mirrors the leaf's per-call fan-out cap
 // (one provider call fans out `n`, never a per-image loop).
@@ -453,3 +478,11 @@ export interface GeneratePicture<Signal> {
   (params: RoomPictureParams & { readonly signal: Signal }): Promise<RoomPicture>;
   (params: GeneratePictureParams & { readonly signal: Signal }): Promise<GeneratedPicture>;
 }
+
+/** The owner's own generated images whose prompt opens with `promptStartsWith`, newest first, at most `limit`. Another
+ *  user's images never list. */
+export type ListGeneratedByPrompt = (params: {
+  readonly ownerId: UserId;
+  readonly promptStartsWith: string;
+  readonly limit: number;
+}) => Promise<readonly AssetId[]>;

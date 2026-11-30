@@ -22,7 +22,7 @@ const PRIVATE_KEY_ADDRESS = "192.168.1.10";
 // The verifier's own fixed reason for a key source that did not answer with keys; it has no export to read.
 const KEY_FETCH_FAILED = "key_fetch_failed";
 
-function rootOver(execution: typeof fetch, resolved = PUBLIC_PEER_ADDRESS): Promise<ServerTestHarness> {
+function rootOver(execution: typeof fetch, resolved = PUBLIC_PEER_ADDRESS, trustedProxies?: string): Promise<ServerTestHarness> {
   return createServerHarness({
     env: {
       [AUTH_MODE_KEY]: "forward-header",
@@ -31,6 +31,7 @@ function rootOver(execution: typeof fetch, resolved = PUBLIC_PEER_ADDRESS): Prom
       ["FORWARD_AUTH_JWKS"]: OPERATOR_KEY_URL,
       ["FORWARD_AUTH_JWT_ISSUER"]: ISSUER,
       ["FORWARD_AUTH_JWT_AUDIENCE"]: CLIENT_ID,
+      ...(trustedProxies === undefined ? {} : { [FORWARD_AUTH_TRUSTED_PROXIES_KEY]: trustedProxies }),
     },
     logLevel: "debug",
     physicalPeer: () => PUBLIC_PEER_ADDRESS,
@@ -249,4 +250,21 @@ test("a bad signature logs its own fixed reason and no token bytes", async () =>
   const lines = root.rings.logs.recent().join("\n");
   expect(lines).toContain(`"reason":"${new errors.JWSSignatureVerificationFailed().code}"`);
   expect(lines).not.toContain(tampered);
+});
+
+// The security line for an unsigned identity on a box whose operator set a key source; it has no export to read.
+const UNSIGNED_WITH_KEY_SOURCE_EVENT = "forwarded_unsigned_with_key_source";
+
+test("with the operator's key source set, an unsigned identity from a trusted proxy is refused, and a signed token for the same subject admits", async () => {
+  const operator = await createNativeIssuer();
+  await using root = await rootOver(operator.fetch, PUBLIC_PEER_ADDRESS, `${PUBLIC_PEER_ADDRESS}/32`);
+
+  expect(await me(root, { [AUTHENTIK_USER]: "heron", "x-authentik-uid": "sub-heron" })).toEqual(ANONYMOUS);
+  expect(await me(root, { "x-authentik-jwt": await token(operator, "heron", "sub-heron") })).toEqual({ authenticated: true, handle: "heron", role: "user" });
+  expect(
+    root.rings.logs
+      .recent()
+      .map((line) => logLineSchema.parse(JSON.parse(line)).event)
+      .filter((event) => event?.startsWith("forwarded_") === true),
+  ).toEqual([UNSIGNED_WITH_KEY_SOURCE_EVENT]);
 });

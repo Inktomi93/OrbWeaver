@@ -8,7 +8,8 @@ import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import type { Trpc } from "#data";
-import { lastRunLine, ruleScopeLabel } from "../lib/rule-copy.ts";
+import { ruleScopeLabel } from "#lib";
+import { lastRunLine } from "../lib/rule-copy.ts";
 import { RULE_UNREADABLE_BADGE, ruleUnreadableLine } from "../lib/rule-refusal-copy.ts";
 
 type Rule = inferOutput<Trpc["automation"]["listRules"]>[number];

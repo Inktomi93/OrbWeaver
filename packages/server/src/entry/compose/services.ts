@@ -44,25 +44,27 @@ import { resolve } from "node:path";
 import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
-import type { AuthModeSource, Principal } from "@orb/contracts/identity";
+import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
 import type { ImportCardScripts } from "@orb/contracts/regex";
 import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/settings";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
-import type { DatabaseHandle } from "@orb/db/wiring";
+import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal } from "@orb/inference";
-import { availableClaudeExecutable, createInferenceRuntime } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal } from "@orb/inference";
+import { availableClaudeExecutable, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
-import type { IdSource, UserId } from "@orb/kit/ids";
+import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
-import { packShowcaseBundle, readShowcaseManifest } from "@orb/showcase-plugins";
-import { can, createEnabledUserIds, requireAdmin, requireOwner } from "#domain/admin";
+import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
+import type { WorkbenchMounts } from "@orb/workbench";
+import { can, canAgent, createEnabledUserIds, isAdmin, isOwner, requireAdmin, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -73,7 +75,7 @@ import {
 } from "#domain/assets";
 import type { AutomationService } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
-import { createBuddyService } from "#domain/buddy";
+import { createBuddyBackup, createBuddyService } from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
 import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
 import {
@@ -99,6 +101,7 @@ import type { ExportService } from "#domain/export";
 import { createImageryPortability, createImageryTeachingContributions } from "#domain/imagery";
 import type { ExportCurrentCard } from "#domain/import";
 import { buildImportContext, cardPngIdentity, createInstallerCharacterImport, serializeImportCard } from "#domain/import";
+import { createRecordAndPublishNotification } from "#domain/notifications";
 import { createSeedPersonaWithCompletion } from "#domain/persona";
 import type { DistributedPluginApplier, ExamplePluginSeeder } from "#domain/plugin";
 import {
@@ -153,7 +156,7 @@ import {
 } from "#foundation/observability";
 import { versionIdentity } from "#foundation/version";
 import type { AuthConfig, ForwardJwtVerifier } from "#infra/auth";
-import { createForwardJwtVerifier, createOperatorKeys, createPasswordHasher } from "#infra/auth";
+import { createForwardJwtVerifier, createOperatorKeys, createPasswordHasher, subjectIssuerOf } from "#infra/auth";
 import type { SecretBox } from "#infra/crypto";
 import { createSecretBox } from "#infra/crypto";
 import { createExtractText, EXTRACTOR_VERSIONS } from "#infra/extraction";
@@ -180,6 +183,8 @@ import { buildAssetsCharacter } from "./assets-character.ts";
 import type { AutomationPluginComposeDeps, AutomationPluginComposeResult } from "./automation-plugin.ts";
 import { buildAutomationPlugin } from "./automation-plugin.ts";
 import { createAutomationWatcherEnv } from "./automation-watcher.ts";
+import { readAuthorMounts } from "./buddy-mounts.ts";
+import { createBuddyExpertOps, createBuddyProposalOps } from "./buddy-proposal-ops.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { buildChatService, createSignupMinterCheck } from "./chat.ts";
 import { createExportCurrentCard, createExportCurrentChats, createOwnedChatTitle } from "./current-export.ts";
@@ -272,6 +277,8 @@ export interface ServicesDeps {
   /** This root's identity, minted once from its id source; the live transport publishes it so a client sees a restart. */
   readonly serverInstanceId: string;
   readonly db: DatabaseHandle;
+  /** The buddy database (D363), opened and migrated beside the main one by its physical owner. */
+  readonly buddyDb: BuddyDatabaseHandle;
   readonly now: Clock;
   /** The boot-time owner id. `undefined` in OIDC mode when no owner row exists yet (the first
    *  owner-policy OIDC login will create it). When absent, role-client binding is deferred and every
@@ -456,6 +463,9 @@ function inferenceSpanOf(deps: ServicesDeps): InferenceDeps["span"] {
   );
 }
 
+// The kernel's verdict for each global action, so a role-gated catalog row asks exactly what that action's doors ask.
+const GLOBAL_ACTION_VERDICTS = { admin: isAdmin, owner: isOwner } as const satisfies Record<GlobalAction, typeof isAdmin>;
+
 /** Construct the full service graph + the boot handles. Async: the runtime loads the provider registry's
  *  runtime rows (`provider_rows`) before any consumer that resolves against it is built. */
 export async function createServices(deps: ServicesDeps): Promise<ServicesResult> {
@@ -543,6 +553,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir = deps.env.DATA_LAYOUT.reports,
   } = deps;
   const authMode = authConfig.mode;
+  // The one identity provider whose subjects this box's sign-in verifies. A login records its own token's issuer; this
+  // one is recorded only by a bind that carries no token, the admin link and the pending-join confirm.
+  const subjectIssuer = subjectIssuerOf(authMode, deps.env);
   const presence = createPresenceRegistry(now);
   const sockets = createSocketRegistry(now, newOpaqueId);
 
@@ -582,6 +595,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     sessionSecret: deps.sessionSecret,
     seedUserConnections,
     rolePolicy,
+    subjectIssuer,
   });
   // A connection write awaits the owner's target sync, and the pane's change preview asks the same move rule; both are
   // the embeddings domain's, which composes after the connection domain.
@@ -800,6 +814,16 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     providerKeysHeld: createProviderKeysHeld(db),
     ruleOwnedBy: createRuleOwnedBy(db),
     pluginGrantTasksOf: createPluginGrantTasksOf(db),
+    buddyRoleStanding: async (userId) => {
+      if (!settings.getEffectiveConfig().buddyEnabled) {
+        return "disabled";
+      }
+      const agentUserId = await sessions.findAgentPrincipal(userId);
+      if (agentUserId === null) {
+        return "not-hatched";
+      }
+      return (await createResolveUserEnabled(sessions)(agentUserId)) ? "ready" : "off";
+    },
     endpointAdmission: egress.resolvedEndpointAdmission,
     recordProbeOutcome: credentials.recordProbeOutcome,
     // The late-bound holder above, derefed at request time.
@@ -1062,6 +1086,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // The host's REAL principal by userId — shared by chat compose and rpg's lite capability resolve (a game turn
   // runs as the host, D19).
   const resolveHostPrincipal = resolveFunderPrincipal;
+  // The buddy's hatch and its restore ask the same two questions: whether a pet sheet is the account's own image, and
+  // what the account's role reaches.
+  const ownsImageAsset = async (ownerId: UserId, assetId: AssetId): Promise<boolean> => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1;
+  const allowsGlobal = (principal: Principal, action: GlobalAction): boolean => GLOBAL_ACTION_VERDICTS[action](principal);
   // FORWARD-REF (D58): chat's turn hooks call rpg's `ChatRpgOps`, but rpg builds AFTER chat
   // (chat's `rpgChatOps` is rpg's dep). The delegate below forwards to a late-bound holder bound SYNCHRONOUSLY
   // once rpg composes, a few lines down (the agents-delegate precedent) — no request can run before then, so the
@@ -1405,6 +1433,21 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
     galleryCtx,
     spendLedgerPortability: createSpendLedgerBackup(db, idSource),
+    // The buddy's backup halves mint the principal and read the instance switch the way a hatch does, and sessions
+    // records and matches a part's maker (D362).
+    buddyPortability: createBuddyBackup({
+      db,
+      buddyDb: deps.buddyDb,
+      now,
+      getEffectiveConfig: () => settings.getEffectiveConfig(),
+      provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+      findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId),
+      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
+      ownsImageAsset,
+      resolvePrincipal: resolveHostPrincipal,
+      allowsGlobal,
+    }),
     imageryPortability: createImageryPortability({
       db,
       newCallId: minter(ID_PREFIX.imageryCall, idSource),
@@ -1441,6 +1484,113 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir,
   });
 
+  // The buddy's principal is minted and found by sessions, the one `users` writer; the instance switch is settings';
+  // its gate is admin's `canAgent`; its `js` command runs on the plugin host's broker. A fork reads and installs
+  // through the plugin domain's owner-scoped doors, and a showcase fork reads the shipped source and bundle. The
+  // workbench mounts are files this build ships, so the first run reads them and every later run reuses that read.
+  let authorMounts: Promise<WorkbenchMounts> | undefined;
+  const buddy = createBuddyService({
+    db,
+    buddyDb: deps.buddyDb,
+    now,
+    idSource,
+    getEffectiveConfig: () => settings.getEffectiveConfig(),
+    provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+    findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+    deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
+    setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
+    scheduleTimeout: timers.timeout,
+    superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
+    generatePicture: imagery.generatePicture,
+    listGeneratedByPrompt: imagery.listGeneratedByPrompt,
+    ownsImageAsset,
+    readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
+    readReactionsOn: async (userId) => (await settings.loadUserSettings(userId)).buddy.reactions,
+    releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
+    judgeBuddyModel: (principal, connectionId) => connection.judgeBuddyModel(principal, connectionId),
+    listOwnConnectionIds: async (principal) => (await connection.list({ principal })).map((row) => row.id),
+    bindBuddyRole: async (principal, connectionId) => {
+      await connection.setBinding({ principal, task: BUDDY_TASK, connectionId });
+    },
+    loadUserById: (userId) => sessions.loadUserById(userId),
+    resolveUserEnabled: createResolveUserEnabled(sessions),
+    canAgent,
+    allowsGlobal,
+    runScript: automationPlugin.runScript,
+    logger: deps.logger,
+    ownerBudgets: automationPlugin.ownerBudgets,
+    readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
+    readInstalledBundle: (caller, slug) => automationPlugin.plugin.getBundleBySlug({ caller, slug }),
+    showcaseSlugs: SHOWCASE_PLUGIN_SLUGS,
+    readShowcaseSource,
+    readMounts: () => {
+      authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });
+      return authorMounts;
+    },
+    installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    // The owner's approve-and-run, echoing exactly what the installed row declares, so the grant is never wider
+    // than the bundle the approval screen showed.
+    enableInstalledPlugin: (caller, view) =>
+      automationPlugin.plugin.setGrant({
+        caller,
+        pluginId: view.id,
+        grant: view.declaredCapabilities,
+        acknowledgedNetHosts: view.netHosts ?? [],
+        acknowledgedProviderIds: view.providers.map((provider) => provider.id),
+        acknowledgedMatchAutomationEvents: view.matchAutomationEvents,
+        enable: true,
+      }),
+    reviewPluginBundle: (caller, bundle) => automationPlugin.plugin.reviewBundle({ caller, bundle }),
+    emitNotification: createRecordAndPublishNotification((params) => notifications.record(params), liveBuses.notifications.publishNotification),
+    trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
+    readPluginLog: (caller, slug) => automationPlugin.plugin.getLogBySlug({ caller, slug }),
+    // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
+    resolveBuddyConnection: async (principal, signal) =>
+      (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
+    runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
+    startWorkload: (params) => workloads.start(params),
+    purgeOwnerWorkloads: (ownerId, kind) => workloads.purgeOwnerWorkloads(ownerId, kind),
+    resolvePrincipal: resolveHostPrincipal,
+    recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
+    // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so
+    // no buddy path tests a connection or lists a server's models (docs/plans/buddy/design.md, The Orbweaver expert).
+    checkConnectionDraft: (principal, draft) => connection.checkDraft({ principal, draft }),
+    readConnectionCatalog: (principal) => connection.agentCatalog({ principal }),
+    proposalOps: createBuddyProposalOps({ automation, settings, connection }),
+    expertOps: createBuddyExpertOps({ automation, settings }),
+    agentTools: (names) => {
+      const set = toolUse.resolveAgentTools("workspace", names);
+      return {
+        definitions: toolUse.toToolDefinitions(set),
+        execute: async (call, exec) => {
+          const [record] = await toolUse.executeToolCalls(set, [call], exec);
+          if (record === undefined) {
+            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
+          }
+          return record;
+        },
+      };
+    },
+    chatTools: (withheld) => {
+      const set = toolUse.resolveAgentTools(
+        "chat",
+        toolUse.listAgentToolNames("chat").filter((name) => !withheld.includes(name)),
+      );
+      return {
+        definitions: toolUse.toToolDefinitions(set),
+        execute: async (call, exec) => {
+          const [record] = await toolUse.executeToolCalls(set, [call], exec);
+          if (record === undefined) {
+            throw new Error(`tool-use: executeToolCalls returned no record for ${call.name}`);
+          }
+          return record;
+        },
+      };
+    },
+  });
+  buddy.registerAgentTools((def) => toolUse.registerAgentTool(def));
+  buddy.registerChatTools((def) => toolUse.registerAgentTool(def));
+
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({
     idSource,
@@ -1454,6 +1604,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     databankIngest,
     importWorkloads,
     refineryWorkloads,
+    buddyWorkload: buddy.workloadContribution,
     // The databank and memory sweeps' completion ops: one covered-owner set, per-owner receipts.
     ...createVectorSweepOps({
       embeddings,
@@ -1519,12 +1670,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       editEnvFile: createEnvFileEditor(deps.envFilePath),
     }),
   );
-
-  // The buddy's principal is minted by sessions, the one `users` writer; the instance switch is settings'.
-  const buddy = createBuddyService({
-    getEffectiveConfig: () => settings.getEffectiveConfig(),
-    provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
-  });
 
   const services: Services = {
     admin,

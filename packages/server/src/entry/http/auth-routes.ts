@@ -498,6 +498,9 @@ export interface OidcClaimMap {
 
 export interface OidcRoutesDeps {
   readonly rolePolicy: SessionsRolePolicy;
+  /** `OIDC_ISSUER`, the provider every exchange verifies against: each login records it beside its subject, and a
+   *  back-channel logout revokes only that provider's subjects. */
+  readonly issuer: string;
   readonly getConfig: () => Promise<Configuration>;
   /** The code→token exchange, injected so the callback's happy path is drivable without an IdP.
    *  Production wires `infra/auth`'s `createOidcExchange(authorizationCodeGrant)` — the real grant — at
@@ -1240,6 +1243,7 @@ function registerOidcRoutes(app: Hono<PrincipalEnv>, deps: AuthRoutesDeps, oidc:
     // The usable-identity gate refuses both no-username AND no-stable-subject logins (`oidcSessionIdentity`).
     const identity = oidcSessionIdentity(exchange.claims, oidc.claims, oidc.groupsSeparator, {
       governanceActive: oidc.rolePolicy.groupRoleGovernanceActive(),
+      issuer: oidc.issuer,
       logger: deps.logger,
     });
     if (identity === null) {
@@ -1478,7 +1482,7 @@ function registerBackchannelLogout(
       return c.json({ error: "unsupported_logout_token" }, BAD_REQUEST);
     }
 
-    const { revoked, userIds } = await deps.sessions.revokeByExternalId(externalIdSchema.parse(token.sub));
+    const { revoked, userIds } = await deps.sessions.revokeByExternalId({ externalId: externalIdSchema.parse(token.sub), externalIssuer: oidc.issuer });
     bcl.accept(token);
     // W7a — per USER here, not per session: the IdP has ended the HUMAN's login, and one subject can be
     // bound to more than one row. It evicts exactly the users whose sessions this delivery revoked.
@@ -1575,7 +1579,7 @@ function identityFromClaims(
   claims: { readonly [claim: string]: unknown } | undefined,
   claimMap: OidcClaimMap,
   groupsSeparator: string | undefined,
-  policy: { readonly governanceActive: boolean; readonly logger: Logger },
+  policy: OidcClaimPolicy,
 ): ResolvedIdentity | null {
   if (claims === undefined) {
     return null;
@@ -1640,10 +1644,19 @@ function identityFromClaims(
   const email = typeof rawEmail === "string" && rawEmail.length > 0 ? rawEmail : null;
   return {
     externalId: uid === null ? null : externalIdSchema.parse(uid),
+    // The exchange verified the token against this issuer, so it is the provider that issued the subject.
+    externalIssuer: uid === null ? null : policy.issuer,
     handle,
     groups,
     email,
   };
+}
+
+/** What the claim mapper needs beyond the claims: the group-governance switch, the verified issuer and the logger. */
+interface OidcClaimPolicy {
+  readonly governanceActive: boolean;
+  readonly issuer: string;
+  readonly logger: Logger;
 }
 
 /**
@@ -1671,7 +1684,7 @@ function oidcSessionIdentity(
   claims: { readonly [claim: string]: unknown } | undefined,
   claimMap: OidcClaimMap,
   groupsSeparator: string | undefined,
-  policy: { readonly governanceActive: boolean; readonly logger: Logger },
+  policy: OidcClaimPolicy,
 ): (ResolvedIdentity & { readonly externalId: ExternalId }) | null {
   const identity = identityFromClaims(claims, claimMap, groupsSeparator, policy);
   if (identity === null || identity.externalId === null) {

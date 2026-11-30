@@ -38,6 +38,17 @@ export const RAIL_ZONES = ["rail.nav", "rail.brand", "rail.end"] as const;
 /** Which rail slot a section's affordance renders in. @defaultValue "rail.nav" */
 export type RailZone = (typeof RAIL_ZONES)[number];
 
+/** The marks a rail entry can wear beside its icon: work in progress, or something that waits for the user. */
+const RAIL_MARKS = ["busy", "attention"] as const;
+export type RailMark = (typeof RAIL_MARKS)[number];
+
+/** A section's live state on its rail entry. `name` replaces the entry's accessible name, so it must start with the
+ *  entry's label: on a phone the label is the visible text, and the name has to contain it. */
+export interface RailStatus {
+  readonly mark: RailMark | null;
+  readonly name: string;
+}
+
 /** A section's rail-button identity + mobile-tab curation. */
 interface RailEntry {
   readonly label: string;
@@ -51,6 +62,9 @@ interface RailEntry {
    *  button (one affordance per section, never two). `"rail.end"` puts the button in the FOOT, after the
    *  spacer, ordered `(order, id)` among the modal triggers and widgets there (the Settings section). */
   readonly zone?: RailZone;
+  /** The section's live state, read by a hook the rail calls once per entry on every render. Absent ⇒ the entry
+   *  wears no mark and keeps its label as its name. */
+  readonly useStatus?: () => RailStatus;
 }
 
 /** A section's honest placeholder copy — a distinct (title, description) per section (gate-checked). */
