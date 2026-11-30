@@ -242,7 +242,13 @@ test.for(INSTALL_MERGE_CASES)("a merge from the install under %s keeps the user'
 
   // Against the install, only main.js changed on both sides since the session installed it.
   const conflicts = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" });
-  expect(conflicts).toMatchObject({ kind: "conflicts", fromVersion: "1.0.0", toVersion: "1.0.0", conflicts: [PLUGIN_MAIN_ENTRY] });
+  // The answer carries all three sides of the file, so the user sees what they settle.
+  expect(conflicts).toMatchObject({
+    kind: "conflicts",
+    fromVersion: "1.0.0",
+    toVersion: "1.0.0",
+    conflicts: [{ path: PLUGIN_MAIN_ENTRY, binary: false, base: "// v1\n// mine\n", ours: "// v1\n// mine\n// more\n", theirs: "// v1\n// mine\n// user\n" }],
+  });
   expect(await head(user, session)).toBe(before);
   const upstream = conflicts.kind === "conflicts" ? { version: conflicts.toVersion, digest: conflicts.digest } : { version: "", digest: "" };
 
@@ -319,26 +325,32 @@ test("files changed on both sides wait for a choice per file, pinned to the upst
     });
   const pluginId = await installed(root, user, upstream("1.0.0", "v1"));
   const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
-  const edits = [
-    write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(withUi("1.0.0", "mine"))),
-    "printf '// mine\\n' > main.js",
-    "printf '// ui mine\\n' > ui.js",
-    `rm ${ICON}`,
-  ];
+  const edits = [write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(withUi("1.0.0", "mine"))), "printf '// mine\\n' > main.js", "rm ui.js", `rm ${ICON}`];
   await run(root, user, session, edits.join(" && "));
   await upgraded(root, user, pluginId, upstream("2.0.0", "v2"));
   const before = await head(user, session);
   const conflicted = [PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, ICON];
 
   const atV2 = await user.caller.buddy.mergeUpstream({ sessionId: session.id });
-  expect(atV2).toMatchObject({ kind: "conflicts", fromVersion: "1.0.0", toVersion: "2.0.0", conflicts: conflicted });
+  // Text files carry their sides, a side the user removed reads as absent, and the image is no text, so it carries none.
+  expect(atV2).toMatchObject({
+    kind: "conflicts",
+    fromVersion: "1.0.0",
+    toVersion: "2.0.0",
+    conflicts: [
+      { path: PLUGIN_MAIN_ENTRY, binary: false, base: "// v1\n", ours: "// mine\n", theirs: "// v2\n" },
+      { path: PLUGIN_MANIFEST_ENTRY, binary: false },
+      { path: PLUGIN_UI_ENTRY, binary: false, base: "// ui v1\n", ours: null, theirs: "// ui v2\n" },
+      { path: ICON, binary: true, base: null, ours: null, theirs: null },
+    ],
+  });
   const pinV2 = atV2.kind === "conflicts" ? { version: atV2.toVersion, digest: atV2.digest } : { version: "", digest: "" };
 
   // A choice left out keeps the merge waiting, and nothing is written.
   const partial = [{ path: PLUGIN_MAIN_ENTRY, choice: "hand-to-buddy" }] as const;
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id, resolutions: { upstream: pinV2, choices: partial } })).toMatchObject({
     kind: "conflicts",
-    conflicts: conflicted,
+    conflicts: conflicted.map((path) => expect.objectContaining({ path })),
   });
   expect(await head(user, session)).toBe(before);
 

@@ -26,6 +26,9 @@ export const MERGE_MERGED_TITLE = "Merged upstream";
 export const MERGE_CONFLICTS_TITLE = "Settle the conflicts";
 export const MERGE_CONFLICTS_DESCRIPTION =
   "These files changed in your session and upstream both. Pick what happens to each one; nothing is written until you merge.";
+export const MERGE_YOURS_HEADING = "What you changed";
+export const MERGE_THEIRS_HEADING = "What upstream changed";
+export const MERGE_BINARY_LINE = "Not text, so it has no line-by-line view. Keep yours or take upstream's whole.";
 export const MERGE_SUBMIT = "Merge";
 export const MERGE_CLOSE = "Done";
 export const MERGE_INSTALL_ROUTE = "The merged files are in your session. Review them in the Workshop, where you can install the result.";
@@ -74,4 +77,10 @@ export const DRAW_PET_BLOCKED = "Your Image generation model is set but cannot r
 export const DRAW_PET_OPEN_ROLES = "Open Model roles";
 export const DRAW_PET_OWN_TAB = "Draw your own";
 export const DRAW_PET_RESULT_LABEL = "Drawing";
+export const DRAW_PET_LIST_LABEL = "Your drawings";
+
+/** One drawing's name in the list, counted from the oldest so a new drawing never renames an old one. */
+export function drawnPetLabel(number: number): string {
+  return `${DRAW_PET_RESULT_LABEL} ${String(number)}`;
+}
 export const DRAW_PET_WORN = "Your familiar wears this drawing now.";

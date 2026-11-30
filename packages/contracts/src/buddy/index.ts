@@ -699,9 +699,16 @@ const bundledPetSchema = z.strictObject({ pack: z.enum(BUNDLED_PACK_IDS), creatu
   { error: "the pack holds no such creature and variant" },
 );
 
+/** A pet drawn on the user's own image model: the sheet is an asset the user owns. */
+export const buddyOwnPetSchema = z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) });
+export type BuddyOwnPet = z.infer<typeof buddyOwnPetSchema>;
+
+/** The most drawings the picker lists: the newest ones. */
+export const BUDDY_DRAWN_PETS_MAX = 24;
+
 /** The pet a hatch picks: a bundled pack's creature (and its variant, where the creature has them), or a made-your-own
  *  sheet the caller owns. */
-export const buddyPetSchema = z.union([bundledPetSchema, z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) })]);
+export const buddyPetSchema = z.union([bundledPetSchema, buddyOwnPetSchema]);
 export type BuddyPet = z.infer<typeof buddyPetSchema>;
 
 /** The pet a hatch with no choice takes. */

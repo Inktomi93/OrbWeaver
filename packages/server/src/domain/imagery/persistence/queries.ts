@@ -11,7 +11,7 @@ import type { Db } from "@orb/db";
 import { assets, imageryGenerations } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { AssetId, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { GenerationProvenance, ReuseRow } from "../contract/results.ts";
 
 interface InsertGenerationInput {
@@ -112,6 +112,19 @@ export async function findReusableGeneration(db: Db, input: ReuseLookupInput): P
   return rows
     .filter((row) => (newest.callId === null ? row.callId === null && row.createdAt === newest.createdAt : row.callId === newest.callId))
     .map((row) => ({ assetId: row.assetId }));
+}
+
+/** The owner's generated images whose prompt opens with `promptStartsWith`, newest first. Owner-scoped through the
+ *  `assets` join. The prefix is compared as a string, never as a pattern, so none of its characters is special. */
+export async function listGeneratedByPrompt(db: Db, ownerId: UserId, promptStartsWith: string, limit: number): Promise<readonly AssetId[]> {
+  const rows = await db
+    .select({ assetId: imageryGenerations.assetId })
+    .from(imageryGenerations)
+    .innerJoin(assets, eq(assets.id, imageryGenerations.assetId))
+    .where(and(eq(assets.ownerId, ownerId), sql`substr(${imageryGenerations.prompt}, 1, ${promptStartsWith.length}) = ${promptStartsWith}`))
+    .orderBy(desc(imageryGenerations.createdAt), desc(imageryGenerations.id))
+    .limit(limit);
+  return rows.map((row) => row.assetId);
 }
 
 /** Read one generated image's provenance by asset, owner-scoped through the `assets` join (doc 04 §3).

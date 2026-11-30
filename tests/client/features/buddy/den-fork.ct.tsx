@@ -47,17 +47,19 @@ import {
   DEN_MERGE_ACTION,
   DRAW_PET_ACTION,
   DRAW_PET_FIELD,
+  DRAW_PET_LIST_LABEL,
   DRAW_PET_NO_ROLE,
   DRAW_PET_OPEN_ROLES,
   DRAW_PET_OWN_TAB,
-  DRAW_PET_RESULT_LABEL,
   DRAW_PET_WORN,
   denForkedFrom,
   denMergeCurrent,
   denMergeMerged,
+  drawnPetLabel,
   FORK_DIALOG_TITLE,
   FORK_NAME_LABEL,
   FORK_SUBMIT,
+  MERGE_BINARY_LINE,
   MERGE_CHOICE_WORDS,
   MERGE_CLOSE,
   MERGE_CONFLICTS_TITLE,
@@ -83,7 +85,9 @@ const PLUGIN_SLUG = "forked-charm";
 const UPSTREAM_V1 = "// v1\n";
 const MINE = "// mine\n";
 const THEIRS = "// theirs\n";
+const ICON = "ui/assets/icon.png";
 const DESCRIPTION = "a moss-green owl with a lantern";
+const DRAW_GAP_MS = 1000;
 const PROCEDURES = [
   "sessions.me",
   "settings.getUserSettings",
@@ -100,6 +104,7 @@ const PROCEDURES = [
   "buddy.examples",
   "buddy.mergeUpstream",
   "buddy.drawPet",
+  "buddy.drawnPets",
   "buddy.setPet",
   "buddy.listProposals",
   "buddy.reviewSession",
@@ -108,6 +113,9 @@ const PROCEDURES = [
   "buddy.budget",
   "buddy.sessionFiles",
   "buddy.testRunBudgets",
+  "buddy.grants",
+  "buddy.setGrants",
+  "buddy.listMemories",
   "assets.resolveBlobRefs",
   "workloads.list",
   "plugin.list",
@@ -187,12 +195,12 @@ async function user(root: Harness, hatched: boolean): Promise<Buddy> {
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   if (hatched) {
-    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+    await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   }
   return { caller, principal: await root.principalFor(account.id) };
 }
 
-function charm(root: Harness, version: string, main: string): Uint8Array {
+function charm(root: Harness, version: string, main: string, entries: Readonly<Record<string, Uint8Array>> = {}): Uint8Array {
   const manifest = pluginManifestSchema.parse({
     id: PLUGIN_SLUG,
     name: PLUGIN_NAME,
@@ -202,7 +210,7 @@ function charm(root: Harness, version: string, main: string): Uint8Array {
     description: "A plugin the familiar forks.",
     capabilities: [],
   });
-  return makePluginBundle(manifest, main, root.clock.now());
+  return makePluginBundle(manifest, main, root.clock.now(), entries);
 }
 
 async function installCharm(root: Harness, buddy: Buddy, main = UPSTREAM_V1): Promise<Awaited<ReturnType<Harness["services"]["plugin"]["install"]>>["id"]> {
@@ -323,6 +331,10 @@ test("Merge upstream lists the files changed on both sides and applies the choic
   await page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: MERGE_CONFLICTS_TITLE, exact: true });
   await expect(dialog.getByRole("heading", { name: PLUGIN_MAIN_ENTRY, exact: true })).toBeVisible();
+  // Each side's change is shown against the version both came from.
+  await expect(dialog.locator('[data-diff="added"]', { hasText: MINE.trim() })).toBeVisible();
+  await expect(dialog.locator('[data-diff="added"]', { hasText: THEIRS.trim() })).toBeVisible();
+  await expect(dialog.locator('[data-diff="removed"]', { hasText: UPSTREAM_V1.trim() })).toHaveCount(2);
   const choices = dialog.getByRole("radiogroup", { name: mergeFileGroupName(PLUGIN_MAIN_ENTRY), exact: true });
   // Nothing is written until the user merges, and the file starts on keeping their own copy.
   await expect(choices.getByRole("radio", { name: MERGE_CHOICE_WORDS["keep-theirs"].label, exact: true })).toBeChecked();
@@ -335,6 +347,33 @@ test("Merge upstream lists the files changed on both sides and applies the choic
     page.getByRole("dialog", { name: MERGE_MERGED_TITLE, exact: true }).getByText(denMergeMerged(PLUGIN_NAME, "1.0.0", "1.1.0"), { exact: true }),
   ).toBeVisible();
   expect(await mainOf(root, buddy, session.id)).toBe(THEIRS);
+});
+
+test("a conflicted image shows no diff and cannot be handed to the familiar, but can be kept or taken", async ({ mount, page }) => {
+  await using root = await forkHarness([]);
+  const buddy = await user(root, true);
+  const icon = (): Uint8Array => makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
+  const installed = await root.services.plugin.install({ caller: buddy.principal, bundle: charm(root, "1.0.0", UPSTREAM_V1, { [ICON]: icon() }), grant: [] });
+  const session = await buddy.caller.buddy.forkPlugin({ name: SESSION_NAME, source: { kind: "install", pluginId: installed.id } });
+  // The fork removes the image while upstream replaces it.
+  await root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: session.id, script: `rm ${ICON}` });
+  await root.services.plugin.upgrade({ caller: buddy.principal, pluginId: installed.id, bundle: charm(root, "1.1.0", UPSTREAM_V1, { [ICON]: icon() }) });
+  await serveDen(page, buddy.caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: MERGE_CONFLICTS_TITLE, exact: true });
+  await expect(dialog.getByRole("heading", { name: ICON, exact: true })).toBeVisible();
+  await expect(dialog.getByText(MERGE_BINARY_LINE, { exact: true })).toBeVisible();
+  const choices = dialog.getByRole("radiogroup", { name: mergeFileGroupName(ICON), exact: true });
+  await expect(choices.getByRole("radio", { name: MERGE_CHOICE_WORDS["hand-to-buddy"].label, exact: true })).toBeDisabled();
+  await expect(choices.getByRole("radio", { name: MERGE_CHOICE_WORDS["take-upstream"].label, exact: true })).toBeEnabled();
+  await choices.getByRole("radio", { name: MERGE_CHOICE_WORDS["take-upstream"].label, exact: true }).click();
+  await dialog.getByRole("button", { name: MERGE_SUBMIT, exact: true }).click();
+
+  await expect(page.getByRole("dialog", { name: MERGE_MERGED_TITLE, exact: true })).toBeVisible();
+  const listing = await root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: session.id, script: `ls ${ICON}` });
+  expect(listing.kind === "finished" ? listing.stdout : "").toBe(`${ICON}\n`);
 });
 
 test("a conflicted file handed to the familiar is named, and lands in the session with both copies", async ({ mount, page }) => {
@@ -409,7 +448,7 @@ test("the hatch holds a drawn familiar as one more pick, and hatches with it whe
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
   await page.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
   await page.getByRole("button", { name: DRAW_PET_ACTION, exact: true }).click();
-  const drawing = page.getByRole("radio", { name: DRAW_PET_RESULT_LABEL, exact: true });
+  const drawing = page.getByRole("radio", { name: drawnPetLabel(1), exact: true });
   await expect(drawing).toBeVisible();
   await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: MODEL_LABEL }).click();
@@ -439,7 +478,7 @@ test("a drawn familiar left unpicked hatches the default creature", async ({ mou
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
   await page.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
   await page.getByRole("button", { name: DRAW_PET_ACTION, exact: true }).click();
-  await expect(page.getByRole("radio", { name: DRAW_PET_RESULT_LABEL, exact: true })).not.toBeChecked();
+  await expect(page.getByRole("radio", { name: drawnPetLabel(1), exact: true })).not.toBeChecked();
   await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: MODEL_LABEL }).click();
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
@@ -473,6 +512,36 @@ test("Change your familiar saves a creature pick, and a drawing worn before it i
 
   await expect(dialog).toHaveCount(0);
   expect((await buddy.caller.buddy.companion()).pet).toMatchObject({ pack: BUDDY_PET_DEFAULT.pack, creature: pickedId });
+});
+
+test("Change your familiar lists the user's own drawings and wears an earlier one again", async ({ mount, page }) => {
+  const images: Uint8Array[] = [];
+  await using root = await forkHarness(images);
+  const buddy = await user(root, true);
+  const stranger = await user(root, false);
+  await buddy.caller.buddy.startSession({ name: SESSION_NAME });
+  await bindImageRole(buddy.caller);
+  await bindImageRole(stranger.caller);
+  for (let draws = 0; draws < 3; draws += 1) {
+    images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  }
+  const earlier = await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
+  root.clock.advance(DRAW_GAP_MS);
+  await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
+  await stranger.caller.buddy.drawPet({ description: DESCRIPTION });
+  await serveDen(page, buddy.caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  const dialog = await openDrawTab(page);
+  const drawings = dialog.getByRole("radiogroup", { name: DRAW_PET_LIST_LABEL, exact: true });
+  // Two drawings are the user's own; the third is another user's and never lists. The newest is worn.
+  await expect(drawings.getByRole("radio")).toHaveCount(2);
+  await expect(drawings.getByRole("radio", { name: drawnPetLabel(2), exact: true })).toBeChecked();
+  await drawings.getByRole("radio", { name: drawnPetLabel(1), exact: true }).click();
+  await dialog.getByRole("button", { name: CHANGE_PET_SUBMIT, exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect((await buddy.caller.buddy.companion()).pet).toStrictEqual(earlier);
 });
 
 test("with no Image generation model the draw waits, says why, and opens Model roles", async ({ mount, page }) => {

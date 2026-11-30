@@ -33,7 +33,7 @@ async function buddyRoot(): Promise<ServerTestHarness> {
 async function hatchedUser(root: ServerTestHarness): Promise<User> {
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   return { principal: await root.principalFor(account.id), caller };
 }
 

@@ -5,17 +5,17 @@
 // creature or to a sheet the caller owns, by the same ownership rule the hatch and a backup restore hold: another user's
 // asset reads as one that does not exist.
 
-import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
+import type { BuddyOwnPet, BuddyPet } from "@orb/contracts/buddy";
+import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { DrawBuddyPetParams, SetBuddyPetParams } from "../contract/params.ts";
+import type { DrawBuddyPetParams, ListBuddySessionsParams, SetBuddyPetParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { petSheetPrompt } from "../substrate/prompt.ts";
+import { PET_SHEET_PROMPT_START, petSheetPrompt } from "../substrate/prompt.ts";
 
-export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" | "setPet"> {
+export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" | "setPet" | "drawnPets"> {
   return {
     drawPet: async ({ principal, description, signal }: DrawBuddyPetParams): Promise<BuddyPet> => {
       if (!ctx.getEffectiveConfig().buddyEnabled) {
@@ -49,6 +49,14 @@ export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" 
         throw new DomainNotFoundError(notFoundIdRef("asset", pet.sheetAssetId));
       }
       await writePet(ctx.db, agentUserId, pet);
+    },
+
+    drawnPets: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyOwnPet[]> => {
+      if (!ctx.getEffectiveConfig().buddyEnabled) {
+        throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
+      }
+      const sheets = await ctx.listGeneratedByPrompt({ ownerId: principal.userId, promptStartsWith: PET_SHEET_PROMPT_START, limit: BUDDY_DRAWN_PETS_MAX });
+      return sheets.map((sheetAssetId) => ({ pack: BUDDY_OWN_PET_PACK, sheetAssetId }));
     },
   };
 }
