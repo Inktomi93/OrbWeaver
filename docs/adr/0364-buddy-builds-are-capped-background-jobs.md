@@ -46,7 +46,7 @@ A buddy build is a durable, capped, unattended job. It parks at the user's appro
 
 **Notifications, not auto-open.**
 
-- A result never opens on its own. A landed build, a failed build, a reached cap and a waiting proposal each raise a notification through the notifications domain, addressed to the owning user. The kinds join `NOTIFICATION_TYPES` as ids-only events in `packages/contracts/src/notifications/index.ts`, and each carries a deep link that opens the result where it shows up.
+- A result never opens on its own. A landed build, a failed build, a reached cap, a waiting proposal and a question through `ask_user` each raise a notification to the owning user. The kinds join `NOTIFICATION_TYPES` as ids-only events in `packages/contracts/src/notifications/index.ts`, and each carries a deep link that opens the result where it shows up.
 - The done message names that place, and nothing tells the user to refresh. An open buddy pane may show the result inline. Nothing else navigates on its own.
 - The user controls the buddy's kinds through the notifications domain's per-kind delivery preference (`NOTIFICATION_DELIVERY_DEFAULTS` in the same file), never through a separate buddy setting. The tuple feeds the `notifications.type` CHECK, so the new kinds ship a numbered migration.
 
