@@ -5,7 +5,7 @@ updated: 2026-11-30
 priority: P3
 challenge: C
 area: tests
-plan: test-foundation
+plan: buddy
 ---
 
 # Mutation runs over the buddy tree reach a verdict
