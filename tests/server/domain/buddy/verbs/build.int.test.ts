@@ -10,6 +10,7 @@
 
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
@@ -48,6 +49,8 @@ function step(calls: readonly { readonly name: string; readonly args: Record<str
 }
 const bash = (script: string, usage = USAGE): CorpusProviderCompletion => step([{ name: "bash", args: { script } }], "", usage);
 const done = (text: string, usage = USAGE): CorpusProviderCompletion => step([], text, usage);
+// A build that fails its checks asks the familiar's own model for its line, answered on the forced tool or as JSON text.
+const reacted = (line: string): CorpusProviderCompletion => step([{ name: BUDDY_REACTION_FORMAT_NAME, args: { line } }], JSON.stringify({ line }));
 
 interface Member {
   readonly principal: Principal;
@@ -186,6 +189,7 @@ test("a build stops after a run of failed checks and shows the checker's own out
   using replies = finiteReplies("failed-checks", [
     step([{ name: "write", args: { path: "main.ts", content: 'const count: number = "three";\nexport { count };\n' } }]),
     ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => bash("check")),
+    reacted("Oh no."),
   ]);
   await using build = await buildRoot(corpus(replies).execute);
   const { root, member } = build;

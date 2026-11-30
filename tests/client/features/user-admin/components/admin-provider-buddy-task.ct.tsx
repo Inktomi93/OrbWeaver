@@ -15,9 +15,10 @@ import {
 } from "#client/features/user-admin/lib/user-admin-names.ts";
 import { PROVIDER_TASK_LABELS } from "#client/lib/provider-labels.ts";
 import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
+import { ADMIN_PROVIDER_DIALOG_READS } from "./admin-provider-dialog-driver.ts";
 
 const STORY = "tests/client/features/user-admin/components/_admin-providers-stories/AdminProvidersStory";
-const PROCEDURES = ["admin.listUsers", "connection.adminProviders", "connection.updateAdminProvider", "settings.getAppSettingsWithOverrides"] as const;
+const PROCEDURES = ["admin.listUsers", "connection.adminProviders", "connection.updateAdminProvider", ...ADMIN_PROVIDER_DIALOG_READS] as const;
 const PLAIN = makeProviderRow("acme-box", { label: "Acme box" });
 const SERVING = makeProviderRow("acme-box", { label: "Acme box", serves: ["chat", "buddy"] });
 

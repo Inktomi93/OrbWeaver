@@ -1,17 +1,18 @@
 // The Den's inbox: every buddy change that waits for the user, each with its evidence read from the bundle, the diff and
 // the proposal files, never from the buddy's words. Review opens the Workshop on that session, where the approval screen
-// answers it.
+// answers it. On a phone the inbox folds under its count and each card stacks its Review under the evidence.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, Ref } from "react";
 import { MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, useSuspenseQuery, useTRPC } from "#data";
-import { selectBuddySession } from "#state";
+import { selectBuddySession, useMobileViewport } from "#state";
 import {
   DEN_INBOX_EMPTY,
   DEN_INBOX_HEADING,
@@ -24,6 +25,7 @@ import {
   denProposalEvidence,
   denReviewProposalName,
 } from "../lib/buddy-copy.ts";
+import { DenDrafts } from "./den-drafts.tsx";
 
 // What a session proposes: a plugin change, rule and settings changes, or both, each with its own evidence line.
 function ProposalEvidence({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
@@ -53,6 +55,75 @@ function ProposalEvidence({ sessionId }: { readonly sessionId: BuddyBranchId }):
 export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElement {
   const trpc = useTRPC();
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
+  const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
+  const waiting = proposals.length + drafts.drafts.length;
+  const phone = useMobileViewport();
+  const summary = denInboxSummary(waiting);
+  const list =
+    waiting === 0 ? (
+      <MutedLine>{DEN_INBOX_EMPTY}</MutedLine>
+    ) : (
+      <Stack role="list" gap="block">
+        {proposals.map((session) => {
+          const review = (
+            <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => selectBuddySession(session.id, "workshop")}>
+              {DEN_INBOX_REVIEW}
+            </Button>
+          );
+          const name = (
+            <Text voice="label" truncate={true}>
+              {session.name}
+            </Text>
+          );
+          return (
+            <Card role="listitem" key={session.id} frame="soft" variant="soft" tone="primary">
+              <Stack gap="tight">
+                {phone ? (
+                  name
+                ) : (
+                  <Row align="center" justify="between" gap="row" wrap={true}>
+                    {name}
+                    {review}
+                  </Row>
+                )}
+                <QueryBoundary
+                  resetKeys={[session.headSnapshotId]}
+                  fallback={null}
+                  renderError={(_error, retry): ReactElement => <QueryErrorState label={`the evidence for "${session.name}"`} onRetry={retry} />}
+                >
+                  <ProposalEvidence sessionId={session.id} />
+                </QueryBoundary>
+                {/* A phone stacks the action under the evidence, where a thumb reaches it at the touch floor. */}
+                {phone ? <Row>{review}</Row> : null}
+              </Stack>
+            </Card>
+          );
+        })}
+      </Stack>
+    );
+  const route = (
+    <Text voice="gloss" ink="muted">
+      {DEN_INBOX_ROUTE}
+    </Text>
+  );
+  if (phone) {
+    // A phone draws the inbox without a frame of its own, so each proposal's card is the only frame, and folds it until
+    // something waits.
+    return (
+      <Section ref={ref} tabIndex={-1} level={2} kicker={DEN_INBOX_HEADING} data-slot="den-inbox">
+        <Collapsible defaultOpen={waiting > 0}>
+          <CollapsibleTrigger width="full">{summary}</CollapsibleTrigger>
+          <CollapsiblePanel>
+            <Stack gap="block" paddingBlockStart="row">
+              {list}
+              <DenDrafts />
+              {route}
+            </Stack>
+          </CollapsiblePanel>
+        </Collapsible>
+      </Section>
+    );
+  }
   return (
     <Card frame="panel">
       <Section
@@ -62,41 +133,14 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
         kicker={DEN_INBOX_HEADING}
         trailing={
           <Text voice="gloss" ink="muted">
-            {denInboxSummary(proposals.length)}
+            {summary}
           </Text>
         }
         data-slot="den-inbox"
       >
-        {proposals.length === 0 ? (
-          <MutedLine>{DEN_INBOX_EMPTY}</MutedLine>
-        ) : (
-          <Stack role="list" gap="block">
-            {proposals.map((session) => (
-              <Card role="listitem" key={session.id} frame="soft" variant="soft" tone="primary">
-                <Stack gap="tight">
-                  <Row align="center" justify="between" gap="row" wrap={true}>
-                    <Text voice="label" truncate={true}>
-                      {session.name}
-                    </Text>
-                    <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => selectBuddySession(session.id, "workshop")}>
-                      {DEN_INBOX_REVIEW}
-                    </Button>
-                  </Row>
-                  <QueryBoundary
-                    resetKeys={[session.headSnapshotId]}
-                    fallback={null}
-                    renderError={(_error, retry): ReactElement => <QueryErrorState label={`the evidence for "${session.name}"`} onRetry={retry} />}
-                  >
-                    <ProposalEvidence sessionId={session.id} />
-                  </QueryBoundary>
-                </Stack>
-              </Card>
-            ))}
-          </Stack>
-        )}
-        <Text voice="gloss" ink="muted">
-          {DEN_INBOX_ROUTE}
-        </Text>
+        {list}
+        <DenDrafts />
+        {route}
       </Section>
     </Card>
   );

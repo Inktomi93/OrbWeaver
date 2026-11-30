@@ -126,9 +126,14 @@ export interface InstallBuddySessionParams extends BuddySessionParams {
   readonly enable: boolean;
 }
 
-export interface ApplyBuddyProposalsParams extends BuddySessionParams {
+export interface DiscardBuddyProposalsParams extends BuddySessionParams {
   /** The snapshot and item digests the caller's approval screen showed. */
   readonly pin: BuddyProposalsPin;
+  /** The proposal file paths to turn down: one for a card tap. */
+  readonly items: readonly string[];
+}
+
+export interface ApplyBuddyProposalsParams extends DiscardBuddyProposalsParams {
   /** The item paths to apply: every pinned item for approve-all, one for a card tap. */
   readonly items: readonly string[];
   /** The approving browser's zone, which a created rule's clock follows, as the rule editor's save stamps it. */
@@ -148,6 +153,12 @@ export interface ApplyBuddyDraftsParams {
   /** The drafts to apply: every waiting one for approve-all, one for a card tap. */
   readonly draftIds: readonly BuddyDraftId[];
   readonly timeZone: IanaTimeZone;
+}
+
+export interface DiscardBuddyDraftsParams {
+  readonly principal: Principal;
+  /** The drafts the user turns down: each is the caller's own and waiting. */
+  readonly draftIds: readonly BuddyDraftId[];
 }
 
 export interface MergeBuddyUpstreamParams extends BuddySessionParams {

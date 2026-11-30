@@ -6,9 +6,12 @@
 // touches no workspace.
 
 import { spawn } from "node:child_process";
+import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
+import { estimateTokens } from "@orb/kit/tokens";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -19,6 +22,8 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
+import { z } from "zod";
+import { REPLY_RESERVE_SHARE } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
@@ -80,4 +85,84 @@ test("a chat turn that names bash is answered unknown by the registry and touche
   expect([tool.name, tool.isError, JSON.parse(tool.result)]).toStrictEqual(["bash", true, { error: "unknown tool: bash" }]);
   // No workspace exists for the call to have run in.
   await expect(caller.buddy.listSessions()).resolves.toStrictEqual([]);
+});
+
+const requestSchema = z.object({
+  messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
+  tools: z.array(z.unknown()).optional(),
+});
+type SentRequest = z.infer<typeof requestSchema>;
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  return Array.isArray(content)
+    ? content.map((part: unknown) => (typeof part === "object" && part !== null && "text" in part ? String(part.text) : "")).join("")
+    : "";
+}
+
+// Bind the buddy role to a scripted generation connection whose window is `window` tokens.
+async function bindWindow(root: ServerTestHarness, principal: Principal, window: number): Promise<void> {
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await (await root.internalCallerFor(principal.userId)).connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
+}
+
+test("a chat turn budgets its prompt, voice and tools beside the history, so an exchange that fits only without them is left out", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A server that reports no usage leaves the record's own estimate as the fill, which holds no prompt or tools.
+  const first = { question: "The first question.", answer: "The first answer, at some length. ".repeat(400) };
+  const second = "And the second question?";
+  using replies = finiteReplies("chat-window", [
+    { text: first.answer, toolCalls: [] },
+    { text: "The second answer.", toolCalls: [], usage: USAGE },
+  ]);
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 64_000);
+
+  await caller.buddy.chat({ text: first.question });
+  const measured = present(sent[0]);
+  const system = estimateTokens(textOf(measured.messages.find((message) => message.role === "system")?.content));
+  const prefix = system + estimateTokens(JSON.stringify(measured.tools));
+  const oldExchange = estimateTokens(first.question) + estimateTokens(first.answer) + estimateTokens(second);
+  await bindWindow(root, principal, Math.ceil((oldExchange + prefix / 2) / (1 - REPLY_RESERVE_SHARE)));
+
+  await caller.buddy.chat({ text: second });
+  expect(sent).toHaveLength(2);
+  // Only the newest question goes: the first exchange would push the prompt, voice and tools past the size.
+  const history = present(sent[1])
+    .messages.filter((message) => message.role !== "system")
+    .map((message) => textOf(message.content));
+  expect(history).toStrictEqual([second]);
 });

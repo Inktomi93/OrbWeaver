@@ -13,7 +13,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH, BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -32,11 +32,10 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_INSTANCE_SETTINGS_TOOL } from "#server/domain/buddy/contract/loop.ts";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
-const GRANTS = [HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
+const GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -329,7 +328,7 @@ test("a user's chat turn is never offered the instance settings draft tool, and 
 test("a refused agent grant refuses the kind by its action's name", async () => {
   await using root = await createServerHarness();
   const admin = await buddyOf(root, "admin");
-  await admin.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "propose"] });
+  await admin.caller.buddy.setGrants({ actions: [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose"] });
   expect(
     await root.services.buddy.writeDraft({
       principal: admin.principal,

@@ -27,7 +27,7 @@ import {
   seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
@@ -90,7 +90,7 @@ async function paneRoot(replies: { readonly take: () => Completion }): Promise<P
     member: async (): Promise<Member> => {
       const user = await root.actor();
       const caller = await root.internalCallerFor(user.id);
-      await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+      await caller.buddy.hatch({ grants: [RUN_CHANGES.action], connectionId: await buddyModel(caller) });
       return { principal: await root.principalFor(user.id), caller };
     },
     bindModel: async ({ principal, caller }, declared, hosted): Promise<void> => {
@@ -116,7 +116,7 @@ async function strangersOf(pane: PaneRoot, user: Member): Promise<Record<"owner"
   const { root } = pane;
   const hatched = async (id: UserId): Promise<Member> => {
     const caller = await root.internalCallerFor(id);
-    await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+    await caller.buddy.hatch({ grants: [RUN_CHANGES.action], connectionId: await buddyModel(caller) });
     return { principal: await root.principalFor(id), caller };
   };
   const roomOf = async (opener: Member, handle: string): Promise<Awaited<ReturnType<typeof root.services.chat.startChat>>["chat"]["id"]> => {
@@ -181,7 +181,7 @@ test("every pane read is refused before hatch and while the switch is off, and e
 
   // The control: once hatched the same caller reaches all three, and the switch turns each one off again.
   const model = await buddyModel(early);
-  await early.buddy.hatch({ grants: [], connectionId: model });
+  await early.buddy.hatch({ grants: [RUN_CHANGES.action], connectionId: model });
   const session = await early.buddy.startSession({ name: "mine" });
   expect(await early.buddy.sessionFiles({ sessionId: session.id })).toEqual([]);
   expect((await early.buddy.testRunBudgets()).workers.used).toBe(0);

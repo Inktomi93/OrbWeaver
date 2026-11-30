@@ -1,0 +1,31 @@
+{
+  "contract": "orbweaver-cocoon-v1",
+  "cell": {
+    "width": 64,
+    "height": 64
+  },
+  "columns": 14,
+  "rows": 3,
+  "width": 896,
+  "height": 192,
+  "states": [
+    {
+      "name": "idle",
+      "row": 0,
+      "frames": 8,
+      "durations_ms": [140, 140, 140, 140, 140, 140, 140, 140]
+    },
+    {
+      "name": "hatch",
+      "row": 1,
+      "frames": 14,
+      "durations_ms": [140, 90, 90, 90, 80, 60, 70, 100, 90, 90, 90, 110, 130, 400]
+    },
+    {
+      "name": "wiggle",
+      "row": 2,
+      "frames": 8,
+      "durations_ms": [60, 60, 60, 60, 60, 70, 80, 100]
+    }
+  ]
+}

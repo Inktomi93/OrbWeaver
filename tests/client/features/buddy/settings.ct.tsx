@@ -57,6 +57,7 @@ import {
   SESSION_DELETE_CONFIRM_LABEL,
   sessionDeleteTitle,
 } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_PROCEDURES, USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -65,7 +66,6 @@ type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
 const STORY = "tests/client/features/buddy/_den-stories/DenStory";
 const WIDTH = 960;
-const USAGE = { promptTokens: 100, completionTokens: 10 };
 const MODEL_WINDOW = 32_000;
 const SMALLER_SIZE = 4000;
 const SESSION = "dice";
@@ -77,39 +77,17 @@ const PREFERENCE = { kind: "preference", text: "Prefers dark themes for every pl
 };
 const PROJECT = { kind: "project", text: "Is building a weather note plugin." } as const satisfies { readonly kind: BuddyMemoryKind; readonly text: string };
 const PROCEDURES = [
-  "sessions.me",
-  "settings.getUserSettings",
-  "settings.updateUserSettingsSection",
-  "buddy.status",
+  ...DEN_PROCEDURES,
   "buddy.hatch",
   "buddy.hatchModels",
-  "buddy.companion",
-  "buddy.greet",
   "buddy.feed",
-  "buddy.listSessions",
-  "buddy.startSession",
   "buddy.deleteSession",
   "buddy.delete",
   "buddy.setOn",
-  "buddy.listProposals",
-  "buddy.reviewSession",
-  "buddy.transcript",
-  "buddy.context",
   "buddy.setContextSize",
-  "buddy.budget",
-  "buddy.sessionFiles",
-  "buddy.testRunBudgets",
-  "buddy.grants",
-  "buddy.setGrants",
-  "buddy.listMemories",
   "buddy.keepMemory",
   "buddy.forgetMemory",
   "buddy.setMemoryOn",
-  "workloads.list",
-  "plugin.list",
-  "plugin.listSurfaces",
-  "connection.list",
-  "connection.listBindings",
 ] as const;
 const REGIMES = [
   { name: "desktop", width: WIDTH, viewport: { width: 1280, height: 900 } },

@@ -239,6 +239,8 @@ export const TABLE_SCOPING = {
   buddies: { sqlName: "buddies", scope: "parent" },
   // D366 — a buddy's settings (its context size): scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
   buddySettings: { sqlName: "buddy_settings", scope: "parent" },
+  // D362 — the buddy's reaction lines: scope derives agentUserId → users.ownerUserId, the buddy's user; every buddy verb acts for its caller only, so a read keys on the caller's own agent.
+  buddyReactions: { sqlName: "buddy_reactions", scope: "parent" },
   // D364 — a project's build limit, keyed on its human owner and the plugin's slug.
   // S5 (C1) the run_analysis arm's plot state — scope derives ruleId → automation_rules (ownerId, chatId); D23-clean, no member/plugin read surface.
   automationRuleState: { sqlName: "automation_rule_state", scope: "parent" },

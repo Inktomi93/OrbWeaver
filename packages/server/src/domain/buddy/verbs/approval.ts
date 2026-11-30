@@ -48,10 +48,16 @@ import type {
   BuddyPluginApproval,
   BuddyProposalCard,
 } from "../contract/fork.ts";
-import type { ApplyBuddyProposalsParams, BuddySessionParams, InstallBuddySessionParams, ListBuddySessionsParams } from "../contract/params.ts";
-import type { BuddyContext, BuddyService } from "../contract/service.ts";
+import type {
+  ApplyBuddyProposalsParams,
+  BuddySessionParams,
+  DiscardBuddyProposalsParams,
+  InstallBuddySessionParams,
+  ListBuddySessionsParams,
+} from "../contract/params.ts";
+import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
-import { recordCompanionEvent } from "../persistence/companion.ts";
+import { BUDDY_PROPOSAL_ANSWER_MESSAGES } from "../contract/workspace.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
@@ -74,9 +80,6 @@ type Files = ReadonlyMap<string, Uint8Array>;
 
 const notBundle = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.notBundle, `this session ${detail}`);
 const stale = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.approvalStale, detail);
-
-// The message of the snapshot an approval writes when it takes the applied proposal files out of the session.
-const APPLIED_COMMIT_MESSAGE = "approved proposals";
 
 /** The head's bundle entries: its own `main.js` as it stands, or else its build output while that output is current. */
 async function installable(ctx: BuddyContext, head: Files): Promise<Files> {
@@ -230,7 +233,7 @@ async function pluginApproval(ctx: BuddyContext, params: BuddySessionParams, ses
 }
 
 /** Every requested item, each still in the head with its pinned digest. */
-async function checkedItems(ctx: BuddyContext, params: ApplyBuddyProposalsParams, head: Files, pinned: Files): Promise<readonly BuddyPinnedItem[]> {
+async function checkedItems(ctx: BuddyContext, params: DiscardBuddyProposalsParams, head: Files, pinned: Files): Promise<readonly BuddyPinnedItem[]> {
   const byPath = new Map(params.pin.items.map((item) => [item.path, item]));
   const checked: BuddyPinnedItem[] = [];
   for (const path of new Set(params.items)) {
@@ -263,21 +266,26 @@ async function requireInstallAsReviewed(ctx: BuddyContext, principal: Principal,
   }
 }
 
-// Take the applied proposal files out of the session's current head, in one snapshot the user authors.
-async function consumeProposals(ctx: BuddyContext, params: ApplyBuddyProposalsParams, agentUserId: UserId, paths: readonly string[]): Promise<void> {
-  if (paths.length === 0) {
+// Take the answered proposal files out of the session's current head, in one snapshot the user authors.
+async function consumeProposals(
+  ctx: BuddyContext,
+  params: DiscardBuddyProposalsParams,
+  agentUserId: UserId,
+  answered: { readonly paths: readonly string[]; readonly message: string },
+): Promise<void> {
+  if (answered.paths.length === 0) {
     return;
   }
   const ownerUserId = params.principal.userId;
   const session = await callerSession(ctx, params.principal, params.sessionId);
   const head = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
-  const removed = new Set(paths);
+  const removed = new Set(answered.paths);
   const files = new Map([...head].filter(([path]) => !removed.has(path)).map(([path, bytes]) => [path, blobHash(bytes)]));
   await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId }, session.id, [
     {
       id: ctx.idSource.typeId(ID_PREFIX.buddySnapshot),
       parentId: session.headSnapshotId,
-      message: APPLIED_COMMIT_MESSAGE,
+      message: answered.message,
       authorUserId: ownerUserId,
       files,
       blobs: new Map(),
@@ -299,7 +307,10 @@ async function enabledAsApproved(ctx: BuddyContext, principal: Principal, instal
   return view;
 }
 
-export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "reviewSession" | "listProposals" | "installSession" | "applyProposals"> {
+export function createApprovalVerbs(
+  ctx: BuddyContext,
+  react: RecordHostEvent,
+): Pick<BuddyService, "reviewSession" | "listProposals" | "installSession" | "applyProposals" | "discardProposals"> {
   return {
     reviewSession: async (params: BuddySessionParams): Promise<BuddyApproval> => {
       const session = await callerSession(ctx, params.principal, params.sessionId);
@@ -358,7 +369,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       const view = await ctx.installPluginBundle(principal, zipBundle(entries));
       const agentUserId = await ctx.findAgentPrincipal(principal.userId);
       if (agentUserId !== null) {
-        await recordCompanionEvent(ctx.db, agentUserId, "plugin-approved", ctx.now());
+        await react({ ownerUserId: principal.userId, agentUserId }, { event: "plugin-approved", record: pin.snapshotId });
       }
       await markInstalled(ctx.buddyDb, principal.userId, { branchId: session.id, snapshotId: pin.snapshotId, at: ctx.now() });
       return enable ? await enabledAsApproved(ctx, principal, view) : view;
@@ -406,9 +417,23 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
           applied.push(item.path);
         }
       } finally {
-        await consumeProposals(ctx, params, agentUserId, applied);
+        await consumeProposals(ctx, params, agentUserId, { paths: applied, message: BUDDY_PROPOSAL_ANSWER_MESSAGES.applied });
       }
       return { plugin, applied: [...(plugin === null ? [] : [BUDDY_PLUGIN_ITEM]), ...applied] };
+    },
+
+    discardProposals: async (params: DiscardBuddyProposalsParams): Promise<void> => {
+      const { principal } = params;
+      const ownerUserId = principal.userId;
+      const agentUserId = await requireCallerAgent(ctx, ownerUserId);
+      if (params.items.includes(BUDDY_PLUGIN_ITEM)) {
+        throw approvalRefused("a plugin is installed or left in the session; it is not turned down here");
+      }
+      const session = await callerSession(ctx, principal, params.sessionId);
+      const head = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
+      const pinned = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, params.pin.snapshotId);
+      const checked = await checkedItems(ctx, params, head, pinned);
+      await consumeProposals(ctx, params, agentUserId, { paths: checked.map((item) => item.path), message: BUDDY_PROPOSAL_ANSWER_MESSAGES["turned-down"] });
     },
   };
 }

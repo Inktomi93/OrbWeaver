@@ -1,6 +1,6 @@
-import { openBuddySession, useConfigTarget, useSectionRegistry } from "@orb/client/state";
+import { ConfigSectionRegistryProvider, openBuddySession, useConfigTarget, useSectionRegistry } from "@orb/client/state";
 import type { BuddyBranchId } from "@orb/kit/ids";
-import { CtClientProviders } from "@orb/testkit/browser";
+import { CtClientProviders, configSections } from "@orb/testkit/browser";
 import { Container } from "@orb/ui/layout";
 import type { ThemeScopeProps } from "@orb/ui/theme-scope";
 import { ThemeScope } from "@orb/ui/theme-scope";
@@ -46,5 +46,12 @@ export function DenStory({
       <DenContent deepLink={deepLink} />
     </Container>
   );
-  return <CtClientProviders>{tokens === undefined ? den : <ThemeScope tokens={tokens}>{den}</ThemeScope>}</CtClientProviders>;
+  // The app's own settings sections, which name each setting's values the way its control does.
+  return (
+    <CtClientProviders>
+      <ConfigSectionRegistryProvider value={configSections}>
+        {tokens === undefined ? den : <ThemeScope tokens={tokens}>{den}</ThemeScope>}
+      </ConfigSectionRegistryProvider>
+    </CtClientProviders>
+  );
 }

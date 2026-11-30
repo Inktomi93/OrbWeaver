@@ -271,7 +271,7 @@ function rewrittenHeader(bytes: Uint8Array, rewrite: (header: z.infer<typeof hea
 }
 
 // The keys a part gained after version 1: the maker's login, and the companion with the rows that came with it.
-const PRE_IDENTITY_ABSENT = ["ownerIdentity", "companion", "drafts", "chatEntries", "memories", "limit", "memoryCalls"] as const;
+const PRE_IDENTITY_ABSENT = ["ownerIdentity", "companion", "drafts", "chatEntries", "memories", "reactions", "limit", "memoryCalls"] as const;
 
 /** The part as a build from before login identities wrote it: version 1, none of the keys later versions added. */
 function preIdentityPart(bytes: Uint8Array): Uint8Array {

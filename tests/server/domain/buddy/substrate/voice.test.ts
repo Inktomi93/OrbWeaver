@@ -103,6 +103,6 @@ test("the strongest stat names the form, a form of its own per stat, and a tie g
   expect(formLine({ ...BASE, stats: { ...ledBy(BUDDY_STATS[1]), [BUDDY_STATS[2]]: LEADING } })).toBe(forms[1]);
 });
 
-test("the voice tells the buddy to show its traits in how it talks, never to recite them", () => {
-  expect(linesOf(BASE)).toContain(VOICE_SHOW_NOT_TELL);
+test("the voice opens by telling the buddy to show its traits in how it talks, never to recite them", () => {
+  expect(linesOf(BASE)[0]).toBe(VOICE_SHOW_NOT_TELL);
 });

@@ -5,6 +5,7 @@
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
+  BuddyEvent,
   BuddyExample,
   BuddyGreeting,
   BuddyIdleMinutes,
@@ -72,6 +73,8 @@ import type {
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
+  DiscardBuddyDraftsParams,
+  DiscardBuddyProposalsParams,
   DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
@@ -116,6 +119,8 @@ export interface BuddyContext {
   readonly superviseDetached: (name: string, attrs: SpanAttrs, operation: () => Promise<void>) => void;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
+  /** Whether the user lets the familiar say reaction lines, `buddy.reactions`. */
+  readonly readReactionsOn: (userId: UserId) => Promise<boolean>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
@@ -252,6 +257,28 @@ export interface BuddyChatReply {
 
 /** What a build asks of the buddy's memory, wired at the composition root: the facts its companion block recalls, and
  *  the extraction timer its end arms. */
+/** One host event and the host record it came from. The same event and record are the same event, which reacts once. */
+export interface HostEvent {
+  readonly event: BuddyEvent;
+  /** The host record's key: a workload, memory or snapshot id, or a send's instant. */
+  readonly record: string;
+  /** Host facts that tell this event apart for the familiar's model, such as the session's name. Never model text. */
+  readonly detail?: string;
+}
+
+/** The familiar's own connection, for the events whose line its model writes. Without it the pool line stays. */
+export interface ReactionModel {
+  readonly resolved: Resolved<typeof BUDDY_TASK>;
+  readonly signal: AbortSignal;
+}
+
+/** Apply a host event to a familiar and say its reaction line when one is due; the verbs that raise events receive it. */
+export type RecordHostEvent = (
+  owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId },
+  hostEvent: HostEvent,
+  model?: ReactionModel,
+) => Promise<void>;
+
 export interface BuddyBuildMemory {
   readonly recall: (ownerUserId: UserId, size: number) => Promise<readonly { readonly text: string }[]>;
   readonly scheduleExtraction: (owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId }, sessionId: BuddyBranchId) => void;
@@ -378,6 +405,13 @@ export interface BuddyService {
    *  digest moved, and `approvalRefused` when its kind's grant is gone or its file no longer parses, before any item
    *  applies. */
   readonly applyProposals: (params: ApplyBuddyProposalsParams) => Promise<BuddyApplied>;
+  /** Turn down the named proposal files of a reviewed session: each must still sit in the head with its pinned digest,
+   *  as for {@link BuddyService.applyProposals}, and nothing applies. The files leave the session in a snapshot the
+   *  caller authors, so the buddy's next turn finds them gone. Needs no kind grant, since nothing is changed on the
+   *  caller's behalf.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for an item the pin does not name or whose
+   *  digest moved, and `approvalRefused` for the session's plugin, which is installed or left, never turned down. */
+  readonly discardProposals: (params: DiscardBuddyProposalsParams) => Promise<void>;
   /** Host op for a chat-area tool: store one draft only when its kind's grant holds and its kind's parse admits it.
    *  Never a user door; a refusal comes back as data for the tool to show the buddy. */
   readonly writeDraft: (params: WriteBuddyDraftParams) => Promise<WrittenBuddyDraft>;
@@ -388,6 +422,10 @@ export interface BuddyService {
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for a draft that is no longer waiting, and
    *  `approvalRefused` as {@link BuddyService.applyProposals} does, before any draft applies. */
   readonly applyDrafts: (params: ApplyBuddyDraftsParams) => Promise<BuddyApplied>;
+  /** Turn the named drafts down: each is deleted and nothing applies. A draft needs no grant to be discarded.
+   *  @throws a `DomainNotFoundError` for a draft that is not the caller's or is no longer waiting, before any is deleted;
+   *  a draft of another user answers as one that does not exist. */
+  readonly discardDrafts: (params: DiscardBuddyDraftsParams) => Promise<void>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;

@@ -10,7 +10,10 @@ import {
   BUDDY_ON_FAILED,
   BUDDY_SETTINGS_SAVE_FAILED,
   CONTEXT_SIZE_FAILED,
+  DEN_APPLY_FAILED,
+  DEN_CHAT_FAILED,
   DEN_COMPACT_FAILED,
+  DEN_DISCARD_FAILED,
   DEN_FEED_FAILED,
   DEN_HATCH_FAILED,
   DEN_NEW_SESSION_FAILED,
@@ -125,6 +128,27 @@ export const useSendToBuddy = createEntityMutation<inferInput<Trpc["buddy"]["sen
   options: (trpc) => trpc.buddy.send.mutationOptions(),
   invalidates: (trpc) => [trpc.buddy.pathFilter(), trpc.workloads.list.pathFilter()],
   errorToast: serverReason(DEN_SEND_FAILED),
+});
+
+/** Send one message to the buddy's chat area: the turn runs inside the request, so its reply and any draft it made are read back. */
+export const useChatWithBuddy = createEntityMutation<inferInput<Trpc["buddy"]["chat"]>, inferOutput<Trpc["buddy"]["chat"]>>({
+  options: (trpc) => trpc.buddy.chat.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.pathFilter()],
+  errorToast: serverReason(DEN_CHAT_FAILED),
+});
+
+/** Apply chat-area drafts: each goes through its kind's own door, so the settings, rules and connections it moved are read again. */
+export const useApplyBuddyDrafts = createEntityMutation<inferInput<Trpc["buddy"]["applyDrafts"]>, inferOutput<Trpc["buddy"]["applyDrafts"]>>({
+  options: (trpc) => trpc.buddy.applyDrafts.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.pathFilter(), trpc.settings.pathFilter(), trpc.automation.pathFilter(), trpc.connection.pathFilter()],
+  errorToast: serverReason(DEN_APPLY_FAILED),
+});
+
+/** Turn chat-area drafts down: they are deleted and nothing they proposed applies. */
+export const useDiscardBuddyDrafts = createEntityMutation<inferInput<Trpc["buddy"]["discardDrafts"]>, inferOutput<Trpc["buddy"]["discardDrafts"]>>({
+  options: (trpc) => trpc.buddy.discardDrafts.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.reviewDrafts.queryFilter()],
+  errorToast: serverReason(DEN_DISCARD_FAILED),
 });
 
 export const useCompactBuddySession = createEntityMutation<inferInput<Trpc["buddy"]["compact"]>, inferOutput<Trpc["buddy"]["compact"]>>({

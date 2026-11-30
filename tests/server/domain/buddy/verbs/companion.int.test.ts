@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import type { BuddyCompanionView, BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
-import { BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
+import { BUDDY_DEN_ROOM_AUTO, BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -98,6 +98,8 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
     bond: { xp: 0, tier: "stranger", nextTierXp: 10 },
     memoryOn: false,
     stopped: null,
+    reaction: null,
+    reactions: [],
   } satisfies Omit<BuddyCompanionView, "personality">);
 
   const connection = await root.services.connection.create({
@@ -241,8 +243,8 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true });
 });
 
-test("a user settings blob from before the buddy section reads back with the default idle timer and an unanswered hatch prompt", () => {
+test("a user settings blob from before the buddy section reads back with the default idle timer, room and reactions, and an unanswered hatch prompt", () => {
   // The version before the buddy section: the lift carries it through and the absent section reads as its default.
   const before = parseUserSettings({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION - 1 }, USER_SETTINGS_SCHEMA_VERSION - 1);
-  expect(before.buddy).toStrictEqual({ idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0 });
+  expect(before.buddy).toStrictEqual({ denRoom: BUDDY_DEN_ROOM_AUTO, idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0, reactions: true });
 });

@@ -23,9 +23,19 @@ import type { BatchStmt } from "@orb/db/query";
 import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { BuddySessionFile } from "../contract/pane.ts";
-import type { BuddySession, BuddySessionRoot, BuddySessionStore, BuddySnapshotNode, BuddySnapshotSummary, BuddySnapshotWrite } from "../contract/workspace.ts";
+import type {
+  BuddyProposalAnswer,
+  BuddyProposalAnswerRow,
+  BuddySession,
+  BuddySessionRoot,
+  BuddySessionStore,
+  BuddySnapshotNode,
+  BuddySnapshotSummary,
+  BuddySnapshotWrite,
+} from "../contract/workspace.ts";
+import { BUDDY_PROPOSAL_ANSWER_MESSAGES, BUDDY_PROPOSAL_ANSWERS } from "../contract/workspace.ts";
 
 /** The buddy's user and its agent principal: the key every buddy-database row carries. */
 export interface WorkspaceOwner {
@@ -105,6 +115,55 @@ export async function selectSnapshotGraph(db: BuddyDb, ownerUserId: UserId): Pro
     })
     .from(buddySnapshots)
     .where(eq(buddySnapshots.ownerUserId, ownerUserId));
+}
+
+const ANSWER_OF_MESSAGE: ReadonlyMap<string, BuddyProposalAnswer> = new Map(
+  BUDDY_PROPOSAL_ANSWERS.map((answer) => [BUDDY_PROPOSAL_ANSWER_MESSAGES[answer], answer]),
+);
+
+/** The answers the owner gave on the chain that ends at `headId` after `since`, oldest first: each answer snapshot's
+ *  outcome and the files it took out of its parent. Only the owner's own snapshots answer; the buddy's never do. */
+export async function selectProposalAnswers(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  headId: BuddySnapshotId,
+  since: number,
+): Promise<readonly BuddyProposalAnswerRow[]> {
+  const rows = await db
+    .select({ id: buddySnapshots.id, parentId: buddySnapshots.parentId, message: buddySnapshots.message })
+    .from(buddySnapshots)
+    .where(
+      and(
+        eq(buddySnapshots.ownerUserId, ownerUserId),
+        eq(buddySnapshots.authorUserId, ownerUserId),
+        inArray(buddySnapshots.message, Object.values(BUDDY_PROPOSAL_ANSWER_MESSAGES)),
+        gt(buddySnapshots.createdAt, since),
+      ),
+    )
+    .orderBy(asc(buddySnapshots.createdAt), asc(buddySnapshots.id));
+  if (rows.length === 0) {
+    return [];
+  }
+  // An answer counts only on this session's chain: another session's answers are not its turn's to hear.
+  const parentOf = new Map((await selectSnapshotGraph(db, ownerUserId)).map((node) => [node.id, node.parentId]));
+  const chain = new Set<BuddySnapshotId>();
+  for (let at: BuddySnapshotId | null | undefined = headId; at !== null && at !== undefined && !chain.has(at); at = parentOf.get(at)) {
+    chain.add(at);
+  }
+  const answers = rows.flatMap((row) => {
+    const answer = ANSWER_OF_MESSAGE.get(row.message);
+    return answer === undefined || row.parentId === null || !chain.has(row.id) ? [] : [{ ...row, answer, parentId: row.parentId }];
+  });
+  const hashes = await selectSnapshotHashes(
+    db,
+    ownerUserId,
+    answers.flatMap((row) => [row.id, row.parentId]),
+  );
+  return answers.map((row) => {
+    const kept = hashes.get(row.id);
+    const paths = [...(hashes.get(row.parentId)?.keys() ?? [])].filter((path) => kept?.has(path) !== true).toSorted();
+    return { answer: row.answer, paths };
+  });
 }
 
 /** The path-to-blob-hash map of each of the owner's snapshots in `ids`. */

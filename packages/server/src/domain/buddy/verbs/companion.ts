@@ -5,15 +5,16 @@
 // when the event lands and when the companion is read.
 
 import type { BuddyCompanionView, BuddyGreeting, BuddyLimitStop } from "@orb/contracts/buddy";
-import { BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT } from "@orb/contracts/buddy";
+import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT } from "@orb/contracts/buddy";
 import type { UserId } from "@orb/kit/ids";
 import type { ListBuddySessionsParams } from "../contract/params.ts";
-import type { BuddyContext, BuddyService } from "../contract/service.ts";
+import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import { holdsOpenBuild, selectBuildsEndedSince } from "../persistence/builds.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
-import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
+import { selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { stoppedBuildOf, workspaceBudget } from "../persistence/limits.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
+import { selectReactions } from "../persistence/reactions.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { animationOf, asleepAt, bondOf, moodAt, personalityLine } from "../substrate/companion.ts";
@@ -43,10 +44,10 @@ async function requireCompanion(ctx: BuddyContext, ownerUserId: UserId): Promise
   return { agentUserId, row };
 }
 
-export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<BuddyService, "companion" | "greet" | "feed"> {
+export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns, react: RecordHostEvent): Pick<BuddyService, "companion" | "greet" | "feed"> {
   return {
     companion: async ({ principal }: ListBuddySessionsParams): Promise<BuddyCompanionView> => {
-      const { row } = await requireCompanion(ctx, principal.userId);
+      const { agentUserId, row } = await requireCompanion(ctx, principal.userId);
       const now = ctx.now();
       const running = [...runs.values()].some((run) => run.owner.ownerUserId === principal.userId) || (await holdsOpenBuild(ctx.buddyDb, principal.userId));
       const asleep = asleepAt({
@@ -60,6 +61,10 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<Bu
       const pet = row.pet ?? BUDDY_PET_DEFAULT;
       // A sleeping buddy shows its sleeping pose, whatever its mood.
       const pose = asleep ? "sleeping" : BUDDY_MOOD_DEFS[mood].pose;
+      const reactions = await selectReactions(ctx.db, agentUserId);
+      // The bubble says the newest line while the mood it came with could still show, and nothing once lines are off.
+      const newest = reactions[0];
+      const speaking = newest !== undefined && now - newest.at < BUDDY_MOOD_DECAY_MS && (await ctx.readReactionsOn(principal.userId));
       return {
         name: row.name,
         personality: personalityLine(row),
@@ -73,6 +78,8 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<Bu
         bond: bondOf(row.bondXp),
         memoryOn: row.memoryOn,
         stopped: await stoppedOf(ctx, principal.userId),
+        reaction: speaking ? newest : null,
+        reactions,
       };
     },
     greet: async ({ principal }: ListBuddySessionsParams): Promise<BuddyGreeting> => {
@@ -93,7 +100,8 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<Bu
     feed: async ({ principal }: ListBuddySessionsParams): Promise<void> => {
       const { agentUserId } = await requireCompanion(ctx, principal.userId);
       await stampSeen(ctx.db, agentUserId, ctx.now());
-      await recordCompanionEvent(ctx.db, agentUserId, "fed", ctx.now());
+      // A treat has no record of its own, so its instant names it.
+      await react({ ownerUserId: principal.userId, agentUserId }, { event: "fed", record: String(ctx.now()) });
     },
   };
 }

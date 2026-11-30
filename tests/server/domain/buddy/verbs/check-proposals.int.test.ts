@@ -9,8 +9,9 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -64,7 +65,7 @@ test.for([
   ["a script consent", "chat", "runCardScripts", true],
 ] as const)("check refuses a proposal touching %s, by name", async ([, section, key, value]) => {
   await using root = await createServerHarness();
-  const run = await buddyOf(root, [HOST_COMMAND_ACTION.check, "settings"]);
+  const run = await buddyOf(root, [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"]);
   const result = await run(`${writeFile(BUDDY_SETTINGS_PROPOSAL_PATH, settings(section, key, value))} && check`);
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr).toBe(`${BUDDY_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${section}.${key}\n`);

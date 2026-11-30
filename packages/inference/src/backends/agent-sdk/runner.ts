@@ -12,6 +12,7 @@
 // wire. Either way the turn carries `outputCapReached`, because the reply ran past the requested cap.
 
 import type {
+  HookCallback,
   HookCallbackMatcher,
   HookEvent,
   McpSdkServerConfigWithInstance,
@@ -104,8 +105,23 @@ function chatMaxTurns(req: AgentSdkChatRequest): number {
   return Math.max(toolTurns, structuredFloor, terminalFloor);
 }
 
-/** Mount the domain's in-process MCP tool server (the STATEFUL tool channel). */
-function chatToolOptions(req: AgentSdkChatRequest, turnId: string, log: AgentSdkLog): Pick<Options, "mcpServers" | "allowedTools"> | Record<string, never> {
+type MountedOptions = Pick<Options, "mcpServers" | "hooks" | "allowedTools">;
+
+// The caller's round gate as a `PostToolBatch` hook: the runtime asks it after each round's calls, and a reason stops
+// the loop there with `continue: false`, the same stop the terminal channel uses, so the result frame still carries
+// the round's reply and usage.
+function roundGateHook(gate: () => Promise<string | null>): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== "PostToolBatch") {
+      return {};
+    }
+    const reason = await gate();
+    return reason === null ? {} : { continue: false, stopReason: reason };
+  };
+}
+
+/** Mount the domain's in-process MCP tool server (the STATEFUL tool channel), and its round gate when it has one. */
+function chatToolOptions(req: AgentSdkChatRequest, turnId: string, log: AgentSdkLog): MountedOptions {
   if (req.toolServer === undefined) {
     return {};
   }
@@ -113,10 +129,12 @@ function chatToolOptions(req: AgentSdkChatRequest, turnId: string, log: AgentSdk
     { turnId, mcpNamespace: MCP_NAMESPACE, toolTurnLimit: req.toolTurnLimit ?? DEFAULT_CHAT_TOOL_ROUNDS },
     "agent-sdk: chat turn mounts the in-process tool server",
   );
-  return { mcpServers: { [MCP_NAMESPACE]: req.toolServer as McpSdkServerConfigWithInstance }, allowedTools: [`mcp__${MCP_NAMESPACE}__*`] };
+  return {
+    mcpServers: { [MCP_NAMESPACE]: req.toolServer as McpSdkServerConfigWithInstance },
+    allowedTools: [`mcp__${MCP_NAMESPACE}__*`],
+    ...(req.toolRoundGate === undefined ? {} : { hooks: { ["PostToolBatch"]: [{ hooks: [roundGateHook(req.toolRoundGate)] }] } }),
+  };
 }
-
-type MountedOptions = Pick<Options, "mcpServers" | "hooks" | "allowedTools">;
 
 /** UNION the channel fragments instead of spreading them (a spread lets the later fragment DELETE the earlier
  *  one's whole map). The per-key merge stays a SPREAD, never `Object.assign` — `__proto__` would land as an own key. */

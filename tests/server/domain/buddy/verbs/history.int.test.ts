@@ -10,8 +10,9 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -144,7 +145,9 @@ test("without the workspace-write grant the history is refused, while the local 
   const result = await buddy.run("printf a > a.txt; git status; echo status=$?; git add a.txt; git commit -m a; echo commit=$?; git log; echo log=$?");
   expect(result.stdout).toBe(`?? a.txt\nstatus=0\ncommit=${String(HOST_REFUSED_EXIT)}\nlog=${String(HOST_REFUSED_EXIT)}\n`);
   const refusal = hostRefusalText("git", { cause: "agent", refusal: "not-granted", action: HOST_COMMAND_ACTION.git });
-  expect(result.stderr).toBe(`${refusal}${refusal}`);
+  const unkept = hostRefusalText(RUN_CHANGES.name, { cause: "agent", refusal: "not-granted", action: RUN_CHANGES.action });
+  // The run's own write is not kept either: the same grant holds for the changes a finished run returns.
+  expect(result).toMatchObject({ exitCode: HOST_REFUSED_EXIT, stderr: `${refusal}${refusal}${unkept}` });
 });
 
 test("a name the workspace refuses and a symbolic link are refused where they are written, so no commit holds one", SLOW, async () => {
