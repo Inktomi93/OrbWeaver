@@ -5,7 +5,8 @@
 // visit until it reaches `BUDDY_HATCH_PROMPT_ASKS_MAX`. "Don't ask again" writes `never`. Neither touches the Den's rail
 // entry. "Hatch my buddy" opens the Den, whose hatch is the one opt-in; the prompt writes nothing of the buddy itself.
 //
-// It waits while the viewer is in a chat room, so it never lands in the middle of a turn.
+// It waits while the viewer is in a chat room, so it never lands in the middle of a turn, and stays away from the Den, whose
+// hatch form is what it would otherwise cover.
 
 import { BUDDY_HATCH_PROMPT_ASKS_MAX, BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
@@ -33,12 +34,14 @@ export function BuddyHatchPrompt(): ReactElement | null {
   const section = useActiveSection();
   const chatId = useActiveChatId();
   const inChatRoom = section === "chats" && chatId !== null;
+  // The Den shows the hatch itself, so a prompt over it would ask what the screen under it already offers.
+  const inDen = section === "den";
   // Answered this visit: the stored count moves with the answer, and this keeps the refetched value from reopening it.
   const [answered, setAnswered] = useState(false);
 
   const asks =
     status?.enabled === true && !status.hatched && answer !== undefined && answer !== BUDDY_HATCH_PROMPT_NEVER && answer < BUDDY_HATCH_PROMPT_ASKS_MAX;
-  if (answered || !asks || inChatRoom) {
+  if (answered || !asks || inChatRoom || inDen) {
     return null;
   }
 

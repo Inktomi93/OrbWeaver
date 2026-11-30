@@ -74,6 +74,8 @@ CREATE TABLE `__new_user_settings` (
 INSERT INTO `__new_user_settings`("user_id", "schema_version", "config") SELECT "user_id", "schema_version", "config" FROM `user_settings`;--> statement-breakpoint
 DROP TABLE `user_settings`;--> statement-breakpoint
 ALTER TABLE `__new_user_settings` RENAME TO `user_settings`;--> statement-breakpoint
+ALTER TABLE `imagery_generations` ADD `purpose` text;--> statement-breakpoint
+UPDATE `imagery_generations` SET `purpose` = 'buddy-pet-sheet' WHERE `prompt` LIKE 'A sprite sheet of one small companion creature:%';--> statement-breakpoint
 ALTER TABLE `oidc_pending_signups` ADD `external_issuer` text;--> statement-breakpoint
 CREATE TABLE `__new_users` (
 	`id` text PRIMARY KEY NOT NULL,

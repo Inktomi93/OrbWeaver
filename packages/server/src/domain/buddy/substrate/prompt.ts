@@ -163,14 +163,11 @@ export function compactionRowText(summary: string, openState: string): string {
   return `Summary of the session so far, which you wrote when it was compacted; continue the work from it:\n${summary}\n\nOpen state, from the host's records; where it differs from the summary, the open state is right:\n${openState}`;
 }
 
-/** How every own-sheet request opens; imagery's provenance keeps the prompt, so this marks the user's drawn sheets. */
-export const PET_SHEET_PROMPT_START = "A sprite sheet of one small companion creature:";
-
 /** The own-sheet request for imagery: the user's description, then the atlas contract the sheet must follow, row by row. */
 export function petSheetPrompt(description: string): string {
   const { columns, cellWidth, cellHeight } = BUDDY_OWN_SHEET_GRID;
   return [
-    `${PET_SHEET_PROMPT_START} ${description.trim()}`,
+    `A sprite sheet of one small companion creature: ${description.trim()}`,
     `A grid of ${String(BUDDY_OWN_SHEET_ROWS.length)} rows and ${String(columns)} columns of ${String(cellWidth)}x${String(cellHeight)} pixel cells on a transparent background, the same creature in every cell.`,
     `One animation per row, top to bottom: ${BUDDY_OWN_SHEET_ROWS.join(", ")}.`,
   ].join("\n");

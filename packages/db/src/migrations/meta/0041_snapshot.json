@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "402138cd-9d45-4c4c-8d5d-969729d328f8",
+  "id": "6578b6df-3f65-42ef-9a70-490f1a257410",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -7086,6 +7086,13 @@
         "gen_time_ms": {
           "name": "gen_time_ms",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

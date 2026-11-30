@@ -4,14 +4,14 @@
 // Ownership is NOT a column on this table (D20) — it DERIVES via `asset_id → assets.ownerId`; the reuse
 // lookup + the provenance read both JOIN `assets` and gate on `ownerId` (no cross-owner leak, no ownerId dup).
 
-import type { PromptTemplateMode } from "@orb/contracts/imagery";
+import type { ImageryPurpose, PromptTemplateMode } from "@orb/contracts/imagery";
 import type { GenerationUsage, ProviderId } from "@orb/contracts/inference";
 import { costDetailsSchema, responseCacheSchema, tokenDetailsSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { assets, imageryGenerations } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { AssetId, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import type { GenerationProvenance, ReuseRow } from "../contract/results.ts";
 
 interface InsertGenerationInput {
@@ -30,6 +30,7 @@ interface InsertGenerationInput {
   readonly costUsd: number | null;
   readonly usage: GenerationUsage;
   readonly edited: boolean;
+  readonly purpose: ImageryPurpose | null;
   readonly createdAt: number;
   readonly genTimeMs: number;
 }
@@ -66,6 +67,7 @@ export function insertGenerationStatement(db: Db, input: InsertGenerationInput):
     importHash: null,
     importSource: null,
     genTimeMs: input.genTimeMs,
+    purpose: input.purpose,
   });
 }
 
@@ -114,16 +116,14 @@ export async function findReusableGeneration(db: Db, input: ReuseLookupInput): P
     .map((row) => ({ assetId: row.assetId }));
 }
 
-/** The owner's generated images whose prompt opens with `promptStartsWith`, newest first. Owner-scoped through the
- *  `assets` join. The prefix is compared as a string, never as a pattern, so none of its characters is special. */
-export async function listGeneratedByPrompt(db: Db, ownerId: UserId, promptStartsWith: string, limit: number): Promise<readonly AssetId[]> {
+/** The owner's generated images made for `purpose`, newest first. Owner-scoped through the `assets` join. */
+export async function listGeneratedByPurpose(db: Db, ownerId: UserId, purpose: ImageryPurpose): Promise<readonly AssetId[]> {
   const rows = await db
     .select({ assetId: imageryGenerations.assetId })
     .from(imageryGenerations)
     .innerJoin(assets, eq(assets.id, imageryGenerations.assetId))
-    .where(and(eq(assets.ownerId, ownerId), sql`substr(${imageryGenerations.prompt}, 1, ${promptStartsWith.length}) = ${promptStartsWith}`))
-    .orderBy(desc(imageryGenerations.createdAt), desc(imageryGenerations.id))
-    .limit(limit);
+    .where(and(eq(assets.ownerId, ownerId), eq(imageryGenerations.purpose, purpose)))
+    .orderBy(desc(imageryGenerations.createdAt), desc(imageryGenerations.id));
   return rows.map((row) => row.assetId);
 }
 
