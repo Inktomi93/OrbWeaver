@@ -53,7 +53,7 @@ function planTool(tool: WireTool, target: StructuredTarget, downgrades: Resolved
   const strict = strictOf(tool, target, downgrades);
   const mode = toolModeOf(target, strict);
   const scrub = scrubWireSchema(tool.parameters, mode);
-  return { tool: { ...tool, parameters: scrub.schema, strict }, mode, scrub };
+  return { tool: { ...tool, parameters: scrub.schema, strict, reshapedPaths: scrub.reshapedPaths }, mode, scrub };
 }
 
 /** A caller's tool as it goes out. One whose schema the strict grammar cannot carry goes out non-strict, loudly,
@@ -71,7 +71,7 @@ function planCallerTool(tool: WireTool, target: StructuredTarget, downgrades: Re
   });
   const mode = toolModeOf(target, false);
   const scrub = scrubWireSchema(tool.parameters, mode);
-  return { tool: { ...tool, parameters: scrub.schema, strict: false }, mode, scrub };
+  return { tool: { ...tool, parameters: scrub.schema, strict: false, reshapedPaths: scrub.reshapedPaths }, mode, scrub };
 }
 
 /** A forced choice of a form the model refuses goes out as `auto` over the same tools, loudly: `auto` no longer

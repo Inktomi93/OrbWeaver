@@ -41,6 +41,8 @@ export interface PlannedResponseFormat {
 /** A tool as it goes out: parameters scrubbed for its mode, strictness resolved against the endpoint. */
 export interface PlannedTool extends WireTool {
   readonly strict: boolean | undefined;
+  /** The argument paths the reshape made nullable: a null there means the model left the optional out. */
+  readonly reshapedPaths: readonly string[];
 }
 
 interface StructuredPlanBase {

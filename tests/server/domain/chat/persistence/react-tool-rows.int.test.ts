@@ -5,19 +5,24 @@
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
 import { messageReactions } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
-import { coreFrame, coreProse, coreSse } from "../engine/core-physical.ts";
+import { coreFrame, coreHttpRoom, coreProse, coreSse } from "../engine/core-physical.ts";
 import { turnToolsRoom } from "../verbs/turn-rpg-physical.ts";
 
 const REACT_ARGUMENTS = JSON.stringify(reactToolArgsSchema.parse({ character: "Aria", emoji: "👍" }));
 
 function reactCalls(...ids: readonly string[]): Response {
+  return reactCallsWith(REACT_ARGUMENTS, ...ids);
+}
+
+function reactCallsWith(args: string, ...ids: readonly string[]): Response {
   return coreSse([
     coreFrame({
       choices: [
         {
           delta: {
-            ["tool_calls"]: ids.map((id, index) => ({ index, id, type: "function", function: { name: CHAT_REACT_TOOL_NAME, arguments: REACT_ARGUMENTS } })),
+            ["tool_calls"]: ids.map((id, index) => ({ index, id, type: "function", function: { name: CHAT_REACT_TOOL_NAME, arguments: args } })),
           },
         },
       ],
@@ -71,4 +76,40 @@ test("the react tool a turn runs attributes the character seat, preserves repeat
     { toolCallId: "react-refused", isError: true, result: JSON.stringify({ error: "Reactions by characters are turned off in this chat." }) },
   ]);
   expect((await h.root.db.select().from(messageReactions)).map((row) => row.reactorParticipantId)).toEqual([characterSeat]);
+});
+
+test("on a strict reshaping row the react tool's left-out optional arrives as null and the reaction still lands", async () => {
+  // The model fills the reshaped optional `toSpeaker` with null, as a strict grammar that requires every key makes it.
+  await using h = await coreHttpRoom([
+    (): Response => reactCallsWith(JSON.stringify({ character: "Aria", emoji: "👍", toSpeaker: null }), "react-null"),
+    (): Response => coreProse("Reacted."),
+  ]);
+  const { chatId, owner } = h;
+  // DeepSeek's shape: tools go out strict by default under the OpenAI strict grammar.
+  const connection = await h.root.services.connection.create({
+    principal: owner,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
+      features: { detectServer: false, strictJson: "default-on", structuredMode: "strict-compatible" },
+    },
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
+  await h.root.services.chat.setReactionsEnabled({ principal: owner, chatId, enabled: true });
+  await h.root.services.chat.setCharactersCanReact({ principal: owner, chatId, enabled: true });
+  await h.root.services.chat.commitMessage({ principal: owner, chatId, content: "A target for the strict reaction." });
+
+  const turn = await h.root.services.chat.generate({ principal: owner, chatId });
+
+  expect(turn.messages[0]?.toolCalls.map(({ toolCallId, isError, result }) => ({ toolCallId, isError, result }))).toEqual([
+    {
+      toolCallId: "react-null",
+      isError: false,
+      result: JSON.stringify({ reacted: true, alreadyReacted: false, character: "Aria", emoji: "👍", target: "the whole message" }),
+    },
+  ]);
 });
