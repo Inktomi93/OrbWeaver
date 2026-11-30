@@ -17,7 +17,7 @@ import type { HostCommand } from "./contract/index.ts";
 import { HOST_COMMANDS, READ_ONLY_MOUNTS } from "./contract/index.ts";
 import { gitCommand } from "./git-command.ts";
 import { finishWithHost, readHostFrames, sendToHost } from "./host-channel.ts";
-import { OUTPUT_CHARS_MAX, SCRATCH_BYTES_MAX, WORK_BYTES_MAX } from "./limits.ts";
+import { OUTPUT_CHARS_MAX, SCRATCH_BYTES_MAX, WORK_BYTES_MAX, WORK_FILES_MAX } from "./limits.ts";
 import type { BashSeed, ChildMessage, FileEntry, HostCommandReply } from "./protocol.ts";
 import { childMessageSchema, hostMessageSchema } from "./protocol.ts";
 import { readOnlyFs } from "./read-only-fs.ts";
@@ -97,6 +97,24 @@ async function workFiles(): Promise<FileEntry[]> {
   return entries;
 }
 
+// The build output lands in /work past its write admission, so it is counted first, all or nothing: entries count
+// directories as the admission does (`workspace-fs.ts`), and bytes count file contents as the /work cap does. An
+// output that does not fit would otherwise end the run as a hostile child, at the host's check of what it returns.
+function buildOutputFits(current: readonly FileEntry[], output: readonly FileEntry[]): boolean {
+  const root = `/${BUILD_OUTPUT_DIRECTORY}`;
+  const outsideBuild = (path: string): boolean => path !== root && !path.startsWith(`${root}/`);
+  const entries = new Set(work.getAllPaths().filter(outsideBuild));
+  for (const [path] of output) {
+    const segments = path.split("/");
+    for (let end = 1; end <= segments.length; end += 1) {
+      entries.add(`/${segments.slice(0, end).join("/")}`);
+    }
+  }
+  const kept = current.filter(([path]) => outsideBuild(`/${path}`));
+  const bytes = [...kept, ...output].reduce((sum, [, content]) => sum + content.byteLength, 0);
+  return entries.size <= WORK_FILES_MAX && bytes <= WORK_BYTES_MAX;
+}
+
 // `run tool <name> <json-args>` is the longest form.
 const RUN_ARGS_MAX = 3;
 
@@ -129,8 +147,12 @@ const HOST_STUBS: Readonly<Record<HostCommand, (name: string) => Command>> = {
       if (args.length > 0) {
         return usage(name, `usage: build (compiles /work into /work/${BUILD_OUTPUT_DIRECTORY})`);
       }
-      const { files, ...result } = await askHost({ command: "build", args, files: await workFiles() });
+      const current = await workFiles();
+      const { files, ...result } = await askHost({ command: "build", args, files: current });
       if (result.exitCode === 0 && files !== undefined) {
+        if (!buildOutputFits(current, files)) {
+          return { stdout: "", stderr: malformedLine(name, "size"), exitCode: HOST_REFUSED_EXIT };
+        }
         await work.rm(`/${BUILD_OUTPUT_DIRECTORY}`, { recursive: true, force: true });
         for (const [path, bytes] of files) {
           await work.mkdir(`/${path.slice(0, path.lastIndexOf("/"))}`, { recursive: true });
