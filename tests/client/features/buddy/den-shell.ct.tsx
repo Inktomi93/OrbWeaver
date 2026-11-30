@@ -173,12 +173,14 @@ test("a long tool output and a long code block in a reply fold behind a control 
 
   await page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
   const log = page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true });
-  await expect(log).toContainText(`out ${String(LOG_FOLD_LINES)}`);
-  await expect(log).not.toContainText(`out ${String(LOG_FOLD_LINES + 1)}`);
-  const unfold = log.getByRole("button", { name: logUnfoldName(LONG_LINES), exact: true });
+  // The output's own line: the command line above it echoes every argument, so the fold is read off the output alone.
+  const output = log.locator('[data-slot="log-viewer-line"]').filter({ has: page.locator('[data-slot="log-viewer-fold"]') });
+  await expect(output).toContainText(`out ${String(LOG_FOLD_LINES)}`);
+  await expect(output).not.toContainText(`out ${String(LOG_FOLD_LINES + 1)}`);
+  const unfold = output.getByRole("button", { name: logUnfoldName(LONG_LINES), exact: true });
   await expect(unfold).toHaveAttribute("aria-expanded", "false");
   await unfold.click();
-  await expect(log).toContainText(`out ${String(LONG_LINES)}`);
-  await log.getByRole("button", { name: LOG_FOLD_NAME, exact: true }).click();
-  await expect(log).not.toContainText(`out ${String(LOG_FOLD_LINES + 1)}`);
+  await expect(output).toContainText(`out ${String(LONG_LINES)}`);
+  await output.getByRole("button", { name: LOG_FOLD_NAME, exact: true }).click();
+  await expect(output).not.toContainText(`out ${String(LOG_FOLD_LINES + 1)}`);
 });

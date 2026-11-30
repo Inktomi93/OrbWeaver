@@ -29,12 +29,13 @@ import {
   DEN_CHAT_LOG_NAME,
   DEN_CHAT_PROMPT_NAME,
   DEN_CHAT_SEND_NAME,
+  DEN_LIST_NAME,
   DEN_PROMPT_NAME,
   denCommandName,
   denDraftsWaiting,
   denOpenSettingName,
 } from "#client/features/buddy/lib/buddy-copy.ts";
-import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, openChatRow, serveDenDoors, step } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, openChatRow, rulesNamed, serveDenDoors, step } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
@@ -176,7 +177,7 @@ test("a drafted rule says it is born off and that applying switches it on, and A
   await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await hatchedUser(root, "instanceOwner");
   await caller.buddy.chat({ text: "Count how often my characters are edited." });
-  expect(await caller.automation.listOwnerRules()).toEqual([]);
+  expect(await rulesNamed(caller, RULE_NAME)).toEqual([]);
   await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
@@ -193,7 +194,7 @@ test("a drafted rule says it is born off and that applying switches it on, and A
 
   await expect(card).toHaveCount(0);
   await expect
-    .poll(async () => (await caller.automation.listOwnerRules()).map((row) => ({ name: row.name, enabled: row.enabled })))
+    .poll(async () => (await rulesNamed(caller, RULE_NAME)).map((row) => ({ name: row.name, enabled: row.enabled })))
     .toEqual([{ name: RULE_NAME, enabled: true }]);
 });
 
@@ -277,16 +278,16 @@ test("a draft waits in the chat and the list's chat row says so, and answering i
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
   const card = page.getByRole("group", { name: ENTER_SENDS, exact: true });
-  const waiting = page.getByText(denDraftsWaiting(1), { exact: true });
+  const chatRow = page.getByRole("region", { name: DEN_LIST_NAME, exact: true }).getByRole("button", { name: DEN_CHAT_LOG_NAME, exact: true });
 
   // The list's chat row says a draft waits; the chat holds its card.
-  await expect(waiting).toBeVisible();
+  await expect(chatRow).toContainText(denDraftsWaiting(1));
   await openChatRow(page);
   await expect(card).toBeVisible();
   await page.getByRole("button", { name: buddyCardApplyName(ENTER_SENDS), exact: true }).click();
 
   await expect(card).toHaveCount(0);
-  await expect(waiting).toHaveCount(0);
+  await expect(chatRow).not.toContainText(denDraftsWaiting(1));
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.chat.enterSends).toBe(false);
 });
 

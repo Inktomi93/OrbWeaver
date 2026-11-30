@@ -38,6 +38,7 @@ import {
   BUILD_STATE_WORDS,
   DEN_BOND_LABEL,
   DEN_BOND_TIER_WORDS,
+  DEN_BUILD_FAILED_DETAIL_HINT,
   DEN_BUILD_FAILED_LINE,
   DEN_BUSY_NOTE,
   DEN_CHECK_PASSED_LINE,
@@ -73,6 +74,7 @@ import {
   HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_BUDGET_TOKENS_LABEL,
   WORKSHOP_CAPPED_LINE,
+  WORKSHOP_FAILURE_DETAILS,
   WORKSHOP_FILES_NAME,
   WORKSHOP_LIMIT_SAVE,
   WORKSHOP_LIMIT_TOKENS_NAME,
@@ -85,7 +87,7 @@ import {
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
-import { denViewport, giveTreat, serveDenDoors, sessionRow, USAGE } from "./_buddy-world.ts";
+import { DEN_PROCEDURES, denViewport, giveTreat, serveDenDoors, sessionRow, USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -114,41 +116,15 @@ const PICK = ((): { readonly id: string; readonly name: string; readonly categor
   }
   return { id: found[0], name: found[1].name, category: found[1].category };
 })();
+// The Den's doors, and what the hatch, the care row, the context size and the add-connection and Model roles screens add.
 const PROCEDURES = [
-  "sessions.me",
-  "settings.getUserSettings",
-  "settings.updateUserSettingsSection",
-  "buddy.status",
+  ...DEN_PROCEDURES,
   "buddy.hatch",
   "buddy.hatchModels",
-  "buddy.companion",
-  "buddy.greet",
   "buddy.feed",
-  "buddy.listSessions",
-  "buddy.startSession",
-  "buddy.listProposals",
-  "buddy.reviewSession",
-  "buddy.installSession",
-  "buddy.transcript",
-  "buddy.context",
-  "buddy.budget",
-  "buddy.setLimit",
   "buddy.setContextSize",
-  "buddy.sessionFiles",
-  "buddy.testRunBudgets",
-  "buddy.grants",
-  "buddy.setGrants",
-  "buddy.listMemories",
-  "buddy.send",
-  "buddy.compact",
-  "buddy.chatTranscript",
-  "buddy.reviewDrafts",
-  "workloads.list",
-  "workloads.cancel",
-  "plugin.list",
-  "plugin.listSurfaces",
-  "connection.list",
-  "connection.listBindings",
+  "credentials.list",
+  "connection.providersAvailable",
 ] as const;
 const REGIMES = [
   { name: "desktop", width: WIDTH, viewport: { width: 1280, height: 900 } },
@@ -725,7 +701,7 @@ test("the Workshop's build log prints a bash call's exit and output as fields, n
   await expect(log).not.toContainText(`"exitCode"`);
 });
 
-test("a build that broke closes the console and the Workshop on the reason the server gave it, and the pet holds its hurt recoil", async ({
+test("a build that broke says so in the console, keeps the server's reason under Details in Changes, and the pet holds its hurt recoil", async ({
   corpus,
   mount,
   page,
@@ -759,9 +735,14 @@ test("a build that broke closes the console and the Workshop on the reason the s
   await expect(pet).toHaveAttribute("data-frame", String(present(PACK.creatures[BUDDY_PET_DEFAULT.creature]).sprite.rows.hurt.frames - 1));
   const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
   await expect(log).toContainText(DEN_BUILD_FAILED_LINE);
-  await expect(log).toContainText(reason);
+  // The server's reason names hosts, models and codes, so the console points at it rather than printing it.
+  await expect(log).toContainText(DEN_BUILD_FAILED_DETAIL_HINT);
+  await expect(log).not.toContainText(reason);
   await page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: reason })).toBeVisible();
+  const detail = page.locator('[data-slot="workshop-failure-detail"]');
+  await expect(detail).toBeHidden();
+  await page.getByRole("button", { name: WORKSHOP_FAILURE_DETAILS, exact: true }).click();
+  await expect(detail).toHaveText(reason);
 });
 
 test("a proposal's Review lands on the session's Changes and its approval screen, and approving installs the plugin", async ({ corpus, mount, page }) => {

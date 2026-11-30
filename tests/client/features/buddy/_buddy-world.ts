@@ -10,7 +10,6 @@ import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import type { TrpcRecorder, TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
-import type { createServerHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -19,6 +18,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusHarness,
   createCorpusProviderExecution,
+  createServerHarness,
   SECRET_BOX_TEST_KEY,
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
@@ -67,6 +67,15 @@ async function switchOn(root: BuddyRoot): Promise<void> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
 }
 
+/** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. */
+export async function buddyHarness(take: () => CorpusProviderCompletion): Promise<Harness> {
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(await createServerHarness(buddyRootOptions(take)));
+  await switchOn(root);
+  construction.move();
+  return root;
+}
+
 /** The same root over the committed corpus, whose owner is the viewer the shell's captured reads were taken as: the
  *  root a CT that mounts the whole app shell needs. */
 export async function buddyCorpusHarness(take: () => CorpusProviderCompletion): Promise<CorpusHarness> {
@@ -95,6 +104,11 @@ export async function hatchedAs(
   userId: Awaited<ReturnType<Harness["actor"]>>["id"],
 ): Promise<{ readonly caller: Caller; readonly principal: Awaited<ReturnType<Harness["principalFor"]>> }> {
   return { caller: await hatch(root, userId), principal: await root.principalFor(userId) };
+}
+
+/** The caller's rules named `name`: the one a draft or a proposal makes, apart from the rules the corpus owner holds. */
+export async function rulesNamed(caller: Caller, name: string): Promise<Awaited<ReturnType<Caller["automation"]["listOwnerRules"]>>> {
+  return (await caller.automation.listOwnerRules()).filter((rule) => rule.name === name);
 }
 
 /** A model connection of `caller`'s that makes tool calls, as the hatch form's model picker names it. */
@@ -152,6 +166,9 @@ export const DEN_PROCEDURES = [
   "buddy.budget",
   "buddy.setLimit",
   "buddy.sessionFiles",
+  "buddy.sessionHistory",
+  "buddy.snapshotDiff",
+  "buddy.restoreSnapshot",
   "buddy.testRunBudgets",
   "buddy.send",
   "buddy.compact",

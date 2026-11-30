@@ -96,6 +96,9 @@ const PROCEDURES = [
   "buddy.drawnPets",
   "buddy.setPet",
   "assets.resolveBlobRefs",
+  // Model roles, where a draw with no image model points.
+  "credentials.list",
+  "connection.providersAvailable",
 ] as const;
 
 test.use({ viewport: { width: 1280, height: 900 } });

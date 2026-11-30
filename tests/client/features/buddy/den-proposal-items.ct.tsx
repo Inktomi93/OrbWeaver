@@ -13,7 +13,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import { denReviewProposalName } from "#client/features/buddy/lib/buddy-copy.ts";
 import { BUDDY_ITEMS_HEADING } from "#client/features/plugin/lib/buddy-approval-copy.ts";
-import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, rulesNamed, runBuild, serveDenDoors, step } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
@@ -67,12 +67,12 @@ test("a session's rule and setting proposals are cards the user applies one by o
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.chat.enterSends).toBe(false);
   // Applying one item leaves the other waiting, and a rule does not exist until its own card is applied.
   await expect(rule).toBeVisible();
-  expect(await caller.automation.listOwnerRules()).toEqual([]);
+  expect(await rulesNamed(caller, RULE_NAME)).toEqual([]);
 
   await page.getByRole("button", { name: buddyCardApplyName(RULE_NAME), exact: true }).click();
   await expect(rule).toHaveCount(0);
   await expect
-    .poll(async () => (await caller.automation.listOwnerRules()).map((row) => ({ name: row.name, enabled: row.enabled })))
+    .poll(async () => (await rulesNamed(caller, RULE_NAME)).map((row) => ({ name: row.name, enabled: row.enabled })))
     .toEqual([{ name: RULE_NAME, enabled: true }]);
 });
 
@@ -100,5 +100,5 @@ test("turning a session's proposal down takes its file out and changes nothing, 
 
   await page.getByRole("button", { name: buddyCardApplyName(RULE_NAME), exact: true }).click();
   await expect(rule).toHaveCount(0);
-  await expect.poll(async () => (await caller.automation.listOwnerRules()).map((row) => row.name)).toEqual([RULE_NAME]);
+  await expect.poll(async () => (await rulesNamed(caller, RULE_NAME)).map((row) => row.name)).toEqual([RULE_NAME]);
 });

@@ -78,6 +78,8 @@ const PROCEDURES = [
   "buddy.budget",
   "buddy.setLimit",
   "buddy.sessionFiles",
+  "buddy.sessionHistory",
+  "buddy.snapshotDiff",
   "buddy.testRunBudgets",
   "buddy.send",
   "buddy.compact",

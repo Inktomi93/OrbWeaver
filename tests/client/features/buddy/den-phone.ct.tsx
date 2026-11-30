@@ -325,7 +325,7 @@ test.describe("the cocoon", () => {
     // opacity ease is always there).
     const fadesIn = (): Promise<boolean> =>
       page
-        .locator('[data-scene-slot="familiar"]')
+        .locator('[data-slot="den-band"] [data-scene-slot="familiar"]')
         .evaluate((slot) => [slot, ...slot.querySelectorAll("*")].some((node) => getComputedStyle(node).transitionProperty.split(", ").includes("translate")));
     await hatch(page, form.model);
     await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();

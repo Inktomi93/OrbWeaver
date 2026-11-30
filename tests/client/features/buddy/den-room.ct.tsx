@@ -275,6 +275,9 @@ for (const room of BUDDY_DEN_ROOMS) {
       for (const width of [PHONES[1], DESKTOP]) {
         await denViewport(page, width);
         await mount<typeof DenStory>(STORY, "tokens" in theme ? { tokens: theme.tokens } : {});
+        await showFamiliarPane(page);
+        await expect(wall(page)).toHaveAttribute("data-shape", wallOf(room));
+        // The app writes the user's own appearance as it settles, so the seed goes on once the room is drawn.
         await page.evaluate((name) => {
           if (name === "hearth" || name.startsWith("custom")) {
             document.documentElement.removeAttribute("data-theme");
@@ -282,8 +285,6 @@ for (const room of BUDDY_DEN_ROOMS) {
             document.documentElement.dataset["theme"] = name;
           }
         }, theme.name);
-        await showFamiliarPane(page);
-        await expect(wall(page)).toHaveAttribute("data-shape", wallOf(room));
         walls.add(await wall(page).evaluate((node) => getComputedStyle(node).backgroundColor));
         await shoot(page, testInfo, `${room}-${theme.name}-${String(width)}`);
       }

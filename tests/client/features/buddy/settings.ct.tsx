@@ -323,7 +323,7 @@ test("the familiar's switch turns it off, leaves the off state, and turns it bac
   expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: false });
   // Turning it off asks the one door that still answers and no other: the sessions read is refused while it is off, so
   // nothing asked it. The status read did run, so the switch's own refresh happened.
-  expect(calls.count("buddy.status")).toBeGreaterThan(statusReads);
+  await expect.poll(() => calls.count("buddy.status")).toBeGreaterThan(statusReads);
   expect(calls.count("buddy.listSessions")).toBe(sessionReads);
   // The off state's switch is named for what it does, so no switch there says the familiar is on beside a title that says off.
   await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toHaveCount(0);

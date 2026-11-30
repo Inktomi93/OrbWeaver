@@ -18,6 +18,7 @@ import { DenChat } from "../components/den-chat.tsx";
 import { DenConsole } from "../components/den-console.tsx";
 import { DenFork } from "../components/den-fork.tsx";
 import { DenHatchWithModel } from "../components/den-hatch-model.tsx";
+import { DenHistory } from "../components/den-history.tsx";
 import { DenMerge } from "../components/den-merge.tsx";
 import { DenSessionContext } from "../components/den-perch.tsx";
 import { DenViewSwitch } from "../components/den-view-switch.tsx";
@@ -44,8 +45,9 @@ function LiveBuild({ build }: { readonly build: BuddyBuildRow }): null {
   return null;
 }
 
-// A session's Changes: what its builds left and what they cost, how the newest ended, and the approval, which is the
-// approval's one home in the Den. A Review lands here with the approval in view and focused, once.
+// A session's Changes: what its builds left and what they cost, how the newest ended, the approval, which is the
+// approval's one home in the Den, and under it the session's History. A Review lands here with the approval in view and
+// focused, once.
 function SessionChanges({ sessionId, approval }: { readonly sessionId: BuddyBranchId; readonly approval: DenApprovalSlot }): ReactElement {
   const session = useDenSessions().find((entry) => entry.id === sessionId);
   const { build, state, proposalWaiting } = useDenSessionBuild(sessionId);
@@ -63,7 +65,7 @@ function SessionChanges({ sessionId, approval }: { readonly sessionId: BuddyBran
           onReviewed={consumeDenReview}
         />
         <DenSessionContext sessionId={sessionId} />
-        {/* History (`den-history.tsx`, the session's snapshots and restore) mounts here, under the approval, once it lands. */}
+        <DenHistory sessionId={sessionId} />
       </Stack>
     </ContentPane>
   );
