@@ -3,6 +3,7 @@
 // @subject packages/server/src/domain/buddy/verbs/agent-tools.ts
 // The agent partition (D366) through the composed root: a rule can never name the buddy's tools, and the buddy's
 // model can never reach a plugin tool its user installed. Each direction carries a control on its own side.
+
 import { spawn } from "node:child_process";
 import { ruleRefusalReason } from "@orb/contracts/automation";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -25,6 +26,7 @@ import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 import { BUDDY_TOOL_NAMES } from "#server/domain/buddy/contract/loop.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 const MANIFEST = pluginManifestSchema.parse({
@@ -102,7 +104,7 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
     enable: true,
   });
   expect(enabled.outcome.status).toBe("enabled");
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["build"] });
 
   // A rule names a tool by its wire name: the plugin's resolves, the buddy's does not.

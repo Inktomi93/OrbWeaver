@@ -22,8 +22,10 @@ export * from "./media-quality.ts";
 export * from "./modalities.ts";
 export * from "./model-schema.ts";
 export type {
+  BindBuddyRoleOp,
   BuddyRoleStanding,
   CredentialOwned,
+  JudgeBuddyModelOp,
   ReleaseBuddyRoleOp,
   ResolveChatCapabilityOp,
   ResolveChatCapabilityParams,

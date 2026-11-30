@@ -1,5 +1,6 @@
 // The buddy connection role (D362, D364) through the connection door: it requires tool calls and background consent,
 // and until its user hatches a buddy while the instance switch is on, no connection read or write names it.
+
 import type { RoutableTask } from "@orb/contracts/inference";
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
@@ -9,6 +10,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { TEST_BASE_URL, TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
+import { buddyModel } from "../../buddy/buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
@@ -18,7 +20,7 @@ async function setBuddySwitch(root: ServerTestHarness, buddyEnabled: boolean): P
 
 async function hatched(root: ServerTestHarness, userId: UserId): Promise<Caller> {
   const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   return caller;
 }
 
@@ -56,10 +58,9 @@ test("the buddy role stays out of every connection read and write until its user
   });
   expect((await caller.connection.useForEverything({ connectionId: row.id })).map((binding) => binding.task)).toEqual(["chat", "summarize"]);
 
-  await hatched(root, member.id);
+  // The hatch takes its model and binds it, and the role shows on every read from then on.
+  await caller.buddy.hatch({ connectionId: row.id });
   expect((await caller.connection.get({ connectionId: row.id })).tasks).toContain(BUDDY_TASK);
-  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: null, resolved: null });
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({
     binding: { connectionId: row.id },
     resolved: { connectionId: row.id },
@@ -175,7 +176,7 @@ test("a rule or a plugin never takes the buddy role", async ({ ids }) => {
   });
 });
 
-test("deleting the buddy drops its role binding, so a new hatch starts unset", async () => {
+test("deleting the buddy drops its role binding, so a new hatch starts on the model it names", async () => {
   await using root = await createServerHarness();
   const member = await root.actor();
   await setBuddySwitch(root, true);
@@ -186,7 +187,8 @@ test("deleting the buddy drops its role binding, so a new hatch starts unset", a
 
   await caller.buddy.delete();
   expect(await listedTasks(caller)).not.toContain(BUDDY_TASK);
-  await caller.buddy.hatch();
-  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: null });
+  const next = await buddyModel(caller);
+  await caller.buddy.hatch({ connectionId: next });
+  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: { connectionId: next } });
   expect((await caller.connection.listBindings()).find((view) => view.task === "chat")).toMatchObject({ binding: { connectionId: row.id } });
 });

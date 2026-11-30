@@ -445,6 +445,8 @@ const TEST_CONSTANT_HOMES = {
     "BUDDY_MEMORY_IDLE_MS and BUDDY_MEMORY_UNUSED_WINDOW_MS: the idle wait and the unused window the buddy memory suite drives the clock across",
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
+  "packages/server/src/domain/buddy/substrate/companion.ts":
+    "voiceText: the buddy's voice block, which its unit suite drives one companion field at a time across every member",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
@@ -1252,10 +1254,6 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/buddy/_shell-stories.tsx": {
     "packages/client/src/routes/app-root.tsx": "AppRoot: the hatch prompt and the Den's rail state mount at the app root, and no door forwards a route",
-  },
-  "tests/client/features/buddy/den-rail-status.ct.tsx": {
-    "packages/server/src/domain/buddy/contract/loop.ts":
-      "BUDDY_ASK_TOOL: the ask tool the scripted model calls to put the buddy in its asking state, which no door forwards",
   },
   "tests/client/features/buddy/lib/den-model.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-model.ts":

@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider } from "@orb/contracts/inference";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
@@ -30,6 +30,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { BUDDY_MEMORY_IDLE_MS, BUDDY_MEMORY_UNUSED_WINDOW_MS } from "#server/domain/buddy/substrate/memory.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 const PRICED = { promptTokens: 40, completionTokens: 8, costUsd: 0.01 };
@@ -127,8 +128,6 @@ async function memoryWorkspace(root: ServerTestHarness): Promise<MemoryWorkspace
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ name: "Pip" });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: "memory-key" });
   const connection = await root.services.connection.create({
     principal,
@@ -139,7 +138,8 @@ async function memoryWorkspace(root: ServerTestHarness): Promise<MemoryWorkspace
     allowBackground: true,
     declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } } },
   });
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  await caller.buddy.hatch({ connectionId: connection.id, name: "Pip" });
+  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   await caller.buddy.setMemoryOn({ on: true });
   const sessionId = (await caller.buddy.startSession({ name: "memory" })).id;
   return { principal, caller, sessionId };
@@ -213,7 +213,7 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   // Another account names the fact and finds nothing, whatever it asks.
   const other = await root.actor();
   const otherCaller = await root.internalCallerFor(other.id);
-  await otherCaller.buddy.hatch();
+  await otherCaller.buddy.hatch({ connectionId: await buddyModel(otherCaller) });
   await expect(otherCaller.buddy.forgetMemory({ memoryId: preference.id })).toThrowTRPCError("NOT_FOUND");
   await expect(otherCaller.buddy.keepMemory({ memoryId: project.id })).toThrowTRPCError("NOT_FOUND");
   await expect(otherCaller.buddy.listMemories()).resolves.toStrictEqual([]);
@@ -225,7 +225,7 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
 
   // Deleting the buddy purges every fact: a new hatch finds none.
   await work.caller.buddy.delete();
-  await work.caller.buddy.hatch();
+  await work.caller.buddy.hatch({ connectionId: await buddyModel(work.caller) });
   await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
 });
 

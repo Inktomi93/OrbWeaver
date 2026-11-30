@@ -7,6 +7,7 @@
 // failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
 // builds one at a time; a rerun after a restart continues the build it began; and another user's build is invisible
 // to an admin.
+
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Principal } from "@orb/contracts/identity";
@@ -32,6 +33,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -100,7 +102,7 @@ async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, e
     const user = await root.actor();
     const caller = await root.internalCallerFor(user.id);
     const principal = await root.principalFor(user.id);
-    await caller.buddy.hatch();
+    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
     await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
     await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: (await bind(root, principal)).id });
     return { principal, caller, sessionId: (await caller.buddy.startSession({ name: "build" })).id };

@@ -5,6 +5,7 @@
 // installs or a shipped showcase plugin and records its source and version. The upstream merge is file-level and
 // three-way: one-side changes merge by themselves, both-side changes wait for the caller's choice pinned to that
 // upstream, and the result installs through the plugin domain's own consent path.
+
 import { execFile, spawn } from "node:child_process";
 import { copyFile, cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -36,6 +37,7 @@ import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import type { BUDDY_MERGE_CHOICES } from "#server/domain/buddy/index.ts";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Session = Awaited<ReturnType<Caller["buddy"]["forkPlugin"]>>;
@@ -67,7 +69,7 @@ interface User {
 async function hatchedUser(root: ServerTestHarness, role?: "admin"): Promise<User> {
   const account = await root.actor(role === undefined ? {} : { role });
   const caller = await root.internalCallerFor(account.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   return { principal: await root.principalFor(account.id), caller };
 }
 
@@ -410,14 +412,15 @@ test("a showcase fork follows a newer shipped source, and refuses one that break
     [
       'import { readFile, writeFile } from "node:fs/promises";',
       'import { join } from "node:path";',
-      `const { createServerHarness } = await import(${JSON.stringify(COMPOSED_DOOR)});`,
+      `const { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } = await import(${JSON.stringify(COMPOSED_DOOR)});`,
       "const [sourceDir, slug, newer, oversize] = process.argv.slice(2);",
       "const codeOf = (call) => call.then(() => null, (error) => error.cause?.code ?? String(error));",
       "await using root = await createServerHarness();",
       "await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });",
       "const account = await root.actor();",
       "const caller = await root.internalCallerFor(account.id);",
-      "await caller.buddy.hatch();",
+      'const model = await caller.connection.create({ providerId: "custom-openai", credentialId: null, baseUrl: CORPUS_PROVIDER_ENDPOINT, model: CORPUS_TEXT_MODEL, allowBackground: true, declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } } });',
+      "await caller.buddy.hatch({ connectionId: model.id });",
       "const principal = await root.principalFor(account.id);",
       'const session = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "showcase", slug } });',
       "const shell = async (script) => (await root.services.buddy.runWorkbench({ principal, sessionId: session.id, script })).stdout;",
@@ -472,7 +475,7 @@ test("forking another user's install is NOT_FOUND for the owner, an admin, a roo
     await seedInvitedChatParticipant(root, { principal: member.principal, inviteId: invite.inviteId });
   };
   const ownerCaller = await root.internalCallerFor(root.ownerId);
-  await ownerCaller.buddy.hatch();
+  await ownerCaller.buddy.hatch({ connectionId: await buddyModel(ownerCaller) });
   const owner: User = { principal: await root.principalFor(root.ownerId), caller: ownerCaller };
   const admin = await hatchedUser(root, "admin");
   const host = await hatchedUser(root);

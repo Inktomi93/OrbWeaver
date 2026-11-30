@@ -1,37 +1,74 @@
 // verbs: hatch, setOn and status — the user's opt-in (D60), their toggle, whether they hold a buddy they can use (D362), and what it is doing. Mints the caller's buddy principal through the injected sessions op, or
-// keeps the one they already have. The instance switch is checked first, so a hatch while it is off writes nothing.
+// keeps the one they already have, then binds the form's model to the buddy role. The instance switch and the model are
+// judged first, so a hatch that either refuses writes nothing.
 
 import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
+import type { Principal } from "@orb/contracts/identity";
 import { DomainForbiddenError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { HatchBuddyParams, ListBuddySessionsParams, SetBuddyOnParams } from "../contract/params.ts";
 import type { BuddyActivity, BuddyContext, BuddyService } from "../contract/service.ts";
 import { holdsOpenBuild } from "../persistence/builds.ts";
-import { insertCompanion, selectCompanion } from "../persistence/companion.ts";
+import type { CompanionRow } from "../persistence/companion.ts";
+import { insertCompanion, selectCompanion, writeSoul } from "../persistence/companion.ts";
 import { sessionAsks } from "../persistence/loop.ts";
+import { chargeSpend } from "../persistence/spend.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { asleepAt, hatchedCompanion } from "../substrate/companion.ts";
+import { loopConnection } from "../substrate/connection.ts";
+import { askSoul } from "../substrate/soul.ts";
 import type { LiveRuns } from "./agent-tools.ts";
 
 export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
-  return async ({ principal, form = {} }: HatchBuddyParams) => {
+  return async ({ principal, form }: HatchBuddyParams) => {
     if (!ctx.getEffectiveConfig().buddyEnabled) {
       throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
     }
+    // A buddy is born with a model that can drive its loop. The binding write's own judge refuses before anything is
+    // provisioned, in the connection's words: a foreign or missing row, a model that cannot serve the role (tool calls
+    // included) or a row that refuses background work.
+    await ctx.judgeBuddyModel(principal, form.connectionId);
     const companion = hatchedCompanion(form);
     const { pet } = companion;
     // A made-your-own sheet must be the caller's own image; another user's asset reads as one that does not exist.
     if (pet.pack === BUDDY_OWN_PET_PACK && !(await ctx.ownsImageAsset(principal.userId, pet.sheetAssetId))) {
       throw new DomainNotFoundError(notFoundIdRef("asset", pet.sheetAssetId));
     }
+    const held = await ctx.findAgentPrincipal(principal.userId);
     // A request Principal is an enabled human, so a refusal here is a caller disabled mid-request.
     const agentUserId = await ctx.provisionAgentPrincipal(principal.userId);
     if (agentUserId === null) {
       throw new DomainForbiddenError("only an enabled account can hatch a buddy");
     }
     await insertCompanion(ctx.db, { agentUserId, ...companion, at: ctx.now() });
+    try {
+      await ctx.bindBuddyRole(principal, form.connectionId);
+    } catch (err) {
+      // The row can go between the judge and the bind. A buddy this hatch made goes with it, its companion by the
+      // cascade, so a refused hatch leaves no footprint; a buddy the user already held stays.
+      if (held === null) {
+        await ctx.deleteAgentPrincipal(principal.userId);
+      }
+      throw err;
+    }
+    // A soul is the first hatch's alone: a later hatch keeps the companion, its soul included.
+    if (form.soul === true && held === null) {
+      await hatchSoul(ctx, principal, agentUserId, companion);
+    }
   };
+}
+
+// The buddy's model writes its soul over the canned one the hatch stored, on the connection the hatch just bound. What
+// the request spent is charged whether or not a soul came back; no soul leaves the canned one.
+async function hatchSoul(ctx: BuddyContext, principal: Principal, agentUserId: UserId, companion: Pick<CompanionRow, "temperament" | "stats">): Promise<void> {
+  const signal = new AbortController().signal;
+  const resolved = await loopConnection(ctx, principal, signal);
+  const answer = await askSoul(ctx, { resolved, companion, signal });
+  await chargeSpend(ctx, principal.userId, answer.usage, resolved.provider.metered);
+  if (answer.soul !== undefined) {
+    await writeSoul(ctx.db, agentUserId, answer.soul);
+  }
 }
 
 export function createSetOn(ctx: BuddyContext): BuddyService["setOn"] {

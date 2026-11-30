@@ -3,6 +3,7 @@
 // sheet is drawn on the caller's own image connection to the own-sheet atlas contract and is an asset the caller owns,
 // so the hatch form takes it and nobody else's hatch does; a hatched buddy wears a new sheet at once; a switched-off
 // instance draws nothing.
+
 import { spawn } from "node:child_process";
 import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
@@ -20,6 +21,7 @@ import {
   makeAssetBytes,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { buddyModel } from "../buddy-model.ts";
 
 const IMAGE_MODEL = modelIdSchema.parse("buddy-pet-image");
 const imageRequestSchema = z.object({ prompt: z.string() });
@@ -84,9 +86,9 @@ test("a drawn sheet is the caller's own: the hatch form takes it, another user's
   expect(wire.prompts[0]).toContain(BUDDY_OWN_SHEET_ROWS.join(", "));
 
   // The sheet is the caller's: another user's hatch cannot name it, and the caller's can.
-  await expect(other.buddy.hatch({ pet: drawn })).toThrowTRPCError("NOT_FOUND");
+  await expect(other.buddy.hatch({ connectionId: await buddyModel(other), pet: drawn })).toThrowTRPCError("NOT_FOUND");
   await expect(other.buddy.status()).resolves.toMatchObject({ hatched: false });
-  await caller.buddy.hatch({ pet: drawn });
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: drawn });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: drawn });
 
   // A hatched buddy wears a new sheet at once.

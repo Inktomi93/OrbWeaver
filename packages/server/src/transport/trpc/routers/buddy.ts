@@ -222,9 +222,9 @@ const memoryInputSchema = z.strictObject({ memoryId: typeIdSchema(ID_PREFIX.budd
 
 export const buddyRouter = t.router({
   hatch: authedProcedure
-    .input(buddyHatchFormSchema.optional())
+    .input(buddyHatchFormSchema)
     .output(z.void())
-    .mutation(({ ctx, input }) => ctx.services.buddy.hatch({ principal: ctx.auth, ...(input === undefined ? {} : { form: input }) })),
+    .mutation(({ ctx, input }) => ctx.services.buddy.hatch({ principal: ctx.auth, form: input })),
   companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
   greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
   feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),

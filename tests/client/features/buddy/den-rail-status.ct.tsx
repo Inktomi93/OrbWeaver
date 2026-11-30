@@ -7,7 +7,7 @@
 // @subject packages/client/src/features/buddy/hooks/use-den-rail-status.ts
 
 import { spawn } from "node:child_process";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import type { TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
@@ -28,7 +28,6 @@ import type { Locator, Page } from "@playwright/test";
 import { DEN_RAIL_NAMES, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
-import { BUDDY_ASK_TOOL } from "#server/domain/buddy/contract/loop.ts";
 
 import type { BuddyShellStory } from "./_shell-stories.tsx";
 
@@ -71,8 +70,11 @@ function noModelCall(): CorpusProviderCompletion {
   throw new Error("this state calls no model");
 }
 
+/** The model edge: every call reaches the scripted provider through `edge`, which can hold a call open. */
+type ModelEdge = (execute: typeof fetch) => typeof fetch;
+
 /** A corpus root whose owner has hatched a buddy bound to the scripted model, with `take` answering each model call. */
-async function hatchedOwner(take: () => CorpusProviderCompletion): Promise<Harness> {
+async function hatchedOwner(take: () => CorpusProviderCompletion, edge: ModelEdge = (execute) => execute): Promise<Harness> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -85,15 +87,13 @@ async function hatchedOwner(take: () => CorpusProviderCompletion): Promise<Harne
   const root = construction.use(
     await createCorpusHarness(undefined, {
       pluginSpawn: spawn,
-      providerFetch: provider.execute,
+      providerFetch: edge(provider.execute),
       startJobs: false,
       secretBoxKey: SECRET_BOX_TEST_KEY,
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
     }),
   );
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.buddy.hatch();
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(root.ownerId),
     providerId: "custom-openai",
@@ -107,7 +107,9 @@ async function hatchedOwner(take: () => CorpusProviderCompletion): Promise<Harne
       features: { detectServer: false },
     },
   });
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  // The hatch judges the model and binds it to the buddy role.
+  await caller.buddy.hatch({ connectionId: connection.id });
+  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   construction.move();
   return root;
 }
@@ -165,9 +167,29 @@ test("an idle buddy's rail entry is the Den and wears nothing", async ({ corpus,
 });
 
 test("a running build breathes on the rail, and reduced motion stills it", async ({ corpus, mount, page }) => {
-  await using root = await hatchedOwner(noModelCall);
+  using replies = finiteReplies("den-rail-working", [{ text: "Done.", toolCalls: [], usage: USAGE }]);
+  // The build's model call waits here, so the build is live while the page reads the status.
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holdCompletions: ModelEdge = (execute) => async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
+      reached.resolve();
+      await release.promise;
+    }
+    return await execute(request);
+  };
+  await using root = await hatchedOwner(() => replies.take(), holdCompletions);
   const caller = await root.internalCallerFor(root.ownerId);
-  await startBuild(caller);
+  const { workloadId } = await startBuild(caller);
+  const running = runBuild(root, workloadId);
+  await using _released = {
+    [Symbol.asyncDispose]: async (): Promise<void> => {
+      release.resolve();
+      await running;
+    },
+  };
+  await reached.promise;
   await serveShell(page, corpus, caller);
   await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: "no-preference", forcedColors: "none" });
   await mount<typeof BuddyShellStory>(STORY, {});

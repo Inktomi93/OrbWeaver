@@ -43,6 +43,15 @@ export type RuleOwnedBy = (ruleId: AutomationRuleId, userId: UserId) => Promise<
 /** Delete this user's buddy role binding. Answered by connection, asked by the buddy's delete. */
 export type ReleaseBuddyRoleOp = (userId: UserId) => Promise<void>;
 
+/** Judge a connection for the buddy role by the binding write's own rules: the caller's own row, a model that serves
+ *  the role (tool calls included) and allows background work. Answered by connection, asked by the buddy's hatch
+ *  before it provisions anything. */
+export type JudgeBuddyModelOp = (principal: Principal, connectionId: UserConnectionId) => Promise<void>;
+
+/** Bind the caller's buddy role to a connection through the binding write. Answered by connection, asked by the
+ *  buddy's hatch once the buddy exists. */
+export type BindBuddyRoleOp = (principal: Principal, connectionId: UserConnectionId) => Promise<void>;
+
 /** Whether a user may hold the buddy role now: `ready` once they hatched a buddy while the instance switch is on, and
  *  `off` while they have their buddy turned off. */
 const BUDDY_ROLE_STANDINGS = ["ready", "disabled", "not-hatched", "off"] as const;

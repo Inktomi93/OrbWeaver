@@ -25,6 +25,7 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import { CSRF_HEADERS } from "../../../entry/http/_body-limit-inputs.ts";
+import { buddyModel } from "../../buddy/buddy-model.ts";
 import { admit, CHAT, cardPng, harness, settings, WORLD } from "../../import/persistence/_st-tree-door.ts";
 
 type StartCase = (root: ServerTestHarness) => Promise<WorkloadId>;
@@ -84,7 +85,7 @@ async function textDocument(root: ServerTestHarness): Promise<WorkloadId> {
 async function buddyBuild(root: ServerTestHarness): Promise<WorkloadId> {
   const owner = await root.internalCallerFor(root.ownerId);
   await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  await owner.buddy.hatch();
+  await owner.buddy.hatch({ connectionId: await buddyModel(owner) });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(root.ownerId),
     providerId: "custom-openai",

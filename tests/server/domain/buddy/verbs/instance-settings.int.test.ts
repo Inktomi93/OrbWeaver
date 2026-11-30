@@ -10,6 +10,7 @@
 // security class is refused for every role, an owner-gated field for anyone but the owner, and a role lost between the
 // proposal and the tap refuses the tap. Reds: the parse given the admin's reach whatever the role; the reach read once
 // at the proposal and kept; the role-gated tool offered to every turn; the owner gate dropped from the parse.
+
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
@@ -33,6 +34,7 @@ import {
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_INSTANCE_SETTINGS_TOOL } from "#server/domain/buddy/contract/loop.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 const GRANTS = [HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
@@ -62,7 +64,7 @@ async function buddyOf(root: ServerTestHarness, who: Who): Promise<Buddy> {
   await (await ownerCaller(root)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const userId = await accountOf(root, who);
   const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: GRANTS });
   const session = await caller.buddy.startSession({ name: "instance" });
   const principal = await root.principalFor(userId);
@@ -217,7 +219,7 @@ test("only the buddy's own user reaches its instance settings proposal, and the 
   const owner = await ownerCaller(root);
 
   // The instance owner outranks the admin and still has no door to the admin's buddy.
-  await owner.buddy.hatch();
+  await owner.buddy.hatch({ connectionId: await buddyModel(owner) });
   await expect(owner.buddy.reviewSession({ sessionId: admin.sessionId })).toThrowTRPCError("NOT_FOUND");
   await expect(applyAll(owner, admin, screen)).toThrowTRPCError("NOT_FOUND");
   expect((await overrides(root)).promptCacheMinDepth).toBeUndefined();

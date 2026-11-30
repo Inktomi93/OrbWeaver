@@ -5,6 +5,7 @@
 // is logged on the session, and `logs <id>` returns it byte for byte. A repeat of the session's previous run of a
 // script becomes the marker. A run that read a /work file or ran `logs` is shown in full, since the model may edit
 // against it. `logs` reads only the caller's own session, and another session's or user's id reads as absent.
+
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { REPEATED_OUTPUT_MARKER } from "@orb/kit/output-compression";
@@ -15,6 +16,7 @@ import type { WorkbenchRunResult } from "@orb/workbench";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
 import { fullOutputFooter } from "#workbench/run.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
 type RunScript = (script: string) => Promise<Finished>;
@@ -29,7 +31,7 @@ interface Buddy {
 async function buddyOf(root: ServerTestHarness, grants: readonly (typeof HOST_COMMAND_ACTION)[keyof typeof HOST_COMMAND_ACTION][]): Promise<Buddy> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: grants });
   const principal = await root.principalFor(member.id);
   const runIn =

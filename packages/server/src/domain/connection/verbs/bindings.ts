@@ -1,4 +1,4 @@
-// verbs: listBindings · setBinding · useForEverything · releaseBuddyRole — the `connection_bindings` WRITER. The rule a CHECK
+// verbs: listBindings · setBinding · useForEverything · releaseBuddyRole · judgeBuddyModel — the `connection_bindings` WRITER. The rule a CHECK
 // cannot express ("a binding may only point at a connection its derived owner holds") is enforced HERE: the
 // row must be the caller's, and the actor (a rule, a plugin) must be the caller's too. Two more write-time
 // refusals the pane surfaces INLINE (§5.3a): a `spend: "background"` task on a row whose `allowBackground` is
@@ -277,7 +277,7 @@ async function bindEverywhere(ctx: ConnectionContext, principal: Principal, row:
 }
 
 /** The binding slice of `ConnectionService` this grouped file owns. */
-type BindingVerbs = Pick<ConnectionService, "listBindings" | "setBinding" | "useForEverything" | "releaseBuddyRole">;
+type BindingVerbs = Pick<ConnectionService, "listBindings" | "setBinding" | "useForEverything" | "releaseBuddyRole" | "judgeBuddyModel">;
 
 /** The `connection_bindings` verb bundle (one factory named for the file). */
 export function createBindings(ctx: ConnectionContext, ownerWrites: OwnerWriteQueue): BindingVerbs {
@@ -288,6 +288,10 @@ export function createBindings(ctx: ConnectionContext, ownerWrites: OwnerWriteQu
     releaseBuddyRole: async (userId): Promise<void> => {
       await deleteBinding(ctx.db, { actorKind: "user", actorId: userId }, BUDDY_TASK);
       ctx.emitUserEvent(userId, { type: "connectionsChanged" });
+    },
+    // The binding write's own row judge, so the hatch and the bind refuse a model for one reason, in one wording.
+    judgeBuddyModel: async (principal, connectionId): Promise<void> => {
+      await requireBindableRow(ctx, { principal, task: BUDDY_TASK, connectionId });
     },
   };
 }

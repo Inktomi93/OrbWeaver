@@ -5,6 +5,7 @@
 // owner downloads the stored install unit through the one share door a hand install uses, and another user's install
 // card and the admin's distribution take it unchanged. It carries the bundle alone, and every other caller gets one
 // leak-free not found.
+
 import { spawn } from "node:child_process";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -27,6 +28,7 @@ import {
   extractZip,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
+import { buddyModel } from "../buddy-model.ts";
 import { runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -124,7 +126,7 @@ async function shareRoot(replies: { readonly take: () => CorpusProviderCompletio
     await signedIn(await root.principalFor((await root.actor({ ...spec, password: PASSWORD })).id));
   const builder = async (who?: Person): Promise<Builder> => {
     const someone = who ?? (await person());
-    await someone.caller.buddy.hatch();
+    await someone.caller.buddy.hatch({ connectionId: await buddyModel(someone.caller) });
     await someone.caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
     const connection = await root.services.connection.create({
       principal: someone.principal,

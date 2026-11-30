@@ -26,6 +26,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { eq, getTableName, is } from "drizzle-orm";
 import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
 
 const GRANTS = ["propose", "settings"] as const satisfies readonly AgentAction[];
@@ -61,7 +62,7 @@ test("deleting a buddy leaves no row of its user in any buddy table, and another
     const member = await harness.actor();
     const principal = await harness.principalFor(member.id);
     const caller = await harness.internalCallerFor(member.id);
-    await caller.buddy.hatch();
+    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
     await caller.buddy.setGrants({ actions: [...GRANTS] });
     const connection = await harness.services.connection.create({
       principal,

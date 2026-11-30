@@ -19,6 +19,7 @@ import type {
   ConnectionView,
   CredentialOwned,
   EmbedSpaceChangePreview,
+  JudgeBuddyModelOp,
   ModelListing,
   ProviderId,
   ReleaseBuddyRoleOp,
@@ -154,6 +155,9 @@ export interface ConnectionService {
   /** Delete the user's buddy role binding row, so a deleted buddy leaves none behind (D362). The buddy domain's delete
    *  calls it; nothing else does. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
+  /** Judge a row for the buddy role as {@link ConnectionService.setBinding} would, writing nothing: the buddy's hatch
+   *  asks it before it provisions the buddy the binding needs. */
+  readonly judgeBuddyModel: JudgeBuddyModelOp;
   /** Would this pending change move the caller to a new embedding generation, and how much would it rebuild?
    *  Read-only: the pane asks before writing, so the user can confirm an index rebuild. */
   readonly previewEmbedSpaceChange: (params: PreviewEmbedSpaceChangeParams) => Promise<EmbedSpaceChangePreview>;

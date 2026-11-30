@@ -24,6 +24,7 @@
 // before every step, so the instance switch or a deleted buddy stops it at the next step.
 
 import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
@@ -39,7 +40,6 @@ import type { WorkbenchCheckRun } from "@orb/workbench";
 import { BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
-  BUDDY_ASK_TOOL,
   BUDDY_CARRY,
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_TOOL_NAMES,
@@ -70,7 +70,7 @@ import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { ceilingDueIn, preambleText } from "../substrate/companion.ts";
+import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
 import { compactionCopy, contextFill, recordUsages, sendCopy, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
@@ -485,9 +485,11 @@ export function createRunBuild(ctx: BuddyContext, runs: LiveRuns, memory: BuddyB
     runs.set(owned.session.id, live);
     const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
     try {
-      const build = await openBuild(ctx, owned, run, async () =>
-        preambleText(await selectCompanion(ctx.db, owned.owner.agentUserId), await memory.recall(owned.owner.ownerUserId, view.size)),
-      );
+      const build = await openBuild(ctx, owned, run, async () => {
+        const companion = await selectCompanion(ctx.db, owned.owner.agentUserId);
+        const voice = companion === undefined ? undefined : companionVoice(companion, ctx.now());
+        return preambleText(voice, await memory.recall(owned.owner.ownerUserId, view.size));
+      });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
       await recordEnd(ctx, owned.owner.agentUserId, result.end);

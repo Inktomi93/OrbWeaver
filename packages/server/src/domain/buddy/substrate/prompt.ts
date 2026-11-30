@@ -6,8 +6,8 @@
 // the restatement adapts the post-compaction card in `.claude/hooks/session-onboard.sh`. They are the buddy's own
 // text, so an edit to either hook does not change them.
 
-import { BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
-import { BUDDY_ASK_TOOL, SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
+import { BUDDY_ASK_TOOL, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
 const ROLE = [
   "You are the user's buddy. You build ordinary sandboxed Orbweaver plugins for them, and nothing else.",

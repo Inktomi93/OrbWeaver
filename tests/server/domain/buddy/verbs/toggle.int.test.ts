@@ -4,6 +4,7 @@
 // The user's own buddy toggle (D60's agent switch) through the composed root and the tRPC door. Off, every buddy door
 // but the toggle, status and delete refuses by name, the buddy role takes no model, and a running build stops at its
 // next step. The admin's side of the toggle is in `tests/server/domain/buddy/persistence/hatch.int.test.ts`.
+
 import { spawn } from "node:child_process";
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -18,6 +19,7 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { runQueued } from "./build-run.ts";
 
 const USAGE = { promptTokens: 100, completionTokens: 10 };
@@ -52,7 +54,7 @@ test("a buddy turned off refuses its doors by name and its role takes no model; 
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
   await expect(caller.buddy.setOn({ on: false })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal,
@@ -97,7 +99,7 @@ test("a buddy whose user an admin disabled refuses with that reason, never as un
   const admin = await root.internalCallerFor(root.ownerId);
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
-  await (await root.internalCallerFor(member.id)).buddy.hatch();
+  await (await root.internalCallerFor(member.id)).buddy.hatch({ connectionId: await buddyModel(await root.internalCallerFor(member.id)) });
   // The principal a running build holds from before the disable.
   const principal = await root.principalFor(member.id);
   await expect(root.services.buddy.listMemories({ principal })).resolves.toStrictEqual([]);

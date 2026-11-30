@@ -4,6 +4,7 @@
 // The buddy loop (D366) through the composed root, with the model scripted at its HTTP edge: each step is one chat
 // turn on the buddy role's connection, the tools come from the tool-use registry, and the session record keeps
 // everything while trimming, the batch reminder, compaction and the restatement shape only what a step sends.
+
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
@@ -30,6 +31,7 @@ import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { SMALL_WINDOW_TOKENS } from "#server/domain/buddy/contract/loop.ts";
 import { BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -90,7 +92,7 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const principal = await root.principalFor(member.id);
   const bindFor = async (owner: Principal, size: number): Promise<void> => {
@@ -373,9 +375,9 @@ test("every loop door refuses before hatch and with the switch off, and another 
   await expect(strangerCaller.buddy.send({ sessionId, text: "hi" })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
 
   // A hatched admin and a hatched member each meet the same not-found an unknown id meets.
-  await strangerCaller.buddy.hatch();
+  await strangerCaller.buddy.hatch({ connectionId: await buddyModel(strangerCaller) });
   const admin = await buddy.root.internalCallerFor(buddy.root.ownerId);
-  await admin.buddy.hatch();
+  await admin.buddy.hatch({ connectionId: await buddyModel(admin) });
   const unknown = buddy.root.idSource.typeId(ID_PREFIX.buddyBranch);
   for (const other of [admin, strangerCaller]) {
     for (const id of [sessionId, unknown]) {

@@ -5,7 +5,9 @@
 // ends on `ask_user` raises `buddy-needs-input` and the status reads `asking` until the user replies; a running build
 // reads `working`; a failed build raises `buddy-build-failed`; a reply that only reads like a question raises nothing
 // of the ask, because the host never reads the reply's prose.
+
 import { spawn } from "node:child_process";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
@@ -23,7 +25,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
-import { BUDDY_ASK_TOOL } from "#server/domain/buddy/contract/loop.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -87,7 +89,7 @@ async function askBuddy(root: ServerTestHarness): Promise<AskBuddy> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const principal = await root.principalFor(member.id);
   const connection = await root.services.connection.create({

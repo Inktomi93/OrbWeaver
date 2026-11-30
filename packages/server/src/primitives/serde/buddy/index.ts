@@ -32,6 +32,7 @@ import {
   BUDDY_MEMORY_KINDS,
   BUDDY_MEMORY_TEXT_MAX,
   BUDDY_MOODS,
+  BUDDY_PERSONALITY_MAX,
   BUDDY_PROPOSAL_KINDS,
   BUDDY_STAT_MAX,
   BUDDY_STATS,
@@ -115,6 +116,8 @@ const entrySchema = z.strictObject({ seq: z.int().positive(), body: jsonValueSch
 // is `null` for a made-your-own sheet whose asset was gone at export.
 const companionSchema = z.strictObject({
   name: buddyHatchFormSchema.shape.name.unwrap().nullable(),
+  // Absent on a part an older build wrote. The restore cleans it again before it lands.
+  personality: z.string().max(BUDDY_PERSONALITY_MAX).nullable().optional(),
   temperament: z.enum(BUDDY_TEMPERAMENTS),
   pet: buddyPetSchema.nullable(),
   stats: z.record(z.enum(BUDDY_STATS), z.int().min(0).max(BUDDY_STAT_MAX)),
@@ -196,6 +199,7 @@ const sessionPartSchema = z.strictObject({
 /** The companion row a part carries. `pet` is `null` for a made-your-own sheet whose asset was gone at export. */
 export interface PortableBuddyCompanion {
   readonly name: string | null;
+  readonly personality?: string | null | undefined;
   readonly temperament: BuddyTemperament;
   readonly pet: BuddyPet | null;
   readonly stats: BuddyStats;

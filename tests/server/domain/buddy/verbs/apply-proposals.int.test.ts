@@ -22,6 +22,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
@@ -39,7 +40,7 @@ async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[] =
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: grants });
   const session = await caller.buddy.startSession({ name: "proposals" });
   const principal = await root.principalFor(member.id);
@@ -257,7 +258,7 @@ test("deleting the buddy deletes its waiting drafts", async () => {
   expect((await buddy.caller.buddy.reviewDrafts()).drafts).toHaveLength(1);
 
   await buddy.caller.buddy.delete();
-  await buddy.caller.buddy.hatch();
+  await buddy.caller.buddy.hatch({ connectionId: await buddyModel(buddy.caller) });
   expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
 });
 
