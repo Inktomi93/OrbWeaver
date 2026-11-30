@@ -79,7 +79,7 @@ CREATE TABLE `__new_users` (
 	CONSTRAINT "users_human_shape" CHECK(kind <> 'human' OR owner_user_id IS NULL)
 );
 --> statement-breakpoint
-INSERT INTO `__new_users`("id", "handle", "handle_key", "external_id", "external_issuer", "email", "role", "enabled", "password_hash", "kind", "owner_user_id", "created_at") SELECT "id", "handle", "handle_key", "external_id", "external_issuer", "email", "role", "enabled", "password_hash", "kind", "owner_user_id", "created_at" FROM `users`;--> statement-breakpoint
+INSERT INTO `__new_users`("id", "handle", "handle_key", "external_id", "external_issuer", "email", "role", "enabled", "password_hash", "kind", "owner_user_id", "created_at") SELECT "id", "handle", "handle_key", "external_id", NULL, "email", "role", "enabled", "password_hash", "kind", "owner_user_id", "created_at" FROM `users`;--> statement-breakpoint
 DROP TABLE `users`;--> statement-breakpoint
 ALTER TABLE `__new_users` RENAME TO `users`;--> statement-breakpoint
 CREATE UNIQUE INDEX `users_handle_unique` ON `users` (`handle`);--> statement-breakpoint
