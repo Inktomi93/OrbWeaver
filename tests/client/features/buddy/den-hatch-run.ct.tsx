@@ -59,6 +59,9 @@ const PROCEDURES = [
 const MIRRORED_ROW = "running-left" satisfies keyof typeof BUDDY_HATCH_MIRRORS;
 const DRAWN_ROWS = BUDDY_OWN_SHEET_ROWS.filter((row) => row !== MIRRORED_ROW);
 const MOOD_WORD = "grumpy";
+// A full run draws every row and packs the sheet on the scripted wire; the pack alone matters and loads the server.
+const FULL_RUN_TIMEOUT_MS = 300_000;
+const PACK_TIMEOUT_MS = 120_000;
 
 type Harness = Awaited<ReturnType<typeof createServerHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
@@ -163,7 +166,7 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   mount,
   page,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(FULL_RUN_TIMEOUT_MS);
   using plan = finiteReplies<RowReply>("rows", [
     ...DRAWN_ROWS.map((row): RowReply => (row === "waving" ? { row, background: PAINTED } : { row })),
     { row: "waving" },
@@ -195,6 +198,6 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   await expect(rowOf(page, "waving").getByText(HATCH_ROW_PROBLEMS["background-kept"], { exact: true })).toHaveCount(0);
   expect(wire.edits).toStrictEqual([...DRAWN_ROWS, "waving"]);
   await page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true }).click();
-  await expect(page.getByText(HATCH_PACKED, { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(HATCH_PACKED, { exact: true })).toBeVisible({ timeout: PACK_TIMEOUT_MS });
   await expect(page.getByRole("radio", { name: drawnPetLabel(1), exact: true })).toBeVisible();
 });

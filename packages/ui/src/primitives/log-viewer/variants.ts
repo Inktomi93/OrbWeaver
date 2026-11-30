@@ -50,7 +50,7 @@ export const logViewerBoxVariants = tv({
     // `none` is a log that sits inside a framed panel: the panel is its one frame, and a second box would nest one.
     frame: { box: "rounded-control border border-border bg-card", none: "" },
     // A log that fills its column: it takes the height the column leaves and scrolls inside it, never the page.
-    fill: { true: "min-block-0 flex-1", false: "" },
+    fill: { true: "flex-1 min-block-0", false: "" },
   },
   defaultVariants: { frame: "box" },
 });

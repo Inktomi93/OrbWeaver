@@ -3,8 +3,8 @@
 // fold a log line of output takes. It replaces Streamdown's own `pre`, which only marks its code child as a block, so
 // it marks the child the same way and leaves the highlighter and its controls to the code element.
 
-import type { ReactNode } from "react";
-import { cloneElement, isValidElement, useState } from "react";
+import type { ElementType, ReactNode } from "react";
+import { isValidElement, useState } from "react";
 import type { StreamdownProps } from "streamdown";
 import { Button } from "#primitives/button";
 import { LOG_FOLD_LINES, LOG_FOLD_NAME, logUnfoldName } from "#primitives/log-viewer";
@@ -26,15 +26,18 @@ function FoldPre({ children }: FoldPreProps): ReactNode {
   if (!isValidElement<CodeChildProps>(children)) {
     return children;
   }
-  const marked: CodeChildProps = { "data-block": "true" };
+  // The code element is re-rendered with the block mark rather than cloned, so the highlighter sees what it would have.
+  const Code: ElementType<CodeChildProps> = children.type;
   const code = children.props.children;
   const lines = typeof code === "string" ? code.replace(/\n$/u, "").split("\n") : [];
   if (typeof code !== "string" || lines.length <= LOG_FOLD_LINES) {
-    return cloneElement(children, marked);
+    return <Code {...children.props} data-block="true" />;
   }
   return (
     <div data-slot="markdown-fold">
-      {cloneElement(children, { ...marked, children: open ? code : `${lines.slice(0, LOG_FOLD_LINES).join("\n")}\n` })}
+      <Code {...children.props} data-block="true">
+        {open ? code : `${lines.slice(0, LOG_FOLD_LINES).join("\n")}\n`}
+      </Code>
       <Button size="chip" variant="ghost" aria-expanded={open} onClick={(): void => setOpen(!open)} data-slot="markdown-fold-toggle">
         {open ? LOG_FOLD_NAME : logUnfoldName(lines.length)}
       </Button>
