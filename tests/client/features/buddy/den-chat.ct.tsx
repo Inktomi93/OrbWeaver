@@ -180,7 +180,7 @@ test("a drafted connection names its provider, server and key need, and Apply ad
 
   await expect(card).toHaveCount(0);
   await expect.poll(async () => (await caller.connection.list()).filter((row) => row.label === CONNECTION_LABEL)).toHaveLength(1);
-  expect((await caller.connection.list()).length).toBe(before + 1);
+  expect(await caller.connection.list()).toHaveLength(before + 1);
 });
 
 const INSTANCE_DRAFT = { changes: [{ key: "corpusAutoindex", value: false }] };
