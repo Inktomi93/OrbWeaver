@@ -20,7 +20,7 @@ import { roomRosterOptions, useTRPC } from "#data";
 import type { ChatContextTabId } from "#lib";
 import { revealContextPanel, setChatContextSectionOpen } from "#state";
 import { CHAT_CONTEXT_SECTION_IDS } from "../lib/chat-context-section-ids.ts";
-import { filterCharacters } from "../lib/roster.ts";
+import { filterCharacters, resolveGroupBehaviorScope } from "../lib/roster.ts";
 import { ChatOptionsMenu } from "./chat-options-menu.tsx";
 
 const SETTINGS_TAB: ChatContextTabId = "settings";
@@ -44,7 +44,7 @@ export function ActiveChatOptionsMenu({ chatId }: { readonly chatId: ChatId }): 
       title={chat?.title ?? null}
       characters={characters}
       galleryCharacters={galleryCharacters}
-      onGroupSettings={chat?.viewerIsHost === true && characters.length > 1 ? openGroupSettings : undefined}
+      onGroupSettings={chat?.viewerIsHost === true && resolveGroupBehaviorScope(chat.participants) !== null ? openGroupSettings : undefined}
       // Role-gated actions wait for a read that names the role; a loading or failed read offers none of them.
       viewerIsHost={chat?.viewerIsHost}
     />
