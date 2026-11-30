@@ -3,7 +3,14 @@
 // rows; the agent id rides along for the orphan sweep.
 //
 // A commit is ONE batch: the new blobs, the snapshot, its file map and the branch head move together or not at all.
+//
+// SECURITY: every write that adds a snapshot, a session or new blob bytes first checks its owner's `BUDDY_WORKSPACE_CAPS`
+// and throws `workspaceFull` past one, so a familiar's loop cannot grow the workspace file until the disk fills. The
+// check and the batch are two steps, so writes the same owner runs at once may pass a cap by what those writes add;
+// one build runs per session, so that overshoot stays small.
 
+import type { BuddyWorkspaceCap } from "@orb/contracts/buddy";
+import { BUDDY_WORKSPACE_CAPS } from "@orb/contracts/buddy";
 import type { BuddyDb } from "@orb/db";
 import {
   buddyBlobs,
@@ -21,9 +28,11 @@ import {
 } from "@orb/db/buddy-schema";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany, isConstraintViolation } from "@orb/db/query";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyHistoryEntry } from "../contract/history.ts";
 import type { BuddySessionFile } from "../contract/pane.ts";
 import type {
@@ -68,14 +77,80 @@ function snapshotStatements(db: BuddyDb, owner: WorkspaceOwner, write: SnapshotW
   ];
 }
 
-/** A new session: its root snapshot (empty, or a fork's import) and the branch that names it, in one batch. */
+const CAP_NOUNS = {
+  snapshots: "snapshots",
+  "file-entries": "snapshot file entries",
+  sessions: "sessions",
+  "blob-bytes": "bytes of stored files",
+} as const satisfies Record<BuddyWorkspaceCap, string>;
+
+// What one write adds to its owner's workspace. Only the familiar's snapshots count against the snapshot and file-entry
+// caps: a user's own answer writes one snapshot per decision, and refusing it would lock the user out of answering.
+interface WorkspaceGrowth {
+  readonly writes: readonly SnapshotWrite[];
+  readonly sessions: number;
+}
+
+const firstCount = (rows: readonly { readonly n: number }[]): number => rows[0]?.n ?? 0;
+
+// The new bytes `writes` store: their blobs by hash, less those the owner already holds.
+async function newBlobBytes(db: BuddyDb, ownerUserId: UserId, writes: readonly SnapshotWrite[]): Promise<number> {
+  const blobs = new Map(writes.flatMap((write) => [...write.blobs]));
+  if (blobs.size === 0) {
+    return 0;
+  }
+  const stored = await db
+    .select({ hash: buddyBlobs.hash })
+    .from(buddyBlobs)
+    .where(and(eq(buddyBlobs.ownerUserId, ownerUserId), inArray(buddyBlobs.hash, [...blobs.keys()])));
+  const held = new Set(stored.map((row) => row.hash));
+  return [...blobs].reduce((sum, [hash, bytes]) => (held.has(hash) ? sum : sum + bytes.byteLength), 0);
+}
+
+/**
+ * Refuse a write that would take `owner`'s workspace past one of {@link BUDDY_WORKSPACE_CAPS}.
+ * @throws a `DomainOperationError` coded `workspaceFull`, whose detail names the cap and its max
+ */
+async function refuseWorkspaceGrowth(db: BuddyDb, owner: WorkspaceOwner, growth: WorkspaceGrowth): Promise<void> {
+  const { ownerUserId } = owner;
+  const familiar = growth.writes.filter((write) => write.authorUserId !== ownerUserId);
+  const added: Readonly<Record<BuddyWorkspaceCap, number>> = {
+    snapshots: familiar.length,
+    "file-entries": familiar.reduce((sum, write) => sum + write.files.size, 0),
+    sessions: growth.sessions,
+    "blob-bytes": await newBlobBytes(db, ownerUserId, growth.writes),
+  };
+  // Each held read runs only for a cap the write adds to; every one is an index range on the owner column.
+  const held: Readonly<Record<BuddyWorkspaceCap, () => Promise<number>>> = {
+    snapshots: async () => firstCount(await db.select({ n: count() }).from(buddySnapshots).where(eq(buddySnapshots.ownerUserId, ownerUserId))),
+    "file-entries": async () => firstCount(await db.select({ n: count() }).from(buddySnapshotFiles).where(eq(buddySnapshotFiles.ownerUserId, ownerUserId))),
+    sessions: async () => firstCount(await db.select({ n: count() }).from(buddyBranches).where(eq(buddyBranches.ownerUserId, ownerUserId))),
+    // `length` of a blob reads its stored size, not its bytes.
+    "blob-bytes": async () =>
+      firstCount(
+        await db
+          .select({ n: sql<number>`coalesce(sum(length(${buddyBlobs.bytes})), 0)` })
+          .from(buddyBlobs)
+          .where(eq(buddyBlobs.ownerUserId, ownerUserId)),
+      ),
+  };
+  for (const cap of Object.keys(BUDDY_WORKSPACE_CAPS) as BuddyWorkspaceCap[]) {
+    const max = BUDDY_WORKSPACE_CAPS[cap];
+    if (added[cap] > 0 && (await held[cap]()) + added[cap] > max) {
+      throw new DomainOperationError(BUDDY_OP_CODES.workspaceFull, `the workspace holds its limit of ${String(max)} ${CAP_NOUNS[cap]}`, { cap, max });
+    }
+  }
+}
+
+/** A new session: its root snapshot (empty, or a fork's import) and the branch that names it, in one batch.
+ *  @throws a `DomainOperationError` coded `workspaceFull` past one of {@link BUDDY_WORKSPACE_CAPS} */
 export async function insertSession(
   db: BuddyDb,
   owner: WorkspaceOwner,
   session: { readonly branchId: BuddyBranchId; readonly name: string; readonly rootId: BuddySnapshotId; readonly at: number },
   root: BuddySessionRoot = { files: new Map(), blobs: new Map() },
 ): Promise<void> {
-  const rootRows = snapshotStatements(db, owner, {
+  const write: SnapshotWrite = {
     ...root,
     id: session.rootId,
     parentId: null,
@@ -83,21 +158,24 @@ export async function insertSession(
     kind: root.kind ?? "start",
     authorUserId: owner.ownerUserId,
     at: session.at,
-  });
+  };
+  await refuseWorkspaceGrowth(db, owner, { writes: [write], sessions: 1 });
   const branch = db
     .insert(buddyBranches)
     .values({ id: session.branchId, ...owner, name: session.name, headSnapshotId: session.rootId, createdAt: session.at, updatedAt: session.at });
-  await db.batch(batchMany([...rootRows, branch]));
+  await db.batch(batchMany([...snapshotStatements(db, owner, write), branch]));
 }
 
 /** Commit several snapshots on a branch, in order, and move the branch head to the last, in one batch. An upstream
- *  merge writes the new import and the merge commit this way. */
+ *  merge writes the new import and the merge commit this way.
+ *  @throws a `DomainOperationError` coded `workspaceFull` past one of {@link BUDDY_WORKSPACE_CAPS} */
 export async function commitSnapshots(
   db: BuddyDb,
   owner: WorkspaceOwner,
   branchId: BuddyBranchId,
   writes: readonly [SnapshotWrite, ...SnapshotWrite[]],
 ): Promise<void> {
+  await refuseWorkspaceGrowth(db, owner, { writes, sessions: 0 });
   const last = writes.at(-1) ?? writes[0];
   const head = db
     .update(buddyBranches)
@@ -281,8 +359,9 @@ async function selectSnapshot(db: BuddyDb, ownerUserId: UserId, snapshotId: Budd
   return rows.at(0);
 }
 
-// A new branch at an existing snapshot; a name the owner already uses is "taken".
+// A new branch at an existing snapshot; a name the owner already uses is "taken". Past the session cap it throws.
 async function insertBranch(db: BuddyDb, owner: WorkspaceOwner, branch: Parameters<BuddySessionStore["startBranch"]>[0]): Promise<"started" | "taken"> {
+  await refuseWorkspaceGrowth(db, owner, { writes: [], sessions: 1 });
   try {
     await db
       .insert(buddyBranches)

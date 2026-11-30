@@ -1218,6 +1218,21 @@ export interface BuddyWorkspaceBudget {
 /** The longest session name a user may give. */
 export const BUDDY_SESSION_NAME_MAX = 80;
 
+/**
+ * The most one user's workspace database holds, each refused by name past it: snapshots, the file entries every
+ * snapshot's file map adds, sessions, and the bytes of the distinct file contents across all of them.
+ * @remarks One run's /work is capped, but history is not, so these bound the disk a familiar can fill. The snapshot and
+ * file-entry caps refuse only what the familiar writes; a user's own answer to it, such as an apply or a restore, still
+ * lands, so a full workspace never locks its user out of the approval screen.
+ */
+export const BUDDY_WORKSPACE_CAPS = {
+  snapshots: 20_000,
+  "file-entries": 500_000,
+  sessions: 200,
+  "blob-bytes": 268_435_456,
+} as const;
+export type BuddyWorkspaceCap = keyof typeof BUDDY_WORKSPACE_CAPS;
+
 /** How the user settles a file that changed in a fork and upstream both. `keep-theirs` keeps the fork's copy,
  *  `take-upstream` takes upstream's, and `hand-to-buddy` writes both into the file with conflict markers. */
 export const BUDDY_MERGE_CHOICES = ["keep-theirs", "take-upstream", "hand-to-buddy"] as const;

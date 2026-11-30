@@ -31,6 +31,7 @@ import { selectSession, selectSnapshotFiles, sessionStore } from "../persistence
 import { readAgentStanding } from "../substrate/agent.ts";
 import { createSessionHistory } from "../substrate/history.ts";
 import { BUDDY_TOOL_DESCRIPTIONS } from "../substrate/prompt.ts";
+import { workspaceFullRefusal } from "../substrate/workspace.ts";
 import type { runSessionScript } from "./run-workbench.ts";
 
 /** The session-script runner, injected by the service so this verb never imports another verb. */
@@ -102,10 +103,18 @@ async function commitFiles(
   if (refusal !== undefined) {
     return `the workspace would hold ${refusal}`;
   }
-  await createSessionHistory(ctx, sessionStore(ctx.buddyDb, owner, head.session.id), owner.agentUserId, head).commitIfChanged(change.files, {
-    message: change.message,
-    kind: "build",
-  });
+  try {
+    await createSessionHistory(ctx, sessionStore(ctx.buddyDb, owner, head.session.id), owner.agentUserId, head).commitIfChanged(change.files, {
+      message: change.message,
+      kind: "build",
+    });
+  } catch (error) {
+    const full = workspaceFullRefusal(error);
+    if (full === undefined) {
+      throw error;
+    }
+    return full;
+  }
   return undefined;
 }
 

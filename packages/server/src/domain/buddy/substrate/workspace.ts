@@ -1,8 +1,17 @@
-// domain/buddy/substrate/workspace — file maps for one session: a run's changes folded onto its seed, and the
-// comparison that decides whether a commit holds anything. The workbench checked every returned path against its one
-// workspace path rule, so this only folds; nothing here reads or writes a database or the host disk.
+// domain/buddy/substrate/workspace — file maps for one session: a run's changes folded onto its seed, the comparison
+// that decides whether a commit holds anything, and the familiar's reading of a workspace-cap refusal. The workbench
+// checked every returned path against its one workspace path rule, so this only folds; nothing here reads or writes a
+// database or the host disk.
 
 import { createHash } from "node:crypto";
+import { DomainOperationError } from "@orb/kit/errors";
+import { BUDDY_OP_CODES } from "../contract/errors.ts";
+
+/** The refusal a write past one of the workspace caps threw, as the familiar reads it, or `undefined` for any other
+ *  error. */
+export function workspaceFullRefusal(error: unknown): string | undefined {
+  return error instanceof DomainOperationError && error.code === BUDDY_OP_CODES.workspaceFull ? error.message : undefined;
+}
 
 /** The lowercase hex SHA-256 a blob is stored under. */
 export function blobHash(bytes: Uint8Array): string {

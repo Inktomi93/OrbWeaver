@@ -10,13 +10,22 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { GitAnswer, WorkbenchGit } from "@orb/workbench";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddySession, BuddySessionStore } from "../contract/workspace.ts";
-import { blobHash, sameFiles } from "./workspace.ts";
+import { blobHash, sameFiles, workspaceFullRefusal } from "./workspace.ts";
 
 /** The most entries `git log` prints. */
 const LOG_ENTRIES_MAX = 50;
 
 const answered = (stdout: string): GitAnswer => ({ stdout, stderr: "", exitCode: 0 });
 const refused = (text: string): GitAnswer => ({ stdout: "", stderr: `git: ${text}\n`, exitCode: 1 });
+
+// A write past a workspace cap answers the script as git's refusal; any other failure stays a host fault.
+function refusedPastCap(error: unknown): GitAnswer {
+  const refusal = workspaceFullRefusal(error);
+  if (refusal === undefined) {
+    throw error;
+  }
+  return refused(refusal);
+}
 
 export interface SessionHistory {
   readonly git: WorkbenchGit;
@@ -83,7 +92,12 @@ export function createSessionHistory(
     if (name === "" || name.length > BUDDY_SESSION_NAME_MAX) {
       return refused(`a session name is 1 to ${String(BUDDY_SESSION_NAME_MAX)} characters`);
     }
-    const started = await store.startBranch({ id: ctx.idSource.typeId(ID_PREFIX.buddyBranch), name, headSnapshotId: head.id, at: ctx.now() });
+    let started: "started" | "taken";
+    try {
+      started = await store.startBranch({ id: ctx.idSource.typeId(ID_PREFIX.buddyBranch), name, headSnapshotId: head.id, at: ctx.now() });
+    } catch (error) {
+      return refusedPastCap(error);
+    }
     return started === "taken" ? refused(`a session named '${name}' already exists`) : answered(`started session '${name}' at ${head.id}\n`);
   };
 
@@ -104,7 +118,12 @@ export function createSessionHistory(
     git: {
       commit: async (files, message): Promise<GitAnswer> => {
         // A script's own `git commit` is a run's work.
-        const id = await commitIfChanged(files, { message, kind: "run" });
+        let id: BuddySnapshotId | undefined;
+        try {
+          id = await commitIfChanged(files, { message, kind: "run" });
+        } catch (error) {
+          return refusedPastCap(error);
+        }
         return id === undefined ? refused("nothing to commit") : answered(`[${session.name} ${id}] ${message}\n`);
       },
       log,
