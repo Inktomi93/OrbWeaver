@@ -471,17 +471,23 @@ function buildDetail(owned: OwnedSession, why: string | null): string {
   return why === null ? where : `${why} ${where}`;
 }
 
-// A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new.
+// A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new. A
+// reply that ends on the familiar's ask waits on its user and is not ready to review, so it says no line; the ask is
+// read from the stored call, as the notice reads it.
 async function recordEnd(
+  ctx: BuddyContext,
   react: RecordHostEvent,
   owned: OwnedSession,
-  end: BuddyBuildResult["end"],
-  model: ReactionModel & { readonly workloadId: string },
+  { end, model }: { readonly end: BuddyBuildResult["end"]; readonly model: ReactionModel & { readonly workloadId: string } },
 ): Promise<void> {
   const ended = END_EVENT[end];
-  if (ended !== null) {
-    await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
+  if (ended === null) {
+    return;
   }
+  if (end === "replied" && (await sessionAsks(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }))) {
+    return;
+  }
+  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
 }
 
 // The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
@@ -569,7 +575,7 @@ export function createRunBuild(
       });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
-      await recordEnd(react, owned, result.end, { resolved, signal: run.signal, workloadId: built.workloadId });
+      await recordEnd(ctx, react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
       memory.scheduleExtraction(owned.owner, owned.session.id);
       await notifyEnd(ctx, principal, owned.session.id, result.end);
       return result;
