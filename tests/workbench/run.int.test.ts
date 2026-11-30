@@ -271,6 +271,19 @@ test.for(ABSENT_INTERPRETERS)("%s is refused with the JavaScript runtimes the wo
   expect(HOST_COMMAND_NAMES.js.filter((runtime) => !result.stderr.includes(`\`${runtime}\``))).toEqual([]);
 });
 
+// A substitution with no closing delimiter after its replacement: the short form, and the form a live build sent.
+test.for(["s/a/b", "s/const a/const b"])(
+  "sed refuses the unterminated substitution %s and leaves the file as it was",
+  { tags: ["slow"] },
+  async (expression) => {
+    const text = "const a = 1;\nhost.log.info(String(a));\n";
+    const result = finished(await run(`sed -i '${expression}' main.ts; echo "sed=$?"`, { work: files({ "main.ts": text }) }));
+    expect(result.stdout).toMatch(/^sed=[1-9]\d*\n$/u);
+    expect(result.stderr).not.toBe("");
+    expect(textOf(result.changes.written)).toEqual({});
+  },
+);
+
 test("a host command is refused and runs nothing when the principal lacks its action's grant", { tags: ["slow"] }, async () => {
   const guest = okGuest(["[info] ran"]);
   const asked: (readonly [UserId, AgentAction])[] = [];
