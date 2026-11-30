@@ -5,7 +5,7 @@
 // path or script from the call's structured arguments; a failed check prints the checker's own output verbatim (D364).
 
 import type { BuddyBondTier, BuddyCompanionView, BuddyMood, BuddyPose, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
-import { BUDDY_BOND_TIER_XP, BUDDY_STATS } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_BOND_TIER_XP, BUDDY_STATS, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { WorkloadStatus } from "@orb/contracts/workloads";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
@@ -35,7 +35,17 @@ const YOU = { label: BUDDY_YOU, tone: "primary" } as const;
 const BUDDY = { label: BUDDY_NAME, tone: "neutral" } as const;
 const HOST = { label: BUDDY_HOST, tone: "info" } as const;
 
-// A turn the user or the buddy spoke, or the host's compaction mark; a tool entry has no console line.
+// The question an ask that ran carries, read from the call's structured arguments; `undefined` for any other call.
+function askedQuestion(entry: Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>): string | undefined {
+  if (entry.name !== BUDDY_ASK_TOOL || entry.isError) {
+    return undefined;
+  }
+  const args = buddyAskArgumentsSchema.safeParse(parseJsonText(entry.arguments));
+  return args.success ? args.data.question : undefined;
+}
+
+// A turn the user or the buddy spoke, the buddy's question, or the host's compaction mark; any other tool entry has no
+// console line.
 function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
   switch (entry.kind) {
     case "user":
@@ -44,12 +54,14 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
       return entry.text === "" ? [] : [{ text: entry.text, speaker: BUDDY }];
     case "compaction":
       return [{ text: DEN_COMPACTED_LINE, speaker: HOST, source: DEN_COMPACTION_SOURCE, level: "info" }];
-    case "tool":
-      return [];
+    case "tool": {
+      const question = askedQuestion(entry);
+      return question === undefined ? [] : [{ text: question, speaker: BUDDY }];
+    }
   }
 }
 
-/** The Den's console: what the user said, what the buddy replied, and where the host compacted the session. */
+/** The Den's console: what the user said, what the buddy replied or asked, and where the host compacted the session. */
 export function denLines(entries: readonly BuddyTranscriptEntry[]): readonly LogLine[] {
   return entries.flatMap(spokenLine);
 }

@@ -2,6 +2,7 @@
 // the numbers its context size sets. The record is what happened; every trim, nudge and compaction cut applies only
 // to the copy one step sends.
 
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
 import type { GlobalAction } from "@orb/contracts/identity";
 import type { CarryReasoning } from "@orb/contracts/preset";
@@ -13,9 +14,6 @@ import { HOST_COMMANDS } from "@orb/workbench";
 /** The host commands a transcript's tool entry may name as asked: the workbench's tuple, held here so only the buddy
  *  domain and the compose root import the workbench (D363). */
 export const BUDDY_HOST_COMMANDS: typeof HOST_COMMANDS = HOST_COMMANDS;
-
-/** The buddy's structured ask (D363): the call ends its turn, and the host reads the ask from the call, never from prose. */
-export const BUDDY_ASK_TOOL = "ask_user";
 
 /** The tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
 export const BUDDY_TOOL_NAMES = ["bash", "write", "edit", BUDDY_ASK_TOOL] as const;

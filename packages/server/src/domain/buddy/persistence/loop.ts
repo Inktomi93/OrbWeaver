@@ -3,6 +3,7 @@
 // The record is append-only: trimming and compaction change only the copy a step sends, never these rows. A session's
 // entries go with its branch through the foreign-key cascade, and with its owner through the purge.
 
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import { chatReasoningPartSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { BuddyDb } from "@orb/db";
 import { buddyLoopEntries } from "@orb/db/buddy-schema";
@@ -13,7 +14,6 @@ import { HOST_COMMANDS } from "@orb/workbench";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite } from "../contract/loop.ts";
-import { BUDDY_ASK_TOOL } from "../contract/loop.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 const usageSchema = z.strictObject({ tokensIn: z.number().nullable(), tokensOut: z.number().nullable(), costUsd: z.number().nullable() });

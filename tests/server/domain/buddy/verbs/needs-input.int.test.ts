@@ -6,6 +6,7 @@
 // reads `working`; a failed build raises `buddy-build-failed`; a reply that only reads like a question raises nothing
 // of the ask, because the host never reads the reply's prose.
 import { spawn } from "node:child_process";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
@@ -23,7 +24,6 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
-import { BUDDY_ASK_TOOL } from "#server/domain/buddy/contract/loop.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;

@@ -24,6 +24,7 @@
 // before every step, so the instance switch or a deleted buddy stops it at the next step.
 
 import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
@@ -38,7 +39,6 @@ import { estimateTokens } from "@orb/kit/tokens";
 import { BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
-  BUDDY_ASK_TOOL,
   BUDDY_CARRY,
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_TOOL_NAMES,
