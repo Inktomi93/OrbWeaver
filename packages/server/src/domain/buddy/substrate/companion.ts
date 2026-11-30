@@ -31,7 +31,7 @@ import { MS_PER_MINUTE } from "@orb/kit/time";
 
 /** The companion a first hatch writes from its form, each absent choice at its default. Every mint of a buddy principal
  *  writes one, the restore's included, because the companion verbs treat a buddy without its row as a broken store. */
-export function hatchedCompanion(form: BuddyHatchForm): {
+export function hatchedCompanion(form: Omit<BuddyHatchForm, "connectionId">): {
   readonly name: string | null;
   readonly temperament: BuddyTemperament;
   readonly pet: BuddyPet;

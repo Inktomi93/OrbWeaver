@@ -8,6 +8,7 @@
 // Then a second real build reads the plugin's log, greps the workspace and the mounts, and a real buddy chat turn lists
 // the user's connections. The canary must reach the provider's host and nothing the buddy can see: no transcript, no
 // run output, no model request the buddy's loop sent, no server log line and no mount file.
+
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, modelIdSchema } from "@orb/contracts/inference";
@@ -24,6 +25,7 @@ import {
   createServerHarness,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -119,7 +121,7 @@ test("a provider plugin's key reaches only its host: no transcript, run, model r
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   const principal: Principal = await root.principalFor(account.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run", "propose"] });
   const buddyConnection = await caller.connection.create({
     providerId: "custom-openai",

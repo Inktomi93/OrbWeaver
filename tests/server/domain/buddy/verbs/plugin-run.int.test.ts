@@ -7,6 +7,7 @@
 // session's build for the buddy alone: reads answer, every write, plugin-scoped call and fetch is refused, its output
 // names no id, and it is disposed on every path, a cancelled build included. `logs plugin` reads only the caller's
 // own install and answers one absent line for anything else.
+
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Principal } from "@orb/contracts/identity";
@@ -31,6 +32,7 @@ import {
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { unzipSync } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { runQueued } from "./build-run.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -71,7 +73,7 @@ async function member(root: ServerTestHarness, fork?: string): Promise<Member> {
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   const principal = await root.principalFor(account.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const session =
     fork === undefined

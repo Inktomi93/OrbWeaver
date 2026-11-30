@@ -70,11 +70,20 @@ function roleOf(task: "chat" | "summarize"): (typeof ROLE_ROWS_ORDERED)[number] 
   return row;
 }
 
-/** The owner hatches a buddy, so the pane lists every role row, the buddy's included (D362: none before the hatch). */
+/** The owner hatches a buddy on a connection whose model makes tool calls, which the hatch binds to the buddy's role, so
+ *  the pane lists every role row, the buddy's included (D362: none before the hatch). */
 async function hatchOwnersBuddy(root: ServerTestHarness): Promise<void> {
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  await caller.buddy.hatch();
+  const tooled = await caller.connection.create({
+    providerId: TEST_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: TEST_BASE_URL,
+    model: "corpus-buddy-tools-v1",
+    allowBackground: true,
+    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+  });
+  await caller.buddy.hatch({ connectionId: tooled.id });
 }
 
 async function serveRoles(page: Page, corpus: CorpusPlayback, root: ServerTestHarness, options: { readonly hatch: boolean } = { hatch: true }): Promise<void> {
@@ -219,7 +228,8 @@ test.describe("desktop width", () => {
     await mount<typeof ModelRolesStory>(STORY, {});
     const group = page.getByRole("group", { name: buddy.heading, exact: true });
     await expect(group.getByRole("combobox", { name: connectionRolePickerName(buddy.label), exact: true })).toBeVisible();
-    await expect(group.getByText(buddy.unsetEffect ?? "", { exact: true })).toBeVisible();
+    // The hatch bound the buddy's model, so the row reads as set.
+    await expect(group.getByText(buddy.unsetEffect ?? "", { exact: true })).toHaveCount(0);
   });
 
   test("a role's picker sizes to its value and shares the row of its heading", async ({ corpus, mount, page }) => {
@@ -253,18 +263,8 @@ test.describe("phone at 300% layout", () => {
 
   test("every role's picker takes a line of its own at the slot's width, and its chrome is the tokens' width", async ({ corpus, mount, page }) => {
     await using root = await createCorpusHarness();
-    // Every corpus role is bound; the buddy's joins them on a connection whose model makes tool calls.
+    // Every corpus role is bound; the hatch binds the buddy's beside them.
     await hatchOwnersBuddy(root);
-    const caller = await root.internalCallerFor(root.ownerId);
-    const tooled = await caller.connection.create({
-      providerId: TEST_PROVIDER_ID,
-      credentialId: null,
-      baseUrl: TEST_BASE_URL,
-      model: "corpus-buddy-tools-v1",
-      allowBackground: true,
-      declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
-    });
-    await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: tooled.id });
     await serveRoles(page, corpus, root);
     await mount<typeof ModelRolesStory>(STORY, {});
     await setRootFontScale(page, channelName("fontScale"), TEXT_300);

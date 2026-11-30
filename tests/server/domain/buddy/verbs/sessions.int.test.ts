@@ -5,6 +5,7 @@
 // database: a finished run commits its changes there and the next run starts from them. Every session verb acts for
 // its caller's own buddy only. Deleting a buddy removes its principal first and its workspace second, and the boot
 // sweep removes the workspace rows a removal left behind.
+
 import { ID_PREFIX } from "@orb/kit/ids";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -12,6 +13,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Session = Awaited<ReturnType<Caller["buddy"]["startSession"]>>;
@@ -29,7 +31,7 @@ async function turnBuddyOn(root: ServerTestHarness): Promise<void> {
 /** A hatched buddy for `userId`: its tRPC caller, and a workbench run on one of its sessions. */
 async function hatched(root: ServerTestHarness, userId: Buddy["id"]): Promise<Buddy> {
   const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(userId);
   return {
     id: userId,
@@ -100,7 +102,7 @@ test("the session verbs are refused before hatch", async () => {
   const sessionId = root.idSource.typeId(ID_PREFIX.buddyBranch);
   await expect(root.services.buddy.runWorkbench({ principal, sessionId, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
   // The control: the same caller reaches the verbs once hatched.
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   expect(await caller.buddy.listSessions()).toEqual([]);
 });
 
@@ -114,11 +116,11 @@ test("deleting a buddy removes its principal and its workspace, so a new hatch s
 
   await buddy.caller.buddy.delete();
   await expect(buddy.run(session, "true")).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
-  await buddy.caller.buddy.hatch();
+  await buddy.caller.buddy.hatch({ connectionId: await buddyModel(buddy.caller) });
   expect(await buddy.caller.buddy.listSessions()).toEqual([]);
   // A delete with no buddy is a no-op, and the new buddy works.
   await root.services.buddy.delete({ principal });
-  await buddy.caller.buddy.hatch();
+  await buddy.caller.buddy.hatch({ connectionId: await buddyModel(buddy.caller) });
   const after = await buddy.caller.buddy.startSession({ name: "before" });
   expect(await buddy.run(after, "ls | wc -l")).toMatchObject({ stdout: "0\n" });
 });
@@ -137,7 +139,7 @@ test("the orphan sweep purges the workspace of a removed agent principal and kee
   expect(await root.services.buddy.sweepOrphans()).toBe(1);
   expect(await root.services.buddy.sweepOrphans()).toBe(0);
 
-  await gone.caller.buddy.hatch();
+  await gone.caller.buddy.hatch({ connectionId: await buddyModel(gone.caller) });
   expect(await gone.caller.buddy.listSessions()).toEqual([]);
   expect((await live.caller.buddy.listSessions()).map((session) => session.name)).toEqual(["kept"]);
   expect(await live.run(kept, "cat b.txt")).toMatchObject({ stdout: "y" });

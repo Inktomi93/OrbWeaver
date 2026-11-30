@@ -3,10 +3,12 @@
 // production read left to show its logs are gone.
 // @subject packages/server/src/domain/buddy/persistence/build-logs.ts
 // @subject packages/db/src/buddy/schema.ts
+
 import { buddyBuildLogs } from "@orb/db/buddy-schema";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, freshBuddyDb } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
+import { buddyModel } from "../buddy-model.ts";
 
 test("deleting a session removes its run logs and keeps the other session's", { tags: ["slow"], timeout: 60_000 }, async () => {
   using held = await freshBuddyDb();
@@ -14,7 +16,7 @@ test("deleting a session removes its run logs and keeps the other session's", { 
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const gone = await caller.buddy.startSession({ name: "gone" });
   const kept = await caller.buddy.startSession({ name: "kept" });

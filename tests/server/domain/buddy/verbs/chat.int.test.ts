@@ -4,6 +4,7 @@
 // scripted at its HTTP edge, and its tools resolve only through the chat area of the agent partition. A chat message
 // can never reach a workspace tool: a `bash` call the model makes anyway answers "unknown tool" from the registry and
 // touches no workspace.
+
 import { spawn } from "node:child_process";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -18,6 +19,7 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
+import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
 
@@ -55,7 +57,7 @@ test("a chat turn that names bash is answered unknown by the registry and touche
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal,

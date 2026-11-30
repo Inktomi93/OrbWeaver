@@ -12,6 +12,7 @@
 // @subject packages/server/src/primitives/serde/buddy/index.ts
 // @subject packages/server/src/domain/sessions/verbs/login-identity.ts
 // @subject packages/server/src/domain/sessions/substrate/login-identity.ts
+
 import { spawn } from "node:child_process";
 import { BUDDY_MEMORY_TEXT_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_STAT_MAX, BUDDY_TEMPERAMENT_DEFAULT } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
@@ -25,7 +26,6 @@ import {
   OWNER_HANDLES_KEY,
 } from "@orb/contracts/identity";
 import { stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
-import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
@@ -46,7 +46,7 @@ import {
   buddySnapshotFiles,
   buddySnapshots,
 } from "@orb/db/buddy-schema";
-import type { AssetId, BuddyBranchId, ExternalId, Handle, UserId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, ExternalId, Handle, UserConnectionId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { SeededIds } from "@orb/testkit/iso";
@@ -176,12 +176,10 @@ async function setBuddyEnabled(root: ServerTestHarness, enabled: boolean): Promi
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: enabled } });
 }
 
-/** Hatch the owner's buddy with `GRANTS` and a model bound to the buddy role. */
-async function hatched(root: ServerTestHarness, caller: Caller): Promise<void> {
-  await caller.buddy.hatch();
-  await caller.buddy.setGrants({ actions: GRANTS });
+/** A tool-calling model of `userId`'s own at the corpus endpoint, made through the service. */
+async function boxModel(root: ServerTestHarness, userId: UserId): Promise<UserConnectionId> {
   const connection = await root.services.connection.create({
-    principal: await root.principalFor(root.ownerId),
+    principal: await root.principalFor(userId),
     providerId: "custom-openai",
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
@@ -193,7 +191,13 @@ async function hatched(root: ServerTestHarness, caller: Caller): Promise<void> {
       features: { detectServer: false },
     },
   });
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  return connection.id;
+}
+
+/** Hatch the owner's buddy with `GRANTS` on a model the hatch binds to the buddy role. */
+async function hatched(root: ServerTestHarness, caller: Caller): Promise<void> {
+  await caller.buddy.hatch({ connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.setGrants({ actions: GRANTS });
 }
 
 function buddyPort(root: ServerTestHarness): (typeof root.app.portability)[number] {
@@ -568,7 +572,7 @@ interface ActorBackup {
 async function actorBackup(root: ServerTestHarness, spec: ActorSpec, name: string): Promise<ActorBackup> {
   const account = await root.actor(spec);
   const caller = await root.internalCallerFor(account.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await boxModel(root, account.id) });
   await caller.buddy.setGrants({ actions: GRANTS });
   const session = await caller.buddy.startSession({ name });
   return { userId: account.id, sessionId: session.id, files: await exportedFiles(root, account.id) };
@@ -641,8 +645,18 @@ const REFUSED: RestoreView = {
 /** A box that signs people in through the scripted OIDC issuer, so every SSO subject it holds comes from that provider. */
 async function ssoBox(buddyDb: BuddyDb, ids?: SeededIds): Promise<AuthModeRoot> {
   await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createAuthModeRoot("oidc", { buddyDb, startJobs: false, ...(ids === undefined ? {} : { ids }) }));
+  const root = construction.use(
+    await createAuthModeRoot("oidc", {
+      buddyDb,
+      startJobs: false,
+      ...(ids === undefined ? {} : { ids }),
+    }),
+  );
   await setBuddyEnabled(root, true);
+  // The owner admits the corpus endpoint, as single-user mode does on its own, so a hatch here binds the same model.
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({
+    partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] },
+  });
   construction.move();
   return root;
 }
@@ -756,7 +770,7 @@ test("a part whose id names another account on this box is that account's, even 
   const { root } = source;
   const maker = await root.actor({ handle: handle("kestrel") });
   const makerCaller = await root.internalCallerFor(maker.id);
-  await makerCaller.buddy.hatch();
+  await makerCaller.buddy.hatch({ connectionId: await boxModel(root, maker.id) });
   const session = await makerCaller.buddy.startSession({ name: "theirs" });
   const made = sessionFile(await exportedFiles(root, maker.id), session.id);
   // The maker's buddy is gone, so no row the part names is held; the maker's account stays.
@@ -1061,9 +1075,9 @@ async function livedIn(
   root: ServerTestHarness,
   caller: Caller,
   db: BuddyDb,
-  form: Parameters<Caller["buddy"]["hatch"]>[0] = HATCH_FORM,
+  form: Omit<Parameters<Caller["buddy"]["hatch"]>[0], "connectionId"> = HATCH_FORM,
 ): Promise<BuddyBranchId> {
-  await caller.buddy.hatch(form);
+  await caller.buddy.hatch({ ...form, connectionId: await boxModel(root, root.ownerId) });
   await hatched(root, caller);
   await caller.buddy.setGrants({ actions: DRAFT_GRANTS });
   await caller.buddy.setMemoryOn({ on: true });
@@ -1247,7 +1261,7 @@ test("a restored pet sheet another account owns is never worn: the companion tak
     ).stored.assetId;
   const theirs = await image(member.id);
   const mine = await image(root.ownerId);
-  await caller.buddy.hatch(HATCH_FORM);
+  await caller.buddy.hatch({ ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
   const wearing = (assetId: AssetId): Uint8Array =>
     bytesOfWire({ ...part, companion: { ...part.companion, pet: { pack: BUDDY_OWN_PET_PACK, sheetAssetId: assetId } } });
@@ -1277,7 +1291,7 @@ test("an agent part whose companion, draft, chat record or version is malformed 
   // A member's draft under the id the part carries: the part then names a row another account holds.
   const member = await root.actor();
   const memberCaller = await root.internalCallerFor(member.id);
-  await memberCaller.buddy.hatch();
+  await memberCaller.buddy.hatch({ connectionId: await boxModel(root, member.id) });
   await memberCaller.buddy.setGrants({ actions: DRAFT_GRANTS });
   await caller.buddy.delete();
   const unhatched = await buddyHeld(root, root.ownerId);
@@ -1367,7 +1381,7 @@ test("a restored fact passes the extraction's redaction again: a credential neve
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
-  await caller.buddy.hatch(HATCH_FORM);
+  await caller.buddy.hatch({ ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
   await caller.buddy.delete();
   const fact = (kind: string, text: string, keptAt: number | null): Record<string, unknown> => ({

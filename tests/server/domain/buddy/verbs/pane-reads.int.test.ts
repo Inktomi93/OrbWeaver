@@ -5,6 +5,7 @@
 // buddy principal's broker test-run budgets, and the cap defaults, the bound connection's own pricing and a session's
 // latest build against its caps. Each is the buddy's user's alone: the owner role, an admin, a room host and a room
 // co-member meet the same not found an unknown id gets, and each is refused before hatch and while the switch is off.
+
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -27,6 +28,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -88,7 +90,7 @@ async function paneRoot(replies: { readonly take: () => Completion }): Promise<P
     member: async (): Promise<Member> => {
       const user = await root.actor();
       const caller = await root.internalCallerFor(user.id);
-      await caller.buddy.hatch();
+      await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
       return { principal: await root.principalFor(user.id), caller };
     },
     bindModel: async ({ principal, caller }, declared, hosted): Promise<void> => {
@@ -114,7 +116,7 @@ async function strangersOf(pane: PaneRoot, user: Member): Promise<Record<"owner"
   const { root } = pane;
   const hatched = async (id: UserId): Promise<Member> => {
     const caller = await root.internalCallerFor(id);
-    await caller.buddy.hatch();
+    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
     return { principal: await root.principalFor(id), caller };
   };
   const roomOf = async (opener: Member, handle: string): Promise<Awaited<ReturnType<typeof root.services.chat.startChat>>["chat"]["id"]> => {
@@ -178,11 +180,12 @@ test("every pane read is refused before hatch and while the switch is off, and e
   await expect(early.buddy.budget({})).rejects.toMatchObject(notHatched);
 
   // The control: once hatched the same caller reaches all three, and the switch turns each one off again.
-  await early.buddy.hatch();
+  const model = await buddyModel(early);
+  await early.buddy.hatch({ connectionId: model });
   const session = await early.buddy.startSession({ name: "mine" });
   expect(await early.buddy.sessionFiles({ sessionId: session.id })).toEqual([]);
   expect((await early.buddy.testRunBudgets()).workers.used).toBe(0);
-  expect(await early.buddy.budget({})).toStrictEqual({ connection: null, workspace: null, build: null });
+  expect(await early.buddy.budget({})).toMatchObject({ connection: { connectionId: model }, workspace: null, build: null });
   await switchBuddy(root, false);
   const disabled = { cause: { code: BUDDY_OP_CODES.disabled } };
   await expect(early.buddy.sessionFiles({ sessionId: session.id })).rejects.toMatchObject(disabled);
@@ -225,7 +228,8 @@ test("budget carries the bound connection's own pricing, the session's workspace
   const sessionId = session.id;
   const zero = { tokens: 0, usd: 0 };
 
-  // No model yet: the connection reads null, the workspace shows no limit, and nothing refuses.
+  // The user clears the model the hatch bound: the connection reads null, the workspace shows no limit, and nothing refuses.
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: null });
   expect(await caller.buddy.budget({ sessionId: session.id })).toStrictEqual({
     connection: null,
     workspace: { sessionId, limit: null, spent: zero },

@@ -5,6 +5,7 @@
 // edge. The limit belongs to one session: every model call in it draws on it, a plain message turn too, and a send at
 // it is refused by name. Another workspace's limit is its own, a plugin installed from the workspace carries none, a
 // fork of that plugin starts with none, and a chat turn outside any workspace is never limited.
+
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -23,6 +24,7 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -74,7 +76,7 @@ async function limitUser(root: ServerTestHarness): Promise<LimitUser> {
   const user = await root.actor();
   const principal = await root.principalFor(user.id);
   const caller = await root.internalCallerFor(user.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal,

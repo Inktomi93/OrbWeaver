@@ -754,8 +754,10 @@ export const BUDDY_EVENT_DEFS = {
 export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "failed", "cancelled"] as const;
 export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 
-/** The hatch form's choices; each is optional, and they apply at the first hatch only. */
+/** The hatch form: the model the buddy is born with, which the hatch judges and binds, and the choices that apply at the
+ *  first hatch only, each optional. */
 export const buddyHatchFormSchema = z.strictObject({
+  connectionId: typeIdSchema(ID_PREFIX.userConnection),
   name: z.string().trim().min(1).max(BUDDY_NAME_MAX).optional(),
   temperament: z.enum(BUDDY_TEMPERAMENTS).optional(),
   pet: buddyPetSchema.optional(),

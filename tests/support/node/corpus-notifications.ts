@@ -4,7 +4,6 @@ import type { IncomingMessage } from "node:http";
 import { request as nodeRequest } from "node:http";
 import type { AgentAction } from "@orb/contracts/identity";
 import { CSRF_HEADER } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { InboxView } from "@orb/contracts/notifications";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
@@ -581,9 +580,6 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   await root.settleBackground();
   await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   await root.settleBackground();
-  await caller.buddy.hatch();
-  await root.settleBackground();
-  await caller.buddy.setGrants({ actions: BUDDY_ACTIONS });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -598,7 +594,10 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
     },
   });
   await root.settleBackground();
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  // The hatch judges the model and binds it to the buddy role.
+  await caller.buddy.hatch({ connectionId: connection.id });
+  await root.settleBackground();
+  await caller.buddy.setGrants({ actions: BUDDY_ACTIONS });
   await root.settleBackground();
   const build = await caller.buddy.startSession({ name: BUDDY_BUILD_SESSION });
   await root.settleBackground();

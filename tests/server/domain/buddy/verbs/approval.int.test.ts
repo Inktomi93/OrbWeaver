@@ -6,6 +6,7 @@
 // scripted at its HTTP edge. The approval screen renders from the bundle and the diff, so a reply that leaves out an
 // egress host still shows the host; the approval is pinned to the reviewed head and bundle; a build never installs;
 // and each end of a build raises its own ids-only notification to the buddy's user, and none while the instance is off.
+
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -31,6 +32,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -136,7 +138,7 @@ async function buildRoot(replies: { readonly take: () => CorpusProviderCompletio
     const user = await root.actor();
     const caller = await root.internalCallerFor(user.id);
     const principal = await root.principalFor(user.id);
-    await caller.buddy.hatch();
+    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
     await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
     const connection = await root.services.connection.create({
       principal,
@@ -353,11 +355,11 @@ test("the approval doors refuse the owner, an admin, a room host and a co-member
     await seedInvitedChatParticipant(root, { principal: invited.principal, inviteId: invite.inviteId });
   };
   const ownerCaller = await root.internalCallerFor(root.ownerId);
-  await ownerCaller.buddy.hatch();
+  await ownerCaller.buddy.hatch({ connectionId: await buddyModel(ownerCaller) });
   const owner: Member = { principal: await root.principalFor(root.ownerId), caller: ownerCaller, sessionId: member.sessionId };
   const adminAccount = await root.actor({ role: "admin" });
   const adminCaller = await root.internalCallerFor(adminAccount.id);
-  await adminCaller.buddy.hatch();
+  await adminCaller.buddy.hatch({ connectionId: await buddyModel(adminCaller) });
   const admin: Member = { principal: await root.principalFor(adminAccount.id), caller: adminCaller, sessionId: member.sessionId };
   const host = await build.another();
   const coMember = await build.another();

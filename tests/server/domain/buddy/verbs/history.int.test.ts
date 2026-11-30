@@ -3,6 +3,7 @@
 // The buddy's in-sandbox `git` through the composed root and the real bash child (D365). status, diff, add and restore
 // run in the child over /work and its index; commit, log, branch and checkout cross to the host, which keeps the
 // session's snapshot history in the buddy database and asks `canAgent` for the workspace-write grant first.
+
 import type { AgentAction } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -12,6 +13,7 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -30,7 +32,7 @@ const SNAPSHOT_ID = "buddy_snapshot_[0-9a-z]+";
 async function buddyWith(root: ServerTestHarness, grants: readonly AgentAction[]): Promise<Buddy> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: grants });
   const session = await caller.buddy.startSession({ name: SESSION });
   const principal = await root.principalFor(member.id);

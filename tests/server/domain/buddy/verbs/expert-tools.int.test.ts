@@ -5,6 +5,7 @@
 // edge, calls one tool, and the tool's answer as the chat record stores it. Each answer comes from the live
 // registries for the human the buddy acts for; a draft waits for the user and changes nothing until they apply it.
 // What the buddy sees of Settings is what its human's role sees, read again at each call, with no role of its own.
+
 import { spawn } from "node:child_process";
 import type { AgentAction, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
@@ -23,6 +24,7 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
@@ -90,7 +92,7 @@ async function memberOf(root: ServerTestHarness, grants: readonly AgentAction[] 
   await setRole(role);
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: [...grants] });
   const connection = await root.services.connection.create({
     principal,

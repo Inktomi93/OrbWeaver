@@ -14,6 +14,8 @@ export const DEN_PLACEHOLDER_DESCRIPTION = "Your buddy's corner: its console, wh
 
 // Before the hatch: the Den shows only this offer, and nothing of the buddy exists yet.
 export const DEN_HATCH_TITLE = "A buddy that builds plugins for you";
+/** Why Hatch waits: a buddy is born with a model that makes tool calls. */
+export const DEN_HATCH_NEEDS_MODEL = "Your buddy needs a model that makes tool calls before it can hatch.";
 export const DEN_HATCH_DESCRIPTION =
   "Your buddy is a small companion that writes sandboxed plugins on the model you assign it. It proposes every change and installs nothing until you approve it. Nothing of it exists until you hatch it, and only you can see it.";
 export const DEN_HATCH_ACTION = "Hatch your buddy";

@@ -220,7 +220,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
 function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
-  return status.hatched ? <HatchedDen approval={approval} /> : <DenHatch />;
+  return status.hatched ? <HatchedDen approval={approval} /> : <DenHatch connectionId={null} />;
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.

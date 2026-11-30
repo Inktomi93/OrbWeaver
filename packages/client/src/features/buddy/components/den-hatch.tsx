@@ -4,6 +4,7 @@
 
 import type { BuddyHatchForm, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
+import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
@@ -23,6 +24,7 @@ import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
 import {
   DEN_HATCH_ACTION,
   DEN_HATCH_DESCRIPTION,
+  DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
   HATCH_NAME_LABEL,
   HATCH_NAME_PLACEHOLDER,
@@ -44,7 +46,8 @@ function isCreature(value: unknown): value is string {
   return typeof value === "string" && Object.hasOwn(PACK.creatures, value);
 }
 
-export function DenHatch(): ReactElement {
+/** `connectionId` is the model the buddy is born with; Hatch waits, and says why, until there is one. */
+export function DenHatch({ connectionId }: { readonly connectionId: UserConnectionId | null }): ReactElement {
   const trpc = useTRPC();
   const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
   const [name, setName] = useState("");
@@ -55,7 +58,8 @@ export function DenHatch(): ReactElement {
   const ids = useId();
   const temperamentHeading = `${ids}-temperament`;
   const petHeading = `${ids}-pet`;
-  const form: BuddyHatchForm = {
+  const needsModel = `${ids}-needs-model`;
+  const form: Omit<BuddyHatchForm, "connectionId"> = {
     ...(name.trim() === "" ? {} : { name: name.trim() }),
     ...(temperament === null ? {} : { temperament }),
     pet: { pack: BUDDY_PET_DEFAULT.pack, creature },
@@ -149,11 +153,21 @@ export function DenHatch(): ReactElement {
           </Tabs>
         </Stack>
 
+        {connectionId === null ? (
+          <Text voice="quiet" id={needsModel}>
+            {DEN_HATCH_NEEDS_MODEL}
+          </Text>
+        ) : null}
         <Button
           loading={hatch.isPending}
+          disabled={connectionId === null}
+          {...(connectionId === null ? { "aria-describedby": needsModel } : {})}
           onClick={(): void => {
+            if (connectionId === null) {
+              return;
+            }
             // useHatchBuddy carries its errorToast: a server with the buddy switched off says so there.
-            hatch.mutateAsync(form).catch(rethrowUnlessTrpcFailure);
+            hatch.mutateAsync({ ...form, connectionId }).catch(rethrowUnlessTrpcFailure);
           }}
         >
           {DEN_HATCH_ACTION}

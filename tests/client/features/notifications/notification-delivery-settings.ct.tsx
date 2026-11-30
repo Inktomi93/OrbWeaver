@@ -12,6 +12,7 @@ import type { TrpcRoutes } from "@orb/testkit/ct";
 import { routeAuthConfig, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { TEST_BASE_URL, TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import type { Page } from "@playwright/test";
 import { settingResetName } from "#client/components/shared-control-names.ts";
 import { DELIVERY_GROUPS, DELIVERY_ITEMS, deliveryKindLabel } from "#client/features/notifications/lib/notification-delivery-model.ts";
@@ -37,7 +38,15 @@ test.beforeAll(async () => {
   // The buddy's rows show only to a viewer who hatched one (D362), so the owner hatches and every kind has its row.
   const owner = await root.internalCallerFor(root.ownerId);
   await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  await owner.buddy.hatch();
+  const tooled = await owner.connection.create({
+    providerId: TEST_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: TEST_BASE_URL,
+    model: "corpus-buddy-tools-v1",
+    allowBackground: true,
+    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+  });
+  await owner.buddy.hatch({ connectionId: tooled.id });
 });
 
 test.afterAll(async () => {

@@ -8,7 +8,6 @@
 
 import { spawn } from "node:child_process";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
-import { BUDDY_TASK } from "@orb/contracts/inference";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import type { TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
@@ -95,8 +94,6 @@ async function hatchedOwner(take: () => CorpusProviderCompletion, edge: ModelEdg
     }),
   );
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.buddy.hatch();
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(root.ownerId),
     providerId: "custom-openai",
@@ -110,7 +107,9 @@ async function hatchedOwner(take: () => CorpusProviderCompletion, edge: ModelEdg
       features: { detectServer: false },
     },
   });
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  // The hatch judges the model and binds it to the buddy role.
+  await caller.buddy.hatch({ connectionId: connection.id });
+  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   construction.move();
   return root;
 }

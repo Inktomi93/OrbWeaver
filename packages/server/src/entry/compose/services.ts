@@ -1505,6 +1505,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     ownsImageAsset,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
+    judgeBuddyModel: (principal, connectionId) => connection.judgeBuddyModel(principal, connectionId),
+    bindBuddyRole: async (principal, connectionId) => {
+      await connection.setBinding({ principal, task: BUDDY_TASK, connectionId });
+    },
     loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,

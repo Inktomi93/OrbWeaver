@@ -5,7 +5,6 @@
 // what it could not include; and an installed plugin's row offers its owner the bundle download.
 import { spawn } from "node:child_process";
 import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
-import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_BUNDLE_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -127,8 +126,6 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
   const user = await root.actor();
   const caller = await root.internalCallerFor(user.id);
   const principal = await root.principalFor(user.id);
-  await caller.buddy.hatch();
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -142,7 +139,9 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
       features: { detectServer: false },
     },
   });
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  // The hatch judges the model and binds it to the buddy role.
+  await caller.buddy.hatch({ connectionId: connection.id });
+  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const session = await caller.buddy.startSession({ name: "weather" });
   const build = async (text: string): Promise<void> => {
     const queued = await caller.buddy.send({ sessionId: session.id, text });

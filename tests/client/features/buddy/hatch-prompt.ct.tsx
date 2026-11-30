@@ -13,9 +13,11 @@ import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES,
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { TEST_BASE_URL, TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import type { Locator, Page } from "@playwright/test";
 import {
   DEN_HATCH_ACTION,
+  DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
   DEN_SECTION_LABEL,
   HATCH_PROMPT_HATCH,
@@ -156,7 +158,7 @@ test("an instance with the buddy switched off never asks; switched back on, it d
   await expect(prompt(page)).toBeVisible();
 });
 
-test("Hatch my buddy opens the Den's hatch, and a hatched buddy is never asked about again", async ({ corpus, mount, page }) => {
+test("Hatch my buddy opens the Den's hatch, which waits for a model, and a hatched buddy is never asked about again", async ({ corpus, mount, page }) => {
   await using root = await createCorpusHarness();
   const caller = await unanswered(root);
   await serveShell(page, corpus, caller);
@@ -165,8 +167,20 @@ test("Hatch my buddy opens the Den's hatch, and a hatched buddy is never asked a
   await expect(prompt(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: DEN_SECTION_LABEL, exact: true })).toHaveAttribute("aria-current", "page");
 
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
-  await expect.poll(async () => (await caller.buddy.status()).hatched).toBe(true);
+  // The Den has no model pick yet, so its Hatch waits and says why; the hatch itself runs on a model the user made.
+  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  await expect(hatch).toBeDisabled();
+  await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
+  const tooled = await caller.connection.create({
+    providerId: TEST_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: TEST_BASE_URL,
+    model: "corpus-buddy-tools-v1",
+    allowBackground: true,
+    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+  });
+  await caller.buddy.hatch({ connectionId: tooled.id });
+  expect((await caller.buddy.status()).hatched).toBe(true);
   // Hatching is its own answer; the stored count stays as it was.
   expect(await storedAnswer(caller)).toBe(0);
 

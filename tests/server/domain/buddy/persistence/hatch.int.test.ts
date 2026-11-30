@@ -3,14 +3,18 @@
 // Storage-subject suite: the agent row has no production read by design.
 // @subject packages/server/src/domain/buddy/verbs/hatch.ts
 // @subject packages/server/src/domain/sessions/verbs/provision-agent-principal.ts
-import { users } from "@orb/db";
-import type { UserId } from "@orb/kit/ids";
+
+import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { connectionBindings, users } from "@orb/db";
+import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
+import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 async function agentRowsOf(root: ServerTestHarness, ownerUserId: UserId): Promise<(typeof users.$inferSelect)[]> {
   return await root.db.select().from(users).where(eq(users.ownerUserId, ownerUserId));
@@ -21,7 +25,32 @@ async function setInstanceSwitch(root: ServerTestHarness, buddyEnabled: boolean)
 }
 
 async function hatch(root: ServerTestHarness, userId: UserId): Promise<void> {
-  await (await root.internalCallerFor(userId)).buddy.hatch();
+  await (await root.internalCallerFor(userId)).buddy.hatch({ connectionId: await buddyModel(await root.internalCallerFor(userId)) });
+}
+
+type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+
+// A generation row of the caller's own, with or without tool calls and background work.
+async function generationRow(caller: Caller, options: { readonly tools: boolean; readonly allowBackground: boolean }): Promise<UserConnectionId> {
+  const row = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: options.allowBackground,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, ...(options.tools ? { tools: { parallel: false } } : {}) },
+      features: { detectServer: false },
+    },
+  });
+  return row.id;
+}
+
+// What a hatch leaves behind: the agent row (its companion goes by cascade) and the user's buddy-role binding.
+async function footprintOf(root: ServerTestHarness, userId: UserId): Promise<{ readonly agents: number; readonly buddyBindings: number }> {
+  const bindings = await root.db.select().from(connectionBindings).where(eq(connectionBindings.userId, userId));
+  return { agents: (await agentRowsOf(root, userId)).length, buddyBindings: bindings.filter((row) => row.task === BUDDY_TASK).length };
 }
 
 test("a fresh instance offers the buddy and a user holds no buddy row until they hatch", async () => {
@@ -34,6 +63,59 @@ test("a fresh instance offers the buddy and a user holds no buddy row until they
   // Positive control: the hatch is the opt-in that writes the row.
   await hatch(root, member.id);
   expect(await agentRowsOf(root, member.id)).toHaveLength(1);
+});
+
+const NO_FOOTPRINT = { agents: 0, buddyBindings: 0 } as const;
+
+test("a hatch refuses a model the buddy role cannot take, in the binding write's own words, and leaves no footprint", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const neighbour = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const gone = await generationRow(caller, { tools: true, allowBackground: true });
+  await caller.connection.remove({ connectionId: gone });
+  const refusals = [
+    { connectionId: await generationRow(caller, { tools: false, allowBackground: true }), code: CONNECTION_OP_CODES.taskUnservable },
+    { connectionId: await generationRow(caller, { tools: true, allowBackground: false }), code: CONNECTION_OP_CODES.backgroundRefused },
+    {
+      connectionId: await generationRow(await root.internalCallerFor(neighbour.id), { tools: true, allowBackground: true }),
+      code: CONNECTION_OP_CODES.notFound,
+    },
+    { connectionId: gone, code: CONNECTION_OP_CODES.notFound },
+  ];
+  // The judge runs before anything is provisioned, so a refused hatch never reaches the bind and has no buddy to take back.
+  const bind = vi.spyOn(root.services.connection, "setBinding");
+  for (const { connectionId, code } of refusals) {
+    await expect(caller.buddy.hatch({ connectionId })).rejects.toMatchObject({ cause: { code } });
+    expect(await footprintOf(root, member.id)).toStrictEqual(NO_FOOTPRINT);
+  }
+  expect(bind).not.toHaveBeenCalled();
+
+  const model = await generationRow(caller, { tools: true, allowBackground: true });
+  await caller.buddy.hatch({ connectionId: model });
+  expect(bind).toHaveBeenCalledTimes(1);
+  expect(await footprintOf(root, member.id)).toStrictEqual({ agents: 1, buddyBindings: 1 });
+  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({
+    binding: { connectionId: model },
+    resolved: { connectionId: model },
+  });
+  expect(await footprintOf(root, neighbour.id)).toStrictEqual(NO_FOOTPRINT);
+});
+
+test("a bind that fails after the hatch made the buddy takes the buddy back with it; the next hatch lands", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const model = await buddyModel(caller);
+  // The row can go between the judge and the bind; the planted refusal stands in for that race.
+  vi.spyOn(root.services.connection, "setBinding").mockRejectedValueOnce(new Error("the row went between the judge and the bind"));
+
+  await expect(caller.buddy.hatch({ connectionId: model })).rejects.toThrow("the row went between the judge and the bind");
+  expect(await footprintOf(root, member.id)).toStrictEqual(NO_FOOTPRINT);
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+
+  await caller.buddy.hatch({ connectionId: model });
+  expect(await footprintOf(root, member.id)).toStrictEqual({ agents: 1, buddyBindings: 1 });
 });
 
 test("a hatch while the instance switch is off is refused and writes nothing; switched on, it mints one agent row its caller owns", async () => {

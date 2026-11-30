@@ -2,13 +2,12 @@
 // HTTP edge. Before the hatch the Den is only its offer; hatched, it shows the session's console, a queued build holds the
 // prompt, a finished build lands in the Workshop's log with each step's spend, a build stopped at the workspace limit
 // resumes when the limit is raised, and a proposal's Review hands off to the approval screen, whose approval installs the
-// plugin. The hatch sends the name, temperament and pet the user picked; the habitat shows the companion the server works
-// out, and a treat moves its mood and its warmth.
+// plugin. The hatch form takes a name, temperament and pet, and its Hatch waits until the Den has a model to send; the
+// habitat shows the companion the server works out, and a treat moves its mood and its warmth.
 // @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
 
 import { spawn } from "node:child_process";
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
-import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
@@ -34,10 +33,10 @@ import {
   DEN_BUSY_NOTE,
   DEN_FEED_ACTION,
   DEN_HATCH_ACTION,
+  DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
   DEN_LOG_NAME,
   DEN_MOOD_LINE,
-  DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
   DEN_SEND_NAME,
   DEN_SESSION_FIELD_NAME,
@@ -174,8 +173,6 @@ async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
   if (!hatched) {
     return caller;
   }
-  await caller.buddy.hatch();
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(user.id),
     providerId: "custom-openai",
@@ -189,7 +186,9 @@ async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
       features: { detectServer: false },
     },
   });
-  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  // The hatch judges the model and binds it to the buddy role.
+  await caller.buddy.hatch({ connectionId: connection.id });
+  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   return caller;
 }
 
@@ -204,7 +203,7 @@ async function serveDen(page: Page, caller: Caller): Promise<void> {
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
-test("before the hatch the Den is only its offer, and hatching sends the picked name, temperament and pet", async ({ mount, page }) => {
+test("before the hatch the Den is only its offer, and its Hatch waits for a model that makes tool calls", async ({ mount, page }) => {
   using replies = finiteReplies("den-prehatch", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
@@ -231,14 +230,12 @@ test("before the hatch the Den is only its offer, and hatching sends the picked 
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
   await page.getByRole("radio", { name: PICK.name, exact: true }).click();
   await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
-
-  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
-  expect(await caller.buddy.companion()).toMatchObject({
-    name: PET_NAME,
-    temperament: "curious",
-    pet: { pack: BUDDY_PET_DEFAULT.pack, creature: PICK.id },
-  });
+  // A buddy is born with a model, and the Den has no model pick yet, so Hatch waits and says why.
+  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  await expect(hatch).toBeDisabled();
+  await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
+  await expect(page.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toBeVisible();
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
 test("the habitat shows the companion, and a treat moves its mood line and its warmth", async ({ mount, page }) => {

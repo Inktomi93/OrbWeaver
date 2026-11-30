@@ -4,6 +4,7 @@
 // edge and the harness's own timers. A user who comes back moves the deadline; once the user has been away past the
 // ceiling the build is cancelled through its signal, nothing of the buddy is left running or active, and the buddy
 // sleeps until its user's next message wakes it.
+
 import { spawn } from "node:child_process";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { ACTIVE_WORKLOAD_STATUSES } from "@orb/contracts/workloads";
@@ -20,6 +21,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { buddyModel } from "../buddy-model.ts";
 import { runQueued } from "./build-run.ts";
 
 const CEILING_MINUTES = 5;
@@ -60,7 +62,7 @@ test("the inactivity ceiling cancels a stuck build once its user is away past it
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   const connection = await root.services.connection.create({
     principal,

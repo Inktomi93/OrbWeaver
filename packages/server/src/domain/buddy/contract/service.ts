@@ -16,7 +16,14 @@ import type {
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicture } from "@orb/contracts/imagery";
-import type { AgentConnectionCatalog, BUDDY_TASK, ConnectionDraftCheck, ReleaseBuddyRoleOp } from "@orb/contracts/inference";
+import type {
+  AgentConnectionCatalog,
+  BindBuddyRoleOp,
+  BUDDY_TASK,
+  ConnectionDraftCheck,
+  JudgeBuddyModelOp,
+  ReleaseBuddyRoleOp,
+} from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type {
@@ -96,6 +103,10 @@ export interface BuddyContext {
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
+  /** The binding write's judge of the hatch form's model, asked before the hatch provisions anything. */
+  readonly judgeBuddyModel: JudgeBuddyModelOp;
+  /** The binding write for the buddy role, once the hatch has made the buddy it needs. */
+  readonly bindBuddyRole: BindBuddyRoleOp;
   /** The orphan sweep's existence read: `null` for a user row that is gone. */
   readonly loadUserById: LoadUserByIdOp;
   /** Reads `users.enabled` for the agent row and for its owner. */

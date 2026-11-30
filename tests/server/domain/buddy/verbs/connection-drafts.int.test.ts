@@ -7,6 +7,7 @@
 // registrar hands them to the registry's chat area. The buddy reads a non-secret catalog and checks drafts, and it
 // never reaches a key, a lookup, a connection test, a model list or an admin provider verb. A draft's server reaches
 // the network only once the user applies it, a key only once the user types it, and a test only when the user asks.
+
 import { BUDDY_CONNECTION_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
@@ -30,6 +31,7 @@ import {
 import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { buddyModel } from "../buddy-model.ts";
 
 // A host name that spells data the buddy read: a lookup of it would hand that data to the name's nameserver.
 const EXFIL_HOST = "user-notes-4d7a9e.exfil.example";
@@ -146,7 +148,7 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
   const userId = who === "member" ? (await root.actor()).id : root.ownerId;
   const caller = await root.internalCallerFor(userId);
   const principal = await root.principalFor(userId);
-  await caller.buddy.hatch();
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.setGrants({ actions: [...grants] });
   const roleKey = await caller.credentials.add({ provider: "custom-openai", key: SECRETS.roleKey });
   const role = await caller.connection.create({
@@ -327,7 +329,7 @@ test("a connection proposal reaches only its owner's card, shows its server verb
   const coMember = await root.internalCallerFor((await root.actor()).id);
   const owner = await root.internalCallerFor(root.ownerId);
   for (const other of [coMember, owner]) {
-    await other.buddy.hatch();
+    await other.buddy.hatch({ connectionId: await buddyModel(other) });
     await expect(other.buddy.reviewSession({ sessionId })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(other.buddy.applyProposals({ sessionId, pin: screen.pin, items: [home], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
       code: "NOT_FOUND",
