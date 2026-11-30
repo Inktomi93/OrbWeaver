@@ -18,11 +18,12 @@
 import { Icon } from "@orb/ui/icons";
 import { Stack } from "@orb/ui/layout";
 import { ListRow } from "@orb/ui/list-row";
-import { Heading } from "@orb/ui/text";
+import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
-import type { ChromeEntry, MobileCuration } from "#state";
+import type { ChromeEntry, MobileCuration, SectionId } from "#state";
 import { closeModal, mobileBarCuration, openModal, setActiveSection, sheetOverflowChrome, useActiveSection, useChromeRegistry } from "#state";
 import { YOU_SHEET_ACCOUNT_NAME, YOU_SHEET_MORE_HEADING } from "../lib/app-shell-names.ts";
+import { RailStatusMark } from "./rail-button.tsx";
 
 /** The overflow group's heading id — the group points its `aria-labelledby` at it, so the heading names the
  *  block once instead of the group restating the word. Static: this sheet renders exactly one. */
@@ -62,6 +63,40 @@ function SheetChromeEntry({ entry, active, mobile }: { readonly entry: ChromeEnt
   return <ListRow clickable={true} leading={<Icon icon={behavior.icon} size="sm" />} onClick={(): void => openModal(behavior.modalId)} title={entry.label} />;
 }
 
+/** One "More" row: a section that routes and closes the sheet, wearing its live state as the rail entry does. A
+ *  component so the entry's `useStatus` is a top-level hook over the door-frozen list. */
+function OverflowSectionRow({ entry, activeSection }: { readonly entry: ChromeEntry; readonly activeSection: SectionId }): ReactNode {
+  const status = entry.useStatus?.();
+  const behavior = entry.behavior;
+  if (behavior.kind !== "section") {
+    return null;
+  }
+  return (
+    <ListRow
+      clickable={true}
+      leading={<Icon icon={behavior.icon} size="sm" />}
+      onClick={(): void => {
+        setActiveSection(behavior.sectionId);
+        closeModal();
+      }}
+      data-selected={behavior.sectionId === activeSection ? "" : undefined}
+      title={entry.label}
+      {...(status === undefined || status.mark === null
+        ? {}
+        : {
+            markers: (
+              <>
+                <RailStatusMark mark={status.mark} />
+                <Text as="span" className="sr-only">
+                  {status.name}
+                </Text>
+              </>
+            ),
+          })}
+    />
+  );
+}
+
 /** The You bottom-sheet body: the `rail.end` footer chrome (the theme modal, the Settings section, the
  *  persona identity widget's sheet lens), then the `mobile:"sheet"` overflow sections. */
 export function YouSheet(): ReactElement {
@@ -74,9 +109,7 @@ export function YouSheet(): ReactElement {
   // its contents may not disagree about who is a tab, or a section becomes reachable from neither.
   const curation = mobileBarCuration(entries, activeSection);
   // Only a SECTION routes, so the "More" rows are the overflow nav entries whose behavior is a section.
-  const overflowSections = entries.flatMap(({ id, label, zone, behavior }) =>
-    behavior.kind === "section" && zone === "rail.nav" && curation.get(id) === "sheet" ? [{ id, label, behavior }] : [],
-  );
+  const overflowSections = entries.filter((entry) => entry.behavior.kind === "section" && entry.zone === "rail.nav" && curation.get(entry.id) === "sheet");
   // …and the TOPBAR entries a phone's row cannot afford (the notifications inbox, the ⌘K palette). They
   // declare the same `mobile: "sheet"` curation the overflow sections do. The filter is SHARED
   // (`sheetOverflowChrome`, #state) because the mobile bar's You tab badges these same entries' `useBadge`
@@ -117,18 +150,8 @@ export function YouSheet(): ReactElement {
           <Heading id={MORE_HEADING_ID} level={3} voice="kicker">
             {YOU_SHEET_MORE_HEADING}
           </Heading>
-          {overflowSections.map(({ id, label, behavior }) => (
-            <ListRow
-              key={id}
-              clickable={true}
-              leading={<Icon icon={behavior.icon} size="sm" />}
-              onClick={(): void => {
-                setActiveSection(behavior.sectionId);
-                closeModal();
-              }}
-              data-selected={behavior.sectionId === activeSection ? "" : undefined}
-              title={label}
-            />
+          {overflowSections.map((entry) => (
+            <OverflowSectionRow activeSection={activeSection} entry={entry} key={entry.id} />
           ))}
         </Stack>
       )}

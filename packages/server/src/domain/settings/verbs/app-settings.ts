@@ -5,7 +5,7 @@
 // ASSUMES(single-replica): the write chain is per-process.
 
 import type { AppSettings, AppSettingsView, EffectiveAppConfig, GetAppSettingsParams } from "@orb/contracts/settings";
-import { APP_SETTINGS_SCHEMA_VERSION, parseAppSettings } from "@orb/contracts/settings";
+import { APP_SETTINGS_OWNER_GATED_FIELDS, APP_SETTINGS_SCHEMA_VERSION, parseAppSettings } from "@orb/contracts/settings";
 import type { JsonValue } from "@orb/kit/json";
 import { APP_SETTINGS_KEY } from "../contract/keys.ts";
 import type { UpdateAppSettingsParams } from "../contract/params.ts";
@@ -15,12 +15,9 @@ import { deepMergeAppSettings } from "../substrate/merge.ts";
 
 interface AppSettingsVerbs extends Readonly<Pick<SettingsService, "getAppSettingsWithOverrides" | "updateAppSettings">> {}
 
-// The owner-box governance fields — flipping any of these requires the box owner, not a delegated admin.
-const OWNER_GATED_FIELDS = ["privateEndpointAllowlist", "localMultiUser", "ipCertificate"] as const satisfies readonly (keyof AppSettings)[];
-
 /** Does this patch touch a governance field? Key-presence (even an explicit `null` clear counts). */
 function touchesOwnerGatedField(partial: AppSettings): boolean {
-  return OWNER_GATED_FIELDS.some((field) => field in partial);
+  return APP_SETTINGS_OWNER_GATED_FIELDS.some((field) => field in partial);
 }
 
 export function createAppSettings(ctx: SettingsContext): AppSettingsVerbs {

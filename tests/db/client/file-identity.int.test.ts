@@ -1,8 +1,20 @@
 import { existsSync, statSync, utimesSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { cwd } from "node:process";
 import { pathToFileURL } from "node:url";
-import { backupBeforeMigrate, closeDb, createDb, detachWal, localPath, preCloseHousekeeping, pruneDbBackups } from "@orb/db";
+import {
+  backupBeforeMigrate,
+  buddyDatabaseUrl,
+  closeBuddyDb,
+  closeDb,
+  createBuddyDb,
+  createDb,
+  detachWal,
+  listBackupFiles,
+  localPath,
+  preCloseHousekeeping,
+  pruneDbBackups,
+} from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { sql } from "drizzle-orm";
 
@@ -59,8 +71,31 @@ for (const form of FILE_FORMS) {
     } finally {
       closeDb(reopened);
     }
+    // The buddy database opens beside the main file in every form, and its backups never join the main file's set.
+    const buddyUrl = buddyDatabaseUrl(url);
+    const buddyPath = join(dirname(path), "probe-buddy.db");
+    expect(localPath(buddyUrl)).toBe(form === "relative" ? relative(cwd(), buddyPath) : buddyPath);
+    const buddy = await createBuddyDb(buddyUrl);
+    try {
+      expect(await buddy.get(sql`PRAGMA database_list`)).toMatchObject({ file: buddyPath });
+      const backups = join(importStagingDir, "buddy-backups");
+      expect(await backupBeforeMigrate(buddy, buddyUrl, backups)).toBeDefined();
+      expect(listBackupFiles(backups, "probe.db")).toEqual([]);
+      expect(listBackupFiles(backups, "probe-buddy.db")).toHaveLength(1);
+    } finally {
+      closeBuddyDb(buddy);
+    }
   });
 }
+
+test("the buddy database URL keeps the main URL's directory, query and fragment on every platform's spelling", () => {
+  expect(buddyDatabaseUrl("file:C:\\data\\db\\orbweaver.db?mode=rwc")).toBe("file:C:\\data\\db\\orbweaver-buddy.db?mode=rwc");
+  expect(buddyDatabaseUrl("file:///C:/Users/me/orbweaver.db")).toBe("file:///C:/Users/me/orbweaver-buddy.db");
+  expect(buddyDatabaseUrl("file:./data/db/orbweaver.db#main")).toBe("file:./data/db/orbweaver-buddy.db#main");
+  expect(buddyDatabaseUrl("file:/Users/me/Library/orb")).toBe("file:/Users/me/Library/orb-buddy");
+  expect(buddyDatabaseUrl(":memory:")).toBe(":memory:");
+  expect(() => buddyDatabaseUrl("https://example.invalid/db")).toThrow(/beside a file: database or :memory:/u);
+});
 
 test("bare relative paths retain their cwd-relative spelling", () => {
   expect(localPath("file:./data/a%20b.db")).toBe("./data/a b.db");

@@ -5,7 +5,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { absenceWindow, routeAuthConfig, routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { absenceWindow, routeAuthConfig, routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { IMPORT_FOLDER_WRONG_FOLDER } from "#client/features/workloads/lib/import-folder-copy.ts";
@@ -29,7 +29,7 @@ test("a folder with no SillyTavern library in it says what to pick instead, once
   await writeFile(join(folder, "photos", "beach.jpg"), "not a library");
   await routeAuthConfig(page, corpus.auth.signedInConfig);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["settings.getUserSettings", "sessions.me", "workloads.list"]),
+    ...serveCorpusProcedures(caller, ["settings.getUserSettings", ...SETTINGS_VIEWER_PROCEDURES, "workloads.list"]),
     "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
     "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "workloads" ? null : trpcError({ code: "NOT_FOUND" })),
   });

@@ -69,7 +69,7 @@ async function sharedRoom(corpus: CorpusPlayback): Promise<SharedRoom> {
 async function routeImagine(page: Page, viewer: Caller, spend: "scripted" | "real"): Promise<TrpcRecorder> {
   const refused = (): ReturnType<typeof trpcError> => trpcError({ message: "no image provider in this case" });
   return await routeTrpc(page, {
-    ...serveCorpusProcedures(viewer, ["sessions.me", "settings.getUserSettings", "chat.getChat"]),
+    ...serveCorpusProcedures(viewer, ["sessions.me", "settings.getUserSettings", "chat.getChat", "connection.listBindings"]),
     ...(spend === "real"
       ? serveCorpusProcedures(viewer, ["chat.generateImage"])
       : serveCorpusProcedures(viewer, ["chat.generateImage", "imagery.extractPrompt"], refused)),

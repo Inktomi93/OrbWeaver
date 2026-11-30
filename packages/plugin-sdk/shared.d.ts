@@ -227,7 +227,7 @@ interface PluginQuietOptions {
 interface GenerateImageActionFields {
   readonly negative?: string | undefined;
   readonly n: number;
-  readonly size?: "square" | "portrait" | "landscape" | undefined;
+  readonly size?: "square" | "portrait" | "landscape" | "square2k" | "portrait2k" | "landscape2k" | "square4k" | "portrait4k" | "landscape4k" | undefined;
   readonly subjectCharacterId?: string | undefined;
   readonly useAvatarReference: boolean;
   readonly reuse: "prefer" | "never";

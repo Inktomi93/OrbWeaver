@@ -25,3 +25,11 @@ export class ImageEditUnsupportedError extends DomainOperationError {
     super("imagery_edit_unsupported", message);
   }
 }
+
+/** A size preset whose tier the resolved model's `imageSizes` does not list: a bad request (the caller picked a size
+ *  the bound model cannot make), refused before any provider call. */
+export class ImageSizeUnsupportedError extends DomainOperationError {
+  constructor(message: string) {
+    super("imagery_size_unsupported", message);
+  }
+}

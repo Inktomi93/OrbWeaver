@@ -15,7 +15,8 @@
     "orb-plugin": "./src/cli.ts"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./contract": "./src/contract/index.ts"
   },
   "dependencies": {
     "fflate": "^0.8.3",

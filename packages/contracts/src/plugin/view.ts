@@ -7,8 +7,8 @@ import { providerIdSchema } from "../inference/provider-id.ts";
 import type { PluginLogLevel } from "./host-v1.ts";
 import { PLUGIN_LOG_LEVELS } from "./host-v1.ts";
 import { PLUGIN_ORIGINS, PLUGIN_STATUSES } from "./lifecycle.ts";
-import type { PluginCapability, PluginSlug } from "./manifest.ts";
-import { PLUGIN_CAPABILITIES, pluginBuiltAgainstSchema, pluginNetHostSchema, pluginSlugSchema } from "./manifest.ts";
+import type { PluginCapability, PluginManifest, PluginSlug } from "./manifest.ts";
+import { PLUGIN_CAPABILITIES, pluginBuiltAgainstSchema, pluginManifestSchema, pluginNetHostSchema, pluginSlugSchema } from "./manifest.ts";
 import type { PluginSurfaceRegistrationMeta } from "./ui.ts";
 import { pluginSurfaceRegistrationMetaSchema } from "./ui.ts";
 
@@ -74,6 +74,30 @@ export const pluginViewSchema = z.strictObject({
   updatedAt: z.number(),
 });
 export type PluginView = z.output<typeof pluginViewSchema>;
+
+const pluginReachWideningSchema = z.strictObject({
+  capabilities: z.array(z.enum(PLUGIN_CAPABILITIES)).readonly(),
+  netHosts: z.array(z.string()).readonly(),
+  providerIds: providerIdListSchema,
+  changedProviderIds: providerIdListSchema,
+  matchAutomationEvents: z.boolean(),
+}) satisfies z.ZodType<PluginReachWidening>;
+
+/** Bundle bytes as the install funnel reads them, beside the caller's row they would update. The buddy's approval
+ *  screen renders from this, so what it shows is the funnel's own parse and the upgrade's own widening rule. */
+export interface PluginBundleReview {
+  readonly manifest: PluginManifest;
+  /** The caller's row with the manifest's slug, or `null` when the bytes would install a new plugin. */
+  readonly installed: PluginView | null;
+  /** What the bytes reach that the installed row's owner never consented to; `null` for a new plugin. */
+  readonly widening: PluginReachWidening | null;
+}
+
+export const pluginBundleReviewSchema = z.strictObject({
+  manifest: pluginManifestSchema,
+  installed: pluginViewSchema.nullable(),
+  widening: pluginReachWideningSchema.nullable(),
+}) satisfies z.ZodType<PluginBundleReview>;
 
 /** One registered UI surface as the CALLER's client renders it (`listSurfaces`): the
  *  serializable registration meta (id/anchor/title/tier/spec — the `onAction` handle stays server-side) plus the

@@ -18,6 +18,12 @@ export const IMAGE_SIZE_LABELS: Record<SizePresetName, string> = {
   square: "Square",
   portrait: "Portrait",
   landscape: "Landscape",
+  square2k: "Square 2K",
+  portrait2k: "Portrait 2K",
+  landscape2k: "Landscape 2K",
+  square4k: "Square 4K",
+  portrait4k: "Portrait 4K",
+  landscape4k: "Landscape 4K",
 };
 
 /** What leaving the size unset means: the server keeps the shape each image mode composes for. */

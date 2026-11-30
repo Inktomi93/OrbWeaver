@@ -10,8 +10,8 @@ import { execPath } from "node:process";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import type { AuthMode, UserRole } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
-import type { Db } from "@orb/db";
-import { databaseHandle } from "@orb/db/wiring-driver";
+import type { BuddyDb, Db } from "@orb/db";
+import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, LocalLightModelCache } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { ExternalId, Handle, UserId, WorkloadId } from "@orb/kit/ids";
@@ -23,7 +23,7 @@ import { createResolveUserEnabled, createSessionsRolePolicy } from "@orb/server/
 import type { ShareGraph, ShareGraphOptions } from "@orb/server/domain/share";
 import type { WorkloadRunnerAssemblyDeps } from "@orb/server/domain/workloads";
 import { loadWorkload, runWorkload, tickWorkloadSchedules } from "@orb/server/domain/workloads";
-import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver } from "@orb/server/entry/auth";
+import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import type { BootOwner } from "@orb/server/entry/boot";
 import { announceOwnerClaim, handOffBootOwnerSweeps, prepareBootOwner, removeOwnerClaimFileOnSpend } from "@orb/server/entry/boot";
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
@@ -41,7 +41,7 @@ import type { SeededIds } from "../iso/ids.ts";
 import { createSeededIds } from "../iso/ids.ts";
 import type { ControlledTimers } from "../iso/timers.ts";
 import { createControlledTimers } from "../iso/timers.ts";
-import { freshDb } from "./db.ts";
+import { freshBuddyDb, freshDb } from "./db.ts";
 import type { EnvSeamOptions, RawEnvInput } from "./env-seams.ts";
 import { harnessEnv } from "./env-seams.ts";
 import type { OwnedHttpRequests } from "./http.ts";
@@ -67,6 +67,8 @@ export interface ServerHarnessOptions
   readonly secretsDir?: string;
   readonly pluginSpawn?: NonNullable<ServicesDeps["pluginExecution"]>["spawn"];
   readonly db?: Db;
+  /** The buddy database; a supplied one remains its caller's resource, like {@link db}. */
+  readonly buddyDb?: BuddyDb;
   readonly startJobs?: boolean;
   readonly workloadExecutionSignal?: AbortSignal;
   readonly clock?: Clock;
@@ -494,7 +496,9 @@ async function prepareHarnessOwner(
     sessionsCrypto,
     logger,
     audit,
-  }: Pick<HarnessConstruction, "clock" | "idSource" | "rolePolicy" | "logger"> &
+    env,
+    authConfig,
+  }: Pick<HarnessConstruction, "clock" | "idSource" | "rolePolicy" | "logger" | "env" | "authConfig"> &
     Pick<ServicesDeps, "sessionsCrypto" | "audit"> & { readonly wiringDb: ServicesDeps["db"] },
 ): Promise<Pick<BootOwner, "ownerId" | "ownersBoundBeforeAssembly">> {
   if (options.ownerId !== undefined) {
@@ -507,6 +511,7 @@ async function prepareHarnessOwner(
     now: clock.now,
     idSource,
     rolePolicy,
+    subjectIssuer: subjectIssuerOf(authConfig.mode, env),
     sessionSecret: SESSION_SECRET,
     sessionsCrypto,
     ownerSeed: {},
@@ -528,6 +533,8 @@ async function unheldHandle(app: ServicesResult, idSource: ServicesDeps["idSourc
 interface ActorMint {
   readonly app: ServicesResult;
   readonly idSource: ServicesDeps["idSource"];
+  /** The provider this root's sign-in verifies, the issuer an unclaimed actor's login carries with its subject. */
+  readonly subjectIssuer: string | null;
 }
 
 function claimedActor({ app, idSource }: ActorMint, ownerId: UserId, principalFor: ServerTestHarness["principalFor"]): ServerTestHarness["actor"] {
@@ -553,11 +560,12 @@ function claimedActor({ app, idSource }: ActorMint, ownerId: UserId, principalFo
   };
 }
 
-function unclaimedActor({ app, idSource }: ActorMint): UnclaimedServerTestHarness["actor"] {
+function unclaimedActor({ app, idSource, subjectIssuer }: ActorMint): UnclaimedServerTestHarness["actor"] {
   return async (spec = {}) => {
     const handle = await unheldHandle(app, idSource, spec.handle);
+    const externalId = spec.externalId ?? null;
     const provisioned = await app.sessions.provisionIdentity(
-      { externalId: spec.externalId ?? null, handle, groups: [], email: spec.email ?? null },
+      { externalId, externalIssuer: externalId === null ? null : subjectIssuer, handle, groups: [], email: spec.email ?? null },
       { ownerClaimProven: false, requireApproval: spec.enabled === false },
     );
     if (provisioned.outcome !== "provisioned") {
@@ -719,6 +727,17 @@ export async function configureOidc(
   });
 }
 
+// A supplied database stays its caller's; a fresh one joins the construction stack.
+async function harnessDatabases(
+  options: Pick<ServerHarnessOptions, "db" | "buddyDb">,
+  construction: AsyncDisposableStack,
+): Promise<{ readonly db: Db; readonly buddyDb: BuddyDb }> {
+  return {
+    db: options.db ?? construction.use(await freshDb()).db,
+    buddyDb: options.buddyDb ?? construction.use(await freshBuddyDb()).db,
+  };
+}
+
 /** Build an owned in-process server graph; a supplied database remains its caller's resource. */
 export function createServerHarness(options: NativeServerHarnessOptions): Promise<NativeServerTestHarness>;
 export function createServerHarness(options: SuppliedIdHarnessOptions): Promise<SuppliedIdServerTestHarness>;
@@ -733,7 +752,7 @@ export async function createServerHarness(
   construction.defer(() => pendingTimers?.[Symbol.dispose]());
   const rootDir = await mkdtemp(join(options.temporaryParentDir ?? tmpdir(), "orb-server-harness-"));
   construction.defer(() => rm(rootDir, { recursive: true, force: true }));
-  const db = options.db ?? construction.use(await freshDb()).db;
+  const { db, buddyDb } = await harnessDatabases(options, construction);
   const scheduling = harnessScheduling(options, construction);
   const { clock, timers } = scheduling;
   const identity = harnessIdentity(options);
@@ -777,6 +796,7 @@ export async function createServerHarness(
     authConfig,
     rolePolicy,
     db: wiringDb,
+    buddyDb: buddyDatabaseHandle(buddyDb),
     now: clock.now,
     timers,
     buildConnector: systemConnector,
@@ -862,7 +882,7 @@ export async function createServerHarness(
     const guarded = options.refuseUnsettledWrites === true ? settledWriteCaller(caller, app.settleBackground) : caller;
     return options.callerStallMs === undefined ? guarded : stallCaller(guarded, options.callerStallMs);
   };
-  const actor = actorFor({ app, idSource }, ownerId, principalFor);
+  const actor = actorFor({ app, idSource, subjectIssuer: subjectIssuerOf(authConfig.mode, env) }, ownerId, principalFor);
   const workloadDriver = workloadsFor(app, workloadExecution, manualWorkloadAbort.signal, options.startJobs);
   const lifetime = construction.move();
   const root = Object.assign(new ComposedServerRoot(app, db, internalCallerFor, http), {

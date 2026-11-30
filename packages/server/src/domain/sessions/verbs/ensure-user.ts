@@ -32,7 +32,7 @@ export function createEnsureUser(ctx: SessionsContext): Pick<SessionsService, "e
     await insertUser(ctx.db, {
       id,
       handle,
-      externalId: null,
+      subject: null,
       email: null,
       role,
       enabled: true,

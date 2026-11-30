@@ -27,7 +27,6 @@
 import { randomUUID } from "node:crypto";
 import type {
   InvocationChat,
-  PluginBridge,
   PluginCapability,
   PluginHandlerRef,
   PluginInstance,
@@ -42,7 +41,7 @@ import { createLogger, getLog } from "#src/foundation/observability/logger.ts";
 import { createDetachedSupervision } from "#src/foundation/observability/tracing.ts";
 import { createAdmission } from "./admission.ts";
 import { EVENT_QUEUE_DEPTH, PLUGIN_LOCAL_RESIDENT_RUNTIME_MAX, PLUGIN_SNIPPET_LIMITS, PLUGIN_SNIPPET_RUNTIME_MAX } from "./budgets.ts";
-import type { CreateInstanceInputIn, CreateInstanceOutcomeOut, LocalPluginHostSeams, PluginHostSeamDeps } from "./contract/port.ts";
+import type { CreateInstanceInputIn, CreateInstanceOutcomeOut, LocalPluginHostSeams, LocalSnippetInput, PluginHostSeamDeps } from "./contract/port.ts";
 import { getPluginQuickJS } from "./module.ts";
 import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
@@ -223,12 +222,7 @@ function residentSandboxOptions(
 export function createLocalPluginHost(seams: LocalPluginHostSeams): {
   readonly createInstance: (input: CreateInstanceInputIn) => Promise<CreateInstanceOutcomeOut>;
   readonly invoke: (instance: PluginInstance, invocation: LocalInvocation) => Promise<string>;
-  readonly runSnippet: (input: {
-    readonly code: string;
-    readonly grants: readonly PluginCapability[];
-    readonly bridge: PluginBridge;
-    readonly chat: InvocationChat;
-  }) => Promise<SnippetResult>;
+  readonly runSnippet: (input: LocalSnippetInput) => Promise<SnippetResult>;
   readonly dispose: (instance: PluginInstance) => void;
 } {
   // This Worker's root: the app's logger cannot cross the process, so the Worker builds its own from its record; no debug surface reads it.
@@ -376,9 +370,12 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
         // synchronously before the first job pump (`Sandbox.runToSettlement`'s `result.error` branch). Anything
         // else threw or hit the wall MID-run, which is a genuinely different fact for the console to report.
         const errorKind: "parse" | "runtime" = outcome.error.name === "SyntaxError" ? "parse" : "runtime";
+        // The interrupt throws `interrupted`, which a guest can throw too; only the host's ended mark on an error that is
+        // not the wall's own says the CPU window cut the run, so only then does the message name that limit.
+        const cpuWindowEnded = outcome.ended === true && outcome.error.name !== PLUGIN_INVOCATION_ENDED;
         return {
           logLines: outcome.logs,
-          error: outcome.error.message,
+          error: cpuWindowEnded ? `plugin host: the run passed its ${PLUGIN_SNIPPET_LIMITS.cpuDeadlineMs}ms CPU window` : outcome.error.message,
           errorKind,
           ...(outcome.error.line === undefined ? {} : { errorLine: outcome.error.line }),
         };

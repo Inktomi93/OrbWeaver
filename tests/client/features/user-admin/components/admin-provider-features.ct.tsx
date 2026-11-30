@@ -17,6 +17,7 @@ import {
   adminProviderSubmitLabel,
 } from "#client/features/user-admin/lib/user-admin-names.ts";
 import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
+import { ADMIN_PROVIDER_DIALOG_READS } from "./admin-provider-dialog-driver.ts";
 
 const STORY = "tests/client/features/user-admin/components/_admin-providers-stories/AdminProvidersStory";
 const PROCEDURES = [
@@ -25,6 +26,7 @@ const PROCEDURES = [
   "connection.createAdminProvider",
   "connection.updateAdminProvider",
   "connection.removeAdminProvider",
+  ...ADMIN_PROVIDER_DIALOG_READS,
 ] as const;
 const SEEDED = makeProviderRow("acme-box", { label: "Acme box" });
 const RERANK_PATH = "/rerank";

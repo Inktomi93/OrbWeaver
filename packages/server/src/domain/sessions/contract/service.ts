@@ -3,13 +3,18 @@
 
 import type { ResolvedIdentity, ResolveHandleOp, UserRole } from "@orb/contracts/identity";
 import type {
+  DeleteAgentPrincipalOp,
+  FindAgentPrincipalOp,
   GetOwnerUserId,
   ListSessionsForUserOp,
+  LoadLoginIdentityOp,
   LoadUserByIdOp,
+  MatchRecordedAccountOp,
   OwnerNeedsPassword,
   ProvisionAgentPrincipalOp,
   RevokeAllSessionsForUserOp,
   RevokeSessionOp,
+  SetAgentPrincipalEnabledOp,
   SettleUnclaimedLink,
 } from "@orb/contracts/session";
 import type { Db } from "@orb/db";
@@ -21,7 +26,15 @@ import type { AuditWiring, Logger } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
 import type { Sealed, SecretBox } from "#infra/crypto";
 import type { CreateSessionParams, ProvisionIdentityOptions } from "./params.ts";
-import type { CreateSessionResult, PendingSignupPlan, ProvisionResult, RevokedSession, RevokedSessionsSummary, ValidatedSession } from "./results.ts";
+import type {
+  CreateSessionResult,
+  PendingSignupPlan,
+  ProvisionResult,
+  RevokedSession,
+  RevokedSessionsSummary,
+  SsoSubject,
+  ValidatedSession,
+} from "./results.ts";
 import type { SessionsRolePolicy } from "./role-policy.ts";
 
 /** The peppered password verifier the root's hasher supplies. `dummyHash` is a well-formed hash in the
@@ -41,6 +54,11 @@ export interface SessionsContext {
   /** The root's best-effort audit writer (`AuditWiring.log`), so a dropped login or logout row counts in that root's window. */
   readonly audit: AuditWiring["log"];
   readonly rolePolicy: SessionsRolePolicy;
+  /** The identity provider this box's sign-in verifies (`subjectIssuerOf` in `#infra/auth`), or `null` when it
+   *  verifies none. Only the admin link, a bind with no token of its own, records it. A login records the issuer its
+   *  own verified token carried, and a pending-join confirm the one its callback's token carried, while it still
+   *  equals this one. */
+  readonly subjectIssuer: string | null;
   db: Db;
   now: Clock;
   readonly idSource: IdSource;
@@ -118,10 +136,10 @@ export interface SessionsService {
    *  password live with the OLD sessions when the kick failed). The revoke instant is the caller's, so one clock stamps the whole
    *  batch. It does NOT evict live sockets — that is the entry-tier port (W7a), after the commit. @internal */
   revokeAllForUserStatement: (userId: UserId, revokedAt: number) => StatementToken;
-  /** A5 — revoke every live session for the user(s) bound to a stable external subject (`sub`), for OIDC
-   *  back-channel logout → the count revoked + WHOSE (the entry tier evicts those users' live sockets).
+  /** A5 — revoke every live session for the user(s) bound to a stable external subject (`sub` from its issuer),
+   *  for OIDC back-channel logout → the count revoked + WHOSE (the entry tier evicts those users' live sockets).
    *  Idempotent (re-delivered logout tokens re-revoke nothing, and name no users). @internal */
-  revokeByExternalId: (externalId: ExternalId) => Promise<RevokedSessionsSummary>;
+  revokeByExternalId: (subject: SsoSubject) => Promise<RevokedSessionsSummary>;
   /** A user's sessions for the admin device list. @internal */
   listForUser: ListSessionsForUserOp;
   /** Resolve a handle → `UserId`, JIT-creating the row on first sight. @internal */
@@ -137,6 +155,19 @@ export interface SessionsService {
   /** D60 — mint or find the one agent principal a human owns; `null` when the owner is no enabled human. The
    *  buddy domain takes it as an injected op. @internal */
   provisionAgentPrincipal: ProvisionAgentPrincipalOp;
+  /** D60 — the agent principal a human owns, minting none. The buddy domain takes it as an injected op. @internal */
+  findAgentPrincipal: FindAgentPrincipalOp;
+  /** D60 — delete the agent principal a human owns; its `agent_grants` rows cascade. The buddy delete verb takes it
+   *  as an injected op. @internal */
+  deleteAgentPrincipal: DeleteAgentPrincipalOp;
+  /** D60 — the buddy toggle: the agent row's own `users.enabled`. The buddy's on and off verb takes it as an injected
+   *  op. @internal */
+  setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
+  /** D362 — the login identity a backup records for its maker, its subject under the issuer the account recorded;
+   *  `null` for an unknown id or an agent row. @internal */
+  loadLoginIdentity: LoadLoginIdentityOp;
+  /** D362 — whether a backup's recorded account is the caller's, by id first, then by login identity. @internal */
+  matchRecordedAccount: MatchRecordedAccountOp;
   /** Local password login: resolve `(handle, password)` → the row's `UserId`, or `null` for
    *  unknown/SSO-only/wrong-password/disabled — all collapse into one leak-free null with the same KDF
    *  time burned (no user-enumeration timing oracle). @internal */
@@ -185,11 +216,12 @@ export interface SessionsService {
     readonly inviteTokenHash: string;
     readonly idToken: string | null;
   }) => Promise<string>;
-  /** D259 — the invite hash of the live pending join under this raw secret, or null. Reads only. @internal */
+  /** D259 — the invite hash of the live pending join under this raw secret, or null, also when the box's identity
+   *  provider changed since the join was held. Reads only. @internal */
   readPendingSignup: (secret: string) => Promise<{ readonly inviteTokenHash: string } | null>;
   /** D259 — the confirm's plan for the live pending join under this raw secret, or null when there is none
-   *  or the frozen identity may no longer join: the access gate refuses, it is the owner, or it now matches
-   *  an account. @internal */
+   *  or the frozen identity may no longer join: the box's identity provider changed since the callback, the access
+   *  gate refuses, it is the owner, or it now matches an account. @internal */
   preparePendingSignup: (args: { readonly secret: string; readonly requireApproval: boolean }) => Promise<PendingSignupPlan | null>;
   /** B4 — is this a fresh local box whose owner row has no password yet (first-run setup pending)? Drives
    *  the `localFirstRun` config flag. @internal */

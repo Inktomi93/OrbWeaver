@@ -6,6 +6,7 @@ import { Stack } from "@orb/ui/layout";
 import { defaultChoiceName } from "@orb/ui/lib";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { useOfferedSizePresets } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import {
   IMAGE_MODE_LABELS,
@@ -33,6 +34,7 @@ export function RuleImageFields({
   readonly chatId: ChatId | null;
 }): ReactElement {
   const sizeFocus = useRemovalFocus();
+  const offered = useOfferedSizePresets({ ownConnection: true });
   return (
     <Stack gap="block">
       <form.AppField name={`actions[${index}].mode`}>
@@ -86,7 +88,14 @@ export function RuleImageFields({
             </Button>
           ) : (
             <Stack gap="tight">
-              <field.SelectField label={IMAGE_SIZE_FIELD_NAME} items={SIZE_PRESET_NAMES.map((value) => ({ value, label: IMAGE_SIZE_LABELS[value] }))} />
+              {/* A stored size the model no longer offers stays listed, so the rule shows what it holds and the server names the refusal. */}
+              <field.SelectField
+                label={IMAGE_SIZE_FIELD_NAME}
+                items={(offered.includes(field.state.value) ? offered : [...offered, field.state.value]).map((value) => ({
+                  value,
+                  label: IMAGE_SIZE_LABELS[value],
+                }))}
+              />
               <Button
                 variant="ghost"
                 justify="start"
