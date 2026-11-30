@@ -50,10 +50,10 @@ export function createStartNamedSession(ctx: BuddyContext): StartNamedSession {
   };
 }
 
-// A fork reads its source by name from the manifest its import snapshot stored, so a source the user has since uninstalled
-// still reads by name. Both reads run under the caller's own user id.
-/** The source of the newest import a session's head reaches, or `null` when it reaches none. */
-export async function forkOriginOf(
+// The source of the newest import a session's head reaches, or `null` when it reaches none. A fork reads its source by
+// name from the manifest its import snapshot stored, so a source the user has since uninstalled still reads by name.
+// Both reads run under the caller's own user id.
+async function forkOriginOf(
   ctx: BuddyContext,
   ownerUserId: UserId,
   graph: readonly BuddySnapshotNode[],
@@ -69,8 +69,8 @@ export async function forkOriginOf(
   return sourceName === undefined ? null : { sourceKind: sourcePluginId === null ? "showcase" : "install", sourceName, version: sourceVersion };
 }
 
-/** Every shipped showcase plugin, named by its authored manifest, in the order the build ships them. */
-export async function exampleList(ctx: BuddyContext): Promise<readonly BuddyExample[]> {
+// Every shipped showcase plugin, named by its authored manifest, in the order the build ships them.
+async function exampleList(ctx: BuddyContext): Promise<readonly BuddyExample[]> {
   const listed = await Promise.all(
     ctx.showcaseSlugs.map(async (slug): Promise<BuddyExample> => {
       const files = await ctx.readShowcaseSource(slug);

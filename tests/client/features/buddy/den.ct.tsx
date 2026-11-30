@@ -76,6 +76,7 @@ import {
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
+import { USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -84,7 +85,6 @@ type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
 const STORY = "tests/client/features/buddy/_den-stories/DenStory";
 const WIDTH = 960;
-const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
 // Room for one scripted step and not a second, so the build stops at the limit before its second step.
 const ONE_STEP_LIMIT = STEP_TOKENS + 1;

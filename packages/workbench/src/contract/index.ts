@@ -121,7 +121,7 @@ export interface WorkbenchRunInput {
 /** Why the host stopped a run: a limit it enforced, the caller's cancel, a child that broke the protocol, or a
  *  protection that was missing. */
 const WORKBENCH_STOPS = ["deadline", "heap", "cancelled", "crashed", "unprotected"] as const;
-export type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
+type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
 
 /** Why a run stopped as `crashed`. Every code but `exited` and `host-fault` is a protocol break an honest child never
  *  makes, so it marks a script that escaped the interpreter: a message the schema refuses, bytes that are not a frame,

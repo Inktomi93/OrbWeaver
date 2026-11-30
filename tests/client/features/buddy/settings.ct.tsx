@@ -57,6 +57,7 @@ import {
   SESSION_DELETE_CONFIRM_LABEL,
   sessionDeleteTitle,
 } from "#client/features/buddy/lib/buddy-copy.ts";
+import { USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -65,7 +66,6 @@ type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
 const STORY = "tests/client/features/buddy/_den-stories/DenStory";
 const WIDTH = 960;
-const USAGE = { promptTokens: 100, completionTokens: 10 };
 const MODEL_WINDOW = 32_000;
 const SMALLER_SIZE = 4000;
 const SESSION = "dice";
